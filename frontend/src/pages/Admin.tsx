@@ -13,6 +13,7 @@ export default function AdminDashboard() {
   const [searchTerm, setSearchTerm] = useState("");
   const [dashboardStats, setDashboardStats] = useState({
     totalUsers: 0,
+    totalCaptains: 0,
     totalBookings: 0,
     totalSpaces: 0,
     revenue: 0,
@@ -20,19 +21,34 @@ export default function AdminDashboard() {
   });
   
   // Selection states
-  const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
-  const [selectedBookings, setSelectedBookings] = useState<string[]>([]);
-  const [selectedSpaces, setSelectedSpaces] = useState<string[]>([]);
+  const [selectedUsers, setSelectedUsers] = useState([]);
+  const [selectedCaptains, setSelectedCaptains] = useState([]);
+  const [selectedBookings, setSelectedBookings] = useState([]);
+  const [selectedSpaces, setSelectedSpaces] = useState([]);
   
   const [selectedUser, setSelectedUser] = useState(null);
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [selectedSpace, setSelectedSpace] = useState(null);
+
+  // Filters for users
   const [isVerifiedFilter, setIsVerifiedFilter] = useState(null);
   const [kycStatusFilter, setKycStatusFilter] = useState(null);
   const [stateFilter, setStateFilter] = useState(null);
   const [cityFilter, setCityFilter] = useState(null);
+
+  // Filters for captains (similar, plus region and isCaptain)
+  const [captainIsVerifiedFilter, setCaptainIsVerifiedFilter] = useState(null);
+  const [captainKycStatusFilter, setCaptainKycStatusFilter] = useState(null);
+  const [captainStateFilter, setCaptainStateFilter] = useState(null);
+  const [captainCityFilter, setCaptainCityFilter] = useState(null);
+  const [regionFilter, setRegionFilter] = useState(null);
+  const [isCaptainFilter, setIsCaptainFilter] = useState(null); // New filter: null = All, true = Yes, false = No
+
+  // Filters for bookings
   const [bookingStatusFilter, setBookingStatusFilter] = useState(null);
   const [bookingCityFilter, setBookingCityFilter] = useState(null);
+
+  // Filters for spaces
   const [spaceStatusFilter, setSpaceStatusFilter] = useState(null);
   const [spaceStateFilter, setSpaceStateFilter] = useState(null);
   const [spaceCityFilter, setSpaceCityFilter] = useState(null);
@@ -42,7 +58,7 @@ export default function AdminDashboard() {
     try {
       const res = await api.get("/admin/users");
       setUsers(res.data.users || []);
-    } catch (err: any) {
+    } catch (err) {
       console.error("Error fetching users:", err);
       setError(err.response?.data?.error || err.message || "Failed to fetch users");
     } finally {
@@ -55,7 +71,7 @@ export default function AdminDashboard() {
     try {
       const res = await api.get("/admin/bookings");
       setBookings(res.data.bookings || []);
-    } catch (err: any) {
+    } catch (err) {
       console.error("Error fetching bookings:", err);
       setError(err.response?.data?.error || err.message || "Failed to fetch bookings");
     } finally {
@@ -68,7 +84,7 @@ export default function AdminDashboard() {
     try {
       const res = await api.get("/admin/parkingspaces");
       setSpaces(res.data.spaces || []);
-    } catch (err: any) {
+    } catch (err) {
       console.error("Error fetching parking spaces:", err);
       setError(err.response?.data?.error || err.message || "Failed to fetch parking spaces");
     } finally {
@@ -77,7 +93,7 @@ export default function AdminDashboard() {
   };
 
   useEffect(() => {
-    if (tab === "users") {
+    if (tab === "users" || tab === "captains") {
       fetchUsers();
     } else if (tab === "bookings") {
       fetchBookings();
@@ -98,6 +114,7 @@ export default function AdminDashboard() {
         const allBookings = bookingsRes.data.bookings || [];
         const allSpaces = spacesRes.data.spaces || [];
         const totalUsers = allUsers.length;
+        const totalCaptains = allUsers.filter(u => u.isCaptain).length;
         const totalBookings = allBookings.length;
         const totalSpaces = allSpaces.length;
         const activeBookings = allBookings.filter((booking) =>
@@ -108,6 +125,7 @@ export default function AdminDashboard() {
           .reduce((sum, booking) => sum + (booking.totalPrice || 0), 0);
         setDashboardStats({
           totalUsers,
+          totalCaptains,
           totalBookings,
           totalSpaces,
           activeBookings,
@@ -133,6 +151,25 @@ export default function AdminDashboard() {
       await Promise.all(selectedUsers.map(id => api.delete(`/admin/users/${id}`)));
       alert("Users deleted successfully");
       setSelectedUsers([]);
+      fetchUsers();
+    } catch (err) {
+      console.error("Error deleting users:", err);
+      alert("Failed to delete users");
+    }
+  };
+
+  const handleBulkDeleteCaptains = async () => {
+    if (selectedCaptains.length === 0) {
+      alert("Please select users to delete");
+      return;
+    }
+    if (!window.confirm(`Are you sure you want to delete ${selectedCaptains.length} user(s)?`)) {
+      return;
+    }
+    try {
+      await Promise.all(selectedCaptains.map(id => api.delete(`/admin/users/${id}`)));
+      alert("Users deleted successfully");
+      setSelectedCaptains([]);
       fetchUsers();
     } catch (err) {
       console.error("Error deleting users:", err);
@@ -179,7 +216,7 @@ export default function AdminDashboard() {
   };
 
   // Checkbox handlers
-  const toggleUserSelection = (userId: string) => {
+  const toggleUserSelection = (userId) => {
     setSelectedUsers(prev =>
       prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
     );
@@ -194,7 +231,22 @@ export default function AdminDashboard() {
     }
   };
 
-  const toggleBookingSelection = (bookingId: string) => {
+  const toggleCaptainSelection = (userId) => {
+    setSelectedCaptains(prev =>
+      prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
+    );
+  };
+
+  const toggleAllCaptains = () => {
+    const filteredCaptainIds = getFilteredCaptains().map(c => c._id);
+    if (selectedCaptains.length === filteredCaptainIds.length) {
+      setSelectedCaptains([]);
+    } else {
+      setSelectedCaptains(filteredCaptainIds);
+    }
+  };
+
+  const toggleBookingSelection = (bookingId) => {
     setSelectedBookings(prev =>
       prev.includes(bookingId) ? prev.filter(id => id !== bookingId) : [...prev, bookingId]
     );
@@ -209,7 +261,7 @@ export default function AdminDashboard() {
     }
   };
 
-  const toggleSpaceSelection = (spaceId: string) => {
+  const toggleSpaceSelection = (spaceId) => {
     setSelectedSpaces(prev =>
       prev.includes(spaceId) ? prev.filter(id => id !== spaceId) : [...prev, spaceId]
     );
@@ -235,6 +287,19 @@ export default function AdminDashboard() {
     });
   };
 
+  const getFilteredCaptains = () => {
+    return users.filter((user) => {
+      let match = true;
+      if (captainIsVerifiedFilter !== null) match = match && user.isVerified === captainIsVerifiedFilter;
+      if (captainKycStatusFilter !== null) match = match && user.kycStatus === captainKycStatusFilter;
+      if (captainStateFilter !== null) match = match && user.kycData?.state === captainStateFilter;
+      if (captainCityFilter !== null) match = match && user.kycData?.city === captainCityFilter;
+      if (regionFilter !== null) match = match && user.region === regionFilter;
+      if (isCaptainFilter !== null) match = match && user.isCaptain === isCaptainFilter;
+      return match;
+    });
+  };
+
   const getFilteredBookings = () => {
     return bookings.filter((booking) => {
       let match = true;
@@ -255,7 +320,7 @@ export default function AdminDashboard() {
   };
 
   const generateRecentActivity = () => {
-    const activities: any = [];
+    const activities = [];
     const recentUsers = users.slice(-3).reverse();
     recentUsers.forEach((user, index) => {
       activities.push({
@@ -282,7 +347,7 @@ export default function AdminDashboard() {
     completedBookings.forEach((booking, index) => {
       activities.push({
         type: "payment",
-        message: `Payment of ${booking.totalPrice || 0} received`,
+        message: `Payment of $${booking.totalPrice || 0} received`,
         time: `${(index + 8) * 3} minutes ago`,
         color: "purple",
         amount: booking.totalPrice,
@@ -311,6 +376,16 @@ export default function AdminDashboard() {
         </svg>
       ),
       gradient: "from-emerald-500 to-teal-600",
+    },
+    {
+      id: "captains",
+      label: "Captains",
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+      ),
+      gradient: "from-indigo-500 to-blue-600",
     },
     {
       id: "bookings",
@@ -365,6 +440,7 @@ export default function AdminDashboard() {
     const calculateGrowth = (current, type) => {
       const baseGrowth = {
         users: Math.floor(Math.random() * 15) + 5,
+        captains: Math.floor(Math.random() * 10) + 3,
         bookings: Math.floor(Math.random() * 20) + 8,
         spaces: Math.floor(Math.random() * 10) + 3,
         revenue: Math.floor(Math.random() * 25) + 10,
@@ -398,13 +474,20 @@ export default function AdminDashboard() {
             </div>
           </div>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
           <StatCard
             title="Total Users"
             value={dashboardStats.totalUsers}
             change={calculateGrowth(dashboardStats.totalUsers, "users")}
             gradient="from-blue-500 to-purple-600"
             icon={<svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1z" /></svg>}
+          />
+          <StatCard
+            title="Total Captains"
+            value={dashboardStats.totalCaptains}
+            change={calculateGrowth(dashboardStats.totalCaptains, "captains")}
+            gradient="from-indigo-500 to-blue-600"
+            icon={<svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>}
           />
           <StatCard
             title="Total Bookings"
@@ -422,7 +505,7 @@ export default function AdminDashboard() {
           />
           <StatCard
             title="Revenue"
-            value={`${dashboardStats.revenue.toLocaleString()}`}
+            value={`$${dashboardStats.revenue.toLocaleString()}`}
             change={calculateGrowth(dashboardStats.revenue, "revenue")}
             gradient="from-purple-500 to-pink-600"
             icon={<svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1" /></svg>}
@@ -511,6 +594,7 @@ export default function AdminDashboard() {
               <button
                 onClick={() => {
                   if (tab === "users") handleBulkDeleteUsers();
+                  else if (tab === "captains") handleBulkDeleteCaptains();
                   else if (tab === "bookings") handleBulkDeleteBookings();
                   else if (tab === "parkingspaces") handleBulkDeleteSpaces();
                 }}
@@ -557,8 +641,8 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {filteredData.map((item, index) => (
-                  <tr key={index} className="hover:bg-gray-50 transition-colors duration-150">
+                {filteredData.map((item) => (
+                  <tr key={item._id} className="hover:bg-gray-50 transition-colors duration-150">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <input
                         type="checkbox"
@@ -684,14 +768,44 @@ export default function AdminDashboard() {
                 <option value="rejected">Rejected KYC</option>
               </select>
             </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Is Captain</label>
+              <select
+                value={formData.isCaptain ? "true" : "false"}
+                onChange={(e) => handleDropdownChange("isCaptain", e.target.value === "true")}
+                className="w-full p-2 border rounded"
+              >
+                <option value="true">Yes</option>
+                <option value="false">No</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Region</label>
+              <input
+                name="region"
+                value={formData.region || ""}
+                onChange={handleChange}
+                placeholder="Region"
+                className="w-full p-2 border rounded"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Captain Areas (comma separated)</label>
+              <input
+                name="captainAreas"
+                value={formData.captainAreas?.join(", ") || ""}
+                onChange={(e) => {
+                  setFormData({ ...formData, captainAreas: e.target.value.split(",").map(a => a.trim()).filter(a => a) });
+                  setHasChanges(true);
+                }}
+                placeholder="Area1, Area2"
+                className="w-full p-2 border rounded"
+              />
+            </div>
             <button
               type="submit"
               disabled={!hasChanges}
-              className={`w-full p-2 rounded ${
-                hasChanges
-                  ? "bg-blue-600 text-white hover:bg-blue-700"
-                  : "bg-gray-300 text-gray-500 cursor-not-allowed"
-              }`}
+              className={`w-full p-2 rounded ${hasChanges ? "bg-blue-600 text-white hover:bg-blue-700" : "bg-gray-300 text-gray-500 cursor-not-allowed"}`}
             >
               Save Changes
             </button>
@@ -812,11 +926,7 @@ export default function AdminDashboard() {
             <button
               type="submit"
               disabled={!hasChanges}
-              className={`w-full p-2 rounded ${
-                hasChanges
-                  ? "bg-blue-600 text-white hover:bg-blue-700"
-                  : "bg-gray-300 text-gray-500 cursor-not-allowed"
-              }`}
+              className={`w-full p-2 rounded ${hasChanges ? "bg-blue-600 text-white hover:bg-blue-700" : "bg-gray-300 text-gray-500 cursor-not-allowed"}`}
             >
               Save Changes
             </button>
@@ -935,11 +1045,7 @@ export default function AdminDashboard() {
             <button
               type="submit"
               disabled={!hasChanges}
-              className={`w-full p-2 rounded ${
-                hasChanges
-                  ? "bg-blue-600 text-white hover:bg-blue-700"
-                  : "bg-gray-300 text-gray-500 cursor-not-allowed"
-              }`}
+              className={`w-full p-2 rounded ${hasChanges ? "bg-blue-600 text-white hover:bg-blue-700" : "bg-gray-300 text-gray-500 cursor-not-allowed"}`}
             >
               Save Changes
             </button>
@@ -1091,6 +1197,160 @@ export default function AdminDashboard() {
                   ),
                 },
                 {
+                  header: "Captain",
+                  render: (user) => (
+                    <span className={user.isCaptain ? "text-green-600" : "text-red-600"}>
+                      {user.isCaptain ? "Yes" : "No"}
+                    </span>
+                  ),
+                },
+                {
+                  header: "Joined",
+                  render: (user) => (
+                    <span className="text-sm text-gray-500">{new Date(user.createdAt).toLocaleDateString()}</span>
+                  ),
+                },
+              ]}
+              onEdit={(item) => setSelectedUser(item)}
+            />
+          </div>
+        );
+      case "captains":
+        const uniqueCaptainStates = [...new Set(users.map((u) => u.kycData?.state || "").filter(Boolean))].sort();
+        const uniqueCaptainCities = [...new Set(users.map((u) => u.kycData?.city || "").filter(Boolean))].sort();
+        const uniqueRegions = [...new Set(users.map((u) => u.region || "").filter(Boolean))].sort();
+        const filteredCaptains = getFilteredCaptains();
+        return (
+          <div>
+            <div className="flex flex-wrap space-x-4 mb-4">
+              <select
+                value={captainIsVerifiedFilter === null ? "" : captainIsVerifiedFilter ? "true" : "false"}
+                onChange={(e) => setCaptainIsVerifiedFilter(e.target.value === "" ? null : e.target.value === "true")}
+                className="p-2 border rounded"
+              >
+                <option value="">All Email Verification</option>
+                <option value="true">Verified</option>
+                <option value="false">Not Verified</option>
+              </select>
+              <select
+                value={captainKycStatusFilter ?? ""}
+                onChange={(e) => setCaptainKycStatusFilter(e.target.value || null)}
+                className="p-2 border rounded"
+              >
+                <option value="">All KYC Status</option>
+                <option value="pending">Pending</option>
+                <option value="submitted">Submitted</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+              <select
+                value={captainStateFilter ?? ""}
+                onChange={(e) => setCaptainStateFilter(e.target.value || null)}
+                className="p-2 border rounded"
+              >
+                <option value="">All States</option>
+                {uniqueCaptainStates.map((state) => (
+                  <option key={state} value={state}>
+                    {state}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={captainCityFilter ?? ""}
+                onChange={(e) => setCaptainCityFilter(e.target.value || null)}
+                className="p-2 border rounded"
+              >
+                <option value="">All Cities</option>
+                {uniqueCaptainCities.map((city) => (
+                  <option key={city} value={city}>
+                    {city}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={regionFilter ?? ""}
+                onChange={(e) => setRegionFilter(e.target.value || null)}
+                className="p-2 border rounded"
+              >
+                <option value="">All Regions</option>
+                {uniqueRegions.map((region) => (
+                  <option key={region} value={region}>
+                    {region}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={isCaptainFilter === null ? "" : isCaptainFilter ? "true" : "false"}
+                onChange={(e) => setIsCaptainFilter(e.target.value === "" ? null : e.target.value === "true")}
+                className="p-2 border rounded"
+              >
+                <option value="">All Captain Status</option>
+                <option value="true">Captains Only</option>
+                <option value="false">Non-Captains Only</option>
+              </select>
+            </div>
+            <DataTable
+              title={`Users for Captain Management (${filteredCaptains.length})`}
+              data={filteredCaptains}
+              emptyMessage="No users found"
+              selectedItems={selectedCaptains}
+              toggleSelection={toggleCaptainSelection}
+              toggleAll={toggleAllCaptains}
+              columns={[
+                {
+                  header: "User",
+                  render: (user) => (
+                    <div className="flex items-center">
+                      <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-purple-500 rounded-full flex items-center justify-center text-white font-semibold">
+                        {(user.name || "U").charAt(0).toUpperCase()}
+                      </div>
+                      <div className="ml-4">
+                        <div className="text-sm font-medium text-gray-900 flex items-center">
+                          {user.name || "Unknown"}
+                          {user.isCaptain && (
+                            <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                              Captain
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-sm text-gray-500">{user.email}</div>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  header: "Status",
+                  render: (user) => (
+                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${user.isAdmin ? "bg-purple-100 text-purple-800" : "bg-green-100 text-green-800"}`}>
+                      {user.isAdmin ? "Admin" : "User"}
+                    </span>
+                  ),
+                },
+                {
+                  header: "Verified",
+                  render: (user) => (
+                    <span className={user.isVerified ? "text-green-600" : "text-red-600"}>
+                      {user.isVerified ? "Yes" : "No"}
+                    </span>
+                  ),
+                },
+                {
+                  header: "KYC",
+                  render: (user) => (
+                    <span className={`capitalize ${user.kycStatus === "approved" ? "text-green-600" : user.kycStatus === "rejected" ? "text-red-600" : "text-yellow-600"}`}>
+                      {user.kycStatus}
+                    </span>
+                  ),
+                },
+                {
+                  header: "Region",
+                  render: (user) => user.region || "N/A",
+                },
+                {
+                  header: "Areas",
+                  render: (user) => user.captainAreas?.join(", ") || "N/A",
+                },
+                {
                   header: "Joined",
                   render: (user) => (
                     <span className="text-sm text-gray-500">{new Date(user.createdAt).toLocaleDateString()}</span>
@@ -1239,7 +1499,7 @@ export default function AdminDashboard() {
               columns={[
                 {
                   header: "Space",
-                  render: (space: any) => (
+                  render: (space) => (
                     <div className="text-sm">
                       <div className="font-medium text-gray-900">{space.title || "Untitled"}</div>
                       <div className="text-gray-500">{space.description || "No description"}</div>
@@ -1248,7 +1508,7 @@ export default function AdminDashboard() {
                 },
                 {
                   header: "Owner",
-                  render: (space: any) => (
+                  render: (space) => (
                     <div className="text-sm">
                       <div className="font-medium text-gray-900">{space.owner?.name || "Unknown"}</div>
                       <div className="text-gray-500">{space.owner?.email || "No email"}</div>
@@ -1316,11 +1576,7 @@ export default function AdminDashboard() {
                 <button
                   key={item.id}
                   onClick={() => setTab(item.id)}
-                  className={`w-full flex items-center px-4 py-3 text-left rounded-xl transition-all duration-200 ${
-                    tab === item.id
-                      ? `bg-gradient-to-r ${item.gradient} text-white shadow-lg transform scale-105`
-                      : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
-                  }`}
+                  className={`w-full flex items-center px-4 py-3 text-left rounded-xl transition-all duration-200 ${tab === item.id ? `bg-gradient-to-r ${item.gradient} text-white shadow-lg transform scale-105` : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"}`}
                 >
                   <span className={`${tab === item.id ? "text-white" : "text-gray-400"}`}>{item.icon}</span>
                   {!sidebarCollapsed && <span className="ml-3 font-medium">{item.label}</span>}
@@ -1354,6 +1610,8 @@ export default function AdminDashboard() {
                   ? "Dashboard Overview"
                   : tab === "users"
                   ? "User Management"
+                  : tab === "captains"
+                  ? "Captain Management"
                   : tab === "parkingspaces"
                   ? "Parking Spaces"
                   : tab === "bookings"
