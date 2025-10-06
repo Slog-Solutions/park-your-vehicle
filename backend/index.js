@@ -19,7 +19,7 @@ import axios from 'axios';
 import adminRoutes from "./routes/admin.js";
 import { protect } from './middleware/auth.js';
 import { v4 as uuidv4 } from 'uuid';
-import { startBookingCompletionCron } from './cronjob.js';
+import { startBookingReminderCron } from './cronjob.js';
 import userTokensRouter from "./routes/userTokenRoutes.js"
 import captainRoutes from './routes/captain.js';
 
@@ -88,7 +88,7 @@ app.use('/api/parking', parkingRoutes);
 // Keep the original mount for backwards-compatibility
 app.use('/api/booking', bookingRoutes);
 // ALSO mount with plural to match examples / frontend that may call /api/bookings
-// app.use('/api/bookings', bookingRoutes);
+app.use('/api/bookings', bookingRoutes);
 app.use('/api/payment', paymentRoutes);
 app.use("/api/admin", adminRoutes);
 app.use('/api/captain', captainRoutes);
@@ -342,4 +342,4 @@ server.listen(PORT, () => {
 });
 
 // IMPORTANT: Start the cron job here - OUTSIDE the socket handlers
-startBookingCompletionCron();
+startBookingReminderCron()
