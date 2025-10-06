@@ -317,14 +317,14 @@ export const registerParkingSpace = async (req, res) => {
 };
 
 export const getParkingSpaceAvailability = async (req, res) => {
-  const { id } = req.params; // match the route param
+  const { spaceId } = req.params;
 
   if (!req.user) {
     return res.status(401).json({ message: 'User not authenticated' });
   }
 
   try {
-    const parkingSpace = await ParkingSpace.findById(id);
+    const parkingSpace = await ParkingSpace.findById(spaceId);
 
     if (!parkingSpace || parkingSpace.isDeleted) {
       return res.status(404).json({ message: 'Parking space not found' });
@@ -344,7 +344,6 @@ export const getParkingSpaceAvailability = async (req, res) => {
     res.status(500).json({ message: 'Failed to fetch availability', error: error.message });
   }
 };
-
 
 export const updateParkingSpace = async (req, res) => {
   try {

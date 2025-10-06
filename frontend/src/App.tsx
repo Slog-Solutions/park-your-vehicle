@@ -38,8 +38,6 @@ import { sellerRoutes } from "./routes/SellerRoutes";
 import { useFirebaseMessaging } from "./hooks/useFirebaseMessaging";
 import EditProfile from './pages/EditProfile';
 import PhoneVerifyModal from "./components/PhoneVerifyModal"; // 🔹 Added
-import CaptainDashboard from './pages/CaptainDashboard';
-import RequireAuth from "./components/RequireAuth"; // <-- ADDED: import the RequireAuth wrapper
 
 export default function App() {
 
@@ -92,15 +90,12 @@ function AppRoutes() {
   // Register FCM messaging globally for the running app (active on all routes)
   useFirebaseMessaging(user);
 
+  // 🔹 Open phone verification modal if user exists but not verified
   useEffect(() => {
-  // Show modal only if phoneVerified is explicitly false
-  if (user && user.phoneVerified === false) {
-    setShowPhoneModal(true);
-  } else {
-    setShowPhoneModal(false);
-  }
-}, [user]);
-
+    if (user && !user.phoneVerified) {
+      setShowPhoneModal(true);
+    }
+  }, [user]);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -115,7 +110,7 @@ function AppRoutes() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password/:token" element={<ResetPassword />} />
         <Route path="/verify-email/:token" element={<VerifyEmail />} />
-        <Route path="/captain" element={<RequireAuth role="captain"><CaptainDashboard/></RequireAuth>} />
+
         {/* Shared protected routes */}
         <Route path="/vehicle-details" element={<ProtectedRoute><VehicleDetails /></ProtectedRoute>} />
         <Route path="/add-vechile" element={<ProtectedRoute><AddVehicle /></ProtectedRoute>} />
