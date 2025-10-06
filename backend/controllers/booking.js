@@ -4,6 +4,7 @@ import ParkingSpace from '../models/ParkingSpace.js';
 import ParkFinderSecondUser from '../models/User.js';
 import UserToken from '../models/UserToken.js';
 import NotificationService from '../service/NotificationService.js';
+import BookedSlot from '../models/BookedSlot.js';
 // import NotificationService from "../services/NotificationService.js";
 // import UserToken from "../models/UserToken.js";
 // import Booking from "../models/Booking.js";
@@ -132,72 +133,106 @@ cleanupOverdueBookings().catch((e) => console.error(e));
 
 export const createBooking = async (req, res) => {
   try {
-    const { parkingSpaceId, startTime, endTime, vehicleNumber, vehicleType, vehicleModel, contactNumber, chassisNumber } = req.body;
+    const {
+      parkingSpaceId,
+      startTime,
+      endTime,
+      vehicleNumber,
+      vehicleType,
+      vehicleModel,
+      contactNumber,
+      chassisNumber,
+      // other fields if you accept them
+    } = req.body;
+
+    if (!parkingSpaceId) return res.status(400).json({ message: 'parkingSpaceId required' });
+
     const parkingSpace = await ParkingSpace.findById(parkingSpaceId);
     if (!parkingSpace) return res.status(404).json({ message: 'Parking space not found' });
 
-    const { pricePerHour, availability, owner: providerId } = parkingSpace;
-    if (!startTime || !endTime || !pricePerHour) return res.status(400).json({ message: "Invalid data" });
+    // Use the price field your project expects:
+    const pricePerHour = parkingSpace.pricePerHour ?? parkingSpace.priceParking;
+    if (!startTime || !endTime || !pricePerHour) {
+      return res.status(400).json({ message: 'Invalid data: startTime, endTime and price required' });
+    }
 
     const parsedStart = new Date(startTime);
     const parsedEnd = new Date(endTime);
-    if (isNaN(parsedStart) || isNaN(parsedEnd)) return res.status(400).json({ message: 'Invalid times' });
-    if (parsedEnd.getTime() <= parsedStart.getTime()) return res.status(400).json({ message: 'endTime must be after startTime' });
+    if (isNaN(parsedStart) || isNaN(parsedEnd)) {
+      return res.status(400).json({ message: 'Invalid times' });
+    }
+    if (parsedEnd.getTime() <= parsedStart.getTime()) {
+      return res.status(400).json({ message: 'endTime must be after startTime' });
+    }
 
-    const isSlotBooked = (availability || []).some(dateObj =>
-      (dateObj.slots || []).some(slot => {
-        const slotStart = new Date(slot.startTime);
-        const slotEnd = new Date(slot.endTime);
-        const overlap =
-          (parsedStart >= slotStart && parsedStart < slotEnd) ||
-          (parsedEnd > slotStart && parsedEnd <= slotEnd) ||
-          (parsedStart <= slotStart && parsedEnd >= slotEnd);
-        return overlap && slot.isBooked;
-      })
-    );
-    if (isSlotBooked) return res.status(400).json({ message: 'Selected time slot is already booked' });
+    // Count overlapping bookings for this parkingSpace from the Booking collection
+    // Overlap condition: existing.startTime < newEnd && existing.endTime > newStart
+    // Consider only statuses that actually occupy a spot
+    const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active'];
+    const overlapQuery = {
+      parkingSpace: parkingSpace._id,
+      startTime: { $lt: parsedEnd },
+      endTime: { $gt: parsedStart },
+      status: { $in: overlappingStatuses },
+    };
 
+    const overlappingCount = await Booking.countDocuments(overlapQuery);
+    const totalSpots = Number(parkingSpace.totalSpots ?? 1);
+
+    if (overlappingCount >= totalSpots) {
+      return res.status(400).json({ message: 'No slots available for the selected time interval' });
+    }
+
+    // Create booking (you may compute totalPrice here if needed)
     const booking = new Booking({
       user: req.user._id,
       parkingSpace: parkingSpaceId,
       startTime: parsedStart,
       endTime: parsedEnd,
-      totalPrice: 0,
+      totalPrice: 0, // compute if you have a pricing helper
       pricePerHour,
       vehicleNumber,
       vehicleType,
       vehicleModel,
       contactNumber,
       chassisNumber,
-      providerId,
+      providerId: parkingSpace.owner,
       status: 'accepted',
-      paymentStatus: 'pending'
+      paymentStatus: 'pending',
     });
 
     await booking.save();
 
-    // Best-effort: mark availability slot as booked
+    // Create the BookedSlot audit record so future checks can rely on it (optional but useful)
     try {
-      const startDateMidnight = new Date(parsedStart);
-      startDateMidnight.setHours(0, 0, 0, 0);
-      await ParkingSpace.findByIdAndUpdate(
-        parkingSpaceId,
-        { $set: { 'availability.$[dateElem].slots.$[slotElem].isBooked': true } },
-        { arrayFilters: [{ 'dateElem.date': { $eq: startDateMidnight } }, { 'slotElem.startTime': parsedStart, 'slotElem.endTime': parsedEnd }], new: true }
-      );
-    } catch (err) {
-      console.warn('Warning: failed to mark availability slot (nonfatal)', err);
+      const bs = new BookedSlot({
+        user: req.user._id,
+        parkingSpace: parkingSpaceId,
+        booking: booking._id,
+        startTime: parsedStart,
+        endTime: parsedEnd,
+      });
+      await bs.save();
+    } catch (errBs) {
+      // do not fail booking if audit creation fails, but log
+      console.warn('[createBooking] failed to create BookedSlot', errBs);
     }
 
-    // Notify provider (best-effort)
-    (async () => {
-      try {
-        const provider = await ParkFinderSecondUser.findById(providerId);
-        if (provider && provider.email) sendNotification(provider.email, 'New Booking Received', `Booking ${booking._id} created.`);
-      } catch (e) {
-        console.warn('notify provider failed', e);
+    // (Optional) If you had code that tried to mutate parkingSpace.availability,
+    // we intentionally do NOT rely on that array because it is brittle.
+    // If you still want that array updated, do it here but handle errors gracefully.
+
+    // Emit socket events (if you use global.io)
+    try {
+      if (global.io) {
+        const populated = await Booking.findById(booking._id)
+          .populate('parkingSpace')
+          .populate('user', 'name email');
+        global.io.emit('booking-created', { booking: populated });
       }
-    })();
+    } catch (emitErr) {
+      console.warn('[createBooking] emit error', emitErr);
+    }
 
     return res.status(201).json({ message: 'Booking created and auto-accepted; proceed to payment', booking });
   } catch (error) {
@@ -205,6 +240,8 @@ export const createBooking = async (req, res) => {
     return res.status(500).json({ message: 'Failed to create booking', error: error.message });
   }
 };
+
+
 
 export const getMyBookings = async (req, res) => {
   try {

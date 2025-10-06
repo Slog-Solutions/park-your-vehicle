@@ -5,6 +5,7 @@ import cloudinary from '../config/cloudinary.js';
 import streamifier from 'streamifier';
 import fs from 'fs';
 import path from 'path';
+import BookedSlot from '../models/BookedSlot.js';
 
 /**
  * Helper to make accessible photo URL from multer file object or stored filename.
@@ -115,7 +116,7 @@ export const registerParkingSpace = async (req, res) => {
       pricePerHour,
       priceParking,
       availability,
-      availableSpots,
+      totalSpots,
       amenities,
       discount, // <-- may be string (FormData) or number (JSON)
     } = req.body;
@@ -283,7 +284,7 @@ export const registerParkingSpace = async (req, res) => {
       address: addressParsed,
       pricePerHour,
       priceParking,
-      availableSpots,
+      totalSpots,
       availability: availabilityParsed,
       amenities: amenitiesParsed,
       photos,
@@ -511,44 +512,100 @@ export const deleteParkingSpace = async (req, res) => {
 // ✅ Modified: returns ALL parking spaces if no lat/lng, otherwise nearby
 export const getParkingSpaces = async (req, res) => {
   try {
-    const { lat, lng, radius } = req.query;
+    const { lat, lng, radius, startTime, endTime, onlyAvailable } = req.query;
 
-    let query = { isDeleted: { $ne: true } };
+    const query = { isDeleted: { $ne: true } };
 
-    if (lat && lng && radius) {
+    // optional geo filter
+    if (lat && lng) {
+      const maxDistance = radius ? parseInt(radius, 10) : 5000; // default 5km if radius not provided
       query.location = {
         $near: {
           $geometry: {
             type: 'Point',
             coordinates: [parseFloat(lng), parseFloat(lat)],
           },
-          $maxDistance: parseInt(radius),
+          $maxDistance: maxDistance,
         },
       };
     }
 
-    const parkingSpaces = await ParkingSpace.find(query)
-      .populate('owner', 'name')
-      .sort('-createdAt');
+    // fetch raw parking documents (lean() makes them plain objects)
+    const parkings = await ParkingSpace.find(query).populate('owner', 'name').lean();
 
-    // Normalize photos to full URLs for frontend
-    const normalized = parkingSpaces.map(ps => {
-      const obj = ps.toObject();
-      if (Array.isArray(obj.photos)) {
-        obj.photos = obj.photos.map((p) => {
-          if (!p) return p;
-          if (p.startsWith('http://') || p.startsWith('https://')) return p;
-          if (p.startsWith('/')) return `${req.protocol}://${req.get('host')}${p}`;
-          return `${req.protocol}://${req.get('host')}/uploads/${p}`;
-        });
+    // If no time window requested, just attach fallback availableSpots = totalSpots or stored availableSpots
+    let parsedStart = null;
+    let parsedEnd = null;
+    if (startTime && endTime) {
+      parsedStart = new Date(startTime);
+      parsedEnd = new Date(endTime);
+      if (isNaN(parsedStart) || isNaN(parsedEnd) || parsedEnd.getTime() <= parsedStart.getTime()) {
+        return res.status(400).json({ message: 'Invalid startTime or endTime' });
       }
-      return obj;
+    }
+
+    // compute availability for each parking (if time window provided)
+    const results = await Promise.all(
+      parkings.map(async (p) => {
+        const out = { ...p };
+
+        // find numeric total spots from likely field names
+        const totalSpots =
+          Number(p.totalSpots ?? p.total_spots ?? p.slots ?? p.capacity ?? p.total ?? 0) || 0;
+
+        out.totalSpots = totalSpots;
+
+        if (parsedStart && parsedEnd) {
+          // overlap condition: existing.startTime < newEnd && existing.endTime > newStart
+          const overlapQuery = {
+            parkingSpace: p._id,
+            startTime: { $lt: parsedEnd },
+            endTime: { $gt: parsedStart },
+          };
+
+          // Count booked slots which overlap the requested interval
+          const overlappingCount = await BookedSlot.countDocuments(overlapQuery);
+
+          const availableSpots = Math.max(0, totalSpots - overlappingCount);
+          out.availableSpots = availableSpots;
+        } else {
+          // If no time window provided, fallback to existing metric (if any), else use totalSpots
+          out.availableSpots = Number(p.availableSpots ?? totalSpots);
+        }
+
+        // Normalize photos/urls if your app expects full URLs (optional)
+        if (Array.isArray(out.photos)) {
+          out.photos = out.photos.map((ph) => {
+            if (!ph) return ph;
+            if (typeof ph === 'string') {
+              if (ph.startsWith('http://') || ph.startsWith('https://')) return ph;
+              if (ph.startsWith('/')) return `${req.protocol}://${req.get('host')}${ph}`;
+              return `${req.protocol}://${req.get('host')}/uploads/${ph}`;
+            }
+            return ph;
+          });
+        }
+
+        return out;
+      })
+    );
+
+    // If caller requested onlyAvailable=true, filter out those with 0 availability (when time window provided)
+    let filtered = results;
+    if (parsedStart && parsedEnd && String(onlyAvailable).toLowerCase() === 'true') {
+      filtered = results.filter((r) => Number(r.availableSpots) > 0);
+    }
+
+    // sort by createdAt or any other preference (optional)
+    filtered.sort((a, b) => {
+      if (a.createdAt && b.createdAt) return new Date(b.createdAt) - new Date(a.createdAt);
+      return 0;
     });
 
-    res.json(normalized);
-  } catch (error) {
-    console.error('Error fetching parking spaces:', error.message);
-    res.status(500).json({ message: 'Failed to get parking spaces' });
+    return res.json(filtered);
+  } catch (err) {
+    console.error('[getParkingSpaces] error:', err);
+    return res.status(500).json({ message: 'Failed to fetch parking spaces', error: err.message });
   }
 };
 

@@ -1,3 +1,4 @@
+// src/components/parking/ParkingSpaceList.tsx
 import React from 'react';
 import { ParkingSpace } from '../../types/parking';
 import { FaStar, FaMapMarkerAlt, FaClock, FaShieldAlt, FaBolt, FaWheelchair, FaVideo, FaUmbrella, FaCar, FaSearch, FaRoad } from 'react-icons/fa';
@@ -5,8 +6,8 @@ import { FaStar, FaMapMarkerAlt, FaClock, FaShieldAlt, FaBolt, FaWheelchair, FaV
 interface ParkingSpaceListProps {
   spaces: ParkingSpace[];
   onSpaceSelect: (space: ParkingSpace) => void;
-  searchRadius: number;
-  onRadiusChange: (radius: number) => void;
+  searchRadius?: number; // made optional
+  onRadiusChange?: (radius: number) => void; // made optional
   userLocation: { lat: number; lng: number };
   filters: {
     amenities: { [key: string]: boolean };
@@ -63,19 +64,15 @@ const formatINR = (value: number, showCents = false) =>
 
 // Compute price metadata (base, discountPercent, discountedPrice, hasDiscount)
 const computePriceMeta = (space: any) => {
-  // Use priceParking, then price, fallback 0
   const baseRaw = space?.priceParking ?? space?.price ?? 0;
   const base = Number(baseRaw) || 0;
 
-  // Try multiple discount keys that might come from backend or FormData
   let rawDiscount = space?.discount ?? space?.discountPercent ?? space?.discount_percentage ?? 0;
 
-  // If discount is a string like "10%" remove %
   if (typeof rawDiscount === 'string') {
     rawDiscount = rawDiscount.replace?.('%', '') ?? rawDiscount;
   }
 
-  // If discount is an object, try to pluck a numeric member
   if (typeof rawDiscount === 'object' && rawDiscount !== null) {
     rawDiscount = rawDiscount.percent ?? rawDiscount.value ?? rawDiscount.amount ?? 0;
   }
@@ -108,9 +105,6 @@ export default function ParkingSpaceList({
       space.location.coordinates[1],
       space.location.coordinates[0]
     );
-
-    // Check if within search radius (searchRadius is meters; distance is km)
-  
 
     // Check amenities
     for (const [key, value] of Object.entries(filters.amenities)) {
@@ -153,9 +147,8 @@ export default function ParkingSpaceList({
         const address: any = space.address || {};
         const amenities = Array.isArray(space.amenities) ? space.amenities : [];
         const rating = typeof space.rating === 'number' ? space.rating : 0;
-        const availableSpots = space.availableSpots;
+        const availableSpots = space.availableSpots ?? 0;
 
-        // price meta (keeps your existing values if backend already attached __price)
         const priceMeta = (space as any).__price ?? computePriceMeta(space);
         const basePrice = priceMeta.basePrice;
         const discountedPrice = priceMeta.discountedPrice;
@@ -185,7 +178,6 @@ export default function ParkingSpaceList({
                 
                 {/* Price and Rating */}
                 <div className="text-right ml-2 flex-shrink-0">
-                  {/* Discount-aware price UI */}
                   {hasDiscount ? (
                     <div className="flex flex-col items-end">
                       <div className="text-xs text-gray-400 line-through">{formatINR(basePrice, false)}</div>
