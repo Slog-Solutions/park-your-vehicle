@@ -36,9 +36,13 @@ export default function Home() {
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
-  const [isSearchFilterActive, setIsSearchFilterActive] = useState(false); // <-- only apply text filter when true
+  const [isSearchFilterActive, setIsSearchFilterActive] = useState(false);
   const [searchResults, setSearchResults] = useState<GeocodingResult[]>([]);
   const [showSearchResults, setShowSearchResults] = useState(false);
+
+  // Time filter state
+  const [startTime, setStartTime] = useState<string | null>(null);
+  const [endTime, setEndTime] = useState<string | null>(null);
 
   // Filters state
   const [filters, setFilters] = useState({
@@ -64,7 +68,6 @@ export default function Home() {
 
   // ---------- price meta helper ----------
   const computePriceMeta = (space: any) => {
-    // prefer priceParking, then pricePerHour, then price
     const baseRaw = space?.priceParking ?? space?.pricePerHour ?? space?.price ?? 0;
     const base = Number(baseRaw) || 0;
     const rawDiscount = space?.discount ?? 0;
@@ -85,7 +88,6 @@ export default function Home() {
     if (!Array.isArray(spaces)) return [];
     return spaces.filter((s) => {
       const status = String(s?.status || '').toLowerCase();
-      // require explicit isOnline === true (be strict — if missing or false, treat as offline)
       const online = typeof s?.isOnline !== 'undefined' ? Boolean(s.isOnline) : false;
       return status === 'submitted' && online;
     });
@@ -93,11 +95,13 @@ export default function Home() {
 
   // -------------------------------------------------------------
 
-  // Keep filteredSpaces in sync with parkingSpaces (we bypass client-side filters for now)
+  // Keep filteredSpaces in sync with parkingSpaces (initially identical,
+  // but we might maintain filteredSpaces from socket events)
   useEffect(() => {
     setFilteredSpaces(parkingSpaces);
   }, [parkingSpaces]);
 
+  // Socket: handle realtime park updates & respect time filter
   useEffect(() => {
     if (!socket) return;
 
@@ -106,7 +110,9 @@ export default function Home() {
       const parkingId = data.parkingId || data._id || data.id;
       const availableSpots =
         typeof data.availableSpots === 'number' ? data.availableSpots : data.available || data.availableSpots;
-      if (!parkingId || typeof availableSpots !== 'number') return;
+      if (!parkingId || typeof availableSpots !== 'number' || isNaN(availableSpots)) {
+        // if no numeric availableSpots provided, ignore availability logic
+      }
 
       setParkingSpaces((prev) => {
         const pid = String(parkingId);
@@ -128,6 +134,17 @@ export default function Home() {
           return prev;
         }
 
+        // If time-filter active and incoming availableSpots <= 0 -> treat as not available
+        if (startTime && endTime && typeof availableSpots === 'number' && availableSpots <= 0) {
+          // If it exists in the list, remove it
+          if (foundIdx >= 0) {
+            const copy = [...prev];
+            copy.splice(foundIdx, 1);
+            return copy;
+          }
+          return prev;
+        }
+
         // Otherwise incoming is approved (or no status given) and is online -> update or append
         if (foundIdx >= 0) {
           const copy = [...prev];
@@ -138,11 +155,16 @@ export default function Home() {
           if ((data.status && String(data.status).toLowerCase() !== 'submitted') || (typeof data.isOnline !== 'undefined' && !data.isOnline)) {
             return prev;
           }
+          // If time filter active, only append when availableSpots > 0
+          if (startTime && endTime && typeof availableSpots === 'number' && availableSpots <= 0) {
+            return prev;
+          }
           const newSpace = { ...data, __price: data.__price ?? computePriceMeta(data) };
           return [newSpace, ...prev];
         }
       });
 
+      // Now update filteredSpaces similarly (respecting time filter)
       setFilteredSpaces((prev) => {
         const pid = String(parkingId);
         const foundIdx = prev.findIndex((s: any) => {
@@ -153,8 +175,16 @@ export default function Home() {
         const incomingStatus = String(data.status || '').toLowerCase();
         const incomingOnline = typeof data.isOnline !== 'undefined' ? Boolean(data.isOnline) : true;
 
-        // If incoming status exists and is not approved OR incoming explicitly offline -> remove from filtered list
         if ((incomingStatus && incomingStatus !== 'submitted') || incomingOnline === false) {
+          if (foundIdx >= 0) {
+            const copy = [...prev];
+            copy.splice(foundIdx, 1);
+            return copy;
+          }
+          return prev;
+        }
+
+        if (startTime && endTime && typeof availableSpots === 'number' && availableSpots <= 0) {
           if (foundIdx >= 0) {
             const copy = [...prev];
             copy.splice(foundIdx, 1);
@@ -169,17 +199,21 @@ export default function Home() {
           return copy;
         } else {
           if ((data.status && String(data.status).toLowerCase() !== 'submitted') || (typeof data.isOnline !== 'undefined' && !data.isOnline)) return prev;
+          if (startTime && endTime && typeof availableSpots === 'number' && availableSpots <= 0) return prev;
           const newSpace = { ...data, __price: data.__price ?? computePriceMeta(data) };
           return [newSpace, ...prev];
         }
       });
 
-      // If selected becomes non-approved or offline, clear it; otherwise update selected
+      // If selected becomes non-approved, offline, or unavailable for the time filter, clear it; otherwise update selected
       setSelectedSpace((prev) => {
         if (!prev) return prev;
         const sid = prev._id ? (typeof prev._id === 'string' ? prev._id : String(prev._id)) : prev.id;
         if (sid === String(parkingId)) {
           if ((data.status && String(data.status).toLowerCase() !== 'submitted') || (typeof data.isOnline !== 'undefined' && !data.isOnline)) {
+            return null;
+          }
+          if (startTime && endTime && typeof availableSpots === 'number' && availableSpots <= 0) {
             return null;
           }
           return { ...prev, availableSpots, ...data };
@@ -195,7 +229,7 @@ export default function Home() {
       socket.off('parking-updated', handleParkingUpdate);
       socket.off('parking-released', handleParkingUpdate);
     };
-  }, [socket]);
+  }, [socket, startTime, endTime]); // <-- depend on start/end so realtime respects the filter
 
   // Debounced popup close
   const debouncedClosePopup = useCallback(() => {
@@ -305,15 +339,21 @@ export default function Home() {
     });
   };
 
-  // Load default markers (only approved)
+  // Load default markers (only approved). Respects startTime/endTime.
   const loadDefaultParkingMarkers = async (lat: number, lng: number) => {
     try {
       setLoading(true);
       if (typeof (parkingService as any).getAllSpaces === 'function') {
         try {
-          const all = await (parkingService as any).getAllSpaces();
+          const all = await (parkingService as any).getAllSpaces(startTime ?? undefined, endTime ?? undefined);
           if (Array.isArray(all) && all.length > 0) {
-            const allowed = onlyApproved(all).map((s) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
+            let allowed = onlyApproved(all).map((s) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
+
+            // If time filter active, only show spaces with availableSpots > 0
+            if (startTime && endTime) {
+              allowed = allowed.filter((s) => Number(s.availableSpots) > 0);
+            }
+
             setParkingSpaces(allowed);
             return;
           }
@@ -322,8 +362,14 @@ export default function Home() {
         }
       }
 
-      const spaces = await parkingService.getNearbySpaces(lat, lng);
-      const allowed = onlyApproved(spaces).map((s) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
+      const spaces = await parkingService.getNearbySpaces(lat, lng, startTime ?? undefined, endTime ?? undefined, true);
+
+      let allowed = onlyApproved(spaces).map((s) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
+
+      if (startTime && endTime) {
+        allowed = allowed.filter((s) => Number(s.availableSpots) > 0);
+      }
+
       setParkingSpaces(allowed || []);
     } catch (err) {
       console.error('Failed to load default parking markers', err);
@@ -338,13 +384,19 @@ export default function Home() {
   const fetchNearbyParkingSpaces = async (lat: number, lng: number) => {
     try {
       setLoading(true);
-      const spaces = await parkingService.getAllSpaces();
+
+      const spaces = await parkingService.getAllSpaces(startTime ?? undefined, endTime ?? undefined,true);
 
       const spacesWithPrice = (spaces || []).map((s: any) => {
         return { ...s, __price: s.__price ?? computePriceMeta(s) };
       });
 
-      const allowed = onlyApproved(spacesWithPrice);
+      let allowed = onlyApproved(spacesWithPrice);
+
+      if (startTime && endTime) {
+        allowed = allowed.filter((s) => Number(s.availableSpots) > 0);
+      }
+
       setParkingSpaces(allowed);
 
       if (allowed && allowed.length > 0) {
@@ -381,14 +433,10 @@ export default function Home() {
     setSelectedSpace(space);
     if (popupTimeout) clearTimeout(popupTimeout);
 
-    // Center map on marker but DO NOT force a very large zoom.
-    // This keeps the user's current zoom level (no jump).
     setViewport((prev) => ({
       ...prev,
       latitude: space.location.coordinates[1],
       longitude: space.location.coordinates[0],
-      // removed forced Math.max(prev.zoom ?? 16, 20) to avoid extreme zoom
-      // keeping zoom unchanged preserves the current map view.
     }));
 
     if (currentLocation) {
@@ -539,10 +587,8 @@ export default function Home() {
   // When user selects a search suggestion: center map & fetch that area's parkings,
   // but DO NOT enable the textual list filter.
   const handleLocationSelect = async (result: GeocodingResult) => {
-    // ensure textual filter is not applied
     setIsSearchFilterActive(false);
 
-    // show the selected address in the input for UX, but it won't be used as filter
     setSearchQuery(result.address || '');
     setSearchedLocation({ lat: result.latitude, lng: result.longitude });
     setViewport({ ...viewport, longitude: result.longitude, latitude: result.latitude, zoom: 16 });
@@ -550,19 +596,23 @@ export default function Home() {
 
     try {
       setLoading(true);
-      const spaces = await parkingService.getNearbySpaces(result.latitude, result.longitude);
+      const spaces = await parkingService.getNearbySpaces(lat, lng, startTime ?? undefined, endTime ?? undefined, true)
+;
 
-      // Attach price meta
       const spacesWithPrice = (spaces || []).map((s: any) => {
         return { ...s, __price: s.__price ?? computePriceMeta(s) };
       });
 
-      // keep only approved
-      const allowed = onlyApproved(spacesWithPrice);
+      let allowed = onlyApproved(spacesWithPrice);
+
+      if (startTime && endTime) {
+        allowed = allowed.filter((s) => Number(s.availableSpots) > 0);
+      }
+
       setParkingSpaces(allowed);
 
       if (!allowed || allowed.length === 0) {
-        toast.info('No parking spaces found in this area. Try increasing the search radius.');
+        toast.info('No parking spaces found in this area. Try increasing the search radius or remove time filter.');
       } else {
         toast.success(`Found ${allowed.length} parking spaces near ${result.address.split(',')[0]}`);
       }
@@ -578,10 +628,7 @@ export default function Home() {
   // When user types in input => enable textual filter behavior
   const handleSearchInputChange = async (query: string) => {
     setSearchQuery(query);
-
-    // typing indicates user might want to filter by text
     setIsSearchFilterActive(true);
-
     await searchLocations(query);
     debouncedSearch(query);
   };
@@ -650,6 +697,91 @@ export default function Home() {
         <div className="relative max-w-2xl mx-auto">
           <div className="relative">
             <MdSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-xl z-10" />
+            {/* Date/time filter inputs + Apply */}
+            <div className="mt-3 flex gap-2 items-center">
+              <div className="flex items-center gap-2">
+                <label className="text-xs text-gray-600">From</label>
+                <input
+                  type="datetime-local"
+                  value={startTime ?? ''}
+                  onChange={(e) => setStartTime(e.target.value || null)}
+                  className="border rounded px-2 py-1 text-sm"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label className="text-xs text-gray-600">To</label>
+                <input
+                  type="datetime-local"
+                  value={endTime ?? ''}
+                  onChange={(e) => setEndTime(e.target.value || null)}
+                  className="border rounded px-2 py-1 text-sm"
+                />
+              </div>
+
+              <button
+                onClick={async () => {
+                  try {
+                    setLoading(true);
+                    if (currentLocation) {
+                      const spaces = await parkingService.getNearbySpaces(
+                        currentLocation.lat,
+                        currentLocation.lng,
+                        startTime ?? undefined,
+                        endTime ?? undefined,
+                        true
+                      );
+                      let spacesWithPrice = (spaces || []).map((s: any) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
+                      let allowed = onlyApproved(spacesWithPrice);
+                      if (startTime && endTime) allowed = allowed.filter((s) => Number(s.availableSpots) > 0);
+                      setParkingSpaces(allowed);
+                    } else {
+                      const spaces = await parkingService.getAllSpaces(startTime ?? undefined, endTime ?? undefined,true);
+                      let spacesWithPrice = (spaces || []).map((s: any) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
+                      let allowed = onlyApproved(spacesWithPrice);
+                      if (startTime && endTime) allowed = allowed.filter((s) => Number(s.availableSpots) > 0);
+                      setParkingSpaces(allowed);
+                    }
+                  } catch (err) {
+                    console.error('Failed to refresh parking for selected time window', err);
+                    toast.error('Unable to apply time filter.');
+                  } finally {
+                    setLoading(false);
+                  }
+                }}
+                className="bg-blue-600 text-white px-3 py-1 rounded text-sm"
+              >
+                Apply
+              </button>
+
+              <button
+                onClick={() => {
+                  setStartTime(null);
+                  setEndTime(null);
+                  // reload default list without time filter
+                  (async () => {
+                    try {
+                      setLoading(true);
+                      if (currentLocation) {
+                        const spaces = await parkingService.getNearbySpaces(currentLocation.lat, currentLocation.lng);
+                        const spacesWithPrice = (spaces || []).map((s: any) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
+                        setParkingSpaces(onlyApproved(spacesWithPrice));
+                      } else {
+                        const spaces = await parkingService.getAllSpaces();
+                        const spacesWithPrice = (spaces || []).map((s: any) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
+                        setParkingSpaces(onlyApproved(spacesWithPrice));
+                      }
+                    } finally {
+                      setLoading(false);
+                    }
+                  })();
+                }}
+                className="px-2 py-1 border rounded text-sm"
+              >
+                Clear
+              </button>
+            </div>
+
             <input
               type="text"
               placeholder="Search for locations, areas, or landmarks..."
@@ -662,7 +794,7 @@ export default function Home() {
                 onClick={() => {
                   setSearchQuery('');
                   setShowSearchResults(false);
-                  setIsSearchFilterActive(false); // clear textual filter when user clears input
+                  setIsSearchFilterActive(false);
                   if (currentLocation) loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
                 }}
                 className="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
@@ -893,7 +1025,13 @@ export default function Home() {
         </div>
 
         <div className="h-full overflow-auto p-3">
-          <ParkingSpaceList spaces={filteredSpaces} onSpaceSelect={(space) => handleMarkerClick(space)} filters={filters} userLocation={searchedLocation || currentLocation} />
+          {/* pass optional props when not present elsewhere */}
+          <ParkingSpaceList
+            spaces={filteredSpaces}
+            onSpaceSelect={(space) => handleMarkerClick(space)}
+            filters={filters}
+            userLocation={searchedLocation || currentLocation || { lat: 0, lng: 0 }}
+          />
         </div>
       </div>
 

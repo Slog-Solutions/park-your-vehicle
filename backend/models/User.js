@@ -113,4 +113,4 @@ userSchema.methods.comparePassword = async function(candidatePassword) {
 };
 
 const User =  mongoose.model('ParkFinderSecondUser', userSchema);
-export default User;
+export default User

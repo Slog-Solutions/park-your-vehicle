@@ -1,3 +1,4 @@
+// src/components/map/ParkingPopup.tsx
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Popup } from 'react-map-gl';
@@ -50,46 +51,27 @@ export default function ParkingPopup({ space, onClose, onMouseEnter, onMouseLeav
   const discountPercent = priceMeta.discountPercent;
 
   // --- Photo handling: normalize to full URLs so <img src=...> always works ---
-  // Accepts:
-  // - space.photos as array of strings (either filenames like "abc.jpg" or full URLs),
-  // - space.photos as a single string,
-  // - array of objects with { filename } or { path }.
- // use the backend base URL set in .env (VITE_BASE_URL) or fallback to window.location.origin
-const API_BASE = (import.meta.env.VITE_BASE_URL?.replace(/\/$/, '') || window.location.origin);
-const CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME?.trim(); // optional
+  const API_BASE = (import.meta.env.VITE_BASE_URL?.replace(/\/$/, '') || window.location.origin);
+  const CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME?.trim();
 
-const makeUrl = (p: any) => {
-  if (!p) return null;
-  if (typeof p === 'string') {
-    // Already a full URL (including Cloudinary secure URLs)
-    if (p.startsWith('http://') || p.startsWith('https://')) return p;
-
-    // Server-relative path like '/uploads/...' -> prefix backend base URL
-    if (p.startsWith('/')) return `${API_BASE}${p}`;
-
-    // If the string looks like a Cloudinary public id / path (contains folder or 'aparkfinder' etc)
-    // and we have CLOUD_NAME provided in frontend env, construct a Cloudinary URL:
-    // e.g. 'aparkfinder/parking/abc.jpg' -> https://res.cloudinary.com/<cloud>/image/upload/aparkfinder/parking/abc.jpg
-    // or 'aparkfinder/parking/abc' -> add no extension (Cloudinary serves it)
-    if (CLOUD_NAME && p.includes('/')) {
-      // Prevent accidentally turning filenames like 'myphoto.jpg' into cloud URLs unless DB actually stored folder paths.
-      // Heuristic: if it contains folder-like segment (a slash), treat as cloud public id/path.
-      return `https://res.cloudinary.com/${CLOUD_NAME}/image/upload/${p}`;
+  const makeUrl = (p: any) => {
+    if (!p) return null;
+    if (typeof p === 'string') {
+      if (p.startsWith('http://') || p.startsWith('https://')) return p;
+      if (p.startsWith('/')) return `${API_BASE}${p}`;
+      if (CLOUD_NAME && p.includes('/')) {
+        return `https://res.cloudinary.com/${CLOUD_NAME}/image/upload/${p}`;
+      }
+      return `${API_BASE}/uploads/${p}`;
     }
-
-    // assume filename stored in DB -> /uploads/<filename>
-    return `${API_BASE}/uploads/${p}`;
-  }
-  // if object from multer like { filename, path }
-  if (typeof p === 'object') {
-    if (p.url) return p.url;
-    if (p.path && (p.path.startsWith('http://') || p.path.startsWith('https://'))) return p.path;
-    if (p.path && p.path.startsWith('/')) return `${API_BASE}${p.path}`;
-    if (p.filename) return `${API_BASE}/uploads/${p.filename}`;
-  }
-  return null;
-};
-
+    if (typeof p === 'object') {
+      if (p.url) return p.url;
+      if (p.path && (p.path.startsWith('http://') || p.path.startsWith('https://'))) return p.path;
+      if (p.path && p.path.startsWith('/')) return `${API_BASE}${p.path}`;
+      if (p.filename) return `${API_BASE}/uploads/${p.filename}`;
+    }
+    return null;
+  };
 
   const rawPhotos = (space as any).photos;
   const images = Array.isArray(rawPhotos) && rawPhotos.length > 0
@@ -99,8 +81,6 @@ const makeUrl = (p: any) => {
       : [
           'https://images.unsplash.com/photo-1560518883-ce09059eeffa?ixlib=rb-4.0.3&auto=format&fit=crop&w=400&q=80'
         ];
-
-  // --- end photo handling ---
 
   const handleBookNow = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -157,7 +137,7 @@ const makeUrl = (p: any) => {
       latitude={(space as any).location.coordinates[1]}
       longitude={(space as any).location.coordinates[0]}
       onClose={onClose}
-      closeButton={false} // Disable default close button
+      closeButton={false}
       closeOnClick={false}
       anchor="top"
       offset={[0, -15]}
@@ -176,7 +156,6 @@ const makeUrl = (p: any) => {
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
       >
-        {/* Custom Close Button - Smaller and better positioned */}
         <button
           onClick={onClose}
           className="absolute top-1.5 right-1.5 z-20 bg-white/95 hover:bg-red-50 text-gray-500 hover:text-red-600 rounded-full w-6 h-6 flex items-center justify-center transition-all duration-200 shadow-md border border-gray-200 hover:border-red-300"
@@ -185,7 +164,6 @@ const makeUrl = (p: any) => {
           <FaTimes className="text-xs" />
         </button>
 
-        {/* Image Section - More compact */}
         <div className="relative h-28 bg-gradient-to-br from-blue-400 to-purple-500">
           <img
             src={images[currentImageIndex]}
@@ -194,7 +172,6 @@ const makeUrl = (p: any) => {
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent"></div>
           
-          {/* Carousel Controls - Smaller */}
           {images.length > 1 && (
             <>
               <button
@@ -214,7 +191,6 @@ const makeUrl = (p: any) => {
             </>
           )}
           
-          {/* Rating Badge - Smaller */}
           {rating > 0 && (
             <div className="absolute top-2 left-2 bg-white/95 backdrop-blur-sm px-2 py-1 rounded-full flex items-center shadow-sm">
               <FaStar className="text-yellow-500 mr-1 text-2xs" />
@@ -222,7 +198,6 @@ const makeUrl = (p: any) => {
             </div>
           )}
 
-          {/* Price Tag - More compact */}
           <div className="absolute bottom-2 left-2 bg-gradient-to-r from-green-500 to-emerald-600 text-white px-2 py-1 rounded-full shadow-md flex items-center gap-1">
             {hasDiscount ? (
               <div className="flex items-center gap-1">
@@ -241,27 +216,22 @@ const makeUrl = (p: any) => {
           </div>
         </div>
 
-        {/* Content Area - More compact */}
         <div className="p-3">
-          {/* Title */}
           <h3 className="font-bold text-gray-900 text-sm mb-1 leading-tight line-clamp-1">
             {(space as any).title || 'Premium Parking Space'}
           </h3>
 
-          {/* Location */}
           <div className="flex items-start text-gray-600 mb-2">
             <FaMapMarkerAlt className="text-red-500 mr-1 text-2xs mt-0.5 flex-shrink-0" />
             <span className="text-xs leading-tight line-clamp-2">{street}, {city}</span>
           </div>
 
-          {/* Description */}
           {(space as any).description && (
             <p className="text-gray-600 text-xs mb-2 leading-relaxed line-clamp-2">
               {(space as any).description}
             </p>
           )}
 
-          {/* Amenities - More compact */}
           {amenities.length > 0 && (
             <div className="mb-2">
               <div className="flex flex-wrap gap-1">
@@ -288,7 +258,6 @@ const makeUrl = (p: any) => {
           )}
         </div>
 
-        {/* Footer with Book Button - More compact */}
         <div className="px-3 pb-3 pt-2 border-t border-gray-100 bg-gray-50/80">
           <button
             onClick={handleBookNow}

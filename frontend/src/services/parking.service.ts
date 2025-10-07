@@ -8,11 +8,23 @@ export const parkingService = {
    *
    * NOTE: If lat or lng is missing (null/undefined), this will fallback to getAllSpaces()
    * so callers that don't supply a location will receive the full list.
+   *
+   * @param lat optional latitude
+   * @param lng optional longitude
+   * @param startTime optional ISO datetime string (e.g. new Date().toISOString() or input value)
+   * @param endTime optional ISO datetime string
+   * @param onlyAvailable optional boolean - when true backend will return only spaces with availableSpots > 0
    */
-  async getNearbySpaces(lat?: number | null, lng?: number | null) {
-    // If lat/lng are not provided, return all locations
+  async getNearbySpaces(
+    lat?: number | null,
+    lng?: number | null,
+    startTime?: string | null,
+    endTime?: string | null,
+    onlyAvailable?: boolean
+  ) {
+    // If lat/lng are not provided, return all locations (and delegate time filtering to getAllSpaces)
     if (lat == null || lng == null) {
-      return this.getAllSpaces();
+      return this.getAllSpaces(startTime, endTime, onlyAvailable);
     }
 
     const params = new URLSearchParams({
@@ -20,19 +32,29 @@ export const parkingService = {
       lng: lng.toString(),
     });
 
-    // Backend endpoint for nearby/searchable parking
+    if (startTime) params.set('startTime', startTime);
+    if (endTime) params.set('endTime', endTime);
+    if (onlyAvailable) params.set('onlyAvailable', 'true');
+
     const url = `/parking?${params.toString()}`;
     const response = await api.get<ParkingSpace[]>(url);
     return response.data;
   },
 
   /**
-   * Get ALL parking spaces (no location filter).
-   * We call the same `/parking` endpoint but without lat/lng query params.
-   * Backend should return all non-deleted spaces when lat/lng are not included.
+   * Get all parking spaces (non-geo)
+   * @param startTime optional ISO datetime string
+   * @param endTime optional ISO datetime string
+   * @param onlyAvailable optional boolean - when true backend will return only spaces with availableSpots > 0
    */
-  async getAllSpaces() {
-    const response = await api.get<ParkingSpace[]>('/parking');
+  async getAllSpaces(startTime?: string | null, endTime?: string | null, onlyAvailable?: boolean) {
+    const params = new URLSearchParams();
+    if (startTime) params.set('startTime', startTime);
+    if (endTime) params.set('endTime', endTime);
+    if (onlyAvailable) params.set('onlyAvailable', 'true');
+
+    const url = params.toString() ? `/parking?${params.toString()}` : '/parking';
+    const response = await api.get<ParkingSpace[]>(url);
     return response.data;
   },
 
