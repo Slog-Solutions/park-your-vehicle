@@ -281,14 +281,7 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
             </motion.span>
           </motion.h1>
           
-          <motion.p
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 0.4 }}
-            className="text-xl text-gray-600 mb-8 max-w-2xl mx-auto"
-          >
-            Let's Park the Future Smarter — Together
-          </motion.p>
+        
 
           {/* Enhanced Search Bar */}
           <motion.div
@@ -313,14 +306,7 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
           transition={{ duration: 0.8, delay: 0.8 }}
           className="mb-12"
         >
-          <motion.h2 
-            className="text-3xl font-bold text-center text-gray-900 mb-8"
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-          >
-            Premium Benefits
-          </motion.h2>
+          
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-6 max-w-4xl mx-auto">
             {popularAreas.map((area, index) => (
