@@ -18,7 +18,7 @@ import { useMapContext } from '../context/MapContext';
 import { ParkingSpace } from '../types/parking';
 import { parkingService } from '../services/parking.service';
 import { toast } from 'react-toastify';
-import { SearchBar } from './SearchBar';
+import { SearchBar,AnimatedSearchBar } from './SearchBar';
 import { SearchOverlay } from './SearchOverlayProps';
 import { useNavigate } from 'react-router-dom';
 
@@ -253,50 +253,30 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
           transition={{ duration: 0.8 }}
           className="text-center mb-12 mt-8"
         >
-          <motion.h1
-            className="text-5xl sm:text-7xl font-bold text-gray-900 mb-6"
-            initial={{ opacity: 0, y: 50 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 0.2 }}
-          >
-            Find your perfect{' '}
-            <motion.span 
-              className="text-red-600 relative"
-              animate={{ 
-                backgroundPosition: ['0%', '100%'],
-              }}
-              transition={{ 
-                duration: 3, 
-                repeat: Infinity,
-                repeatType: "reverse"
-              }}
-              style={{
-                background: 'linear-gradient(45deg, #dc2626, #ef4444, #dc2626)',
-                backgroundSize: '200% 200%',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-              }}
-            >
-              parking...
-            </motion.span>
-          </motion.h1>
           
         
 
           {/* Enhanced Search Bar */}
-          <motion.div
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 0.6 }}
-            className="max-w-2xl mx-auto mb-12"
-          >
-            <SearchBar
-              onOpen={() => {
-                setIsSearchOpen(true);
-                onProceed?.();
-              }}
-            />
-          </motion.div>
+          {/* --- place full-width SearchBar outside the centered container so it can stretch --- */}
+
+
+{/* Hero Section */}
+<motion.div
+  initial={{ opacity: 0, y: 30 }}
+  animate={{ opacity: 1, y: 0 }}
+  transition={{ duration: 0.8 }}
+  className="text-center mb-16 mt-12"
+>
+  {/* New Clean Animated Search Bar */}
+  <AnimatedSearchBar
+    onOpen={() => {
+      setIsSearchOpen(true);
+      onProceed?.();
+    }}
+  />
+</motion.div>
+
+
         </motion.div>
 
         {/* Popular Areas Grid with Enhanced Animations */}
@@ -440,18 +420,20 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
           </div>
         </motion.div>
 
-        {/* Quick Stats */}
+        {/* Enhanced Quick Stats with 2 additional features */}
         <motion.div
           initial={{ opacity: 0, y: 50 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, delay: 1.4 }}
-          className="grid grid-cols-2 sm:grid-cols-4 gap-6 max-w-2xl mx-auto mt-12"
+          className="grid grid-cols-2 sm:grid-cols-6 gap-4 max-w-4xl mx-auto mt-12"
         >
           {[
             { icon: <Car className="w-6 h-6" />, value: '10K+', label: 'Spaces' },
             { icon: <Map className="w-6 h-6" />, value: '50+', label: 'Cities' },
             { icon: <Star className="w-6 h-6" />, value: '4.8', label: 'Rating' },
             { icon: <Shield className="w-6 h-6" />, value: '24/7', label: 'Security' },
+            { icon: <Zap className="w-6 h-6" />, value: '500+', label: 'EV Charging' },
+            { icon: <Clock className="w-6 h-6" />, value: 'Instant', label: 'Booking' },
           ].map((stat, index) => (
             <motion.div
               key={stat.label}
@@ -466,8 +448,8 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
               >
                 {stat.icon}
               </motion.div>
-              <div className="text-2xl font-bold text-gray-900">{stat.value}</div>
-              <div className="text-sm text-gray-600">{stat.label}</div>
+              <div className="text-xl font-bold text-gray-900">{stat.value}</div>
+              <div className="text-xs text-gray-600">{stat.label}</div>
             </motion.div>
           ))}
         </motion.div>
