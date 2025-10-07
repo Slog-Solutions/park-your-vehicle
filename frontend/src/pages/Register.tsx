@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'react-toastify';
@@ -16,32 +16,51 @@ export default function Register() {
   const { register, googleLogin } = useAuth();
   const navigate = useNavigate();
 
+  // Guard to prevent duplicate submission and hold the in-flight promise
+  const isSubmittingRef = useRef(false);
+  const ongoingPromiseRef = useRef<Promise<any> | null>(null);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    console.log("1.> entered handleSubmit")
     if (formData.password !== formData.confirmPassword) {
       toast.error('Passwords do not match');
       return;
-    }
+    }   console.log("2.> setting Loading true")
     setLoading(true);
+       console.log("3.> entered try")
     try {
       await register(formData.name, formData.email, formData.password);
-      toast.success('Registration successful! Please check your email for verification.');
+       console.log("3.> sending data")
+      
+       console.log("4.> usenavidate")
       navigate('/login', { replace: true });
     } catch (error: any) {
+         console.log("2a.> Catch")
       console.error(error);
       toast.error(error.message || 'Registration failed');
     } finally {
+       console.log("2c.> FINALLY")
       setLoading(false);
     }
   };
 
   const handleGoogleSuccess = async (credentialResponse: any) => {
     try {
+      // optional: block google login while a normal registration is in-flight
+      if (isSubmittingRef.current) {
+        toast.info('Please wait until the current request finishes');
+        return;
+      }
+      setLoading(true);
       await googleLogin(credentialResponse.credential);
       toast.success('Google registration successful!');
       navigate('/', { replace: true });
     } catch (error: any) {
-      toast.error(error.message || 'Google registration failed');
+      console.error('[WEB DEBUG] googleLogin failed', error);
+      toast.error(error?.message || 'Google registration failed');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -200,6 +219,6 @@ export default function Register() {
           </p>
         </div>
       </div>
-    </div>
-  );
+    </div>
+  );
 }

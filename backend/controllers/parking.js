@@ -1,6 +1,106 @@
 // controllers/parking.js
 import mongoose from 'mongoose';
 import ParkingSpace from '../models/ParkingSpace.js';
+import cloudinary from '../config/cloudinary.js';
+import streamifier from 'streamifier';
+import fs from 'fs';
+import path from 'path';
+import BookedSlot from '../models/BookedSlot.js';
+
+/**
+ * Helper to make accessible photo URL from multer file object or stored filename.
+ * - If file has .path and it's already a web-accessible path, use that.
+ * - Otherwise, if filename is provided, construct URL using request host (done in endpoints
+ *   where `req` is available) or fallback to '/uploads/<filename>'.
+ *
+ * Note: For endpoints that only have parkingSpace object (not the original req.files),
+ * we normalize existing photo strings into full URLs using server host info when available.
+ */
+function makePhotoUrlFromFile(req, file) {
+  // If multer provided path that is already usable (e.g., '/uploads/xxx' or full path), prefer it.
+  if (file.path) {
+    // If file.path is absolute filesystem path (contains drive letter or starts with '/mnt' etc),
+    // we will prefer file.filename to build a public URL.
+    // If file.path already looks like a URL path (starts with '/' or 'http'), use it.
+    if (typeof file.path === 'string' && (file.path.startsWith('/') || file.path.startsWith('http'))) {
+      // If it is absolute fs path that starts with '/', still better construct using filename below.
+      // Heuristic: if path contains 'uploads' and not '/mnt', use it
+      if (file.path.includes('/uploads/') && !file.path.startsWith('/mnt')) {
+        return (file.path.startsWith('http') ? file.path : `${req.protocol}://${req.get('host')}${file.path}`);
+      }
+    }
+  }
+
+  // If multer provides filename, construct an uploads URL
+  if (file.filename) {
+    return `${req.protocol}://${req.get('host')}/uploads/${file.filename}`;
+  }
+
+  // Fallback: if only file.path present but not a nice web path, try to use its basename
+  if (file.path) {
+    const parts = file.path.split(/[\\/]/);
+    const filename = parts[parts.length - 1];
+    return `${req.protocol}://${req.get('host')}/uploads/${filename}`;
+  }
+
+  // As absolute fallback
+  return null;
+}
+
+function makePhotoUrlFromString(req, photoStr) {
+  if (!photoStr) return photoStr;
+  if (photoStr.startsWith('http://') || photoStr.startsWith('https://')) return photoStr;
+  if (photoStr.startsWith('/')) {
+    // relative path on server
+    return `${req.protocol}://${req.get('host')}${photoStr}`;
+  }
+  // assume filename stored, build from /uploads/
+  return `${req.protocol}://${req.get('host')}/uploads/${photoStr}`;
+}
+
+/**
+ * Upload a Buffer to Cloudinary using upload_stream.
+ * Returns result object from Cloudinary (contains secure_url).
+ */
+function uploadBufferToCloudinary(buffer, originalName, folder) {
+  return new Promise((resolve, reject) => {
+    const opts = {
+      folder: folder || process.env.CLOUDINARY_UPLOAD_FOLDER || 'aparkfinder/parking',
+      public_id: originalName ? originalName.replace(/\.[^/.]+$/, '') + '-' + Date.now() : undefined,
+      overwrite: false,
+      resource_type: 'image',
+      transformation: [{ quality: 'auto' }, { fetch_format: 'auto' }],
+    };
+
+    const uploadStream = cloudinary.uploader.upload_stream(opts, (error, result) => {
+      if (error) return reject(error);
+      resolve(result);
+    });
+
+    streamifier.createReadStream(buffer).pipe(uploadStream);
+  });
+}
+
+/**
+ * Upload a file by local path to Cloudinary.
+ * Returns result object from Cloudinary (contains secure_url).
+ */
+function uploadFilePathToCloudinary(filePath, originalName, folder) {
+  return new Promise((resolve, reject) => {
+    const opts = {
+      folder: folder || process.env.CLOUDINARY_UPLOAD_FOLDER || 'aparkfinder/parking',
+      public_id: originalName ? originalName.replace(/\.[^/.]+$/, '') + '-' + Date.now() : undefined,
+      overwrite: false,
+      resource_type: 'image',
+      transformation: [{ quality: 'auto' }, { fetch_format: 'auto' }],
+    };
+
+    cloudinary.uploader.upload(filePath, opts, (error, result) => {
+      if (error) return reject(error);
+      resolve(result);
+    });
+  });
+}
 
 export const registerParkingSpace = async (req, res) => {
   if (!req.user) {
@@ -16,7 +116,7 @@ export const registerParkingSpace = async (req, res) => {
       pricePerHour,
       priceParking,
       availability,
-      availableSpots,
+      totalSpots,
       amenities,
       discount, // <-- may be string (FormData) or number (JSON)
     } = req.body;
@@ -90,7 +190,57 @@ export const registerParkingSpace = async (req, res) => {
     const photos = [];
     if (req.files && req.files.length > 0) {
       for (const file of req.files) {
-        photos.push(file.filename); // or file.path depending on your multer config
+        // If multer provided buffer (memoryStorage), upload to Cloudinary
+        if (file.buffer) {
+          try {
+            const result = await uploadBufferToCloudinary(file.buffer, file.originalname, process.env.CLOUDINARY_UPLOAD_FOLDER);
+            if (result && result.secure_url) {
+              photos.push(result.secure_url);
+              continue;
+            } else if (result && result.url) {
+              photos.push(result.url);
+              continue;
+            }
+          } catch (err) {
+            console.error('Cloudinary upload failed for', file.originalname, err);
+            // fall through to try existing heuristics below
+          }
+        }
+
+        // If multer wrote file to disk (diskStorage), try uploading that path
+        if (file.path) {
+          try {
+            const result = await uploadFilePathToCloudinary(file.path, file.originalname, process.env.CLOUDINARY_UPLOAD_FOLDER);
+            if (result && result.secure_url) {
+              photos.push(result.secure_url);
+              // attempt to remove local file after successful upload (best-effort)
+              try {
+                fs.unlinkSync(file.path);
+              } catch (rmErr) {
+                // non-fatal
+                console.warn('Failed to remove local temp file', file.path, rmErr);
+              }
+              continue;
+            } else if (result && result.url) {
+              photos.push(result.url);
+              try {
+                fs.unlinkSync(file.path);
+              } catch (rmErr) {
+                console.warn('Failed to remove local temp file', file.path, rmErr);
+              }
+              continue;
+            }
+          } catch (err) {
+            console.error('Cloudinary upload from path failed for', file.path, err);
+            // fall through to existing heuristics
+          }
+        }
+
+        // prefer building full URL for frontend using existing heuristics
+        const url = makePhotoUrlFromFile(req, file);
+        if (url) photos.push(url);
+        else if (file.filename) photos.push(`/uploads/${file.filename}`);
+        else if (file.path) photos.push(file.path);
       }
     }
 
@@ -134,7 +284,7 @@ export const registerParkingSpace = async (req, res) => {
       address: addressParsed,
       pricePerHour,
       priceParking,
-      availableSpots,
+      totalSpots,
       availability: availabilityParsed,
       amenities: amenitiesParsed,
       photos,
@@ -144,9 +294,21 @@ export const registerParkingSpace = async (req, res) => {
     console.log('registered parking space details', parkingSpace);
 
     await parkingSpace.save();
+
+    // ensure returned object has full photo URLs (in case model modified them)
+    const parkingObj = parkingSpace.toObject();
+    if (Array.isArray(parkingObj.photos)) {
+      parkingObj.photos = parkingObj.photos.map((p) => {
+        if (!p) return p;
+        if (p.startsWith('http://') || p.startsWith('https://')) return p;
+        if (p.startsWith('/')) return `${req.protocol}://${req.get('host')}${p}`;
+        return `${req.protocol}://${req.get('host')}/uploads/${p}`;
+      });
+    }
+
     res
       .status(201)
-      .json({ message: 'Parking space registered successfully!', data: parkingSpace });
+      .json({ message: 'Parking space registered successfully!', data: parkingObj });
   } catch (error) {
     console.error('Error registering parking space:', error.message);
     res
@@ -195,13 +357,81 @@ export const updateParkingSpace = async (req, res) => {
       return res.status(403).json({ message: 'Not authorized' });
     }
 
+    // If new files uploaded, upload them to Cloudinary and append to existing photos
+    if (req.files && req.files.length > 0) {
+      const newPhotos = [];
+      for (const file of req.files) {
+        if (file.buffer) {
+          try {
+            const result = await uploadBufferToCloudinary(file.buffer, file.originalname, process.env.CLOUDINARY_UPLOAD_FOLDER);
+            if (result && result.secure_url) {
+              newPhotos.push(result.secure_url);
+              continue;
+            } else if (result && result.url) {
+              newPhotos.push(result.url);
+              continue;
+            }
+          } catch (err) {
+            console.error('Cloudinary upload failed for update:', file.originalname, err);
+            // fall through to existing heuristics
+          }
+        }
+
+        if (file.path) {
+          try {
+            const result = await uploadFilePathToCloudinary(file.path, file.originalname, process.env.CLOUDINARY_UPLOAD_FOLDER);
+            if (result && result.secure_url) {
+              newPhotos.push(result.secure_url);
+              try {
+                fs.unlinkSync(file.path);
+              } catch (rmErr) {
+                console.warn('Failed to remove local temp file', file.path, rmErr);
+              }
+              continue;
+            } else if (result && result.url) {
+              newPhotos.push(result.url);
+              try {
+                fs.unlinkSync(file.path);
+              } catch (rmErr) {
+                console.warn('Failed to remove local temp file', file.path, rmErr);
+              }
+              continue;
+            }
+          } catch (err) {
+            console.error('Cloudinary upload from path failed for update:', file.path, err);
+            // fall through to heuristics
+          }
+        }
+
+        const url = makePhotoUrlFromFile(req, file);
+        if (url) newPhotos.push(url);
+        else if (file.filename) newPhotos.push(`/uploads/${file.filename}`);
+        else if (file.path) newPhotos.push(file.path);
+      }
+
+      // merge with any existing photos (keeping existing ones)
+      const existingPhotos = Array.isArray(parkingSpace.photos) ? parkingSpace.photos : [];
+      req.body.photos = [...existingPhotos, ...newPhotos];
+    }
+
     const updatedSpace = await ParkingSpace.findByIdAndUpdate(
       req.params.id,
       { $set: req.body },
       { new: true }
     );
 
-    res.json(updatedSpace);
+    // normalize photo URLs before sending
+    const updatedObj = updatedSpace ? updatedSpace.toObject() : null;
+    if (updatedObj && Array.isArray(updatedObj.photos)) {
+      updatedObj.photos = updatedObj.photos.map((p) => {
+        if (!p) return p;
+        if (p.startsWith('http://') || p.startsWith('https://')) return p;
+        if (p.startsWith('/')) return `${req.protocol}://${req.get('host')}${p}`;
+        return `${req.protocol}://${req.get('host')}/uploads/${p}`;
+      });
+    }
+
+    res.json(updatedObj);
   } catch (error) {
     console.log(error);
 
@@ -239,7 +469,18 @@ export const setOnlineStatus = async (req, res) => {
     parkingSpace.isOnline = isOnline;
     await parkingSpace.save();
 
-    return res.json({ message: 'Status updated', parkingSpace });
+    // Normalize photos for response
+    const psObj = parkingSpace.toObject();
+    if (Array.isArray(psObj.photos)) {
+      psObj.photos = psObj.photos.map((p) => {
+        if (!p) return p;
+        if (p.startsWith('http://') || p.startsWith('https://')) return p;
+        if (p.startsWith('/')) return `${req.protocol}://${req.get('host')}${p}`;
+        return `${req.protocol}://${req.get('host')}/uploads/${p}`;
+      });
+    }
+
+    return res.json({ message: 'Status updated', parkingSpace: psObj });
   } catch (error) {
     console.error('Error setting online status', error);
     return res.status(500).json({ message: 'Failed to set online status' });
@@ -271,30 +512,100 @@ export const deleteParkingSpace = async (req, res) => {
 // ✅ Modified: returns ALL parking spaces if no lat/lng, otherwise nearby
 export const getParkingSpaces = async (req, res) => {
   try {
-    const { lat, lng, radius = 5000 } = req.query;
+    const { lat, lng, radius, startTime, endTime, onlyAvailable } = req.query;
 
-    let query = { isDeleted: { $ne: true } };
+    const query = { isDeleted: { $ne: true } };
 
+    // optional geo filter
     if (lat && lng) {
+      const maxDistance = radius ? parseInt(radius, 10) : 5000; // default 5km if radius not provided
       query.location = {
         $near: {
           $geometry: {
             type: 'Point',
             coordinates: [parseFloat(lng), parseFloat(lat)],
           },
-          $maxDistance: parseInt(radius),
+          $maxDistance: maxDistance,
         },
       };
     }
 
-    const parkingSpaces = await ParkingSpace.find(query)
-      .populate('owner', 'name')
-      .sort('-createdAt');
+    // fetch raw parking documents (lean() makes them plain objects)
+    const parkings = await ParkingSpace.find(query).populate('owner', 'name').lean();
 
-    res.json(parkingSpaces);
-  } catch (error) {
-    console.error('Error fetching parking spaces:', error.message);
-    res.status(500).json({ message: 'Failed to get parking spaces' });
+    // If no time window requested, just attach fallback availableSpots = totalSpots or stored availableSpots
+    let parsedStart = null;
+    let parsedEnd = null;
+    if (startTime && endTime) {
+      parsedStart = new Date(startTime);
+      parsedEnd = new Date(endTime);
+      if (isNaN(parsedStart) || isNaN(parsedEnd) || parsedEnd.getTime() <= parsedStart.getTime()) {
+        return res.status(400).json({ message: 'Invalid startTime or endTime' });
+      }
+    }
+
+    // compute availability for each parking (if time window provided)
+    const results = await Promise.all(
+      parkings.map(async (p) => {
+        const out = { ...p };
+
+        // find numeric total spots from likely field names
+        const totalSpots =
+          Number(p.totalSpots ?? p.total_spots ?? p.slots ?? p.capacity ?? p.total ?? 0) || 0;
+
+        out.totalSpots = totalSpots;
+
+        if (parsedStart && parsedEnd) {
+          // overlap condition: existing.startTime < newEnd && existing.endTime > newStart
+          const overlapQuery = {
+            parkingSpace: p._id,
+            startTime: { $lt: parsedEnd },
+            endTime: { $gt: parsedStart },
+          };
+
+          // Count booked slots which overlap the requested interval
+          const overlappingCount = await BookedSlot.countDocuments(overlapQuery);
+
+          const availableSpots = Math.max(0, totalSpots - overlappingCount);
+          out.availableSpots = availableSpots;
+        } else {
+          // If no time window provided, fallback to existing metric (if any), else use totalSpots
+          out.availableSpots = Number(p.availableSpots ?? totalSpots);
+        }
+
+        // Normalize photos/urls if your app expects full URLs (optional)
+        if (Array.isArray(out.photos)) {
+          out.photos = out.photos.map((ph) => {
+            if (!ph) return ph;
+            if (typeof ph === 'string') {
+              if (ph.startsWith('http://') || ph.startsWith('https://')) return ph;
+              if (ph.startsWith('/')) return `${req.protocol}://${req.get('host')}${ph}`;
+              return `${req.protocol}://${req.get('host')}/uploads/${ph}`;
+            }
+            return ph;
+          });
+        }
+
+        return out;
+      })
+    );
+
+    // If caller requested onlyAvailable=true, filter out those with 0 availability (when time window provided)
+    let filtered = results;
+    if (parsedStart && parsedEnd && String(onlyAvailable).toLowerCase() === 'true') {
+      filtered = results.filter((r) => Number(r.availableSpots) > 0);
+    }
+
+    // sort by createdAt or any other preference (optional)
+    filtered.sort((a, b) => {
+      if (a.createdAt && b.createdAt) return new Date(b.createdAt) - new Date(a.createdAt);
+      return 0;
+    });
+
+    return res.json(filtered);
+  } catch (err) {
+    console.error('[getParkingSpaces] error:', err);
+    return res.status(500).json({ message: 'Failed to fetch parking spaces', error: err.message });
   }
 };
 
@@ -307,7 +618,18 @@ export const getParkingSpaceById = async (req, res) => {
     if (!parkingSpace || parkingSpace.isDeleted) {
       return res.status(404).json({ message: 'Parking space not found' });
     }
-    res.json(parkingSpace);
+
+    const obj = parkingSpace.toObject();
+    if (Array.isArray(obj.photos)) {
+      obj.photos = obj.photos.map((p) => {
+        if (!p) return p;
+        if (p.startsWith('http://') || p.startsWith('https://')) return p;
+        if (p.startsWith('/')) return `${req.protocol}://${req.get('host')}${p}`;
+        return `${req.protocol}://${req.get('host')}/uploads/${p}`;
+      });
+    }
+
+    res.json(obj);
   } catch (error) {
     res.status(500).json({ message: 'Failed to get parking space' });
   }
@@ -318,7 +640,21 @@ export const getMyParkingSpaces = async (req, res) => {
     const parkingSpaces = await ParkingSpace.find({ owner: req.user._id, isDeleted: { $ne: true } }).sort(
       '-createdAt'
     );
-    res.json(parkingSpaces);
+
+    const normalized = parkingSpaces.map(ps => {
+      const obj = ps.toObject();
+      if (Array.isArray(obj.photos)) {
+        obj.photos = obj.photos.map((p) => {
+          if (!p) return p;
+          if (p.startsWith('http://') || p.startsWith('https://')) return p;
+          if (p.startsWith('/')) return `${req.protocol}://${req.get('host')}${p}`;
+          return `${req.protocol}://${req.get('host')}/uploads/${p}`;
+        });
+      }
+      return obj;
+    });
+
+    res.json(normalized);
   } catch (error) {
     res.status(500).json({ message: 'Failed to get your parking spaces' });
   }

@@ -13,6 +13,14 @@ const userSchema = new mongoose.Schema({
     unique: true,
     lowercase: true,
   },
+  phone: {
+    type: String,
+    default: null,
+  },
+  phoneVerified: {
+    type: Boolean,
+    default: false,
+  },
   onlineStatus: {
    type: Boolean,
    default: false,
@@ -31,6 +39,22 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
+  isCaptain:
+   { type: Boolean, default: false,
+    },
+  captainAreas:
+   [{ type: String }],
+
+  // NEW: single region assigned to the user (captain)
+  // This field will be used to filter which parking spaces the captain can view/review.
+  // Stored as lowercase for consistent comparisons.
+  region: {
+    type: String,
+    trim: true,
+    lowercase: true,
+    default: null,
+  },
+
   isAdmin: {
     type: Boolean,
     default: false,
@@ -89,4 +113,4 @@ userSchema.methods.comparePassword = async function(candidatePassword) {
 };
 
 const User =  mongoose.model('ParkFinderSecondUser', userSchema);
-export default User;
+export default User

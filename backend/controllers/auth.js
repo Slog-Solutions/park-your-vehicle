@@ -5,60 +5,130 @@ import { OAuth2Client } from 'google-auth-library';
 import crypto from 'crypto';
 import User from '../models/User.js';
 import { sendVerificationEmail, sendPasswordResetEmail } from '../utils/email.js';
+import Twilio from 'twilio';
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+const twilioClient = Twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+const TWILIO_VERIFY_SID = process.env.TWILIO_VERIFY_SERVICE_SID;
 
-const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
-    expiresIn: '30d',
-  });
+/**
+ * Single generateToken function that accepts either:
+ * - a user object (preferred) -> will include id, isAdmin, isCaptain in payload
+ * - or an id string -> will include only id in payload
+ *
+ * This keeps backward compatibility with existing calls that pass user._id.
+ */
+const generateToken = (userOrId) => {
+  // If a string (or something that's not an object) was passed, treat it as id
+  if (!userOrId || typeof userOrId === 'string' || typeof userOrId === 'number') {
+    const id = typeof userOrId === 'string' || typeof userOrId === 'number' ? userOrId : undefined;
+    return jwt.sign({ id }, process.env.JWT_SECRET, {
+      expiresIn: '30d',
+    });
+  }
+
+  // If a user object was passed, include flags
+  const user = userOrId;
+  return jwt.sign(
+    {
+      id: user._id,
+      isAdmin: !!user.isAdmin,
+      isCaptain: !!user.isCaptain,
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: '7d' }
+  );
 };
 
+//for easy Register 
 export const register = async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
+    console.log("Validation errors:", errors.array());
     return res.status(400).json({ errors: errors.array() });
   }
 
   try {
     const { name, email, password } = req.body;
+    console.log("Registering user:", email);
 
-    // prevent duplicates
-    const existing = await User.findOne({ email });
-    if (existing) {
+    // Check if user already exists
+    let user = await User.findOne({ email });
+    if (user) {
       return res.status(400).json({ message: 'User already exists' });
     }
 
-    const verificationToken = crypto.randomBytes(20).toString('hex');
-    const user = new User({
+    // Create new user
+    user = new User({
       name,
       email,
       password,
-      verificationToken,
-      verificationExpire: Date.now() + 24 * 60 * 60 * 1000,
     });
 
-    // Save user - respond success regardless of email send result
-    await user.save();
+    // Save user
+    const savedUser = await user.save();
+    console.log("User saved:", savedUser._id);
 
-    // try sending email, but don't fail the HTTP response if it throws
-    try {
-      await sendVerificationEmail(email, verificationToken);
-    } catch (emailErr) {
-      console.error('Warning: sendVerificationEmail failed for', email, emailErr);
-      // optional: you can set a flag on user to retry sending later
-    }
-
+    // Respond with success message
     return res.status(201).json({
-      message: 'User registered successfully. Please check your email for verification.',
+      message: 'User registered successfully.',
     });
-  } catch (err) {
-    console.error('Register error:', err);
-    return res.status(500).json({ message: 'Registration failed on server' });
+
+  } catch (error) {
+    console.error("Registration error:", error);
+    res.status(500).json({ message: 'Server error. Please try again later.' });
   }
 };
 
-// set online status for the authenticated user
+
+// POST /api/auth/send-phone-otp
+export const sendPhoneOtp = async (req, res) => {
+  try {
+    const { phone } = req.body;
+    if (!phone) return res.status(400).json({ message: 'Phone is required' });
+
+    const verification = await twilioClient.verify
+      .services(TWILIO_VERIFY_SID)
+      .verifications.create({ to: phone, channel: 'sms' });
+
+    return res.json({ message: 'OTP sent', status: verification.status });
+  } catch (error) {
+    console.error('sendPhoneOtp error', error);
+    return res.status(500).json({ message: 'Failed to send OTP' });
+  }
+};
+
+// POST /api/auth/verify-phone-otp
+export const verifyPhoneOtp = async (req, res) => {
+  try {
+    const { phone, code } = req.body;
+    if (!phone || !code) return res.status(400).json({ message: 'Phone and code required' });
+
+    const verificationCheck = await twilioClient.verify
+      .services(TWILIO_VERIFY_SID)
+      .verificationChecks.create({ to: phone, code });
+
+    if (verificationCheck.status === 'approved') {
+      const userId = req.user && req.user.id;
+      if (!userId) return res.status(401).json({ message: 'Not authenticated' });
+
+      const user = await User.findById(userId);
+      if (!user) return res.status(404).json({ message: 'User not found' });
+
+      user.phone = phone;
+      user.phoneVerified = true;
+      await user.save();
+
+      return res.json({ message: 'Phone verified', phone: user.phone, phoneVerified: true });
+    }
+    return res.status(400).json({ message: 'Invalid code' });
+  } catch (error) {
+    console.error('verifyPhoneOtp error', error);
+    return res.status(500).json({ message: 'Failed to verify OTP' });
+  }
+};
+
+
 export const setOnlineStatus = async (req, res) => {
   try {
     // expect { online: true/false } in request body
@@ -155,12 +225,12 @@ export const login = async (req, res) => {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
-    if (!user.isVerified) {
-      return res.status(401).json({ 
-        message: 'Please verify your email before logging in',
-        needsVerification: true 
-      });
-    }
+    // if (!user.isVerified) {
+    //   return res.status(401).json({ 
+    //     message: 'Please verify your email before logging in',
+    //     needsVerification: true 
+    //   });
+    // }
 
     const token = generateToken(user._id);
 
@@ -253,14 +323,20 @@ export const googleAuth = async (req, res) => {
     const token = generateToken(user._id);
 
     res.json({
-      token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        isVerified: user.isVerified,
-      },
-    });
+  token,
+  user: {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    isVerified: user.isVerified,
+    phone: user.phone || null,
+    phoneVerified: !!user.phoneVerified,
+    kycStatus: user.kycStatus || null,     // or kycCompleted flag if you use that
+    role: user.role || null,
+    // add other safe fields you want available immediately
+  },
+});
+
   } catch (error) {
     res.status(500).json({ message: 'Google authentication failed' });
   }

@@ -20,8 +20,7 @@ export default function Favorite() {
   const [parkingSpaces, setParkingSpaces] = useState<ParkingSpace[]>([]);
   const [selectedSpace, setSelectedSpace] = useState<ParkingSpace | null>(null);
   const [currentLocation, setCurrentLocation] = useState<{ lat: number; lng: number } | null>(null);
-  const [searchRadius, setSearchRadius] = useState(5000);
-  const [searchedLocation, setSearchedLocation] = useState<{ lat: number; lng: number } | null>(null);
+    const [searchedLocation, setSearchedLocation] = useState<{ lat: number; lng: number } | null>(null);
   const { user } = useAuth();
   const [filters, setFilters] = useState({
     amenities: {
@@ -122,10 +121,7 @@ export default function Favorite() {
       </Map>
 
       <ParkingSpaceList
-        spaces={parkingSpaces}
-        searchRadius={searchRadius}
-        onRadiusChange={setSearchRadius}
-        onSpaceSelect={(space) => {
+        spaces={parkingSpaces}onSpaceSelect={(space) => {
           navigate('/parking-details', { state: { space, user } });
         }}
         filters={filters}

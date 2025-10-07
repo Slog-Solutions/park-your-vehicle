@@ -1,65 +1,83 @@
 import cron from 'node-cron';
-import mongoose from 'mongoose';
 import Booking from './models/Booking.js';
-import ParkingSpace from './models/ParkingSpace.js';
+import UserToken from './models/UserToken.js';
+import NotificationService from './service/NotificationService.js';
 
-// This function checks bookings and marks them completed when endTime <= now
-export const startBookingCompletionCron = () => {
-  // Run every minute
-  cron.schedule('* * * * *', async () => {
-    try {
-      const now = new Date();
-      // Find bookings that are accepted/confirmed and whose endTime is in the past but not yet marked completed
-      const toComplete = await Booking.find({
-        status: { $in: ['accepted', 'confirmed'] },
-        endTime: { $lte: now },
-        completedAt: null,
-      });
+// Helper: send notification to all tokens for user, skip invalid
+const sendNotificationToUser = async (booking, minutesBefore) => {
+  if (!booking.user) return;
 
-      for (const booking of toComplete) {
-        booking.status = 'completed';
-        booking.completedAt = new Date();
-        await booking.save();
+  try {
+    console.log(`[Reminder] Preparing to send ${minutesBefore}-min reminder for booking ${booking._id}`);
 
-        // Optional: free the slot in parkingSpace availability
-        try {
-          if (booking.parkingSpace) {
-            const startDateMidnight = new Date(booking.startTime);
-            startDateMidnight.setHours(0, 0, 0, 0);
-            const startTime = new Date(booking.startTime);
-            const endTime = new Date(booking.endTime);
+    const tokens = (await UserToken.find({ userId: booking.user }).select('token -_id'))
+      .map(t => t.token)
+      .filter(Boolean);
 
-            await ParkingSpace.findByIdAndUpdate(
-              booking.parkingSpace,
-              {
-                $set: {
-                  'availability.$[dateElem].slots.$[slotElem].isBooked': false,
-                },
-              },
-              {
-                arrayFilters: [
-                  { 'dateElem.date': { $eq: startDateMidnight.getTime() } },
-                  { 'slotElem.startTime': startTime, 'slotElem.endTime': endTime },
-                ],
-                new: true,
-              }
-            );
-          }
-        } catch (innerErr) {
-          console.warn('Failed to free parking slot on completion', innerErr);
+    console.log(`[Reminder] Found ${tokens.length} tokens for user ${booking.user}`);
+
+    if (!tokens.length) return;
+
+    const title = 'Parking time ending soon';
+    const body = `Your parking session will end in ${minutesBefore} minutes. Consider extending if needed.`;
+
+    // Send individually so that failure of one token doesn't stop others
+    for (const token of tokens) {
+      try {
+        console.log(`[Reminder] Sending notification to token: ${token}`);
+        await NotificationService.sendToDevice(token, title, body);
+        console.log(`[Reminder] Notification sent successfully to ${token}`);
+      } catch (err) {
+        if (err.code === 'messaging/registration-token-not-registered') {
+          console.warn(`[Reminder] Invalid FCM token skipped: ${token}`);
+        } else {
+          console.error(`[Reminder] FCM error for token ${token}`, err);
         }
       }
-
-      if (toComplete.length) {
-        console.log(`[cron] Completed ${toComplete.length} booking(s) at ${now.toISOString()}`);
-      }
-    } catch (err) {
-      console.error('[cron] Error checking/completing bookings', err);
     }
-  }, {
-    scheduled: true,
-    timezone: 'Asia/Kolkata',
-  });
 
-  console.log('Booking completion cron job started - runs every minute');
+    console.log(`[Reminder] Completed sending ${minutesBefore}-min reminder for booking ${booking._id}`);
+  } catch (err) {
+    console.error('[Reminder] Failed to send notification', err);
+  }
+};
+
+// Main cron job function
+export const startBookingReminderCron = () => {
+  console.log('Booking reminder cron started...');
+
+  // Run every minute
+  cron.schedule('* * * * *', async () => {
+    console.log(`[Cron] Running booking reminder check at ${new Date().toISOString()}`);
+    try {
+      const now = new Date();
+      const bookings = await Booking.find({
+        endTime: { $gte: now }
+      }).populate('user', 'name email');
+
+      console.log(`[Cron] Found ${bookings.length} bookings with endTime in the future`);
+
+      bookings.forEach(booking => {
+        console.log(`[Cron] Booking ${booking._id} status: ${booking.status}, paymentStatus: ${booking.paymentStatus}`);
+
+        const endTs = new Date(booking.endTime).getTime();
+        const remainingMs = endTs - now.getTime();
+        const remainingMinutes = Math.ceil(remainingMs / (1000 * 60));
+
+        console.log(`[Cron] Booking ${booking._id} ends in ${remainingMinutes} minutes`);
+
+        const reminderMinutes = [50, 25, 20, 10, 5]; // minutes before end
+        reminderMinutes.forEach(minutes => {
+          const delayMs = remainingMs - minutes * 60 * 1000;
+
+          if (delayMs <= 0 && delayMs > -60 * 1000) {
+            console.log(`[Cron] Triggering ${minutes}-min reminder for booking ${booking._id}`);
+            sendNotificationToUser(booking, minutes);
+          }
+        });
+      });
+    } catch (err) {
+      console.error('[Cron] Error fetching bookings', err);
+    }
+  });
 };

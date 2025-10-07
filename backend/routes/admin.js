@@ -1,20 +1,16 @@
 import express from "express";
 import dotenv from "dotenv";
 dotenv.config({ path: "./.env" });
-// import admin from "../utils/firebase.js";
 import UserToken from "../models/UserToken.js";
 import { protect, adminOnly } from "../middleware/auth.js";
 import User from "../models/User.js";
 import Booking from "../models/Booking.js";
 import ParkingSpace from "../models/ParkingSpace.js";
 import seeder from "../seeder.js";
-import NotificationService from "../service/NotificationService.js"; //for firebase 
+import NotificationService from "../service/NotificationService.js";
+import DeviceToken from '../models/DeviceToken.js';
 
-import DeviceToken from '../models/DeviceToken.js'; // adjust path if needed
 const router = express.Router();
-
-
-
 
 router.post("/firebase", async (req, res) => {
   try {
@@ -41,44 +37,29 @@ router.post("/firebase", async (req, res) => {
       return docs.map(d => d.token);
     };
 
-    // 1️⃣ All users
     if (allUsers) {
       const docs = await UserToken.find({}).select("token -_id");
       tokens = docs.map(d => d.token);
-    }
-    // 2️⃣ Direct device token
-    else if (deviceToken) {
+    } else if (deviceToken) {
       tokens = [deviceToken];
-    }
-    // 3️⃣ Single user by ID
-    else if (userId) {
+    } else if (userId) {
       tokens = await getTokensByUserId(userId);
-    }
-    // 4️⃣ Single user by username
-    else if (username) {
+    } else if (username) {
       const user = await User.findOne({ name: username });
       if (!user) return res.status(404).json({ message: "User not found" });
       tokens = await getTokensByUserId(user._id);
-    }
-    // 5️⃣ By full name
-    else if (fullName) {
+    } else if (fullName) {
       const user = await User.findOne({ "kycData.fullName": fullName });
       if (!user) return res.status(404).json({ message: "User not found" });
       tokens = await getTokensByUserId(user._id);
-    }
-    // 6️⃣ By email
-    else if (email) {
+    } else if (email) {
       const user = await User.findOne({ email });
       if (!user) return res.status(404).json({ message: "User not found" });
       tokens = await getTokensByUserId(user._id);
-    }
-    // 7️⃣ List of user IDs
-    else if (Array.isArray(userIds) && userIds.length > 0) {
+    } else if (Array.isArray(userIds) && userIds.length > 0) {
       const docs = await UserToken.find({ userId: { $in: userIds } }).select("token -_id");
       tokens = docs.map(d => d.token);
-    }
-    // No target provided
-    else {
+    } else {
       return res.status(400).json({ message: "No target specified" });
     }
 
@@ -86,7 +67,6 @@ router.post("/firebase", async (req, res) => {
       return res.status(404).json({ message: "No tokens found for target" });
     }
 
-    // ✅ Send notification
     let response;
     if (tokens.length === 1) {
       response = await NotificationService.sendToDevice(tokens[0], title, body);
@@ -105,16 +85,6 @@ router.post("/firebase", async (req, res) => {
   }
 });
 
-/**
- * POST /api/save-token-basic
- * Body: { fcmToken: string (required), userId?: string, deviceInfo?: string }
- *
- * Behavior:
- * - Requires fcmToken.
- * - If userId provided => attach to token (set/overwrite).
- * - If userId NOT provided => do not overwrite an existing userId (keep previous attachment).
- * - Upserts by token, updates lastSeen & deviceInfo.
- */
 router.post('/save-token-basic', async (req, res) => {
   try {
     const { fcmToken, userId, deviceInfo } = req.body || {};
@@ -131,7 +101,6 @@ router.post('/save-token-basic', async (req, res) => {
       return res.status(400).json({ success: false, message: 'fcmToken is required' });
     }
 
-    // Build update: always update lastSeen & deviceInfo
     const update = {
       $set: {
         lastSeen: new Date(),
@@ -142,15 +111,11 @@ router.post('/save-token-basic', async (req, res) => {
       },
     };
 
-    // If userId explicitly provided, attach/overwrite it.
     if (userId) {
       update.$set.userId = userId;
     }
 
     const opts = { upsert: true, new: true, setDefaultsOnInsert: true };
-
-    // If userId not provided, we want to avoid overwriting existing userId.
-    // findOneAndUpdate with $set won't overwrite fields not in $set, so this logic is safe.
     const doc = await DeviceToken.findOneAndUpdate({ token: fcmToken }, update, opts).exec();
 
     return res.json({
@@ -164,12 +129,6 @@ router.post('/save-token-basic', async (req, res) => {
   }
 });
 
-/**
- * POST /api/android-basic-save
- * Body: { fcmToken: string (required), deviceInfo?: string }
- *
- * Minimal smoke-test: stores token with userId=null (if new) or updates lastSeen if exists.
- */
 router.post('/android-basic-save', async (req, res) => {
   try {
     const { fcmToken, deviceInfo } = req.body || {};
@@ -205,11 +164,6 @@ router.post('/android-basic-save', async (req, res) => {
   }
 });
 
-/**
- * GET /api/debug/tokens
- * Dev-only: returns recent tokens for quick verification
- * Query: ?limit=100
- */
 router.get('/debug/tokens', async (req, res) => {
   try {
     const limit = Math.min(parseInt(req.query.limit || '200', 10), 2000);
@@ -225,8 +179,6 @@ router.get('/debug/tokens', async (req, res) => {
   }
 });
 
-
-
 router.post("/seed", async(req,res) => {
   try{
     console.log("Seeding started...");
@@ -237,8 +189,9 @@ router.post("/seed", async(req,res) => {
     console.error("Error seeding data:", err);
     res.status(500).json({ error: err.message });
   }
-})
+});
 
+// Users routes
 router.get("/users", protect, adminOnly, async (req, res) => {
   try {
     const users = await User.find();
@@ -268,12 +221,9 @@ router.patch("/users/:id/verify", protect, adminOnly, async (req, res) => {
     const { isVerified, kycStatus } = req.body;
     const updateData = {};
     if (isVerified !== undefined) updateData.isVerified = isVerified;
-    console.log("1 -> undefiend")
     if (kycStatus) updateData.kycStatus = kycStatus;
-    console.log("2 -> kycStatus:", kycStatus)
 
     const user = await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
-    console.log("1 -> updated ",user)
     if (!user) return res.status(404).json({ error: "User not found" });
     res.json({ user });
   } catch (err) {
@@ -294,13 +244,30 @@ router.delete("/users/:id", protect, adminOnly, async (req, res) => {
   }
 });
 
+// NEW: Bulk delete users
+router.post("/users/bulk-delete", protect, adminOnly, async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ error: "Please provide an array of user IDs" });
+    }
+    const result = await User.deleteMany({ _id: { $in: ids } });
+    res.json({ 
+      message: `${result.deletedCount} user(s) deleted successfully`,
+      deletedCount: result.deletedCount 
+    });
+  } catch (err) {
+    console.error("Error bulk deleting users:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Bookings routes
 router.get("/bookings", protect, adminOnly, async (req, res) => {
   try {
     const bookings = await Booking.find()
       .populate("user", "name email")
       .populate("parkingSpace", "title address location pricePerHour");
-    console.log("Bookings found:", bookings.length);
     res.json({ bookings });
   } catch (err) {
     console.error("Error fetching bookings:", err);
@@ -346,13 +313,30 @@ router.delete("/bookings/:id", protect, adminOnly, async (req, res) => {
   }
 });
 
+// NEW: Bulk delete bookings
+router.post("/bookings/bulk-delete", protect, adminOnly, async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ error: "Please provide an array of booking IDs" });
+    }
+    const result = await Booking.deleteMany({ _id: { $in: ids } });
+    res.json({ 
+      message: `${result.deletedCount} booking(s) deleted successfully`,
+      deletedCount: result.deletedCount 
+    });
+  } catch (err) {
+    console.error("Error bulk deleting bookings:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Parking spaces routes
 router.get("/parkingspaces", protect, adminOnly, async (req, res) => {
   try {
     const spaces = await ParkingSpace.find()
       .populate("owner", "name email")
       .lean();
-    console.log("Spaces with owner:", spaces.length);
     res.json({ spaces });
   } catch (err) {
     console.error("Error fetching parking spaces:", err);
@@ -377,7 +361,6 @@ router.patch("/parkingspaces/:id/status", protect, adminOnly, async (req, res) =
   try {
     const { id } = req.params;
     const { status } = req.body;
-    console.log("here",status);
     const space = await ParkingSpace.findByIdAndUpdate(id, { status }, { new: true, runValidators: true });
     if (!space) return res.status(404).json({ error: "Parking space not found" });
     res.json({ space });
@@ -395,6 +378,24 @@ router.delete("/parkingspaces/:id", protect, adminOnly, async (req, res) => {
     res.json({ message: "Parking space deleted successfully" });
   } catch (err) {
     console.error("Error deleting parking space:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// NEW: Bulk delete parking spaces
+router.post("/parkingspaces/bulk-delete", protect, adminOnly, async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ error: "Please provide an array of parking space IDs" });
+    }
+    const result = await ParkingSpace.deleteMany({ _id: { $in: ids } });
+    res.json({ 
+      message: `${result.deletedCount} parking space(s) deleted successfully`,
+      deletedCount: result.deletedCount 
+    });
+  } catch (err) {
+    console.error("Error bulk deleting parking spaces:", err);
     res.status(500).json({ error: err.message });
   }
 });

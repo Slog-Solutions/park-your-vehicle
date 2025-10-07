@@ -1,45 +1,102 @@
-// backend/controllers/booking.js
 import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import ParkFinderSecondUser from '../models/User.js';
 import UserToken from '../models/UserToken.js';
-import NotificationService from '../service/NotificationService.js'; // wrapper for firebase-admin (if in use)
-
-// Helper function for sending notifications (placeholder)
+import NotificationService from '../service/NotificationService.js';
+import BookedSlot from '../models/BookedSlot.js';
+// import NotificationService from "../services/NotificationService.js";
+// import UserToken from "../models/UserToken.js";
+// import Booking from "../models/Booking.js";
+// import { releaseParkingSpot } from "../utils/parkingUtils.js";
+// Simple notification placeholder
 const sendNotification = (email, subject, message) => {
   console.log(`Notification sent to ${email}: ${subject} - ${message}`);
-  // Implement your actual notification logic here (email, SMS, push, etc.)
 };
 
-// In-memory timers map (best-effort; not durable across restarts)
 const bookingTimers = new Map();
 
-// Mark booking completed helper
+/* -------------------- helpers -------------------- */
+
+const releaseParkingSpot = async (parkingId, booking = null) => {
+  try {
+    if (!parkingId) return null;
+
+    const parking = await ParkingSpace.findById(parkingId);
+    if (!parking) return null;
+
+    const current = typeof parking.availableSpots === 'number' ? parking.availableSpots : 0;
+    const total = typeof parking.totalSpots === 'number' && parking.totalSpots >= 0 ? parking.totalSpots : null;
+    let newAvailable = current + 1;
+    if (total !== null) newAvailable = Math.min(newAvailable, total);
+    if (newAvailable === current) return parking;
+
+    parking.availableSpots = newAvailable;
+    await parking.save();
+
+    try {
+      const io = global.io;
+      if (io) {
+        io.emit('parking-released', { parkingId: parking._id.toString(), availableSpots: parking.availableSpots });
+        if (booking && booking.user) {
+          io.to(booking.user.toString()).emit('booking-completed', { bookingId: booking._id.toString() });
+        }
+      }
+    } catch (e) {
+      console.warn('[releaseParkingSpot] socket emit error', e);
+    }
+
+    return parking;
+  } catch (err) {
+    console.error('[releaseParkingSpot] error', err);
+    return null;
+  }
+};
+
 const markBookingCompleted = async (bookingId) => {
   try {
     const booking = await Booking.findById(bookingId);
     if (!booking) return;
 
-    if (['completed', 'cancelled', 'rejected'].includes(booking.status)) {
-      return;
-    }
+    if (['completed', 'cancelled', 'rejected'].includes(booking.status)) return;
 
-    // Your current behavior: delete booking when session ends
-    await Booking.findByIdAndDelete(bookingId);
+    booking.status = 'completed';
+    booking.completedAt = new Date();
+
+    if (!booking.endedAt) booking.endedAt = booking.sessionEndAt ? booking.sessionEndAt : new Date();
+    if (!booking.endTime) booking.endTime = booking.sessionEndAt ? booking.sessionEndAt : booking.endedAt;
+
+    await booking.save();
 
     if (bookingTimers.has(bookingId.toString())) {
       clearTimeout(bookingTimers.get(bookingId.toString()));
       bookingTimers.delete(bookingId.toString());
     }
 
-    console.log(`Booking ${bookingId} auto-deleted as session ended`);
+    if (booking.parkingSpace) {
+      await releaseParkingSpot(booking.parkingSpace, booking);
+    }
+
+    try {
+      const io = global.io;
+      if (io) {
+        const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+        io.emit('booking-updated', { booking: populated });
+        if (booking.user) io.to(booking.user.toString()).emit('booking-completed', { bookingId: booking._id.toString() });
+      }
+    } catch (emitErr) {
+      console.warn('[markBookingCompleted] emit error', emitErr);
+    }
   } catch (err) {
     console.error('markBookingCompleted error:', err);
   }
 };
 
-// Periodic cleanup to ensure overdue bookings are completed (survives restarts)
+/**
+ * Periodic cleanup:
+ * - For bookings whose sessionEndAt <= now and status in ['confirmed','active'] -> mark as 'overdue'
+ * - DO NOT auto-complete or release spot here. Provider must complete after secondOtp verification.
+ */
 const cleanupOverdueBookings = async () => {
   try {
     const now = new Date();
@@ -49,169 +106,134 @@ const cleanupOverdueBookings = async () => {
     });
 
     for (const b of overdue) {
-      b.status = 'completed';
-      b.completedAt = now;
+      b.status = 'overdue';
       await b.save();
-      console.log(`Cleanup: marked booking ${b._id} completed`);
+
+      try {
+        if (global.io) {
+          const populated = await Booking.findById(b._id).populate('parkingSpace').populate('user', 'name email');
+          global.io.emit('booking-updated', { booking: populated });
+          if (b.user) global.io.to(b.user.toString()).emit('booking-overdue', { bookingId: b._id.toString() });
+        }
+      } catch (emitErr) {
+        console.warn('[cleanupOverdueBookings] emit error', emitErr);
+      }
+
+      console.log(`Cleanup: marked booking ${b._id} overdue`);
     }
   } catch (err) {
     console.error('cleanupOverdueBookings error', err);
   }
 };
 
-// Run cleanup every minute
 setInterval(cleanupOverdueBookings, 60 * 1000);
-// Run once immediately
 cleanupOverdueBookings().catch((e) => console.error(e));
 
-/**
- * Create booking (keeps your existing behavior)
- */
+/* -------------------- controllers -------------------- */
+
 export const createBooking = async (req, res) => {
   try {
-    console.log("req recieved in /createBooking");
-    const { parkingSpaceId, startTime, endTime, vehicleNumber, vehicleType, vehicleModel, contactNumber, chassisNumber } = req.body;
+    const {
+      parkingSpaceId,
+      startTime,
+      endTime,
+      vehicleNumber,
+      vehicleType,
+      vehicleModel,
+      contactNumber,
+      chassisNumber,
+      // other fields if you accept them
+    } = req.body;
 
-    // find parking space
+    if (!parkingSpaceId) return res.status(400).json({ message: 'parkingSpaceId required' });
+
     const parkingSpace = await ParkingSpace.findById(parkingSpaceId);
-    if (!parkingSpace) {
-      return res.status(404).json({ message: 'Parking space not found' });
-    }
+    if (!parkingSpace) return res.status(404).json({ message: 'Parking space not found' });
 
-    const { pricePerHour, availability, owner: providerId } = parkingSpace;
-
+    // Use the price field your project expects:
+    const pricePerHour = parkingSpace.priceParking ?? parkingSpace.pricePerHour;
     if (!startTime || !endTime || !pricePerHour) {
-      return res.status(400).json({ message: "Invalid data for price calculation" });
+      return res.status(400).json({ message: 'Invalid data: startTime, endTime and price required' });
     }
 
-    // check availability
-    const requestedStart = new Date(startTime);
-    const requestedEnd = new Date(endTime);
-    const isSlotBooked = (availability || []).some(dateObj => {
-      return (dateObj.slots || []).some(slot => {
-        const slotStart = new Date(slot.startTime);
-        const slotEnd = new Date(slot.endTime);
-        const overlap =
-          (requestedStart >= slotStart && requestedStart < slotEnd) ||
-          (requestedEnd > slotStart && requestedEnd <= slotEnd) ||
-          (requestedStart <= slotStart && requestedEnd >= slotEnd);
-        return overlap && slot.isBooked;
-      });
-    });
-
-    if (isSlotBooked) {
-      return res.status(400).json({ message: 'Selected time slot is already booked' });
+    const parsedStart = new Date(startTime);
+    const parsedEnd = new Date(endTime);
+    if (isNaN(parsedStart) || isNaN(parsedEnd)) {
+      return res.status(400).json({ message: 'Invalid times' });
+    }
+    if (parsedEnd.getTime() <= parsedStart.getTime()) {
+      return res.status(400).json({ message: 'endTime must be after startTime' });
     }
 
-    // calculate total price
-    const durationHours = (new Date(endTime) - new Date(startTime)) / (1000 * 60 * 60);
-    const totalPrice = durationHours * pricePerHour;
+    // Count overlapping bookings for this parkingSpace from the Booking collection
+    // Overlap condition: existing.startTime < newEnd && existing.endTime > newStart
+    // Consider only statuses that actually occupy a spot
+    const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active'];
+    const overlapQuery = {
+      parkingSpace: parkingSpace._id,
+      startTime: { $lt: parsedEnd },
+      endTime: { $gt: parsedStart },
+      status: { $in: overlappingStatuses },
+    };
 
-    // create booking: auto-accept and assign providerId so buyer can pay immediately
+    const overlappingCount = await Booking.countDocuments(overlapQuery);
+    const totalSpots = Number(parkingSpace.totalSpots ?? 1);
+
+    if (overlappingCount >= totalSpots) {
+      return res.status(400).json({ message: 'No slots available for the selected time interval' });
+    }
+
+    // Create booking (you may compute totalPrice here if needed)
     const booking = new Booking({
       user: req.user._id,
       parkingSpace: parkingSpaceId,
-      startTime,
-      endTime,
-      totalPrice,
+      startTime: parsedStart,
+      endTime: parsedEnd,
+      totalPrice: 0, // compute if you have a pricing helper
       pricePerHour,
       vehicleNumber,
       vehicleType,
       vehicleModel,
       contactNumber,
       chassisNumber,
-      providerId: providerId,
+      providerId: parkingSpace.owner,
       status: 'accepted',
-      paymentStatus: 'pending'
+      paymentStatus: 'pending',
     });
 
     await booking.save();
 
-    // mark availability slot as booked (best-effort)
+    // Create the BookedSlot audit record so future checks can rely on it (optional but useful)
     try {
-      const startDateMidnight = new Date(startTime);
-      startDateMidnight.setHours(0, 0, 0, 0);
-
-      await ParkingSpace.findByIdAndUpdate(
-        parkingSpaceId,
-        {
-          $set: { 'availability.$[dateElem].slots.$[slotElem].isBooked': true }
-        },
-        {
-          arrayFilters: [
-            { 'dateElem.date': { $eq: startDateMidnight } },
-            { 'slotElem.startTime': new Date(startTime), 'slotElem.endTime': new Date(endTime) }
-          ],
-          new: true
-        }
-      );
-    } catch (err) {
-      console.warn('Warning: failed to mark availability slot (nonfatal)', err);
+      const bs = new BookedSlot({
+        user: req.user._id,
+        parkingSpace: parkingSpaceId,
+        booking: booking._id,
+        startTime: parsedStart,
+        endTime: parsedEnd,
+      });
+      await bs.save();
+    } catch (errBs) {
+      // do not fail booking if audit creation fails, but log
+      console.warn('[createBooking] failed to create BookedSlot', errBs);
     }
 
-    // ---------- Notifications: send to booking user & provider (simplified) ----------
-    const getTokensByUserId = async (id) => {
-      if (!id) return [];
-      const docs = await UserToken.find({ userId: id }).select('token -_id');
-      return docs.map(d => d.token);
-    };
+    // (Optional) If you had code that tried to mutate parkingSpace.availability,
+    // we intentionally do NOT rely on that array because it is brittle.
+    // If you still want that array updated, do it here but handle errors gracefully.
 
-    const bookingDeepLink = `myapp://booking/${booking._id}`;
-    const userTitle = 'Booking Confirmed';
-    const userBody = `Your booking (${booking._id}) is confirmed for ${new Date(startTime).toLocaleString()}.`;
-
-    const providerTitle = 'New Booking Received';
-    const providerBody = `You have a new booking for your space (${parkingSpace.title || parkingSpaceId}) on ${new Date(startTime).toLocaleString()}.`;
-
-    // Send to booking user
-    (async () => {
-      try {
-        const userTokens = await getTokensByUserId(req.user._id);
-        if (userTokens && userTokens.length > 0) {
-          if (userTokens.length === 1) {
-            await NotificationService.sendToDevice(userTokens[0], userTitle, userBody, { type: 'booking', bookingId: String(booking._id) });
-          } else {
-            // send to multiple devices, but don't inspect the multicast response
-            await NotificationService.sendToMultiple(userTokens, userTitle, userBody, { type: 'booking', bookingId: String(booking._id) });
-          }
-        } else {
-          console.info('No user tokens found for booking user', req.user._id);
-        }
-      } catch (err) {
-        console.warn('Failed to send notification to booking user:', err);
-      }
-    })();
-
-    // Send to provider
-    (async () => {
-      try {
-        const providerTokens = await getTokensByUserId(providerId);
-        if (providerTokens && providerTokens.length > 0) {
-          if (providerTokens.length === 1) {
-            await NotificationService.sendToDevice(providerTokens[0], providerTitle, providerBody, { type: 'booking', bookingId: String(booking._id) });
-          } else {
-            // send to multiple devices, but don't inspect the multicast response
-            await NotificationService.sendToMultiple(providerTokens, providerTitle, providerBody, { type: 'booking', bookingId: String(booking._id) });
-          }
-        } else {
-          console.info('No provider tokens found for provider', providerId);
-        }
-      } catch (err) {
-        console.warn('Failed to send notification to provider:', err);
-      }
-    })();
-
-    // optionally: send email to provider (best-effort)
+    // Emit socket events (if you use global.io)
     try {
-      const provider = await ParkFinderSecondUser.findById(providerId);
-      if (provider && provider.email) {
-        sendNotification(provider.email, 'New Booking Accepted', `A booking for your space (${parkingSpaceId}) has been created and is awaiting payment.`);
+      if (global.io) {
+        const populated = await Booking.findById(booking._id)
+          .populate('parkingSpace')
+          .populate('user', 'name email');
+        global.io.emit('booking-created', { booking: populated });
       }
-    } catch (err) {
-      console.warn('Warning: notify provider email failed', err);
+    } catch (emitErr) {
+      console.warn('[createBooking] emit error', emitErr);
     }
 
-    // return booking
     return res.status(201).json({ message: 'Booking created and auto-accepted; proceed to payment', booking });
   } catch (error) {
     console.error('createBooking error', error);
@@ -219,210 +241,470 @@ export const createBooking = async (req, res) => {
   }
 };
 
-/**
- * Get bookings for current user
- */
+
+
 export const getMyBookings = async (req, res) => {
   try {
-    const bookings = await Booking.find({ user: req.user._id })
-      .populate('parkingSpace')
-      .sort('-createdAt');
+    const bookings = await Booking.find({ user: req.user._id }).populate('parkingSpace').sort('-createdAt');
     res.json(bookings);
-  } catch (error) {
-    console.log(error);
-    res.status(500).json({ message: 'Failed to get bookings', e: error });
+  } catch (err) {
+    console.error('getMyBookings error', err);
+    res.status(500).json({ message: 'Failed to get bookings', error: err.message });
   }
 };
 
-/**
- * Update booking status (accept/reject etc.)
- * Also sets providerId when accepted.
- */
+export const getProviderBookings = async (req, res) => {
+  try {
+    const providerId = req.user._id;
+    const parkingSpaces = await ParkingSpace.find({ owner: providerId });
+    if (!parkingSpaces.length) return res.status(200).json([]);
+    const ids = parkingSpaces.map(s => s._id);
+    const bookings = await Booking.find({ parkingSpace: { $in: ids } })
+      .populate('user', 'name email contactNumber')
+      .populate('parkingSpace', 'name location pricePerHour');
+    res.status(200).json(bookings);
+  } catch (err) {
+    console.error('getProviderBookings error', err);
+    res.status(500).json({ message: 'Failed to fetch provider bookings', error: err.message });
+  }
+};
+  //  OLD
+// export const updateBookingStatus = async (req, res) => {
+//   try {
+//     const { status } = req.body;
+//     const bookingId = req.params.id;
+//     const allowed = ['pending', 'accepted', 'rejected', 'confirmed', 'completed', 'cancelled', 'overdue'];
+//     if (!allowed.includes(status)) return res.status(400).json({ message: 'Invalid status' });
+
+//     const booking = await Booking.findById(bookingId);
+//     if (!booking) return res.status(404).json({ message: 'Booking not found' });
+
+//     booking.status = status;
+//     if (status === 'accepted') booking.providerId = req.user._id;
+//     if (status === 'completed') {
+//       booking.completedAt = new Date();
+//       if (!booking.endedAt) booking.endedAt = booking.completedAt;
+//       if (!booking.endTime) booking.endTime = booking.sessionEndAt ?? booking.completedAt;
+//       if (booking.parkingSpace) {
+//         try { await releaseParkingSpot(booking.parkingSpace, booking); } catch (e) { console.warn('release failed on manual complete', e); }
+//       }
+//     }
+
+//     await booking.save();
+
+//     try {
+//       if (global.io) {
+//         const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+//         global.io.emit('booking-updated', { booking: populated });
+//       }
+//     } catch (emitErr) {
+//       console.warn('[updateBookingStatus] emit error', emitErr);
+//     }
+
+//     const freshBooking = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+//     res.status(200).json({ message: 'Booking status updated successfully', booking: freshBooking });
+//   } catch (error) {
+//     console.error('updateBookingStatus error', error);
+//     res.status(500).json({ message: 'Failed to update booking status', error: error.message });
+//   }
+// };
+
+
+
 export const updateBookingStatus = async (req, res) => {
   try {
-    console.log("Received PUT request at:", req.originalUrl);
     const { status } = req.body;
     const bookingId = req.params.id;
 
-    const allowedStatuses = ['pending', 'accepted', 'rejected', 'confirmed', 'completed', 'cancelled'];
+    const allowed = [
+      "pending", "accepted", "rejected", "confirmed",
+      "completed", "cancelled", "overdue"
+    ];
+    if (!allowed.includes(status))
+      return res.status(400).json({ message: "Invalid status" });
 
-    if (!allowedStatuses.includes(status)) {
-      console.log("invalid status");
-      return res.status(400).json({ message: 'Invalid status' });
-    }
-
-    const booking = await Booking.findById(bookingId);
-    console.log('Found booking:', booking);
-
-    if (!booking) {
-      console.log("no booking found");
-      return res.status(404).json({ message: 'Booking not found' });
-    }
-
-    const parkingSpace = await ParkingSpace.findById(booking.parkingSpace);
-    if (!parkingSpace) {
-      console.log("no Parking space found");
-      return res.status(404).json({ message: 'Parking space not found' });
-    }
-
-    const isOwner = parkingSpace.owner.toString() === req.user._id.toString();
-    const isBookingUser = booking.user.toString() === req.user._id.toString();
-
-    if (!isOwner && !isBookingUser) {
-      console.log("not authorized to update status");
-      return res.status(403).json({ message: 'Not authorized to update status' });
-    }
-
-    if (booking.status === status) {
-      return res.status(200).json({ message: 'Status unchanged', booking });
-    }
+    const booking = await Booking.findById(bookingId).populate("user", "name email");
+    if (!booking) return res.status(404).json({ message: "Booking not found" });
 
     booking.status = status;
-
-    // If provider accepts, record providerId so only that provider can verify OTP later
-    if (status === 'accepted') {
-      booking.providerId = req.user._id;
-    }
-
-    // If booking is manually marked completed, set completedAt
-    if (status === 'completed') {
+    if (status === "accepted") booking.providerId = req.user._id;
+    if (status === "completed") {
       booking.completedAt = new Date();
+      if (!booking.endedAt) booking.endedAt = booking.completedAt;
+      if (!booking.endTime) booking.endTime = booking.sessionEndAt ?? booking.completedAt;
+      if (booking.parkingSpace) {
+        try {
+          // await releaseParkingSpot(booking.parkingSpace, booking);
+          console.log("release logic will come here")
+        } catch (e) {
+          console.warn("release failed on manual complete", e);
+        }
+      }
     }
 
     await booking.save();
 
-    // If rejecting or cancelling, free the slot
-    if (['rejected', 'cancelled'].includes(status)) {
-      try {
-        const startDateMidnight = new Date(booking.startTime);
-        startDateMidnight.setHours(0, 0, 0, 0);
-
-        const startTime = new Date(booking.startTime);
-        const endTime = new Date(booking.endTime);
-
-        const updatedParkingSpace = await ParkingSpace.findByIdAndUpdate(
-          parkingSpace._id,
-          {
-            $set: {
-              'availability.$[dateElem].slots.$[slotElem].isBooked': false,
-            },
-          },
-          {
-            arrayFilters: [
-              { 'dateElem.date': { $eq: startDateMidnight } },
-              { 'slotElem.startTime': startTime, 'slotElem.endTime': endTime },
-            ],
-            new: true,
-          }
-        );
-
-        if (!updatedParkingSpace) {
-          console.warn('Failed to update parking space availability for booking', bookingId);
-        } else {
-          console.log('Freed slot for booking:', bookingId);
-        }
-      } catch (err) {
-        console.error('Error freeing parking slot after rejection/cancel:', err);
+    // Emit via Socket.IO if needed
+    try {
+      if (global.io) {
+        const populated = await Booking.findById(booking._id)
+          .populate("parkingSpace")
+          .populate("user", "name email");
+        global.io.emit("booking-updated", { booking: populated });
       }
+    } catch (emitErr) {
+      console.warn("[updateBookingStatus] emit error", emitErr);
     }
 
-    const freshBooking = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+    // ✅ Send FCM Notification
+    try {
+      const userId = booking.user?._id;
+      if (userId) {
+        // Fetch all device tokens for this user
+        const userTokens = await UserToken.find({ userId }).select("token -_id");
+        const tokens = userTokens.map(t => t.token);
+
+        if (tokens.length > 0) {
+          const title = `Booking ${status}`;
+          const body = `Your booking has been ${status}.`;
+
+          if (tokens.length === 1) {
+            await NotificationService.sendToDevice(tokens[0], title, body);
+          } else {
+            await NotificationService.sendToMultiple(tokens, title, body);
+          }
+
+          console.log(`[FCM] Sent '${status}' notification to user ${userId}`);
+        } else {
+          console.warn(`[FCM] No tokens found for user ${userId}`);
+        }
+      }
+    } catch (notifErr) {
+      console.error("[updateBookingStatus] Notification error", notifErr);
+    }
+
+    const freshBooking = await Booking.findById(booking._id)
+      .populate("parkingSpace")
+      .populate("user", "name email");
+
     res.status(200).json({
-      message: 'Booking status updated successfully',
+      message: "Booking status updated successfully",
       booking: freshBooking,
     });
   } catch (error) {
-    console.error('Error updating booking status:', error);
-    res.status(500).json({ message: 'Failed to update booking status', error: error.message });
+    console.error("updateBookingStatus error", error);
+    res
+      .status(500)
+      .json({ message: "Failed to update booking status", error: error.message });
   }
 };
 
-/**
- * Get booking by id (with auth)
- */
+
+
 export const getBookingById = async (req, res) => {
   try {
-    const booking = await Booking.findById(req.params.id)
-      .populate('parkingSpace')
-      .populate('user', 'name email');
-
-    if (!booking) {
-      return res.status(404).json({ message: 'Booking not found' });
-    }
+    const booking = await Booking.findById(req.params.id).populate('parkingSpace').populate('user', 'name email');
+    if (!booking) return res.status(404).json({ message: 'Booking not found' });
 
     const parkingSpace = await ParkingSpace.findById(booking.parkingSpace);
-    const isOwner = parkingSpace && parkingSpace.owner && 
-                   parkingSpace.owner.toString() === req.user._id.toString();
-    const isBuyer = booking.user && booking.user._id.toString() === req.user._id.toString();
+    const isOwner = parkingSpace && parkingSpace.owner && parkingSpace.owner.toString() === req.user._id.toString();
+    const isBuyer = booking.user && booking.user.toString() === req.user._id.toString();
+    if (!isOwner && !isBuyer) return res.status(403).json({ message: 'Not authorized' });
 
-    if (!isOwner && !isBuyer) {
-      return res.status(403).json({ message: 'Not authorized' });
-    }
-
-    // Hide secondOtp from providers - only buyer should see it
     const bookingData = booking.toObject();
     if (isOwner && !isBuyer) {
+      // hide secondOtp for provider UI to avoid leaking; provider should request user-provided code.
       delete bookingData.secondOtp;
       delete bookingData.secondOtpExpires;
     }
 
     res.json(bookingData);
-  } catch (error) {
-    console.error('getBookingById error:', error);
-    res.status(500).json({ message: 'Failed to get booking' });
+  } catch (err) {
+    console.error('getBookingById error', err);
+    res.status(500).json({ message: 'Failed to get booking', error: err.message });
   }
 };
 
 /**
- * Delete booking by id
+ * Cancel booking (previously deleteById)
+ * - Frontend uses DELETE /api/booking/:bookingId with body { refundPercent } (optional)
+ * - Only booking owner can cancel
+ * - Not allowed within 1 hour of startTime
+ * - Marks booking.status = 'cancelled', records refund details, unmarks availability slot (best-effort), emits update
  */
+// export const deleteById = async (req, res) => {
+//   try {
+//     const { bookingId } = req.params;
+//     const requesterId = req.user._id;
+
+//     if (!mongoose.Types.ObjectId.isValid(bookingId)) return res.status(400).json({ message: 'Invalid booking id' });
+
+//     const booking = await Booking.findById(bookingId);
+//     if (!booking) return res.status(404).json({ message: 'Booking not found' });
+
+//     // Only booking owner (buyer) may cancel via this endpoint
+//     if (!booking.user || booking.user.toString() !== requesterId.toString()) {
+//       return res.status(403).json({ message: 'Not authorized to cancel this booking' });
+//     }
+
+//     // Do not allow cancelling completed/active/overdue bookings via this endpoint.
+//     if (['completed', 'active', 'overdue', 'cancelled'].includes(booking.status)) {
+//       return res.status(400).json({ message: `Cannot cancel booking in status '${booking.status}'` });
+//     }
+
+//     // Determine hours until start
+//     let hoursUntilStart = Infinity;
+//     if (booking.startTime) {
+//       const startTs = new Date(booking.startTime).getTime();
+//       if (!isNaN(startTs)) {
+//         hoursUntilStart = (startTs - Date.now()) / (1000 * 60 * 60);
+//       }
+//     }
+
+//     // Cancellation not allowed within 1 hour
+//     if (hoursUntilStart <= 1) {
+//       return res.status(400).json({ message: 'Cancellation not allowed within 1 hour of start time' });
+//     }
+
+//     // Compute refundPercent:
+//     // frontend rules: >3 => 60, >2 => 40, >1 => 10, <=1 => 0
+//     const computeCancelRefundPercent = (hrs) => {
+//       if (hrs > 3) return 60;
+//       if (hrs > 2) return 40;
+//       if (hrs > 1) return 10;
+//       return 0;
+//     };
+
+//     // If client passed refundPercent, prefer validated value; otherwise compute
+//     let requestedPercent = Number.isFinite(Number(req.body?.refundPercent)) ? Number(req.body.refundPercent) : null;
+//     let refundPercent = computeCancelRefundPercent(hoursUntilStart);
+//     if (requestedPercent !== null && !isNaN(requestedPercent)) {
+//       // don't allow arbitrary percent; clamp to computed percent (can't be larger than allowed)
+//       // allow smaller percent only if requested and valid (but typically client shouldn't override)
+//       requestedPercent = Math.max(0, Math.min(100, requestedPercent));
+//       // only accept requested percent if it is <= computed max percent, otherwise ignore
+//       if (requestedPercent <= refundPercent) {
+//         refundPercent = requestedPercent;
+//       }
+//     }
+
+//     // Determine paid amount (best-effort)
+//     // Prefer booking.totalPrice, otherwise try pricePerHour * duration
+//     let paidAmount = Number(booking.totalPrice ?? 0);
+//     if (!paidAmount || paidAmount <= 0) {
+//       const startTs = booking.startTime ? new Date(booking.startTime).getTime() : null;
+//       const endTs = booking.endTime ? new Date(booking.endTime).getTime() : null;
+//       let hours = 1;
+//       if (startTs && endTs && !isNaN(startTs) && !isNaN(endTs) && endTs > startTs) {
+//         hours = Math.max(1, Math.ceil((endTs - startTs) / (1000 * 60 * 60)));
+//       }
+//       const perHour = Number(booking.pricePerHour ?? booking.priceParking ?? 0) || 0;
+//       paidAmount = +(perHour * hours);
+//     }
+
+//     const refundAmount = +(paidAmount * (refundPercent / 100));
+
+//     // Mark booking as cancelled and attach refund meta
+//     booking.status = 'cancelled';
+//     booking.cancelledAt = new Date();
+//     booking.refund = {
+//       percent: refundPercent,
+//       amount: refundAmount,
+//     };
+//     // Optionally note who cancelled
+//     booking.cancelledBy = requesterId;
+
+//     // Try to unmark availability slot (best-effort)
+//     try {
+//       if (booking.parkingSpace && booking.startTime && booking.endTime) {
+//         const startDateMidnight = new Date(booking.startTime);
+//         startDateMidnight.setHours(0, 0, 0, 0);
+//         await ParkingSpace.findByIdAndUpdate(
+//           booking.parkingSpace,
+//           { $set: { 'availability.$[dateElem].slots.$[slotElem].isBooked': false } },
+//           { arrayFilters: [{ 'dateElem.date': { $eq: startDateMidnight } }, { 'slotElem.startTime': new Date(booking.startTime), 'slotElem.endTime': new Date(booking.endTime) }], new: true }
+//         );
+//       }
+//     } catch (unmarkErr) {
+//       console.warn('Warning: failed to unmark availability slot (nonfatal)', unmarkErr);
+//     }
+
+//     await booking.save();
+
+//     // emit update to sockets
+//     try {
+//       if (global.io) {
+//         const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+//         global.io.emit('booking-updated', { booking: populated });
+//       }
+//     } catch (emitErr) {
+//       console.warn('[deleteById] emit error', emitErr);
+//     }
+
+//     // NOTE: actual payment gateway refund processing should be triggered here if integrated.
+//     // For example, queue a refund job with the payment provider using booking.paymentIntentId or similar.
+//     // This implementation only records refund amount on the booking and expects a separate payment/refund job to run.
+
+//     return res.status(200).json({
+//       message: 'Booking cancelled successfully',
+//       booking: await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email'),
+//       refundAmount,
+//       refundPercent
+//     });
+//   } catch (err) {
+//     console.error('deleteById error:', err);
+//     return res.status(500).json({ message: 'Failed to cancel booking', error: err.message });
+//   }
+// };
+
 export const deleteById = async (req, res) => {
   try {
     const { bookingId } = req.params;
-    await Booking.findByIdAndDelete(bookingId);
-    res.status(200).json({ message: 'Booking deleted successfully' });
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to delete booking', error });
-  }
-};
+    const requesterId = req.user._id;
 
-/**
- * Get bookings for provider (owner of parking space)
- */
-export const getProviderBookings = async (req, res) => {
-  console.log("inside provider booking");
-  try {
-    const providerId = req.user._id;
-    console.log('Provider ID:', providerId);
+    if (!mongoose.Types.ObjectId.isValid(bookingId)) return res.status(400).json({ message: 'Invalid booking id' });
 
-    const providerIdObject = new mongoose.Types.ObjectId(providerId);
-    const parkingSpaces = await ParkingSpace.find({ owner: providerIdObject });
-    console.log('Parking Spaces:', parkingSpaces);
+    const booking = await Booking.findById(bookingId);
+    if (!booking) return res.status(404).json({ message: 'Booking not found' });
 
-    if (!parkingSpaces.length) {
-      return res.status(200).json([]);
+    if (!booking.user || booking.user.toString() !== requesterId.toString()) {
+      return res.status(403).json({ message: 'Not authorized to cancel this booking' });
     }
 
-    const parkingSpaceIds = parkingSpaces.map(space => space._id);
-    const bookings = await Booking.find({ parkingSpace: { $in: parkingSpaceIds } })
-      .populate('user', 'name email contactNumber')
-      .populate('parkingSpace', 'name location pricePerHour')
-      .select('-__v');
+    if (['completed', 'active', 'overdue', 'cancelled'].includes(booking.status)) {
+      return res.status(400).json({ message: `Cannot cancel booking in status '${booking.status}'` });
+    }
 
-    console.log('Bookings:', bookings);
-    res.status(200).json(bookings);
-  } catch (error) {
-    console.error('Error fetching provider bookings:', error);
-    res.status(500).json({ message: 'Failed to fetch bookings', error });
+    let hoursUntilStart = Infinity;
+    if (booking.startTime) {
+      const startTs = new Date(booking.startTime).getTime();
+      if (!isNaN(startTs)) {
+        hoursUntilStart = (startTs - Date.now()) / (1000 * 60 * 60);
+      }
+    }
+
+    if (hoursUntilStart <= 1) {
+      return res.status(400).json({ message: 'Cancellation not allowed within 1 hour of start time' });
+    }
+
+    const computeCancelRefundPercent = (hrs) => {
+      if (hrs > 3) return 60;
+      if (hrs > 2) return 40;
+      if (hrs > 1) return 10;
+      return 0;
+    };
+
+    let requestedPercent = Number.isFinite(Number(req.body?.refundPercent)) ? Number(req.body.refundPercent) : null;
+    let refundPercent = computeCancelRefundPercent(hoursUntilStart);
+    if (requestedPercent !== null && !isNaN(requestedPercent)) {
+      requestedPercent = Math.max(0, Math.min(100, requestedPercent));
+      if (requestedPercent <= refundPercent) {
+        refundPercent = requestedPercent;
+      }
+    }
+
+    let paidAmount = Number(booking.totalPrice ?? 0);
+    if (!paidAmount || paidAmount <= 0) {
+      const startTs = booking.startTime ? new Date(booking.startTime).getTime() : null;
+      const endTs = booking.endTime ? new Date(booking.endTime).getTime() : null;
+      let hours = 1;
+      if (startTs && endTs && !isNaN(startTs) && !isNaN(endTs) && endTs > startTs) {
+        hours = Math.max(1, Math.ceil((endTs - startTs) / (1000 * 60 * 60)));
+      }
+      const perHour = Number(booking.pricePerHour ?? booking.priceParking ?? 0) || 0;
+      paidAmount = +(perHour * hours);
+    }
+
+    const refundAmount = +(paidAmount * (refundPercent / 100));
+
+    booking.status = 'cancelled';
+    booking.cancelledAt = new Date();
+    booking.refund = {
+      percent: refundPercent,
+      amount: refundAmount,
+    };
+    booking.cancelledBy = requesterId;
+
+    try {
+      if (booking.parkingSpace && booking.startTime && booking.endTime) {
+        const startDateMidnight = new Date(booking.startTime);
+        startDateMidnight.setHours(0, 0, 0, 0);
+        await ParkingSpace.findByIdAndUpdate(
+          booking.parkingSpace,
+          { $set: { 'availability.$[dateElem].slots.$[slotElem].isBooked': false } },
+          { arrayFilters: [{ 'dateElem.date': { $eq: startDateMidnight } }, { 'slotElem.startTime': new Date(booking.startTime), 'slotElem.endTime': new Date(booking.endTime) }], new: true }
+        );
+      }
+    } catch (unmarkErr) {
+      console.warn('Warning: failed to unmark availability slot (nonfatal)', unmarkErr);
+    }
+
+    await booking.save();
+
+    // emit update to sockets
+    try {
+      if (global.io) {
+        const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+        global.io.emit('booking-updated', { booking: populated });
+      }
+    } catch (emitErr) {
+      console.warn('[deleteById] emit error', emitErr);
+    }
+
+    // === FCM NOTIFICATION: START ===
+    // Where I added it: right after saving the cancelled booking and emitting via socket.io
+    try {
+      const userId = booking.user; // may be ObjectId
+      if (userId) {
+        // get tokens for the booking owner
+        const docs = await UserToken.find({ userId }).select('token -_id');
+        const tokens = docs.map(d => d.token).filter(Boolean);
+
+        if (tokens.length > 0) {
+          const title = `Booking cancelled`;
+          // include refund info in body (keeps message short)
+          const body = `Your booking has been cancelled. Refund: ₹${refundAmount.toFixed(2)} (${refundPercent}%).`;
+
+          // NotificationService should handle batching as necessary.
+          // If you don't have batching inside NotificationService, we'll split into 500-token chunks here.
+          const MAX_BATCH = 500;
+          for (let i = 0; i < tokens.length; i += MAX_BATCH) {
+            const chunk = tokens.slice(i, i + MAX_BATCH);
+            if (chunk.length === 1) {
+              await NotificationService.sendToDevice(chunk[0], title, body);
+            } else {
+              await NotificationService.sendToMultiple(chunk, title, body);
+            }
+          }
+
+          console.log(`[FCM] Sent cancellation notification to user ${userId} (${tokens.length} tokens)`);
+        } else {
+          console.warn(`[FCM] No device tokens found for user ${userId}`);
+        }
+      }
+    } catch (notifErr) {
+      // log but do not fail the cancellation flow
+      console.error('[deleteById] Notification error', notifErr);
+      // Optional: collect invalid tokens from NotificationService response and remove them
+    }
+    // === FCM NOTIFICATION: END ===
+
+    return res.status(200).json({
+      message: 'Booking cancelled successfully',
+      booking: await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email'),
+      refundAmount,
+      refundPercent
+    });
+  } catch (err) {
+    console.error('deleteById error:', err);
+    return res.status(500).json({ message: 'Failed to cancel booking', error: err.message });
   }
 };
-
 /**
- * Generate OTP (buyer triggers this after booking payment)
- *
- * Behavior:
- * - If booking.status is NOT 'active' => generate booking.otp (used to START session)
- * - If booking.status IS 'active' => generate booking.secondOtp (used to END/COMPLETE session)
+ * Generate OTP:
+ *  - Buyer triggers this after payment
+ *  - If booking.status === 'active' OR (status === 'overdue' && paymentStatus === 'paid') -> creates secondOtp (checkout)
+ *  - Otherwise -> creates primary OTP (check-in)
  */
 export const generateOTP = async (req, res) => {
   try {
@@ -430,65 +712,75 @@ export const generateOTP = async (req, res) => {
     const userId = req.user._id;
 
     const booking = await Booking.findById(bookingId);
-    if (!booking) {
-      return res.status(404).json({ message: 'Booking not found' });
-    }
+    if (!booking) return res.status(404).json({ message: 'Booking not found' });
 
-    // Ensure only booking owner can generate OTP
-    if (booking.user.toString() !== userId.toString()) {
-      return res.status(403).json({ message: 'Not authorized to generate OTP for this booking' });
-    }
+    if (booking.user.toString() !== userId.toString()) return res.status(403).json({ message: 'Not authorized to generate OTP for this booking' });
+    if (booking.paymentStatus !== 'paid') return res.status(400).json({ message: 'OTP can be generated only for paid bookings' });
 
-    // Only for paid bookings
-    if (booking.paymentStatus !== 'paid') {
-      return res.status(400).json({ message: 'OTP can be generated only for paid bookings' });
-    }
-
-    // Generate 6-digit OTP
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresInMs = 10 * 60 * 1000; // 10 minutes
+    const expiresInMs = 10 * 60 * 1000;
+    const expiresAt = new Date(Date.now() + expiresInMs);
 
-    if (booking.status === 'active') {
-      // If session is active, generate second OTP for completion
+    // Allow second-OTP when booking is active OR when overdue but user already paid the fine
+    if (booking.status === 'active' || (booking.status === 'overdue' && booking.paymentStatus === 'paid')) {
       booking.secondOtp = otp;
-      booking.secondOtpExpires = new Date(Date.now() + expiresInMs);
+      booking.secondOtpExpires = expiresAt;
       await booking.save();
 
-      return res.status(200).json({
-        otp,
-        expiresAt: booking.secondOtpExpires,
-        bookingId: booking._id,
-        type: 'second'
-      });
+      // emit update
+      try {
+        if (global.io) {
+          const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+          global.io.emit('booking-updated', { booking: populated });
+        }
+      } catch (e) { console.warn('generateOTP emit', e); }
+
+      return res.status(200).json({ otp, expiresAt: booking.secondOtpExpires, bookingId: booking._id, type: 'second' });
     } else {
-      // Generate primary OTP to start session
       booking.otp = otp;
-      booking.otpExpires = new Date(Date.now() + expiresInMs);
+      booking.otpExpires = expiresAt;
       booking.otpVerified = false;
       await booking.save();
 
-      return res.status(200).json({
-        otp,
-        expiresAt: booking.otpExpires,
-        bookingId: booking._id,
-        type: 'primary'
-      });
+      try {
+        if (global.io) {
+          const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+          global.io.emit('booking-updated', { booking: populated });
+        }
+      } catch (e) { console.warn('generateOTP emit', e); }
+
+      return res.status(200).json({ otp, expiresAt: booking.otpExpires, bookingId: booking._id, type: 'primary' });
     }
-  } catch (error) {
-    console.error('generateOTP error', error);
-    return res.status(500).json({ message: 'Failed to generate OTP', error: error.message });
+  } catch (err) {
+    console.error('generateOTP error', err);
+    return res.status(500).json({ message: 'Failed to generate OTP', error: err.message });
   }
 };
 
 /**
- * Verify OTP (provider triggers for starting the session).
- * Backwards-compatible: if booking.otp was used for completion in older flows, verifyOTP will also allow completing when booking.status === 'active'.
- *
- * This function:
- * - Validates provider authorization
- * - Validates OTP presence & expiry against booking.otp
- * - If booking is 'accepted' or 'confirmed' => starts session (status -> active)
- * - If booking is 'active' and booking.otp matches => completes session (status -> completed) [backward compatibility]
+ * Decrement parking available spots atomically
+ */
+export const decrementParkingAvailable = async (parkingId) => {
+  if (!parkingId) return null;
+  const updated = await ParkingSpace.findOneAndUpdate(
+    { _id: parkingId, $expr: { $gt: ['$availableSpots', 0] } },
+    { $inc: { availableSpots: -1 } },
+    { new: true }
+  );
+  if (updated && global.io) {
+    try {
+      global.io.emit('parking-updated', { parkingId: updated._id.toString(), availableSpots: updated.availableSpots });
+    } catch (e) {
+      console.warn('socket emit error (parking-updated)', e);
+    }
+  }
+  return updated;
+};
+
+/**
+ * Verify primary OTP (provider verifies check-in)
+ * - Enforces provider authorization
+ * - Enforces start window: provider can verify at/after (startTime - 15min)
  */
 export const verifyOTP = async (req, res) => {
   try {
@@ -496,9 +788,7 @@ export const verifyOTP = async (req, res) => {
     let { otp } = req.body;
     const providerId = req.user._id;
 
-    if (otp === undefined || otp === null) {
-      return res.status(400).json({ message: 'OTP is required' });
-    }
+    if (otp === undefined || otp === null) return res.status(400).json({ message: 'OTP is required' });
     otp = otp.toString().trim();
 
     const booking = await Booking.findById(bookingId)
@@ -506,7 +796,7 @@ export const verifyOTP = async (req, res) => {
       .populate('user', 'name email');
     if (!booking) return res.status(404).json({ message: 'Booking not found' });
 
-    // Authorization check
+    // Authorization
     let isAuthorized = false;
     if (booking.providerId) {
       isAuthorized = booking.providerId.toString() === providerId.toString();
@@ -515,71 +805,75 @@ export const verifyOTP = async (req, res) => {
     }
     if (!isAuthorized) return res.status(403).json({ message: 'Not authorized' });
 
-    // Ensure OTP was generated for primary OTP
-    if (!booking.otp || !booking.otpExpires) {
-      return res.status(400).json({ message: 'OTP not generated for this booking' });
+    // Ensure OTP exists
+    if (!booking.otp || !booking.otpExpires) return res.status(400).json({ message: 'OTP not generated for this booking' });
+    if (new Date(booking.otpExpires) < new Date()) return res.status(400).json({ message: 'OTP expired' });
+    if (booking.otp.toString().trim() !== otp) return res.status(400).json({ message: 'Invalid OTP' });
+
+    // Enforce start window (15 minutes before startTime)
+    if (booking.startTime) {
+      const startTs = new Date(booking.startTime).getTime();
+      const earliest = startTs - 15 * 60 * 1000;
+      if (Date.now() < earliest) {
+        return res.status(400).json({ message: 'Too early to verify OTP. Verification opens 15 minutes before start time.' });
+      }
     }
 
-    // Check expiry
-    if (new Date(booking.otpExpires) < new Date()) {
-      return res.status(400).json({ message: 'OTP expired' });
-    }
-
-    // Compare OTP
-    if (booking.otp.toString().trim() !== otp) {
-      return res.status(400).json({ message: 'Invalid OTP' });
-    }
-
-    // If booking is accepted/confirmed -> this OTP starts the session
     if (['accepted', 'confirmed'].includes(booking.status)) {
       booking.status = 'active';
       booking.otpVerified = true;
       booking.startedAt = new Date();
 
-      // Calculate session duration (prefer booking.startTime/endTime)
-      let sessionMs = 60 * 60 * 1000; // default 1 hour
+      let sessionMs = 60 * 60 * 1000;
       if (booking.startTime && booking.endTime) {
-        sessionMs = new Date(booking.endTime).getTime() - new Date(booking.startTime).getTime();
-        if (sessionMs <= 0) sessionMs = 60 * 60 * 1000;
+        const delta = new Date(booking.endTime).getTime() - new Date(booking.startTime).getTime();
+        sessionMs = delta > 0 ? delta : sessionMs;
       }
 
       booking.sessionEndAt = new Date(booking.startedAt.getTime() + sessionMs);
 
-      // Clear primary OTP fields (one-time use)
       booking.otp = null;
       booking.otpExpires = null;
 
+      try { await decrementParkingAvailable(booking.parkingSpace); } catch (e) { console.warn('decrementParkingAvailable failed', e); }
+
       await booking.save();
 
-      // schedule best-effort completion (in-memory)
+      // schedule to mark overdue later (best-effort)
       const msUntilEnd = booking.sessionEndAt.getTime() - Date.now();
       if (msUntilEnd > 0) {
         if (bookingTimers.has(booking._id.toString())) {
           clearTimeout(bookingTimers.get(booking._id.toString()));
           bookingTimers.delete(booking._id.toString());
         }
-        const t = setTimeout(() => markBookingCompleted(booking._id).catch(console.error), msUntilEnd);
+        const t = setTimeout(() => cleanupOverdueBookings().catch(console.error), msUntilEnd);
         bookingTimers.set(booking._id.toString(), t);
       } else {
-        await markBookingCompleted(booking._id);
+        booking.status = 'overdue';
+        await booking.save();
+      }
+
+      try {
+        if (global.io) {
+          const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+          global.io.emit('booking-updated', { booking: populated });
+        }
+      } catch (emitErr) {
+        console.warn('[verifyOTP] emit error', emitErr);
       }
 
       const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
       return res.status(200).json({ message: 'OTP verified and session started', booking: populated });
     }
 
-    // Backwards-compat: If booking is active -> this (primary) OTP may have been used for completion in older flows
+    // Backwards-compat: if active and primary OTP used to finish in old flow
     if (booking.status === 'active') {
       booking.status = 'completed';
       booking.completedAt = new Date();
-      booking.sessionEndAt = booking.sessionEndAt && new Date(booking.sessionEndAt) > new Date()
-        ? booking.sessionEndAt
-        : new Date();
-
+      booking.sessionEndAt = booking.sessionEndAt && new Date(booking.sessionEndAt) > new Date() ? booking.sessionEndAt : new Date();
       booking.otp = null;
       booking.otpExpires = null;
       booking.otpVerified = true;
-
       await booking.save();
 
       if (bookingTimers.has(booking._id.toString())) {
@@ -587,11 +881,21 @@ export const verifyOTP = async (req, res) => {
         bookingTimers.delete(booking._id.toString());
       }
 
+      if (booking.parkingSpace) await releaseParkingSpot(booking.parkingSpace, booking);
+
+      try {
+        if (global.io) {
+          const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+          global.io.emit('booking-updated', { booking: populated });
+        }
+      } catch (emitErr) {
+        console.warn('[verifyOTP-complete] emit error', emitErr);
+      }
+
       const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
       return res.status(200).json({ message: 'OTP verified — booking completed', booking: populated });
     }
 
-    // otherwise not allowed
     return res.status(400).json({ message: 'Booking must be accepted, confirmed or active to verify OTP' });
   } catch (err) {
     console.error('verifyOTP error:', err);
@@ -600,9 +904,10 @@ export const verifyOTP = async (req, res) => {
 };
 
 /**
- * Verify SECOND OTP (provider triggers when booking is ACTIVE) -> completes the booking.
- *
- * This checks booking.secondOtp & booking.secondOtpExpires and marks booking completed.
+ * Verify second OTP (provider verifies checkout)
+ * - Only provider (owner) or assigned providerId can verify
+ * - Booking must be active or overdue (we allow both)
+ * - On success: mark completed, clear secondOtp, release spot, emit updates
  */
 export const verifySecondOtp = async (req, res) => {
   try {
@@ -610,9 +915,7 @@ export const verifySecondOtp = async (req, res) => {
     let { otp } = req.body;
     const providerId = req.user._id;
 
-    if (otp === undefined || otp === null) {
-      return res.status(400).json({ message: 'OTP is required' });
-    }
+    if (otp === undefined || otp === null) return res.status(400).json({ message: 'OTP is required' });
     otp = otp.toString().trim();
 
     const booking = await Booking.findById(bookingId)
@@ -621,7 +924,6 @@ export const verifySecondOtp = async (req, res) => {
 
     if (!booking) return res.status(404).json({ message: 'Booking not found' });
 
-    // Authorization check
     let isAuthorized = false;
     if (booking.providerId) {
       isAuthorized = booking.providerId.toString() === providerId.toString();
@@ -630,38 +932,24 @@ export const verifySecondOtp = async (req, res) => {
     }
     if (!isAuthorized) return res.status(403).json({ message: 'Not authorized to verify OTP for this booking' });
 
-    // Only allow completion when booking is active
-    if (booking.status !== 'active') {
-      return res.status(400).json({ message: 'Booking must be active to verify second OTP' });
-    }
+    if (!['active', 'overdue'].includes(booking.status)) return res.status(400).json({ message: 'Booking must be active or overdue to verify second OTP' });
 
-    // Ensure second OTP exists
-    if (!booking.secondOtp || !booking.secondOtpExpires) {
-      return res.status(400).json({ message: 'Second OTP not generated for this booking' });
-    }
+    if (!booking.secondOtp || !booking.secondOtpExpires) return res.status(400).json({ message: 'Second OTP not generated for this booking' });
+    if (new Date(booking.secondOtpExpires) < new Date()) return res.status(400).json({ message: 'Second OTP expired' });
+    if (booking.secondOtp.toString().trim() !== otp) return res.status(400).json({ message: 'Invalid OTP' });
 
-    // Check expiry
-    if (new Date(booking.secondOtpExpires) < new Date()) {
-      return res.status(400).json({ message: 'Second OTP expired' });
-    }
-
-    // Compare
-    if (booking.secondOtp.toString().trim() !== otp) {
-      return res.status(400).json({ message: 'Invalid OTP' });
-    }
-
-    // OTP valid -> complete booking
     booking.status = 'completed';
     booking.completedAt = new Date();
 
-    // Clear second OTP fields
+    if (!booking.endedAt) booking.endedAt = booking.sessionEndAt ? booking.sessionEndAt : booking.completedAt;
+    if (!booking.endTime) booking.endTime = booking.sessionEndAt ? booking.sessionEndAt : booking.completedAt;
+
     booking.secondOtp = null;
     booking.secondOtpExpires = null;
     booking.otpVerified = true;
 
     await booking.save();
 
-    // clear any in-memory timer
     try {
       if (bookingTimers && bookingTimers.has(booking._id.toString())) {
         clearTimeout(bookingTimers.get(booking._id.toString()));
@@ -671,11 +959,62 @@ export const verifySecondOtp = async (req, res) => {
       console.warn('Failed to clear booking timer after completion', e);
     }
 
-    const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+    if (booking.parkingSpace) await releaseParkingSpot(booking.parkingSpace, booking);
 
+    try {
+      if (global.io) {
+        const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+        global.io.emit('booking-updated', { booking: populated });
+        if (booking.user) global.io.to(booking.user.toString()).emit('booking-completed', { bookingId: booking._id.toString() });
+      }
+    } catch (emitErr) {
+      console.warn('verifySecondOtp emit/release error', emitErr);
+    }
+
+    const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
     return res.status(200).json({ message: 'Second OTP verified and booking completed', booking: populated });
   } catch (err) {
-    console.error('verifySecondOtp error', err);
+    console.error('verifySecondOtp error:', err);
     return res.status(500).json({ message: 'Failed to verify second OTP', error: err.message });
+  }
+};
+
+/**
+ * Extend booking by hours (simple endpoint; payment flow should call verify-payment with extend:true which also performs extension)
+ */
+export const extendBooking = async (req, res) => {
+  try {
+    const bookingId = req.params.id;
+    const hoursToAdd = Number(req.body.hours ?? 1);
+    if (!mongoose.Types.ObjectId.isValid(bookingId)) return res.status(400).json({ message: 'Invalid booking id' });
+
+    const booking = await Booking.findById(bookingId);
+    if (!booking) return res.status(404).json({ message: 'Booking not found' });
+
+    const currentEnd = booking.endTime ? new Date(booking.endTime) : new Date();
+    const newEnd = new Date(currentEnd.getTime() + hoursToAdd * 60 * 60 * 1000);
+
+    // set endTime as ISO string for consistency
+    booking.endTime = newEnd.toISOString();
+    if (booking.status === 'active') {
+      // keep sessionEndAt as Date object for timer calculations
+      booking.sessionEndAt = newEnd;
+    }
+
+    await booking.save();
+
+    try {
+      if (global.io) {
+        const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+        global.io.emit('booking-updated', { booking: populated });
+      }
+    } catch (emitErr) {
+      console.warn('[extendBooking] emit error', emitErr);
+    }
+
+    return res.status(200).json(booking);
+  } catch (error) {
+    console.error('extendBooking error:', error);
+    return res.status(500).json({ message: 'Server error', error: error.message });
   }
 };

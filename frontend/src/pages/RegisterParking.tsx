@@ -17,7 +17,7 @@ interface ParkingFormData {
   state: string;
   zipCode: string;
   priceParking: number;
-  availableSpots: number;
+  totalSpots: number;
   country: string;
   amenities: string[];
   photos: FileList | null;
@@ -46,7 +46,7 @@ export default function RegisterParking() {
     description: '',
     pricePerHour: 0,
     priceParking: 0,
-    availableSpots: 0,
+    totalSpots: 0,
     street: '',
     city: '',
     state: '',
@@ -128,8 +128,8 @@ export default function RegisterParking() {
     }
 
     // Available spots
-    if (!formData.availableSpots || formData.availableSpots < 1) {
-      newErrors.availableSpots = 'Enter number of available spots (minimum 1).';
+    if (!formData.totalSpots || formData.totalSpots < 1) {
+      newErrors.totalSpots = 'Enter number of available spots (minimum 1).';
     }
 
     // Prices
@@ -223,7 +223,7 @@ export default function RegisterParking() {
           description: formData.description,
           pricePerHour: Number(formData.pricePerHour),
           priceParking: Number(formData.priceParking),
-          availableSpots: Number(formData.availableSpots),
+          totalSpots: Number(formData.totalSpots),
           address,
           amenities: formData.amenities,
           location: { type: 'Point', coordinates: [lon, lat] },
@@ -243,7 +243,7 @@ export default function RegisterParking() {
       data.append('description', formData.description);
       data.append('pricePerHour', String(formData.pricePerHour));
       data.append('priceParking', String(formData.priceParking));
-      data.append('availableSpots', String(formData.availableSpots));
+      data.append('totalSpots', String(formData.totalSpots));
       data.set('amenities', JSON.stringify(formData.amenities));
       data.set('discount', String(formData.discount));
 
@@ -383,16 +383,16 @@ export default function RegisterParking() {
                       required
                       min="1"
                       className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all"
-                      value={String(formData.availableSpots)}
+                      value={String(formData.totalSpots)}
                       onChange={(e) => {
                         // normalize leading zeros for integer field
                         const normalized = normalizeNumericString(e.target.value, false);
                         const val = parseInt(normalized || '0', 10);
-                        setFormData({ ...formData, availableSpots: isNaN(val) ? 0 : val });
-                        setErrors(prev => ({ ...prev, availableSpots: '' }));
+                        setFormData({ ...formData, totalSpots: isNaN(val) ? 0 : val });
+                        setErrors(prev => ({ ...prev, totalSpots: '' }));
                       }}
                     />
-                    {errors.availableSpots && <div className="text-red-500 text-sm mt-1">{errors.availableSpots}</div>}
+                    {errors.totalSpots && <div className="text-red-500 text-sm mt-1">{errors.totalSpots}</div>}
                   </div>
 
                   <div className="md:col-span-2">

@@ -13,7 +13,7 @@ export default function FindParking() {
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [providers, setProviders] = useState<any[]>([]);
-  const [selectedProvider, setSelectedProvider] = useState(null);
+  const [selectedProvider, setSelectedProvider] = useState<any | null>(null);
   const { user } = useAuth();
   const [viewport, setViewport] = useState({
     latitude: 0,
@@ -48,13 +48,11 @@ export default function FindParking() {
     setLoading(true);
 
     try {
-      const results = await parkingService.getNearbySpaces(
-        coords.lat,
-        coords.lng,
-        200000 // radius in meters (example)
-      );
+      // ✅ Fetch ALL spaces instead of nearby with radius
+      const results = await parkingService.getAllSpaces();
 
       setProviders(results);
+
       socket.emit('notify-nearby-providers', {
         userLat: coords.lat,
         userLng: coords.lng,
@@ -92,11 +90,40 @@ export default function FindParking() {
 
   // Listen for provider acceptance
   useEffect(() => {
-    socket.on('provider-accepted', (providerData) => {
+    socket.on('provider-accepted', (providerData: any) => {
       setSelectedProvider(providerData);
     });
     return () => {
       socket.off('provider-accepted');
+    };
+  }, []);
+
+  // Listen for parking availability updates from backend and update providers state
+  useEffect(() => {
+    const handleParkingUpdate = (data: { parkingId?: string; availableSpots?: number } | any) => {
+      if (!data) return;
+      const parkingId = data.parkingId || data._id || data.id;
+      const availableSpots = typeof data.availableSpots === 'number' ? data.availableSpots : data.available || data.availableSpots;
+      if (!parkingId || typeof availableSpots !== 'number') return;
+
+      setProviders((prev) =>
+        prev.map((p) => {
+          // compare both string and object id cases
+          const pid = p._id ? (typeof p._id === 'string' ? p._id : String(p._id)) : (p.id || '');
+          if (pid === parkingId.toString()) {
+            return { ...p, availableSpots };
+          }
+          return p;
+        })
+      );
+    };
+
+    socket.on('parking-updated', handleParkingUpdate);
+    socket.on('parking-released', handleParkingUpdate);
+
+    return () => {
+      socket.off('parking-updated', handleParkingUpdate);
+      socket.off('parking-released', handleParkingUpdate);
     };
   }, []);
 

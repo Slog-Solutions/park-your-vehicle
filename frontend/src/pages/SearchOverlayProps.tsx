@@ -22,8 +22,7 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
   const { viewport, setViewport } = useMapContext();
   const [parkingSpaces, setParkingSpaces] = useState<ParkingSpace[]>([]);
   const [currentLocation, setCurrentLocation] = useState<{ lat: number; lng: number } | null>(null);
-  const [searchRadius, setSearchRadius] = useState(5000);
-  const { user } = useAuth();
+    const { user } = useAuth();
   const navigate = useNavigate();
 
   const [filters, setFilters] = useState({
@@ -39,7 +38,7 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
 
   const fetchNearbyParkingSpaces = async (lat: number, lng: number) => {
     try {
-      const spaces = await parkingService.getNearbySpaces(lat, lng, searchRadius);
+      const spaces = await parkingService.getNearbySpaces(lat, lng);
       setParkingSpaces(spaces);
     } catch (error) {
       toast.error('Failed to fetch parking spaces.');
@@ -87,7 +86,7 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
     setViewport({ ...viewport, longitude: result.longitude, latitude: result.latitude });
 
     try {
-      const spaces = await parkingService.getNearbySpaces(result.latitude, result.longitude, searchRadius);
+      const spaces = await parkingService.getNearbySpaces(result.latitude, result.longitude);
       setParkingSpaces(spaces);
       if (spaces.length === 0) toast.info('No nearby parking spaces available at the selected location.');
     } catch (error) {
@@ -159,10 +158,7 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
         </div>
 
         <ParkingSpaceList
-          spaces={parkingSpaces}
-          searchRadius={searchRadius}
-          onRadiusChange={setSearchRadius}
-          onSpaceSelect={(space) => navigate('/parking-details', { state: { space, user } })}
+          spaces={parkingSpaces}onSpaceSelect={(space) => navigate('/parking-details', { state: { space, user } })}
           filters={filters}
           userLocation={searchedLocation || currentLocation}
         />

@@ -19,17 +19,20 @@ import axios from 'axios';
 import adminRoutes from "./routes/admin.js";
 import { protect } from './middleware/auth.js';
 import { v4 as uuidv4 } from 'uuid';
-import { startBookingCompletionCron } from './cronjob.js';
+import { startBookingReminderCron } from './cronjob.js';
 import userTokensRouter from "./routes/userTokenRoutes.js"
+import captainRoutes from './routes/captain.js';
 
 // Load .env from server/ folder explicitly so running from project root still works
-const envPath = path.resolve(process.cwd(), 'server', '.env');
-const result = dotenv.config({ path: envPath });
-if (result.error) {
-  console.warn(`Warning: could not load env file at ${envPath}. Make sure server/.env exists.`);
-} else {
-  console.log(`Loaded env from: ${envPath}`);
-}
+// const envPath = path.resolve(process.cwd(), 'server', '.env');
+// const result = dotenv.config({ path: envPath });
+// if (result.error) {
+//   console.warn(`Warning: could not load env file at ${envPath}. Make sure server/.env exists.`);
+// } else {
+//   console.log(`Loaded env from: ${envPath}`);
+// }
+
+dotenv.config();
 
 // Basic runtime checks (non-sensitive logging)
 const hasMongo = !!process.env.MONGODB_URI;
@@ -52,6 +55,8 @@ const io = new Server(server, {
     methods: ['GET', 'POST'],
   },
 });
+app.set('io', io);           // <<-- add this so routes can do req.app.get('io')
+global.io = io; 
 
 // Connect DB
 // connectDB should use process.env.MONGODB_URI internally
@@ -73,6 +78,9 @@ app.use(
 
 // Use JSON parser for application/json bodies
 app.use(express.json());
+const uploadsPath = path.join(process.cwd(), 'uploads');
+// ensure uploads are accessible at http(s)://<HOST>/uploads/<filename>
+app.use('/uploads', express.static(uploadsPath));
 app.use("/api/users", userTokensRouter);
 app.use('/api/auth', authRoutes);
 app.use('/api/kyc', kycRoutes);
@@ -83,16 +91,13 @@ app.use('/api/booking', bookingRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/payment', paymentRoutes);
 app.use("/api/admin", adminRoutes);
-
+app.use('/api/captain', captainRoutes);
 // Only initialize multer for routes that need multipart/form-data
 const upload = multer();
 
 // Routes
 app.get('/test', (req, res) => {
   res.send({ test: 'done' });
-});
-app.get('/', (req, res) => {
-  res.send({ test: 'server is running' });
 });
 
 /**
@@ -337,4 +342,4 @@ server.listen(PORT, () => {
 });
 
 // IMPORTANT: Start the cron job here - OUTSIDE the socket handlers
-startBookingCompletionCron();
+startBookingReminderCron()
