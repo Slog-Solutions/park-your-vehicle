@@ -6,13 +6,15 @@ import { FaStar, FaMapMarkerAlt, FaClock, FaShieldAlt, FaBolt, FaWheelchair, FaV
 interface ParkingSpaceListProps {
   spaces: ParkingSpace[];
   onSpaceSelect: (space: ParkingSpace) => void;
-  searchRadius?: number; // made optional
-  onRadiusChange?: (radius: number) => void; // made optional
+  searchRadius?: number; // optional
+  onRadiusChange?: (radius: number) => void; // optional
   userLocation: { lat: number; lng: number };
   filters: {
     amenities: { [key: string]: boolean };
     priceRange: [number, number];
   };
+  startTime?: string | null;
+  endTime?: string | null;
 }
 
 // Haversine formula to calculate distance
@@ -90,12 +92,33 @@ const computePriceMeta = (space: any) => {
   };
 };
 
+function computeDurationHours(start?: string | null, end?: string | null): number | null {
+  if (!start || !end) return null;
+  const s = new Date(start);
+  const e = new Date(end);
+  if (isNaN(s.getTime()) || isNaN(e.getTime()) || e <= s) return null;
+  const minutes = (e.getTime() - s.getTime()) / (1000 * 60);
+  return +(minutes / 60); // fractional hours (e.g., 1.5)
+}
+
+function formatDurationReadable(hours: number) {
+  if (!Number.isFinite(hours) || hours <= 0) return '';
+  const totalMinutes = Math.round(hours * 60);
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
+}
+
 export default function ParkingSpaceList({
   spaces,
   onSpaceSelect,
   searchRadius,
   userLocation,
   filters,
+  startTime,
+  endTime,
 }: ParkingSpaceListProps) {
   const filteredSpaces = spaces.filter((space: any) => {
     // Calculate distance
@@ -141,6 +164,8 @@ export default function ParkingSpaceList({
     );
   }
 
+  const durationHours = computeDurationHours(startTime, endTime);
+
   return (
     <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
       {filteredSpaces.map((space: any) => {
@@ -154,6 +179,10 @@ export default function ParkingSpaceList({
         const discountedPrice = priceMeta.discountedPrice;
         const hasDiscount = priceMeta.hasDiscount;
         const discountPercent = priceMeta.discountPercent;
+
+        const perHour = hasDiscount ? discountedPrice : basePrice;
+        const totalAmount = durationHours ? +(perHour * durationHours).toFixed(2) : null;
+        const durationReadable = durationHours ? formatDurationReadable(durationHours) : null;
 
         return (
           <div
@@ -239,6 +268,21 @@ export default function ParkingSpaceList({
                   </div>
                 </div>
               )}
+
+              {/* Pricing block: show total amount if time period selected, else show per-hour */}
+              <div className="mb-2">
+                {durationHours && totalAmount ? (
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs text-gray-600">Total for {durationReadable}</div>
+                    <div className="font-semibold text-gray-900">{formatINR(totalAmount, true)}</div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs text-gray-600">Rate</div>
+                    <div className="font-semibold text-gray-900">{formatINR(perHour, false)}/hr</div>
+                  </div>
+                )}
+              </div>
 
               {/* Footer */}
               <div className="flex items-center justify-between pt-2 border-t border-gray-100">

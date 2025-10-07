@@ -21,18 +21,19 @@ export default function VehicleDetails() {
   const [showStartTimeDropdown, setShowStartTimeDropdown] = useState(false);
   const [showEndTimeDropdown, setShowEndTimeDropdown] = useState(false);
 
-  const { spaceId, userId } = location.state || {};
+  // read incoming state (spaceId, userId, optionally startTime, endTime, totalAmount)
+  const { spaceId, userId, startTime: incomingStartTime, endTime: incomingEndTime, totalAmount: incomingTotalAmount } = location.state || {};
 
   // Generate time slots from 00:00 to 23:30 in 30-minute intervals
   const generateTimeSlots = (forDate: Date | null, isStartTime: boolean) => {
-    const slots = [];
+    const slots: string[] = [];
     const now = new Date();
     
     for (let hour = 0; hour < 24; hour++) {
       for (let minute = 0; minute < 60; minute += 30) {
         const timeString = `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
         
-        // Create a date object for this time slot
+        // Create a date object for this time slot (use forDate's date or today's date)
         const slotDate = forDate ? new Date(forDate) : new Date();
         slotDate.setHours(hour, minute, 0, 0);
         
@@ -41,7 +42,7 @@ export default function VehicleDetails() {
           continue;
         }
         
-        // For end time, disable times before start time
+        // For end time, disable times before or equal to start time
         if (!isStartTime && manualStartTime && slotDate <= manualStartTime) {
           continue;
         }
@@ -117,6 +118,24 @@ export default function VehicleDetails() {
     fetchAvailability();
   }, [spaceId]);
 
+  // Initialize manualStartTime / manualEndTime from incoming location.state (if present)
+  useEffect(() => {
+    // Only set when component mounts or when incoming values change
+    if (incomingStartTime) {
+      const parsed = new Date(incomingStartTime);
+      if (!isNaN(parsed.getTime())) {
+        setManualStartTime(parsed);
+      }
+    }
+    if (incomingEndTime) {
+      const parsed = new Date(incomingEndTime);
+      if (!isNaN(parsed.getTime())) {
+        setManualEndTime(parsed);
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incomingStartTime, incomingEndTime]);
+
   const validateForm = () => {
     const errors: {[key: string]: string} = {};
     const now = new Date();
@@ -132,14 +151,16 @@ export default function VehicleDetails() {
     } else if (manualEndTime <= manualStartTime!) {
       errors.endTime = 'End time must be after start time';
     }
-     const phoneNumber = selectedVehicle?.contactNumber || '';
-  const cleanPhoneNumber = phoneNumber.replace(/\D/g, ''); // Remove all non-digits
-  
-  if (!phoneNumber) {
-    errors.phoneNumber = 'Contact number is required';
-  } else if (!/^\d{10}$/.test(cleanPhoneNumber)) {
-    errors.phoneNumber = 'Please enter exactly 10 digit phone number';
-  }
+
+    const phoneNumber = selectedVehicle?.contactNumber || '';
+    const cleanPhoneNumber = phoneNumber.replace(/\D/g, ''); // Remove all non-digits
+    
+    if (!phoneNumber) {
+      errors.phoneNumber = 'Contact number is required';
+    } else if (!/^\d{10}$/.test(cleanPhoneNumber)) {
+      errors.phoneNumber = 'Please enter exactly 10 digit phone number';
+    }
+
     if (!acceptedTerms) {
       errors.terms = 'You must accept the terms and conditions';
     }
@@ -220,6 +241,7 @@ export default function VehicleDetails() {
   };
 
   const handleCardClick = (vehicle: any) => {
+    // keep the manualStartTime/manualEndTime values (they were pre-filled from location.state if present)
     setSelectedVehicle(vehicle);
     setFormErrors({});
   };
@@ -231,8 +253,7 @@ export default function VehicleDetails() {
   const handleBackClick = () => {
     if (selectedVehicle) {
       setSelectedVehicle(null);
-      setManualStartTime(null);
-      setManualEndTime(null);
+      // Do not clear manualStartTime / manualEndTime so user doesn't lose prefilled times
       setAcceptedTerms(false);
       setFormErrors({});
     } else {
@@ -299,7 +320,7 @@ export default function VehicleDetails() {
         const newDate = new Date(date);
         newDate.setHours(manualStartTime.getHours(), manualStartTime.getMinutes(), 0, 0);
         
-        // If the combined date-time is in past, set to current time
+        // If the combined date-time is in past, set to current time rounded up
         if (newDate < new Date()) {
           const now = new Date();
           newDate.setHours(now.getHours(), now.getMinutes(), 0, 0);
@@ -657,6 +678,13 @@ export default function VehicleDetails() {
                         {' → '} 
                         {manualEndTime ? manualEndTime.toLocaleString() : 'Not set'}
                       </p>
+
+                      {/* Show incoming totalAmount if provided, else nothing */}
+                      {incomingTotalAmount != null && (
+                        <p className="mt-2 text-sm text-blue-900 font-semibold">
+                          Estimated total: ₹{Number(incomingTotalAmount).toFixed(2)}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -709,48 +737,48 @@ export default function VehicleDetails() {
                       />
                     </div>
 
-<div>
-  <label className="block text-sm font-semibold text-gray-700 mb-2">
-    Contact Number *
-  </label>
-  <input
-    type="tel"
-    value={selectedVehicle.contactNumber || ''}
-    maxLength={10}
-    inputMode="numeric"
-    placeholder="Enter 10 digit number"
-    className={`w-full p-3 border rounded-xl focus:ring-2 focus:border-transparent transition-all ${
-      formErrors.phoneNumber ? 'border-red-500 focus:ring-red-200' : 'border-gray-300 focus:ring-red-300'
-    }`}
-    onChange={(e) => {
-      // Only allow numbers and limit to 10 digits
-      const numbersOnly = e.target.value.replace(/\D/g, '').slice(0, 10);
-      
-      // Update the contact number in selectedVehicle
-      setSelectedVehicle({
-        ...selectedVehicle,
-        contactNumber: numbersOnly
-      });
-      
-      // Clear error when user starts typing
-      if (formErrors.phoneNumber) {
-        setFormErrors({...formErrors, phoneNumber: ''});
-      }
-    }}
-    onKeyPress={(e) => {
-      // Prevent non-numeric characters
-      if (!/[0-9]/.test(e.key)) {
-        e.preventDefault();
-      }
-    }}
-  />
-  {formErrors.phoneNumber && (
-    <p className="text-red-500 text-sm mt-1 flex items-center">
-      <AlertCircle className="w-4 h-4 mr-1" />
-      {formErrors.phoneNumber}
-    </p>
-  )}
-</div>
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                        Contact Number *
+                      </label>
+                      <input
+                        type="tel"
+                        value={selectedVehicle.contactNumber || ''}
+                        maxLength={10}
+                        inputMode="numeric"
+                        placeholder="Enter 10 digit number"
+                        className={`w-full p-3 border rounded-xl focus:ring-2 focus:border-transparent transition-all ${
+                          formErrors.phoneNumber ? 'border-red-500 focus:ring-red-200' : 'border-gray-300 focus:ring-red-300'
+                        }`}
+                        onChange={(e) => {
+                          // Only allow numbers and limit to 10 digits
+                          const numbersOnly = e.target.value.replace(/\D/g, '').slice(0, 10);
+                          
+                          // Update the contact number in selectedVehicle
+                          setSelectedVehicle({
+                            ...selectedVehicle,
+                            contactNumber: numbersOnly
+                          });
+                          
+                          // Clear error when user starts typing
+                          if (formErrors.phoneNumber) {
+                            setFormErrors({...formErrors, phoneNumber: ''});
+                          }
+                        }}
+                        onKeyPress={(e) => {
+                          // Prevent non-numeric characters
+                          if (!/[0-9]/.test(e.key)) {
+                            e.preventDefault();
+                          }
+                        }}
+                      />
+                      {formErrors.phoneNumber && (
+                        <p className="text-red-500 text-sm mt-1 flex items-center">
+                          <AlertCircle className="w-4 h-4 mr-1" />
+                          {formErrors.phoneNumber}
+                        </p>
+                      )}
+                    </div>
 
                     <div className="md:col-span-2">
                       <label className="block text-sm font-semibold text-gray-700 mb-2">
@@ -812,20 +840,28 @@ export default function VehicleDetails() {
                 </div>
 
                 {/* Submit Button */}
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full bg-gradient-to-r from-red-500 to-red-600 text-white py-4 px-6 rounded-xl hover:from-red-600 hover:to-red-700 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 disabled:opacity-50 disabled:transform-none disabled:hover:shadow-lg font-bold text-lg"
-                >
-                  {loading ? (
-                    <span className="flex items-center justify-center">
-                      <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
-                      Processing Booking...
-                    </span>
-                  ) : (
-                    'Confirm Booking'
+                <div className="space-y-2">
+                  {incomingTotalAmount != null && (
+                    <div className="text-right text-lg font-semibold text-gray-800">
+                      Estimated total: ₹{Number(incomingTotalAmount).toFixed(2)}
+                    </div>
                   )}
-                </button>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full bg-gradient-to-r from-red-500 to-red-600 text-white py-4 px-6 rounded-xl hover:from-red-600 hover:to-red-700 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 disabled:opacity-50 disabled:transform-none disabled:hover:shadow-lg font-bold text-lg"
+                  >
+                    {loading ? (
+                      <span className="flex items-center justify-center">
+                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
+                        Processing Booking...
+                      </span>
+                    ) : (
+                      'Confirm Booking'
+                    )}
+                  </button>
+                </div>
               </form>
             </div>
           </>

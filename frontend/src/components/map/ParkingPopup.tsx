@@ -12,9 +12,11 @@ interface ParkingPopupProps {
   onMouseEnter: () => void;
   onMouseLeave: () => void;
   user: { id?: string; _id?: string; name?: string; isVerified?: boolean } | null;
+  startTime?: string | null;
+  endTime?: string | null;
 }
 
-export default function ParkingPopup({ space, onClose, onMouseEnter, onMouseLeave, user }: ParkingPopupProps) {
+export default function ParkingPopup({ space, onClose, onMouseEnter, onMouseLeave, user, startTime, endTime }: ParkingPopupProps) {
   const navigate = useNavigate();
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   
@@ -49,6 +51,30 @@ export default function ParkingPopup({ space, onClose, onMouseEnter, onMouseLeav
   const discountedPrice = priceMeta.discountedPrice;
   const hasDiscount = priceMeta.hasDiscount;
   const discountPercent = priceMeta.discountPercent;
+
+  // compute duration & total
+  function computeDurationHours(start?: string | null, end?: string | null): number | null {
+    if (!start || !end) return null;
+    const s = new Date(start);
+    const e = new Date(end);
+    if (isNaN(s.getTime()) || isNaN(e.getTime()) || e <= s) return null;
+    const minutes = (e.getTime() - s.getTime()) / (1000 * 60);
+    return +(minutes / 60); // fractional hours
+  }
+  function formatDurationReadable(hours: number) {
+    if (!Number.isFinite(hours) || hours <= 0) return '';
+    const totalMinutes = Math.round(hours * 60);
+    const h = Math.floor(totalMinutes / 60);
+    const m = totalMinutes % 60;
+    if (h > 0 && m > 0) return `${h}h ${m}m`;
+    if (h > 0) return `${h}h`;
+    return `${m}m`;
+  }
+
+  const durationHours = computeDurationHours(startTime, endTime);
+  const perHour = hasDiscount ? discountedPrice : basePrice;
+  const totalAmount = durationHours ? +(perHour * durationHours).toFixed(2) : null;
+  const durationReadable = durationHours ? formatDurationReadable(durationHours) : null;
 
   // --- Photo handling: normalize to full URLs so <img src=...> always works ---
   const API_BASE = (import.meta.env.VITE_BASE_URL?.replace(/\/$/, '') || window.location.origin);
@@ -98,7 +124,17 @@ export default function ParkingPopup({ space, onClose, onMouseEnter, onMouseLeav
 
     const sid = (space as any)._id?.toString() || (space as any)._id;
     const uid = (user as any)._id || (user as any).id;
-    navigate('/vehicle-details', { state: { spaceId: sid, userId: uid } });
+
+    // pass start/end and totalAmount so VehicleDetails can auto-fill
+    navigate('/vehicle-details', {
+      state: {
+        spaceId: sid,
+        userId: uid,
+        startTime: startTime ?? null,
+        endTime: endTime ?? null,
+        totalAmount: totalAmount ?? null,
+      },
+    });
   };
 
   const amenityIcons: { [key: string]: React.ElementType } = {
@@ -261,12 +297,21 @@ export default function ParkingPopup({ space, onClose, onMouseEnter, onMouseLeav
         <div className="px-3 pb-3 pt-2 border-t border-gray-100 bg-gray-50/80">
           <button
             onClick={handleBookNow}
-            className="w-full bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white py-2 px-3 rounded-lg font-semibold text-xs shadow-md hover:shadow-lg transform hover:scale-[1.02] active:scale-100 transition-all duration-200 flex items-center justify-center gap-1.5"
+            className="w-full bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white py-2 px-3 rounded-lg font-semibold text-xs shadow-md hover:shadow-lg transform hover:scale-[1.02] active:scale-100 transition-all duration-200 flex items-center justify-center gap-2"
           >
             <FaCheck className="text-2xs" />
-            <span>Book Now</span>
-            <span className="font-bold">- {fmt(hasDiscount ? discountedPrice : basePrice)}</span>
-            <span className="text-2xs text-white/90">/hr</span>
+            <div className="flex-1 text-left">
+              <div>Book Now</div>
+              {durationHours && totalAmount ? (
+                <div className="text-[10px] opacity-90">Total {fmt(totalAmount)} • {durationReadable}</div>
+              ) : (
+                <div className="text-[10px] opacity-90">{fmt(perHour)} / hr</div>
+              )}
+            </div>
+
+            <div className="font-bold">
+              {durationHours && totalAmount ? fmt(totalAmount) : fmt(perHour)}
+            </div>
           </button>
         </div>
       </div>

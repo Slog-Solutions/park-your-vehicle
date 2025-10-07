@@ -437,7 +437,7 @@ const MyBookings: React.FC = () => {
       const fallbackPerHour = totals.perHour || 0;
       // const bookingTotalPrice = Number(booking.totalPrice ?? 0);
       // const fineAmount = overdueHours * 0.5 * (bookingTotalPrice > 0 ? bookingTotalPrice : fallbackPerHour);
-      const bookingTotalPrice = Number(booking.pricePerHour ?? 0);
+      const bookingTotalPrice = Number(booking.priceParking ?? 0);
       const fineAmount = 100 + overdueHours * (bookingTotalPrice > 0 ? bookingTotalPrice : fallbackPerHour);
       const fineInPaise = Math.round(fineAmount * 100);
 
