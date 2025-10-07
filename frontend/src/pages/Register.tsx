@@ -32,7 +32,7 @@ export default function Register() {
     try {
       await register(formData.name, formData.email, formData.password);
        console.log("3.> sending data")
-      toast.success('Registration successful! Please check your email for verification.');
+      
        console.log("4.> usenavidate")
       navigate('/login', { replace: true });
     } catch (error: any) {
