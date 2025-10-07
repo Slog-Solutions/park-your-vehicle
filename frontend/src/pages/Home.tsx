@@ -741,7 +741,7 @@ export default function Home() {
         setParkingSpaces(allowed);
       }
       toast.success('🎯 Time filter applied successfully!');
-      setShowTimeFilter(false);
+      setShowTimeFilter(false); // Close the time filter popup after applying
     } catch (err) {
       console.error('Failed to refresh parking for selected time window', err);
       toast.error('Unable to apply time filter.');
@@ -766,7 +766,7 @@ export default function Home() {
         setParkingSpaces(onlyApproved(spacesWithPrice));
       }
       toast.info('🕒 Time filter cleared');
-      setShowTimeFilter(false);
+      setShowTimeFilter(false); // Close the time filter popup after clearing
     } finally {
       setLoading(false);
     }
@@ -944,10 +944,12 @@ export default function Home() {
             </button>
           </div>
         </div>
+      </div>
 
-        {/* Time Filter Panel */}
-        {showTimeFilter && (
-          <div className="mt-4 w-full lg:w-96 bg-white/95 backdrop-blur-sm rounded-2xl border border-white/20 shadow-2xl p-6 transition-all duration-500 animate-fade-in-up">
+      {/* Time Filter Modal - Centered on screen */}
+      {showTimeFilter && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 animate-fade-in">
+          <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-white/20 shadow-2xl p-6 w-full max-w-md transition-all duration-500 animate-fade-in-up">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold text-gray-800 text-lg flex items-center gap-2">
                 <MdSchedule className="text-blue-600 text-xl" />
@@ -1051,94 +1053,88 @@ export default function Home() {
               </div>
             </div>
           </div>
-        )}
-      </div>
-
-      {/* Filters Panel */}
-      {showFilters && (
-        <div className="absolute top-32 right-4 z-10 w-80 bg-white/95 backdrop-blur-sm rounded-2xl shadow-2xl border border-white/20 animate-fade-in-up">
-          <div className="p-4 border-b border-gray-100">
-            <div className="flex justify-between items-center">
-              <h3 className="font-bold text-gray-800 text-lg">Filter Parking</h3>
-              <button
-                onClick={clearAllFilters}
-                className="text-sm bg-gradient-to-r from-blue-600 to-purple-600 text-white px-3 py-1 rounded-lg hover:opacity-90 transition-all duration-300 font-medium transform hover:scale-105"
-              >
-                Clear all
-              </button>
-            </div>
-          </div>
-
-          <div className="p-4 border-b border-gray-100">
-            <h4 className="font-semibold text-gray-700 mb-3 flex items-center gap-2">
-              <span>Price Range</span>
-              <span className="text-sm bg-gradient-to-r from-blue-600 to-purple-600 text-transparent bg-clip-text font-medium">
-                {filters.isPriceFilterActive ? `₹${filters.priceRange[0]} - ₹${filters.priceRange[1]}/hr` : 'Any price'}
-              </span>
-            </h4>
-            <div className="flex items-center justify-between mb-2 text-sm text-gray-600">
-              <span>₹0</span>
-              <span>₹1000</span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="1000"
-              step="50"
-              value={filters.priceRange[1]}
-              onChange={(e) => handlePriceRangeChange(filters.priceRange[0], parseInt(e.target.value))}
-              className="w-full slider-thumb"
-            />
-          </div>
-
-          <div className="p-4">
-            <h4 className="font-semibold text-gray-700 mb-3">Amenities</h4>
-            <div className="space-y-2">
-              {amenityFilters.map((amenity) => {
-                const IconComponent = amenity.icon;
-                const isActive = filters.amenities[amenity.id as keyof typeof filters.amenities];
-                return (
-                  <button
-                    key={amenity.id}
-                    onClick={() => handleFilterToggle(amenity.id)}
-                    className={`w-full flex items-center gap-3 p-3 rounded-xl transition-all duration-300 transform hover:scale-[1.02] ${
-                      isActive 
-                        ? 'bg-gradient-to-r from-blue-50 to-purple-50 border-blue-200 shadow-lg' 
-                        : 'bg-gray-50 border-transparent hover:bg-gray-100'
-                    }`}
-                  >
-                    <div className={`p-2 rounded-lg transition-all duration-300 ${
-                      isActive 
-                        ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white transform scale-110' 
-                        : 'bg-gray-200 text-gray-600'
-                    }`}>
-                      <IconComponent className="text-lg" />
-                    </div>
-                    <div className="flex-1 text-left">
-                      <div className="font-semibold text-gray-800">{amenity.label}</div>
-                      <div className="text-xs text-gray-500">{amenity.description}</div>
-                    </div>
-                    <div className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all duration-300 ${
-                      isActive 
-                        ? 'bg-gradient-to-r from-blue-500 to-purple-500 border-blue-500 transform scale-110' 
-                        : 'bg-white border-gray-300'
-                    }`}>
-                      {isActive && <span className="text-white text-sm font-bold animate-scale-in">✓</span>}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* <div className="p-4 border-t border-gray-100 bg-gradient-to-r from-blue-50 to-purple-50 rounded-b-2xl">
-            <div className="text-center">
-              <div className="text-sm font-semibold text-gray-700">Showing {filteredSpaces.length} of {parkingSpaces.length} spaces</div>
-            </div>
-          </div> */}
         </div>
       )}
 
+      {/* Filters Panel */}
+      {/* Filters Panel */}
+{showFilters && (
+  <div className="absolute top-32 right-4 z-10 w-72 bg-white/95 backdrop-blur-sm rounded-xl shadow-2xl border border-white/20 animate-fade-in-up">
+    <div className="p-3 border-b border-gray-100">
+      <div className="flex justify-between items-center">
+        <h3 className="font-bold text-gray-800 text-base">Filter Parking</h3>
+        <button
+          onClick={clearAllFilters}
+          className="text-xs bg-gradient-to-r from-blue-600 to-purple-600 text-white px-2 py-1 rounded-md hover:opacity-90 transition-all duration-300 font-medium transform hover:scale-105"
+        >
+          Clear all
+        </button>
+      </div>
+    </div>
+
+    <div className="p-3 border-b border-gray-100">
+      <h4 className="font-semibold text-gray-700 text-sm mb-2 flex items-center gap-2">
+        <span>Price Range</span>
+        <span className="text-xs bg-gradient-to-r from-blue-600 to-purple-600 text-transparent bg-clip-text font-medium">
+          {filters.isPriceFilterActive ? `₹${filters.priceRange[0]} - ₹${filters.priceRange[1]}/hr` : 'Any price'}
+        </span>
+      </h4>
+      <div className="flex items-center justify-between mb-1 text-xs text-gray-600">
+        <span>₹0</span>
+        <span>₹1000</span>
+      </div>
+      <input
+        type="range"
+        min="0"
+        max="1000"
+        step="50"
+        value={filters.priceRange[1]}
+        onChange={(e) => handlePriceRangeChange(filters.priceRange[0], parseInt(e.target.value))}
+        className="w-full slider-thumb"
+      />
+    </div>
+
+    <div className="p-3">
+      <h4 className="font-semibold text-gray-700 text-sm mb-2">Amenities</h4>
+      <div className="space-y-1">
+        {amenityFilters.map((amenity) => {
+          const IconComponent = amenity.icon;
+          const isActive = filters.amenities[amenity.id as keyof typeof filters.amenities];
+          return (
+            <button
+              key={amenity.id}
+              onClick={() => handleFilterToggle(amenity.id)}
+              className={`w-full flex items-center gap-2 p-2 rounded-lg transition-all duration-300 transform hover:scale-[1.02] ${
+                isActive 
+                  ? 'bg-gradient-to-r from-blue-50 to-purple-50 border-blue-200 shadow-md' 
+                  : 'bg-gray-50 border-transparent hover:bg-gray-100'
+              }`}
+            >
+              <div className={`p-1.5 rounded-md transition-all duration-300 ${
+                isActive 
+                  ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white transform scale-110' 
+                  : 'bg-gray-200 text-gray-600'
+              }`}>
+                <IconComponent className="text-sm" />
+              </div>
+              <div className="flex-1 text-left">
+                <div className="font-medium text-gray-800 text-xs">{amenity.label}</div>
+                <div className="text-xs text-gray-500 truncate">{amenity.description}</div>
+              </div>
+              <div className={`w-4 h-4 rounded-md border-2 flex items-center justify-center transition-all duration-300 ${
+                isActive 
+                  ? 'bg-gradient-to-r from-blue-500 to-purple-500 border-blue-500 transform scale-110' 
+                  : 'bg-white border-gray-300'
+              }`}>
+                {isActive && <span className="text-white text-xs font-bold animate-scale-in">✓</span>}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  </div>
+)}
       {/* Current Location Button (moved to top) */}
       <div className="absolute top-20 right-4 z-30 animate-fade-in-down">
         <button
