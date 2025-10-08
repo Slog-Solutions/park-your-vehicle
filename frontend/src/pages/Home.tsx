@@ -11,29 +11,39 @@ import { parkingService } from '../services/parking.service';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
 import { GeocodingResult } from '../utils/geocoding';
-import { 
-  MdLocationOn, 
-  MdFilterList, 
-  MdGpsFixed, 
-  MdSearch, 
-  MdMyLocation, 
-  MdClose, 
-  MdAccessTime, 
-  MdCalendarToday, 
+import {
+  MdLocationOn,
+  MdFilterList,
+  MdGpsFixed,
+  MdSearch,
+  MdMyLocation,
+  MdClose,
+  MdAccessTime,
   MdSchedule,
   MdList,
-  MdExpandMore,
-  MdExpandLess
+  MdDragHandle
 } from 'react-icons/md';
 import { FaParking, FaMapMarkerAlt, FaShieldAlt, FaBolt, FaWheelchair, FaVideo, FaUmbrella } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 import LoadingScreen from './LoadingScreen';
 import { useSocket } from '../context/SocketContext';
 
+import { motion, AnimatePresence } from 'framer-motion';
+
+// Debounce utility (kept from original)
+function debounce<T extends (...args: any[]) => any>(func: T, wait: number): (...args: Parameters<T>) => void {
+  let timeout: NodeJS.Timeout;
+  return (...args: Parameters<T>) => {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => func(...args), wait);
+  };
+}
+
+
 export default function Home() {
   const { viewport, setViewport } = useMapContext();
   const { user } = useAuth();
-  const navigate = useNavigate();
+  const navigate = useNavigate(); // navigate not directly used here
   const socket = useSocket();
 
   const [parkingSpaces, setParkingSpaces] = useState<ParkingSpace[]>([]);
@@ -45,11 +55,11 @@ export default function Home() {
   const [routeData, setRouteData] = useState<any>(null);
   const [popupTimeout, setPopupTimeout] = useState<NodeJS.Timeout | null>(null);
   const [isPopupHovered, setIsPopupHovered] = useState(false);
-  
+
   // UI State
-  const [showFilters, setShowFilters] = useState(false);
-  const [showParkingList, setShowParkingList] = useState(true);
-  const [showTimeFilter, setShowTimeFilter] = useState(false);
+  const [showFiltersBottomSheet, setShowFiltersBottomSheet] = useState(false); // Renamed for clarity
+  const [showParkingListBottomSheet, setShowParkingListBottomSheet] = useState(true); // Renamed for clarity, starts open as in screenshot
+  const [showTimeFilterModal, setShowTimeFilterModal] = useState(false); // Renamed for clarity
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -115,23 +125,23 @@ export default function Home() {
     const startDate = new Date(start);
     const endDate = new Date(end);
     const now = new Date();
-    
+
     if (startDate < now) {
       toast.error('Start time cannot be in the past');
       return false;
     }
-    
+
     if (endDate <= startDate) {
       toast.error('End time must be after start time');
       return false;
     }
-    
+
     const diffMinutes = (endDate.getTime() - startDate.getTime()) / (1000 * 60);
     if (diffMinutes < 30) {
       toast.error('Minimum booking duration is 30 minutes');
       return false;
     }
-    
+
     return true;
   };
 
@@ -578,15 +588,12 @@ export default function Home() {
       priceRange: [0, 1000],
       isPriceFilterActive: false,
     });
-    setSearchQuery('');
-    setIsSearchFilterActive(false);
   };
 
   const getActiveFilterCount = () => {
     const activeAmenities = Object.values(filters.amenities).filter(Boolean).length;
     const isPriceFiltered = filters.isPriceFilterActive;
-    const hasSearchQuery = isSearchFilterActive && searchQuery.trim() !== '';
-    return activeAmenities + (isPriceFiltered ? 1 : 0) + (hasSearchQuery ? 1 : 0);
+    return activeAmenities + (isPriceFiltered ? 1 : 0);
   };
 
   const fetchRoute = async (originLat: number, originLng: number, destLat: number, destLng: number) => {
@@ -710,8 +717,7 @@ export default function Home() {
   const handleSearchInputChange = async (query: string) => {
     setSearchQuery(query);
     setIsSearchFilterActive(true);
-    await searchLocations(query);
-    debouncedSearch(query);
+    debouncedSearch(query); // Use debounced search here
   };
 
   // Apply time filter
@@ -741,7 +747,7 @@ export default function Home() {
         setParkingSpaces(allowed);
       }
       toast.success('🎯 Time filter applied successfully!');
-      setShowTimeFilter(false); // Close the time filter popup after applying
+      setShowTimeFilterModal(false); // Close the time filter popup after applying
     } catch (err) {
       console.error('Failed to refresh parking for selected time window', err);
       toast.error('Unable to apply time filter.');
@@ -766,58 +772,158 @@ export default function Home() {
         setParkingSpaces(onlyApproved(spacesWithPrice));
       }
       toast.info('🕒 Time filter cleared');
-      setShowTimeFilter(false); // Close the time filter popup after clearing
+      setShowTimeFilterModal(false); // Close the time filter popup after clearing
     } finally {
       setLoading(false);
     }
   };
 
-  // ----- Sidebar drag logic -----
-  const [sidebarPos, setSidebarPos] = useState({ top: 160, left: 16 });
-  const draggingRef = useRef(false);
-  const dragOffset = useRef({ x: 0, y: 0 });
-  const sidebarRef = useRef<HTMLDivElement | null>(null);
+  // ----- Draggable Bottom Sheet Logic for Parking List -----
+  const listSheetRef = useRef<HTMLDivElement>(null);
+  const startY = useRef(0);
+  const isDragging = useRef(false);
+  const initialSheetHeight = useRef(0);
 
-  const onPointerDownSidebar = (e: React.PointerEvent) => {
-    draggingRef.current = true;
-    const rect = sidebarRef.current?.getBoundingClientRect();
-    const startX = e.clientX;
-    const startY = e.clientY;
-    dragOffset.current = {
-      x: startX - (rect?.left ?? 0),
-      y: startY - (rect?.top ?? 0),
-    };
+  const MIN_HEIGHT = 120; // Minimized height for the bottom sheet (smaller now)
+  const MAX_HEIGHT = window.innerHeight * 0.85; // Max height for the bottom sheet (85% of viewport)
+  const MID_HEIGHT = window.innerHeight * 0.5; // Mid point for snapping
+
+  const [sheetHeight, setSheetHeight] = useState(0); // Start closed (0) so first open is controlled via openListSheet
+
+  useEffect(() => {
+    if (!showParkingListBottomSheet) {
+      setSheetHeight(0); // Fully close if not visible
+      return;
+    }
+    // keep current sheetHeight (it will be set by caller openListSheet)
+    if (!sheetHeight) setSheetHeight(MIN_HEIGHT);
+  }, [showParkingListBottomSheet]);
+
+  const onDragStart = (e: React.PointerEvent) => {
+    if (!listSheetRef.current) return;
+    isDragging.current = true;
+    startY.current = e.clientY;
+    initialSheetHeight.current = listSheetRef.current.offsetHeight;
+    listSheetRef.current.style.transition = 'none'; // Disable transition during drag
     (e.target as Element).setPointerCapture(e.pointerId);
   };
 
-  const onPointerMoveWindow = (e: PointerEvent) => {
-    if (!draggingRef.current) return;
-    const x = e.clientX - dragOffset.current.x;
-    const y = e.clientY - dragOffset.current.y;
-    const padding = 12;
-    const winW = window.innerWidth;
-    const winH = window.innerHeight;
-    const sidebarW = sidebarRef.current?.offsetWidth ?? 384;
-    const sidebarH = sidebarRef.current?.offsetHeight ?? 480;
-    const left = Math.max(padding, Math.min(winW - sidebarW - padding, x));
-    const top = Math.max(padding, Math.min(winH - sidebarH - padding, y));
-    setSidebarPos({ left, top });
+  const onDragMove = (e: PointerEvent) => {
+    if (!isDragging.current || !listSheetRef.current) return;
+    const deltaY = startY.current - e.clientY; // Dragging up increases height
+    let newHeight = initialSheetHeight.current + deltaY;
+    newHeight = Math.min(Math.max(newHeight, MIN_HEIGHT), MAX_HEIGHT); // Clamp height
+    listSheetRef.current.style.height = `${newHeight}px`;
   };
 
-  const onPointerUpWindow = () => {
-    draggingRef.current = false;
+  const onDragEnd = (e: PointerEvent) => {
+    if (!isDragging.current || !listSheetRef.current) return;
+    isDragging.current = false;
+    listSheetRef.current.style.transition = 'height 0.3s ease-out'; // Re-enable transition
+
+    const finalHeight = listSheetRef.current.offsetHeight;
+
+    // Snap logic
+    if (finalHeight > MID_HEIGHT) {
+      setSheetHeight(MAX_HEIGHT);
+    } else if (finalHeight > MIN_HEIGHT && finalHeight <= MID_HEIGHT) {
+      setSheetHeight(MIN_HEIGHT);
+    } else { // fallback
+      setSheetHeight(MIN_HEIGHT);
+    }
+  };
+
+  // Attach/detach global event listeners for drag
+  useEffect(() => {
+    if (showParkingListBottomSheet) {
+      window.addEventListener('pointermove', onDragMove);
+      window.addEventListener('pointerup', onDragEnd);
+      window.addEventListener('pointercancel', onDragEnd);
+    }
+    return () => {
+      window.removeEventListener('pointermove', onDragMove);
+      window.removeEventListener('pointerup', onDragEnd);
+      window.removeEventListener('pointercancel', onDragEnd);
+    };
+  }, [showParkingListBottomSheet]); // Only re-attach when sheet visibility changes
+
+
+  // ----- Draggable Bottom Sheet Logic for Filters -----
+  const filterSheetRef = useRef<HTMLDivElement>(null);
+  const startFilterY = useRef(0);
+  const initialFilterHeight = useRef(0);
+  const isFilterDragging = useRef(false);
+
+  const MIN_FILTER_HEIGHT = window.innerHeight * 0.45; // Filters might need more space initially
+  const MAX_FILTER_HEIGHT = window.innerHeight * 0.95;
+  const MID_FILTER_HEIGHT = window.innerHeight * 0.6;
+
+  const [filterSheetHeight, setFilterSheetHeight] = useState(MIN_FILTER_HEIGHT);
+
+  useEffect(() => {
+    if (!showFiltersBottomSheet) {
+      setFilterSheetHeight(0);
+      return;
+    }
+    setFilterSheetHeight(MIN_FILTER_HEIGHT);
+  }, [showFiltersBottomSheet]);
+
+
+  const onFilterDragStart = (e: React.PointerEvent) => {
+    if (!filterSheetRef.current) return;
+    isFilterDragging.current = true;
+    startFilterY.current = e.clientY;
+    initialFilterHeight.current = filterSheetRef.current.offsetHeight;
+    filterSheetRef.current.style.transition = 'none';
+    (e.target as Element).setPointerCapture(e.pointerId);
+  };
+
+  const onFilterDragMove = (e: PointerEvent) => {
+    if (!isFilterDragging.current || !filterSheetRef.current) return;
+    const deltaY = startFilterY.current - e.clientY;
+    let newHeight = initialFilterHeight.current + deltaY;
+    newHeight = Math.min(Math.max(newHeight, MIN_FILTER_HEIGHT), MAX_FILTER_HEIGHT);
+    filterSheetRef.current.style.height = `${newHeight}px`;
+  };
+
+  const onFilterDragEnd = (e: PointerEvent) => {
+    if (!isFilterDragging.current || !filterSheetRef.current) return;
+    isFilterDragging.current = false;
+    filterSheetRef.current.style.transition = 'height 0.3s ease-out';
+
+    const finalHeight = filterSheetRef.current.offsetHeight;
+    if (finalHeight > MID_FILTER_HEIGHT) {
+      setFilterSheetHeight(MAX_FILTER_HEIGHT);
+    } else {
+      setFilterSheetHeight(MIN_FILTER_HEIGHT);
+    }
   };
 
   useEffect(() => {
-    window.addEventListener('pointermove', onPointerMoveWindow);
-    window.addEventListener('pointerup', onPointerUpWindow);
-    window.addEventListener('pointercancel', onPointerUpWindow);
+    if (showFiltersBottomSheet) {
+      window.addEventListener('pointermove', onFilterDragMove);
+      window.addEventListener('pointerup', onFilterDragEnd);
+      window.addEventListener('pointercancel', onFilterDragEnd);
+    }
     return () => {
-      window.removeEventListener('pointermove', onPointerMoveWindow);
-      window.removeEventListener('pointerup', onPointerUpWindow);
-      window.removeEventListener('pointercancel', onPointerUpWindow);
+      window.removeEventListener('pointermove', onFilterDragMove);
+      window.removeEventListener('pointerup', onFilterDragEnd);
+      window.removeEventListener('pointercancel', onFilterDragEnd);
     };
-  }, []);
+  }, [showFiltersBottomSheet]);
+
+
+  // Helper to open list sheet at a target height (e.g. MIN_FILTER_HEIGHT to match filters)
+  const openListSheet = (height?: number) => {
+    const target = typeof height === 'number' ? Math.min(Math.max(height, MIN_HEIGHT), MAX_HEIGHT) : MIN_HEIGHT;
+    setShowParkingListBottomSheet(true);
+    // set the height immediately so effect doesn't override
+    setSheetHeight(target);
+    // ensure sheetRef has consistent inline height if already mounted
+    if (listSheetRef.current) {
+      listSheetRef.current.style.height = `${target}px`;
+    }
+  };
 
   // ----- Loading UI -----
   if (loading) {
@@ -830,325 +936,120 @@ export default function Home() {
 
   // ----- Render -----
   return (
-    <div className="h-[calc(100vh-64px)] relative bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 animate-gradient-x">
-      {/* Top Search Bar - Fixed Compact Layout */}
-      <div className="absolute top-4 left-4 right-4 z-20 animate-fade-in-down">
-        <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center">
-          
-          {/* Search Input */}
-          <div className="flex-1 w-full max-w-2xl">
-            <div className="relative">
-              <MdSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-xl z-10" />
-              <input
-                type="text"
-                placeholder="Search for locations, areas, or landmarks..."
-                value={searchQuery}
-                onChange={(e) => handleSearchInputChange(e.target.value)}
-                className="w-full pl-12 pr-12 py-4 bg-white/95 backdrop-blur-sm border border-white/20 rounded-2xl shadow-2xl focus:outline-none focus:ring-4 focus:ring-blue-500/30 focus:border-transparent text-lg font-medium placeholder-gray-500 transition-all duration-500 hover:shadow-3xl"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => {
-                    setSearchQuery('');
-                    setShowSearchResults(false);
-                    setIsSearchFilterActive(false);
-                    if (currentLocation) loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
-                  }}
-                  className="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-all duration-300 hover:scale-110"
-                >
-                  <MdClose className="text-xl" />
-                </button>
-              )}
-            </div>
-
-            {/* Search Results Dropdown */}
-            {showSearchResults && searchResults.length > 0 && (
-              <div className="absolute top-full left-0 right-0 mt-2 bg-white/95 backdrop-blur-sm rounded-2xl shadow-2xl border border-white/20 overflow-hidden z-30 max-h-48 overflow-y-auto animate-fade-in-up">
-                {searchResults.map((result, index) => (
-                  <button
-                    key={index}
-                    onClick={() => handleLocationSelect(result)}
-                    className="w-full px-4 py-3 text-left hover:bg-blue-50 transition-all duration-300 border-b border-gray-100 last:border-b-0 flex items-center gap-3"
-                  >
-                    <MdLocationOn className="text-blue-500 text-xl flex-shrink-0" />
-                    <div className="text-left">
-                      <div className="font-medium text-gray-900 text-sm">{result.address.split(',')[0]}</div>
-                      <div className="text-xs text-gray-500 truncate">{result.address.split(',').slice(1).join(',').trim()}</div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Action Buttons Container */}
-          <div className="flex gap-3 items-center">
-            {/* Time Filter Button */}
+    <div className="h-screen relative bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 animate-gradient-x overflow-hidden">
+      {/* Top Header - Compact for Mobile */}
+      <div className="absolute top-0 left-0 right-0 z-20 p-3 bg-white/95 backdrop-blur-md shadow-lg animate-fade-in-down">
+        {/* Search Input */}
+        <div className="relative mb-3">
+          <MdSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-xl z-10" />
+          <input
+            type="text"
+            placeholder="Search for locations, areas, or landmarks..."
+            value={searchQuery}
+            onChange={(e) => handleSearchInputChange(e.target.value)}
+            className="w-full pl-12 pr-12 py-3 bg-white border border-gray-200 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 text-sm font-medium placeholder-gray-500 transition-all duration-300"
+          />
+          {searchQuery && (
             <button
-              onClick={() => setShowTimeFilter(!showTimeFilter)}
-              className="bg-white/95 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white flex items-center gap-3 border border-white/20 transform hover:scale-105 group"
+              onClick={() => {
+                setSearchQuery('');
+                setShowSearchResults(false);
+                setIsSearchFilterActive(false);
+                if (currentLocation) loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
+              }}
+              className="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-all duration-300"
             >
-              <div className="relative">
-                <MdSchedule className="text-2xl text-blue-600 group-hover:scale-110 transition-transform duration-300" />
-                {(startTime || endTime) && (
-                  <span className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full animate-pulse"></span>
-                )}
-              </div>
-              <div className="text-left">
-                <div className="font-semibold text-gray-700 text-sm">Time Filter</div>
-                <div className="text-xs text-gray-500">
-                  {startTime && endTime 
-                    ? `${formatDisplayTime(startTime)} - ${formatDisplayTime(endTime)}`
-                    : 'Set time range'}
-                </div>
-              </div>
-              {showTimeFilter ? <MdExpandLess className="text-gray-400" /> : <MdExpandMore className="text-gray-400" />}
+              <MdClose className="text-xl" />
             </button>
-
-            {/* Filters Button */}
-            <button
-              onClick={() => setShowFilters(!showFilters)}
-              className="bg-white/95 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white flex items-center gap-3 border border-white/20 transform hover:scale-105 group"
-            >
-              <div className="relative">
-                <MdFilterList className="text-2xl text-purple-600 group-hover:scale-110 transition-transform duration-300" />
-                {getActiveFilterCount() > 0 && (
-                  <span className="absolute -top-1 -right-1 w-5 h-5 bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs rounded-full flex items-center justify-center font-bold animate-pulse">
-                    {getActiveFilterCount()}
-                  </span>
-                )}
-              </div>
-              <div className="text-left">
-                <div className="font-semibold text-gray-700 text-sm">Filters</div>
-                <div className="text-xs text-gray-500">{getActiveFilterCount()} active</div>
-              </div>
-              {showFilters ? <MdExpandLess className="text-gray-400" /> : <MdExpandMore className="text-gray-400" />}
-            </button>
-
-            {/* Parking List Button */}
-            <button
-              onClick={() => setShowParkingList(!showParkingList)}
-              className="bg-white/95 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white flex items-center gap-3 border border-white/20 transform hover:scale-105 group"
-            >
-              <div className="relative">
-                <MdList className="text-2xl text-green-600 group-hover:scale-110 transition-transform duration-300" />
-                <span className="absolute -top-1 -right-1 w-5 h-5 bg-gradient-to-r from-green-600 to-teal-600 text-white text-xs rounded-full flex items-center justify-center font-bold animate-pulse">
-                  {filteredSpaces.length}
-                </span>
-              </div>
-              <div className="text-left">
-                <div className="font-semibold text-gray-700 text-sm">Parking List</div>
-                <div className="text-xs text-gray-500">{filteredSpaces.length} spaces</div>
-              </div>
-              {showParkingList ? <MdExpandLess className="text-gray-400" /> : <MdExpandMore className="text-gray-400" />}
-            </button>
-          </div>
+          )}
         </div>
-      </div>
 
-      {/* Time Filter Modal - Centered on screen */}
-      {showTimeFilter && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 animate-fade-in">
-          <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-white/20 shadow-2xl p-6 w-full max-w-md transition-all duration-500 animate-fade-in-up">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-gray-800 text-lg flex items-center gap-2">
-                <MdSchedule className="text-blue-600 text-xl" />
-                Select Parking Time
-                {(startTime || endTime) && (
-                  <span className="bg-green-100 text-green-800 text-xs px-2 py-1 rounded-full font-medium animate-pulse">
-                    Active
-                  </span>
-                )}
-              </h3>
+        {/* Search Results Dropdown (appears below search input) */}
+        {showSearchResults && searchResults.length > 0 && (
+          <div className="absolute top-full left-3 right-3 mt-1 bg-white/95 backdrop-blur-sm rounded-xl shadow-lg border border-gray-200 overflow-hidden z-30 max-h-40 overflow-y-auto animate-fade-in-up">
+            {searchResults.map((result, index) => (
               <button
-                onClick={() => setShowTimeFilter(false)}
-                className="text-gray-400 hover:text-gray-600 transition-all duration-300 hover:scale-110"
+                key={index}
+                onClick={() => handleLocationSelect(result)}
+                className="w-full px-4 py-2 text-left hover:bg-blue-50 transition-all duration-300 border-b border-gray-100 last:border-b-0 flex items-center gap-2"
               >
-                <MdClose className="text-xl" />
+                <MdLocationOn className="text-blue-500 text-lg flex-shrink-0" />
+                <div className="text-left">
+                  <div className="font-medium text-gray-900 text-xs">{result.address.split(',')[0]}</div>
+                  <div className="text-xs text-gray-500 truncate">{result.address.split(',').slice(1).join(',').trim()}</div>
+                </div>
               </button>
-            </div>
-            
-            <div className="space-y-6">
-              {/* Start Time */}
-              <div className="space-y-3">
-                <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                  <MdAccessTime className="text-blue-500" />
-                  Start Time
-                  {startTime && (
-                    <span className="text-green-600 text-xs bg-green-50 px-2 py-1 rounded-lg animate-fade-in">
-                      📅 {formatDisplayTime(startTime)}
-                    </span>
-                  )}
-                </label>
-                <div className="relative">
-                  <input
-                    type="datetime-local"
-                    step="1800"
-                    min={getCurrentDateTimeRounded()}
-                    max={getMaxDateTime()}
-                    value={startTime ?? ''}
-                    onChange={(e) => {
-                      const newStartTime = e.target.value;
-                      setStartTime(newStartTime);
-                      if (endTime && newStartTime && new Date(endTime) <= new Date(newStartTime)) {
-                        setEndTime('');
-                      }
-                    }}
-                    className="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-300 bg-white"
-                  />
-                </div>
-              </div>
-
-              {/* End Time */}
-              <div className="space-y-3">
-                <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                  <MdAccessTime className="text-green-500" />
-                  End Time
-                  {endTime && (
-                    <span className="text-green-600 text-xs bg-green-50 px-2 py-1 rounded-lg animate-fade-in">
-                      🕒 {formatDisplayTime(endTime)}
-                    </span>
-                  )}
-                </label>
-                <div className="relative">
-                  <input
-                    type="datetime-local"
-                    step="1800"
-                    min={getMinEndTime()}
-                    max={getMaxDateTime()}
-                    value={endTime ?? ''}
-                    onChange={(e) => setEndTime(e.target.value)}
-                    className={`w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 transition-all duration-300 ${
-                      !startTime ? 'bg-gray-100 cursor-not-allowed' : 'bg-white focus:border-green-500'
-                    }`}
-                    disabled={!startTime}
-                  />
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex gap-3 pt-2">
-                <button
-                  onClick={applyTimeFilter}
-                  disabled={startTime && endTime ? !validateTimeSelection(startTime, endTime) : true}
-                  className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:from-blue-700 hover:to-purple-700 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transform hover:scale-105 shadow-lg hover:shadow-xl"
-                >
-                  <MdSchedule className="text-lg" />
-                  Apply Time Filter
-                </button>
-
-                <button
-                  onClick={clearTimeFilter}
-                  className="px-6 py-3 border border-gray-300 rounded-xl text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-all duration-300 bg-white flex items-center justify-center gap-2 transform hover:scale-105"
-                >
-                  <MdClose className="text-lg" />
-                  Clear
-                </button>
-              </div>
-
-              {/* Info Text */}
-              <div className="text-xs text-gray-500 text-center pt-3 border-t border-gray-100 bg-blue-50 rounded-lg p-3">
-                <p className="font-medium mb-1">⏰ 24-hour format • 30-minute intervals</p>
-                <p>Book parking slots in advance (up to 30 days)</p>
-              </div>
-            </div>
+            ))}
           </div>
+        )}
+
+        {/* Action Buttons Row */}
+        <div className="flex gap-2 justify-between">
+          {/* Time Filter Button */}
+          <button
+            onClick={() => setShowTimeFilterModal(true)} // Open full-screen modal
+            className="flex-1 bg-white/80 backdrop-blur-sm px-3 py-2 rounded-xl shadow-sm hover:shadow-md transition-all duration-300 flex items-center justify-center gap-2 text-sm border border-gray-100 group transform hover:scale-105"
+          >
+            <MdAccessTime className="text-lg text-blue-600" />
+            <span className="font-medium text-gray-700">Time</span>
+            {(startTime || endTime) && (
+              <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse ml-1"></span>
+            )}
+          </button>
+
+          {/* Filters Button */}
+          <button
+            onClick={() => setShowFiltersBottomSheet(true)} // Open filters bottom sheet
+            className="flex-1 bg-white/80 backdrop-blur-sm px-3 py-2 rounded-xl shadow-sm hover:shadow-md transition-all duration-300 flex items-center justify-center gap-2 text-sm border border-gray-100 group transform hover:scale-105"
+          >
+            <MdFilterList className="text-lg text-purple-600" />
+            <span className="font-medium text-gray-700">Filters</span>
+            {getActiveFilterCount() > 0 && (
+              <span className="w-4 h-4 bg-purple-500 text-white text-xs rounded-full flex items-center justify-center font-bold animate-pulse ml-1">
+                {getActiveFilterCount()}
+              </span>
+            )}
+          </button>
+
+          {/* Toggle Parking List Button - Open at filter height */}
+          <button
+            onClick={() => {
+              if (!showParkingListBottomSheet) {
+                // open to same height as filter sheet for similarity
+                openListSheet(MIN_FILTER_HEIGHT);
+              } else {
+                // close it
+                setShowParkingListBottomSheet(false);
+              }
+            }}
+            className="flex-1 bg-white/80 backdrop-blur-sm px-3 py-2 rounded-xl shadow-sm hover:shadow-md transition-all duration-300 flex items-center justify-center gap-2 text-sm border border-gray-100 group transform hover:scale-105"
+          >
+            <MdList className="text-lg text-green-600" />
+            <span className="font-medium text-gray-700">List</span>
+            {filteredSpaces.length > 0 && (
+              <span className="w-4 h-4 bg-green-500 text-white text-xs rounded-full flex items-center justify-center font-bold animate-pulse ml-1">
+                {filteredSpaces.length}
+              </span>
+            )}
+          </button>
         </div>
-      )}
+      </div>
 
-      {/* Filters Panel */}
-      {/* Filters Panel */}
-{showFilters && (
-  <div className="absolute top-32 right-4 z-10 w-72 bg-white/95 backdrop-blur-sm rounded-xl shadow-2xl border border-white/20 animate-fade-in-up">
-    <div className="p-3 border-b border-gray-100">
-      <div className="flex justify-between items-center">
-        <h3 className="font-bold text-gray-800 text-base">Filter Parking</h3>
-        <button
-          onClick={clearAllFilters}
-          className="text-xs bg-gradient-to-r from-blue-600 to-purple-600 text-white px-2 py-1 rounded-md hover:opacity-90 transition-all duration-300 font-medium transform hover:scale-105"
-        >
-          Clear all
-        </button>
-      </div>
-    </div>
-
-    <div className="p-3 border-b border-gray-100">
-      <h4 className="font-semibold text-gray-700 text-sm mb-2 flex items-center gap-2">
-        <span>Price Range</span>
-        <span className="text-xs bg-gradient-to-r from-blue-600 to-purple-600 text-transparent bg-clip-text font-medium">
-          {filters.isPriceFilterActive ? `₹${filters.priceRange[0]} - ₹${filters.priceRange[1]}/hr` : 'Any price'}
-        </span>
-      </h4>
-      <div className="flex items-center justify-between mb-1 text-xs text-gray-600">
-        <span>₹0</span>
-        <span>₹1000</span>
-      </div>
-      <input
-        type="range"
-        min="0"
-        max="1000"
-        step="50"
-        value={filters.priceRange[1]}
-        onChange={(e) => handlePriceRangeChange(filters.priceRange[0], parseInt(e.target.value))}
-        className="w-full slider-thumb"
-      />
-    </div>
-
-    <div className="p-3">
-      <h4 className="font-semibold text-gray-700 text-sm mb-2">Amenities</h4>
-      <div className="space-y-1">
-        {amenityFilters.map((amenity) => {
-          const IconComponent = amenity.icon;
-          const isActive = filters.amenities[amenity.id as keyof typeof filters.amenities];
-          return (
-            <button
-              key={amenity.id}
-              onClick={() => handleFilterToggle(amenity.id)}
-              className={`w-full flex items-center gap-2 p-2 rounded-lg transition-all duration-300 transform hover:scale-[1.02] ${
-                isActive 
-                  ? 'bg-gradient-to-r from-blue-50 to-purple-50 border-blue-200 shadow-md' 
-                  : 'bg-gray-50 border-transparent hover:bg-gray-100'
-              }`}
-            >
-              <div className={`p-1.5 rounded-md transition-all duration-300 ${
-                isActive 
-                  ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white transform scale-110' 
-                  : 'bg-gray-200 text-gray-600'
-              }`}>
-                <IconComponent className="text-sm" />
-              </div>
-              <div className="flex-1 text-left">
-                <div className="font-medium text-gray-800 text-xs">{amenity.label}</div>
-                <div className="text-xs text-gray-500 truncate">{amenity.description}</div>
-              </div>
-              <div className={`w-4 h-4 rounded-md border-2 flex items-center justify-center transition-all duration-300 ${
-                isActive 
-                  ? 'bg-gradient-to-r from-blue-500 to-purple-500 border-blue-500 transform scale-110' 
-                  : 'bg-white border-gray-300'
-              }`}>
-                {isActive && <span className="text-white text-xs font-bold animate-scale-in">✓</span>}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  </div>
-)}
-      {/* Current Location Button (moved to top) */}
-      <div className="absolute top-20 right-4 z-30 animate-fade-in-down">
-        <button
-          onClick={handleGoToCurrentLocation}
-          className="bg-white/95 backdrop-blur-sm p-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white border border-white/20 group transform hover:scale-110"
-          title="Go to current location"
-        >
-          <MdGpsFixed className="text-2xl text-blue-600 group-hover:scale-110 transition-transform duration-300" />
-        </button>
-      </div>
+      {/* Current Location Button (Floating) */}
+      <motion.button
+        onClick={handleGoToCurrentLocation}
+        className="fixed bottom-24 right-4 z-10 bg-white/90 backdrop-blur-sm p-3 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 border border-gray-100 group transform hover:scale-110"
+        title="Go to current location"
+        initial={{ opacity: 0, scale: 0.8 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ delay: 0.5, type: "spring", stiffness: 300 }}
+      >
+        <MdGpsFixed className="text-2xl text-blue-600 group-hover:scale-110 transition-transform duration-300" />
+      </motion.button>
 
 
       {/* Map */}
-      <div className="relative h-full animate-fade-in">
+      <div className="relative w-full h-full">
         <Map
           {...viewport}
           onMove={(evt) => setViewport(evt.viewState)}
@@ -1202,6 +1103,8 @@ export default function Home() {
           {selectedSpace && (
             <ParkingPopup
               space={selectedSpace}
+              latitude={selectedSpace.location.coordinates[1]} // Added
+              longitude={selectedSpace.location.coordinates[0]} // Added
               onClose={handleClosePopup}
               onMouseEnter={handlePopupMouseEnter}
               onMouseLeave={handlePopupMouseLeave}
@@ -1213,56 +1116,344 @@ export default function Home() {
         </Map>
       </div>
 
-      {/* Draggable Sidebar - Conditionally Rendered */}
-      {showParkingList && (
-        <div
-          ref={sidebarRef}
-          style={{ top: sidebarPos.top, left: sidebarPos.left, width: 384 }}
-          className="absolute z-40 h-[480px] bg-white/95 backdrop-blur-sm rounded-2xl shadow-2xl overflow-hidden border border-white/20 animate-fade-in-left"
-        >
-          <div onPointerDown={onPointerDownSidebar} className="p-4 border-b border-gray-100 bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white cursor-grab select-none transition-all duration-300 hover:shadow-lg" style={{ touchAction: 'none' }}>
-            <div className="flex justify-between items-center">
-              <div>
-                <h2 className="text-xl font-bold mb-1">Find your perfect parking...</h2>
-                <p className="text-blue-100 text-sm opacity-90">Drag this panel anywhere</p>
-              </div>
-              <div className="flex gap-2">
-                <button onClick={() => setShowParkingList(false)} className="bg-white/10 px-3 py-1 rounded-lg text-sm hover:bg-white/20 transition-all duration-300 transform hover:scale-105">
-                  <MdClose className="text-lg" />
+      {/* Time Filter Modal (Full-Screen) */}
+      <AnimatePresence>
+        {showTimeFilterModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 animate-fade-in"
+            onClick={() => setShowTimeFilterModal(false)} // Close on backdrop click
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              className="bg-white/95 backdrop-blur-sm rounded-t-2xl shadow-2xl p-6 w-full max-w-lg fixed bottom-0 max-h-[80vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()} // Prevent closing when clicking inside
+            >
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-bold text-gray-800 text-lg flex items-center gap-2">
+                  <MdSchedule className="text-blue-600 text-xl" />
+                  Select Parking Time
+                  {(startTime || endTime) && (
+                    <span className="bg-green-100 text-green-800 text-xs px-2 py-1 rounded-full font-medium animate-pulse">
+                      Active
+                    </span>
+                  )}
+                </h3>
+                <button
+                  onClick={() => setShowTimeFilterModal(false)}
+                  className="text-gray-400 hover:text-gray-600 transition-all duration-300"
+                >
+                  <MdClose className="text-xl" />
                 </button>
-                <button onClick={() => setSidebarPos({ top: 80, left: 16 })} className="bg-white/10 px-3 py-1 rounded-lg text-sm hover:bg-white/20 transition-all duration-300 transform hover:scale-105">
-                  Reset
-                </button>
               </div>
-            </div>
-          </div>
 
-          <div className="p-4 border-b border-gray-100 bg-gradient-to-r from-blue-50 to-purple-50">
-            <div className="flex gap-3">
-              <button
-                onClick={handleSearchByCurrentLocation}
-                className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white py-3 px-4 rounded-xl transition-all duration-300 flex items-center justify-center gap-2 font-semibold shadow-lg hover:shadow-xl transform hover:scale-105"
+              <div className="space-y-6">
+                {/* Start Time */}
+                <div className="space-y-3">
+                  <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                    <MdAccessTime className="text-blue-500" />
+                    Start Time
+                    {startTime && (
+                      <span className="text-green-600 text-xs bg-green-50 px-2 py-1 rounded-lg animate-fade-in">
+                        📅 {formatDisplayTime(startTime)}
+                      </span>
+                    )}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="datetime-local"
+                      step="1800"
+                      min={getCurrentDateTimeRounded()}
+                      max={getMaxDateTime()}
+                      value={startTime ?? ''}
+                      onChange={(e) => {
+                        const newStartTime = e.target.value;
+                        setStartTime(newStartTime);
+                        if (endTime && newStartTime && new Date(endTime) <= new Date(newStartTime)) {
+                          setEndTime('');
+                        }
+                      }}
+                      className="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-300 bg-white"
+                    />
+                  </div>
+                </div>
+
+                {/* End Time */}
+                <div className="space-y-3">
+                  <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                    <MdAccessTime className="text-green-500" />
+                    End Time
+                    {endTime && (
+                      <span className="text-green-600 text-xs bg-green-50 px-2 py-1 rounded-lg animate-fade-in">
+                        🕒 {formatDisplayTime(endTime)}
+                      </span>
+                    )}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="datetime-local"
+                      step="1800"
+                      min={getMinEndTime()}
+                      max={getMaxDateTime()}
+                      value={endTime ?? ''}
+                      onChange={(e) => setEndTime(e.target.value)}
+                      className={`w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 transition-all duration-300 ${
+                        !startTime ? 'bg-gray-100 cursor-not-allowed' : 'bg-white focus:border-green-500'
+                      }`}
+                      disabled={!startTime}
+                    />
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex gap-3 pt-2">
+                  <button
+                    onClick={applyTimeFilter}
+                    disabled={startTime && endTime ? !validateTimeSelection(startTime, endTime) : true}
+                    className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:from-blue-700 hover:to-purple-700 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transform hover:scale-105 shadow-lg hover:shadow-xl"
+                  >
+                    <MdSchedule className="text-lg" />
+                    Apply Time Filter
+                  </button>
+
+                  <button
+                    onClick={clearTimeFilter}
+                    className="px-6 py-3 border border-gray-300 rounded-xl text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-all duration-300 bg-white flex items-center justify-center gap-2 transform hover:scale-105"
+                  >
+                    <MdClose className="text-lg" />
+                    Clear
+                  </button>
+                </div>
+
+                {/* Info Text */}
+                <div className="text-xs text-gray-500 text-center pt-3 border-t border-gray-100 bg-blue-50 rounded-lg p-3">
+                  <p className="font-medium mb-1">⏰ 24-hour format • 30-minute intervals</p>
+                  <p>Book parking slots in advance (up to 30 days)</p>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+
+      {/* Filters Bottom Sheet */}
+      <AnimatePresence>
+        {showFiltersBottomSheet && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black bg-opacity-50"
+            onClick={() => setShowFiltersBottomSheet(false)}
+          >
+            <motion.div
+              ref={filterSheetRef}
+              initial={{ y: "100%", height: MIN_FILTER_HEIGHT }}
+              animate={{ y: 0, height: filterSheetHeight }}
+              exit={{ y: "100%", height: 0 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300, height: { duration: 0.3 } }}
+              className="bg-white/95 backdrop-blur-sm rounded-t-2xl shadow-2xl w-full max-w-lg fixed bottom-0 flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+              style={{ maxHeight: MAX_FILTER_HEIGHT, minHeight: MIN_FILTER_HEIGHT }}
+            >
+              {/* Grab handle */}
+              <div
+                className="w-full flex justify-center py-3 cursor-grab touch-none"
+                onPointerDown={onFilterDragStart}
               >
-                <MdMyLocation className="text-lg" />
-                <span>Near Me</span>
-              </button>
-            </div>
-          </div>
+                <MdDragHandle className="text-gray-400 text-3xl" />
+              </div>
 
-          <div className="h-full overflow-auto p-3">
-            <ParkingSpaceList
-              spaces={filteredSpaces}
-              onSpaceSelect={(space) => handleMarkerClick(space)}
-              filters={filters}
-              userLocation={searchedLocation || currentLocation || { lat: 0, lng: 0 }}
-              startTime={startTime}
-              endTime={endTime}
-            />
-          </div>
-        </div>
-      )}
+              {/* Header */}
+              <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                <h3 className="font-bold text-gray-800 text-lg">Filter Parking</h3>
+                <div className="flex gap-2">
+                  <button
+                    onClick={clearAllFilters}
+                    className="text-xs bg-gradient-to-r from-blue-600 to-purple-600 text-white px-3 py-1 rounded-full hover:opacity-90 transition-all duration-300 font-medium"
+                  >
+                    Clear All
+                  </button>
+                  <button
+                    onClick={() => setShowFiltersBottomSheet(false)}
+                    className="text-gray-400 hover:text-gray-600 transition-all duration-300"
+                  >
+                    <MdClose className="text-xl" />
+                  </button>
+                </div>
+              </div>
 
-      {/* Custom CSS */}
+              {/* Filter Content */}
+              <div className="flex-1 overflow-y-auto p-4 space-y-6">
+                {/* Price Range */}
+                <div>
+                  <h4 className="font-semibold text-gray-700 text-sm mb-3 flex items-center gap-2">
+                    <span>Price Range</span>
+                    <span className="text-xs bg-gradient-to-r from-blue-600 to-purple-600 text-transparent bg-clip-text font-medium">
+                      {filters.isPriceFilterActive ? `₹${filters.priceRange[0]} - ₹${filters.priceRange[1]}/hr` : 'Any price'}
+                    </span>
+                  </h4>
+                  <div className="flex items-center justify-between mb-2 text-xs text-gray-600">
+                    <span>₹0</span>
+                    <span>₹1000</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1000"
+                    step="50"
+                    value={filters.priceRange[1]}
+                    onChange={(e) => handlePriceRangeChange(filters.priceRange[0], parseInt(e.target.value))}
+                    className="w-full slider-thumb"
+                  />
+                </div>
+
+                {/* Amenities */}
+                <div>
+                  <h4 className="font-semibold text-gray-700 text-sm mb-3">Amenities</h4>
+                  <div className="grid grid-cols-2 gap-3"> {/* Responsive grid for amenities */}
+                    {amenityFilters.map((amenity) => {
+                      const IconComponent = amenity.icon;
+                      const isActive = filters.amenities[amenity.id as keyof typeof filters.amenities];
+                      return (
+                        <button
+                          key={amenity.id}
+                          onClick={() => handleFilterToggle(amenity.id)}
+                          className={`w-full flex flex-col items-center p-3 rounded-lg transition-all duration-300 transform hover:scale-[1.02] border ${
+                            isActive
+                              ? 'bg-gradient-to-b from-blue-50 to-purple-50 border-blue-300 shadow-md'
+                              : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
+                          }`}
+                        >
+                          <div className={`p-2 rounded-full mb-2 transition-all duration-300 ${
+                            isActive
+                              ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white transform scale-110 shadow-lg'
+                              : 'bg-gray-200 text-gray-600'
+                          }`}>
+                            <IconComponent className="text-xl" />
+                          </div>
+                          <div className="text-center">
+                            <div className="font-medium text-gray-800 text-xs leading-tight">{amenity.label}</div>
+                          </div>
+                          <div className={`absolute -top-1 -right-1 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-300 ${
+                            isActive
+                              ? 'bg-gradient-to-r from-blue-500 to-purple-500 border-blue-500 transform scale-110'
+                              : 'bg-white border-gray-300'
+                          }`}>
+                            {isActive && <span className="text-white text-xs font-bold animate-scale-in">✓</span>}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Apply Filters Button */}
+              <div className="p-4 border-t border-gray-100 bg-white/95 sticky bottom-0">
+                <button
+                  onClick={() => setShowFiltersBottomSheet(false)} // Apply filters by closing the sheet
+                  className="w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white py-3 rounded-xl text-base font-semibold hover:from-blue-700 hover:to-purple-700 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-[1.01]"
+                >
+                  Apply Filters
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+
+      {/* Draggable Parking List Bottom Sheet */}
+      <AnimatePresence>
+        {showParkingListBottomSheet && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-30 flex items-end justify-center bg-black bg-opacity-50 pointer-events-none"
+            onClick={() => setShowParkingListBottomSheet(false)}
+          >
+            <motion.div
+              ref={listSheetRef}
+              initial={{ y: "100%", height: MIN_HEIGHT }}
+              animate={{ y: 0, height: sheetHeight }} // Animate to current sheetHeight
+              exit={{ y: "100%", height: 0 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300, height: { duration: 0.3 } }}
+              className="bg-white/95 backdrop-blur-sm rounded-t-2xl shadow-2xl w-full max-w-lg fixed bottom-0 flex flex-col pointer-events-auto overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+              style={{ maxHeight: MAX_HEIGHT, minHeight: MIN_HEIGHT, height: sheetHeight }}
+            >
+              {/* Grab handle */}
+              <div
+                className="w-full flex justify-center py-3 cursor-grab touch-none"
+                onPointerDown={onDragStart}
+              >
+                <MdDragHandle className="text-gray-400 text-3xl" />
+              </div>
+
+              {/* Header */}
+              <div className="p-4 border-b border-gray-100 bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white cursor-grab select-none">
+                <div className="flex justify-between items-center">
+                  <div>
+                    <h2 className="text-xl font-bold mb-1">Find your perfect parking...</h2>
+                    <p className="text-blue-100 text-sm opacity-90">Drag this panel anywhere</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setShowParkingListBottomSheet(false)}
+                      className="bg-white/10 p-2 rounded-full text-sm hover:bg-white/20 transition-all duration-300"
+                    >
+                      <MdClose className="text-lg" />
+                    </button>
+                    <button
+                      onClick={() => setSheetHeight(MIN_HEIGHT)} // Reset to initial minimized height
+                      className="bg-white/10 p-2 rounded-full text-sm hover:bg-white/20 transition-all duration-300"
+                    >
+                      <MdMyLocation className="text-lg" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Near Me Button */}
+              <div className="p-4 border-b border-gray-100 bg-gradient-to-r from-blue-50 to-purple-50">
+                <button
+                  onClick={handleSearchByCurrentLocation}
+                  className="w-full bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white py-3 px-4 rounded-xl transition-all duration-300 flex items-center justify-center gap-2 font-semibold shadow-lg hover:shadow-xl transform hover:scale-105"
+                >
+                  <MdMyLocation className="text-lg" />
+                  <span>Near Me</span>
+                </button>
+              </div>
+
+              {/* Parking Space List */}
+              <div className="flex-1 overflow-y-auto p-3">
+                <ParkingSpaceList
+                  spaces={filteredSpaces}
+                  onSpaceSelect={(space) => {
+                    handleMarkerClick(space);
+                    setSheetHeight(MIN_HEIGHT); // Minimize sheet when a space is selected
+                  }}
+                  filters={filters}
+                  userLocation={searchedLocation || currentLocation || { lat: 0, lng: 0 }}
+                  startTime={startTime}
+                  endTime={endTime}
+                />
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+
+      {/* Custom CSS (kept from original, adjust if needed) */}
       <style jsx>{`
         @keyframes gradient-x {
           0%, 100% { background-position: 0% 50%; }
@@ -1292,7 +1483,7 @@ export default function Home() {
           from { transform: scale(0); }
           to { transform: scale(1); }
         }
-        
+
         .animate-gradient-x {
           animation: gradient-x 15s ease infinite;
           background-size: 200% 200%;
@@ -1348,13 +1539,4 @@ export default function Home() {
       `}</style>
     </div>
   );
-}
-
-// Debounce utility
-function debounce<T extends (...args: any[]) => any>(func: T, wait: number): (...args: Parameters<T>) => void {
-  let timeout: NodeJS.Timeout;
-  return (...args: Parameters<T>) => {
-    clearTimeout(timeout);
-    timeout = setTimeout(() => func(...args), wait);
-  };
 }

@@ -1,9 +1,19 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Search, MapPin, X, Car, Building, Star, Clock, Shield, Zap, Navigation, Map } from 'lucide-react';
-import { searchLocation, GeocodingResult } from '../utils/geocoding';
+// src/components/Front.tsx
+import React, { useState, useEffect } from 'react';
+import { Search, MapPin, Car, Star, Shield, Zap, Map, Clock } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { toast } from 'react-toastify';
+import { useNavigate } from 'react-router-dom';
 
-import ImageSlider from './ImageSlider';
+import { searchLocation, GeocodingResult } from '../utils/geocoding';
+import { useMapContext } from '../context/MapContext';
+import { ParkingSpace } from '../types/parking';
+import { parkingService } from '../services/parking.service';
+
+// Assuming this component handles the actual search input when activated
+import { SearchOverlay } from './SearchOverlayProps'; 
+
+// Import all your asset images
 import image1 from '../assest/1.jpg';
 import image7 from '../assest/2.jpg';
 import image2 from '../assest/3.jpg';
@@ -14,13 +24,6 @@ import image6 from '../assest/8.png';
 import image8 from '../assest/7.jpg';
 import image9 from '../assest/8.jpg';
 import image10 from '../assest/9.jpg';
-import { useMapContext } from '../context/MapContext';
-import { ParkingSpace } from '../types/parking';
-import { parkingService } from '../services/parking.service';
-import { toast } from 'react-toastify';
-import { SearchBar,AnimatedSearchBar } from './SearchBar';
-import { SearchOverlay } from './SearchOverlayProps';
-import { useNavigate } from 'react-router-dom';
 
 interface LocationSearchBoxProps {
   onLocationSelect?: (location: GeocodingResult) => void;
@@ -35,123 +38,74 @@ interface ParkingArea {
 }
 
 const popularAreas: ParkingArea[] = [
-  {
-    id: '1',
-    imageUrl: `${image1}`,
-    title: 'Downtown Premium',
-    description: '24/7 Secure Parking',
-  },
-  {
-    id: '2',
-    imageUrl: `${image7}`,
-    title: 'Business District',
-    description: 'Covered & Monitored',
-  },
-  {
-    id: '3',
-    imageUrl: `${image2}`,
-    title: 'EV Charging',
-    description: 'Spacious & Safe',
-  },
-  {
-    id: '4',
-    imageUrl: `${image4}`,
-    title: 'Residential Zone',
-    description: 'Peaceful & Secure',
-  },
-  {
-    id: '5',
-    imageUrl: `${image3}`,
-    title: 'Covered Parking',
-    description: 'Ample Space Available',
-  },
-  {
-    id: '6',
-    imageUrl: `${image9}`, 
-    title: 'Premium Parking',
-    description: 'Long-term Security',
-  }
+    { id: '1', imageUrl: image1, title: 'Downtown Premium', description: '24/7 Secure Parking' },
+    { id: '2', imageUrl: image7, title: 'Business District', description: 'Covered & Monitored' },
+    { id: '3', imageUrl: image2, title: 'EV Charging', description: 'Spacious & Safe' },
+    { id: '4', imageUrl: image4, title: 'Residential Zone', description: 'Peaceful & Secure' },
+    { id: '5', imageUrl: image3, title: 'Covered Parking', description: 'Ample Space Available' },
+    { id: '6', imageUrl: image9, title: 'Premium Parking', description: 'Long-term Security' },
 ];
 
 const featuredImages = [
-  { 
-    url: `${image5}`,
-    title: 'Valet Parking',
-    subtitle: 'Assisted Parking'
-  },
-  { 
-    url: `${image6}`,
-    title: '24/7 Security',
-    subtitle: 'Always Protected'
-  },
-  { 
-    url: `${image8}`,
-    title: 'Easy Booking',
-    subtitle: 'Instant Reservation'
-  },
-  { 
-    url: `${image10}`,
-    title: 'Prime Locations',
-    subtitle: 'Best Spots in City'
-  },
+    { url: image5, title: 'Valet Parking', subtitle: 'Assisted Parking' },
+    { url: image6, title: '24/7 Security', subtitle: 'Always Protected' },
+    { url: image8, title: 'Easy Booking', subtitle: 'Instant Reservation' },
+    { url: image10, title: 'Prime Locations', subtitle: 'Best Spots in City' },
 ];
 
-// Floating animation component
-const FloatingElement = ({ children, delay = 0, yOffset = 20 }: { children: React.ReactNode; delay?: number; yOffset?: number }) => (
+
+// Floating animation for mobile-optimized cards
+const FloatingElement = ({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) => (
   <motion.div
-    initial={{ y: yOffset, opacity: 0, scale: 0.95 }}
-    animate={{ y: 0, opacity: 1, scale: 1 }}
-    transition={{ 
-      duration: 0.6, 
-      delay,
-      type: "spring",
-      stiffness: 100
-    }}
-    whileHover={{ 
-      y: -5,
-      transition: { type: "spring", stiffness: 400 }
-    }}
+    initial={{ y: 20, opacity: 0 }}
+    animate={{ y: 0, opacity: 1 }}
+    transition={{ duration: 0.5, delay, type: "spring", stiffness: 100 }}
+    whileHover={{ y: -3 }}
+    className="transform-gpu"
   >
     {children}
   </motion.div>
 );
 
-// Animated background particles
+// Lightweight background particles (mobile optimized)
 const BackgroundParticles = () => (
-  <div className="absolute inset-0 overflow-hidden pointer-events-none">
-    {[...Array(20)].map((_, i) => (
-      <motion.div
-        key={i}
-        className="absolute w-2 h-2 bg-red-200 rounded-full"
-        initial={{
-          x: Math.random() * window.innerWidth,
-          y: Math.random() * window.innerHeight,
-        }}
-        animate={{
-          y: [0, -30, 0],
-          opacity: [0.3, 0.7, 0.3],
-        }}
-        transition={{
-          duration: 3 + Math.random() * 2,
-          repeat: Infinity,
-          delay: Math.random() * 2,
-        }}
-      />
-    ))}
-  </div>
+    <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        {[...Array(8)].map((_, i) => (
+        <motion.div
+            key={i}
+            className="absolute w-1.5 h-1.5 bg-red-200 rounded-full"
+            initial={{
+                x: Math.random() * 100,
+                y: Math.random() * 100,
+            }}
+            animate={{
+                y: [0, -15, 0],
+                opacity: [0.2, 0.6, 0.2],
+            }}
+            transition={{
+                duration: 4 + Math.random() * 2,
+                repeat: Infinity,
+                delay: Math.random() * 1,
+            }}
+            style={{
+                left: `${Math.random() * 100}%`,
+                top: `${Math.random() * 100}%`,
+            }}
+        />
+        ))}
+    </div>
 );
 
+
 const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }) => {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(''); // query state is not used directly in this component's JSX
   const [results, setResults] = useState<GeocodingResult[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [selectedParking, setSelectedParking] = useState<any | null>(null);
   const { viewport, setViewport } = useMapContext();
-  const [parkingSpaces, setParkingSpaces] = useState<ParkingSpace[]>([]);
-  const [currentLocation, setCurrentLocation] = useState<{ lat: number; lng: number } | null>(null);
-    const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [parkingSpaces, setParkingSpaces] = useState<ParkingSpace[]>([]); // parkingSpaces state is not used directly in this component's JSX
+  const [currentLocation, setCurrentLocation] = useState<{ lat: number; lng: number } | null>(null); // currentLocation state is not used directly in this component's JSX
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [activeImage, setActiveImage] = useState(0);
-  const navigate = useNavigate();
+  const navigate = useNavigate(); // navigate is not used directly in this component
 
   // Auto-rotate featured images
   useEffect(() => {
@@ -164,7 +118,7 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
   const fetchNearbyParkingSpaces = async (lat: number, lng: number) => {
     try {
       const spaces = await parkingService.getNearbySpaces(lat, lng);
-      setParkingSpaces(spaces);
+      setParkingSpaces(spaces); // Update parking spaces state
     } catch (error) {
       toast.error('Failed to fetch parking spaces.');
     }
@@ -176,7 +130,7 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
         (position) => {
           const { latitude, longitude } = position.coords;
           setViewport({ ...viewport, latitude, longitude });
-          setCurrentLocation({ lat: latitude, lng: longitude });
+          setCurrentLocation({ lat: latitude, lng: longitude }); // Set current location
           fetchNearbyParkingSpaces(latitude, longitude);
         },
         (error) => {
@@ -185,15 +139,14 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
         }
       );
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    const loadInitialAreas = async () => {
-      const locations = await searchLocation('');
-      setResults(locations.slice(0, 3));
-    };
-    loadInitialAreas();
-  }, []);
+  // Removed the useEffect that called `searchLocation('')` and set `results`,
+  // as the initial search results are now likely handled within SearchOverlay.
+  // If you need default results on the main page, this would need to be re-added
+  // and the display logic (results.length > 0 && query.length > 2) adjusted.
+
 
   const handleLocationSelect = async (result: GeocodingResult) => {
     setViewport({ ...viewport, longitude: result.longitude, latitude: result.latitude });
@@ -209,139 +162,112 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
     }
 
     onLocationSelect?.(result);
+    setIsSearchOpen(false); // Close overlay after selection
   };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-red-50 relative overflow-hidden">
-      {/* Animated Background */}
+      {/* Lightweight Background Particles */}
       <BackgroundParticles />
-      
-      {/* Animated gradient orbs */}
+
+      {/* Subtle animated orbs (reduced for mobile performance) */}
       <motion.div
-        className="absolute top-1/4 -left-20 w-72 h-72 bg-gradient-to-r from-red-200 to-pink-200 rounded-full blur-3xl opacity-40"
+        className="absolute top-8 -left-8 w-20 h-20 bg-gradient-to-r from-red-200 to-pink-200 rounded-full blur-xl opacity-20"
         animate={{
-          x: [0, 100, 0],
-          y: [0, -50, 0],
-          scale: [1, 1.1, 1],
+          x: [0, 20, 0],
+          y: [0, -10, 0],
+        }}
+        transition={{
+          duration: 12,
+          repeat: Infinity,
+          ease: "easeInOut",
+        }}
+      />
+      <motion.div
+        className="absolute bottom-8 -right-8 w-20 h-20 bg-gradient-to-r from-blue-200 to-cyan-200 rounded-full blur-xl opacity-15"
+        animate={{
+          x: [0, -20, 0],
+          y: [0, 10, 0],
         }}
         transition={{
           duration: 15,
           repeat: Infinity,
-          ease: "easeInOut"
-        }}
-      />
-      <motion.div
-        className="absolute bottom-1/4 -right-20 w-72 h-72 bg-gradient-to-r from-blue-200 to-cyan-200 rounded-full blur-3xl opacity-30"
-        animate={{
-          x: [0, -100, 0],
-          y: [0, 50, 0],
-          scale: [1, 1.2, 1],
-        }}
-        transition={{
-          duration: 20,
-          repeat: Infinity,
-          ease: "easeInOut"
+          ease: "easeInOut",
         }}
       />
 
-      {/* Main Content - Header removed as requested */}
-      <div className="relative z-10 max-w-7xl mx-auto px-4 py-8">
-        {/* Hero Section */}
+      {/* Main Content */}
+      <div className="relative z-10 px-4 pt-4 pb-16">
+        {/* 💡 REVISED MOBILE-FIRST HEADER (SINGLE SEARCH TRIGGER) */}
         <motion.div
-          initial={{ opacity: 0, y: 30 }}
+          initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8 }}
-          className="text-center mb-12 mt-8"
+          transition={{ duration: 0.6 }}
+          className="mb-6" // Adjusted margin-bottom
         >
-          
-        
+          {/* Large tap target for search trigger */}
+          <button
+            onClick={() => {
+              setIsSearchOpen(true);
+              onProceed?.();
+            }}
+            className="w-full bg-white/90 backdrop-blur-sm rounded-2xl shadow-lg p-4 border border-gray-100/50 flex items-center justify-between mb-3"
+            aria-label="Find parking"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-white shadow-sm flex items-center justify-center overflow-hidden">
+                <img
+                  src="/Park_your_Vehicle_log.png"
+                  alt="logo"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div className="text-left">
+                <div className="font-bold text-gray-900 text-base leading-tight">
+                  Find your <span className="text-red-600">perfect</span> spot
+                </div>
+              </div>
+            </div>
+            <div className="w-8 h-8 rounded-full bg-red-600 flex items-center justify-center text-white text-xs font-bold shadow-sm">
+              Go
+            </div>
+          </button>
 
-          {/* Enhanced Search Bar */}
-          {/* --- place full-width SearchBar outside the centered container so it can stretch --- */}
-
-
-{/* Hero Section */}
-<motion.div
-  initial={{ opacity: 0, y: 30 }}
-  animate={{ opacity: 1, y: 0 }}
-  transition={{ duration: 0.8 }}
-  className="text-center mb-16 mt-12"
->
-  {/* New Clean Animated Search Bar */}
-  <AnimatedSearchBar
-    onOpen={() => {
-      setIsSearchOpen(true);
-      onProceed?.();
-    }}
-  />
-</motion.div>
-
-
+          {/* Subtle tagline */}
+          <p className="text-xs text-gray-500 text-center leading-relaxed px-2">
+            Quick booking • Verified spots • 24/7 security
+          </p>
         </motion.div>
+        
+        {/* ❌ The second search bar component (AnimatedSearchBar) has been REMOVED from here */}
 
-        {/* Popular Areas Grid with Enhanced Animations */}
+
+        {/* 🏢 Popular Areas — 2 cols on mobile */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 0.8, delay: 0.8 }}
-          className="mb-12"
+          transition={{ duration: 0.8, delay: 0.4 }}
+          className="mb-8"
         >
-          
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-6 max-w-4xl mx-auto">
+          <h2 className="text-lg font-bold text-center text-gray-800 mb-5">Popular Areas</h2>
+          <div className="grid grid-cols-2 gap-4 max-w-md mx-auto">
             {popularAreas.map((area, index) => (
               <FloatingElement key={area.id} delay={index * 0.1}>
                 <motion.div
-                  className="group relative bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl overflow-hidden border border-white/20 cursor-pointer"
-                  whileHover={{ 
-                    scale: 1.05,
-                    transition: { type: "spring", stiffness: 300 }
-                  }}
+                  className="group relative bg-white/80 backdrop-blur-sm rounded-xl shadow-lg overflow-hidden border border-gray-100/40 cursor-pointer"
+                  whileHover={{ scale: 1.03 }}
                 >
-                  <div className="relative overflow-hidden rounded-2xl">
-                    <motion.img
-                      src={area.imageUrl}
-                      alt={area.title}
-                      className="w-full h-32 sm:h-40 object-cover"
-                      whileHover={{ scale: 1.1 }}
-                      transition={{ duration: 0.5 }}
-                    />
-                    
-                    {/* Overlay with text */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                    
-                    <div className="absolute bottom-0 left-0 right-0 p-3 transform translate-y-2 group-hover:translate-y-0 transition-transform duration-300">
-                      <motion.h3 
-                        className="text-white font-bold text-sm mb-1"
-                        initial={{ opacity: 0, y: 10 }}
-                        whileHover={{ opacity: 1, y: 0 }}
-                      >
+                  <div className="relative overflow-hidden rounded-xl h-28 sm:h-32">
+                    <motion.img src={area.imageUrl} alt={area.title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    <div className="absolute bottom-0 left-0 right-0 p-2 translate-y-1 group-hover:translate-y-0 transition-transform duration-300">
+                      <motion.h3 className="text-white font-bold text-xs leading-tight">
                         {area.title}
                       </motion.h3>
-                      <motion.p 
-                        className="text-red-200 text-xs"
-                        initial={{ opacity: 0, y: 10 }}
-                        whileHover={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.1 }}
-                      >
+                      <motion.p className="text-red-200 text-xs" transition={{ delay: 0.1 }}>
                         {area.description}
                       </motion.p>
                     </div>
-
-                    {/* Rating and Price Badges */}
-                    {/* <div className="absolute top-2 left-2 flex items-center space-x-1 bg-black/50 rounded-full px-2 py-1">
-                      <Star className="w-3 h-3 text-yellow-400 fill-current" />
-                      <span className="text-white text-xs font-medium">{area.rating}</span>
-                    </div>
-                    
-                    <div className="absolute top-2 right-2 bg-red-600 text-white text-xs font-bold rounded-full px-2 py-1">
-                      {area.price}
-                    </div>
-
-                    {/* Distance Badge */}
-                    {/* <div className="absolute bottom-2 right-2 bg-white/90 text-gray-900 text-xs rounded-full px-2 py-1 font-medium">
-                      {area.distance}
-                    </div>  */}
                   </div>
                 </motion.div>
               </FloatingElement>
@@ -349,54 +275,44 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
           </div>
         </motion.div>
 
-        {/* Enhanced Featured Image Slider */}
+        {/* 📸 Featured Slider — compact layout */}
         <motion.div
           initial={{ opacity: 0, y: 50 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 1 }}
-          className="max-w-4xl mx-auto"
+          transition={{ duration: 0.8, delay: 0.6 }}
+          className="mb-8"
         >
-          <motion.h3 
-            className="text-2xl font-bold text-center text-gray-900 mb-6"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 1.2 }}
-          >
-            Why Choose Us?
-          </motion.h3>
-
-          <div className="relative rounded-3xl overflow-hidden shadow-2xl border border-white/20">
+          <h3 className="text-lg font-bold text-center text-gray-800 mb-4">Why Choose Us?</h3>
+          <div className="relative rounded-2xl shadow-lg overflow-hidden">
             <AnimatePresence mode="wait">
               <motion.div
                 key={activeImage}
-                initial={{ opacity: 0, scale: 1.1 }}
+                initial={{ opacity: 0, scale: 1.05 }}
                 animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.9 }}
-                transition={{ duration: 0.8 }}
-                className="relative h-64 sm:h-80"
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ duration: 0.6 }}
+                className="h-48 sm:h-56"
               >
                 <img
                   src={featuredImages[activeImage].url}
                   alt={featuredImages[activeImage].title}
                   className="w-full h-full object-cover"
                 />
-                
-                {/* Text Overlay */}
-                <div className="absolute inset-0 bg-gradient-to-r from-black/50 to-transparent flex items-center">
-                  <div className="p-8 text-white max-w-md">
-                    <motion.h4 
-                      className="text-2xl font-bold mb-2"
-                      initial={{ opacity: 0, x: -50 }}
+                <div className="absolute inset-0 bg-gradient-to-r from-black/70 to-transparent flex items-end p-4">
+                  <div className="text-white">
+                    <motion.h4
+                      className="text-lg font-bold mb-1"
+                      initial={{ opacity: 0, x: -20 }}
                       animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: 0.3 }}
+                      transition={{ delay: 0.2 }}
                     >
                       {featuredImages[activeImage].title}
                     </motion.h4>
                     <motion.p
-                      className="text-lg text-red-200"
-                      initial={{ opacity: 0, x: -50 }}
+                      className="text-red-200 text-sm"
+                      initial={{ opacity: 0, x: -20 }}
                       animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: 0.5 }}
+                      transition={{ delay: 0.4 }}
                     >
                       {featuredImages[activeImage].subtitle}
                     </motion.p>
@@ -405,88 +321,83 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
               </motion.div>
             </AnimatePresence>
 
-            {/* Navigation Dots */}
-            <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex space-x-2">
+            {/* Bottom navigation dots — thumb-friendly */}
+            <div className="absolute bottom-3 left-1/2 transform -translate-x-1/2 flex space-x-2">
               {featuredImages.map((_, index) => (
                 <button
                   key={index}
                   onClick={() => setActiveImage(index)}
-                  className={`w-3 h-3 rounded-full transition-all duration-300 ${
-                    index === activeImage ? 'bg-red-600 scale-125' : 'bg-white/50'
+                  className={`w-2 h-2 rounded-full transition-all duration-200 ${
+                    index === activeImage ? 'bg-red-600 scale-125' : 'bg-white/40'
                   }`}
+                  aria-label={`Go to slide ${index + 1}`}
                 />
               ))}
             </div>
           </div>
         </motion.div>
 
-        {/* Enhanced Quick Stats with 2 additional features */}
+        {/* 📊 Stats Grid — 3 columns on mobile (better thumb reach!) */}
         <motion.div
           initial={{ opacity: 0, y: 50 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 1.4 }}
-          className="grid grid-cols-2 sm:grid-cols-6 gap-4 max-w-4xl mx-auto mt-12"
+          transition={{ duration: 0.8, delay: 0.9 }}
+          className="grid grid-cols-3 gap-3 max-w-md mx-auto mb-8"
         >
           {[
-            { icon: <Car className="w-6 h-6" />, value: '10K+', label: 'Spaces' },
-            { icon: <Map className="w-6 h-6" />, value: '50+', label: 'Cities' },
-            { icon: <Star className="w-6 h-6" />, value: '4.8', label: 'Rating' },
-            { icon: <Shield className="w-6 h-6" />, value: '24/7', label: 'Security' },
-            { icon: <Zap className="w-6 h-6" />, value: '500+', label: 'EV Charging' },
-            { icon: <Clock className="w-6 h-6" />, value: 'Instant', label: 'Booking' },
+            { icon: <Car className="w-5 h-5" />, value: '10K+', label: 'Spaces' },
+            { icon: <Map className="w-5 h-5" />, value: '50+', label: 'Cities' },
+            { icon: <Star className="w-5 h-5" />, value: '4.8', label: 'Rating' },
+            { icon: <Shield className="w-5 h-5" />, value: '24/7', label: 'Security' },
+            { icon: <Zap className="w-5 h-5" />, value: '500+', label: 'EV Charging' },
+            { icon: <Clock className="w-5 h-5" />, value: 'Instant', label: 'Booking' },
           ].map((stat, index) => (
             <motion.div
               key={stat.label}
-              className="text-center p-4 bg-white/80 backdrop-blur-sm rounded-xl shadow-lg border border-white/20"
-              whileHover={{ scale: 1.05, y: -5 }}
-              transition={{ type: "spring", stiffness: 300 }}
+              className="flex flex-col items-center p-3 bg-white/80 backdrop-blur-sm rounded-xl shadow-sm border border-gray-100/30 text-center"
+              whileHover={{ scale: 1.05, y: -2 }}
+              transition={{ type: "spring", stiffness: 250 }}
             >
               <motion.div
-                className="text-red-600 mb-2 flex justify-center"
-                whileHover={{ rotate: 360 }}
-                transition={{ duration: 0.5 }}
+                className="text-red-600 mb-1 flex justify-center"
+                whileHover={{ rotate: 180 }}
+                transition={{ duration: 0.3 }}
               >
                 {stat.icon}
               </motion.div>
-              <div className="text-xl font-bold text-gray-900">{stat.value}</div>
-              <div className="text-xs text-gray-600">{stat.label}</div>
+              <div className="text-sm font-bold text-gray-900">{stat.value}</div>
+              <div className="text-xs text-gray-600 mt-0.5">{stat.label}</div>
             </motion.div>
           ))}
         </motion.div>
       </div>
 
-      {/* Search Overlay */}
+      {/* 🔍 Search Overlay — this is where the user will type their search query */}
       <SearchOverlay
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
+        // You might want to pass query, setQuery, results, setResults to SearchOverlay
+        // or have SearchOverlay manage its own search state and report results back.
+        // For now, assuming SearchOverlay handles its own internal search logic.
+        // If SearchOverlay uses 'results' state from Front, you'll need to pass it,
+        // and also pass a prop for 'onResultSelect' to call handleLocationSelect.
+        // For example:
+        // onSearch={(newQuery) => setQuery(newQuery)}
+        // onSearchResults={(newResults) => setResults(newResults)}
+        // onLocationSelected={handleLocationSelect}
       />
 
-      {/* Search Results */}
+      {/* 🔎 Search Results (This AnimatePresence block for results might only be relevant if results are shown *on the main page* 
+          and not exclusively within the SearchOverlay. If SearchOverlay is truly full-screen,
+          then this block can likely be removed.)
+          
+          For simplicity based on the current SearchOverlay component, I'm assuming SearchOverlay handles showing its own results.
+          Therefore, this part will typically remain empty unless you have a specific reason to show results on the main page.
+      */}
       <AnimatePresence>
-        {results.length > 0 && query.length > 2 && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            className="absolute z-50 left-4 right-4 sm:left-auto sm:right-auto sm:w-full max-w-2xl bg-white/95 backdrop-blur-md rounded-xl shadow-2xl max-h-64 overflow-y-auto border border-white/20"
-          >
-            {results.map((result: any) => (
-              <motion.button
-                key={result.id}
-                onClick={() => handleLocationSelect(result)}
-                className="w-full px-4 py-3 text-left hover:bg-red-50 flex items-center gap-3 border-b border-gray-100 last:border-b-0"
-                whileHover={{ x: 5 }}
-                transition={{ type: "spring", stiffness: 300 }}
-              >
-                <MapPin className="w-5 h-5 text-red-600 flex-shrink-0" />
-                <div>
-                  <div className="font-medium text-gray-900">{result.placeName}</div>
-                  <div className="text-sm text-gray-500">{result.area}</div>
-                </div>
-              </motion.button>
-            ))}
-          </motion.div>
-        )}
+        {/* If 'results' and 'query' were managed here and not passed to SearchOverlay,
+            you would need to re-introduce the logic for displaying them here.
+            As SearchOverlay is a dedicated overlay, it usually handles its own display. */}
       </AnimatePresence>
     </div>
   );

@@ -1,16 +1,33 @@
+/* ===== Splash Screen Styles ===== */
 .splash-screen {
   position: fixed;
   inset: 0;
-  background: #ffffff; /* change to #000 for black bg */
+  background: #ffffff; /* Change to #000 for dark splash */
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-direction: column;
   z-index: 9999;
-  transition: opacity 0.4s ease;
+  transition: opacity 0.6s ease;
+  opacity: 1;
 }
 
+.splash-screen.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Inner container for better layout control */
+.splash-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Logo animation */
 .splash-logo {
-  width: 200px;
+  width: 180px;
   height: auto;
   animation: zoomFade 2.5s ease-in-out infinite;
 }
@@ -30,7 +47,10 @@
   }
 }
 
-.splash-screen.hidden {
-  opacity: 0;
-  pointer-events: none;
+/* Optional: Message text below logo */
+.splash-message {
+  margin-top: 16px;
+  font-size: 1rem;
+  color: #555;
+  font-weight: 500;
 }

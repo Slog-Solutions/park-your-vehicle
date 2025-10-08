@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { RoleProvider, useRole } from "./context/RoleContext";
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
@@ -20,9 +20,6 @@ import "react-toastify/dist/ReactToastify.css";
 import "mapbox-gl/dist/mapbox-gl.css";
 import AdminPanel from "./pages/Admin";
 import VehicleDetails from "./pages/VehicleDetails";
-import MyBookings from "./components/parking/MyBookings";
-import ProviderBookings from "./pages/ProivderBookings";
-// import Page from "./pages/Page";
 import AddVehicle from "./pages/AddVechicle";
 import VehicleList from "./pages/VehicleList";
 import TrackNowPage from "./components/parking/TrackNowPage";
@@ -30,24 +27,45 @@ import FilterParkingPage from "./pages/FilterParkingPage";
 import ParkingDetails from "./pages/ParkinSpaceDetails";
 import Dash from "./Dash";
 import Front from "./pages/Front";
-import Favorites from './pages/Favorite';
+import Favorites from "./pages/Favorite";
 import FindParking from "./components/search/FindParking";
 import Profile from "./pages/Profile";
 import { buyerRoutes } from "./routes/BuyerRoutes";
 import { sellerRoutes } from "./routes/SellerRoutes";
 import { useFirebaseMessaging } from "./hooks/useFirebaseMessaging";
-import EditProfile from './pages/EditProfile';
-import PhoneVerifyModal from "./components/PhoneVerifyModal"; // 🔹 Added
-import CaptainDashboard from './pages/CaptainDashboard';
-import RequireAuth from "./components/RequireAuth"; // <-- ADDED: import the RequireAuth wrapper
+import EditProfile from "./pages/EditProfile";
+
+// 🔹 Splash styles
+import "./components/Splash.css";
 
 export default function App() {
+  const [splashVisible, setSplashVisible] = useState(true);
+  const [splashHidden, setSplashHidden] = useState(false);
 
-  // useFirebaseMessaging();
+  useEffect(() => {
+    const init = async () => {
+      try {
+        // keep splash for 3 seconds
+        await new Promise((res) => setTimeout(res, 3000));
+      } finally {
+        setSplashHidden(true); // trigger fade out
+        setTimeout(() => setSplashVisible(false), 400); // remove after fade
+      }
+    };
+    init();
+  }, []);
+
+  if (splashVisible) {
+    return (
+      <div className={`splash-screen ${splashHidden ? "hidden" : ""}`}>
+        <img src="/Park_your_Vehicle_log.png" alt="Splash Logo" className="splash-logo" />
+      </div>
+    );
+  }
 
   return (
+    <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
       <AuthProvider>
-        <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
         <RoleProvider>
           <MapProvider>
             <Router>
@@ -55,22 +73,19 @@ export default function App() {
             </Router>
           </MapProvider>
         </RoleProvider>
-        </GoogleOAuthProvider>
       </AuthProvider>
+    </GoogleOAuthProvider>
   );
 }
 
 function HomeOrFront({ user }: { user: any }) {
   const [showHome, setShowHome] = useState(false);
-
-  // NOTE: moved messaging registration to AppRoutes to ensure it's active on every route.
+  useFirebaseMessaging(user);
 
   try {
     if (showHome) {
       return <Home />;
     }
-
-    // pass a simple "proceed" handler to Front
     return <Front onProceed={() => setShowHome(true)} />;
   } catch (err) {
     console.error("Error rendering HomeOrFront:", err);
@@ -83,30 +98,13 @@ function HomeOrFront({ user }: { user: any }) {
   }
 }
 
-// Component for managing dynamic routes
 function AppRoutes() {
-  const { user } = useAuth(); // 🔹 Get user authentication status from context
+  const { user } = useAuth();
   const { role } = useRole();
-  const [showPhoneModal, setShowPhoneModal] = useState(false); // 🔹 Added
-
-  // Register FCM messaging globally for the running app (active on all routes)
-  useFirebaseMessaging(user);
-
-  useEffect(() => {
-  // Show modal only if phoneVerified is explicitly false
-  if (user && user.phoneVerified === false) {
-    setShowPhoneModal(true);
-  } else {
-    setShowPhoneModal(false);
-  }
-}, [user]);
-
-
   return (
     <div className="min-h-screen bg-gray-50">
       <Navbar />
       <Routes>
-        {/* Use wrapper which provides safe no-op for Front props */}
         <Route path="/" element={<HomeOrFront user={user} />} />
 
         {/* Public routes */}
@@ -116,10 +114,7 @@ function AppRoutes() {
         <Route path="/reset-password/:token" element={<ResetPassword />} />
         <Route path="/verify-email/:token" element={<VerifyEmail />} />
 
-        <Route path="/bookings" element={<ProtectedRoute><MyBookings /></ProtectedRoute>} />
-
-        <Route path="/captain" element={<RequireAuth role="captain"><CaptainDashboard/></RequireAuth>} />
-        {/* Shared protected routes */}
+        {/* Protected routes */}
         <Route path="/vehicle-details" element={<ProtectedRoute><VehicleDetails /></ProtectedRoute>} />
         <Route path="/add-vechile" element={<ProtectedRoute><AddVehicle /></ProtectedRoute>} />
         <Route path="/track" element={<ProtectedRoute><TrackNowPage /></ProtectedRoute>} />
@@ -134,13 +129,12 @@ function AppRoutes() {
         <Route path="/register-parking" element={<ProtectedRoute><RegisterParking /></ProtectedRoute>} />
         <Route path="/dashboard" element={<ProtectedRoute><Dash /></ProtectedRoute>} />
         <Route path="/edit-profile" element={<ProtectedRoute><EditProfile /></ProtectedRoute>} />
-        {/* Role-based routes — only include when user is present */}
+
+        {/* Role-based routes */}
         {user && role === "buyer" && buyerRoutes}
         {user && role === "seller" && sellerRoutes}
       </Routes>
       <ToastContainer position="top-right" />
-      {/* 🔹 Phone verification modal */}
-      {showPhoneModal && <PhoneVerifyModal open={showPhoneModal} onClose={() => setShowPhoneModal(false)} />}
     </div>
   );
 }
