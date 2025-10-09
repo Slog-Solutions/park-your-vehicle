@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 type SpaceStatus = "pending" | "approved" | "rejected";
 type FilterStatus = SpaceStatus | "all";
 
+
 interface ParkingSpace {
   _id: string;
   title: string;
