@@ -110,6 +110,7 @@ const AddVehicle: React.FC = () => {
         setStep(1);
         setRcNumber('');
         toast.success('Your vehicle is registered now. Enjoy your booking!');
+        navigate('/vehicle-details');
       } else {
         setError('Failed to add vehicle. Please try again.');
       }

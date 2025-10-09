@@ -118,7 +118,7 @@ export default function ParkingPopup({ space, onClose, onMouseEnter, onMouseLeav
     }
 
     if (!user.isVerified) {
-      toast.info('Your account is not verified. Please complete your verification to book.');
+      toast.info('Your account is not verified. Please complete your KYC to book.');
       return;
     }
 

@@ -7,6 +7,7 @@ type SpaceStatus = "pending" | "approved" | "rejected";
 type FilterStatus = SpaceStatus | "all";
 
 
+
 interface ParkingSpace {
   _id: string;
   title: string;
