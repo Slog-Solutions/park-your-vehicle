@@ -827,7 +827,7 @@ const MyBookings: React.FC = () => {
                     {/* Action Buttons */}
                     <div className="space-y-3 pt-4">
                       { /* Show cancel when booking is upcoming (pending/accepted/confirmed) and allowed by time rules */ }
-                      {["pending","accepted","confirmed"].includes(booking.status ?? "") && canCancel(booking) && (
+                      {["pending","accepted","confirmed"].includes(booking.status ?? "") && canCancel(booking) &&  Number(booking.totalPrice ?? 0) > 0 &&(
                         <button 
                           onClick={() => handleCancelBooking(booking)} 
                           className="w-full bg-gradient-to-r from-red-500 to-red-600 text-white font-semibold py-3 px-4 rounded-xl hover:from-red-600 hover:to-red-700 transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-xl flex items-center justify-center gap-2"
@@ -838,7 +838,7 @@ const MyBookings: React.FC = () => {
                       )}
 
                       {/* If cancellation not allowed because <1 hour left, optionally show disabled button or nothing */ }
-                      {["pending","accepted","confirmed"].includes(booking.status ?? "") && !canCancel(booking) && (
+                      {["pending","accepted","confirmed"].includes(booking.status ?? "") && !canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 &&(
                         <div className="text-center text-sm text-red-600 font-medium">
                           Cancellation not available within 1 hour of start time
                         </div>
