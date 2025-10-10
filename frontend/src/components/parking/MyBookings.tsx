@@ -46,6 +46,7 @@ type Booking = {
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ?? window.location.origin;
 const API_BASE = import.meta.env.VITE_BASE_URL ?? "";
+const RZP_KEY = import.meta.env.VITE_RAZORPAY_KEY;
 
 const MyBookings: React.FC = () => {
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -302,7 +303,7 @@ const MyBookings: React.FC = () => {
       );
 
       const options = {
-        key: "rzp_test_eQoJ7XZxUf37D7",
+        key: RZP_KEY,
         amount: paymentData.amount,
         currency: "INR",
         order_id: paymentData.orderId,
@@ -361,7 +362,7 @@ const MyBookings: React.FC = () => {
       );
 
       const options = {
-        key: "rzp_test_eQoJ7XZxUf37D7",
+        key: RZP_KEY,
         amount: paymentData.amount,
         currency: "INR",
         order_id: paymentData.orderId,
@@ -450,7 +451,7 @@ const MyBookings: React.FC = () => {
       );
 
       const options = {
-        key: "rzp_test_eQoJ7XZxUf37D7",
+        key: RZP_KEY,
         amount: paymentData.amount,
         currency: "INR",
         order_id: paymentData.orderId,
