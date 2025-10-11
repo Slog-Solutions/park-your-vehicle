@@ -8,13 +8,13 @@ import { scheduleBookingEndReminders } from '../utils/notificationScheduler.js';
 
 const router = express.Router();
 
-// const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || 'rzp_test_eQoJ7XZxUf37D7';
-// const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || 'BGzT1IIBANjZukY8LR9Pmjyy';
+const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || 'rzp_test_eQoJ7XZxUf37D7';
+const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || 'BGzT1IIBANjZukY8LR9Pmjyy';
 
-const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
-if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
-  throw new Error('Razorpay live keys are not set. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to your env.');
-}
+// const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
+// if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
+//   throw new Error('Razorpay live keys are not set. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to your env.');
+// }
 
 const razorpay = new Razorpay({
   key_id: RAZORPAY_KEY_ID,
