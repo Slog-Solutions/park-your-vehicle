@@ -11,7 +11,20 @@ import { parkingService } from '../services/parking.service';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
 import { GeocodingResult } from '../utils/geocoding';
-import { MdLocationOn, MdFilterList, MdGpsFixed, MdSearch, MdMyLocation, MdClose } from 'react-icons/md';
+import { 
+  MdLocationOn, 
+  MdFilterList, 
+  MdGpsFixed, 
+  MdSearch, 
+  MdMyLocation, 
+  MdClose, 
+  MdAccessTime, 
+  MdCalendarToday, 
+  MdSchedule,
+  MdList,
+  MdExpandMore,
+  MdExpandLess
+} from 'react-icons/md';
 import { FaParking, FaMapMarkerAlt, FaShieldAlt, FaBolt, FaWheelchair, FaVideo, FaUmbrella } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 import LoadingScreen from './LoadingScreen';
@@ -32,7 +45,11 @@ export default function Home() {
   const [routeData, setRouteData] = useState<any>(null);
   const [popupTimeout, setPopupTimeout] = useState<NodeJS.Timeout | null>(null);
   const [isPopupHovered, setIsPopupHovered] = useState(false);
+  
+  // UI State
   const [showFilters, setShowFilters] = useState(false);
+  const [showParkingList, setShowParkingList] = useState(true);
+  const [showTimeFilter, setShowTimeFilter] = useState(false);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -66,6 +83,71 @@ export default function Home() {
     { id: 'wheelchair', label: 'Accessible', icon: FaWheelchair, description: 'Wheelchair accessible' },
   ];
 
+  // Get current datetime rounded to nearest 30 minutes in 24-hour format
+  const getCurrentDateTimeRounded = () => {
+    const now = new Date();
+    const minutes = now.getMinutes();
+    const roundedMinutes = minutes < 30 ? 30 : 0;
+    now.setMinutes(roundedMinutes, 0, 0);
+    if (roundedMinutes === 0 && minutes >= 30) {
+      now.setHours(now.getHours() + 1);
+    }
+    return now.toISOString().slice(0, 16);
+  };
+
+  // Get minimum end time (start time + 30 minutes)
+  const getMinEndTime = () => {
+    if (!startTime) return getCurrentDateTimeRounded();
+    const start = new Date(startTime);
+    start.setMinutes(start.getMinutes() + 30);
+    return start.toISOString().slice(0, 16);
+  };
+
+  // Get maximum date (current date + 30 days)
+  const getMaxDateTime = () => {
+    const maxDate = new Date();
+    maxDate.setDate(maxDate.getDate() + 30);
+    return maxDate.toISOString().slice(0, 16);
+  };
+
+  // Validate time selection
+  const validateTimeSelection = (start: string, end: string) => {
+    const startDate = new Date(start);
+    const endDate = new Date(end);
+    const now = new Date();
+    
+    if (startDate < now) {
+      toast.error('Start time cannot be in the past');
+      return false;
+    }
+    
+    if (endDate <= startDate) {
+      toast.error('End time must be after start time');
+      return false;
+    }
+    
+    const diffMinutes = (endDate.getTime() - startDate.getTime()) / (1000 * 60);
+    if (diffMinutes < 30) {
+      toast.error('Minimum booking duration is 30 minutes');
+      return false;
+    }
+    
+    return true;
+  };
+
+  // Format time for display in 24-hour format
+  const formatDisplayTime = (datetime: string) => {
+    if (!datetime) return '';
+    const date = new Date(datetime);
+    return date.toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).replace('AM', '').replace('PM', '').trim();
+  };
+
   // ---------- price meta helper ----------
   const computePriceMeta = (space: any) => {
     const baseRaw = space?.priceParking ?? space?.pricePerHour ?? space?.price ?? 0;
@@ -95,8 +177,7 @@ export default function Home() {
 
   // -------------------------------------------------------------
 
-  // Keep filteredSpaces in sync with parkingSpaces (initially identical,
-  // but we might maintain filteredSpaces from socket events)
+  // Keep filteredSpaces in sync with parkingSpaces
   useEffect(() => {
     setFilteredSpaces(parkingSpaces);
   }, [parkingSpaces]);
@@ -324,7 +405,7 @@ export default function Home() {
                     window.open('chrome://settings/content/location', '_blank');
                   }
                 }}
-                className="bg-blue-600 text-white px-3 py-1 ml-2 rounded-lg hover:bg-blue-700 text-sm"
+                className="bg-blue-600 text-white px-3 py-1 ml-2 rounded-lg hover:bg-blue-700 text-sm transition-all duration-300 hover:scale-105"
               >
                 Enable Location
               </button>
@@ -345,11 +426,12 @@ export default function Home() {
       setLoading(true);
       if (typeof (parkingService as any).getAllSpaces === 'function') {
         try {
-          const all = await (parkingService as any).getAllSpaces(startTime ?? undefined, endTime ?? undefined);
+          // <-- pass onlyAvailable = true so backend filters by availability for given interval
+          const all = await (parkingService as any).getAllSpaces(startTime ?? undefined, endTime ?? undefined, true);
           if (Array.isArray(all) && all.length > 0) {
             let allowed = onlyApproved(all).map((s) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
 
-            // If time filter active, only show spaces with availableSpots > 0
+            // If time filter active, only show spaces with availableSpots > 0 (defensive)
             if (startTime && endTime) {
               allowed = allowed.filter((s) => Number(s.availableSpots) > 0);
             }
@@ -596,8 +678,7 @@ export default function Home() {
 
     try {
       setLoading(true);
-      const spaces = await parkingService.getNearbySpaces(lat, lng, startTime ?? undefined, endTime ?? undefined, true)
-;
+      const spaces = await parkingService.getNearbySpaces(result.latitude, result.longitude, startTime ?? undefined, endTime ?? undefined, true);
 
       const spacesWithPrice = (spaces || []).map((s: any) => {
         return { ...s, __price: s.__price ?? computePriceMeta(s) };
@@ -633,8 +714,66 @@ export default function Home() {
     debouncedSearch(query);
   };
 
+  // Apply time filter
+  const applyTimeFilter = async () => {
+    if (startTime && endTime && !validateTimeSelection(startTime, endTime)) {
+      return;
+    }
+    try {
+      setLoading(true);
+      if (currentLocation) {
+        const spaces = await parkingService.getNearbySpaces(
+          currentLocation.lat,
+          currentLocation.lng,
+          startTime ?? undefined,
+          endTime ?? undefined,
+          true
+        );
+        let spacesWithPrice = (spaces || []).map((s: any) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
+        let allowed = onlyApproved(spacesWithPrice);
+        if (startTime && endTime) allowed = allowed.filter((s) => Number(s.availableSpots) > 0);
+        setParkingSpaces(allowed);
+      } else {
+        const spaces = await parkingService.getAllSpaces(startTime ?? undefined, endTime ?? undefined,true);
+        let spacesWithPrice = (spaces || []).map((s: any) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
+        let allowed = onlyApproved(spacesWithPrice);
+        if (startTime && endTime) allowed = allowed.filter((s) => Number(s.availableSpots) > 0);
+        setParkingSpaces(allowed);
+      }
+      toast.success('🎯 Time filter applied successfully!');
+      setShowTimeFilter(false); // Close the time filter popup after applying
+    } catch (err) {
+      console.error('Failed to refresh parking for selected time window', err);
+      toast.error('Unable to apply time filter.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Clear time filter
+  const clearTimeFilter = async () => {
+    setStartTime(null);
+    setEndTime(null);
+    try {
+      setLoading(true);
+      if (currentLocation) {
+        const spaces = await parkingService.getNearbySpaces(currentLocation.lat, currentLocation.lng);
+        const spacesWithPrice = (spaces || []).map((s: any) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
+        setParkingSpaces(onlyApproved(spacesWithPrice));
+      } else {
+        const spaces = await parkingService.getAllSpaces();
+        const spacesWithPrice = (spaces || []).map((s: any) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
+        setParkingSpaces(onlyApproved(spacesWithPrice));
+      }
+      toast.info('🕒 Time filter cleared');
+      setShowTimeFilter(false); // Close the time filter popup after clearing
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // ----- Sidebar drag logic -----
-  const [sidebarPos, setSidebarPos] = useState({ top: 80, left: 16 });
+  const [sidebarPos, setSidebarPos] = useState({ top: 160, left: 16 });
   const draggingRef = useRef(false);
   const dragOffset = useRef({ x: 0, y: 0 });
   const sidebarRef = useRef<HTMLDivElement | null>(null);
@@ -683,7 +822,7 @@ export default function Home() {
   // ----- Loading UI -----
   if (loading) {
     return (
-      <div className="h-[calc(100vh-64px)] flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100">
+      <div className="h-[calc(100vh-64px)] flex items-center justify-center bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 animate-gradient-x">
         <LoadingScreen />
       </div>
     );
@@ -691,245 +830,325 @@ export default function Home() {
 
   // ----- Render -----
   return (
-    <div className="h-[calc(100vh-64px)] relative bg-gradient-to-br from-blue-50 to-indigo-100">
-      {/* Top Search Bar */}
-      <div className="absolute top-4 left-4 right-4 z-20">
-        <div className="relative max-w-2xl mx-auto">
-          <div className="relative">
-            <MdSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-xl z-10" />
-            {/* Date/time filter inputs + Apply */}
-            <div className="mt-3 flex gap-2 items-center">
-              <div className="flex items-center gap-2">
-                <label className="text-xs text-gray-600">From</label>
-                <input
-                  type="datetime-local"
-                  value={startTime ?? ''}
-                  onChange={(e) => setStartTime(e.target.value || null)}
-                  className="border rounded px-2 py-1 text-sm"
-                />
-              </div>
-
-              <div className="flex items-center gap-2">
-                <label className="text-xs text-gray-600">To</label>
-                <input
-                  type="datetime-local"
-                  value={endTime ?? ''}
-                  onChange={(e) => setEndTime(e.target.value || null)}
-                  className="border rounded px-2 py-1 text-sm"
-                />
-              </div>
-
-              <button
-                onClick={async () => {
-                  try {
-                    setLoading(true);
-                    if (currentLocation) {
-                      const spaces = await parkingService.getNearbySpaces(
-                        currentLocation.lat,
-                        currentLocation.lng,
-                        startTime ?? undefined,
-                        endTime ?? undefined,
-                        true
-                      );
-                      let spacesWithPrice = (spaces || []).map((s: any) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
-                      let allowed = onlyApproved(spacesWithPrice);
-                      if (startTime && endTime) allowed = allowed.filter((s) => Number(s.availableSpots) > 0);
-                      setParkingSpaces(allowed);
-                    } else {
-                      const spaces = await parkingService.getAllSpaces(startTime ?? undefined, endTime ?? undefined,true);
-                      let spacesWithPrice = (spaces || []).map((s: any) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
-                      let allowed = onlyApproved(spacesWithPrice);
-                      if (startTime && endTime) allowed = allowed.filter((s) => Number(s.availableSpots) > 0);
-                      setParkingSpaces(allowed);
-                    }
-                  } catch (err) {
-                    console.error('Failed to refresh parking for selected time window', err);
-                    toast.error('Unable to apply time filter.');
-                  } finally {
-                    setLoading(false);
-                  }
-                }}
-                className="bg-blue-600 text-white px-3 py-1 rounded text-sm"
-              >
-                Apply
-              </button>
-
-              <button
-                onClick={() => {
-                  setStartTime(null);
-                  setEndTime(null);
-                  // reload default list without time filter
-                  (async () => {
-                    try {
-                      setLoading(true);
-                      if (currentLocation) {
-                        const spaces = await parkingService.getNearbySpaces(currentLocation.lat, currentLocation.lng);
-                        const spacesWithPrice = (spaces || []).map((s: any) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
-                        setParkingSpaces(onlyApproved(spacesWithPrice));
-                      } else {
-                        const spaces = await parkingService.getAllSpaces();
-                        const spacesWithPrice = (spaces || []).map((s: any) => ({ ...s, __price: s.__price ?? computePriceMeta(s) }));
-                        setParkingSpaces(onlyApproved(spacesWithPrice));
-                      }
-                    } finally {
-                      setLoading(false);
-                    }
-                  })();
-                }}
-                className="px-2 py-1 border rounded text-sm"
-              >
-                Clear
-              </button>
+    <div className="h-[calc(100vh-64px)] relative bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 animate-gradient-x">
+      {/* Top Search Bar - Fixed Compact Layout */}
+      <div className="absolute top-4 left-4 right-4 z-20 animate-fade-in-down">
+        <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center">
+          
+          {/* Search Input */}
+          <div className="flex-1 w-full max-w-2xl">
+            <div className="relative">
+              <MdSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-xl z-10" />
+              <input
+                type="text"
+                placeholder="Search for locations, areas, or landmarks..."
+                value={searchQuery}
+                onChange={(e) => handleSearchInputChange(e.target.value)}
+                className="w-full pl-12 pr-12 py-4 bg-white/95 backdrop-blur-sm border border-white/20 rounded-2xl shadow-2xl focus:outline-none focus:ring-4 focus:ring-blue-500/30 focus:border-transparent text-lg font-medium placeholder-gray-500 transition-all duration-500 hover:shadow-3xl"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => {
+                    setSearchQuery('');
+                    setShowSearchResults(false);
+                    setIsSearchFilterActive(false);
+                    if (currentLocation) loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
+                  }}
+                  className="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-all duration-300 hover:scale-110"
+                >
+                  <MdClose className="text-xl" />
+                </button>
+              )}
             </div>
 
-            <input
-              type="text"
-              placeholder="Search for locations, areas, or landmarks..."
-              value={searchQuery}
-              onChange={(e) => handleSearchInputChange(e.target.value)}
-              className="w-full pl-12 pr-4 py-4 bg-white/95 backdrop-blur-sm border border-white/20 rounded-2xl shadow-2xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-lg font-medium placeholder-gray-500 transition-all duration-300"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => {
-                  setSearchQuery('');
-                  setShowSearchResults(false);
-                  setIsSearchFilterActive(false);
-                  if (currentLocation) loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
-                }}
-                className="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
-              >
-                <MdClose className="text-xl" />
-              </button>
+            {/* Search Results Dropdown */}
+            {showSearchResults && searchResults.length > 0 && (
+              <div className="absolute top-full left-0 right-0 mt-2 bg-white/95 backdrop-blur-sm rounded-2xl shadow-2xl border border-white/20 overflow-hidden z-30 max-h-48 overflow-y-auto animate-fade-in-up">
+                {searchResults.map((result, index) => (
+                  <button
+                    key={index}
+                    onClick={() => handleLocationSelect(result)}
+                    className="w-full px-4 py-3 text-left hover:bg-blue-50 transition-all duration-300 border-b border-gray-100 last:border-b-0 flex items-center gap-3"
+                  >
+                    <MdLocationOn className="text-blue-500 text-xl flex-shrink-0" />
+                    <div className="text-left">
+                      <div className="font-medium text-gray-900 text-sm">{result.address.split(',')[0]}</div>
+                      <div className="text-xs text-gray-500 truncate">{result.address.split(',').slice(1).join(',').trim()}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
 
-          {/* Search Results Dropdown */}
-          {showSearchResults && searchResults.length > 0 && (
-            <div className="absolute top-full left-0 right-0 mt-2 bg-white/95 backdrop-blur-sm rounded-2xl shadow-2xl border border-white/20 overflow-hidden z-30 max-h-48 overflow-y-auto">
-              {searchResults.map((result, index) => (
-                <button
-                  key={index}
-                  onClick={() => handleLocationSelect(result)}
-                  className="w-full px-4 py-3 text-left hover:bg-blue-50 transition-colors border-b border-gray-100 last:border-b-0 flex items-center gap-3"
-                >
-                  <MdLocationOn className="text-blue-500 text-xl flex-shrink-0" />
-                  <div className="text-left">
-                    <div className="font-medium text-gray-900 text-sm">{result.address.split(',')[0]}</div>
-                    <div className="text-xs text-gray-500 truncate">{result.address.split(',').slice(1).join(',').trim()}</div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
+          {/* Action Buttons Container */}
+          <div className="flex gap-3 items-center">
+            {/* Time Filter Button */}
+            <button
+              onClick={() => setShowTimeFilter(!showTimeFilter)}
+              className="bg-white/95 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white flex items-center gap-3 border border-white/20 transform hover:scale-105 group"
+            >
+              <div className="relative">
+                <MdSchedule className="text-2xl text-blue-600 group-hover:scale-110 transition-transform duration-300" />
+                {(startTime || endTime) && (
+                  <span className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full animate-pulse"></span>
+                )}
+              </div>
+              <div className="text-left">
+                <div className="font-semibold text-gray-700 text-sm">Time Filter</div>
+                <div className="text-xs text-gray-500">
+                  {startTime && endTime 
+                    ? `${formatDisplayTime(startTime)} - ${formatDisplayTime(endTime)}`
+                    : 'Set time range'}
+                </div>
+              </div>
+              {showTimeFilter ? <MdExpandLess className="text-gray-400" /> : <MdExpandMore className="text-gray-400" />}
+            </button>
+
+            {/* Filters Button */}
+            <button
+              onClick={() => setShowFilters(!showFilters)}
+              className="bg-white/95 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white flex items-center gap-3 border border-white/20 transform hover:scale-105 group"
+            >
+              <div className="relative">
+                <MdFilterList className="text-2xl text-purple-600 group-hover:scale-110 transition-transform duration-300" />
+                {getActiveFilterCount() > 0 && (
+                  <span className="absolute -top-1 -right-1 w-5 h-5 bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs rounded-full flex items-center justify-center font-bold animate-pulse">
+                    {getActiveFilterCount()}
+                  </span>
+                )}
+              </div>
+              <div className="text-left">
+                <div className="font-semibold text-gray-700 text-sm">Filters</div>
+                <div className="text-xs text-gray-500">{getActiveFilterCount()} active</div>
+              </div>
+              {showFilters ? <MdExpandLess className="text-gray-400" /> : <MdExpandMore className="text-gray-400" />}
+            </button>
+
+            {/* Parking List Button */}
+            <button
+              onClick={() => setShowParkingList(!showParkingList)}
+              className="bg-white/95 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white flex items-center gap-3 border border-white/20 transform hover:scale-105 group"
+            >
+              <div className="relative">
+                <MdList className="text-2xl text-green-600 group-hover:scale-110 transition-transform duration-300" />
+                <span className="absolute -top-1 -right-1 w-5 h-5 bg-gradient-to-r from-green-600 to-teal-600 text-white text-xs rounded-full flex items-center justify-center font-bold animate-pulse">
+                  {filteredSpaces.length}
+                </span>
+              </div>
+              <div className="text-left">
+                <div className="font-semibold text-gray-700 text-sm">Parking List</div>
+                <div className="text-xs text-gray-500">{filteredSpaces.length} spaces</div>
+              </div>
+              {showParkingList ? <MdExpandLess className="text-gray-400" /> : <MdExpandMore className="text-gray-400" />}
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Filters Button */}
-      <div className="absolute top-20 right-4 z-10">
-        <button
-          onClick={() => setShowFilters(!showFilters)}
-          className="bg-white/95 backdrop-blur-sm p-3 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-300 hover:bg-white flex items-center gap-2 border border-white/20"
-          title="Filter parking spaces"
-        >
-          <MdFilterList className="text-xl text-blue-600" />
-          <span className="font-semibold text-gray-700">Filters</span>
-          {getActiveFilterCount() > 0 && (
-            <span className="bg-gradient-to-r from-blue-600 to-purple-600 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center font-bold">
-              {getActiveFilterCount()}
-            </span>
-          )}
-        </button>
-      </div>
-
-      {/* Filters Panel */}
-      {showFilters && (
-        <div className="absolute top-28 right-4 z-10 w-80 bg-white/95 backdrop-blur-sm rounded-2xl shadow-2xl border border-white/20">
-          <div className="p-4 border-b border-gray-100">
-            <div className="flex justify-between items-center">
-              <h3 className="font-bold text-gray-800 text-lg">Filter Parking</h3>
+      {/* Time Filter Modal - Centered on screen */}
+      {showTimeFilter && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 animate-fade-in">
+          <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-white/20 shadow-2xl p-6 w-full max-w-md transition-all duration-500 animate-fade-in-up">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-bold text-gray-800 text-lg flex items-center gap-2">
+                <MdSchedule className="text-blue-600 text-xl" />
+                Select Parking Time
+                {(startTime || endTime) && (
+                  <span className="bg-green-100 text-green-800 text-xs px-2 py-1 rounded-full font-medium animate-pulse">
+                    Active
+                  </span>
+                )}
+              </h3>
               <button
-                onClick={clearAllFilters}
-                className="text-sm bg-gradient-to-r from-blue-600 to-purple-600 text-white px-3 py-1 rounded-lg hover:opacity-90 transition-opacity font-medium"
+                onClick={() => setShowTimeFilter(false)}
+                className="text-gray-400 hover:text-gray-600 transition-all duration-300 hover:scale-110"
               >
-                Clear all
+                <MdClose className="text-xl" />
               </button>
             </div>
-          </div>
+            
+            <div className="space-y-6">
+              {/* Start Time */}
+              <div className="space-y-3">
+                <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                  <MdAccessTime className="text-blue-500" />
+                  Start Time
+                  {startTime && (
+                    <span className="text-green-600 text-xs bg-green-50 px-2 py-1 rounded-lg animate-fade-in">
+                      📅 {formatDisplayTime(startTime)}
+                    </span>
+                  )}
+                </label>
+                <div className="relative">
+                  <input
+                    type="datetime-local"
+                    step="1800"
+                    min={getCurrentDateTimeRounded()}
+                    max={getMaxDateTime()}
+                    value={startTime ?? ''}
+                    onChange={(e) => {
+                      const newStartTime = e.target.value;
+                      setStartTime(newStartTime);
+                      if (endTime && newStartTime && new Date(endTime) <= new Date(newStartTime)) {
+                        setEndTime('');
+                      }
+                    }}
+                    className="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-300 bg-white"
+                  />
+                </div>
+              </div>
 
-          <div className="p-4 border-b border-gray-100">
-            <h4 className="font-semibold text-gray-700 mb-3 flex items-center gap-2">
-              <span>Price Range</span>
-              <span className="text-sm bg-gradient-to-r from-blue-600 to-purple-600 text-transparent bg-clip-text font-medium">
-                {filters.isPriceFilterActive ? `₹${filters.priceRange[0]} - ₹${filters.priceRange[1]}/hr` : 'Any price'}
-              </span>
-            </h4>
-            <div className="flex items-center justify-between mb-2 text-sm text-gray-600">
-              <span>₹0</span>
-              <span>₹1000</span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="1000"
-              step="50"
-              value={filters.priceRange[1]}
-              onChange={(e) => handlePriceRangeChange(filters.priceRange[0], parseInt(e.target.value))}
-              className="w-full"
-            />
-          </div>
-
-          <div className="p-4">
-            <h4 className="font-semibold text-gray-700 mb-3">Amenities</h4>
-            <div className="space-y-2">
-              {amenityFilters.map((amenity) => {
-                const IconComponent = amenity.icon;
-                const isActive = filters.amenities[amenity.id as keyof typeof filters.amenities];
-                return (
-                  <button
-                    key={amenity.id}
-                    onClick={() => handleFilterToggle(amenity.id)}
-                    className={`w-full flex items-center gap-3 p-3 rounded-xl transition-all duration-200 border-2 ${
-                      isActive ? 'bg-gradient-to-r from-blue-50 to-purple-50 border-blue-200 shadow-sm' : 'bg-gray-50 border-transparent hover:bg-gray-100'
+              {/* End Time */}
+              <div className="space-y-3">
+                <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                  <MdAccessTime className="text-green-500" />
+                  End Time
+                  {endTime && (
+                    <span className="text-green-600 text-xs bg-green-50 px-2 py-1 rounded-lg animate-fade-in">
+                      🕒 {formatDisplayTime(endTime)}
+                    </span>
+                  )}
+                </label>
+                <div className="relative">
+                  <input
+                    type="datetime-local"
+                    step="1800"
+                    min={getMinEndTime()}
+                    max={getMaxDateTime()}
+                    value={endTime ?? ''}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    className={`w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 transition-all duration-300 ${
+                      !startTime ? 'bg-gray-100 cursor-not-allowed' : 'bg-white focus:border-green-500'
                     }`}
-                  >
-                    <div className={`p-2 rounded-lg ${isActive ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white' : 'bg-gray-200 text-gray-600'}`}>
-                      <IconComponent className="text-lg" />
-                    </div>
-                    <div className="flex-1 text-left">
-                      <div className="font-semibold text-gray-800">{amenity.label}</div>
-                      <div className="text-xs text-gray-500">{amenity.description}</div>
-                    </div>
-                    <div className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${isActive ? 'bg-gradient-to-r from-blue-500 to-purple-500 border-blue-500' : 'bg-white border-gray-300'}`}>
-                      {isActive && <span className="text-white text-sm font-bold">✓</span>}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                    disabled={!startTime}
+                  />
+                </div>
+              </div>
 
-          <div className="p-4 border-t border-gray-100 bg-gradient-to-r from-blue-50 to-purple-50 rounded-b-2xl">
-            <div className="text-center">
-              <div className="text-sm font-semibold text-gray-700">Showing {filteredSpaces.length} of {parkingSpaces.length} spaces</div>
+              {/* Action Buttons */}
+              <div className="flex gap-3 pt-2">
+                <button
+                  onClick={applyTimeFilter}
+                  disabled={startTime && endTime ? !validateTimeSelection(startTime, endTime) : true}
+                  className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:from-blue-700 hover:to-purple-700 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transform hover:scale-105 shadow-lg hover:shadow-xl"
+                >
+                  <MdSchedule className="text-lg" />
+                  Apply Time Filter
+                </button>
+
+                <button
+                  onClick={clearTimeFilter}
+                  className="px-6 py-3 border border-gray-300 rounded-xl text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-all duration-300 bg-white flex items-center justify-center gap-2 transform hover:scale-105"
+                >
+                  <MdClose className="text-lg" />
+                  Clear
+                </button>
+              </div>
+
+              {/* Info Text */}
+              <div className="text-xs text-gray-500 text-center pt-3 border-t border-gray-100 bg-blue-50 rounded-lg p-3">
+                <p className="font-medium mb-1">⏰ 24-hour format • 30-minute intervals</p>
+                <p>Book parking slots in advance (up to 30 days)</p>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Current Location Button */}
-      <div className="absolute bottom-24 right-4 z-10">
+      {/* Filters Panel */}
+      {/* Filters Panel */}
+{showFilters && (
+  <div className="absolute top-32 right-4 z-10 w-72 bg-white/95 backdrop-blur-sm rounded-xl shadow-2xl border border-white/20 animate-fade-in-up">
+    <div className="p-3 border-b border-gray-100">
+      <div className="flex justify-between items-center">
+        <h3 className="font-bold text-gray-800 text-base">Filter Parking</h3>
+        <button
+          onClick={clearAllFilters}
+          className="text-xs bg-gradient-to-r from-blue-600 to-purple-600 text-white px-2 py-1 rounded-md hover:opacity-90 transition-all duration-300 font-medium transform hover:scale-105"
+        >
+          Clear all
+        </button>
+      </div>
+    </div>
+
+    <div className="p-3 border-b border-gray-100">
+      <h4 className="font-semibold text-gray-700 text-sm mb-2 flex items-center gap-2">
+        <span>Price Range</span>
+        <span className="text-xs bg-gradient-to-r from-blue-600 to-purple-600 text-transparent bg-clip-text font-medium">
+          {filters.isPriceFilterActive ? `₹${filters.priceRange[0]} - ₹${filters.priceRange[1]}/hr` : 'Any price'}
+        </span>
+      </h4>
+      <div className="flex items-center justify-between mb-1 text-xs text-gray-600">
+        <span>₹0</span>
+        <span>₹1000</span>
+      </div>
+      <input
+        type="range"
+        min="0"
+        max="1000"
+        step="50"
+        value={filters.priceRange[1]}
+        onChange={(e) => handlePriceRangeChange(filters.priceRange[0], parseInt(e.target.value))}
+        className="w-full slider-thumb"
+      />
+    </div>
+
+    <div className="p-3">
+      <h4 className="font-semibold text-gray-700 text-sm mb-2">Amenities</h4>
+      <div className="space-y-1">
+        {amenityFilters.map((amenity) => {
+          const IconComponent = amenity.icon;
+          const isActive = filters.amenities[amenity.id as keyof typeof filters.amenities];
+          return (
+            <button
+              key={amenity.id}
+              onClick={() => handleFilterToggle(amenity.id)}
+              className={`w-full flex items-center gap-2 p-2 rounded-lg transition-all duration-300 transform hover:scale-[1.02] ${
+                isActive 
+                  ? 'bg-gradient-to-r from-blue-50 to-purple-50 border-blue-200 shadow-md' 
+                  : 'bg-gray-50 border-transparent hover:bg-gray-100'
+              }`}
+            >
+              <div className={`p-1.5 rounded-md transition-all duration-300 ${
+                isActive 
+                  ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white transform scale-110' 
+                  : 'bg-gray-200 text-gray-600'
+              }`}>
+                <IconComponent className="text-sm" />
+              </div>
+              <div className="flex-1 text-left">
+                <div className="font-medium text-gray-800 text-xs">{amenity.label}</div>
+                <div className="text-xs text-gray-500 truncate">{amenity.description}</div>
+              </div>
+              <div className={`w-4 h-4 rounded-md border-2 flex items-center justify-center transition-all duration-300 ${
+                isActive 
+                  ? 'bg-gradient-to-r from-blue-500 to-purple-500 border-blue-500 transform scale-110' 
+                  : 'bg-white border-gray-300'
+              }`}>
+                {isActive && <span className="text-white text-xs font-bold animate-scale-in">✓</span>}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  </div>
+)}
+      {/* Current Location Button (moved to top) */}
+      <div className="absolute top-20 right-4 z-30 animate-fade-in-down">
         <button
           onClick={handleGoToCurrentLocation}
-          className="bg-white/95 backdrop-blur-sm p-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-300 hover:bg-white border border-white/20 group"
+          className="bg-white/95 backdrop-blur-sm p-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white border border-white/20 group transform hover:scale-110"
           title="Go to current location"
         >
-          <MdGpsFixed className="text-2xl text-blue-600 group-hover:scale-110 transition-transform" />
+          <MdGpsFixed className="text-2xl text-blue-600 group-hover:scale-110 transition-transform duration-300" />
         </button>
       </div>
 
+
       {/* Map */}
-      <div className="relative h-full">
+      <div className="relative h-full animate-fade-in">
         <Map
           {...viewport}
           onMove={(evt) => setViewport(evt.viewState)}
@@ -987,74 +1206,144 @@ export default function Home() {
               onMouseEnter={handlePopupMouseEnter}
               onMouseLeave={handlePopupMouseLeave}
               user={user ?? null}
+              startTime={startTime}
+              endTime={endTime}
             />
           )}
         </Map>
       </div>
 
-      {/* Draggable Sidebar */}
-      <div
-        ref={sidebarRef}
-        style={{ top: sidebarPos.top, left: sidebarPos.left, width: 384 }}
-        className="absolute z-40 h-[480px] bg-white/95 backdrop-blur-sm rounded-2xl shadow-2xl overflow-hidden border border-white/20"
-      >
-        <div onPointerDown={onPointerDownSidebar} className="p-4 border-b border-gray-100 bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white cursor-grab select-none" style={{ touchAction: 'none' }}>
-          <div className="flex justify-between items-center">
-            <div>
-              <h2 className="text-xl font-bold mb-1">Find your perfect parking...</h2>
-              <p className="text-blue-100 text-sm opacity-90">Drag this panel anywhere</p>
+      {/* Draggable Sidebar - Conditionally Rendered */}
+      {showParkingList && (
+        <div
+          ref={sidebarRef}
+          style={{ top: sidebarPos.top, left: sidebarPos.left, width: 384 }}
+          className="absolute z-40 h-[480px] bg-white/95 backdrop-blur-sm rounded-2xl shadow-2xl overflow-hidden border border-white/20 animate-fade-in-left"
+        >
+          <div onPointerDown={onPointerDownSidebar} className="p-4 border-b border-gray-100 bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white cursor-grab select-none transition-all duration-300 hover:shadow-lg" style={{ touchAction: 'none' }}>
+            <div className="flex justify-between items-center">
+              <div>
+                <h2 className="text-xl font-bold mb-1">Find your perfect parking...</h2>
+                <p className="text-blue-100 text-sm opacity-90">Drag this panel anywhere</p>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => setShowParkingList(false)} className="bg-white/10 px-3 py-1 rounded-lg text-sm hover:bg-white/20 transition-all duration-300 transform hover:scale-105">
+                  <MdClose className="text-lg" />
+                </button>
+                <button onClick={() => setSidebarPos({ top: 80, left: 16 })} className="bg-white/10 px-3 py-1 rounded-lg text-sm hover:bg-white/20 transition-all duration-300 transform hover:scale-105">
+                  Reset
+                </button>
+              </div>
             </div>
-            <div>
-              <button onClick={() => setSidebarPos({ top: 80, left: 16 })} className="bg-white/10 px-3 py-1 rounded-lg text-sm hover:bg-white/20">
-                Reset
+          </div>
+
+          <div className="p-4 border-b border-gray-100 bg-gradient-to-r from-blue-50 to-purple-50">
+            <div className="flex gap-3">
+              <button
+                onClick={handleSearchByCurrentLocation}
+                className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white py-3 px-4 rounded-xl transition-all duration-300 flex items-center justify-center gap-2 font-semibold shadow-lg hover:shadow-xl transform hover:scale-105"
+              >
+                <MdMyLocation className="text-lg" />
+                <span>Near Me</span>
               </button>
             </div>
           </div>
-        </div>
 
-        <div className="p-4 border-b border-gray-100 bg-gradient-to-r from-blue-50 to-purple-50">
-          <div className="flex gap-3">
-            <button
-              onClick={handleSearchByCurrentLocation}
-              className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white py-3 px-4 rounded-xl transition-all duration-200 flex items-center justify-center gap-2 font-semibold shadow-lg hover:shadow-xl"
-            >
-              <MdMyLocation className="text-lg" />
-              <span>Near Me</span>
-            </button>
+          <div className="h-full overflow-auto p-3">
+            <ParkingSpaceList
+              spaces={filteredSpaces}
+              onSpaceSelect={(space) => handleMarkerClick(space)}
+              filters={filters}
+              userLocation={searchedLocation || currentLocation || { lat: 0, lng: 0 }}
+              startTime={startTime}
+              endTime={endTime}
+            />
           </div>
         </div>
-
-        <div className="h-full overflow-auto p-3">
-          {/* pass optional props when not present elsewhere */}
-          <ParkingSpaceList
-            spaces={filteredSpaces}
-            onSpaceSelect={(space) => handleMarkerClick(space)}
-            filters={filters}
-            userLocation={searchedLocation || currentLocation || { lat: 0, lng: 0 }}
-          />
-        </div>
-      </div>
+      )}
 
       {/* Custom CSS */}
       <style jsx>{`
+        @keyframes gradient-x {
+          0%, 100% { background-position: 0% 50%; }
+          50% { background-position: 100% 50%; }
+        }
+        @keyframes fade-in-down {
+          from { opacity: 0; transform: translateY(-20px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes fade-in-up {
+          from { opacity: 0; transform: translateY(20px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes fade-in-left {
+          from { opacity: 0; transform: translateX(-20px); }
+          to { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes fade-in-right {
+          from { opacity: 0; transform: translateX(20px); }
+          to { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes fade-in {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes scale-in {
+          from { transform: scale(0); }
+          to { transform: scale(1); }
+        }
+        
+        .animate-gradient-x {
+          animation: gradient-x 15s ease infinite;
+          background-size: 200% 200%;
+        }
+        .animate-fade-in-down {
+          animation: fade-in-down 0.6s ease-out;
+        }
+        .animate-fade-in-up {
+          animation: fade-in-up 0.6s ease-out;
+        }
+        .animate-fade-in-left {
+          animation: fade-in-left 0.6s ease-out;
+        }
+        .animate-fade-in-right {
+          animation: fade-in-right 0.6s ease-out;
+        }
+        .animate-fade-in {
+          animation: fade-in 0.8s ease-out;
+        }
+        .animate-scale-in {
+          animation: scale-in 0.2s ease-out;
+        }
+
         .slider-thumb::-webkit-slider-thumb {
           appearance: none;
-          height: 20px;
-          width: 20px;
+          height: 24px;
+          width: 24px;
           border-radius: 50%;
           background: linear-gradient(135deg, #3b82f6, #8b5cf6);
           cursor: pointer;
-          border: 2px solid #ffffff;
-          box-shadow: 0 4px 10px rgba(59, 130, 246, 0.4);
+          border: 3px solid #ffffff;
+          box-shadow: 0 4px 15px rgba(59, 130, 246, 0.5);
+          transition: all 0.3s ease;
+        }
+        .slider-thumb::-webkit-slider-thumb:hover {
+          transform: scale(1.1);
+          box-shadow: 0 6px 20px rgba(59, 130, 246, 0.7);
         }
         .slider-thumb::-moz-range-thumb {
-          height: 20px;
-          width: 20px;
+          height: 24px;
+          width: 24px;
           border-radius: 50%;
           background: linear-gradient(135deg, #3b82f6, #8b5cf6);
           cursor: pointer;
-          border: 2px solid #ffffff;
-          box-shadow: 0 4px 10px rgba(59, 130, 246, 0.4);
+          border: 3px solid #ffffff;
+          box-shadow: 0 4px 15px rgba(59, 130, 246, 0.5);
+          transition: all 0.3s ease;
+        }
+        .slider-thumb::-moz-range-thumb:hover {
+          transform: scale(1.1);
+          box-shadow: 0 6px 20px rgba(59, 130, 246, 0.7);
         }
       `}</style>
     </div>

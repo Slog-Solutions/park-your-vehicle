@@ -151,7 +151,7 @@ export const createBooking = async (req, res) => {
     if (!parkingSpace) return res.status(404).json({ message: 'Parking space not found' });
 
     // Use the price field your project expects:
-    const pricePerHour = parkingSpace.pricePerHour ?? parkingSpace.priceParking;
+    const pricePerHour = parkingSpace.priceParking ?? parkingSpace.pricePerHour;
     if (!startTime || !endTime || !pricePerHour) {
       return res.status(400).json({ message: 'Invalid data: startTime, endTime and price required' });
     }
