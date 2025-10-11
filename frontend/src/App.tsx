@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { RoleProvider, useRole } from "./context/RoleContext";
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
@@ -30,24 +30,22 @@ import FilterParkingPage from "./pages/FilterParkingPage";
 import ParkingDetails from "./pages/ParkinSpaceDetails";
 import Dash from "./Dash";
 import Front from "./pages/Front";
-import Favorites from './pages/Favorite';
+import Favorites from "./pages/Favorite";
 import FindParking from "./components/search/FindParking";
 import Profile from "./pages/Profile";
 import { buyerRoutes } from "./routes/BuyerRoutes";
 import { sellerRoutes } from "./routes/SellerRoutes";
 import { useFirebaseMessaging } from "./hooks/useFirebaseMessaging";
-import EditProfile from './pages/EditProfile';
+import EditProfile from "./pages/EditProfile";
 import PhoneVerifyModal from "./components/PhoneVerifyModal"; // 🔹 Added
-import CaptainDashboard from './pages/CaptainDashboard';
+import CaptainDashboard from "./pages/CaptainDashboard";
 import RequireAuth from "./components/RequireAuth"; // <-- ADDED: import the RequireAuth wrapper
 
 export default function App() {
-
   // useFirebaseMessaging();
-
   return (
-      <AuthProvider>
-        <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
+    <AuthProvider>
+      <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
         <RoleProvider>
           <MapProvider>
             <Router>
@@ -55,22 +53,18 @@ export default function App() {
             </Router>
           </MapProvider>
         </RoleProvider>
-        </GoogleOAuthProvider>
-      </AuthProvider>
+      </GoogleOAuthProvider>
+    </AuthProvider>
   );
 }
 
-function HomeOrFront({ user }: { user: any }) {
+function HomeOrFront() {
   const [showHome, setShowHome] = useState(false);
-
-  // NOTE: moved messaging registration to AppRoutes to ensure it's active on every route.
 
   try {
     if (showHome) {
       return <Home />;
     }
-
-    // pass a simple "proceed" handler to Front
     return <Front onProceed={() => setShowHome(true)} />;
   } catch (err) {
     console.error("Error rendering HomeOrFront:", err);
@@ -87,27 +81,32 @@ function HomeOrFront({ user }: { user: any }) {
 function AppRoutes() {
   const { user } = useAuth(); // 🔹 Get user authentication status from context
   const { role } = useRole();
-  const [showPhoneModal, setShowPhoneModal] = useState(false); // 🔹 Added
+  const [showPhoneModal, setShowPhoneModal] = useState(false);
 
   // Register FCM messaging globally for the running app (active on all routes)
   useFirebaseMessaging(user);
 
-  useEffect(() => {
-  // Show modal only if phoneVerified is explicitly false
-  if (user && user.phoneVerified === false) {
-    setShowPhoneModal(true);
-  } else {
-    setShowPhoneModal(false);
-  }
-}, [user]);
-
+  // Trigger OTP only when a protected action (navbar/booking) is attempted
+  const requirePhoneVerification = (action: () => void) => {
+    if (!user) {
+      window.location.href = "/login";
+      return;
+    }
+    const phoneVerified = (user as any)?.phoneVerified;
+    if (phoneVerified === false) {
+      setShowPhoneModal(true);
+      return;
+    }
+    action();
+  };
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Navbar />
+      <Navbar requirePhoneVerification={requirePhoneVerification} />
+
       <Routes>
-        {/* Use wrapper which provides safe no-op for Front props */}
-        <Route path="/" element={<HomeOrFront user={user} />} />
+        {/* Landing page shows freely */}
+        <Route path="/" element={<HomeOrFront />} />
 
         {/* Public routes */}
         <Route path="/login" element={<Login />} />
@@ -116,31 +115,103 @@ function AppRoutes() {
         <Route path="/reset-password/:token" element={<ResetPassword />} />
         <Route path="/verify-email/:token" element={<VerifyEmail />} />
 
-        <Route path="/bookings" element={<ProtectedRoute><MyBookings /></ProtectedRoute>} />
+        <Route
+          path="/bookings"
+          element={
+            <ProtectedRoute>
+              <MyBookings />
+            </ProtectedRoute>
+          }
+        />
 
-        <Route path="/captain" element={<RequireAuth role="captain"><CaptainDashboard/></RequireAuth>} />
+        <Route
+          path="/captain"
+          element={
+            <RequireAuth role="captain">
+              <CaptainDashboard />
+            </RequireAuth>
+          }
+        />
         {/* Shared protected routes */}
-        <Route path="/vehicle-details" element={<ProtectedRoute><VehicleDetails /></ProtectedRoute>} />
-        <Route path="/add-vechile" element={<ProtectedRoute><AddVehicle /></ProtectedRoute>} />
-        <Route path="/track" element={<ProtectedRoute><TrackNowPage /></ProtectedRoute>} />
-        <Route path="/filter-parking" element={<ProtectedRoute><FilterParkingPage /></ProtectedRoute>} />
-        <Route path="/parking-details" element={<ProtectedRoute><ParkingDetails /></ProtectedRoute>} />
-        <Route path="/check-vechile" element={<ProtectedRoute><VehicleList /></ProtectedRoute>} />
-        <Route path="/admin" element={<ProtectedRoute requiresAdmin><AdminPanel /></ProtectedRoute>} />
-        <Route path="/kyc" element={<ProtectedRoute><KYC /></ProtectedRoute>} />
+        <Route
+          path="/vehicle-details"
+          element={
+            <ProtectedRoute>
+              <VehicleDetails />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/add-vechile"
+          element={
+            <ProtectedRoute>
+              <AddVehicle />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/track"
+          element={
+            <ProtectedRoute>
+              <TrackNowPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/filter-parking"
+          element={
+            <ProtectedRoute>
+              <FilterParkingPage />
+            </ProtectedRoute>
+          }
+        />
+        {/* 🔹 Browsing pages stay open, but we pass the gate for Book Now */}
+        <Route
+          path="/parking-details"
+          element={<ParkingDetails requirePhoneVerification={requirePhoneVerification} />}
+        />
+        <Route
+          path="/find"
+          element={<FindParking requirePhoneVerification={requirePhoneVerification} />}
+        />
         <Route path="/favorite" element={<Favorites />} />
-        <Route path="/find" element={<FindParking />} />
         <Route path="/profileuser" element={<Profile />} />
-        <Route path="/register-parking" element={<ProtectedRoute><RegisterParking /></ProtectedRoute>} />
-        <Route path="/dashboard" element={<ProtectedRoute><Dash /></ProtectedRoute>} />
-        <Route path="/edit-profile" element={<ProtectedRoute><EditProfile /></ProtectedRoute>} />
+        <Route
+          path="/register-parking"
+          element={
+            <ProtectedRoute>
+              <RegisterParking />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <Dash />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/edit-profile"
+          element={
+            <ProtectedRoute>
+              <EditProfile />
+            </ProtectedRoute>
+          }
+        />
         {/* Role-based routes — only include when user is present */}
         {user && role === "buyer" && buyerRoutes}
         {user && role === "seller" && sellerRoutes}
       </Routes>
       <ToastContainer position="top-right" />
       {/* 🔹 Phone verification modal */}
-      {showPhoneModal && <PhoneVerifyModal open={showPhoneModal} onClose={() => setShowPhoneModal(false)} />}
+      {showPhoneModal && (
+        <PhoneVerifyModal
+          open={showPhoneModal}
+          onClose={() => setShowPhoneModal(false)}
+        />
+      )}
     </div>
   );
 }

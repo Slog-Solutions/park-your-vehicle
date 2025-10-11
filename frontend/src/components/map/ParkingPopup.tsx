@@ -4,7 +4,14 @@ import { useNavigate } from 'react-router-dom';
 import { Popup } from 'react-map-gl';
 import { ParkingSpace } from '../../types/parking';
 import { toast } from 'react-toastify';
-import { FaStar, FaMapMarkerAlt, FaClock, FaShieldAlt, FaCar, FaBolt, FaWheelchair, FaVideo, FaUmbrella, FaChevronLeft, FaChevronRight, FaCheck, FaTimes } from 'react-icons/fa';
+import {
+  FaStar, FaMapMarkerAlt, FaClock, FaShieldAlt, FaCar, FaBolt, FaWheelchair,
+  FaVideo, FaUmbrella, FaChevronLeft, FaChevronRight, FaCheck, FaTimes
+} from 'react-icons/fa';
+
+// 🔒 NEW: bring in auth + OTP modal
+import { useAuth } from '../../context/AuthContext';
+import PhoneVerifyModal from '../PhoneVerifyModal';
 
 interface ParkingPopupProps {
   space: ParkingSpace;
@@ -16,10 +23,22 @@ interface ParkingPopupProps {
   endTime?: string | null;
 }
 
-export default function ParkingPopup({ space, onClose, onMouseEnter, onMouseLeave, user, startTime, endTime }: ParkingPopupProps) {
+export default function ParkingPopup({
+  space,
+  onClose,
+  onMouseEnter,
+  onMouseLeave,
+  user,
+  startTime,
+  endTime
+}: ParkingPopupProps) {
   const navigate = useNavigate();
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
-  
+
+  // 🔒 NEW: read the full user from context so we can check phoneVerified
+  const { user: authUser } = useAuth();
+  const [showPhoneModal, setShowPhoneModal] = useState(false); // 🔒 NEW
+
   const address: any = (space as any).address || {};
   const street = address.street || 'No street information';
   const city = address.city || 'No city information';
@@ -28,7 +47,11 @@ export default function ParkingPopup({ space, onClose, onMouseEnter, onMouseLeav
 
   // currency formatter
   const fmt = (value: number, decimals = 2) =>
-    new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: decimals }).format(value);
+    new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      maximumFractionDigits: decimals
+    }).format(value);
 
   // compute discounted price meta (won't modify original object)
   const computeDiscountedPrice = (s: any) => {
@@ -111,21 +134,30 @@ export default function ParkingPopup({ space, onClose, onMouseEnter, onMouseLeav
   const handleBookNow = (e: React.MouseEvent) => {
     e.stopPropagation();
 
+    // Logged in?
     if (!user) {
       toast.info('Please log in to book the parking space.');
       navigate('/login');
       return;
     }
 
+    // KYC / account verification gate (existing behaviour)
     if (!user.isVerified) {
       toast.info('Your account is not verified. Please complete your KYC to book.');
       return;
     }
 
+    // 🔒 NEW: phone OTP gate (only if not verified)
+    const phoneVerified = (authUser as any)?.phoneVerified;
+    if (phoneVerified === false) {
+      setShowPhoneModal(true);
+      return;
+    }
+
+    // proceed to booking
     const sid = (space as any)._id?.toString() || (space as any)._id;
     const uid = (user as any)._id || (user as any).id;
 
-    // pass start/end and totalAmount so VehicleDetails can auto-fill
     navigate('/vehicle-details', {
       state: {
         spaceId: sid,
@@ -169,152 +201,159 @@ export default function ParkingPopup({ space, onClose, onMouseEnter, onMouseLeav
   };
 
   return (
-    <Popup
-      latitude={(space as any).location.coordinates[1]}
-      longitude={(space as any).location.coordinates[0]}
-      onClose={onClose}
-      closeButton={false}
-      closeOnClick={false}
-      anchor="top"
-      offset={[0, -15]}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
-      style={{ 
-        maxWidth: '300px',
-        minWidth: '280px',
-        padding: 0,
-        borderRadius: '12px',
-      }}
-      closeOnMove={false}
-    >
-      <div 
-        className="bg-white rounded-lg shadow-xl border border-gray-200 overflow-hidden"
+    <>
+      <Popup
+        latitude={(space as any).location.coordinates[1]}
+        longitude={(space as any).location.coordinates[0]}
+        onClose={onClose}
+        closeButton={false}
+        closeOnClick={false}
+        anchor="top"
+        offset={[0, -15]}
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
+        style={{
+          maxWidth: '300px',
+          minWidth: '280px',
+          padding: 0,
+          borderRadius: '12px',
+        }}
+        closeOnMove={false}
       >
-        <button
-          onClick={onClose}
-          className="absolute top-1.5 right-1.5 z-20 bg-white/95 hover:bg-red-50 text-gray-500 hover:text-red-600 rounded-full w-6 h-6 flex items-center justify-center transition-all duration-200 shadow-md border border-gray-200 hover:border-red-300"
-          aria-label="Close popup"
+        <div
+          className="bg-white rounded-lg shadow-xl border border-gray-200 overflow-hidden"
+          onMouseEnter={onMouseEnter}
+          onMouseLeave={onMouseLeave}
         >
-          <FaTimes className="text-xs" />
-        </button>
-
-        <div className="relative h-28 bg-gradient-to-br from-blue-400 to-purple-500">
-          <img
-            src={images[currentImageIndex]}
-            alt={(space as any).title || 'Parking space'}
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent"></div>
-          
-          {images.length > 1 && (
-            <>
-              <button
-                onClick={prevImage}
-                className="absolute left-1 top-1/2 transform -translate-y-1/2 bg-white/90 hover:bg-white text-gray-700 rounded-full w-5 h-5 flex items-center justify-center transition-all duration-200 shadow-sm"
-                aria-label="Previous image"
-              >
-                <FaChevronLeft className="text-2xs" />
-              </button>
-              <button
-                onClick={nextImage}
-                className="absolute right-1 top-1/2 transform -translate-y-1/2 bg-white/90 hover:bg-white text-gray-700 rounded-full w-5 h-5 flex items-center justify-center transition-all duration-200 shadow-sm"
-                aria-label="Next image"
-              >
-                <FaChevronRight className="text-2xs" />
-              </button>
-            </>
-          )}
-          
-          {rating > 0 && (
-            <div className="absolute top-2 left-2 bg-white/95 backdrop-blur-sm px-2 py-1 rounded-full flex items-center shadow-sm">
-              <FaStar className="text-yellow-500 mr-1 text-2xs" />
-              <span className="text-xs font-semibold text-gray-800">{Number(rating).toFixed(1)}</span>
-            </div>
-          )}
-
-          <div className="absolute bottom-2 left-2 bg-gradient-to-r from-green-500 to-emerald-600 text-white px-2 py-1 rounded-full shadow-md flex items-center gap-1">
-            {hasDiscount ? (
-              <div className="flex items-center gap-1">
-                <div className="text-xs line-through text-white/70">{fmt(basePrice, 0)}</div>
-                <div className="text-xs font-bold">{fmt(discountedPrice)}</div>
-              </div>
-            ) : (
-              <div className="text-xs font-bold">{fmt(basePrice)}</div>
-            )}
-
-            {hasDiscount && (
-              <div className="text-2xs font-semibold bg-white text-emerald-700 px-1 rounded">
-                {discountPercent}%
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="p-3">
-          <h3 className="font-bold text-gray-900 text-sm mb-1 leading-tight line-clamp-1">
-            {(space as any).title || 'Premium Parking Space'}
-          </h3>
-
-          <div className="flex items-start text-gray-600 mb-2">
-            <FaMapMarkerAlt className="text-red-500 mr-1 text-2xs mt-0.5 flex-shrink-0" />
-            <span className="text-xs leading-tight line-clamp-2">{street}, {city}</span>
-          </div>
-
-          {(space as any).description && (
-            <p className="text-gray-600 text-xs mb-2 leading-relaxed line-clamp-2">
-              {(space as any).description}
-            </p>
-          )}
-
-          {amenities.length > 0 && (
-            <div className="mb-2">
-              <div className="flex flex-wrap gap-1">
-                {amenities.slice(0, 3).map((amenity, index) => {
-                  const Icon = getAmenityIcon(amenity);
-                  return (
-                    <span
-                      key={index}
-                      className="inline-flex items-center px-1.5 py-0.5 bg-blue-50 rounded text-2xs font-medium text-blue-700 border border-blue-100"
-                      title={amenity}
-                    >
-                      <Icon className="mr-1 text-2xs text-blue-500" />
-                      {amenity.length > 8 ? amenity.substring(0, 6) + '...' : amenity}
-                    </span>
-                  );
-                })}
-                {amenities.length > 3 && (
-                  <span className="inline-flex items-center px-1.5 py-0.5 bg-gray-100 rounded text-2xs text-gray-600 font-medium">
-                    +{amenities.length - 3}
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="px-3 pb-3 pt-2 border-t border-gray-100 bg-gray-50/80">
           <button
-            onClick={handleBookNow}
-            className="w-full bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white py-2 px-3 rounded-lg font-semibold text-xs shadow-md hover:shadow-lg transform hover:scale-[1.02] active:scale-100 transition-all duration-200 flex items-center justify-center gap-2"
+            onClick={onClose}
+            className="absolute top-1.5 right-1.5 z-20 bg-white/95 hover:bg-red-50 text-gray-500 hover:text-red-600 rounded-full w-6 h-6 flex items-center justify-center transition-all duration-200 shadow-md border border-gray-200 hover:border-red-300"
+            aria-label="Close popup"
           >
-            <FaCheck className="text-2xs" />
-            <div className="flex-1 text-left">
-              <div>Book Now</div>
-              {durationHours && totalAmount ? (
-                <div className="text-[10px] opacity-90">Total {fmt(totalAmount)} • {durationReadable}</div>
+            <FaTimes className="text-xs" />
+          </button>
+
+          <div className="relative h-28 bg-gradient-to-br from-blue-400 to-purple-500">
+            <img
+              src={images[currentImageIndex]}
+              alt={(space as any).title || 'Parking space'}
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent"></div>
+
+            {images.length > 1 && (
+              <>
+                <button
+                  onClick={prevImage}
+                  className="absolute left-1 top-1/2 transform -translate-y-1/2 bg-white/90 hover:bg-white text-gray-700 rounded-full w-5 h-5 flex items-center justify-center transition-all duration-200 shadow-sm"
+                  aria-label="Previous image"
+                >
+                  <FaChevronLeft className="text-2xs" />
+                </button>
+                <button
+                  onClick={nextImage}
+                  className="absolute right-1 top-1/2 transform -translate-y-1/2 bg-white/90 hover:bg-white text-gray-700 rounded-full w-5 h-5 flex items-center justify-center transition-all duration-200 shadow-sm"
+                  aria-label="Next image"
+                >
+                  <FaChevronRight className="text-2xs" />
+                </button>
+              </>
+            )}
+
+            {rating > 0 && (
+              <div className="absolute top-2 left-2 bg-white/95 backdrop-blur-sm px-2 py-1 rounded-full flex items-center shadow-sm">
+                <FaStar className="text-yellow-500 mr-1 text-2xs" />
+                <span className="text-xs font-semibold text-gray-800">{Number(rating).toFixed(1)}</span>
+              </div>
+            )}
+
+            <div className="absolute bottom-2 left-2 bg-gradient-to-r from-green-500 to-emerald-600 text-white px-2 py-1 rounded-full shadow-md flex items-center gap-1">
+              {hasDiscount ? (
+                <div className="flex items-center gap-1">
+                  <div className="text-xs line-through text-white/70">{fmt(basePrice, 0)}</div>
+                  <div className="text-xs font-bold">{fmt(discountedPrice)}</div>
+                </div>
               ) : (
-                <div className="text-[10px] opacity-90">{fmt(perHour)} / hr</div>
+                <div className="text-xs font-bold">{fmt(basePrice)}</div>
+              )}
+
+              {hasDiscount && (
+                <div className="text-2xs font-semibold bg-white text-emerald-700 px-1 rounded">
+                  {discountPercent}%
+                </div>
               )}
             </div>
+          </div>
 
-            <div className="font-bold">
-              {durationHours && totalAmount ? fmt(totalAmount) : fmt(perHour)}
+          <div className="p-3">
+            <h3 className="font-bold text-gray-900 text-sm mb-1 leading-tight line-clamp-1">
+              {(space as any).title || 'Premium Parking Space'}
+            </h3>
+
+            <div className="flex items-start text-gray-600 mb-2">
+              <FaMapMarkerAlt className="text-red-500 mr-1 text-2xs mt-0.5 flex-shrink-0" />
+              <span className="text-xs leading-tight line-clamp-2">{street}, {city}</span>
             </div>
-          </button>
+
+            {(space as any).description && (
+              <p className="text-gray-600 text-xs mb-2 leading-relaxed line-clamp-2">
+                {(space as any).description}
+              </p>
+            )}
+
+            {amenities.length > 0 && (
+              <div className="mb-2">
+                <div className="flex flex-wrap gap-1">
+                  {amenities.slice(0, 3).map((amenity, index) => {
+                    const Icon = getAmenityIcon(amenity);
+                    return (
+                      <span
+                        key={index}
+                        className="inline-flex items-center px-1.5 py-0.5 bg-blue-50 rounded text-2xs font-medium text-blue-700 border border-blue-100"
+                        title={amenity}
+                      >
+                        <Icon className="mr-1 text-2xs text-blue-500" />
+                        {amenity.length > 8 ? amenity.substring(0, 6) + '...' : amenity}
+                      </span>
+                    );
+                  })}
+                  {amenities.length > 3 && (
+                    <span className="inline-flex items-center px-1.5 py-0.5 bg-gray-100 rounded text-2xs text-gray-600 font-medium">
+                      +{amenities.length - 3}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="px-3 pb-3 pt-2 border-t border-gray-100 bg-gray-50/80">
+            <button
+              onClick={handleBookNow}
+              className="w-full bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white py-2 px-3 rounded-lg font-semibold text-xs shadow-md hover:shadow-lg transform hover:scale-[1.02] active:scale-100 transition-all duration-200 flex items-center justify-center gap-2"
+            >
+              <FaCheck className="text-2xs" />
+              <div className="flex-1 text-left">
+                <div>Book Now</div>
+                {durationHours && totalAmount ? (
+                  <div className="text-[10px] opacity-90">Total {fmt(totalAmount)} • {durationReadable}</div>
+                ) : (
+                  <div className="text-[10px] opacity-90">{fmt(perHour)} / hr</div>
+                )}
+              </div>
+
+              <div className="font-bold">
+                {durationHours && totalAmount ? fmt(totalAmount) : fmt(perHour)}
+              </div>
+            </button>
+          </div>
         </div>
-      </div>
-    </Popup>
+      </Popup>
+
+      {/* 🔒 OTP Modal shows only when phoneVerified === false */}
+      {showPhoneModal && (
+        <PhoneVerifyModal open={showPhoneModal} onClose={() => setShowPhoneModal(false)} />
+      )}
+    </>
   );
 }

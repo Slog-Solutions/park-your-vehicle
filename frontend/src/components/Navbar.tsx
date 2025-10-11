@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
   LogOut,
@@ -14,7 +14,12 @@ import { useRole } from "../context/RoleContext";
 // Vite serves files from public/ at the root path — use the root path instead of importing from /public
 const logoUrl = "/Park_your_Vehicle_log.png";
 
-export default function Navbar() {
+// ✅ NEW: prop type for OTP gate
+type NavbarProps = {
+  requirePhoneVerification?: (action: () => void) => void;
+};
+
+export default function Navbar({ requirePhoneVerification }: NavbarProps) {
   // NOTE: we request refreshUser so Navbar always shows up-to-date kycStatus
   const { isAuthenticated, logout, user, refreshUser } = useAuth();
   const { role, toggleRole } = useRole();
@@ -24,6 +29,15 @@ export default function Navbar() {
     typeof window !== "undefined" ? window.innerWidth < 768 : false
   );
   const location = useLocation();
+  const navigate = useNavigate(); // ✅ NEW
+
+  // ✅ NEW: guard helper that triggers OTP before navigating
+  const guardNav = (path: string) => (e: React.MouseEvent) => {
+    if (requirePhoneVerification) {
+      e.preventDefault();
+      requirePhoneVerification(() => navigate(path));
+    }
+  };
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -97,10 +111,6 @@ export default function Navbar() {
 
   // -------------------------
   // Robust KYC visibility check
-  // - handles null/undefined
-  // - normalizes string casing
-  // - treats any non-string as "not approved" (safe default)
-  // Desired behaviour: hide KYC link once status is "submitted" or "approved"
   // -------------------------
   const rawKyc = (user as any)?.kycStatus ?? null;
   const kycNormalized =
@@ -114,22 +124,28 @@ export default function Navbar() {
         <div className="flex justify-around py-3">
           {isAuthenticated ? (
             <>
+              {/* Home (leave ungated so landing stays reachable) */}
               <Link to="/" className={`flex flex-col items-center ${getNavItemClass("/")}`}>
                 <MdHome className="h-6 w-6 home-icon" />
               </Link>
 
-              {/* Show KYC only if not approved */}
+              {/* Show KYC only if not approved — gated */}
               {shouldShowKYC && (
-                <Link to="/kyc" className={`flex flex-col items-center ${getNavItemClass("/kyc")}`}>
+                <Link
+                  to="/kyc"
+                  onClick={guardNav("/kyc")}
+                  className={`flex flex-col items-center ${getNavItemClass("/kyc")}`}
+                >
                   <FileCheck className="h-6 w-6" />
                   <span className="text-xs mt-1 font-medium">KYC</span>
                 </Link>
               )}
 
-              {/* Register Space only visible for sellers AFTER KYC is approved */}
+              {/* Register Space only for sellers AFTER KYC — gated */}
               {!shouldShowKYC && role === "seller" && (
                 <Link
                   to="/register-parking"
+                  onClick={guardNav("/register-parking")}
                   className={`flex flex-col items-center ${getNavItemClass("/register-parking")}`}
                 >
                   <MdMap className="h-6 w-6" />
@@ -137,22 +153,36 @@ export default function Navbar() {
                 </Link>
               )}
 
-              {/* Bookings link - only for buyers */}
+              {/* Bookings (buyer) — gated */}
               {role === "buyer" && (
-                <Link to="/bookings" className={`flex flex-col items-center ${getNavItemClass("/bookings")}`}>
+                <Link
+                  to="/bookings"
+                  onClick={guardNav("/bookings")}
+                  className={`flex flex-col items-center ${getNavItemClass("/bookings")}`}
+                >
                   <Calendar className="h-6 w-6" />
                   <span className="text-xs mt-1 font-medium">My Bookings</span>
                 </Link>
               )}
 
+              {/* Dashboard (seller) — gated */}
               {role === "seller" && (
-                <Link to="/dashboard" className={`flex flex-col items-center ${getNavItemClass("/dashboard")}`}>
+                <Link
+                  to="/dashboard"
+                  onClick={guardNav("/dashboard")}
+                  className={`flex flex-col items-center ${getNavItemClass("/dashboard")}`}
+                >
                   <LayoutDashboard className="h-6 w-6" />
                   <span className="text-xs mt-1 font-medium">Dashboard</span>
                 </Link>
               )}
 
-              <Link to="/profileuser" className={`flex flex-col items-center ${getNavItemClass("/profileuser")}`}>
+              {/* Profile — gated */}
+              <Link
+                to="/profileuser"
+                onClick={guardNav("/profileuser")}
+                className={`flex flex-col items-center ${getNavItemClass("/profileuser")}`}
+              >
                 <UserIcon className="h-6 w-6" />
                 <span className="text-xs mt-1 font-medium">{(user as any)?.name || "Profile"}</span>
               </Link>
@@ -202,22 +232,28 @@ export default function Navbar() {
           <div className="hidden lg:flex items-center space-x-6">
             {isAuthenticated ? (
               <>
+                {/* Home (leave ungated so landing stays reachable) */}
                 <Link to="/" className={`flex items-center space-x-1 ${getNavItemClass("/")}`}>
                   <MdHome className="h-5 w-5 home-icon" />
                 </Link>
 
-                {/* Show KYC only if not approved */}
+                {/* Show KYC only if not approved — gated */}
                 {shouldShowKYC && (
-                  <Link to="/kyc" className={`flex items-center space-x-1 ${getNavItemClass("/kyc")}`}>
+                  <Link
+                    to="/kyc"
+                    onClick={guardNav("/kyc")}
+                    className={`flex items-center space-x-1 ${getNavItemClass("/kyc")}`}
+                  >
                     <FileCheck className="h-5 w-5" />
                     <span>KYC</span>
                   </Link>
                 )}
 
-                {/* Register Space only visible for sellers AFTER KYC is approved */}
+                {/* Register Space only visible for sellers AFTER KYC — gated */}
                 {!shouldShowKYC && role === "seller" && (
                   <Link
                     to="/register-parking"
+                    onClick={guardNav("/register-parking")}
                     className={`flex items-center space-x-1 ${getNavItemClass("/register-parking")}`}
                   >
                     <MdMap className="h-5 w-5" />
@@ -225,22 +261,36 @@ export default function Navbar() {
                   </Link>
                 )}
 
-                {/* Bookings link - only for buyers */}
+                {/* Bookings (buyer) — gated */}
                 {role === "buyer" && (
-                  <Link to="/bookings" className={`flex items-center space-x-1 ${getNavItemClass("/bookings")}`}>
+                  <Link
+                    to="/bookings"
+                    onClick={guardNav("/bookings")}
+                    className={`flex items-center space-x-1 ${getNavItemClass("/bookings")}`}
+                  >
                     <MdCalendarMonth className="h-5 w-5" />
                     <span>My Bookings</span>
                   </Link>
                 )}
 
+                {/* Dashboard (seller) — gated */}
                 {role === "seller" && (
-                  <Link to="/dashboard" className={`flex items-center space-x-1 ${getNavItemClass("/dashboard")}`}>
+                  <Link
+                    to="/dashboard"
+                    onClick={guardNav("/dashboard")}
+                    className={`flex items-center space-x-1 ${getNavItemClass("/dashboard")}`}
+                  >
                     <MdDashboard className="h-6 w-6" />
                     <span>Dashboard</span>
                   </Link>
                 )}
 
-                <Link to="/profileuser" className={`flex items-center space-x-1 ${getNavItemClass("/profileuser")}`}>
+                {/* Profile — gated */}
+                <Link
+                  to="/profileuser"
+                  onClick={guardNav("/profileuser")}
+                  className={`flex items-center space-x-1 ${getNavItemClass("/profileuser")}`}
+                >
                   <MdPerson className="h-5 w-5" />
                   <span>{(user as any)?.name || "Profile"}</span>
                 </Link>
