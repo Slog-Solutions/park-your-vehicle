@@ -1336,7 +1336,8 @@ export default function Home() {
                 className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white py-3 px-4 rounded-xl transition-all duration-300 flex items-center justify-center gap-2 font-semibold shadow-lg hover:shadow-xl transform hover:scale-105"
               >
                 <MdMyLocation className="text-lg" />
-                <span>Near Me</span>
+                {/* <span>Near Me</span> */}
+                <span>Show More</span>
               </button>
             </div>
           </div>
