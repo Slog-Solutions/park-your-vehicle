@@ -5,6 +5,3 @@
     { "source": "/(.*)", "destination": "/", }
   ]
 }
-
-hi 
-hi

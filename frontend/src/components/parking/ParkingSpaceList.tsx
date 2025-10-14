@@ -1,7 +1,19 @@
 // src/components/parking/ParkingSpaceList.tsx
 import React from 'react';
 import { ParkingSpace } from '../../types/parking';
-import { FaStar, FaMapMarkerAlt, FaClock, FaShieldAlt, FaBolt, FaWheelchair, FaVideo, FaUmbrella, FaCar, FaSearch, FaRoad } from 'react-icons/fa';
+import {
+  FaStar,
+  FaMapMarkerAlt,
+  FaClock,
+  FaShieldAlt,
+  FaBolt,
+  FaWheelchair,
+  FaVideo,
+  FaUmbrella,
+  FaCar,
+  FaSearch,
+  FaRoad,
+} from 'react-icons/fa';
 
 interface ParkingSpaceListProps {
   spaces: ParkingSpace[];
@@ -20,7 +32,7 @@ interface ParkingSpaceListProps {
 // Haversine formula to calculate distance
 const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
   const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
-  const R = 6371;
+  const R = 6371; // km
   const dLat = toRadians(lat2 - lat1);
   const dLon = toRadians(lon2 - lon1);
   const a =
@@ -34,25 +46,24 @@ const getAmenityIcon = (amenity: string) => {
   const amenityLower = amenity.toLowerCase();
   const amenityIcons: { [key: string]: React.ElementType } = {
     security: FaShieldAlt,
-    'cctv': FaVideo,
-    'surveillance': FaVideo,
-    'camera': FaVideo,
+    cctv: FaVideo,
+    surveillance: FaVideo,
+    camera: FaVideo,
     charging: FaBolt,
-    'electric': FaBolt,
+    electric: FaBolt,
     wheelchair: FaWheelchair,
-    'accessible': FaWheelchair,
+    accessible: FaWheelchair,
     covered: FaUmbrella,
-    'roof': FaUmbrella,
-    'indoor': FaUmbrella,
+    roof: FaUmbrella,
+    indoor: FaUmbrella,
     '24/7': FaClock,
   };
-  
+
   for (const [key, icon] of Object.entries(amenityIcons)) {
     if (amenityLower.includes(key)) {
       return icon;
     }
   }
-  
   return FaCar;
 };
 
@@ -74,7 +85,6 @@ const computePriceMeta = (space: any) => {
   if (typeof rawDiscount === 'string') {
     rawDiscount = rawDiscount.replace?.('%', '') ?? rawDiscount;
   }
-
   if (typeof rawDiscount === 'object' && rawDiscount !== null) {
     rawDiscount = rawDiscount.percent ?? rawDiscount.value ?? rawDiscount.amount ?? 0;
   }
@@ -121,31 +131,31 @@ export default function ParkingSpaceList({
   endTime,
 }: ParkingSpaceListProps) {
   const filteredSpaces = spaces.filter((space: any) => {
-    // Calculate distance
+    // Calculate & attach distance (so parent or UI can reuse)
     const distance = calculateDistance(
       userLocation.lat,
       userLocation.lng,
       space.location.coordinates[1],
       space.location.coordinates[0]
     );
+    (space as any).distance = distance;
 
     // Check amenities
     for (const [key, value] of Object.entries(filters.amenities)) {
-      if (value && !space.amenities?.some((amenity: string) => 
-        amenity.toLowerCase().includes(key.toLowerCase())
-      )) {
+      if (
+        value &&
+        !space.amenities?.some((amenity: string) => amenity?.toLowerCase?.().includes(key.toLowerCase()))
+      ) {
         return false;
       }
     }
 
-    // Check price range (use pre-discount price for filtering to avoid surprising results)
+    // Price range filter (use pre-discount price to avoid surprises)
     const price = Number(space.priceParking ?? space.price ?? 0);
     if (price < filters.priceRange[0] || price > filters.priceRange[1]) {
       return false;
     }
 
-    // Add distance property to the space (so parent can reuse if desired)
-    space.distance = distance;
     return true;
   });
 
@@ -165,6 +175,7 @@ export default function ParkingSpaceList({
   }
 
   const durationHours = computeDurationHours(startTime, endTime);
+  const timeFilterActive = Boolean(startTime && endTime);
 
   return (
     <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
@@ -172,7 +183,25 @@ export default function ParkingSpaceList({
         const address: any = space.address || {};
         const amenities = Array.isArray(space.amenities) ? space.amenities : [];
         const rating = typeof space.rating === 'number' ? space.rating : 0;
-        const availableSpots = space.availableSpots ?? 0;
+
+        // Prefer time-window availability when filter is active; else show total capacity-ish.
+        const timeWindowAvail =
+          typeof space.availableSpots === 'number' && !Number.isNaN(space.availableSpots)
+            ? space.availableSpots
+            : undefined;
+
+        const totalCapacity =
+          Number(
+            space.totalSpots ??
+              space.total_slots ??
+              space.capacity ??
+              space.slotCount ??
+              // as a last fallback use availableSpots if it's actually a static "total" in some schemas
+              space.availableSpots ??
+              0
+          ) || 0;
+
+        const shownAvailability = timeFilterActive ? (timeWindowAvail ?? 0) : totalCapacity;
 
         const priceMeta = (space as any).__price ?? computePriceMeta(space);
         const basePrice = priceMeta.basePrice;
@@ -184,9 +213,14 @@ export default function ParkingSpaceList({
         const totalAmount = durationHours ? +(perHour * durationHours).toFixed(2) : null;
         const durationReadable = durationHours ? formatDurationReadable(durationHours) : null;
 
+        const key =
+          typeof space._id === 'object' && (space._id as any)?.toString
+            ? (space._id as any).toString()
+            : (space._id as string);
+
         return (
           <div
-            key={space._id}
+            key={key}
             onClick={() => onSpaceSelect(space)}
             className="group bg-white/90 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl cursor-pointer transition-all duration-300 transform hover:-translate-y-0.5 border border-white/30 overflow-hidden hover:border-blue-300 relative"
           >
@@ -204,7 +238,7 @@ export default function ParkingSpaceList({
                     </span>
                   </div>
                 </div>
-                
+
                 {/* Price and Rating */}
                 <div className="text-right ml-2 flex-shrink-0">
                   {hasDiscount ? (
@@ -236,10 +270,16 @@ export default function ParkingSpaceList({
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center text-xs text-gray-600 bg-blue-50 px-2 py-1 rounded-full">
                   <FaRoad className="text-blue-500 mr-1" />
-                  <span>{space.distance?.toFixed(1)} km away</span>
+                  <span>{(space.distance as number)?.toFixed(1)} km away</span>
                 </div>
-                <div className="flex items-center text-xs text-green-600 bg-green-50 px-2 py-1 rounded-full font-semibold">
-                  {availableSpots} spot{availableSpots !== 1 ? 's' : ''} available
+
+                <div
+                  className={`flex items-center text-xs px-2 py-1 rounded-full font-semibold ${
+                    timeFilterActive ? 'text-green-600 bg-green-50' : 'text-gray-600 bg-gray-100'
+                  }`}
+                >
+                  {shownAvailability} spot{shownAvailability !== 1 ? 's' : ''}{' '}
+                  {timeFilterActive ? 'available for your time' : 'total'}
                 </div>
               </div>
 
@@ -292,8 +332,8 @@ export default function ParkingSpaceList({
                     {space.available24_7 ? '24/7 Available' : 'Limited hours'}
                   </span>
                 </div>
-                
-                <button 
+
+                <button
                   className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 shadow-md hover:shadow-lg transform hover:scale-105 active:scale-95"
                   onClick={(e) => {
                     e.stopPropagation();

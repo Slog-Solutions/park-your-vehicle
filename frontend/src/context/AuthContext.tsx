@@ -150,7 +150,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           const user = (await authService.getMe()) as any;
           console.log('[WEB DEBUG] authService.getMe() returned:', user);
-          dispatch({ type: 'LOGIN_SUCCESS', payload: user });
+          dispatch({ type: 'LOGIN_SUCCESS', payload: { ...user, phoneVerified: !!user.phoneVerified } });
+
           setGlobalUserForRN(user); // <- expose on window for RN
           sendUserToRN(user); // attempt immediate send
         } catch (error) {

@@ -2,8 +2,14 @@ import React from "react";
 
 const PaymentPage = ({ booking }) => {
   const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000/api";
-  const RZP_KEY = import.meta.env.VITE_RAZORPAY_KEY || "rzp_test_eQoJ7XZxUf37D7";
+  const RZP_KEY = import.meta.env.VITE_RAZORPAY_KEY;
+  console.log("RZP_KEY being used:", RZP_KEY); // Debug log
+  if (!RZP_KEY) {
+    throw new Error("VITE_RAZORPAY_KEY is not set. Add your LIVE key_id to .env");
+  }
+  console.log("🧾 RAZORPAY KEY from env:", import.meta.env.VITE_RAZORPAY_KEY);
 
+  // const RZP_KEY = import.meta.env.VITE_RAZORPAY_KEY || "rzp_test_eQoJ7XZxUf37D7";
   const handlePayment = async () => {
     try {
       // 1) Create Razorpay order on backend
