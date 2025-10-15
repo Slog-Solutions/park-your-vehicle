@@ -1,7 +1,7 @@
 import React from 'react';
 import { Marker } from 'react-map-gl';
 import { FaMapMarkerAlt, FaParking, FaUserCircle } from 'react-icons/fa';
-import { ParkingSpace } from '../../types/parking';
+import type { ParkingSpace } from '@/types/parking';
 
 interface ParkingMarkerProps {
   latitude: number;

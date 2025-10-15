@@ -1,6 +1,6 @@
 // src/context/AuthContext.tsx
 import React, { createContext, useContext, useReducer, useEffect } from 'react';
-import { AuthState, User } from '../types/auth';
+import type { AuthState, User, LoginCredentials, RegisterCredentials } from '@/types/auth';
 import { authService } from '../services/auth.service';
 import api from '../utils/api';
 

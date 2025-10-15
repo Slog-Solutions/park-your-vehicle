@@ -1,5 +1,6 @@
 import React from 'react';
-import { KYCFormData } from '../../types/kyc';
+import type { KYCFormData } from '@/types/kyc';
+
 
 interface PersonalInfoFormProps {
   formData: KYCFormData;

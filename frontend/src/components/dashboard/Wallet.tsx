@@ -9,7 +9,7 @@ import {
   ArrowDownToLine,
   History
 } from 'lucide-react';
-import { Transaction } from '../../types';
+import type { Transaction } from '@/types';
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 // import { FontAwesomeIcon, FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 

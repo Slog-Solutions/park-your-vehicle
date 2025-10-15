@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Search, X } from 'lucide-react';
 import { MdGpsFixed } from 'react-icons/md';
-import { searchLocation, GeocodingResult } from '../../utils/geocoding';
+import type { searchLocation, GeocodingResult } from '../../utils/geocoding';
 
 interface LocationSearchBoxProps {
   onLocationSelect: (location: GeocodingResult) => void;

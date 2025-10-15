@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState } from 'react';
-import { ViewState } from 'react-map-gl';
+import type { ViewState } from 'react-map-gl';
 
 interface MapContextType {
   viewport: ViewState;

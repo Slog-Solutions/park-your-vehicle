@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import { UserCheck, MapPin, Calendar } from 'lucide-react';
-import { Booking, Provider } from '../../types';
+import type { Booking, Provider } from '@/types';
 import ProviderLocations from './ProviderSpaces';
 import BookedSlots from './BookedSlot';
 import axios from 'axios';

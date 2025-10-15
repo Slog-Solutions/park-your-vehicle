@@ -1,6 +1,6 @@
 // src/services/parking.service.ts
 import api from '../utils/api';
-import { ParkingSpace } from '../types/parking';
+import type { ParkingSpace } from '../types/parking';
 
 export const parkingService = {
   /**

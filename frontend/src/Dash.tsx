@@ -8,7 +8,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { BottomNav } from './components/layout/BottomNav';
 import Requests from './pages/Requests';
 import LoadingScreen from './pages/LoadingScreen';
-import { Provider, Booking } from './types';
+import type { Booking, Provider } from '@/types';
 import { ProviderDashboard } from './components/dashboard/Deatils';
 import { Profile } from './components/dashboard/Profile';
 

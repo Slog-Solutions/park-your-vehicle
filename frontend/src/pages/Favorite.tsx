@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import Map from 'react-map-gl';
 import { toast } from 'react-toastify';
-import { ParkingSpace } from '../types/parking';
+import type { ParkingSpace } from '../types/parking';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useMapContext } from '../context/MapContext';
 import { parkingService } from '../services/parking.service';

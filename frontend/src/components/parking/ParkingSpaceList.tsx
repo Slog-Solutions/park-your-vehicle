@@ -1,6 +1,7 @@
 // src/components/parking/ParkingSpaceList.tsx
 import React from 'react';
-import { ParkingSpace } from '../../types/parking';
+import type { ParkingSpace } from '@/types/parking';
+
 import {
   FaStar,
   FaMapMarkerAlt,
@@ -352,7 +353,7 @@ export default function ParkingSpaceList({
       })}
 
       {/* Custom Scrollbar Styling */}
-      <style jsx>{`
+      <style >{`
         .max-h-64::-webkit-scrollbar {
           width: 6px;
         }

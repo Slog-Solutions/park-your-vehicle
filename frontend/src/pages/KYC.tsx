@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import PersonalInfoForm from '../components/kyc/PersonalInfoForm';
 import AddressForm from '../components/kyc/AddressForm';
 import IdentificationForm from '../components/kyc/IdentificationForm';
-import { KYCFormData, KYCState } from '../types/kyc';
+import type { KYCFormData, KYCState } from '@/types/kyc';
 import LoadingScreen from './LoadingScreen';
 
 const initialFormData: KYCFormData = {

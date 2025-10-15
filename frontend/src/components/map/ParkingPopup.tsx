@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Popup } from 'react-map-gl';
-import { ParkingSpace } from '../../types/parking';
+import type { ParkingSpace } from '@/types/parking';
 import { toast } from 'react-toastify';
 import {
   FaStar, FaMapMarkerAlt, FaClock, FaShieldAlt, FaCar, FaBolt, FaWheelchair,
