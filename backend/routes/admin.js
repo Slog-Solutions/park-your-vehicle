@@ -14,17 +14,7 @@ const router = express.Router();
 
 router.post("/firebase", async (req, res) => {
   try {
-    const {
-      title,
-      body,
-      userId,
-      username,
-      fullName,
-      email,
-      userIds,
-      deviceToken,
-      allUsers
-    } = req.body;
+    const { title, body, userId, userIds, deviceToken, allUsers } = req.body;
 
     if (!title || !body) {
       return res.status(400).json({ message: "Missing title or body" });
@@ -44,18 +34,6 @@ router.post("/firebase", async (req, res) => {
       tokens = [deviceToken];
     } else if (userId) {
       tokens = await getTokensByUserId(userId);
-    } else if (username) {
-      const user = await User.findOne({ name: username });
-      if (!user) return res.status(404).json({ message: "User not found" });
-      tokens = await getTokensByUserId(user._id);
-    } else if (fullName) {
-      const user = await User.findOne({ "kycData.fullName": fullName });
-      if (!user) return res.status(404).json({ message: "User not found" });
-      tokens = await getTokensByUserId(user._id);
-    } else if (email) {
-      const user = await User.findOne({ email });
-      if (!user) return res.status(404).json({ message: "User not found" });
-      tokens = await getTokensByUserId(user._id);
     } else if (Array.isArray(userIds) && userIds.length > 0) {
       const docs = await UserToken.find({ userId: { $in: userIds } }).select("token -_id");
       tokens = docs.map(d => d.token);
@@ -67,23 +45,33 @@ router.post("/firebase", async (req, res) => {
       return res.status(404).json({ message: "No tokens found for target" });
     }
 
-    let response;
-    if (tokens.length === 1) {
-      response = await NotificationService.sendToDevice(tokens[0], title, body);
-    } else {
-      response = await NotificationService.sendToMultiple(tokens, title, body);
+    // Prepare payload with user-specific tag
+    const payload = (userToken) => ({
+      data: {
+        title,
+        body,
+        tag: userId ? `user_${userId}_notification` : `device_${userToken}_notification`
+      }
+    });
+
+    // Send notification to each token
+    const responses = [];
+    for (const token of tokens) {
+      const resp = await NotificationService.sendDataMessage(token, payload(token));
+      responses.push(resp);
     }
 
     return res.json({
       success: true,
       tokensSent: tokens.length,
-      response
+      responses
     });
   } catch (err) {
     console.error("Notification error:", err);
     return res.status(500).json({ message: "Failed to send notification", error: err.message });
   }
 });
+
 
 router.post('/save-token-basic', async (req, res) => {
   try {
