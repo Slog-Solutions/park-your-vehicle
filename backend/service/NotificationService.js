@@ -1,30 +1,40 @@
 import { firebaseApp } from "../utils/firebase.js";
 import { getMessaging } from "firebase-admin/messaging";
+import UserToken from "../models/UserToken.js";
 
 const messaging = getMessaging(firebaseApp);
 
 class NotificationService {
-  static async sendToDevice(token, title, body, data = {}) {
-    const message = {
-      notification: { title, body },
-      data,
-      token,
-    };
-    return await messaging.send(message);
+  // Send a single data-only message
+  static async sendDataMessage(token, payload) {
+    try {
+      return await messaging.send({
+        token,
+        data: payload.data
+      });
+    } catch (err) {
+      // Remove invalid/stale token
+      if (err.code === 'messaging/registration-token-not-registered') {
+        console.log(`Token ${token} is invalid. Removing from DB.`);
+        await UserToken.deleteOne({ token });
+        return null;
+      }
+      throw err;
+    }
   }
 
-  static async sendToMultiple(tokens, title, body, data = {}) {
-    if (!tokens || tokens.length === 0) {
-      return { successCount: 0, failureCount: 0, responses: [] };
+  // Send data-only message to multiple tokens
+  static async sendDataMessageMultiple(tokens, payload) {
+    const responses = [];
+    for (const token of tokens) {
+      try {
+        const resp = await NotificationService.sendDataMessage(token, payload(token));
+        if (resp) responses.push(resp);
+      } catch (err) {
+        console.error(`Error sending to token ${token}:`, err.message);
+      }
     }
-
-    const message = {
-      notification: { title, body },
-      data,
-      tokens,
-    };
-      console.log("enter inside the scheduleBookingEndReminders ")
-    return await messaging.sendEachForMulticast(message);
+    return responses;
   }
 }
 

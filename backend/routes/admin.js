@@ -16,9 +16,7 @@ router.post("/firebase", async (req, res) => {
   try {
     const { title, body, userId, userIds, deviceToken, allUsers } = req.body;
 
-    if (!title || !body) {
-      return res.status(400).json({ message: "Missing title or body" });
-    }
+    if (!title || !body) return res.status(400).json({ message: "Missing title or body" });
 
     let tokens = [];
 
@@ -41,29 +39,23 @@ router.post("/firebase", async (req, res) => {
       return res.status(400).json({ message: "No target specified" });
     }
 
-    if (tokens.length === 0) {
-      return res.status(404).json({ message: "No tokens found for target" });
-    }
+    if (tokens.length === 0) return res.status(404).json({ message: "No tokens found for target" });
 
-    // Prepare payload with user-specific tag
-    const payload = (userToken) => ({
+    // Prepare data payload with user-specific tag
+    const payload = (token) => ({
       data: {
         title,
         body,
-        tag: userId ? `user_${userId}_notification` : `device_${userToken}_notification`
+        tag: userId ? `user_${userId}_notification` : `device_${token}_notification`
       }
     });
 
-    // Send notification to each token
-    const responses = [];
-    for (const token of tokens) {
-      const resp = await NotificationService.sendDataMessage(token, payload(token));
-      responses.push(resp);
-    }
+    // Send notifications and auto-clean invalid tokens
+    const responses = await NotificationService.sendDataMessageMultiple(tokens, payload);
 
     return res.json({
       success: true,
-      tokensSent: tokens.length,
+      tokensSent: responses.length,
       responses
     });
   } catch (err) {
@@ -71,6 +63,7 @@ router.post("/firebase", async (req, res) => {
     return res.status(500).json({ message: "Failed to send notification", error: err.message });
   }
 });
+
 
 
 router.post('/save-token-basic', async (req, res) => {
