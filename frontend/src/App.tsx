@@ -22,7 +22,6 @@ import AdminPanel from "./pages/Admin";
 import VehicleDetails from "./pages/VehicleDetails";
 import MyBookings from "./components/parking/MyBookings";
 import ProviderBookings from "./pages/ProivderBookings";
-// import Page from "./pages/Page";
 import AddVehicle from "./pages/AddVechicle";
 import VehicleList from "./pages/VehicleList";
 import TrackNowPage from "./components/parking/TrackNowPage";
@@ -37,12 +36,11 @@ import { buyerRoutes } from "./routes/BuyerRoutes";
 import { sellerRoutes } from "./routes/SellerRoutes";
 import { useFirebaseMessaging } from "./hooks/useFirebaseMessaging";
 import EditProfile from "./pages/EditProfile";
-import PhoneVerifyModal from "./components/PhoneVerifyModal"; // 🔹 Added
+import PhoneVerifyModal from "./components/PhoneVerifyModal";
 import CaptainDashboard from "./pages/CaptainDashboard";
-import RequireAuth from "./components/RequireAuth"; // <-- ADDED: import the RequireAuth wrapper
+import RequireAuth from "./components/RequireAuth";
 
 export default function App() {
-  // useFirebaseMessaging();
   return (
     <AuthProvider>
       <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
@@ -62,9 +60,7 @@ function HomeOrFront() {
   const [showHome, setShowHome] = useState(false);
 
   try {
-    if (showHome) {
-      return <Home />;
-    }
+    if (showHome) return <Home />;
     return <Front onProceed={() => setShowHome(true)} />;
   } catch (err) {
     console.error("Error rendering HomeOrFront:", err);
@@ -77,16 +73,15 @@ function HomeOrFront() {
   }
 }
 
-// Component for managing dynamic routes
 function AppRoutes() {
-  const { user } = useAuth(); // 🔹 Get user authentication status from context
+  const { user } = useAuth();
   const { role } = useRole();
   const [showPhoneModal, setShowPhoneModal] = useState(false);
 
-  // Register FCM messaging globally for the running app (active on all routes)
+  // Register FCM for the whole app session
   useFirebaseMessaging(user);
 
-  // Trigger OTP only when a protected action (navbar/booking) is attempted
+  // Gate actions (e.g., "Book Now") behind phone verification without blocking browsing
   const requirePhoneVerification = (action: () => void) => {
     if (!user) {
       window.location.href = "/login";
@@ -105,16 +100,15 @@ function AppRoutes() {
       <Navbar requirePhoneVerification={requirePhoneVerification} />
 
       <Routes>
-        {/* Landing page shows freely */}
+        {/* Public / landing */}
         <Route path="/" element={<HomeOrFront />} />
-
-        {/* Public routes */}
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password/:token" element={<ResetPassword />} />
         <Route path="/verify-email/:token" element={<VerifyEmail />} />
 
+        {/* Generic protected */}
         <Route
           path="/bookings"
           element={
@@ -123,16 +117,6 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-
-        <Route
-          path="/captain"
-          element={
-            <RequireAuth role="captain">
-              <CaptainDashboard />
-            </RequireAuth>
-          }
-        />
-        {/* Shared protected routes */}
         <Route
           path="/vehicle-details"
           element={
@@ -165,17 +149,22 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-        {/* 🔹 Browsing pages stay open, but we pass the gate for Book Now */}
         <Route
-          path="/parking-details"
-          element={<ParkingDetails requirePhoneVerification={requirePhoneVerification} />}
+          path="/check-vechile"
+          element={
+            <ProtectedRoute>
+              <VehicleList />
+            </ProtectedRoute>
+          }
         />
         <Route
-          path="/find"
-          element={<FindParking requirePhoneVerification={requirePhoneVerification} />}
+          path="/kyc"
+          element={
+            <ProtectedRoute>
+              <KYC />
+            </ProtectedRoute>
+          }
         />
-        <Route path="/favorite" element={<Favorites />} />
-        <Route path="/profileuser" element={<Profile />} />
         <Route
           path="/register-parking"
           element={
@@ -200,12 +189,59 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-        {/* Role-based routes — only include when user is present */}
+
+        {/* Role-protected */}
+        <Route
+          path="/captain"
+          element={
+            <RequireAuth role="captain">
+              <CaptainDashboard />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <RequireAuth role="admin">
+              <AdminPanel />
+            </RequireAuth>
+          }
+        />
+
+        {/* Seller ops */}
+        <Route
+          path="/provider-bookings"
+          element={
+            <ProtectedRoute>
+              <ProviderBookings />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Browsing pages stay open; booking actions are gated by requirePhoneVerification */}
+        <Route
+          path="/parking-details"
+          element={
+            <ParkingDetails requirePhoneVerification={requirePhoneVerification} />
+          }
+        />
+        <Route
+          path="/find"
+          element={<FindParking requirePhoneVerification={requirePhoneVerification} />}
+        />
+
+        {/* Misc open pages */}
+        <Route path="/favorite" element={<Favorites />} />
+        <Route path="/profileuser" element={<Profile />} />
+
+        {/* Dynamic role-based route groups */}
         {user && role === "buyer" && buyerRoutes}
         {user && role === "seller" && sellerRoutes}
       </Routes>
+
       <ToastContainer position="top-right" />
-      {/* 🔹 Phone verification modal */}
+
+      {/* Phone verification modal appears only when a gated action is attempted */}
       {showPhoneModal && (
         <PhoneVerifyModal
           open={showPhoneModal}
