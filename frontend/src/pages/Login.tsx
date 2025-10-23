@@ -22,7 +22,7 @@ export default function Login() {
       toast.success('Login successful!');
       navigate('/', { replace: true });
     } catch (error: any) {
-      toast.error(error.message || 'Login failed');
+      toast.error(error.message || 'Login failed check your credentials');
     } finally {
       setLoading(false);
     }
