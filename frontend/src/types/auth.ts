@@ -4,7 +4,7 @@ export interface User {
   name: string;
   isVerified: boolean;
   kycCompleted: boolean;
-    phoneVerified?: boolean;
+  phoneVerified: boolean;
 
 }
 
