@@ -1,3 +1,9 @@
+// frontend/src/pages/registrationsparking.tsx
+// No changes needed here, as the frontend already sends FormData with 'photos' correctly.
+// The backend will handle uploading to Cloudinary and return the URLs.
+// If images weren't showing before, ensure your dashboard components use space.photos[0] as the image src (as per initial fix).
+// Paste this as-is if you want, but it's the same as provided.
+
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
