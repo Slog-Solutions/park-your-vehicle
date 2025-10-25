@@ -2,18 +2,19 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import LoadingScreen from '../../pages/LoadingScreen';
 import parkingService from '../../services/parking.service';
-import { 
-  MapPin, 
-  Star, 
-  DollarSign, 
-  Clock, 
-  Shield, 
-  Car, 
+import {
+  MapPin,
+  Star,
+  DollarSign,
+  Clock,
+  Shield,
+  Car,
   Wifi,
   Power,
   Trash2,
   ToggleLeft,
-  ToggleRight
+  ToggleRight,
+  Layers3
 } from 'lucide-react';
 
 interface Location {
@@ -24,10 +25,12 @@ interface Location {
   address: string;
   description: string;
   pricePerHour: number;
-  availability: any[];
+  priceParking: number;
   amenities: string[];
   rating: number;
-  priceParking: number;
+  /** total slots hosted/created for this space */
+  totalSpots: number;
+  /** current available slots for this space (kept for future use, not shown) */
   availableSpots: number;
   status: string;
   isOnline: boolean;
@@ -51,26 +54,32 @@ const ProviderLocations: React.FC = () => {
           }
         );
 
-        console.log('API Response:', response.data);
+        const mapped: Location[] = (response.data || []).map((item: any) => {
+          const coords = Array.isArray(item?.location?.coordinates) ? item.location.coordinates : [0, 0];
+          const addr = item?.address || {};
+          const addressStr = [addr.street, addr.city, addr.state, addr.zipCode, addr.country]
+            .filter(Boolean)
+            .join(', ');
 
-        const locations = response.data.map((item: any) => ({
-          _id: item._id,
-          title: item.title,
-          latitude: item.location.coordinates[1],
-          longitude: item.location.coordinates[0],
-          address: `${item.address.street}, ${item.address.city}, ${item.address.state}, ${item.address.zipCode}, ${item.address.country}`,
-          description: item.description,
-          pricePerHour: item.pricePerHour,
-          availability: item.availability,
-          amenities: item.amenities,
-          rating: item.rating,
-          priceParking: item.priceParking,
-          availableSpots: item.availableSpots,
-          status: item.status,
-          isOnline: item.isOnline ?? false,
-        }));
+          return {
+            _id: item._id,
+            title: item.title,
+            latitude: Number(coords[1] ?? 0),
+            longitude: Number(coords[0] ?? 0),
+            address: addressStr || '—',
+            description: item.description || '',
+            pricePerHour: Number(item.pricePerHour ?? 0),
+            priceParking: Number(item.priceParking ?? 0),
+            amenities: Array.isArray(item.amenities) ? item.amenities : [],
+            rating: Number(item.rating ?? 0),
+            totalSpots: Number(item.totalSpots ?? 0), // <-- hosted/created slots
+            availableSpots: Number(item.availableSpots ?? item.totalSpots ?? 0), // not shown, but kept
+            status: item.status || 'pending',
+            isOnline: Boolean(item.isOnline),
+          };
+        });
 
-        setLocations(locations);
+        setLocations(mapped);
       } catch (err) {
         console.error('Error fetching locations:', err);
         setLocations([]);
@@ -82,30 +91,27 @@ const ProviderLocations: React.FC = () => {
     fetchLocations();
   }, []);
 
-  // ✅ Optimistic update with safe server fallback (fixes snap-back)
+  // Optimistic update with server fallback
   const handleToggleOnline = async (id: string, current: boolean) => {
     const desired = !current;
 
-    // update UI immediately (optimistic)
+    // optimistic UI update
     setLocations((prev) =>
-      prev.map((loc) =>
-        loc._id === id ? { ...loc, isOnline: desired } : loc
-      )
+      prev.map((loc) => (loc._id === id ? { ...loc, isOnline: desired } : loc))
     );
 
     try {
       const updated = await parkingService.toggleOnline(id, desired);
 
-      // If server returns a valid boolean for isOnline, use it.
-      // Otherwise keep the optimistic value (desired).
-      const serverValue = updated && typeof updated.isOnline === 'boolean'
-        ? updated.isOnline
-        : desired;
+      const serverValue =
+        typeof updated?.isOnline === 'boolean'
+          ? updated.isOnline
+          : typeof updated?.parkingSpace?.isOnline === 'boolean'
+            ? updated.parkingSpace.isOnline
+            : desired;
 
       setLocations((prev) =>
-        prev.map((loc) =>
-          loc._id === id ? { ...loc, isOnline: serverValue } : loc
-        )
+        prev.map((loc) => (loc._id === id ? { ...loc, isOnline: serverValue } : loc))
       );
     } catch (err) {
       console.error('Failed to toggle online status:', err);
@@ -115,11 +121,9 @@ const ProviderLocations: React.FC = () => {
         'Could not update online status';
       alert(msg);
 
-      // rollback change if failed
+      // rollback
       setLocations((prev) =>
-        prev.map((loc) =>
-          loc._id === id ? { ...loc, isOnline: current } : loc
-        )
+        prev.map((loc) => (loc._id === id ? { ...loc, isOnline: current } : loc))
       );
     }
   };
@@ -155,15 +159,16 @@ const ProviderLocations: React.FC = () => {
   return (
     <div className="w-full p-4 bg-gray-50 dark:bg-gray-900 min-h-screen">
       <div className="max-w-7xl mx-auto">
+        {/* Header */}
         <div className="mb-6">
           <h2 className="text-2xl font-bold text-gray-800 dark:text-white">
             My Parking Spaces
           </h2>
           <p className="text-gray-600 dark:text-gray-400 mt-1">
-            Manage your parking locations and availability
+            Manage your parking locations and slots
           </p>
         </div>
-        
+
         {locations.length === 0 ? (
           <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-xl shadow-sm">
             <Car className="h-16 w-16 text-gray-400 mx-auto mb-4" />
@@ -185,11 +190,13 @@ const ProviderLocations: React.FC = () => {
                     <h3 className="font-semibold text-gray-800 dark:text-white text-lg line-clamp-1">
                       {location.title}
                     </h3>
-                    <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                      location.status === 'pending' 
-                        ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
-                        : 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                    }`}>
+                    <span
+                      className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                        location.status === 'pending'
+                          ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
+                          : 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+                      }`}
+                    >
                       {location.status}
                     </span>
                   </div>
@@ -231,18 +238,16 @@ const ProviderLocations: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Stats */}
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center">
-                      <Star className="h-4 w-4 text-yellow-500 mr-1" />
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {location.rating}/5
-                      </span>
-                    </div>
-                    <div className="text-sm text-gray-600 dark:text-gray-400">
-                      <span className="font-medium text-gray-700 dark:text-gray-300">
-                        {location.availableSpots}
-                      </span> spots available
+                  {/* Hosted Slots ONLY */}
+                  <div className="mb-4">
+                    <div className="bg-gray-50 dark:bg-gray-700/40 rounded-lg p-3 flex items-center justify-between">
+                      <div className="flex items-center text-gray-700 dark:text-gray-300">
+                        <Layers3 className="h-4 w-4 mr-2" />
+                        <span className="text-sm font-medium">Hosted Slots</span>
+                      </div>
+                      <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                        {location.totalSpots}
+                      </div>
                     </div>
                   </div>
 
@@ -268,7 +273,7 @@ const ProviderLocations: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Actions */}
+                  {/* Footer Actions */}
                   <div className="flex items-center justify-between pt-3 border-t border-gray-200 dark:border-gray-700">
                     <button
                       onClick={() => handleToggleOnline(location._id, location.isOnline)}
@@ -285,7 +290,7 @@ const ProviderLocations: React.FC = () => {
                       )}
                       {location.isOnline ? 'Online' : 'Offline'}
                     </button>
-                    
+
                     <button
                       onClick={() => handleDelete(location._id)}
                       className="flex items-center px-3 py-1.5 rounded-lg text-sm font-medium bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30 transition-colors duration-200"
