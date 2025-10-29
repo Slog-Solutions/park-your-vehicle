@@ -1020,113 +1020,165 @@ export default function Home() {
 
       {/* Time Filter Modal - Centered on screen */}
       {showTimeFilter && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 animate-fade-in">
-          <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-white/20 shadow-2xl p-6 w/full max-w-md transition-all duration-500 animate-fade-in-up">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-gray-800 text-lg flex items-center gap-2">
-                <MdSchedule className="text-blue-600 text-xl" />
-                Select Parking Time
-                {(startTime || endTime) && (
-                  <span className="bg-green-100 text-green-800 text-xs px-2 py-1 rounded-full font-medium animate-pulse">
-                    Active
-                  </span>
-                )}
-              </h3>
-              <button
-                onClick={() => setShowTimeFilter(false)}
-                className="text-gray-400 hover:text-gray-600 transition-all duration-300 hover:scale-110"
-              >
-                <MdClose className="text-xl" />
-              </button>
-            </div>
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 animate-fade-in">
+    <div className="bg-white/95 backdrop-blur-md rounded-2xl border border-gray-200 shadow-2xl p-6 w-full max-w-md transition-all duration-500 animate-fade-in-up">
+      
+      {/* Header */}
+      <div className="flex items-center justify-between mb-5">
+        <h3 className="font-bold text-gray-800 text-lg flex items-center gap-2">
+          <MdSchedule className="text-blue-600 text-xl" />
+          Select Parking Time
+          {(startTime || endTime) && (
+            <span className="ml-2 bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full animate-pulse">
+              Active
+            </span>
+          )}
+        </h3>
+        <button
+          onClick={() => setShowTimeFilter(false)}
+          className="text-gray-400 hover:text-gray-600 transition-all duration-300 hover:scale-110"
+        >
+          <MdClose className="text-xl" />
+        </button>
+      </div>
 
-            <div className="space-y-6">
-              {/* Start Time */}
-              <div className="space-y-3">
-                <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                  <MdAccessTime className="text-blue-500" />
-                  Start Time
-                  {startTime && (
-                    <span className="text-green-600 text-xs bg-green-50 px-2 py-1 rounded-lg animate-fade-in">
-                      📅 {formatDisplayTime(startTime)}
-                    </span>
-                  )}
-                </label>
-                <div className="relative">
-                  <input
-                    type="datetime-local"
-                    step="1800"
-                    min={getCurrentDateTimeRounded()}
-                    max={getMaxDateTime()}
-                    value={startTime ?? ''}
-                    onChange={(e) => {
-                      const newStartTime = e.target.value;
-                      setStartTime(newStartTime);
-                      if (endTime && newStartTime && new Date(endTime) <= new Date(newStartTime)) {
-                        setEndTime('');
-                      }
-                    }}
-                    className="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-300 bg-white"
-                  />
-                </div>
-              </div>
+      {/* Start Section */}
+      <div className="mb-6">
+        <label className="block text-sm font-semibold text-gray-700 mb-2">
+          <MdAccessTime className="inline text-blue-500 mr-1" />
+          Start
+        </label>
 
-              {/* End Time */}
-              <div className="space-y-3">
-                <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                  <MdAccessTime className="text-green-500" />
-                  End Time
-                  {endTime && (
-                    <span className="text-green-600 text-xs bg-green-50 px-2 py-1 rounded-lg animate-fade-in">
-                      🕒 {formatDisplayTime(endTime)}
-                    </span>
-                  )}
-                </label>
-                <div className="relative">
-                  <input
-                    type="datetime-local"
-                    step="1800"
-                    min={getMinEndTime()}
-                    max={getMaxDateTime()}
-                    value={endTime ?? ''}
-                    onChange={(e) => setEndTime(e.target.value)}
-                    className={`w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 transition-all duration-300 ${
-                      !startTime ? 'bg-gray-100 cursor-not-allowed' : 'bg-white focus:border-green-500'
-                    }`}
-                    disabled={!startTime}
-                  />
-                </div>
-              </div>
+        <div className="grid grid-cols-2 gap-3">
+          {/* DATE */}
+          <input
+            type="date"
+            min={getCurrentDateTimeRounded().split("T")[0]}
+            max={getMaxDateTime().split("T")[0]}
+            value={startTime ? startTime.split("T")[0] : ""}
+            onChange={(e) => {
+              const date = e.target.value;
+              const time = startTime ? startTime.split("T")[1] : "09:00";
+              setStartTime(`${date}T${time}`);
+            }}
+            className="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white shadow-sm"
+          />
 
-              {/* Action Buttons */}
-              <div className="flex gap-3 pt-2">
-                <button
-                  onClick={applyTimeFilter}
-                  disabled={startTime && endTime ? !validateTimeSelection(startTime, endTime) : true}
-                  className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:from-blue-700 hover:to-purple-700 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transform hover:scale-105 shadow-lg hover:shadow-xl"
-                >
-                  <MdSchedule className="text-lg" />
-                  Apply Time Filter
-                </button>
-
-                <button
-                  onClick={clearTimeFilter}
-                  className="px-6 py-3 border border-gray-300 rounded-xl text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-all duration-300 bg-white flex items-center justify-center gap-2 transform hover:scale-105"
-                >
-                  <MdClose className="text-lg" />
-                  Clear
-                </button>
-              </div>
-
-              {/* Info Text */}
-              <div className="text-xs text-gray-500 text-center pt-3 border-t border-gray-100 bg-blue-50 rounded-lg p-3">
-                <p className="font-medium mb-1">⏰ 24-hour format • 30-minute intervals</p>
-                <p>Book parking slots in advance (up to 30 days)</p>
-              </div>
-            </div>
-          </div>
+          {/* TIME */}
+          <select
+            value={startTime ? startTime.split("T")[1].slice(0, 5) : ""}
+            onChange={(e) => {
+              const time = e.target.value;
+              const date = startTime ? startTime.split("T")[0] : getCurrentDateTimeRounded().split("T")[0];
+              setStartTime(`${date}T${time}`);
+            }}
+            className="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white shadow-sm"
+          >
+            <option value="">Select Time</option>
+            {Array.from({ length: 24 * 2 }).map((_, idx) => {
+              const hour = Math.floor(idx / 2);
+              const minute = idx % 2 === 0 ? "00" : "30";
+              const hh = hour % 12 === 0 ? 12 : hour % 12;
+              const ampm = hour < 12 ? "AM" : "PM";
+              const value = `${hour.toString().padStart(2, "0")}:${minute}`;
+              const label = `${hh}:${minute} ${ampm}`;
+              return (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              );
+            })}
+          </select>
         </div>
-      )}
+      </div>
+
+      {/* End Section */}
+      <div className="mb-6">
+        <label className="block text-sm font-semibold text-gray-700 mb-2">
+          <MdAccessTime className="inline text-green-500 mr-1" />
+          End
+        </label>
+
+        <div className="grid grid-cols-2 gap-3">
+          {/* DATE */}
+          <input
+            type="date"
+            min={startTime ? startTime.split("T")[0] : getCurrentDateTimeRounded().split("T")[0]}
+            max={getMaxDateTime().split("T")[0]}
+            value={endTime ? endTime.split("T")[0] : ""}
+            onChange={(e) => {
+              const date = e.target.value;
+              const time = endTime ? endTime.split("T")[1] : "10:00";
+              setEndTime(`${date}T${time}`);
+            }}
+            className="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 bg-white shadow-sm"
+          />
+
+          {/* TIME */}
+          <select
+            value={endTime ? endTime.split("T")[1].slice(0, 5) : ""}
+            onChange={(e) => {
+              const time = e.target.value;
+              const date = endTime ? endTime.split("T")[0] : getCurrentDateTimeRounded().split("T")[0];
+              setEndTime(`${date}T${time}`);
+            }}
+            className="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 bg-white shadow-sm"
+            disabled={!startTime}
+          >
+            <option value="">Select Time</option>
+            {Array.from({ length: 24 * 2 }).map((_, idx) => {
+              const hour = Math.floor(idx / 2);
+              const minute = idx % 2 === 0 ? "00" : "30";
+              const hh = hour % 12 === 0 ? 12 : hour % 12;
+              const ampm = hour < 12 ? "AM" : "PM";
+              const value = `${hour.toString().padStart(2, "0")}:${minute}`;
+              const label = `${hh}:${minute} ${ampm}`;
+              return (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              );
+            })}
+          </select>
+        </div>
+      </div>
+
+      {/* Buttons */}
+      <div className="flex gap-3">
+        <button
+          onClick={applyTimeFilter}
+          disabled={!(startTime && endTime && validateTimeSelection(startTime, endTime))}
+          className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:from-blue-700 hover:to-purple-700 transition-all duration-300 disabled:opacity-50 flex items-center justify-center gap-2 shadow-md"
+        >
+          <MdSchedule className="text-lg" />
+          Apply
+        </button>
+
+        <button
+          onClick={clearTimeFilter}
+          className="px-6 py-3 border border-gray-300 rounded-xl text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-all duration-300 bg-white flex items-center justify-center gap-2"
+        >
+          <MdClose className="text-lg" />
+          Clear
+        </button>
+      </div>
+
+      {/* Info Footer */}
+      <div className="mt-5 text-xs text-gray-500 text-center border-t border-gray-100 bg-blue-50 rounded-lg p-3">
+        <p className="font-medium mb-1">📅 Pick date and time separately</p>
+        <p>Supports AM/PM display • Book up to 30 days in advance</p>
+      </div>
+    </div>
+  </div>
+)}
+
+
+
+
+
+
+
+
 
       {/* Filters Panel */}
       {showFilters && (

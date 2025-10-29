@@ -109,6 +109,15 @@ const bookingSchema = new mongoose.Schema({
     type: refundSchema,
     default: () => ({}),
   },
+    buyerRatedSeller: {
+    type: Boolean,
+    default: false,
+  },
+  sellerRatedBuyer: {
+    type: Boolean,
+    default: false,
+  },
+
 
   createdAt: {
     type: Date,

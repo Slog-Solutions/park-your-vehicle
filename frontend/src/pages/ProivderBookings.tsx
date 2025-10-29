@@ -1,3 +1,4 @@
+// frontend/src/pages/ProivderBookings.tsx
 import React, { useEffect, useState } from 'react';
 import { 
   Calendar,
@@ -10,10 +11,12 @@ import {
 import { motion } from 'framer-motion';
 import LoadingScreen from './LoadingScreen';
 import { useSocket } from '../context/SocketContext';
+import axios from 'axios';
+import { FaStar } from 'react-icons/fa';
 
 interface Booking {
-  id?: string;         // some code used booking.id
-  _id?: string;        // API uses _id for updates
+  id?: string;
+  _id?: string;
   user?: any;
   customerName?: string;
   serviceName?: string;
@@ -22,7 +25,10 @@ interface Booking {
   price?: number;
   totalPrice?: number;
   status?: 'pending' | 'accepted' | 'rejected' | string;
-  parkingSpace?: any;  // optional - may contain price/discount info
+  parkingSpace?: any;
+  // rating flags
+  sellerRatedBuyer?: boolean;
+  buyerRatedSeller?: boolean;
 }
 
 const ProviderBookings = () => {
@@ -36,7 +42,14 @@ const ProviderBookings = () => {
 
   const socket = useSocket();
 
-  const API_BASE = import.meta.env.VITE_BASE_URL;
+  const API_BASE = import.meta.env.VITE_BASE_URL ?? '';
+
+  // ---------- Rating UI state (provider rating buyer) ----------
+  const [ratingModalOpenP, setRatingModalOpenP] = useState(false);
+  const [ratingBookingP, setRatingBookingP] = useState<Booking | null>(null);
+  const [ratingValueP, setRatingValueP] = useState<number>(5);
+  const [ratingCommentP, setRatingCommentP] = useState<string>('');
+  const [ratingSubmittingP, setRatingSubmittingP] = useState(false);
 
   const fetchBookings = async () => {
     try {
@@ -98,7 +111,6 @@ const ProviderBookings = () => {
   useEffect(() => {
     if (!socket) return;
 
-    // Update booking parkingSpace.availableSpots when backend emits parking changes
     const handleParkingUpdate = (data: { parkingId?: string; availableSpots?: number } | any) => {
       if (!data) return;
       const parkingId = data.parkingId || data._id || data.id;
@@ -117,9 +129,7 @@ const ProviderBookings = () => {
       );
     };
 
-    // On booking events, refresh the list to keep authoritative state
     const handleBookingEvent = (payload: any) => {
-      // payload may be { bookingId } or similar; we refetch list instead of partial update
       fetchBookings();
     };
 
@@ -218,10 +228,8 @@ const ProviderBookings = () => {
     return Number.isFinite(n) ? n : 0;
   };
 
-  // Compute discount percent from booking.parkingSpace if available
   const detectDiscountPercentFromSpace = (space: any) => {
     if (!space) return 0;
-    // common keys: discount, discountPercent, discount_percentage
     let raw = space.discount ?? space.discountPercent ?? space.discount_percentage ?? 0;
     if (typeof raw === 'string') raw = raw.replace('%', '');
     if (typeof raw === 'object' && raw !== null) raw = raw.percent ?? raw.value ?? raw.amount ?? 0;
@@ -230,7 +238,6 @@ const ProviderBookings = () => {
     return Math.max(0, Math.min(100, num));
   };
 
-  // Compute booking totals (original and discounted). We prefer booking.totalPrice if present as original.
   const computeTotalsForBooking = (booking: Booking) => {
     const originalTotal = booking.totalPrice != null ? safeNumber(booking.totalPrice) : safeNumber(booking.price);
     const discountPercent = detectDiscountPercentFromSpace(booking.parkingSpace);
@@ -254,6 +261,42 @@ const ProviderBookings = () => {
       </div>
     );
   }
+
+  // ---------------- Rating: provider -> buyer functions ----------------
+  const openRatingForProvider = (booking: Booking) => {
+    setRatingBookingP(booking);
+    setRatingValueP(5);
+    setRatingCommentP('');
+    setRatingModalOpenP(true);
+  };
+
+  const submitRatingProvider = async () => {
+    if (!ratingBookingP) return;
+    try {
+      setRatingSubmittingP(true);
+      const token = localStorage.getItem('token');
+      await axios.post(
+        `${API_BASE}/api/ratings`,
+        {
+          bookingId: ratingBookingP._id ?? ratingBookingP.id,
+          score: ratingValueP,
+          comment: ratingCommentP,
+        },
+        { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } }
+      );
+
+      // optimistic update: mark sellerRatedBuyer on that booking
+      setBookings(prev => prev.map(b => (b._id === (ratingBookingP._id ?? ratingBookingP.id) ? { ...b, sellerRatedBuyer: true } : b)));
+      setRatingModalOpenP(false);
+      setRatingBookingP(null);
+      alert('Your rating has been submitted.');
+    } catch (err) {
+      console.error(err);
+      alert('Failed to send rating');
+    } finally {
+      setRatingSubmittingP(false);
+    }
+  };
 
   return (
     <div className="bg-white dark:bg-gray-900  mx-auto">
@@ -307,7 +350,6 @@ const ProviderBookings = () => {
                       <div className="text-right">
                         <p className="text-sm text-gray-600">Price</p>
 
-                        {/* Price display: show original struck-through and discounted if applicable */}
                         {totals.hasDiscount ? (
                           <div className="mt-1">
                             <div className="text-sm text-gray-400 line-through">₹{totals.originalTotal.toFixed(2)}</div>
@@ -340,6 +382,22 @@ const ProviderBookings = () => {
                         )}
                       </div>
                     )}
+
+                    {/* If booking is completed, allow provider to rate buyer (if not already done) */}
+                    {booking.status === 'completed' && (
+                      <div className="mt-4">
+                        {!booking.sellerRatedBuyer ? (
+                          <button
+                            onClick={() => openRatingForProvider(booking)}
+                            className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
+                          >
+                            Rate Buyer
+                          </button>
+                        ) : (
+                          <div className="text-sm text-green-600 font-medium">You rated the buyer ✅</div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </motion.div>
@@ -347,6 +405,38 @@ const ProviderBookings = () => {
           })}
         </div>
       </div>
+
+      {/* Rating Modal for Provider -> Buyer */}
+      {ratingModalOpenP && ratingBookingP && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md shadow-xl">
+            <h3 className="text-lg font-semibold mb-3">Rate the buyer</h3>
+
+            <div className="flex items-center gap-2 mb-4">
+              {[1,2,3,4,5].map((s) => (
+                <button key={s} onClick={() => setRatingValueP(s)}
+                  className={`p-2 text-2xl ${ratingValueP >= s ? 'text-yellow-500' : 'text-gray-300'}`}>
+                  <FaStar />
+                </button>
+              ))}
+            </div>
+
+            <textarea
+              value={ratingCommentP}
+              onChange={(e) => setRatingCommentP(e.target.value)}
+              className="w-full border p-2 rounded mb-4"
+              placeholder="Write a short comment (optional)"
+            />
+
+            <div className="flex justify-end gap-2">
+              <button onClick={() => { setRatingModalOpenP(false); setRatingBookingP(null); }} className="px-3 py-1 border rounded">Cancel</button>
+              <button onClick={submitRatingProvider} disabled={ratingSubmittingP} className="px-4 py-1 bg-indigo-600 text-white rounded">
+                {ratingSubmittingP ? 'Sending...' : 'Send rating'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

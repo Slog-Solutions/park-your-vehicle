@@ -1,4 +1,4 @@
-// src/components/bookings/MyBookings.tsx
+// frontend/src/components/parking/MyBookings.tsx
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
@@ -9,13 +9,13 @@ import {
   FaCheckCircle,
   FaMoneyBillWave,
   FaTimesCircle,
-  FaCreditCard,
   FaClipboard,
   FaClock,
   FaCar,
   FaParking,
   FaHistory,
   FaExclamationTriangle,
+  FaStar
 } from "react-icons/fa";
 import { MdTimer, MdPayment, MdDirectionsCar } from "react-icons/md";
 import LoadingScreen from "../../pages/LoadingScreen";
@@ -40,8 +40,10 @@ type Booking = {
   secondOtpExpires?: string | null;
   otp?: string | null;
   otpExpires?: string | null;
-  // NEW: refund metadata returned by backend
   refund?: Refund | null;
+  // rating flags added by backend/schema
+  buyerRatedSeller?: boolean;
+  sellerRatedBuyer?: boolean;
 };
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ?? window.location.origin;
@@ -58,6 +60,13 @@ const MyBookings: React.FC = () => {
 
   // store OTPs generated/returned by server keyed by bookingId
   const [generatedOtps, setGeneratedOtps] = useState<Record<string, { otp: string; expiresAt?: string }>>({});
+
+  // ---------- Rating UI state (buyer rating seller) ----------
+  const [ratingModalOpen, setRatingModalOpen] = useState(false);
+  const [ratingBooking, setRatingBooking] = useState<Booking | null>(null);
+  const [ratingValue, setRatingValue] = useState<number>(5);
+  const [ratingComment, setRatingComment] = useState<string>("");
+  const [ratingSubmitting, setRatingSubmitting] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -193,7 +202,6 @@ const MyBookings: React.FC = () => {
     };
   };
 
-  // new helper: hours until start (can be fractional)
   const getHoursUntilStart = (booking: Booking) => {
     if (!booking.startTime) return -Infinity;
     const startTs = new Date(booking.startTime).getTime();
@@ -201,11 +209,6 @@ const MyBookings: React.FC = () => {
     return (startTs - Date.now()) / (1000 * 60 * 60);
   };
 
-  // Determine cancel refund percent based on rules:
-  // > 3 hours => 60% refund
-  // > 2 hours => 40% refund
-  // > 1 hour => 10% refund
-  // <= 1 hour => not allowed
   const getCancelRefundPercent = (booking: Booking) => {
     const hoursUntil = getHoursUntilStart(booking);
     if (hoursUntil > 3) return 60;
@@ -214,7 +217,6 @@ const MyBookings: React.FC = () => {
     return 0;
   };
 
-  // Format address object to string
   const formatAddress = (address: any): string => {
     if (!address) return "Location not specified";
     if (typeof address === "string") return address;
@@ -245,11 +247,9 @@ const MyBookings: React.FC = () => {
   };
 
   // ---------------- actions ----------------
-  // Updated: accept booking object so we can compute refund & confirm with user
   const handleCancelBooking = async (booking: Booking) => {
     try {
       const totals = computeTotalsForBooking(booking);
-      // use discountedTotal as paid amount (fallback to originalTotal)
       const paidAmount = Number(booking.totalPrice ?? totals.discountedTotal ?? totals.originalTotal ?? 0);
       const refundPercent = getCancelRefundPercent(booking);
 
@@ -264,22 +264,17 @@ const MyBookings: React.FC = () => {
       const confirmMsg = `Cancel booking?\n\nPaid: ₹${paidAmount.toFixed(2)}\nRefund: ₹${refundAmount.toFixed(2)} (${refundPercent}%)\nRetained by provider: ₹${retainedAmount.toFixed(2)}\n\nProceed with cancellation?`;
       if (!window.confirm(confirmMsg)) return;
 
-      // Send DELETE with refundPercent (backend should process refund accordingly).
-      // axios.delete allows a `data` field for payload.
       const response = await axios.delete(`${API_BASE}/api/booking/${booking._id}`, {
         data: { refundPercent },
         headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
       });
 
-      // If server returns updated booking list or object, respect it; else remove locally
       if (response?.data?.booking) {
         const returned = response.data.booking;
         setBookings((prev) => prev.map((b) => (b._id === returned._id ? returned : b)));
       } else if (response?.data?.success === false) {
-        // Server explicitly refused
         alert(response.data.message || "Cancellation failed on server");
       } else {
-        // assume deleted
         setBookings((prev) => prev.filter((b) => b._id !== booking._id));
       }
 
@@ -323,10 +318,8 @@ const MyBookings: React.FC = () => {
             );
 
             alert("Payment successful!");
-            // server will emit booking-updated; optimistic update only for quick UI feedback:
             setBookings((prev) => prev.map((b) => (b._id === bookingId ? { ...b, paymentStatus: "paid" } : b)));
 
-            // if server returned OTP (rare for plain pay), keep it
             const otpObj = verifyResp?.data?.otp;
             if (otpObj?.otp) {
               setGeneratedOtps((prev) => ({ ...prev, [bookingId]: { otp: otpObj.otp, expiresAt: otpObj.expiresAt } }));
@@ -381,7 +374,6 @@ const MyBookings: React.FC = () => {
               { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }
             );
 
-            // Optimistic: locally update endTime AND set status to active (important per your requirement)
             const originalEndTs = booking.endTime ? new Date(booking.endTime).getTime() : Date.now();
             const newEnd = new Date(originalEndTs + 60 * 60 * 1000);
             setBookings((prev) =>
@@ -390,7 +382,6 @@ const MyBookings: React.FC = () => {
               )
             );
 
-            // If server returned booking, use that authoritative object (server should set status accordingly)
             if (verifyResp?.data?.booking) {
               const returned = verifyResp.data.booking;
               setBookings((prev) => prev.map((b) => (b._id === returned._id ? returned : b)));
@@ -398,7 +389,6 @@ const MyBookings: React.FC = () => {
 
             alert("Extension payment successful — booking extended by 1 hour.");
 
-            // extension does not usually generate checkout OTP; if server returns OTP show it
             const maybeOtp = verifyResp?.data?.otp;
             if (maybeOtp?.otp) {
               setGeneratedOtps((prev) => ({ ...prev, [booking._id]: { otp: maybeOtp.otp, expiresAt: maybeOtp.expiresAt } }));
@@ -422,13 +412,8 @@ const MyBookings: React.FC = () => {
     }
   };
 
-  // Pay fine flow:
-  // - calls /initiate-payment and /verify-payment with fine=true
-  // - server will increment totalPrice and generate secondOtp (checkout OTP)
-  // - server should NOT complete booking automatically; provider must verify secondOtp to complete
   const handlePayFine = async (booking: Booking) => {
     try {
-      // compute fine: overdue hours * (0.5 * perHour or booking.totalPrice)
       const now = Date.now();
       const endTs = booking.endTime ? new Date(booking.endTime).getTime() : now;
       const overdueMs = Math.max(0, now - endTs);
@@ -436,8 +421,6 @@ const MyBookings: React.FC = () => {
 
       const totals = computeTotalsForBooking(booking);
       const fallbackPerHour = totals.perHour || 0;
-      // const bookingTotalPrice = Number(booking.totalPrice ?? 0);
-      // const fineAmount = overdueHours * 0.5 * (bookingTotalPrice > 0 ? bookingTotalPrice : fallbackPerHour);
       const bookingTotalPrice = Number(booking.priceParking ?? 0);
       const fineAmount = 100 + overdueHours * (bookingTotalPrice > 0 ? bookingTotalPrice : fallbackPerHour);
       const fineInPaise = Math.round(fineAmount * 100);
@@ -471,25 +454,21 @@ const MyBookings: React.FC = () => {
               { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }
             );
 
-            // server returns updated booking (if any) and otp object if generated
             const returnedBooking = verifyResp?.data?.booking;
             const returnedOtpObj = verifyResp?.data?.otp;
 
             if (returnedBooking) {
               setBookings((prev) => prev.map((b) => (b._id === returnedBooking._id ? returnedBooking : b)));
             } else {
-              // If server didn't return booking, mark paymentStatus=paid and set status active (server should have revived it)
               setBookings((prev) => prev.map((b) => (b._id === booking._id ? { ...b, paymentStatus: "paid", status: "active" } : b)));
             }
 
             if (returnedOtpObj?.otp) {
               setGeneratedOtps((prev) => ({ ...prev, [booking._id]: { otp: returnedOtpObj.otp, expiresAt: returnedOtpObj.expiresAt } })); 
               alert(`Fine paid. Checkout OTP generated: ${returnedOtpObj.otp}. Provide this to provider to checkout.`);
-              // Do NOT auto-complete booking — provider must verify second OTP via provider UI/API
               return;
             }
 
-            // fallback: ask server to explicitly generate OTP (shouldn't normally be needed)
             try {
               const otpRes = await requestOTPFromServer(booking._id);
               setGeneratedOtps((prev) => ({ ...prev, [booking._id]: { otp: otpRes.otp, expiresAt: otpRes.expiresAt } }));
@@ -518,7 +497,6 @@ const MyBookings: React.FC = () => {
   const handleGenerateOtpForCompletion = async (booking: Booking) => {
     try {
       const res = await requestOTPFromServer(booking._id);
-      // server returns either primary OTP (for checkin) or second OTP (for checkout)
       setGeneratedOtps((prev) => ({ ...prev, [booking._id]: { otp: res.otp, expiresAt: res.expiresAt } }));
     } catch (err) {
       console.error("Failed to generate OTP", err);
@@ -542,6 +520,95 @@ const MyBookings: React.FC = () => {
       alert("Failed to generate OTP. Try again.");
     }
   };
+
+  // ---------------- Rating: buyer -> seller functions ----------------
+  const openRatingFor = (booking: Booking) => {
+    setRatingBooking(booking);
+    setRatingValue(5);
+    setRatingComment("");
+    setRatingModalOpen(true);
+  };
+
+  // const submitRating = async () => {
+  //   if (!ratingBooking) return;
+  //   try {
+  //     setRatingSubmitting(true);
+  //     const token = localStorage.getItem("token");
+  //     await axios.post(
+  //       `${API_BASE}/api/ratings`,
+  //       {
+  //         bookingId: ratingBooking._id,
+  //         score: ratingValue,
+  //         comment: ratingComment,
+  //       },
+  //       { headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } }
+  //     );
+
+  //     // Optimistic update: mark booking as buyerRatedSeller
+  //     setBookings((prev) => prev.map((b) => (b._id === ratingBooking._id ? { ...b, buyerRatedSeller: true } : b)));
+  //     setRatingModalOpen(false);
+  //     setRatingBooking(null);
+  //     alert("Thanks! Your rating was submitted.");
+  //   } catch (err: any) {
+  //     console.error("rating error", err);
+  //     alert(err?.response?.data?.message || "Failed to send rating");
+  //   } finally {
+  //     setRatingSubmitting(false);
+  //   }
+  // };
+  
+
+
+  // replace only the submitRating function in MyBookings.tsx
+const submitRating = async () => {
+  if (!ratingBooking) return;
+  try {
+    setRatingSubmitting(true);
+    const token = localStorage.getItem("token");
+    // quick validation client side
+    if (!ratingValue || ratingValue < 1 || ratingValue > 5) {
+      alert("Please select a rating between 1 and 5.");
+      setRatingSubmitting(false);
+      return;
+    }
+
+    const resp = await axios.post(
+      `${API_BASE}/api/ratings`,
+      {
+        bookingId: ratingBooking._id,
+        score: ratingValue,
+        comment: ratingComment,
+      },
+      { headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } }
+    );
+
+    // success path
+    setBookings((prev) => prev.map((b) => (b._id === ratingBooking._id ? { ...b, buyerRatedSeller: true } : b)));
+    setRatingModalOpen(false);
+    setRatingBooking(null);
+    alert("Thanks! Your rating was submitted.");
+  } catch (err: any) {
+    // improved diagnostics: show status + server body message if present
+    console.error("rating error", err);
+    const status = err?.response?.status;
+    const data = err?.response?.data;
+    // show as much helpful text to user (but not entire stack)
+    const serverMsg = data?.message || data?.error || JSON.stringify(data || {});
+    alert(`Failed to save rating${status ? ` (status ${status})` : ""}.\nServer: ${serverMsg}`);
+    // also log to console for deeper inspection
+    console.groupCollapsed("Rating error details");
+    console.log("Error object:", err);
+    if (err?.response) {
+      console.log("Response headers:", err.response.headers);
+      console.log("Response data:", err.response.data);
+      console.log("Response status:", err.response.status);
+    }
+    console.groupEnd();
+  } finally {
+    setRatingSubmitting(false);
+  }
+};
+
 
   const statusLabel = (s?: string) => {
     switch (s) {
@@ -720,24 +787,22 @@ const MyBookings: React.FC = () => {
               const perHour = totals.perHour;
               const extensionAmount = Math.ceil(perHour);
               const generated = generatedOtps[booking._id] ?? (booking.secondOtp ? { otp: booking.secondOtp, expiresAt: booking.secondOtpExpires } : undefined);
+
               const payableStatuses = ["pending", "accepted", "confirmed"];
-              const showPayNow = booking.paymentStatus === "pending" && payableStatuses.includes(booking.status);
+              const showPayNow = booking.paymentStatus === "pending" && payableStatuses.includes(booking.status as string);
 
               const overdueMs = Math.max(0, (isNaN(endTs) ? 0 : now - endTs));
               const overdueHours = overdueMs > 0 ? Math.ceil(overdueMs / (1000 * 60 * 60)) : 0;
               const bookingTotalPrice = Number(booking.totalPrice ?? 0);
               const previewFine = overdueHours > 0 ? overdueHours * 0.5 * (bookingTotalPrice > 0 ? bookingTotalPrice : perHour) : 0;
 
-              // New: showPayFine only when end time has passed and booking not completed
               const hasEnded = !isNaN(endTs) && now > endTs;
               const showPayFine = hasEnded && booking.status !== "completed";
 
-              // cancellation eligibility and refund percent
               const refundPercent = getCancelRefundPercent(booking);
               const paidAmount = Number(booking.totalPrice ?? totals.discountedTotal ?? totals.originalTotal ?? 0);
               const refundAmount = +(paidAmount * (refundPercent / 100));
 
-              // Determine if refunded metadata present
               const hasRefund = !!(booking.refund && booking.refund.amount && booking.refund.amount > 0) || booking.paymentStatus === 'refunded';
 
               return (
@@ -809,7 +874,6 @@ const MyBookings: React.FC = () => {
                             <div className="text-2xl font-bold text-gray-800">₹{totals.originalTotal.toFixed(2)}</div>
                           )}
 
-                          {/* NEW: show refund info when present */}
                           {hasRefund && (
                             <div className="mt-3 inline-flex items-center gap-3">
                               <div className="text-sm font-semibold text-red-600">
@@ -953,6 +1017,22 @@ const MyBookings: React.FC = () => {
                         </div>
                       </div>
                     )}
+
+                    {/* RATING UI insertion */}
+                    <div className="pt-2">
+                      {booking.status === "completed" && !booking.buyerRatedSeller && (
+                        <button
+                          onClick={() => openRatingFor(booking)}
+                          className="w-full bg-gradient-to-r from-indigo-600 to-blue-600 text-white font-semibold py-3 px-4 rounded-xl hover:from-indigo-700 hover:to-blue-700 transition-all duration-300 transform hover:scale-105 shadow-lg"
+                        >
+                          Rate Provider
+                        </button>
+                      )}
+
+                      {booking.status === "completed" && booking.buyerRatedSeller && (
+                        <div className="text-sm text-green-600 font-medium text-center">You rated the provider ✅</div>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -960,6 +1040,38 @@ const MyBookings: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* RATING MODAL (buyer -> seller) */}
+      {ratingModalOpen && ratingBooking && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md shadow-xl">
+            <h3 className="text-lg font-semibold mb-3">Rate your provider</h3>
+
+            <div className="flex items-center gap-2 mb-4">
+              {[1,2,3,4,5].map((s) => (
+                <button key={s} onClick={() => setRatingValue(s)}
+                  className={`p-2 text-2xl ${ratingValue >= s ? 'text-yellow-500' : 'text-gray-300'}`}>
+                  <FaStar />
+                </button>
+              ))}
+            </div>
+
+            <textarea
+              value={ratingComment}
+              onChange={(e) => setRatingComment(e.target.value)}
+              className="w-full border p-2 rounded mb-4"
+              placeholder="Write a short comment (optional)"
+            />
+
+            <div className="flex justify-end gap-2">
+              <button onClick={() => { setRatingModalOpen(false); setRatingBooking(null); }} className="px-3 py-1 border rounded">Cancel</button>
+              <button onClick={submitRating} disabled={ratingSubmitting} className="px-4 py-1 bg-indigo-600 text-white rounded">
+                {ratingSubmitting ? 'Sending...' : 'Send rating'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add custom animations */}
       <style>{`
