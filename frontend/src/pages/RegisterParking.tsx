@@ -13,6 +13,7 @@ import { parkingService } from '../services/parking.service';
 import { useMapContext } from '../context/MapContext';
 import LocationSearchBox from '../components/search/LocationSearch';
 import { reverseGeocode } from '../utils/geocoding';
+import Loader from './LoadingScreen';
 
 interface ParkingFormData {
   title: string;
@@ -41,6 +42,7 @@ const amenitiesOptions = [
 export default function RegisterParking() {
   const navigate = useNavigate();
   const { viewport, setViewport } = useMapContext();
+  const [loading, setLoading] = useState(false);
 
   const [markerPosition, setMarkerPosition] = useState({
     latitude: viewport?.latitude ?? 37.7749,
@@ -198,7 +200,7 @@ export default function RegisterParking() {
     if (!validateAll()) {
       return;
     }
-
+    setLoading(true);
     try {
       const address = {
         street: formData.street,
@@ -209,12 +211,12 @@ export default function RegisterParking() {
       };
 
       const { longitude: rawLon, latitude: rawLat } = extractLngLat(markerPosition);
-
-      if (rawLon === undefined || rawLat === undefined || isNaN(Number(rawLon)) || isNaN(Number(rawLat))) {
-        toast.error('Please pick a valid location on the map before submitting.');
-        setErrors(prev => ({ ...prev, location: 'Please pick a valid location on the map.' }));
-        return;
-      }
+    if (rawLon === undefined || rawLat === undefined || isNaN(Number(rawLon)) || isNaN(Number(rawLat))) {
+      toast.error('Please pick a valid location on the map before submitting.');
+      setErrors(prev => ({ ...prev, location: 'Please pick a valid location on the map.' }));
+      setLoading(false);
+      return;
+    }
 
       const lon = Number(rawLon);
       const lat = Number(rawLat);
@@ -222,27 +224,21 @@ export default function RegisterParking() {
       // Photos exist (validator already required at least one)
       const hasPhotos = !!formData.photos && formData.photos.length > 0;
 
-      if (!hasPhotos) {
-        // JSON payload path (no files)
-        const payload = {
-          title: formData.title,
-          description: formData.description,
-          pricePerHour: Number(formData.pricePerHour),
-          priceParking: Number(formData.priceParking),
-          totalSpots: Number(formData.totalSpots),
-          address,
-          amenities: formData.amenities,
-          location: { type: 'Point', coordinates: [lon, lat] },
-          discount: Number(formData.discount),
-        };
+if (!hasPhotos) {
+      const payload = {
+        title: formData.title,
+        description: formData.description,
+        pricePerHour: Number(formData.pricePerHour),
+        priceParking: Number(formData.priceParking),
+        totalSpots: Number(formData.totalSpots),
+        address,
+        amenities: formData.amenities,
+        location: { type: 'Point', coordinates: [lon, lat] },
+        discount: Number(formData.discount),
+      };
 
-        await parkingService.registerSpaceJSON(payload);
-        toast.success('Parking space registered successfully!');
-        navigate('/');
-        return;
-      }
-
-      // Multipart path (append photos)
+      await parkingService.registerSpaceJSON(payload);
+    } else {
       const data = new FormData();
       data.append('address', JSON.stringify(address));
       data.append('title', formData.title);
@@ -253,9 +249,7 @@ export default function RegisterParking() {
       data.set('amenities', JSON.stringify(formData.amenities));
       data.set('discount', String(formData.discount));
 
-      if (hasPhotos) {
-        Array.from(formData.photos!).forEach((file) => data.append('photos', file));
-      }
+      Array.from(formData.photos!).forEach((file) => data.append('photos', file));
 
       const locationObj = { type: 'Point', coordinates: [lon, lat] };
       data.set('location', JSON.stringify(locationObj));
@@ -263,13 +257,17 @@ export default function RegisterParking() {
       data.set('lat', String(lat));
 
       await parkingService.registerSpace(data);
-      toast.success('Parking space registered successfully!');
-      navigate('/');
-    } catch (err: any) {
-      console.error('Error registering parking space:', err);
-      toast.error(`Failed to register parking space: ${err.response?.data?.message || err.message}`);
     }
-  };
+
+    toast.success('Parking space registered successfully!');
+    navigate('/');
+  } catch (err: any) {
+    console.error('Error registering parking space:', err);
+    toast.error(`Failed to register parking space: ${err.response?.data?.message || err.message}`);
+  } finally {
+    setLoading(false); // <-- hide loader
+  }
+};
 
   const handleLocationSelect = (location: any) => {
     const { longitude, latitude } = extractLngLat(location);
@@ -331,6 +329,20 @@ export default function RegisterParking() {
       <div key={i} className="text-sm text-gray-700 bg-gray-100 px-2 py-1 rounded">{(f as File).name}</div>
     );
   };
+  // replace your existing "if (loading) { return (...)" block with this
+if (loading) {
+  return (
+    <div className="fixed inset-0 flex flex-col items-center justify-center bg-white z-50">
+      <div className="p-6 rounded-lg shadow-xl">
+        <Loader duration={3} />
+        <p className="text-gray-900 mt-6 text-lg font-semibold">
+          Registering your parking space...
+        </p>
+      </div>
+    </div>
+  );
+}
+
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-950 text-gray-900 dark:text-gray-100">
