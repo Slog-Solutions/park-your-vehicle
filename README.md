@@ -1,8 +1,2 @@
-6648ef9
-
-{
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/", }
-  ]
-}
+Vansh latest commits with his testing confirmation
 
