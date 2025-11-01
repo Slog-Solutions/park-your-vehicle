@@ -82,6 +82,24 @@ export default function Home() {
     { id: 'wheelchair', label: 'Accessible', icon: FaWheelchair, description: 'Wheelchair accessible' },
   ];
 
+  // detect dark theme from html class (keeps map style consistent)
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    try {
+      return typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const obs = new MutationObserver(() => {
+      setIsDark(document.documentElement.classList.contains('dark'));
+    });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, []);
+
   // Get current datetime rounded to nearest 30 minutes in 24-hour format
   const getCurrentDateTimeRounded = () => {
     const now = new Date();
@@ -249,7 +267,6 @@ export default function Home() {
       const availableSpots =
         typeof data.availableSpots === 'number' ? data.availableSpots : data.available || data.availableSpots;
       if (!parkingId || (availableSpots !== undefined && (typeof availableSpots !== 'number' || isNaN(availableSpots)))) {
-        // if no numeric availableSpots provided, we won't change availability here
       }
 
       setParkingSpaces((prev) => {
@@ -262,7 +279,6 @@ export default function Home() {
         const incomingStatus = String(data.status || '').toLowerCase();
         const incomingOnline = typeof data.isOnline !== 'undefined' ? Boolean(data.isOnline) : true;
 
-        // If incoming is not approved or offline -> remove
         if ((incomingStatus && incomingStatus !== 'submitted') || incomingOnline === false) {
           if (foundIdx >= 0) {
             const copy = [...prev];
@@ -272,7 +288,6 @@ export default function Home() {
           return prev;
         }
 
-        // If time filter active and availableSpots <= 0 -> remove
         if (startTime && endTime && typeof availableSpots === 'number' && availableSpots <= 0) {
           if (foundIdx >= 0) {
             const copy = [...prev];
@@ -282,7 +297,6 @@ export default function Home() {
           return prev;
         }
 
-        // Update/append
         if (foundIdx >= 0) {
           const copy = [...prev];
           copy[foundIdx] = {
@@ -894,7 +908,7 @@ export default function Home() {
   // ----- Loading UI -----
   if (loading) {
     return (
-      <div className="h-[calc(100vh-64px)] flex items-center justify-center bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 animate-gradient-x">
+      <div className="h-[calc(100vh-64px)] flex items-center justify-center bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-gray-900 dark:via-gray-900 dark:to-gray-900 animate-gradient-x">
         <LoadingScreen />
       </div>
     );
@@ -902,7 +916,7 @@ export default function Home() {
 
   // ----- Render -----
   return (
-    <div className="h-[calc(100vh-64px)] relative bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 animate-gradient-x">
+    <div className={`h-[calc(100vh-64px)] relative bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-gray-900 dark:via-gray-900 dark:to-gray-900 animate-gradient-x`}>
       {/* Top Search Bar - Fixed Compact Layout */}
       <div className="absolute top-4 left-4 right-4 z-20 animate-fade-in-down">
         <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center">
@@ -910,13 +924,13 @@ export default function Home() {
           {/* Search Input */}
           <div className="flex-1 w-full max-w-2xl">
             <div className="relative">
-              <MdSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-xl z-10" />
+              <MdSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-xl z-10 dark:text-gray-300" />
               <input
                 type="text"
                 placeholder="Search for locations, areas, or landmarks..."
                 value={searchQuery}
                 onChange={(e) => handleSearchInputChange(e.target.value)}
-                className="w-full pl-12 pr-12 py-4 bg-white/95 backdrop-blur-sm border border-white/20 rounded-2xl shadow-2xl focus:outline-none focus:ring-4 focus:ring-blue-500/30 focus:border-transparent text-lg font-medium placeholder-gray-500 transition-all duration-500 hover:shadow-3xl"
+                className="w-full pl-12 pr-12 py-4 bg-white/95 dark:bg-gray-800/80 backdrop-blur-sm border border-white/20 dark:border-gray-700 rounded-2xl shadow-2xl focus:outline-none focus:ring-4 focus:ring-blue-500/30 focus:border-transparent text-lg font-medium placeholder-gray-500 dark:placeholder-gray-400 transition-all duration-500 hover:shadow-3xl"
               />
               {searchQuery && (
                 <button
@@ -926,7 +940,7 @@ export default function Home() {
                     setIsSearchFilterActive(false);
                     if (currentLocation) loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
                   }}
-                  className="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-all duration-300 hover:scale-110"
+                  className="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-all duration-300 hover:scale-110 dark:text-gray-300 dark:hover:text-gray-100"
                 >
                   <MdClose className="text-xl" />
                 </button>
@@ -935,17 +949,17 @@ export default function Home() {
 
             {/* Search Results Dropdown */}
             {showSearchResults && searchResults.length > 0 && (
-              <div className="absolute top-full left-0 right-0 mt-2 bg-white/95 backdrop-blur-sm rounded-2xl shadow-2xl border border-white/20 overflow-hidden z-30 max-h-48 overflow-y-auto animate-fade-in-up">
+              <div className="absolute top-full left-0 right-0 mt-2 bg-white/95 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl shadow-2xl border border-white/20 dark:border-gray-700 overflow-hidden z-30 max-h-48 overflow-y-auto animate-fade-in-up">
                 {searchResults.map((result, index) => (
                   <button
                     key={index}
                     onClick={() => handleLocationSelect(result)}
-                    className="w-full px-4 py-3 text-left hover:bg-blue-50 transition-all duration-300 border-b border-gray-100 last:border-b-0 flex items-center gap-3"
+                    className="w-full px-4 py-3 text-left hover:bg-blue-50 dark:hover:bg-gray-700 transition-all duration-300 border-b border-gray-100 last:border-b-0 flex items-center gap-3"
                   >
                     <MdLocationOn className="text-blue-500 text-xl flex-shrink-0" />
                     <div className="text-left">
-                      <div className="font-medium text-gray-900 text-sm">{result.address.split(',')[0]}</div>
-                      <div className="text-xs text-gray-500 truncate">{result.address.split(',').slice(1).join(',').trim()}</div>
+                      <div className="font-medium text-gray-900 dark:text-gray-100 text-sm">{result.address.split(',')[0]}</div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400 truncate">{result.address.split(',').slice(1).join(',').trim()}</div>
                     </div>
                   </button>
                 ))}
@@ -958,7 +972,7 @@ export default function Home() {
             {/* Time Filter Button */}
             <button
               onClick={() => setShowTimeFilter(!showTimeFilter)}
-              className="bg-white/95 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white flex items-center gap-3 border border-white/20 transform hover:scale-105 group"
+              className="bg-white/95 dark:bg-gray-800/80 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white dark:hover:bg-gray-700 flex items-center gap-3 border border-white/20 dark:border-gray-700 transform hover:scale-105 group"
             >
               <div className="relative">
                 <MdSchedule className="text-2xl text-blue-600 group-hover:scale-110 transition-transform duration-300" />
@@ -967,20 +981,20 @@ export default function Home() {
                 )}
               </div>
               <div className="text-left">
-                <div className="font-semibold text-gray-700 text-sm">Time Filter</div>
-                <div className="text-xs text-gray-500">
+                <div className="font-semibold text-gray-700 dark:text-gray-200 text-sm">Time Filter</div>
+                <div className="text-xs text-gray-500 dark:text-gray-400">
                   {startTime && endTime
                     ? `${formatDisplayTime(startTime)} - ${formatDisplayTime(endTime)}`
                     : 'Set time range'}
                 </div>
               </div>
-              {showTimeFilter ? <MdExpandLess className="text-gray-400" /> : <MdExpandMore className="text-gray-400" />}
+              {showTimeFilter ? <MdExpandLess className="text-gray-400 dark:text-gray-300" /> : <MdExpandMore className="text-gray-400 dark:text-gray-300" />}
             </button>
 
             {/* Filters Button */}
             <button
               onClick={() => setShowFilters(!showFilters)}
-              className="bg-white/95 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white flex items-center gap-3 border border-white/20 transform hover:scale-105 group"
+              className="bg-white/95 dark:bg-gray-800/80 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white dark:hover:bg-gray-700 flex items-center gap-3 border border-white/20 dark:border-gray-700 transform hover:scale-105 group"
             >
               <div className="relative">
                 <MdFilterList className="text-2xl text-purple-600 group-hover:scale-110 transition-transform duration-300" />
@@ -991,16 +1005,16 @@ export default function Home() {
                 )}
               </div>
               <div className="text-left">
-                <div className="font-semibold text-gray-700 text-sm">Filters</div>
-                <div className="text-xs text-gray-500">{getActiveFilterCount()} active</div>
+                <div className="font-semibold text-gray-700 dark:text-gray-200 text-sm">Filters</div>
+                <div className="text-xs text-gray-500 dark:text-gray-400">{getActiveFilterCount()} active</div>
               </div>
-              {showFilters ? <MdExpandLess className="text-gray-400" /> : <MdExpandMore className="text-gray-400" />}
+              {showFilters ? <MdExpandLess className="text-gray-400 dark:text-gray-300" /> : <MdExpandMore className="text-gray-400 dark:text-gray-300" />}
             </button>
 
             {/* Parking List Button */}
             <button
               onClick={() => setShowParkingList(!showParkingList)}
-              className="bg-white/95 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white flex items-center gap-3 border border-white/20 transform hover:scale-105 group"
+              className="bg-white/95 dark:bg-gray-800/80 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white dark:hover:bg-gray-700 flex items-center gap-3 border border-white/20 dark:border-gray-700 transform hover:scale-105 group"
             >
               <div className="relative">
                 <MdList className="text-2xl text-green-600 group-hover:scale-110 transition-transform duration-300" />
@@ -1009,10 +1023,10 @@ export default function Home() {
                 </span>
               </div>
               <div className="text-left">
-                <div className="font-semibold text-gray-700 text-sm">Parking List</div>
-                <div className="text-xs text-gray-500">{filteredSpaces.length} spaces</div>
+                <div className="font-semibold text-gray-700 dark:text-gray-200 text-sm">Parking List</div>
+                <div className="text-xs text-gray-500 dark:text-gray-400">{filteredSpaces.length} spaces</div>
               </div>
-              {showParkingList ? <MdExpandLess className="text-gray-400" /> : <MdExpandMore className="text-gray-400" />}
+              {showParkingList ? <MdExpandLess className="text-gray-400 dark:text-gray-300" /> : <MdExpandMore className="text-gray-400 dark:text-gray-300" />}
             </button>
           </div>
         </div>
@@ -1021,22 +1035,22 @@ export default function Home() {
       {/* Time Filter Modal - Centered on screen */}
       {showTimeFilter && (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 animate-fade-in">
-    <div className="bg-white/95 backdrop-blur-md rounded-2xl border border-gray-200 shadow-2xl p-6 w-full max-w-md transition-all duration-500 animate-fade-in-up">
+    <div className="bg-white/95 dark:bg-gray-800/90 backdrop-blur-md rounded-2xl border border-gray-200 dark:border-gray-700 shadow-2xl p-6 w-full max-w-md transition-all duration-500 animate-fade-in-up">
       
       {/* Header */}
       <div className="flex items-center justify-between mb-5">
-        <h3 className="font-bold text-gray-800 text-lg flex items-center gap-2">
+        <h3 className="font-bold text-gray-800 dark:text-gray-100 text-lg flex items-center gap-2">
           <MdSchedule className="text-blue-600 text-xl" />
           Select Parking Time
           {(startTime || endTime) && (
-            <span className="ml-2 bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full animate-pulse">
+            <span className="ml-2 bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 text-xs px-2 py-1 rounded-full animate-pulse">
               Active
             </span>
           )}
         </h3>
         <button
           onClick={() => setShowTimeFilter(false)}
-          className="text-gray-400 hover:text-gray-600 transition-all duration-300 hover:scale-110"
+          className="text-gray-400 hover:text-gray-600 transition-all duration-300 hover:scale-110 dark:text-gray-300 dark:hover:text-gray-100"
         >
           <MdClose className="text-xl" />
         </button>
@@ -1044,7 +1058,7 @@ export default function Home() {
 
       {/* Start Section */}
       <div className="mb-6">
-        <label className="block text-sm font-semibold text-gray-700 mb-2">
+        <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">
           <MdAccessTime className="inline text-blue-500 mr-1" />
           Start
         </label>
@@ -1061,7 +1075,7 @@ export default function Home() {
               const time = startTime ? startTime.split("T")[1] : "09:00";
               setStartTime(`${date}T${time}`);
             }}
-            className="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white shadow-sm"
+            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 shadow-sm text-gray-700 dark:text-gray-100"
           />
 
           {/* TIME */}
@@ -1072,7 +1086,7 @@ export default function Home() {
               const date = startTime ? startTime.split("T")[0] : getCurrentDateTimeRounded().split("T")[0];
               setStartTime(`${date}T${time}`);
             }}
-            className="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white shadow-sm"
+            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 shadow-sm text-gray-700 dark:text-gray-100"
           >
             <option value="">Select Time</option>
             {Array.from({ length: 24 * 2 }).map((_, idx) => {
@@ -1094,7 +1108,7 @@ export default function Home() {
 
       {/* End Section */}
       <div className="mb-6">
-        <label className="block text-sm font-semibold text-gray-700 mb-2">
+        <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">
           <MdAccessTime className="inline text-green-500 mr-1" />
           End
         </label>
@@ -1111,7 +1125,7 @@ export default function Home() {
               const time = endTime ? endTime.split("T")[1] : "10:00";
               setEndTime(`${date}T${time}`);
             }}
-            className="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 bg-white shadow-sm"
+            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 bg-white dark:bg-gray-700 shadow-sm text-gray-700 dark:text-gray-100"
           />
 
           {/* TIME */}
@@ -1122,7 +1136,7 @@ export default function Home() {
               const date = endTime ? endTime.split("T")[0] : getCurrentDateTimeRounded().split("T")[0];
               setEndTime(`${date}T${time}`);
             }}
-            className="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 bg-white shadow-sm"
+            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 bg-white dark:bg-gray-700 shadow-sm text-gray-700 dark:text-gray-100"
             disabled={!startTime}
           >
             <option value="">Select Time</option>
@@ -1156,7 +1170,7 @@ export default function Home() {
 
         <button
           onClick={clearTimeFilter}
-          className="px-6 py-3 border border-gray-300 rounded-xl text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-all duration-300 bg-white flex items-center justify-center gap-2"
+          className="px-6 py-3 border border-gray-300 dark:border-gray-600 rounded-xl text-sm font-semibold text-gray-700 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-300 bg-white dark:bg-gray-700 flex items-center justify-center gap-2"
         >
           <MdClose className="text-lg" />
           Clear
@@ -1164,7 +1178,7 @@ export default function Home() {
       </div>
 
       {/* Info Footer */}
-      <div className="mt-5 text-xs text-gray-500 text-center border-t border-gray-100 bg-blue-50 rounded-lg p-3">
+      <div className="mt-5 text-xs text-gray-500 dark:text-gray-400 text-center border-t border-gray-100 dark:border-gray-700 bg-blue-50 dark:bg-gray-800 rounded-lg p-3">
         <p className="font-medium mb-1">📅 Pick date and time separately</p>
         <p>Supports AM/PM display • Book up to 30 days in advance</p>
       </div>
@@ -1172,20 +1186,12 @@ export default function Home() {
   </div>
 )}
 
-
-
-
-
-
-
-
-
       {/* Filters Panel */}
       {showFilters && (
-        <div className="absolute top-32 right-4 z-10 w-72 bg-white/95 backdrop-blur-sm rounded-xl shadow-2xl border border-white/20 animate-fade-in-up">
-          <div className="p-3 border-b border-gray-100">
+        <div className="absolute top-32 right-4 z-10 w-72 bg-white/95 dark:bg-gray-800/90 backdrop-blur-sm rounded-xl shadow-2xl border border-white/20 dark:border-gray-700 animate-fade-in-up">
+          <div className="p-3 border-b border-gray-100 dark:border-gray-700">
             <div className="flex justify-between items-center">
-              <h3 className="font-bold text-gray-800 text-base">Filter Parking</h3>
+              <h3 className="font-bold text-gray-800 dark:text-gray-100 text-base">Filter Parking</h3>
               <button
                 onClick={clearAllFilters}
                 className="text-xs bg-gradient-to-r from-blue-600 to-purple-600 text-white px-2 py-1 rounded-md hover:opacity-90 transition-all duration-300 font-medium transform hover:scale-105"
@@ -1194,14 +1200,14 @@ export default function Home() {
               </button>
             </div>
           </div>
-          <div className="p-3 border-b border-gray-100">
-            <h4 className="font-semibold text-gray-700 text-sm mb-2 flex items-center gap-2">
+          <div className="p-3 border-b border-gray-100 dark:border-gray-700">
+            <h4 className="font-semibold text-gray-700 dark:text-gray-200 text-sm mb-2 flex items-center gap-2">
               <span>Price Range</span>
               <span className="text-xs bg-gradient-to-r from-blue-600 to-purple-600 text-transparent bg-clip-text font-medium">
                 {filters.isPriceFilterActive ? `₹${filters.priceRange[0]} - ₹${filters.priceRange[1]}/hr` : 'Any price'}
               </span>
             </h4>
-            <div className="flex items-center justify-between mb-1 text-xs text-gray-600">
+            <div className="flex items-center justify-between mb-1 text-xs text-gray-600 dark:text-gray-400">
               <span>₹0</span>
               <span>₹1000</span>
             </div>
@@ -1217,7 +1223,7 @@ export default function Home() {
           </div>
 
           <div className="p-3">
-            <h4 className="font-semibold text-gray-700 text-sm mb-2">Amenities</h4>
+            <h4 className="font-semibold text-gray-700 dark:text-gray-200 text-sm mb-2">Amenities</h4>
             <div className="space-y-1">
               {amenityFilters.map((amenity) => {
                 const IconComponent = amenity.icon;
@@ -1228,28 +1234,28 @@ export default function Home() {
                     onClick={() => handleFilterToggle(amenity.id)}
                     className={`w-full flex items-center gap-2 p-2 rounded-lg transition-all duration-300 transform hover:scale-[1.02] ${
                       isActive
-                        ? 'bg-gradient-to-r from-blue-50 to-purple-50 border-blue-200 shadow-md'
-                        : 'bg-gray-50 border-transparent hover:bg-gray-100'
+                        ? 'bg-gradient-to-r from-blue-50 to-purple-50 border-blue-200 shadow-md dark:bg-gray-700/60'
+                        : 'bg-gray-50 dark:bg-gray-800/60 border-transparent hover:bg-gray-100 dark:hover:bg-gray-700'
                     }`}
                   >
                     <div
                       className={`p-1.5 rounded-md transition-all duration-300 ${
                         isActive
                           ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white transform scale-110'
-                          : 'bg-gray-200 text-gray-600'
+                          : 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
                       }`}
                     >
                       <IconComponent className="text-sm" />
                     </div>
                     <div className="flex-1 text-left">
-                      <div className="font-medium text-gray-800 text-xs">{amenity.label}</div>
-                      <div className="text-xs text-gray-500 truncate">{amenity.description}</div>
+                      <div className="font-medium text-gray-800 dark:text-gray-100 text-xs">{amenity.label}</div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400 truncate">{amenity.description}</div>
                     </div>
                     <div
                       className={`w-4 h-4 rounded-md border-2 flex items-center justify-center transition-all duration-300 ${
                         isActive
                           ? 'bg-gradient-to-r from-blue-500 to-purple-500 border-blue-500 transform scale-110'
-                          : 'bg-white border-gray-300'
+                          : 'bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600'
                       }`}
                     >
                       {isActive && <span className="text-white text-xs font-bold animate-scale-in">✓</span>}
@@ -1266,7 +1272,7 @@ export default function Home() {
       <div className="absolute top-20 right-4 z-30 animate-fade-in-down">
         <button
           onClick={handleGoToCurrentLocation}
-          className="bg-white/95 backdrop-blur-sm p-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white border border-white/20 group transform hover:scale-110"
+          className="bg-white/95 dark:bg-gray-800/80 backdrop-blur-sm p-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white dark:hover:bg-gray-700 border border-white/20 dark:border-gray-700 group transform hover:scale-110"
           title="Go to current location"
         >
           <MdGpsFixed className="text-2xl text-blue-600 group-hover:scale-110 transition-transform duration-300" />
@@ -1280,7 +1286,7 @@ export default function Home() {
           onMove={(evt) => setViewport(evt.viewState)}
           mapboxAccessToken="pk.eyJ1IjoicGFya2Vhc2UxIiwiYSI6ImNtNGN1M3pmZzBkdWoya3M4OGFydjgzMzUifQ.wbsW51a7zFMq0yz0SeV6_A"
           style={{ width: '100%', height: '100%' }}
-          mapStyle="mapbox://styles/mapbox/streets-v12"
+          mapStyle={isDark ? "mapbox://styles/mapbox/dark-v10" : "mapbox://styles/mapbox/streets-v12"}
         >
           {/* Current Location Marker */}
           {currentLocation && (
@@ -1352,11 +1358,11 @@ export default function Home() {
         <div
           ref={sidebarRef}
           style={{ top: sidebarPos.top, left: sidebarPos.left, width: 384 }}
-          className="absolute z-40 h-[480px] bg-white/95 backdrop-blur-sm rounded-2xl shadow-2xl overflow-hidden border border-white/20 animate-fade-in-left"
+          className="absolute z-40 h-[480px] bg-white/95 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl shadow-2xl overflow-hidden border border-white/20 dark:border-gray-700 animate-fade-in-left"
         >
           <div
             onPointerDown={onPointerDownSidebar}
-            className="p-4 border-b border-gray-100 bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white cursor-grab select-none transition-all duration-300 hover:shadow-lg"
+            className="p-4 border-b border-gray-100 dark:border-gray-700 bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white cursor-grab select-none transition-all duration-300 hover:shadow-lg"
             style={{ touchAction: 'none' }}
           >
             <div className="flex justify-between items-center">
@@ -1381,14 +1387,13 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="p-4 border-b border-gray-100 bg-gradient-to-r from-blue-50 to-purple-50">
+          <div className="p-4 border-b border-gray-100 dark:border-gray-700 bg-gradient-to-r from-blue-50 to-purple-50 dark:from-gray-800/60 dark:to-gray-700/50">
             <div className="flex gap-3">
               <button
                 onClick={handleSearchByCurrentLocation}
                 className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white py-3 px-4 rounded-xl transition-all duration-300 flex items-center justify-center gap-2 font-semibold shadow-lg hover:shadow-xl transform hover:scale-105"
               >
                 <MdMyLocation className="text-lg" />
-                {/* <span>Near Me</span> */}
                 <span>Show More</span>
               </button>
             </div>

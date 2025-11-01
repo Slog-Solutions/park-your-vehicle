@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Search, MapPin, X, Car, Building, Star, Clock, Shield, Zap, Navigation, Map } from 'lucide-react';
 import { searchLocation, GeocodingResult } from '../utils/geocoding';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -27,12 +27,7 @@ interface LocationSearchBoxProps {
   onProceed?: () => void;
 }
 
-interface ParkingArea {
-  id: string;
-  imageUrl: string;
-  title?: string;
-  description?: string;
-}
+interface ParkingArea { id: string; imageUrl: string; title?: string; description?: string; }
 
 const popularAreas: ParkingArea[] = [
   { id: '1', imageUrl: `${image1}`, title: 'Downtown Premium', description: '24/7 Secure Parking' },
@@ -63,7 +58,7 @@ const FloatingElement = ({ children, delay = 0, yOffset = 20 }: { children: Reac
 
 const BackgroundParticles = () => (
   <div className="absolute inset-0 overflow-hidden pointer-events-none">
-    {[...Array(20)].map((_, i) => (
+    {[...Array(16)].map((_, i) => (
       <motion.div
         key={i}
         className="absolute w-2 h-2 bg-red-200 rounded-full"
@@ -88,9 +83,7 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
   const navigate = useNavigate();
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setActiveImage((prev) => (prev + 1) % featuredImages.length);
-    }, 4000);
+    const interval = setInterval(() => setActiveImage((prev) => (prev + 1) % featuredImages.length), 4000);
     return () => clearInterval(interval);
   }, []);
 
@@ -118,6 +111,7 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
         }
       );
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -130,55 +124,37 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
 
   const handleLocationSelect = async (result: GeocodingResult) => {
     setViewport({ ...viewport, longitude: result.longitude, latitude: result.latitude });
-
     try {
       const spaces = await parkingService.getNearbySpaces(result.latitude, result.longitude);
       setParkingSpaces(spaces);
-      if (spaces.length === 0) {
-        toast.info('No nearby parking spaces available at the selected location.');
-      }
+      if (spaces.length === 0) toast.info('No nearby parking spaces available at the selected location.');
     } catch (error) {
       toast.error('Failed to fetch parking spaces for the selected location.');
     }
-
     onLocationSelect?.(result);
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-red-50 relative overflow-hidden">
+    <div className="py-front-root min-h-screen bg-gradient-to-br from-gray-50 via-white to-red-50 relative overflow-hidden">
       <BackgroundParticles />
-      
+
       <motion.div
-        className="absolute top-1/4 -left-20 w-72 h-72 bg-gradient-to-r from-red-200 to-pink-200 rounded-full blur-3xl opacity-40"
+        className="absolute top-1/4 -left-20 w-72 h-72 rounded-full blur-3xl opacity-40"
+        style={{ background: 'linear-gradient(135deg,#fecaca,#fbcfe8)' }}
         animate={{ x: [0, 100, 0], y: [0, -50, 0], scale: [1, 1.1, 1] }}
         transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }}
       />
       <motion.div
-        className="absolute bottom-1/4 -right-20 w-72 h-72 bg-gradient-to-r from-blue-200 to-cyan-200 rounded-full blur-3xl opacity-30"
+        className="absolute bottom-1/4 -right-20 w-72 h-72 rounded-full blur-3xl opacity-30"
+        style={{ background: 'linear-gradient(135deg,#bfdbfe,#cffafe)' }}
         animate={{ x: [0, -100, 0], y: [0, 50, 0], scale: [1, 1.2, 1] }}
         transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}
       />
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 py-8">
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8 }}
-          className="text-center mb-12 mt-8"
-        >
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8 }}
-            className="text-center mb-16 mt-12"
-          >
-            {/* 🔓 Search opens freely (no OTP here) */}
-            <AnimatedSearchBar
-              onOpen={() => {
-                setIsSearchOpen(true);
-                onProceed?.();
-              }}
-            />
+        <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }} className="text-center mb-12 mt-8">
+          <motion.div className="text-center mb-16 mt-12">
+            <AnimatedSearchBar onOpen={() => { setIsSearchOpen(true); onProceed?.(); }} />
           </motion.div>
         </motion.div>
 
@@ -191,21 +167,11 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
                   whileHover={{ scale: 1.05, transition: { type: "spring", stiffness: 300 } }}
                 >
                   <div className="relative overflow-hidden rounded-2xl">
-                    <motion.img
-                      src={area.imageUrl}
-                      alt={area.title}
-                      className="w-full h-32 sm:h-40 object-cover"
-                      whileHover={{ scale: 1.1 }}
-                      transition={{ duration: 0.5 }}
-                    />
+                    <motion.img src={area.imageUrl} alt={area.title} className="w-full h-32 sm:h-40 object-cover" whileHover={{ scale: 1.1 }} transition={{ duration: 0.5 }} />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                     <div className="absolute bottom-0 left-0 right-0 p-3 transform translate-y-2 group-hover:translate-y-0 transition-transform duration-300">
-                      <motion.h3 className="text-white font-bold text-sm mb-1" initial={{ opacity: 0, y: 10 }} whileHover={{ opacity: 1, y: 0 }}>
-                        {area.title}
-                      </motion.h3>
-                      <motion.p className="text-red-200 text-xs" initial={{ opacity: 0, y: 10 }} whileHover={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
-                        {area.description}
-                      </motion.p>
+                      <motion.h3 className="text-white font-bold text-sm mb-1">{area.title}</motion.h3>
+                      <motion.p className="text-red-200 text-xs">{area.description}</motion.p>
                     </div>
                   </div>
                 </motion.div>
@@ -215,41 +181,26 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
         </motion.div>
 
         <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 1 }} className="max-w-4xl mx-auto">
-          <motion.h3 className="text-2xl font-bold text-center text-gray-900 mb-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.2 }}>
-            Why Choose Us?
-          </motion.h3>
+          <motion.h3 className="text-2xl font-bold text-center text-gray-900 mb-6">Why Choose Us?</motion.h3>
 
           <div className="relative rounded-3xl overflow-hidden shadow-2xl border border-white/20">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeImage}
-                initial={{ opacity: 0, scale: 1.1 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.9 }}
-                transition={{ duration: 0.8 }}
-                className="relative h-64 sm:h-80"
-              >
-                <img src={featuredImages[activeImage].url} alt={featuredImages[activeImage].title} className="w-full h-full object-cover" />
-                <div className="absolute inset-0 bg-gradient-to-r from-black/50 to-transparent flex items-center">
-                  <div className="p-8 text-white max-w-md">
-                    <motion.h4 className="text-2xl font-bold mb-2" initial={{ opacity: 0, x: -50 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 }}>
-                      {featuredImages[activeImage].title}
-                    </motion.h4>
-                    <motion.p className="text-lg text-red-200" initial={{ opacity: 0, x: -50 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.5 }}>
-                      {featuredImages[activeImage].subtitle}
-                    </motion.p>
-                  </div>
+            <motion.div key={activeImage} initial={{ opacity: 0, scale: 1.1 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.8 }} className="relative h-64 sm:h-80">
+              <img src={featuredImages[activeImage].url} alt={featuredImages[activeImage].title} className="w-full h-full object-cover" />
+              <div className="absolute inset-0 bg-gradient-to-r from-black/50 to-transparent flex items-center">
+                <div className="p-8 text-white max-w-md">
+                  <motion.h4 className="text-2xl font-bold mb-2" initial={{ opacity: 0, x: -50 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 }}>
+                    {featuredImages[activeImage].title}
+                  </motion.h4>
+                  <motion.p className="text-lg text-red-200" initial={{ opacity: 0, x: -50 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.5 }}>
+                    {featuredImages[activeImage].subtitle}
+                  </motion.p>
                 </div>
-              </motion.div>
-            </AnimatePresence>
+              </div>
+            </motion.div>
 
             <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex space-x-2">
               {featuredImages.map((_, index) => (
-                <button
-                  key={index}
-                  onClick={() => setActiveImage(index)}
-                  className={`w-3 h-3 rounded-full transition-all duration-300 ${index === activeImage ? 'bg-red-600 scale-125' : 'bg-white/50'}`}
-                />
+                <button key={index} onClick={() => setActiveImage(index)} className={`w-3 h-3 rounded-full transition-all duration-300 ${index === activeImage ? 'bg-red-600 scale-125' : 'bg-white/50'}`} />
               ))}
             </div>
           </div>
@@ -264,12 +215,7 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
             { icon: <Zap className="w-6 h-6" />, value: '500+', label: 'EV Charging' },
             { icon: <Clock className="w-6 h-6" />, value: 'Instant', label: 'Booking' },
           ].map((stat) => (
-            <motion.div
-              key={stat.label}
-              className="text-center p-4 bg-white/80 backdrop-blur-sm rounded-xl shadow-lg border border-white/20"
-              whileHover={{ scale: 1.05, y: -5 }}
-              transition={{ type: "spring", stiffness: 300 }}
-            >
+            <motion.div key={stat.label} className="text-center p-4 bg-white/80 backdrop-blur-sm rounded-xl shadow-lg border border-white/20" whileHover={{ scale: 1.05, y: -5 }} transition={{ type: "spring", stiffness: 300 }}>
               <motion.div className="text-red-600 mb-2 flex justify-center" whileHover={{ rotate: 360 }} transition={{ duration: 0.5 }}>
                 {stat.icon}
               </motion.div>
@@ -284,20 +230,9 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
 
       <AnimatePresence>
         {results.length > 0 && query.length > 2 && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            className="absolute z-50 left-4 right-4 sm:left-auto sm:right-auto sm:w-full max-w-2xl bg-white/95 backdrop-blur-md rounded-xl shadow-2xl max-h-64 overflow-y-auto border border-white/20"
-          >
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }} className="absolute z-50 left-4 right-4 sm:left-auto sm:right-auto sm:w-full max-w-2xl bg-white/95 backdrop-blur-md rounded-xl shadow-2xl max-h-64 overflow-y-auto border border-white/20">
             {results.map((result: any) => (
-              <motion.button
-                key={result.id}
-                onClick={() => handleLocationSelect(result)}
-                className="w-full px-4 py-3 text-left hover:bg-red-50 flex items-center gap-3 border-b border-gray-100 last:border-b-0"
-                whileHover={{ x: 5 }}
-                transition={{ type: "spring", stiffness: 300 }}
-              >
+              <motion.button key={result.id} onClick={() => handleLocationSelect(result)} className="w-full px-4 py-3 text-left hover:bg-red-50 flex items-center gap-3 border-b border-gray-100 last:border-b-0" whileHover={{ x: 5 }} transition={{ type: "spring", stiffness: 300 }}>
                 <MapPin className="w-5 h-5 text-red-600 flex-shrink-0" />
                 <div>
                   <div className="font-medium text-gray-900">{result.placeName}</div>
@@ -308,6 +243,22 @@ const Front: React.FC<LocationSearchBoxProps> = ({ onLocationSelect, onProceed }
           </motion.div>
         )}
       </AnimatePresence>
+
+      <style jsx>{`
+        .py-front-root { --bg: linear-gradient(135deg,#f8fafc,#fff); color: #0f172a; }
+        .dark .py-front-root { background: linear-gradient(180deg,#0b1220,#07101a); color: #cfe3ff; }
+        .py-front-root .bg-white\\/80 { background: rgba(255,255,255,0.82); }
+        .dark .py-front-root .bg-white\\/80 { background: rgba(12,18,28,0.72); border-color: rgba(255,255,255,0.04); }
+        .py-front-root .text-gray-900 { color: #0f172a; }
+        .dark .py-front-root .text-gray-900 { color: #e6f0ff; }
+        .py-front-root .text-gray-500 { color: #6b7280; }
+        .dark .py-front-root .text-gray-500 { color: #9fb0c8; }
+        .py-front-root .border-white\\/20 { border-color: rgba(255,255,255,0.12); }
+        .dark .py-front-root .border-white\\/20 { border-color: rgba(255,255,255,0.04); }
+        .py-front-root .shadow-2xl { box-shadow: 0 10px 30px rgba(2,6,23,0.08); }
+        .dark .py-front-root .shadow-2xl { box-shadow: 0 10px 30px rgba(2,6,23,0.6); }
+        .py-front-root .rounded-3xl { border-radius: 18px; }
+      `}</style>
     </div>
   );
 };
