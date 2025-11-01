@@ -36,3 +36,31 @@ export interface Provider {
   isOnline: boolean;
   walletBalance: number;
 }
+// New types for dashboard stats
+export interface MonthlyEarning {
+  _id: { year: number; month: number };
+  total: number;
+}
+
+export interface BookingStats {
+  pending: number;
+  accepted: number;
+  completed: number;
+  cancelled: number;
+  total: number;
+}
+
+export interface SpaceStats {
+  approved: number;
+  pending: number;
+  inactive: number;
+  total: number;
+}
+
+export interface ProviderStats {
+  totalEarnings: number;
+  totalSpaces: number;
+  bookingStats: BookingStats;
+  monthlyEarnings: MonthlyEarning[];
+  spaceStats: SpaceStats;
+}

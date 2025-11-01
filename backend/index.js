@@ -22,6 +22,7 @@ import { startBookingReminderCron } from './cronjob.js';
 import userTokensRouter from './routes/userTokenRoutes.js';
 import captainRoutes from './routes/captain.js';
 import ratingRoutes from './routes/ratings.js';
+import dashboardRoutes from './routes/dashboard.js';
 
 dotenv.config();
 
@@ -99,6 +100,7 @@ app.use('/api/bookings', bookingRoutes); // plural alias for older frontend call
 app.use('/api/payment', paymentRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/captain', captainRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 
 // Ratings route (ensure body parser already applied)
 app.use('/api/ratings', ratingRoutes);
