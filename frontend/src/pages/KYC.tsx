@@ -47,7 +47,7 @@ export default function KYC() {
   // If the global user becomes approved at any time, redirect to register-parking
   useEffect(() => {
     if (user?.kycStatus === 'approved') {
-      navigate('/register-parking');
+      navigate('/home');
     }
   }, [user, navigate]);
 
