@@ -40,6 +40,8 @@ const bookingSchema = new mongoose.Schema({
     required: true,
     default: 0,
   },
+  sellerRatedBuyer: { type: Boolean, default: false },
+
   vehicleNumber: String,
   vehicleType: String,
   vehicleModel: String,

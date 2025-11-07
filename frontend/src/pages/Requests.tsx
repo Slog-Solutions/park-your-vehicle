@@ -14,9 +14,14 @@ import {
   CreditCard,
   User,
   MapPin,
+  MessageSquareText
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import LoadingScreen from './LoadingScreen';
+
+// ⭐ rating service + star icon
+import { sellerToBuyerRating } from '../services/sellerToBuyerRating.service';
+import { FaStar } from 'react-icons/fa';
 
 type StatusT =
   | 'pending'
@@ -38,7 +43,9 @@ interface ParkingSpaceRef {
 interface Booking {
   _id?: string;
   id?: string;
-  user?: { name?: string };
+
+  // ⭐ include _id so we can fetch buyer rating
+  user?: { _id?: string; name?: string };
   customerName?: string;
 
   startTime?: string;
@@ -62,14 +69,31 @@ interface Booking {
   serviceName?: string;
   space?: ParkingSpaceRef;
   parking?: ParkingSpaceRef;
+
+  // ⭐ track if seller already rated the buyer
+  sellerRatedBuyer?: boolean;
 }
+
+type BuyerRatingSummary = Record<string, { average: number; count: number }>;
+
+type ParkingComment = {
+  _id?: string;
+  comment?: string;
+  score?: number;
+  rating?: number; // sometimes APIs call it 'rating'
+  createdAt?: string;
+  fromUser?: { name?: string; _id?: string };
+};
 
 const ProviderBookings = () => {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // existing filters
-  const [searchTerm, setSearchTerm] = useState(''); // buyer/service quick search
+  // ⭐ cache of buyerId -> { average, count }
+  const [buyerRatings, setBuyerRatings] = useState<BuyerRatingSummary>({});
+
+  // Filters
+  const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<
     'all' | 'pending' | 'accepted' | 'rejected' | 'confirmed' | 'active' | 'completed'
   >('all');
@@ -87,7 +111,21 @@ const ProviderBookings = () => {
   const [secondOtpInput, setSecondOtpInput] = useState('');
   const [verifyingSecondOtp, setVerifyingSecondOtp] = useState<string | null>(null);
 
-  // Resolve the parking space title reliably
+  // ⭐ rating modal state
+  const [ratingModalOpen, setRatingModalOpen] = useState(false);
+  const [ratingBooking, setRatingBooking] = useState<Booking | null>(null);
+  const [ratingValue, setRatingValue] = useState(5);
+  const [ratingComment, setRatingComment] = useState('');
+  const [submittingRating, setSubmittingRating] = useState(false);
+
+  // ⭐ NEW: parking comments modal state
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentsError, setCommentsError] = useState<string | null>(null);
+  const [comments, setComments] = useState<ParkingComment[]>([]);
+  const [commentsForTitle, setCommentsForTitle] = useState<string>('');
+
+  // Helpers
   const getParkingTitle = (b: Booking): string => {
     return (
       b.parkingSpaceTitle ||
@@ -102,6 +140,10 @@ const ProviderBookings = () => {
     );
   };
 
+  const getParkingId = (b: Booking): string | undefined =>
+    b.parkingSpace?._id || b.space?._id || b.parking?._id;
+
+  // Fetch bookings, then hydrate buyer ratings if supported
   useEffect(() => {
     const fetchBookings = async () => {
       try {
@@ -123,6 +165,39 @@ const ProviderBookings = () => {
         });
 
         setBookings(sorted);
+
+        // hydrate unique buyers' rating summaries if your service exposes a method
+        try {
+          const uniqueBuyerIds = Array.from(
+            new Set(sorted.map(b => b.user?._id).filter((x): x is string => Boolean(x)))
+          );
+
+          const canFetch = sellerToBuyerRating && typeof (sellerToBuyerRating as any).getBuyerRating === 'function';
+
+          if (canFetch && uniqueBuyerIds.length) {
+            const results = await Promise.allSettled(
+              uniqueBuyerIds.map(async (buyerId) => {
+                const summary = await (sellerToBuyerRating as any).getBuyerRating(buyerId);
+                return { buyerId, summary };
+              })
+            );
+
+            setBuyerRatings(prev => {
+              const next = { ...prev };
+              for (const r of results) {
+                if (r.status === 'fulfilled') {
+                  const { buyerId, summary } = r.value as any;
+                  if (summary && typeof summary.average === 'number') {
+                    next[buyerId] = { average: summary.average, count: summary.count ?? 0 };
+                  }
+                }
+              }
+              return next;
+            });
+          }
+        } catch {
+          // ignore rating hydration errors
+        }
       } catch (error) {
         console.error(error);
       } finally {
@@ -140,6 +215,7 @@ const ProviderBookings = () => {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [bookings]);
 
+  // Permissions
   const canRejectBooking = (booking: Booking) => {
     if (!booking.startTime) return true;
     const startTs = new Date(booking.startTime).getTime();
@@ -162,6 +238,7 @@ const ProviderBookings = () => {
     return Date.now() < startTs - 24 * 60 * 60 * 1000;
   };
 
+  // Time helpers
   const timeUntilStartText = (booking: Booking) => {
     if (!booking.startTime) return 'Start time not specified';
     const startTs = new Date(booking.startTime).getTime();
@@ -175,6 +252,7 @@ const ProviderBookings = () => {
     return `${hrs} hr${hrs > 1 ? 's' : ''}${remMins ? ` ${remMins} min` : ''} to start`;
   };
 
+  // Status ops
   const handleStatusChange = async (bookingId: any, newStatus: any) => {
     try {
       const token = localStorage.getItem('token');
@@ -252,6 +330,7 @@ const ProviderBookings = () => {
     }
   };
 
+  // OTP ops
   const verifyOtpForBooking = async (bookingId: string) => {
     if (!otpInput.trim()) return alert('Please enter OTP');
     setVerifyingOtp(bookingId);
@@ -281,12 +360,12 @@ const ProviderBookings = () => {
         prev.map((b) =>
           (b._id || b.id) === bookingId
             ? {
-                ...b,
-                status: 'confirmed',
-                otpVerified: true,
-                startedAt: returned?.startedAt || new Date().toISOString(),
-                sessionEndAt: returned?.sessionEndAt || null,
-              }
+              ...b,
+              status: 'confirmed',
+              otpVerified: true,
+              startedAt: returned?.startedAt || new Date().toISOString(),
+              sessionEndAt: returned?.sessionEndAt || null,
+            }
             : b
         )
       );
@@ -339,6 +418,7 @@ const ProviderBookings = () => {
     }
   };
 
+  // Reject ops
   const handleReject = (bookingId: string) => {
     const booking = bookings.find((b) => (b._id || b.id) === bookingId);
     if (!booking) return alert('Booking not found.');
@@ -362,6 +442,7 @@ const ProviderBookings = () => {
     });
   };
 
+  // Formatters
   const formatCompactDate = (dateString: string) => {
     const date = new Date(dateString);
     return {
@@ -399,7 +480,7 @@ const ProviderBookings = () => {
       ? 'text-green-700 bg-green-100 border-green-300 dark:bg-green-900/50 dark:text-green-300 dark:border-green-700'
       : 'text-amber-700 bg-amber-100 border-amber-300 dark:bg-amber-900/50 dark:text-amber-300 dark:border-amber-700';
 
-  // Apply filters (includes NEW parkingSelection)
+  // Filtering
   const filterBookings = () => {
     return bookings.filter((b) => {
       const buyerName = (b.user?.name || b.customerName || '').toLowerCase();
@@ -439,6 +520,74 @@ const ProviderBookings = () => {
   };
 
   const filteredBookings = filterBookings();
+
+  // ⭐ Fetch comments for a parking space (buyer_to_seller)
+  // const fetchParkingComments = async (parkingSpaceId: string) => {
+  //   setCommentsLoading(true);
+  //   setCommentsError(null);
+  //   setComments([]);
+
+  //   const token = localStorage.getItem('token');
+
+  //   // Try a few common endpoints so you can wire the one you actually use:
+  //   const endpoints = [
+  //     `${import.meta.env.VITE_BASE_URL}/api/ratings/parking-space/${parkingSpaceId}/comments`,
+  //     `${import.meta.env.VITE_BASE_URL}/api/ratings/comments?parkingSpace=${parkingSpaceId}&direction=buyer_to_seller`,
+  //     `${import.meta.env.VITE_BASE_URL}/api/ratings/by-parking/${parkingSpaceId}`
+  //   ];
+
+  //   for (const url of endpoints) {
+  //     try {
+  //       const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  //       if (!res.ok) throw new Error('not ok');
+  //       const data = await res.json();
+
+  //       // normalize to array<ParkingComment>
+  //       const arr: any[] =
+  //         data?.comments || data?.ratings || data?.data || Array.isArray(data) ? data : [];
+
+  //       const normalized: ParkingComment[] = (Array.isArray(arr) ? arr : []).map((r: any) => ({
+  //         _id: r?._id,
+  //         comment: r?.comment ?? r?.feedback ?? r?.text ?? '',
+  //         score: typeof r?.score === 'number' ? r.score : (typeof r?.rating === 'number' ? r.rating : undefined),
+  //         rating: r?.rating,
+  //         createdAt: r?.createdAt || r?.date || r?.updatedAt,
+  //         fromUser: r?.fromUser || r?.user || r?.buyer
+  //       }));
+
+  //       setComments(normalized);
+  //       setCommentsLoading(false);
+  //       return; // success, stop
+  //     } catch (e) {
+  //       // try next endpoint
+  //     }
+  //   }
+
+  //   // If all endpoints failed:
+  //   setCommentsLoading(false);
+  //   setCommentsError('Could not load comments for this parking space.');
+  // };// ⭐ Fetch comments that SELLERS gave to a BUYER
+  const fetchBuyerComments = async (buyerId: string) => {
+    setCommentsLoading(true);
+    setCommentsError(null);
+    setComments([]);
+
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(
+        `${import.meta.env.VITE_BASE_URL}/api/seller-rating/buyer-comments/${buyerId}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      const data = await res.json();
+      setComments(data || []);
+    } catch (err) {
+      setCommentsError("Failed to load comments.");
+    } finally {
+      setCommentsLoading(false);
+    }
+  };
+
 
   if (loading) {
     return (
@@ -544,9 +693,8 @@ const ProviderBookings = () => {
                   setDateFilter(e.target.value as any);
                   if (e.target.value !== 'specific') setSpecificDate('');
                 }}
-                className={`flex-1 px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all duration-200 shadow-inner ${
-                  dateFilter === 'specific' ? 'lg:w-1/2' : 'lg:w-full'
-                }`}
+                className={`flex-1 px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all duration-200 shadow-inner ${dateFilter === 'specific' ? 'lg:w-1/2' : 'lg:w-full'
+                  }`}
               >
                 <option value="all">All Dates</option>
                 <option value="today">Today</option>
@@ -653,6 +801,7 @@ const ProviderBookings = () => {
             const startDate = booking.startTime ? formatCompactDate(booking.startTime) : null;
             const endDate = booking.endTime ? formatCompactDate(booking.endTime) : null;
             const parkingTitle = getParkingTitle(booking);
+            const parkingId = getParkingId(booking);
 
             return (
               <motion.div
@@ -686,11 +835,63 @@ const ProviderBookings = () => {
                         {booking.user?.name || booking.customerName || 'Unknown Customer'}
                       </h3>
 
+                      {/* ⭐ Buyer rating row (if available) */}
+                      {booking.user?._id && buyerRatings[booking.user._id] && (
+                        <div className="flex items-center gap-1 mt-1">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <FaStar
+                              key={n}
+                              size={14}
+                              className={
+                                n <= Math.round(buyerRatings[booking.user!._id!].average)
+                                  ? 'text-yellow-500'
+                                  : 'text-gray-300 dark:text-gray-600'
+                              }
+                            />
+                          ))}
+                          <span className="text-xs text-gray-500 ml-1">
+                            {buyerRatings[booking.user._id].average} ({buyerRatings[booking.user._id].count})
+                          </span>
+                        </div>
+                      )}
+
                       {/* Parking space name */}
-                      <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 truncate flex items-center mt-1">
-                        <MapPin className="h-4 w-4 mr-1.5" />
-                        {parkingTitle}
-                      </p>
+                      <div className="flex items-center justify-between mt-1">
+                        <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 truncate flex items-center">
+                          <MapPin className="h-4 w-4 mr-1.5" />
+                          {parkingTitle}
+                        </p>
+
+                        {/* ⭐ NEW: View Comments button (parking space) */}
+                        {/* {parkingId && (
+                          <button
+                            onClick={async () => {
+                              setCommentsForTitle(parkingTitle);
+                              setCommentsOpen(true);
+                              await fetchParkingComments(parkingId);
+                            }}
+                            className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-indigo-300 text-indigo-700 dark:text-indigo-300 dark:border-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/20"
+                            title="View comments left by buyers for this parking space"
+                          >
+                            <MessageSquareText className="h-3.5 w-3.5" />
+                            View comments
+                          </button>
+                        )} */}
+                        {booking.user?._id && (
+                          <button
+                            onClick={async () => {
+                              setCommentsForTitle(booking.user?.name || "Buyer");
+                              setCommentsOpen(true);
+                              await fetchBuyerComments(booking.user._id);
+                            }}
+                            className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-indigo-300 text-indigo-700 dark:text-indigo-300 dark:border-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/20"
+                          >
+                            <MessageSquareText className="h-3.5 w-3.5" />
+                            View Buyer Comments
+                          </button>
+                        )}
+
+                      </div>
 
                       {/* Optional: show address */}
                       {booking.parkingSpaceAddress && (
@@ -756,6 +957,22 @@ const ProviderBookings = () => {
                 {/* Actions */}
                 <div className="p-6 pt-0">
                   <div className="space-y-3">
+
+                    {/* ⭐ Rate Buyer button appears only for completed & not-yet-rated */}
+                    {booking.status === 'completed' && !booking.sellerRatedBuyer && (
+                      <button
+                        onClick={() => {
+                          setRatingBooking(booking);
+                          setRatingValue(5);
+                          setRatingComment('');
+                          setRatingModalOpen(true);
+                        }}
+                        className="w-full bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-3 rounded-lg text-sm transition-colors duration-200 font-bold shadow-md shadow-indigo-500/30 flex items-center justify-center gap-2"
+                      >
+                        <FaStar /> Rate Buyer
+                      </button>
+                    )}
+
                     {booking.status === 'pending' && (
                       <div className="space-y-3">
                         {selectedBooking === (booking._id || booking.id) ? (
@@ -797,11 +1014,10 @@ const ProviderBookings = () => {
                             </button>
                             <button
                               onClick={() => setSelectedBooking(booking._id || booking.id!)}
-                              className={`flex-1 px-3 py-3 rounded-lg text-sm transition-colors duration-200 font-medium shadow-md ${
-                                canRejectBooking(booking)
+                              className={`flex-1 px-3 py-3 rounded-lg text-sm transition-colors duration-200 font-medium shadow-md ${canRejectBooking(booking)
                                   ? 'bg-red-600 text-white hover:bg-red-700 shadow-red-500/30'
                                   : 'bg-gray-200 text-gray-500 cursor-not-allowed dark:bg-gray-700 dark:text-gray-400'
-                              }`}
+                                }`}
                               title={
                                 !canRejectBooking(booking)
                                   ? 'Cannot reject within 1 hour of start time'
@@ -869,54 +1085,53 @@ const ProviderBookings = () => {
                     {(booking.status === 'confirmed' ||
                       booking.status === 'active' ||
                       booking.status === 'overdue') && (
-                      <div className="bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-300 dark:border-emerald-800 p-4 shadow-inner">
-                        <div className="flex items-center justify-between mb-3">
-                          <span className="text-sm font-bold text-emerald-800 dark:text-emerald-300 flex items-center">
-                            <Clock className="h-4 w-4 text-emerald-600 dark:text-emerald-400 mr-2" />
-                            Verify CHECK OUT OTP
-                          </span>
-                          <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">
-                            {booking.startedAt ? 'Started' : 'Awaiting Start'}
-                          </span>
+                        <div className="bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-300 dark:border-emerald-800 p-4 shadow-inner">
+                          <div className="flex items-center justify-between mb-3">
+                            <span className="text-sm font-bold text-emerald-800 dark:text-emerald-300 flex items-center">
+                              <Clock className="h-4 w-4 text-emerald-600 dark:text-emerald-400 mr-2" />
+                              Verify CHECK OUT OTP
+                            </span>
+                            <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">
+                              {booking.startedAt ? 'Started' : 'Awaiting Start'}
+                            </span>
+                          </div>
+                          <div className="flex space-x-2">
+                            <input
+                              type="text"
+                              placeholder="Enter 6-digit End OTP"
+                              value={verifyingSecondOtp === (booking._id || booking.id) ? secondOtpInput : ''}
+                              onChange={(e) => {
+                                const cleaned = e.target.value.replace(/\D/g, '').slice(0, 6);
+                                if (verifyingSecondOtp === (booking._id || booking.id)) {
+                                  setSecondOtpInput(cleaned);
+                                } else {
+                                  setVerifyingSecondOtp(booking._id || booking.id!);
+                                  setSecondOtpInput(cleaned);
+                                }
+                              }}
+                              className="flex-1 px-4 py-2.5 border border-emerald-300 dark:border-emerald-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                              maxLength={6}
+                            />
+                            <button
+                              onClick={() => verifySecondOtpForBooking(booking._id || booking.id!)}
+                              disabled={verifyingSecondOtp === (booking._id || booking.id) && secondOtpInput.length !== 6}
+                              className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-400 disabled:cursor-not-allowed text-white px-4 py-2.5 rounded-lg text-sm transition-colors duration-200 font-bold shadow-md shadow-emerald-500/30"
+                            >
+                              {verifyingSecondOtp === (booking._id || booking.id) ? 'Ending...' : 'End Session'}
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex space-x-2">
-                          <input
-                            type="text"
-                            placeholder="Enter 6-digit End OTP"
-                            value={verifyingSecondOtp === (booking._id || booking.id) ? secondOtpInput : ''}
-                            onChange={(e) => {
-                              const cleaned = e.target.value.replace(/\D/g, '').slice(0, 6);
-                              if (verifyingSecondOtp === (booking._id || booking.id)) {
-                                setSecondOtpInput(cleaned);
-                              } else {
-                                setVerifyingSecondOtp(booking._id || booking.id!);
-                                setSecondOtpInput(cleaned);
-                              }
-                            }}
-                            className="flex-1 px-4 py-2.5 border border-emerald-300 dark:border-emerald-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                            maxLength={6}
-                          />
-                          <button
-                            onClick={() => verifySecondOtpForBooking(booking._id || booking.id!)}
-                            disabled={verifyingSecondOtp === (booking._id || booking.id) && secondOtpInput.length !== 6}
-                            className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-400 disabled:cursor-not-allowed text-white px-4 py-2.5 rounded-lg text-sm transition-colors duration-200 font-bold shadow-md shadow-emerald-500/30"
-                          >
-                            {verifyingSecondOtp === (booking._id || booking.id) ? 'Ending...' : 'End Session'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
+                      )}
 
                     {booking.status !== 'completed' &&
                       booking.status !== 'cancelled' &&
                       booking.status !== 'pending' && (
                         <button
                           onClick={() => handleCancelBooking(booking._id || booking.id!)}
-                          className={`w-full text-sm px-3 py-3 rounded-lg transition-colors duration-200 font-medium shadow-md ${
-                            canCancelBooking(booking)
+                          className={`w-full text-sm px-3 py-3 rounded-lg transition-colors duration-200 font-medium shadow-md ${canCancelBooking(booking)
                               ? 'bg-orange-600 hover:bg-orange-700 text-white shadow-orange-500/30'
                               : 'bg-gray-200 text-gray-500 cursor-not-allowed dark:bg-gray-700 dark:text-gray-400'
-                          }`}
+                            }`}
                           title={
                             canCancelBooking(booking)
                               ? 'Cancel booking (Refund Policy Applies)'
@@ -950,6 +1165,142 @@ const ProviderBookings = () => {
           </motion.div>
         )}
       </div>
+
+      {/* ⭐ Rating Modal */}
+      {ratingModalOpen && ratingBooking && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[9999]">
+          <div className="bg-white dark:bg-gray-800 p-6 rounded-xl w-full max-w-md border border-gray-200 dark:border-gray-700">
+            <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4">Rate Buyer</h3>
+
+            <div className="flex gap-1 mb-4 justify-center">
+              {[1, 2, 3, 4, 5].map(n => (
+                <button
+                  key={n}
+                  onClick={() => setRatingValue(n)}
+                  className={n <= ratingValue ? 'text-yellow-500' : 'text-gray-400'}
+                  aria-label={`Rate ${n}`}
+                >
+                  <FaStar size={28} />
+                </button>
+              ))}
+            </div>
+
+            <textarea
+              value={ratingComment}
+              onChange={(e) => setRatingComment(e.target.value)}
+              placeholder="Write feedback (optional)"
+              className="w-full border dark:border-gray-600 rounded-lg p-2 bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white"
+              rows={3}
+            />
+
+            <div className="flex justify-end gap-2 mt-4">
+              <button
+                onClick={() => setRatingModalOpen(false)}
+                className="px-4 py-2 border rounded-lg"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  if (!ratingBooking) return;
+                  setSubmittingRating(true);
+                  try {
+                    await sellerToBuyerRating.rateBuyer({
+                      bookingId: ratingBooking._id || ratingBooking.id!,
+                      rating: ratingValue,
+                      comment: ratingComment
+                    });
+
+                    setBookings(prev =>
+                      prev.map(b =>
+                        (b._id || b.id) === (ratingBooking._id || ratingBooking.id)
+                          ? { ...b, sellerRatedBuyer: true }
+                          : b
+                      )
+                    );
+
+                    setRatingModalOpen(false);
+                    setRatingBooking(null);
+                    setRatingComment('');
+                    setRatingValue(5);
+                    alert('Rating submitted ✅');
+                  } catch (err: any) {
+                    alert(err?.response?.data?.message || 'Failed to submit rating');
+                  } finally {
+                    setSubmittingRating(false);
+                  }
+                }}
+                disabled={submittingRating}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg"
+              >
+                {submittingRating ? 'Submitting...' : 'Submit'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ⭐ NEW: Parking Comments Modal */}
+      {commentsOpen && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[10000]">
+          <div className="bg-white dark:bg-gray-800 p-6 rounded-xl w-full max-w-lg border border-gray-200 dark:border-gray-700">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-lg font-bold text-gray-900 dark:text-white">
+                Feedback received <span className="text-indigo-600 dark:text-indigo-400">{commentsForTitle}</span>
+              </h3>
+              <button
+                onClick={() => setCommentsOpen(false)}
+                className="px-3 py-1 rounded-md border text-sm"
+                aria-label="Close comments"
+              >
+                Close
+              </button>
+            </div>
+
+            {commentsLoading && (
+              <div className="text-center py-8 text-gray-600 dark:text-gray-300">Loading comments…</div>
+            )}
+
+            {!commentsLoading && commentsError && (
+              <div className="text-center py-8 text-red-600 dark:text-red-400">{commentsError}</div>
+            )}
+
+            {!commentsLoading && !commentsError && comments.length === 0 && (
+              <div className="text-center py-8 text-gray-500 dark:text-gray-400">No comments yet.</div>
+            )}
+
+            {!commentsLoading && !commentsError && comments.length > 0 && (
+              <div className="space-y-3 max-h-80 overflow-auto pr-1">
+                {comments.map((c) => {
+                  const stars = typeof c.score === 'number' ? c.score : (typeof c.rating === 'number' ? c.rating : 0);
+                  return (
+                    <div key={c._id || Math.random().toString(36)} className="p-3 border rounded-lg border-gray-200 dark:border-gray-700">
+                      <div className="flex items-center justify-between mb-1">
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4, 5].map(n => (
+                            <FaStar
+                              key={n}
+                              size={14}
+                              className={n <= Math.round(stars) ? 'text-yellow-500' : 'text-gray-300 dark:text-gray-600'}
+                            />
+                          ))}
+                        </div>
+                        <div className="text-xs text-gray-500">
+                          {c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}
+                        </div>
+                      </div>
+                      {c.comment && <p className="text-sm text-gray-800 dark:text-gray-200">{c.comment}</p>}
+                      {c.fromUser?.name && (
+                        <p className="text-xs mt-1 text-gray-500">by {c.fromUser.name}</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

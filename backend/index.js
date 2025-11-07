@@ -23,6 +23,7 @@ import userTokensRouter from './routes/userTokenRoutes.js';
 import captainRoutes from './routes/captain.js';
 import ratingRoutes from './routes/ratings.js';
 import dashboardRoutes from './routes/dashboard.js';
+import sellerToBuyerRatingRoutes from "./routes/sellerToBuyerRatingRoutes.js";
 
 dotenv.config();
 
@@ -104,6 +105,8 @@ app.use('/api/dashboard', dashboardRoutes);
 
 // Ratings route (ensure body parser already applied)
 app.use('/api/ratings', ratingRoutes);
+app.use("/api/seller-rating", sellerToBuyerRatingRoutes);
+
 
 // Only initialize multer for multipart endpoints (if you need)
 const upload = multer();
