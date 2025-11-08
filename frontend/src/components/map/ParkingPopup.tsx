@@ -300,45 +300,44 @@ export default function ParkingPopup({
         userId: uid,
         startTime: startTime ?? null,
         endTime: endTime ?? null,
-        totalAmount: totalAmount ?? null,
+        totalAmount: totalAmount,
+        perHour: perHour,
+        durationHours: durationHours,
       },
     });
+    onClose();
   };
 
-  const getStars = (avg: number) => {
-    const rounded = Math.round(Number(avg || 0) * 2) / 2;
-    const full = Math.floor(rounded);
-    const half = rounded - full >= 0.5;
-    const stars: JSX.Element[] = [];
-    for (let i = 0; i < full; i++) stars.push(<FaStar key={`f-${i}`} className="text-yellow-400" />);
-    if (half) stars.push(<FaStarHalfAlt key="half" className="text-yellow-400" />);
-    const remaining = 5 - full - (half ? 1 : 0);
-    for (let i = 0; i < remaining; i++) stars.push(<FaStar key={`e-${i}`} className="text-gray-300 dark:text-gray-600" />);
+  const getStars = (rating: number) => {
+    const stars = [];
+    const fullStars = Math.floor(rating);
+    const hasHalfStar = rating % 1 >= 0.5;
+
+    for (let i = 0; i < 5; i++) {
+      if (i < fullStars) {
+        stars.push(<FaStar key={i} className="text-yellow-400" />);
+      } else if (i === fullStars && hasHalfStar) {
+        stars.push(<FaStarHalfAlt key={i} className="text-yellow-400" />);
+      } else {
+        stars.push(<FaStar key={i} className="text-gray-300 dark:text-gray-600" />);
+      }
+    }
     return stars;
   };
 
-  const topComments = reviews.slice(0, 2);
+  // const topComments = reviews.slice(0, 2); // Not needed anymore
 
   return (
     <>
-      <style>{`
+      <style jsx global>{`
         @keyframes slideUp {
           from {
             opacity: 0;
-            transform: translateY(15px);
+            transform: translateY(20px);
           }
           to {
             opacity: 1;
             transform: translateY(0);
-          }
-        }
-        
-        @keyframes pulse {
-          0%, 100% {
-            transform: scale(1);
-          }
-          50% {
-            transform: scale(1.05);
           }
         }
         
@@ -522,12 +521,16 @@ export default function ParkingPopup({
 
           {/* Compact Rating and Price Section */}
           <div className={`px-2.5 pt-2 pb-1.5 flex items-center justify-between border-b ${isDark ? 'border-gray-600' : 'border-gray-100'}`}>
-            {/* Rating Badge */}
-            <div className={`flex items-center gap-1.5 px-2 py-1 ${isDark ? 'bg-gradient-to-r from-yellow-900/50 to-orange-900/50 border-yellow-700' : 'bg-gradient-to-r from-yellow-50 to-orange-50 border-yellow-200'} rounded-lg border`}>
+            {/* Rating Badge - Made Clickable */}
+            <button
+              onClick={() => setShowReviewsModal(true)}
+              className={`flex items-center gap-1.5 px-2 py-1 ${isDark ? 'bg-gradient-to-r from-yellow-900/50 to-orange-900/50 border-yellow-700' : 'bg-gradient-to-r from-yellow-50 to-orange-50 border-yellow-200'} rounded-lg border transition-all duration-200 hover:scale-[1.02] hover:shadow-md`}
+              aria-label={`View ${ratingCount} reviews for a rating of ${ratingAvg.toFixed(1)}`}
+            >
               <div className="flex items-center gap-0.5 text-[9px]">{getStars(ratingAvg)}</div>
               <div className="text-[10px] font-bold dark:text-white">{Number.isFinite(ratingAvg) ? ratingAvg.toFixed(1) : '0.0'}</div>
               {ratingCount > 0 && <div className="text-[9px] dark:text-gray-300 font-medium">({ratingCount})</div>}
-            </div>
+            </button>
 
             {/* Price Badge */}
             <div>
@@ -568,197 +571,129 @@ export default function ParkingPopup({
               </div>
             </div>
 
-            {/* Description */}
-            {(space as any).description && (
-              <div className={`mb-2 p-2 ${isDark ? 'bg-gradient-to-r from-blue-900/30 to-purple-900/30 border-blue-800' : 'bg-gradient-to-r from-blue-50 to-purple-50 border-blue-100'} rounded-lg border`}>
-                <p className="text-gray-700 dark:text-gray-300 text-[10px] leading-relaxed line-clamp-2">{(space as any).description}</p>
-              </div>
-            )}
-
-            {/* Reviews Section */}
-            {topComments.length > 0 ? (
-              <div className="mb-2">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-1.5">
-                    <div className="w-4 h-4 rounded-full bg-gradient-to-br from-yellow-400 to-orange-500 flex items-center justify-center">
-                      <FaStar className="text-white text-[8px]" />
-                    </div>
-                    <span className="text-[10px] font-bold dark:text-white">Recent Reviews</span>
-                  </div>
-                  {reviews.length > 1 && (
-                    <button onClick={() => setShowReviewsModal(true)} className="text-[9px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors">
-                      View all ({reviews.length})
-                    </button>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  {topComments.map((rev, idx) => (
-                    <div key={rev._id ?? idx} className={`review-card p-2 ${isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-100'} rounded-lg shadow-sm border`}>
-                      <div className="flex items-start gap-2">
-                        <div className="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-400 to-purple-500 flex items-center justify-center flex-shrink-0 shadow-sm">
-                          <FaUserCircle className="text-white text-sm" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between mb-0.5">
-                            <div className="font-semibold dark:text-white text-[10px] truncate">
-                              {typeof rev.fromUser === 'string' ? rev.fromUser : rev.fromUser?.name || 'Anonymous'}
-                            </div>
-                            <div className="flex items-center gap-0.5 text-[8px] ml-1.5 flex-shrink-0">
-                              {getStars(rev.score ?? 0)}
-                            </div>
-                          </div>
-                          <div className="text-gray-600 dark:text-gray-300 text-[9px] leading-relaxed line-clamp-2">
-                            {rev.comment || <span className="italic text-gray-400 dark:text-gray-500">No comment</span>}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className={`mb-2 p-2.5 ${isDark ? 'bg-gray-800 border-gray-700' : 'bg-gray-50 border-gray-200'} rounded-lg border text-center`}>
-                <FaStar className="text-gray-300 dark:text-gray-600 text-lg mx-auto mb-1" />
-                <p className="text-[9px] text-gray-500 dark:text-gray-400">No reviews yet</p>
-              </div>
-            )}
-          </div>
-
-          {/* Compact CTA Button */}
-          <div className="px-2.5 pb-2.5">
+            {/* Book Now Button - Moved up and now the primary element */}
             <button
               onClick={handleBookNow}
-              className="w-full bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:from-indigo-700 hover:via-purple-700 hover:to-pink-700 text-white py-2 px-3 rounded-xl font-bold text-xs shadow-lg hover:shadow-xl transition-all duration-300 flex items-center justify-between group relative overflow-hidden hover-lift"
+              className="w-full p-3 rounded-xl text-white font-bold text-sm shadow-lg transition-all duration-300 hover:shadow-xl hover:scale-[1.01] bg-gradient-to-r from-purple-600 to-pink-600 flex items-center justify-between"
             >
-              <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700"></div>
-
-              <div className="flex items-center gap-2 relative z-10">
-                <div className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center">
-                  <FaCheck className="text-[9px]" />
-                </div>
-                <div className="text-left">
-                  <div className="font-bold text-[11px]">Book Now</div>
-                  {durationHours && totalAmount ? (
-                    <div className="text-[8px] opacity-90 font-medium">{Math.round(durationHours * 60) / 60}h</div>
-                  ) : (
-                    <div className="text-[8px] opacity-90 font-medium">Instant</div>
-                  )}
-                </div>
+              <div className="flex items-center gap-2">
+                <FaCheck className="text-lg" />
+                <span>Book Now</span>
+                {durationHours && <span className="text-xs font-normal">({durationHours.toFixed(1)} hrs)</span>}
               </div>
-
-              <div className="relative z-10">
-                <div className="text-sm font-black">{durationHours && totalAmount ? fmt(totalAmount, 0) : fmt(perHour, 0)}</div>
-                {!durationHours && <div className="text-[8px] opacity-90 font-medium">/hr</div>}
+              <div className="text-right">
+                <span className="text-lg">
+                  {totalAmount ? fmt(totalAmount, 0) : fmt(perHour, 0)}
+                </span>
+                <span className="text-xs font-normal">
+                  {totalAmount ? '' : '/hr'}
+                </span>
               </div>
             </button>
           </div>
-        </div>
-      </Popup>
 
-      {/* Enhanced Reviews Modal */}
-      {showReviewsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4 animate-slide-up">
-          <div className={`max-w-2xl w-full glass-effect rounded-3xl shadow-2xl p-6 border-2 ${isDark ? 'border-gray-600' : 'border-white/20'} max-h-[85vh] overflow-hidden flex flex-col`}>
-            {/* Modal Header */}
-            <div className={`flex items-center justify-between mb-6 pb-4 border-b ${isDark ? 'border-gray-600' : 'border-gray-200'}`}>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg">
-                  <FaStar className="text-white text-lg" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold dark:text-white">All Reviews</h3>
-                  <p className="text-sm dark:text-gray-300">{reviews.length} total reviews</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowReviewsModal(false)}
-                className={`glass-effect ${isDark ? 'hover:bg-red-900/50 text-gray-300 hover:text-red-400' : 'hover:bg-red-50 text-gray-600 hover:text-red-600'} rounded-full w-10 h-10 flex items-center justify-center transition-all duration-300 shadow-lg ${isDark ? 'border-gray-600' : 'border-white/40'} hover:scale-110 hover:rotate-90`}
-              >
-                <FaTimes className="text-lg" />
-              </button>
-            </div>
-
-            {/* Rating Summary */}
-            <div className={`mb-6 p-5 ${isDark ? 'bg-gradient-to-br from-yellow-900/30 to-orange-900/30 border-yellow-800' : 'bg-gradient-to-br from-yellow-50 to-orange-50 border-yellow-200'} rounded-2xl border`}>
-              <div className="flex items-center gap-6">
-                <div className="text-center">
-                  <div className="text-5xl font-black bg-gradient-to-r from-yellow-500 to-orange-500 bg-clip-text text-transparent">
-                    {Number.isFinite(ratingAvg) ? ratingAvg.toFixed(1) : '0.0'}
-                  </div>
-                  <div className="flex items-center justify-center gap-1 mt-2">{getStars(ratingAvg)}</div>
-                  <div className="text-xs dark:text-gray-300 mt-1 font-medium">{ratingCount} ratings</div>
-                </div>
-                <div className="flex-1 text-sm dark:text-gray-300">
-                  <div className="font-semibold mb-1">Customer Satisfaction</div>
-                  <div className="text-xs dark:text-gray-400">Based on verified bookings and reviews</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Reviews List */}
-            <div className="space-y-4 overflow-y-auto pr-2 flex-1" style={{ maxHeight: 'calc(85vh - 320px)' }}>
-              {reviews.length === 0 && (
-                <div className="text-center py-12">
-                  <FaStar className="text-gray-300 dark:text-gray-600 text-5xl mx-auto mb-4" />
-                  <p className="text-sm dark:text-gray-400">No reviews available yet.</p>
-                </div>
-              )}
-              {reviews.map((r, idx) => (
-                <div
-                  key={r._id ?? `${r.createdAt}-${idx}`}
-                  className={`review-card p-5 ${isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-100'} rounded-2xl shadow-md border-2 hover:shadow-xl transition-all duration-300`}
-                >
-                  <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-400 via-purple-500 to-pink-500 flex items-center justify-center flex-shrink-0 shadow-lg">
-                      <FaUserCircle className="text-white text-2xl" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between mb-2">
-                        <div>
-                          <div className="font-bold dark:text-white text-sm">
-                            {typeof r.fromUser === 'string' ? r.fromUser : r.fromUser?.name ?? 'Anonymous'}
-                          </div>
-                          <div className="text-xs dark:text-gray-400 mt-0.5">
-                            {r.createdAt
-                              ? new Date(r.createdAt).toLocaleDateString('en-US', {
-                                  year: 'numeric',
-                                  month: 'short',
-                                  day: 'numeric',
-                                })
-                              : ''}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1 text-sm flex-shrink-0 ml-3">{getStars(r.score ?? 0)}</div>
-                      </div>
-                      <div className="text-sm dark:text-gray-300 leading-relaxed">
-                        {r.comment || <span className="italic text-gray-400 dark:text-gray-500">No comment provided</span>}
-                      </div>
-                    </div>
-                  </div>
+          {/* Amenities Section - Removed to reduce size */}
+          {/* <div className={`p-2.5 border-t ${isDark ? 'border-gray-600' : 'border-gray-100'}`}>
+            <h4 className="text-xs font-bold dark:text-white mb-2">Amenities</h4>
+            <div className="grid grid-cols-3 gap-2">
+              {((space as any).amenities || []).map((amenity: string) => (
+                <div key={amenity} className="flex items-center gap-1.5 text-gray-600 dark:text-gray-300">
+                  {amenity === 'covered' && <FaUmbrella className="text-sm text-blue-500" />}
+                  {amenity === 'security' && <FaShieldAlt className="text-sm text-green-500" />}
+                  {amenity === 'ev_charging' && <FaBolt className="text-sm text-yellow-500" />}
+                  {amenity === 'handicap' && <FaWheelchair className="text-sm text-purple-500" />}
+                  {amenity === '24_7' && <FaClock className="text-sm text-indigo-500" />}
+                  {amenity === 'camera' && <FaVideo className="text-sm text-red-500" />}
+                  <span className="text-[10px] capitalize">{amenity.replace('_', ' ')}</span>
                 </div>
               ))}
             </div>
+          </div> */}
+        </div>
+      </Popup>
 
-            {/* Modal Footer */}
-            <div className={`mt-6 pt-4 border-t ${isDark ? 'border-gray-600' : 'border-gray-200'} flex items-center justify-between`}>
-              <div className="text-xs dark:text-gray-400">
-                <FaInfoCircle className="inline mr-1" />
-                Verified reviews only
-              </div>
+      {showReviewsModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          onClick={() => setShowReviewsModal(false)}
+        >
+          <div
+            className={`glass-effect rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto ${isDark ? 'border-gray-600' : 'border-white/20'} border animate-slide-up`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 p-4 flex items-center justify-between border-b bg-white/90 dark:bg-gray-900/90 z-10">
+              <h3 className="text-lg font-bold dark:text-white">Customer Reviews ({ratingCount})</h3>
               <button
                 onClick={() => setShowReviewsModal(false)}
-                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white text-sm font-semibold transition-all duration-300 shadow-lg hover:shadow-xl hover-lift"
+                className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors"
+                aria-label="Close reviews modal"
               >
-                Close
+                <FaTimes className="text-xl" />
               </button>
+            </div>
+
+            <div className="p-4">
+              {/* Summary */}
+              <div className={`p-4 mb-4 rounded-lg text-center ${isDark ? 'bg-gray-800/50' : 'bg-gray-50'} border ${isDark ? 'border-gray-700' : 'border-gray-200'}`}>
+                <div className="text-4xl font-extrabold text-yellow-500 mb-1">
+                  {Number.isFinite(ratingAvg) ? ratingAvg.toFixed(1) : '0.0'}
+                </div>
+                <div className="flex justify-center items-center gap-1 text-xl mb-2">
+                  {getStars(ratingAvg)}
+                </div>
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  Based on {ratingCount} review{ratingCount !== 1 ? 's' : ''}
+                </p>
+              </div>
+
+              {/* Review List */}
+              <div className="space-y-4">
+                {reviews.length > 0 ? (
+                  reviews.map((review, index) => (
+                    <div
+                      key={review._id || index}
+                      className={`p-4 rounded-lg shadow-md ${isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} border`}
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <FaUserCircle className="text-gray-400 text-xl" />
+                          <span className="text-sm font-semibold dark:text-white">
+                            {typeof review.fromUser === 'object' && review.fromUser?.name ? review.fromUser.name : 'Anonymous'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-0.5 text-sm text-yellow-400">
+                          {getStars(review.score || 0)}
+                        </div>
+                      </div>
+                      <p className="text-gray-700 dark:text-gray-300 text-sm mb-2">
+                        {review.comment || 'No comment provided.'}
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-500">
+                        {review.createdAt ? new Date(review.createdAt).toLocaleDateString() : 'Date unknown'}
+                      </p>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-center p-6 text-gray-500 dark:text-gray-400">
+                    <FaInfoCircle className="text-3xl mx-auto mb-2" />
+                    <p>No reviews have been submitted for this parking space yet.</p>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Phone Verify Modal */}
-      {showPhoneModal && <PhoneVerifyModal open={showPhoneModal} onClose={() => setShowPhoneModal(false)} />}
+      {showPhoneModal && (
+        <PhoneVerifyModal
+          onClose={() => setShowPhoneModal(false)}
+          onSuccess={() => {
+            setShowPhoneModal(false);
+            handleBookNow({ stopPropagation: () => {} } as any); // Re-trigger booking after verification
+          }}
+        />
+      )}
     </>
   );
 }

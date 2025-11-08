@@ -105,16 +105,16 @@ function formatDurationReadable(hours: number) {
   return `${m}m`;
 }
 
-const renderStars = (value: number, sizeClass = 'text-xs') => {
+const renderStars = (value: number, sizeClass = 'text-[8px]') => {
   const safe = Number.isFinite(value) ? value : 0;
   const rounded = Math.round(safe * 2) / 2;
   const full = Math.floor(rounded);
   const hasHalf = rounded - full >= 0.5;
   const empty = 5 - full - (hasHalf ? 1 : 0);
   const nodes: React.ReactNode[] = [];
-  for (let i = 0; i < full; i++) nodes.push(<FaStar key={`f-${i}`} className={`${sizeClass} text-yellow-400 mr-1`} />);
-  if (hasHalf) nodes.push(<FaStarHalfAlt key="half" className={`${sizeClass} text-yellow-400 mr-1`} />);
-  for (let i = 0; i < empty; i++) nodes.push(<FaRegStar key={`e-${i}`} className={`${sizeClass} text-gray-300 mr-1`} />);
+  for (let i = 0; i < full; i++) nodes.push(<FaStar key={`f-${i}`} className={`${sizeClass} text-yellow-400 mr-0.5`} />);
+  if (hasHalf) nodes.push(<FaStarHalfAlt key="half" className={`${sizeClass} text-yellow-400 mr-0.5`} />);
+  for (let i = 0; i < empty; i++) nodes.push(<FaRegStar key={`e-${i}`} className={`${sizeClass} text-gray-300 mr-0.5`} />);
   return <div className="flex items-center">{nodes}</div>;
 };
 
@@ -250,17 +250,17 @@ export default function ParkingSpaceList({
 
   if (filteredSpaces.length === 0) {
     return (
-      <div className="py-list-root flex flex-col items-center justify-center p-6 text-center h-48 rounded-2xl">
-        <div className="w-16 h-16 rounded-full flex items-center justify-center mb-3 shadow-lg">
-          <FaSearch className="text-2xl" />
+      <div className="py-list-root flex flex-col items-center justify-center p-4 text-center h-32 rounded-xl">
+        <div className="w-12 h-12 rounded-full flex items-center justify-center mb-2 shadow-lg">
+          <FaSearch className="text-lg" />
         </div>
-        <h3 className="text-lg font-bold mb-1">No parking spaces found</h3>
-        <p className="text-sm mb-3 max-w-xs">Try adjusting your filters or search radius</p>
+        <h3 className="text-sm font-bold mb-1">No parking spaces found</h3>
+        <p className="text-xs mb-2 max-w-xs">Try adjusting your filters or search radius</p>
         <style jsx>{`
           .py-list-root { --bg: #f8fafc; --card: #ffffff; --muted: #6b7280; --accent-from:#3b82f6; --accent-to:#8b5cf6; }
           .dark .py-list-root { --bg: #0b1220; --card: #0f1724; --muted: #9fb0c8; --accent-from:#5b8dff; --accent-to:#9a7bff; }
           .py-list-root { background: transparent; color: var(--muted); }
-          .py-list-root .w-16 { background: linear-gradient(135deg,var(--accent-from),var(--accent-to)); color: white; }
+          .py-list-root .w-12 { background: linear-gradient(135deg,var(--accent-from),var(--accent-to)); color: white; }
         `}</style>
       </div>
     );
@@ -270,7 +270,7 @@ export default function ParkingSpaceList({
   const timeFilterActive = Boolean(startTime && endTime);
 
   return (
-    <div className="py-list-root space-y-2 max-h-64 overflow-y-auto pr-1">
+    <div className="py-list-root space-y-1 max-h-64 overflow-y-auto pr-1">
       {filteredSpaces.map((space: any) => {
         const address: any = space.address || {};
         const amenities = Array.isArray(space.amenities) ? space.amenities : [];
@@ -296,86 +296,86 @@ export default function ParkingSpaceList({
           <div
             key={key}
             onClick={() => onSpaceSelect(space)}
-            className="group bg-white/90 dark:bg-[#0f1724] rounded-xl shadow-lg hover:shadow-xl cursor-pointer transition-all duration-300 transform hover:-translate-y-0.5 border border-white/30 dark:border-transparent overflow-hidden hover:border-blue-300 relative"
+            className="group bg-white/90 dark:bg-[#0f1724] rounded-lg shadow-sm hover:shadow-md cursor-pointer transition-all duration-300 transform hover:-translate-y-0.5 border border-white/30 dark:border-transparent overflow-hidden hover:border-blue-300 relative"
           >
-            <div className="p-3">
-              <div className="flex justify-between items-start mb-2">
+            <div className="p-1.5">
+              <div className="flex justify-between items-start mb-1">
                 <div className="flex-1 min-w-0">
-                  <h3 className="font-bold text-gray-900 dark:text-white text-sm leading-tight truncate mb-1">
+                  <h3 className="font-bold text-gray-900 dark:text-white text-[10px] leading-tight truncate mb-0.5">
                     {space.title || 'Premium Parking Space'}
                   </h3>
-                  <div className="flex items-center text-gray-600 dark:text-[#9fb0c8] text-xs">
-                    <FaMapMarkerAlt className="text-red-500 mr-1 flex-shrink-0" />
+                  <div className="flex items-center text-gray-600 dark:text-[#9fb0c8] text-[9px]">
+                    <FaMapMarkerAlt className="text-red-500 mr-0.5 flex-shrink-0" />
                     <span className="truncate">
                       {address.street || 'Unknown Street'}, {address.city || 'Unknown City'}
                     </span>
                   </div>
                 </div>
 
-                <div className="text-right ml-2 flex-shrink-0">
+                <div className="text-right ml-1 flex-shrink-0">
                   {hasDiscount ? (
                     <div className="flex flex-col items-end">
-                      <div className="text-xs text-gray-400 line-through">{formatINR(basePrice, false)}</div>
-                      <div className="text-lg font-bold text-green-700 dark:text-green-300">{formatINR(discountedPrice, true)}</div>
-                      <div className="text-[10px] mt-1 inline-block bg-gradient-to-r from-green-500 to-emerald-600 text-white px-2 py-0.5 rounded font-semibold">
+                      <div className="text-[9px] text-gray-400 line-through">{formatINR(basePrice, false)}</div>
+                      <div className="text-sm font-bold text-green-700 dark:text-green-300">{formatINR(discountedPrice, true)}</div>
+                      <div className="text-[7px] mt-0.5 inline-block bg-gradient-to-r from-green-500 to-emerald-600 text-white px-1 py-0.5 rounded font-semibold">
                         {discountPercent}% OFF
                       </div>
-                      <div className="text-xs text-gray-500 mt-1">/hr</div>
+                      <div className="text-[9px] text-gray-500 mt-0.5">/hr</div>
                     </div>
                   ) : (
-                    <div className="bg-gradient-to-r from-green-500 to-emerald-600 text-white px-2 py-1 rounded-lg text-sm font-bold">
+                    <div className="bg-gradient-to-r from-green-500 to-emerald-600 text-white px-1 py-0.5 rounded text-[10px] font-bold">
                       {formatINR(basePrice, false)}
-                      <span className="text-xs ml-1">/hr</span>
+                      <span className="text-[8px] ml-0.5">/hr</span>
                     </div>
                   )}
 
-                  <div className="flex items-center justify-end mt-1">
+                  <div className="flex items-center justify-end mt-0.5">
                     {ratingVal > 0 ? (
                       <div className="flex items-center">
-                        <div className="mr-2">{renderStars(ratingVal, 'text-xs')}</div>
-                        <div className="text-xs font-semibold text-gray-700 dark:text-[#dbe7f7]">{Number(ratingVal).toFixed(1)}</div>
-                        {ratingCount ? <div className="text-xs text-gray-400 ml-1">({ratingCount})</div> : null}
+                        <div className="mr-1">{renderStars(ratingVal, 'text-[8px]')}</div>
+                        <div className="text-[9px] font-semibold text-gray-700 dark:text-[#dbe7f7]">{Number(ratingVal).toFixed(1)}</div>
+                        {ratingCount ? <div className="text-[8px] text-gray-400 ml-0.5">({ratingCount})</div> : null}
                       </div>
                     ) : (
-                      <div className="text-xs text-gray-400">No ratings</div>
+                      <div className="text-[9px] text-gray-400">No ratings</div>
                     )}
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center text-xs text-gray-600 dark:text-[#9fb0c8] bg-blue-50 dark:bg-[#0b1220] px-2 py-1 rounded-full">
-                  <FaRoad className="text-blue-500 mr-1" />
+              <div className="flex items-center justify-between mb-1">
+                <div className="flex items-center text-[9px] text-gray-600 dark:text-[#9fb0c8] bg-blue-50 dark:bg-[#0b1220] px-1 py-0.5 rounded-full">
+                  <FaRoad className="text-blue-500 mr-0.5" />
                   <span>{(space.distance as number)?.toFixed(1)} km away</span>
                 </div>
 
                 <div
-                  className={`flex items-center text-xs px-2 py-1 rounded-full font-semibold ${
+                  className={`flex items-center text-[9px] px-1 py-0.5 rounded-full font-semibold ${
                     timeFilterActive ? 'text-green-600 bg-green-50 dark:bg-transparent' : 'text-gray-600 bg-gray-100 dark:bg-[#0b1220]'
                   }`}
                 >
-                  {shownAvailability} spot{shownAvailability !== 1 ? 's' : ''} {timeFilterActive ? 'available for your time' : 'total'}
+                  {shownAvailability} spot{shownAvailability !== 1 ? 's' : ''} {timeFilterActive ? 'available' : 'total'}
                 </div>
               </div>
 
               {amenities.length > 0 && (
-                <div className="mb-2">
-                  <div className="flex flex-wrap gap-1">
+                <div className="mb-1">
+                  <div className="flex flex-wrap gap-0.5">
                     {amenities.slice(0, 2).map((amenity: string, idx: number) => {
                       const AmenityIcon = getAmenityIcon(amenity);
                       return (
                         <span
                           key={idx}
-                          className="inline-flex items-center px-2 py-1 bg-gradient-to-r from-blue-50 to-blue-100 text-blue-700 rounded-full text-xs font-medium border border-blue-200 dark:bg-transparent dark:border-[#1f2a38] dark:text-[#9fb0c8]"
+                          className="inline-flex items-center px-1 py-0.5 bg-gradient-to-r from-blue-50 to-blue-100 text-blue-700 rounded-full text-[9px] font-medium border border-blue-200 dark:bg-transparent dark:border-[#1f2a38] dark:text-[#9fb0c8]"
                           title={amenity}
                         >
-                          <AmenityIcon className="mr-1 text-xs" />
-                          {amenity.length > 12 ? amenity.substring(0, 10) + '...' : amenity}
+                          <AmenityIcon className="mr-0.5 text-[9px]" />
+                          {amenity.length > 10 ? amenity.substring(0, 8) + '...' : amenity}
                         </span>
                       );
                     })}
                     {amenities.length > 2 && (
-                      <span className="inline-flex items-center px-2 py-1 bg-gray-100 text-gray-600 rounded-full text-xs font-medium dark:bg-transparent dark:text-[#9fb0c8]">
+                      <span className="inline-flex items-center px-1 py-0.5 bg-gray-100 text-gray-600 rounded-full text-[9px] font-medium dark:bg-transparent dark:border-[#1f2a38] dark:text-[#9fb0c8]">
                         +{amenities.length - 2} more
                       </span>
                     )}
@@ -383,30 +383,30 @@ export default function ParkingSpaceList({
                 </div>
               )}
 
-              <div className="mb-2">
+              <div className="mb-1">
                 {durationHours && totalAmount ? (
                   <div className="flex items-center justify-between">
-                    <div className="text-xs text-gray-600 dark:text-[#9fb0c8]">Total for {durationReadable}</div>
-                    <div className="font-semibold text-gray-900 dark:text-white">{formatINR(totalAmount, true)}</div>
+                    <div className="text-[9px] text-gray-600 dark:text-[#9fb0c8]">Total for {durationReadable}</div>
+                    <div className="font-semibold text-gray-900 dark:text-white text-[10px]">{formatINR(totalAmount, true)}</div>
                   </div>
                 ) : (
                   <div className="flex items-center justify-between">
-                    <div className="text-xs text-gray-600 dark:text-[#9fb0c8]">Rate</div>
-                    <div className="font-semibold text-gray-900 dark:text-white">{formatINR(perHour, false)}/hr</div>
+                    <div className="text-[9px] text-gray-600 dark:text-[#9fb0c8]">Rate</div>
+                    <div className="font-semibold text-gray-900 dark:text-white text-[11px]">{formatINR(perHour, false)}/hr</div>
                   </div>
                 )}
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-[#15202b]">
-                <div className="flex items-center text-xs text-gray-500 dark:text-[#9fb0c8]">
-                  <span className="flex items-center bg-gray-100 px-2 py-1 rounded-full dark:bg-[#07101a]">
-                    <FaClock className="mr-1 text-blue-500 text-xs" />
-                    {space.available24_7 ? '24/7 Available' : 'Limited hours'}
+              <div className="flex items-center justify-between pt-1 border-t border-gray-100 dark:border-[#15202b]">
+                <div className="flex items-center text-[9px] text-gray-500 dark:text-[#9fb0c8]">
+                  <span className="flex items-center bg-gray-100 px-1 py-0.5 rounded-full dark:bg-[#07101a]">
+                    <FaClock className="mr-0.5 text-blue-500 text-[9px]" />
+                    {space.available24_7 ? '24/7' : 'Limited'}
                   </span>
                 </div>
 
                 <button
-                  className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 shadow-md hover:shadow-lg transform hover:scale-105 active:scale-95"
+                  className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white px-2 py-0.5 rounded text-[9px] font-semibold transition-all duration-200 shadow-sm hover:shadow-md transform hover:scale-105 active:scale-95"
                   onClick={(e) => {
                     e.stopPropagation();
                     onSpaceSelect(space);
@@ -417,7 +417,7 @@ export default function ParkingSpaceList({
               </div>
             </div>
 
-            <div className="absolute inset-0 border-2 border-transparent group-hover:border-blue-300 rounded-xl pointer-events-none transition-all duration-300"></div>
+            <div className="absolute inset-0 border-2 border-transparent group-hover:border-blue-300 rounded-lg pointer-events-none transition-all duration-300"></div>
           </div>
         );
       })}
@@ -425,7 +425,7 @@ export default function ParkingSpaceList({
       <style jsx>{`
         .py-list-root { --card-bg: #ffffff; --muted: #6b7280; color: var(--muted); }
         .dark .py-list-root { --card-bg: #0b1220; --muted: #9fb0c8; color: var(--muted); }
-        .py-list-root::-webkit-scrollbar { width: 6px; }
+        .py-list-root::-webkit-scrollbar { width: 4px; }
         .py-list-root::-webkit-scrollbar-track { background: transparent; border-radius: 10px; }
         .py-list-root::-webkit-scrollbar-thumb { background: linear-gradient(135deg,#3b82f6,#8b5cf6); border-radius: 10px; }
         .py-list-root::-webkit-scrollbar-thumb:hover { background: linear-gradient(135deg,#2563eb,#7c3aed); }
