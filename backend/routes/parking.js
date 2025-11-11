@@ -1,3 +1,28 @@
+/**
+ * @openapi
+ * tags:
+ *   - name: Parking
+ *     description: Parking space management
+ *
+ * /api/parking:
+ *   get:
+ *     tags: [Parking]
+ *     summary: Get all parking spaces
+ *
+ * /api/parking/my-spaces:
+ *   get:
+ *     tags: [Parking]
+ *     security:
+ *       - bearerAuth: []
+ *     summary: Get the parking spaces owned by logged in user
+ *
+ * /api/parking/{id}:
+ *   get:
+ *     tags: [Parking]
+ *     summary: Get parking space by ID
+ */
+
+
 import express from 'express';
 import { protect } from '../middleware/auth.js';
 import {
