@@ -44,6 +44,8 @@ type Booking = {
   // rating flags added by backend/schema
   buyerRatedSeller?: boolean;
   sellerRatedBuyer?: boolean;
+  // UI-only flag to track whether overdue fine was paid (not persisted unless you decide to)
+  finePaid?: boolean;
 };
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ?? window.location.origin;
@@ -457,10 +459,19 @@ const MyBookings: React.FC = () => {
             const returnedBooking = verifyResp?.data?.booking;
             const returnedOtpObj = verifyResp?.data?.otp;
 
+            // --- FIX: update only the correct booking and mark finePaid ---
             if (returnedBooking) {
-              setBookings((prev) => prev.map((b) => (b._id === returnedBooking._id ? returnedBooking : b)));
+              setBookings((prev) =>
+                prev.map((b) =>
+                  b._id === returnedBooking._id ? { ...returnedBooking, finePaid: true } : b
+                )
+              );
             } else {
-              setBookings((prev) => prev.map((b) => (b._id === booking._id ? { ...b, paymentStatus: "paid", status: "active" } : b)));
+              setBookings((prev) =>
+                prev.map((b) =>
+                  b._id === booking._id ? { ...b, paymentStatus: "paid", finePaid: true } : b
+                )
+              );
             }
 
             if (returnedOtpObj?.otp) {
@@ -528,36 +539,6 @@ const MyBookings: React.FC = () => {
     setRatingComment("");
     setRatingModalOpen(true);
   };
-
-  // const submitRating = async () => {
-  //   if (!ratingBooking) return;
-  //   try {
-  //     setRatingSubmitting(true);
-  //     const token = localStorage.getItem("token");
-  //     await axios.post(
-  //       `${API_BASE}/api/ratings`,
-  //       {
-  //         bookingId: ratingBooking._id,
-  //         score: ratingValue,
-  //         comment: ratingComment,
-  //       },
-  //       { headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } }
-  //     );
-
-  //     // Optimistic update: mark booking as buyerRatedSeller
-  //     setBookings((prev) => prev.map((b) => (b._id === ratingBooking._id ? { ...b, buyerRatedSeller: true } : b)));
-  //     setRatingModalOpen(false);
-  //     setRatingBooking(null);
-  //     alert("Thanks! Your rating was submitted.");
-  //   } catch (err: any) {
-  //     console.error("rating error", err);
-  //     alert(err?.response?.data?.message || "Failed to send rating");
-  //   } finally {
-  //     setRatingSubmitting(false);
-  //   }
-  // };
-  
-
 
   // replace only the submitRating function in MyBookings.tsx
 const submitRating = async () => {
@@ -668,7 +649,7 @@ const submitRating = async () => {
       {/* Animated Background Elements */}
       <div className="fixed top-0 left-0 w-72 h-72 bg-blue-200/20 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2 animate-pulse" />
       <div className="fixed bottom-0 right-0 w-96 h-96 bg-indigo-200/20 rounded-full blur-3xl translate-x-1/3 translate-y-1/3 animate-pulse" />
-      
+
       <div className="max-w-7xl mx-auto relative z-10">
         {/* Header Section */}
         <div className="text-center mb-12">
@@ -698,7 +679,7 @@ const submitRating = async () => {
               </div>
             </div>
           </div>
-          
+
           <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-white/20 hover:shadow-xl transition-all duration-300">
             <div className="flex items-center gap-3">
               <div className="bg-green-500/10 p-3 rounded-xl">
@@ -710,7 +691,7 @@ const submitRating = async () => {
               </div>
             </div>
           </div>
-          
+
           <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-white/20 hover:shadow-xl transition-all duration-300">
             <div className="flex items-center gap-3">
               <div className="bg-red-500/10 p-3 rounded-xl">
@@ -722,7 +703,7 @@ const submitRating = async () => {
               </div>
             </div>
           </div>
-          
+
           <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-white/20 hover:shadow-xl transition-all duration-300">
             <div className="flex items-center gap-3">
               <div className="bg-gray-500/10 p-3 rounded-xl">
@@ -797,7 +778,8 @@ const submitRating = async () => {
               const previewFine = overdueHours > 0 ? overdueHours * 0.5 * (bookingTotalPrice > 0 ? bookingTotalPrice : perHour) : 0;
 
               const hasEnded = !isNaN(endTs) && now > endTs;
-              const showPayFine = hasEnded && booking.status !== "completed";
+              // --- FIX: only show Pay Fine when booking is ended, not completed, and fine not already paid
+              const showPayFine = hasEnded && booking.status !== "completed" && !booking.finePaid;
 
               const refundPercent = getCancelRefundPercent(booking);
               const paidAmount = Number(booking.totalPrice ?? totals.discountedTotal ?? totals.originalTotal ?? 0);
@@ -806,8 +788,8 @@ const submitRating = async () => {
               const hasRefund = !!(booking.refund && booking.refund.amount && booking.refund.amount > 0) || booking.paymentStatus === 'refunded';
 
               return (
-                <div 
-                  key={booking._id} 
+                <div
+                  key={booking._id}
                   className="group bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl hover:shadow-3xl transition-all duration-500 transform hover:scale-105 border border-white/20 overflow-hidden"
                   style={{ animationDelay: `${index * 100}ms` }}
                 >
@@ -842,7 +824,7 @@ const submitRating = async () => {
                           <div className="font-semibold">{booking.startTime ? new Date(booking.startTime).toLocaleString() : "N/A"}</div>
                         </div>
                       </div>
-                      
+
                       <div className="flex items-center gap-3 text-gray-700">
                         <div className="bg-green-100 p-2 rounded-lg">
                           <MdTimer className="text-green-600 text-sm" />
