@@ -129,6 +129,11 @@ export const parkingService = {
     const response = await api.patch(`/parking/${spaceId}/online`, { isOnline });
     return response.data;
   },
+   // Update parking slots
+  async updateSlots(spaceId: string, totalSpots: number) {
+    const response = await api.patch(`/parking/${spaceId}/slots`, { totalSpots });
+    return response.data;
+  },  
 
   // Soft-delete a parking space
   async deleteSpace(spaceId: string) {

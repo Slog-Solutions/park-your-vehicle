@@ -34,6 +34,7 @@ import {
   getMyParkingSpaces,
   getParkingSpaceAvailability,
   setOnlineStatus,
+  updateParkingSlots,
 } from '../controllers/parking.js';
 import multer from 'multer';
 import path from 'path';
@@ -70,6 +71,7 @@ router.get('/:id', getParkingSpaceById);
 // New route: toggle per-space online status
 router.patch('/:id/online', protect, setOnlineStatus);
 
+router.patch('/:id/slots', protect, updateParkingSlots); 
 router.delete('/:id', protect, deleteParkingSpace);
 router.get('/', getParkingSpaces);
 

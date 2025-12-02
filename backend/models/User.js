@@ -94,15 +94,6 @@ const userSchema = new mongoose.Schema({
       registrationDate: Date,
     },
   ],
-    avgRating: {
-    type: Number,
-    default: 0,
-  },
-  ratingsCount: {
-    type: Number,
-    default: 0,
-  },
-
   createdAt: {
     type: Date,
     default: Date.now,
