@@ -39,6 +39,11 @@ import EditProfile from "./pages/EditProfile";
 import PhoneVerifyModal from "./components/PhoneVerifyModal";
 import CaptainDashboard from "./pages/CaptainDashboard";
 import RequireAuth from "./components/RequireAuth";
+// In carsix/test_park/frontend/src/App.tsx
+
+// ... near line 42
+
+import SupportBot from "./components/SupportBot"; // <-- ADD THIS LINE
 
 export default function App() {
   return (
@@ -248,6 +253,7 @@ function AppRoutes() {
           onClose={() => setShowPhoneModal(false)}
         />
       )}
+       <SupportBot />
     </div>
   );
 }

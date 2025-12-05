@@ -33,6 +33,7 @@ import sellerToBuyerRatingRoutes from './routes/sellerToBuyerRatingRoutes.js';
 // Models used by socket handlers
 import ParkfindersecondParkingSpace from './models/ParkingSpace.js';
 import ParkFinderSecondUser from './models/User.js';
+import supportRoutes from './routes/support.js';
 
 // Swagger
 import swaggerUi from 'swagger-ui-express';
@@ -148,6 +149,7 @@ app.use('/api/dashboard', dashboardRoutes);
 // Ratings
 app.use('/api/ratings', ratingRoutes);
 app.use('/api/seller-rating', sellerToBuyerRatingRoutes);
+app.use('/api/support', supportRoutes);
 
 // ------------------------------
 // Multer (initialize ONLY if/when needed for multipart endpoints)
