@@ -212,8 +212,6 @@ export const parkingService = {
     const response = await api.post('/booking/seller/walk-in', payload);
     return response.data;
   },
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
 };
 
 export default parkingService;
