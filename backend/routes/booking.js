@@ -24,13 +24,10 @@ import express from 'express';
 import { protect } from '../middleware/auth.js';
 import {
   createBooking,
-<<<<<<< HEAD
   createSellerWalkInBooking,
   sendSellerCheckinOtp,
   sendSellerCheckoutOtp,
   getSellerCheckoutReadiness,
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
   getMyBookings,
   updateBookingStatus,
   getBookingById,
@@ -48,15 +45,12 @@ const router = express.Router();
 
 // Booking CRUD & listing
 router.post('/', protect, createBooking);
-<<<<<<< HEAD
 router.post('/seller/walk-in', protect, createSellerWalkInBooking);
 router.post('/seller/:id/checkin-otp/send', protect, sendSellerCheckinOtp);
 router.post('/seller/:id/checkin-otp/verify', protect, verifyOTP);
 router.get('/seller/:id/checkout-readiness', protect, getSellerCheckoutReadiness);
 router.post('/seller/:id/checkout-otp/send', protect, sendSellerCheckoutOtp);
 router.post('/seller/:id/checkout-otp/verify', protect, verifySecondOtp);
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
 router.get('/my-bookings', protect, getMyBookings);
 router.get('/provider-bookings', protect, getProviderBookings);
 

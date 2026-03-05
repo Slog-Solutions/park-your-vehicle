@@ -43,10 +43,7 @@ const bookingSchema = new mongoose.Schema({
   sellerRatedBuyer: { type: Boolean, default: false },
 
   vehicleNumber: String,
-<<<<<<< HEAD
   customerName: String,
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
   vehicleType: String,
   vehicleModel: String,
   contactNumber: String,
@@ -68,7 +65,6 @@ const bookingSchema = new mongoose.Schema({
     type: String,
     default: null,
   },
-<<<<<<< HEAD
   otpProvider: {
     type: String,
     enum: ['local', 'twilio_verify'],
@@ -78,8 +74,6 @@ const bookingSchema = new mongoose.Schema({
     type: String,
     default: null,
   },
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
   otpExpires: {
     type: Date,
     default: null,
@@ -108,7 +102,6 @@ const bookingSchema = new mongoose.Schema({
     type: String,
     default: null,
   },
-<<<<<<< HEAD
   secondOtpProvider: {
     type: String,
     enum: ['local', 'twilio_verify'],
@@ -118,19 +111,14 @@ const bookingSchema = new mongoose.Schema({
     type: String,
     default: null,
   },
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
   secondOtpExpires: {
     type: Date,
     default: null,
   },
-<<<<<<< HEAD
   overdueFinePaid: {
     type: Boolean,
     default: true,
   },
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
 
   // cancellation/refund metadata
   cancelledAt: {
@@ -146,7 +134,6 @@ const bookingSchema = new mongoose.Schema({
     type: refundSchema,
     default: () => ({}),
   },
-<<<<<<< HEAD
   partner: {
     partnerClient: {
       type: mongoose.Schema.Types.ObjectId,
@@ -166,8 +153,6 @@ const bookingSchema = new mongoose.Schema({
       default: null,
     },
   },
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
     buyerRatedSeller: {
     type: Boolean,
     default: false,

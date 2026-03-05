@@ -1,9 +1,6 @@
 import mongoose from 'mongoose';
-<<<<<<< HEAD
 import crypto from 'crypto';
 import Twilio from 'twilio';
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
 import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import ParkFinderSecondUser from '../models/User.js';
@@ -11,7 +8,6 @@ import UserToken from '../models/UserToken.js';
 import NotificationService from '../service/NotificationService.js';
 import BookedSlot from '../models/BookedSlot.js';
 
-<<<<<<< HEAD
 const twilioClient =
   process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN
     ? Twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN)
@@ -20,8 +16,6 @@ const TWILIO_FROM_NUMBER = process.env.TWILIO_PHONE_NUMBER || '';
 const TWILIO_MESSAGING_SERVICE_SID = process.env.TWILIO_MESSAGING_SERVICE_SID || '';
 const TWILIO_VERIFY_SID = process.env.TWILIO_VERIFY_SERVICE_SID || '';
 
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
 // Simple notification placeholder
 const sendNotification = (email, subject, message) => {
   console.log(`Notification sent to ${email}: ${subject} - ${message}`);
@@ -120,10 +114,7 @@ const cleanupOverdueBookings = async () => {
 
     for (const b of overdue) {
       b.status = 'overdue';
-<<<<<<< HEAD
       b.overdueFinePaid = false;
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
       await b.save();
 
       try {
@@ -213,10 +204,7 @@ export const createBooking = async (req, res) => {
       providerId: parkingSpace.owner,
       status: 'accepted',
       paymentStatus: 'pending',
-<<<<<<< HEAD
       overdueFinePaid: true,
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
     });
 
     await booking.save();
@@ -254,7 +242,6 @@ export const createBooking = async (req, res) => {
   }
 };
 
-<<<<<<< HEAD
 const buildWalkInEmail = (mobileNumber = '') => {
   const digits = String(mobileNumber || '').replace(/\D/g, '');
   const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
@@ -727,8 +714,6 @@ export const getSellerCheckoutReadiness = async (req, res) => {
   }
 };
 
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
 export const getMyBookings = async (req, res) => {
   try {
     const bookings = await Booking.find({ user: req.user._id })
@@ -1146,7 +1131,6 @@ export const verifyOTP = async (req, res) => {
     }
     if (!isAuthorized) return res.status(403).json({ message: 'Not authorized' });
 
-<<<<<<< HEAD
     if (booking.otpProvider === 'twilio_verify') {
       let phone = booking.otpPhone || booking.contactNumber || '';
       if (!phone && booking.user?._id) {
@@ -1161,12 +1145,6 @@ export const verifyOTP = async (req, res) => {
       if (new Date(booking.otpExpires) < new Date()) return res.status(400).json({ message: 'OTP expired' });
       if (booking.otp.toString().trim() !== otp) return res.status(400).json({ message: 'Invalid OTP' });
     }
-=======
-    // Ensure OTP exists
-    if (!booking.otp || !booking.otpExpires) return res.status(400).json({ message: 'OTP not generated for this booking' });
-    if (new Date(booking.otpExpires) < new Date()) return res.status(400).json({ message: 'OTP expired' });
-    if (booking.otp.toString().trim() !== otp) return res.status(400).json({ message: 'Invalid OTP' });
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
 
     // Enforce start window (15 minutes before startTime)
     if (booking.startTime) {
@@ -1191,11 +1169,8 @@ export const verifyOTP = async (req, res) => {
       booking.sessionEndAt = new Date(booking.startedAt.getTime() + sessionMs);
 
       booking.otp = null;
-<<<<<<< HEAD
       booking.otpProvider = 'local';
       booking.otpPhone = null;
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
       booking.otpExpires = null;
 
       try {
@@ -1240,11 +1215,8 @@ export const verifyOTP = async (req, res) => {
       booking.sessionEndAt =
         booking.sessionEndAt && new Date(booking.sessionEndAt) > new Date() ? booking.sessionEndAt : new Date();
       booking.otp = null;
-<<<<<<< HEAD
       booking.otpProvider = 'local';
       booking.otpPhone = null;
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
       booking.otpExpires = null;
       booking.otpVerified = true;
       await booking.save();
@@ -1304,7 +1276,6 @@ export const verifySecondOtp = async (req, res) => {
 
     if (!['active', 'overdue'].includes(booking.status))
       return res.status(400).json({ message: 'Booking must be active or overdue to verify second OTP' });
-<<<<<<< HEAD
     if (booking.status === 'overdue' && !booking.overdueFinePaid) {
       return res.status(400).json({
         message: 'Overdue payment pending. Complete overdue payment first.',
@@ -1328,14 +1299,6 @@ export const verifySecondOtp = async (req, res) => {
         return res.status(400).json({ message: 'Second OTP expired' });
       if (booking.secondOtp.toString().trim() !== otp) return res.status(400).json({ message: 'Invalid OTP' });
     }
-=======
-
-    if (!booking.secondOtp || !booking.secondOtpExpires)
-      return res.status(400).json({ message: 'Second OTP not generated for this booking' });
-    if (new Date(booking.secondOtpExpires) < new Date())
-      return res.status(400).json({ message: 'Second OTP expired' });
-    if (booking.secondOtp.toString().trim() !== otp) return res.status(400).json({ message: 'Invalid OTP' });
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
 
     booking.status = 'completed';
     booking.completedAt = new Date();
@@ -1344,11 +1307,8 @@ export const verifySecondOtp = async (req, res) => {
     if (!booking.endTime) booking.endTime = booking.sessionEndAt ? booking.sessionEndAt : booking.completedAt;
 
     booking.secondOtp = null;
-<<<<<<< HEAD
     booking.secondOtpProvider = 'local';
     booking.secondOtpPhone = null;
-=======
->>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
     booking.secondOtpExpires = null;
     booking.otpVerified = true;
 
