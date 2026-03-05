@@ -194,7 +194,6 @@ export const parkingService = {
     const response = await api.get(`/parking/${spaceId}`);
     return response.data;
   },
-<<<<<<< HEAD
 
   // Seller dashboard: create walk-in booking for an on-site customer
   async createSellerWalkInBooking(payload: {
