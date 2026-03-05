@@ -29,7 +29,10 @@ import captainRoutes from './routes/captain.js';
 import ratingRoutes from './routes/ratings.js';
 import dashboardRoutes from './routes/dashboard.js';
 import sellerToBuyerRatingRoutes from './routes/sellerToBuyerRatingRoutes.js';
+<<<<<<< HEAD
 import partnerRoutes from './routes/partner.js';
+=======
+>>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
 
 // Models used by socket handlers
 import ParkfindersecondParkingSpace from './models/ParkingSpace.js';
@@ -151,7 +154,10 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ratings', ratingRoutes);
 app.use('/api/seller-rating', sellerToBuyerRatingRoutes);
 app.use('/api/support', supportRoutes);
+<<<<<<< HEAD
 app.use('/api/partner/v1', partnerRoutes);
+=======
+>>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
 
 // ------------------------------
 // Multer (initialize ONLY if/when needed for multipart endpoints)

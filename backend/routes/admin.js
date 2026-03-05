@@ -10,8 +10,11 @@ import ParkingSpace from "../models/ParkingSpace.js";
 import seeder from "../seeder.js";
 import NotificationService from "../service/NotificationService.js";
 import DeviceToken from '../models/DeviceToken.js';
+<<<<<<< HEAD
 import PartnerClient from '../models/PartnerClient.js';
 import crypto from 'crypto';
+=======
+>>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
 
 const router = express.Router();
 
@@ -418,6 +421,7 @@ router.get("/debug", protect, adminOnly, async (req, res) => {
   }
 });
 
+<<<<<<< HEAD
 // === PARTNER CLIENTS: CREATE/LIST/UPDATE/ROTATE ===
 const hashSecret = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 
@@ -537,3 +541,6 @@ router.post('/partners/:id/rotate-secret', protect, adminOnly, async (req, res) 
 });
 
 export default router;
+=======
+export default router;
+>>>>>>> 54077550d064a5b5898638740f8b899d9609c44e
