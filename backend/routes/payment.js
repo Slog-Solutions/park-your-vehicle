@@ -84,7 +84,7 @@ router.post('/initiate-payment', protect, async (req, res) => {
     return res.status(200).json({
       success: true,
       orderId: order.id,
-      amount: order.amount,
+      amount: order.amount/100,
       currency: order.currency,
       receipt: order.receipt,
       bookingId,
@@ -99,6 +99,7 @@ router.post('/initiate-payment', protect, async (req, res) => {
  * POST /api/payment/verify-payment
  * body: { bookingId, razorpay_order_id, razorpay_payment_id, razorpay_signature, extend?, isPaise?, fine? }
  */
+
 router.post('/verify-payment', protect, async (req, res) => {
   try {
     const { bookingId, razorpay_order_id, razorpay_payment_id, razorpay_signature, extend, fine } = req.body;
@@ -145,6 +146,7 @@ router.post('/verify-payment', protect, async (req, res) => {
     const previousTotal = Number(booking.totalPrice || 0);
     booking.totalPrice = Number((previousTotal + paidRupees).toFixed(2));
     booking.paymentStatus = 'paid';
+    booking.paymentMethod='razorpay'
 
     let generatedOtp = null;
 
@@ -199,6 +201,61 @@ if (booking.paymentStatus === 'paid') {
   } catch (err) {
     console.error('[verify-payment] error', err);
     return res.status(500).json({ success: false, message: 'Payment verification failed', error: err.message || err });
+  }
+});
+
+router.post('/cash-payment/:bookingId', protect, async (req, res) => {
+  try {
+
+    const { bookingId } = req.params;
+
+    const booking = await Booking.findById(bookingId);
+console.log("Booking payment status:", booking.paymentStatus);
+console.log("Booking ID:", bookingId);
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found"
+      });
+    }
+
+    // prevent double payment
+    if (booking.paymentStatus === "paid") {
+      return res.status(400).json({
+        success: false,
+        message: "Booking already paid"
+      });
+    }
+
+    // mark payment as cash
+    booking.paymentStatus = "paid";
+    booking.paymentMethod = "cash";
+    booking.paymentId = "cash";
+    booking.orderId = null;
+    booking.cashCollectedBy = req.user._id
+
+    await booking.save();
+
+    const populated = await Booking.findById(booking._id)
+      .populate("parkingSpace")
+      .populate("user", "name email")
+      .populate("cashCollectedBy", "name email")
+
+    return res.status(200).json({
+      success: true,
+      message: "Cash payment recorded successfully",
+      booking: populated
+    });
+
+  } catch (err) {
+
+    console.error("cash-payment error:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Cash payment failed",
+      error: err.message
+    });
   }
 });
 

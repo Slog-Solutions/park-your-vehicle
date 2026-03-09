@@ -59,7 +59,24 @@ const bookingSchema = new mongoose.Schema({
     enum: ['pending', 'paid', 'refunded', 'failed'],
     default: 'pending',
   },
-
+  paymentMethod:{
+    type:String,
+    enum:['razorpay','cash'],
+    default:null
+  },
+  cashCollectedBy: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "ParkFinderSecondUser",
+  default: null
+},
+  paymentId:{
+    type:String,
+    default:null
+  },
+  orderId:{
+    type:String,
+    default:null
+  },
   // OTPs
   otp: {
     type: String,
