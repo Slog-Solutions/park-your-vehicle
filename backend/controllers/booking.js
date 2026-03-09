@@ -388,7 +388,10 @@ export const createSellerWalkInBooking = async (req, res) => {
       return res.status(403).json({ message: 'Not authorized to create walk-in booking for this parking space' });
     }
 
-    const pricePerHour = parkingSpace.priceParking ?? parkingSpace.pricePerHour;
+    // const pricePerHour = parkingSpace.priceParking ?? parkingSpace.pricePerHour;
+    const pricePerHour = Number(
+  parkingSpace.pricePerHour ?? parkingSpace.priceParking
+);
     if (!pricePerHour) {
       return res.status(400).json({ message: 'Parking price is not configured for this space' });
     }
@@ -418,12 +421,21 @@ export const createSellerWalkInBooking = async (req, res) => {
 
     const customer = await ensureWalkInCustomer({ customerName, mobileNumber });
 
+const durationMs = parsedEnd.getTime() - parsedStart.getTime();
+
+const hours = Math.max(
+  1,
+  Math.ceil(durationMs / (1000 * 60 * 60))
+);
+
+const totalPrice = hours * pricePerHour;
+
     const booking = new Booking({
       user: customer._id,
       parkingSpace: parkingSpace._id,
       startTime: parsedStart,
       endTime: parsedEnd,
-      totalPrice: 0,
+      totalPrice,
       pricePerHour,
       vehicleNumber,
       customerName: String(customerName).trim(),
