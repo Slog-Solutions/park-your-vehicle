@@ -346,6 +346,7 @@ export const googleAuth = async (req, res) => {
 export const firebaseLogin = async (req, res) => {
   try {
     const { token } = req.body;
+    console.log("firebase token : ", token)
 
     const decodedToken = await admin.auth().verifyIdToken(token);
 
