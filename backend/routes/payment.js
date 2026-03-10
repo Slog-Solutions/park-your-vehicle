@@ -29,6 +29,7 @@ import crypto from 'crypto';
 import { protect } from '../middleware/auth.js';
 import Booking from '../models/Booking.js';
 import { scheduleBookingEndReminders } from '../utils/notificationScheduler.js';
+import ParkingSpace from '../models/ParkingSpace.js';
 
 const router = express.Router();
 
