@@ -223,20 +223,21 @@ export const registerParkingSpace = async (req, res) => {
       discountNum = Math.max(0, Math.min(100, discountNum));
     }
 
-    const parkingSpace = new ParkingSpace({
-      owner: req.user._id,
-      title,
-      description,
-      location: { type: 'Point', coordinates: [lonNum, latNum] },
-      address: addressParsed,
-      pricePerHour,
-      priceParking,
-      totalSpots,
-      availability: availabilityParsed,
-      amenities: amenitiesParsed,
-      photos,
-      discount: discountNum,
-    });
+const parkingSpace = new ParkingSpace({
+  owner: req.user._id,
+  title,
+  description,
+  location: { type: 'Point', coordinates: [lonNum, latNum] },
+  address: addressParsed,
+  pricePerHour,
+  priceParking,
+  totalSpots,
+  availableSpots: totalSpots, 
+  availability: availabilityParsed,
+  amenities: amenitiesParsed,
+  photos,
+  discount: discountNum,
+});
 
     await parkingSpace.save();
 
@@ -442,6 +443,7 @@ export const getParkingSpaces = async (req, res) => {
             parkingSpace: p._id,
             startTime: { $lt: parsedEnd },
             endTime: { $gt: parsedStart },
+            status: { $in: ["accepted", "confirmed", "active"] } // ignore cancelled/completed
           };
           const overlappingCount = await BookedSlot.countDocuments(overlapQuery);
           out.availableSpots = Math.max(0, totalSpots - overlappingCount);
