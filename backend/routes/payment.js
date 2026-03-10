@@ -233,6 +233,7 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
     // mark payment as cash
     booking.paymentStatus = "paid";
     booking.paymentMethod = "cash";
+    booking.status = "accepted";
     booking.paymentId = "cash";
     booking.orderId = null;
     booking.cashCollectedBy = req.user._id;

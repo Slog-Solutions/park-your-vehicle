@@ -444,7 +444,7 @@ const totalPrice = hours * pricePerHour;
       contactNumber: String(mobileNumber).trim(),
       chassisNumber,
       providerId: parkingSpace.owner,
-      status: 'accepted',
+      status: 'pending',
       paymentStatus: 'pending',
       overdueFinePaid: true,
     });
