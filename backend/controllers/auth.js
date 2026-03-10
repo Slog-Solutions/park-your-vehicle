@@ -365,7 +365,8 @@ export const firebaseLogin = async (req, res) => {
     }
 
     const jwtToken = generateToken(user);
-
+console.log("jwt token",jwtToken)
+console.log("user : ", user)
     res.json({
       token: jwtToken,
       user
@@ -373,7 +374,7 @@ export const firebaseLogin = async (req, res) => {
 
   } catch (error) {
     console.error(error);
-    res.status(401).json({ message: "Firebase login failed" });
+    res.status(401).json({ message: "Firebase login failed" , error:error.message});
   }
 };
 

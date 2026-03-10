@@ -1186,8 +1186,9 @@ export const verifyOTP = async (req, res) => {
       booking.otpExpires = null;
 
       try {
-        await decrementParkingAvailable(booking.parkingSpace);
-      } catch (e) {
+  if (booking.paymentMethod !== "cash") {
+    await decrementParkingAvailable(booking.parkingSpace);
+  }      } catch (e) {
         console.warn('decrementParkingAvailable failed', e);
       }
 

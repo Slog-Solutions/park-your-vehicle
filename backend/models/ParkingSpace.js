@@ -94,9 +94,9 @@ const parkingSpaceSchema = new mongoose.Schema({
       enum: ["covered", "security", "charging", "cctv", "wheelchair"],
     },
   ],
-  availableSpots: {
-    type: Number,
-  },
+  // availableSpots: {
+  //   type: Number,
+  // },
   photos: [{
     type: String
   }],

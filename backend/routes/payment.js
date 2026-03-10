@@ -210,8 +210,10 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
     const { bookingId } = req.params;
 
     const booking = await Booking.findById(bookingId);
-console.log("Booking payment status:", booking.paymentStatus);
-console.log("Booking ID:", bookingId);
+
+    console.log("Booking payment status:", booking?.paymentStatus);
+    console.log("Booking ID:", bookingId);
+
     if (!booking) {
       return res.status(404).json({
         success: false,
@@ -232,19 +234,51 @@ console.log("Booking ID:", bookingId);
     booking.paymentMethod = "cash";
     booking.paymentId = "cash";
     booking.orderId = null;
-    booking.cashCollectedBy = req.user._id
+    booking.cashCollectedBy = req.user._id;
 
     await booking.save();
+
+    // 🔽 decrease available parking slot
+    const parking = await ParkingSpace.findOneAndUpdate(
+      {
+        _id: booking.parkingSpace,
+        availableSpots: { $gt: 0 }
+      },
+      {
+        $inc: { availableSpots: -1 }
+      },
+      { new: true }
+    );
+
+    if (!parking) {
+      return res.status(400).json({
+        success: false,
+        message: "Parking full"
+      });
+    }
+
+    // 🔽 emit real-time update
+    if (global.io) {
+      try {
+        global.io.emit("parking-updated", {
+          parkingId: parking._id.toString(),
+          availableSpots: parking.availableSpots
+        });
+      } catch (socketErr) {
+        console.warn("Socket emit error:", socketErr);
+      }
+    }
 
     const populated = await Booking.findById(booking._id)
       .populate("parkingSpace")
       .populate("user", "name email")
-      .populate("cashCollectedBy", "name email")
+      .populate("cashCollectedBy", "name email");
 
     return res.status(200).json({
       success: true,
       message: "Cash payment recorded successfully",
-      booking: populated
+      booking: populated,
+      availableSpots: parking.availableSpots
     });
 
   } catch (err) {
@@ -256,6 +290,7 @@ console.log("Booking ID:", bookingId);
       message: "Cash payment failed",
       error: err.message
     });
+
   }
 });
 
