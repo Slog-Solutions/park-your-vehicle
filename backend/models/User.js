@@ -25,10 +25,15 @@ const userSchema = new mongoose.Schema({
    type: Boolean,
    default: false,
  },
+ firebaseUid: {
+  type: String,
+  unique: true,
+  sparse: true
+},
   password: {
     type: String,
     required: function() {
-      return !this.googleId;
+      return !this.firebaseUid;
     },
   },
   googleId: {

@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import User from '../models/User.js';
 import { sendVerificationEmail, sendPasswordResetEmail } from '../utils/email.js';
 import Twilio from 'twilio';
+import admin from "firebase-admin";
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const twilioClient = Twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
@@ -342,6 +343,39 @@ export const googleAuth = async (req, res) => {
   }
 };
 
+export const firebaseLogin = async (req, res) => {
+  try {
+    const { token } = req.body;
+
+    const decodedToken = await admin.auth().verifyIdToken(token);
+
+    const { uid, email, name, picture } = decodedToken;
+
+    let user = await User.findOne({ email });
+
+    if (!user) {
+      user = await User.create({
+        name,
+        email,
+        firebaseUid: uid,
+        profileImage: picture,
+        isVerified: true
+      });
+    }
+
+    const jwtToken = generateToken(user);
+
+    res.json({
+      token: jwtToken,
+      user
+    });
+
+  } catch (error) {
+    console.error(error);
+    res.status(401).json({ message: "Firebase login failed" });
+  }
+};
+
 export const getMe = async (req, res) => {
   try {
     const user = await User.findById(req.user._id).select('-password');
@@ -400,3 +434,5 @@ export const updateProfile = async (req, res) => {
     res.status(500).json({ message: "Could not update profile" });
   }
 };
+
+

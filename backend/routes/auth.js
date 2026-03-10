@@ -65,6 +65,7 @@ import {
   verifyEmail,
   resendVerification,
   setOnlineStatus,
+  firebaseLogin
 } from '../controllers/auth.js';
 import { protect } from '../middleware/auth.js';
 
@@ -92,6 +93,7 @@ router.post(
 );
 
 router.post('/google', googleAuth);
+router.post('/firebase-login',firebaseLogin)
 router.get('/me', protect, getMe);
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password/:token', resetPassword);
