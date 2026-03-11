@@ -204,6 +204,7 @@ export const createBooking = async (req, res) => {
       providerId: parkingSpace.owner,
       status: 'accepted',
       paymentStatus: 'pending',
+      bookingType:"buyer",
       overdueFinePaid: true,
     });
 
@@ -446,6 +447,7 @@ const totalPrice = hours * pricePerHour;
       providerId: parkingSpace.owner,
       status: 'pending',
       paymentStatus: 'pending',
+      bookingType:"walkin",
       overdueFinePaid: true,
     });
 

@@ -64,6 +64,11 @@ const bookingSchema = new mongoose.Schema({
     enum:['razorpay','cash'],
     default:null
   },
+  bookingType:{
+    type:String,
+    enum:["buyer","walkin"],
+    default:"buyer"
+  },
   cashCollectedBy: {
   type: mongoose.Schema.Types.ObjectId,
   ref: "ParkFinderSecondUser",
