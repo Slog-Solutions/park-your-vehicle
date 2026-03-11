@@ -33,8 +33,8 @@ import ParkingSpace from '../models/ParkingSpace.js';
 
 const router = express.Router();
 
-const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || 'rzp_test_eQoJ7XZxUf37D7';
-const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || 'BGzT1IIBANjZukY8LR9Pmjyy';
+const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID ;
+const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET ;
 
 // const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
 // if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
@@ -52,6 +52,150 @@ function normalizeToPaise(amount, opts = { isPaise: undefined }) {
   if (opts.isPaise === true) return Math.round(parsed);
   return Math.round(parsed * 100);
 }
+
+router.post("/webhook", async (req, res) => {
+  try {
+
+    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+
+    const signature = req.headers["x-razorpay-signature"];
+
+    const expectedSignature = crypto
+      .createHmac("sha256", secret)
+      .update(req.body.toString())
+      .digest("hex");
+
+    if (signature !== expectedSignature) {
+      console.log("Invalid webhook signature");
+      return res.status(400).send("Invalid signature");
+    }
+
+    const event = JSON.parse(req.body);
+
+    if (event.event === "payment.captured") {
+
+      const payment = event.payload.payment.entity;
+
+      const bookingId = payment.notes?.bookingId;
+
+      if (!bookingId) return res.status(200).json({ received: true });
+
+      const booking = await Booking.findById(bookingId);
+
+      if (!booking) return res.status(404).json({});
+
+      if (booking.paymentStatus === "paid") {
+        return res.status(200).json({ received: true });
+      }
+
+      const paidAmount = payment.amount / 100;
+
+      booking.paymentStatus = "paid";
+      booking.paymentMethod = "razorpay";
+      booking.paymentId = payment.id;
+      booking.status = "accepted";
+      booking.totalPrice = paidAmount;
+
+      await booking.save();
+
+      const populated = await Booking.findById(booking._id)
+        .populate("parkingSpace")
+        .populate("user", "name email");
+
+      if (global.io) {
+
+        global.io.emit("booking-updated", {
+          booking: populated
+        });
+
+        if (booking.user) {
+          global.io
+            .to(booking.user.toString())
+            .emit("booking-updated", { booking: populated });
+        }
+
+      }
+
+      console.log("QR payment success for booking:", bookingId);
+
+    }
+
+    res.status(200).json({ received: true });
+
+  } catch (err) {
+
+    console.error("Webhook error:", err);
+
+    res.status(500).send("Webhook error");
+
+  }
+});
+
+router.post("/create-qr", protect, async (req, res) => {
+  try {
+
+    const { bookingId } = req.body;
+    console.log("booking id : ",bookingId)
+
+    const booking = await Booking.findById(bookingId);
+
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found"
+      });
+    }
+
+    if (booking.paymentStatus === "paid") {
+      return res.status(400).json({
+        success: false,
+        message: "Booking already paid"
+      });
+    }
+
+    const amountPaise = Math.round(Number(booking.totalPrice) * 100);
+
+    const closeBy = Math.floor(Date.now() / 1000) + 10 * 60;
+
+    const qr = await razorpay.qrCode.create({
+
+      type: "upi_qr",
+      name: `booking_${booking._id.toString().slice(-6)}`,
+      usage: "single_use",
+      fixed_amount: true,
+      payment_amount: amountPaise,
+      description: `Parking booking ${booking._id}`,
+      close_by: closeBy,
+
+      notes: {
+        bookingId: booking._id.toString()
+      }
+
+    });
+
+    booking.qrCodeId = qr.id;
+
+    await booking.save();
+
+    res.json({
+      success: true,
+      qrId: qr.id,
+      qrImage: qr.image_url,
+      amount: booking.totalPrice,
+      expiresAt: closeBy
+    });
+
+  } catch (err) {
+
+    console.error("QR creation error", err);
+
+    res.status(500).json({
+      success: false,
+      message: "QR creation failed"
+    });
+
+  }
+});
 
 router.post('/initiate-payment', protect, async (req, res) => {
   try {
@@ -96,10 +240,6 @@ router.post('/initiate-payment', protect, async (req, res) => {
   }
 });
 
-/**
- * POST /api/payment/verify-payment
- * body: { bookingId, razorpay_order_id, razorpay_payment_id, razorpay_signature, extend?, isPaise?, fine? }
- */
 
 router.post('/verify-payment', protect, async (req, res) => {
   try {

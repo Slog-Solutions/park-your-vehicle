@@ -105,6 +105,7 @@ app.use(
   })
 );
 
+app.use("/api/payment/webhook", express.raw({ type: "application/json" }));
 // Body parsers
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
