@@ -740,6 +740,58 @@ export const getMyBookings = async (req, res) => {
   }
 };
 
+const autoCancelUnpaidBookings = async () => {
+  try {
+    const now = new Date();
+
+    const bookings = await Booking.find({
+      startTime: { $lt: now },
+      paymentStatus: { $ne: "paid" },
+      status: { $in: ["pending", "accepted", "confirmed"] }
+    });
+
+    for (const booking of bookings) {
+        if (booking.status === "cancelled") continue;
+      booking.status = "cancelled";
+      booking.cancelledAt = new Date();
+
+      await booking.save();
+
+      console.log(`Auto cancelled unpaid booking ${booking._id}`);
+
+      // 🔓 notify all clients
+      try {
+        if (global.io) {
+
+          const populated = await Booking.findById(booking._id)
+            .populate("parkingSpace")
+            .populate("user", "name email");
+
+          // update booking everywhere
+          global.io.emit("booking-updated", { booking: populated });
+
+          // update parking slot UI
+          global.io.emit("parking-slot-freed", {
+            parkingId: booking.parkingSpace,
+            bookingId: booking._id
+          });
+        }
+      } catch (err) {
+        console.warn("Socket emit error", err);
+      }
+    }
+
+  } catch (err) {
+    console.error("autoCancelUnpaidBookings error:", err);
+  }
+};
+
+// run every minute
+setInterval(autoCancelUnpaidBookings, 60 * 1000);
+
+// run once when server starts
+autoCancelUnpaidBookings();
+
 /**
  * ✅ FIXED: send the correct parking space title + a flattened field
  */
