@@ -231,6 +231,12 @@ export const createBooking = async (req, res) => {
           .populate('parkingSpace')
           .populate('user', 'name email');
         global.io.emit('booking-created', { booking: populated });
+          if (booking.providerId) {
+    global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
+      booking: populated,
+      type: "created"
+    });
+  }
       }
     } catch (emitErr) {
       console.warn('[createBooking] emit error', emitErr);
@@ -501,6 +507,13 @@ const totalPrice = hours * pricePerHour;
       if (global.io) {
         const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
         global.io.emit('booking-created', { booking: populated });
+
+          if (booking.providerId) {
+    global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
+      booking: populated,
+      type: "created"
+    });
+  }
       }
     } catch (emitErr) {
       console.warn('[createSellerWalkInBooking] emit error', emitErr);
@@ -770,6 +783,13 @@ const autoCancelUnpaidBookings = async () => {
           // update booking everywhere
           global.io.emit("booking-updated", { booking: populated });
 
+            if (booking.providerId) {
+    global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
+      booking: populated,
+      type: "created"
+    });
+  }
+
           // update parking slot UI
           global.io.emit("parking-slot-freed", {
             parkingId: booking.parkingSpace,
@@ -827,7 +847,11 @@ export const getProviderBookings = async (req, res) => {
         parkingSpaceAddress: parkingSpaceAddress || null,
       };
     });
-
+    if (global.io) {
+      global.io.to(`provider-${providerId}`).emit("provider-bookings", {
+        bookings: shaped
+      });
+    }
     return res.status(200).json({ bookings: shaped });
   } catch (err) {
     console.error('getProviderBookings error', err);
@@ -880,6 +904,13 @@ export const updateBookingStatus = async (req, res) => {
           .populate('parkingSpace')
           .populate('user', 'name email');
         global.io.emit('booking-updated', { booking: populated });
+
+          if (booking.providerId) {
+    global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
+      booking: populated,
+      type: "updated"
+    });
+  }
     }
     } catch (emitErr) {
       console.warn('[updateBookingStatus] emit error', emitErr);
@@ -1046,6 +1077,13 @@ export const deleteById = async (req, res) => {
       if (global.io) {
         const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
         global.io.emit('booking-updated', { booking: populated });
+
+          if (booking.providerId) {
+    global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
+      booking: populated,
+      type: "created"
+    });
+  }
       }
     } catch (emitErr) {
       console.warn('[deleteById] emit error', emitErr);
@@ -1266,6 +1304,13 @@ export const verifyOTP = async (req, res) => {
         if (global.io) {
           const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
           global.io.emit('booking-updated', { booking: populated });
+
+            if (booking.providerId) {
+    global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
+      booking: populated,
+      type: "updated"
+    });
+  }
         }
       } catch (emitErr) {
         console.warn('[verifyOTP] emit error', emitErr);

@@ -175,6 +175,15 @@ const connectedProviders = {};
 io.on('connection', (socket) => {
   console.log('New user connected:', socket.id);
 
+socket.on("join-provider-bookings", (providerId) => {
+  if (!providerId) return;
+
+  const room = `provider-${providerId}`;
+  socket.join(room);
+
+  console.log(`Provider joined booking room: ${room}`);
+});
+
   socket.on('register-provider', async (data) => {
     try {
       console.log('Registering provider:', data?.userId);
