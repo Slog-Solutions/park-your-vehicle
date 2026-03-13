@@ -79,3 +79,35 @@ export const getBuyerComments = async (req, res) => {
     return res.status(500).json({ message: error.message });
   }
 };
+
+
+
+export const getRatingByBookingId = async (req, res) => {
+  try {
+
+    const { bookingId } = req.params;
+
+    console.log("Booking Id:", bookingId);
+
+    const rating = await SellerToBuyerRating.findOne({ bookingId: bookingId })
+      .populate("sellerId", "name email") // populate only actual schema fields
+      .populate("buyerId", "name email")
+
+
+    if (!rating) {
+      return res.status(404).json({
+        success: false,
+        message: "No rating available"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Rating fetched successfully",
+      rating
+    });
+
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
