@@ -7,7 +7,6 @@ import ParkFinderSecondUser from '../models/User.js';
 import UserToken from '../models/UserToken.js';
 import NotificationService from '../service/NotificationService.js';
 import BookedSlot from '../models/BookedSlot.js';
-import { scheduleBookingNotifications } from '../worker/scheduleNotifications.js';
 
 const twilioClient =
   process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN
@@ -209,11 +208,13 @@ export const createBooking = async (req, res) => {
       paymentStatus: 'pending',
       bookingType:"buyer",
       overdueFinePaid: true,
+      checkinReminderSent: false,
+    checkoutReminderSent: false,
     });
 
     await booking.save();
 
-    await scheduleBookingNotifications(booking)
+
 
     // Audit
     try {
