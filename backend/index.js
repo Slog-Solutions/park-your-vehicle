@@ -40,7 +40,7 @@ import supportRoutes from './routes/support.js';
 import swaggerUi from 'swagger-ui-express';
 import { swaggerSpec } from './swagger.js';
 
-// import "./worker/notificationWorker.js"
+import "./worker/notificationWorker.js"
 
 // ------------------------------
 // Environment
