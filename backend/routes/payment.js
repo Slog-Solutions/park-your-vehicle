@@ -309,6 +309,17 @@ router.post('/verify-payment', protect, async (req, res) => {
       booking.secondOtpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
       booking.overdueFinePaid = true;
       booking.status = "active"
+        // ✅ Extend session by 1 hour after fine payment
+  const oneHour = 60 * 60 * 1000;
+
+  const baseTime = booking.sessionEndAt
+    ? new Date(booking.sessionEndAt).getTime()
+    : Date.now();
+
+  const newEnd = new Date(baseTime + oneHour);
+
+  booking.sessionEndAt = newEnd;
+  booking.endTime = newEnd;
 
       // do NOT set completedAt or change status to 'completed' or 'active' here.
     }

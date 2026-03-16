@@ -7,7 +7,7 @@ import ParkFinderSecondUser from '../models/User.js';
 import UserToken from '../models/UserToken.js';
 import NotificationService from '../service/NotificationService.js';
 import BookedSlot from '../models/BookedSlot.js';
-// import { scheduleBookingNotifications } from '../worker/scheduleNotifications.js';
+import { scheduleBookingNotifications } from '../worker/scheduleNotifications.js';
 
 const twilioClient =
   process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN
@@ -111,9 +111,11 @@ const cleanupOverdueBookings = async () => {
     const overdue = await Booking.find({
       sessionEndAt: { $lte: now },
       status: { $in: ['confirmed', 'active'] },
+      overdueFinePaid: { $ne: true } 
     });
 
     for (const b of overdue) {
+       if (b.overdueFinePaid) continue;
       b.status = 'overdue';
       b.overdueFinePaid = false;
       await b.save();
@@ -211,7 +213,7 @@ export const createBooking = async (req, res) => {
 
     await booking.save();
 
-    // await scheduleBookingNotifications(booking)
+    await scheduleBookingNotifications(booking)
 
     // Audit
     try {
