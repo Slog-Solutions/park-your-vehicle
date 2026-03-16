@@ -308,6 +308,7 @@ router.post('/verify-payment', protect, async (req, res) => {
       booking.secondOtp = generatedOtp;
       booking.secondOtpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
       booking.overdueFinePaid = true;
+      booking.status = "active"
 
       // do NOT set completedAt or change status to 'completed' or 'active' here.
     }
