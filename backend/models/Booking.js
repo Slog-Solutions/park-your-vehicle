@@ -119,6 +119,16 @@ const bookingSchema = new mongoose.Schema({
     default: null,
   },
 
+  // notification flags
+checkinReminderSent: {
+  type: Boolean,
+  default: false,
+},
+checkoutReminderSent: {
+  type: Boolean,
+  default: false,
+},
+
   // second / checkout OTP
   secondOtp: {
     type: String,
