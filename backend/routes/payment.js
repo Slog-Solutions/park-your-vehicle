@@ -449,4 +449,89 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
   }
 });
 
+
+  router.get('/user-payment-details', protect, async (req, res) => {
+  try {
+    const providerId = req.user._id;
+
+    // 1. Find seller parking spaces
+    const spaces = await ParkingSpace.find({ owner: providerId }).select("_id");
+
+    if (!spaces.length) {
+      return res.status(200).json({
+        payments: [],
+        message: "No parking spaces found"
+      });
+    }
+
+    // 2. Extract IDs
+    const spaceIds = spaces.map(s => s._id);
+
+    // 3. Find paid bookings
+    const bookings = await Booking.find({
+      parkingSpace: { $in: spaceIds },
+      paymentStatus: "paid"
+    })
+      .populate("user", "name email phone")
+      .populate("parkingSpace", "title address")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    // 4. Format response
+    const payments = bookings.map(b => {
+      const addr = b?.parkingSpace?.address || {};
+
+      return {
+        bookingId: b._id,
+        user: b.user,
+
+        parkingSpaceTitle: b?.parkingSpace?.title || null,
+        parkingSpaceAddress: [
+          addr.street,
+          addr.city,
+          addr.zipCode,
+          addr.state,
+          addr.country
+        ].filter(Boolean).join(", "),
+
+        // 💰 Payment
+        payment: {
+          status: b.paymentStatus,
+          method: b.paymentMethod,
+          amount: b.totalPrice,
+          paymentId: b.paymentId,
+          orderId: b.orderId || null
+        },
+
+        // 📅 Booking
+        bookingDetails: {
+          startTime: b.startTime,
+          endTime: b.endTime,
+          status: b.status,
+          bookingType: b.bookingType,
+        },
+
+        // 🚗 Vehicle
+        vehicle: {
+          number: b.vehicleNumber,
+          type: b.vehicleType,
+          model: b.vehicleModel,
+        },
+
+        createdAt: b.createdAt
+      };
+    });
+
+    return res.status(200).json({ payments });
+
+  } catch (error) {
+    console.error("user-payment-details error:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch payment details",
+      error: error.message
+    });
+  }
+});
+
 export default router;
