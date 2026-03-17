@@ -4,6 +4,7 @@ const api = axios.create({
   baseURL: `${import.meta.env.VITE_BASE_URL}/api`,
 });
 
+console.log("base url : ", import.meta.env.VITE_BASE_URL)
 // Request interceptor to add auth token
 api.interceptors.request.use((config) => {
   // ensure headers object exists
