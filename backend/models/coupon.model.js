@@ -57,6 +57,14 @@ const couponSchema = new mongoose.Schema(
           type: mongoose.Schema.Types.ObjectId,
           ref: "ParkFinderSecondUser",
         },
+            email: {
+      type: String,
+      default: null,
+    },
+    phone: {
+      type: String,
+      default: null,
+    },
         usedAt: {
           type: Date,
           default: Date.now,
@@ -102,10 +110,14 @@ couponSchema.methods.isValidNow = function () {
 };
 
 // 🔹 Check if user already used
-couponSchema.methods.isUsedByUser = function (userId) {
-  return this.usedBy.some(
-    (entry) => entry.user.toString() === userId.toString()
-  );
+couponSchema.methods.isUsedByUser = function (userId, email, phone) {
+  return this.usedBy.some((entry) => {
+    return (
+      (userId && entry.user?.toString() === userId.toString()) ||
+      (email && entry.email === email) ||
+      (phone && entry.phone === phone)
+    );
+  });
 };
 
 // 🔹 Usage limit
@@ -115,13 +127,13 @@ couponSchema.methods.isUsageLimitReached = function () {
 };
 
 // 🔹 Validate coupon
-couponSchema.methods.validateCoupon = function (userId, totalAmount) {
+couponSchema.methods.validateCoupon = function (userId, totalAmount, email, phone) {
   if (!this.isValidNow()) {
     throw new Error("Coupon expired");
   }
 
-  if (this.isUsedByUser(userId)) {
-    throw new Error("Coupon already used by this user");
+  if (this.isUsedByUser(userId, email, phone)) {
+    throw new Error("Coupon already used");
   }
 
   if (this.isUsageLimitReached()) {
@@ -129,9 +141,7 @@ couponSchema.methods.validateCoupon = function (userId, totalAmount) {
   }
 
   if (totalAmount < this.minimumOrderAmount) {
-    throw new Error(
-      `Minimum order amount is ₹${this.minimumOrderAmount}`
-    );
+    throw new Error(`Minimum order amount is ₹${this.minimumOrderAmount}`);
   }
 
   return true;

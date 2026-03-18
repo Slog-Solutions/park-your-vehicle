@@ -26,7 +26,7 @@ const bookingTimers = new Map();
 
 /* -------------------- helpers -------------------- */
 
-const releaseParkingSpot = async (parkingId, booking = null) => {
+export const releaseParkingSpot = async (parkingId, booking = null) => {
   try {
     if (!parkingId) return null;
 
