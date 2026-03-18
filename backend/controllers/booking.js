@@ -7,6 +7,7 @@ import ParkFinderSecondUser from '../models/User.js';
 import UserToken from '../models/UserToken.js';
 import NotificationService from '../service/NotificationService.js';
 import BookedSlot from '../models/BookedSlot.js';
+import { sendNotificationToUser } from '../cronjob.js';
 
 const twilioClient =
   process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN
@@ -213,7 +214,11 @@ export const createBooking = async (req, res) => {
     });
 
     await booking.save();
-
+await sendNotificationToUser(
+  booking,
+  "Booking Created",
+  "Your parking is booked. Pay now to avoid cancellation."
+);
 
 
     // Audit
@@ -1270,13 +1275,21 @@ export const verifyOTP = async (req, res) => {
       booking.otpVerified = true;
       booking.startedAt = new Date();
 
-      let sessionMs = 60 * 60 * 1000;
-      if (booking.startTime && booking.endTime) {
-        const delta = new Date(booking.endTime).getTime() - new Date(booking.startTime).getTime();
-        sessionMs = delta > 0 ? delta : sessionMs;
-      }
+      // let sessionMs = 60 * 60 * 1000;
+      // if (booking.startTime && booking.endTime) {
+      //   const delta = new Date(booking.endTime).getTime() - new Date(booking.startTime).getTime();
+      //   sessionMs = delta > 0 ? delta : sessionMs;
+      // }
 
-      booking.sessionEndAt = new Date(booking.startedAt.getTime() + sessionMs);
+      // booking.sessionEndAt = new Date(booking.startedAt.getTime() + sessionMs);
+
+      if (booking.endTime) {
+  booking.sessionEndAt = new Date(booking.endTime);
+} else {
+  booking.sessionEndAt = new Date(
+    booking.startedAt.getTime() + 60 * 60 * 1000
+  );
+}
 
       booking.otp = null;
       booking.otpProvider = 'local';
@@ -1338,6 +1351,11 @@ export const verifyOTP = async (req, res) => {
       booking.otpExpires = null;
       booking.otpVerified = true;
       await booking.save();
+      await sendNotificationToUser(
+  booking,
+  "Check-in Successful",
+  "Your parking session has started successfully."
+);
 
       if (bookingTimers.has(booking._id.toString())) {
         clearTimeout(bookingTimers.get(booking._id.toString()));
@@ -1431,6 +1449,11 @@ export const verifySecondOtp = async (req, res) => {
     booking.otpVerified = true;
 
     await booking.save();
+    await sendNotificationToUser(
+  booking,
+  "Check-out Successful",
+  "Your parking session has ended ."
+);
 
     try {
       if (bookingTimers && bookingTimers.has(booking._id.toString())) {

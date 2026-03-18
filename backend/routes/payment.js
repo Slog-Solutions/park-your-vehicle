@@ -30,6 +30,8 @@ import { protect } from '../middleware/auth.js';
 import Booking from '../models/Booking.js';
 import { scheduleBookingEndReminders } from '../utils/notificationScheduler.js';
 import ParkingSpace from '../models/ParkingSpace.js';
+import { Coupon } from '../models/coupon.model.js';
+import { sendNotificationToUser } from '../cronjob.js';
 
 const router = express.Router();
 
@@ -199,7 +201,8 @@ router.post("/create-qr", protect, async (req, res) => {
 
 router.post('/initiate-payment', protect, async (req, res) => {
   try {
-    const { bookingId, amount, isPaise } = req.body;
+    const { bookingId, amount, isPaise, } = req.body;
+
     if (!bookingId) return res.status(400).json({ success: false, message: 'bookingId required' });
     if (amount === undefined || amount === null || amount === '') {
       return res.status(400).json({ success: false, message: 'amount required' });
@@ -244,6 +247,7 @@ router.post('/initiate-payment', protect, async (req, res) => {
 router.post('/verify-payment', protect, async (req, res) => {
   try {
     const { bookingId, razorpay_order_id, razorpay_payment_id, razorpay_signature, extend, fine } = req.body;
+    const { couponId, discount } = req.body;
     if (!bookingId || !razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
       return res.status(400).json({ success: false, message: 'Missing required verification fields' });
     }
@@ -324,12 +328,48 @@ router.post('/verify-payment', protect, async (req, res) => {
       // do NOT set completedAt or change status to 'completed' or 'active' here.
     }
 
-    await booking.save();
+
+
+    let coupon = null;
+
+if (couponId) {
+  coupon = await Coupon.findById(couponId);
+
+  if (!coupon) {
+    return res.status(400).json({ success: false, message: "Invalid coupon" });
+  }
+
+  // security validation
+  if (coupon.isUsedByUser(req.user._id)) {
+    return res.status(400).json({ success: false, message: "Coupon already used" });
+  }
+
+  if (!coupon.isValidNow()) {
+    return res.status(400).json({ success: false, message: "Coupon expired" });
+  }
+
+booking.coupon = {
+  code: coupon.code,
+  discountAmount: discount,
+  couponId: coupon._id
+};
+}
+
+await booking.save();
+
+if (coupon) {
+  await markCouponUsed(req.user._id, coupon._id);
+}
 
     //send notification after paid
 if (booking.paymentStatus === 'paid') {
   scheduleBookingEndReminders(booking);
 }
+await sendNotificationToUser(
+  booking,
+  "Payment Successful",
+  "Your slot is confirmed. You can check-in at scheduled time."
+);
 
     // Load populated booking for return and emit via socket
     const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');

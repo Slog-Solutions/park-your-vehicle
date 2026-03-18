@@ -89,49 +89,79 @@ import UserToken from './models/UserToken.js';
 import NotificationService from './service/NotificationService.js';
 
 // Helper: send notification to all tokens for user, skip invalid
-const sendNotificationToUser = async (booking, minutesBefore) => {
+// const sendNotificationToUser = async (booking, minutesBefore) => {
+//   if (!booking.user) return;
+
+//   try {
+//     console.log(`[Reminder] Preparing to send ${minutesBefore}-min reminder for booking ${booking._id}`);
+
+//     const tokens = (await UserToken.find({ userId: booking.user }).select('token -_id'))
+//       .map(t => t.token)
+//       .filter(Boolean);
+
+//     console.log(`[Reminder] Found ${tokens.length} tokens for user ${booking.user}`);
+
+//     if (!tokens.length) return;
+
+//     const title = 'Parking time ending soon';
+//     const body = `Your parking session will end in ${minutesBefore} minutes. Consider extending if needed.`;
+
+//     for (const token of tokens) {
+//       try {
+//         console.log(`[Reminder] Sending notification to token: ${token}`);
+
+//         await NotificationService.sendToDevice(token, title, body);
+
+//         console.log(`[Reminder] Notification sent successfully to ${token}`);
+
+//       } catch (err) {
+
+//         if (err.code === 'messaging/registration-token-not-registered') {
+//           console.warn(`[Reminder] Invalid FCM token skipped: ${token}`);
+//         } else {
+//           console.error(`[Reminder] FCM error for token ${token}`, err);
+//         }
+
+//       }
+//     }
+
+//     console.log(`[Reminder] Completed sending ${minutesBefore}-min reminder for booking ${booking._id}`);
+
+//   } catch (err) {
+//     console.error('[Reminder] Failed to send notification', err);
+//   }
+// };
+
+export const sendNotificationToUser = async (booking, title, body) => {
   if (!booking.user) return;
 
   try {
-    console.log(`[Reminder] Preparing to send ${minutesBefore}-min reminder for booking ${booking._id}`);
+    const userId = booking.user?._id || booking.user;
 
-    const tokens = (await UserToken.find({ userId: booking.user }).select('token -_id'))
+    const tokens = (await UserToken.find({ userId }).select('token -_id'))
       .map(t => t.token)
       .filter(Boolean);
 
-    console.log(`[Reminder] Found ${tokens.length} tokens for user ${booking.user}`);
-
     if (!tokens.length) return;
-
-    const title = 'Parking time ending soon';
-    const body = `Your parking session will end in ${minutesBefore} minutes. Consider extending if needed.`;
 
     for (const token of tokens) {
       try {
-        console.log(`[Reminder] Sending notification to token: ${token}`);
-
         await NotificationService.sendToDevice(token, title, body);
-
-        console.log(`[Reminder] Notification sent successfully to ${token}`);
-
       } catch (err) {
-
         if (err.code === 'messaging/registration-token-not-registered') {
-          console.warn(`[Reminder] Invalid FCM token skipped: ${token}`);
-        } else {
-          console.error(`[Reminder] FCM error for token ${token}`, err);
-        }
+          console.warn(`Invalid token removed: ${token}`);
 
+          // ✅ optional: delete invalid token
+          await UserToken.deleteOne({ token });
+        } else {
+          console.error('FCM error:', err);
+        }
       }
     }
-
-    console.log(`[Reminder] Completed sending ${minutesBefore}-min reminder for booking ${booking._id}`);
-
   } catch (err) {
-    console.error('[Reminder] Failed to send notification', err);
+    console.error('Notification error', err);
   }
 };
-
 
 // Main cron job function
 export const startBookingReminderCron = () => {
@@ -153,8 +183,12 @@ cron.schedule('* * * * *', async () => {
 
     for (const booking of bookings) {
 
-      const startTs = new Date(booking.startTime).getTime();
-      const endTs = new Date(booking.sessionEndAt || booking.endTime).getTime();
+if (!booking.startTime || !booking.endTime) continue;
+
+const startTs = new Date(booking.startTime).getTime();
+const endTs = new Date(booking.sessionEndAt || booking.endTime).getTime();
+
+if (isNaN(startTs) || isNaN(endTs)) continue;
 
       const startRemaining = Math.ceil((startTs - now.getTime()) / 60000);
       const endRemaining = Math.ceil((endTs - now.getTime()) / 60000);
@@ -164,46 +198,67 @@ cron.schedule('* * * * *', async () => {
       // -------------------------
       // CHECK-IN REMINDER (5 min before start)
       // -------------------------
-if (startRemaining === 5 && !booking.checkinReminderSent) {
-
+if (startRemaining <= 5 && startRemaining > 3 && !booking.checkinReminderSent){
   await sendNotificationToUser(
     booking,
-    "Your parking booking starts in 5 minutes"
+    "Check-in Reminder",
+    "Your parking starts in 5 minutes."
   );
 
   booking.checkinReminderSent = true;
   await booking.save();
-
 }
 
       // -------------------------
       // CHECKOUT REMINDER (5 min before end)
       // -------------------------
-if (endRemaining === 5 && !booking.checkoutReminderSent) {
+const durationMinutes = Math.ceil((endTs - startTs) / 60000);
 
+let reminderTime = 10;
+if (durationMinutes >= 60) reminderTime = 30;
+
+if (endRemaining <= reminderTime && endRemaining > reminderTime - 2 && !booking.checkoutReminderSent) {
   await sendNotificationToUser(
     booking,
-    "Your parking session will end in 5 minutes"
+    "Checkout Reminder",
+    `Your parking will end in ${reminderTime} minutes.`
   );
 
   booking.checkoutReminderSent = true;
   await booking.save();
-
 }
 
       // -------------------------
       // MARK OVERDUE
       // -------------------------
-      if (endRemaining <= 0 && booking.status === "active") {
+if (endRemaining <= 0 && booking.status === "active") {
+  booking.status = "overdue";
+  booking.overdueFinePaid = false;
 
-        booking.status = "overdue";
-        booking.overdueFinePaid = false;
+  booking.overdueStartAt = new Date(); // ⭐ important
 
-        await booking.save();
+  await booking.save();
+}
 
-        console.log(`[Cron] Booking marked overdue ${booking._id}`);
+if (
+  booking.status === "overdue" &&
+  booking.overdueStartAt
+) {
+  const overdueMinutes = Math.floor(
+    (now.getTime() - new Date(booking.overdueStartAt).getTime()) / 60000
+  );
 
-      }
+  if (overdueMinutes >= 5 && !booking.overdueReminderSent) {
+    await sendNotificationToUser(
+      booking,
+      "Overdue Alert",
+      "Your booking is overdue. Pay now to avoid additional fine."
+    );
+
+    booking.overdueReminderSent = true;
+    await booking.save();
+  }
+}
 
     }
 
