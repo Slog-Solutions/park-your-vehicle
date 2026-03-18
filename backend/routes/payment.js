@@ -193,7 +193,8 @@ router.post("/create-qr", protect, async (req, res) => {
 
     res.status(500).json({
       success: false,
-      message: "QR creation failed"
+      message: "QR creation failed",
+      error:err
     });
 
   }
@@ -308,27 +309,12 @@ router.post('/verify-payment', protect, async (req, res) => {
     if (fine === true || fine === 'true' || fine === 1) {
       // DO NOT change endTime or set status to active here.
       // We only generate secondOtp (checkout OTP) and keep booking.status as-is (likely 'overdue').
+      booking.overdueFinePaid = true;
       generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
       booking.secondOtp = generatedOtp;
       booking.secondOtpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
-      booking.overdueFinePaid = true;
       booking.status = "active"
-        // ✅ Extend session by 1 hour after fine payment
-  const oneHour = 60 * 60 * 1000;
-
-  const baseTime = booking.sessionEndAt
-    ? new Date(booking.sessionEndAt).getTime()
-    : Date.now();
-
-  const newEnd = new Date(baseTime + oneHour);
-
-  booking.sessionEndAt = newEnd;
-  booking.endTime = newEnd;
-
-      // do NOT set completedAt or change status to 'completed' or 'active' here.
     }
-
-
 
     let coupon = null;
 

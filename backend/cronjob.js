@@ -87,6 +87,7 @@ import cron from 'node-cron';
 import Booking from './models/Booking.js';
 import UserToken from './models/UserToken.js';
 import NotificationService from './service/NotificationService.js';
+import { releaseParkingSpot } from './controllers/booking.js';
 
 // Helper: send notification to all tokens for user, skip invalid
 // const sendNotificationToUser = async (booking, minutesBefore) => {
@@ -168,106 +169,161 @@ export const startBookingReminderCron = () => {
 
   console.log('Booking reminder cron started...');
 
-  // Run every minute
-cron.schedule('* * * * *', async () => {
+  cron.schedule('* * * * *', async () => {
 
-  console.log(`[Cron] Running booking reminder check at ${new Date().toISOString()}`);
+    console.log(`[Cron] Running booking reminder check at ${new Date().toISOString()}`);
 
-  try {
+    try {
 
-    const now = new Date();
+      const now = new Date();
 
-    const bookings = await Booking.find({
-      status: { $in: ['accepted','active'] }
-    }).populate('user','name email');
+      const bookings = await Booking.find({
+        status: { $in: ['accepted', 'active', 'overdue'] }
+      }).populate('user', 'name email');
 
-    for (const booking of bookings) {
+      for (const booking of bookings) {
 
-if (!booking.startTime || !booking.endTime) continue;
+        // ✅ skip invalid
+        if (!booking.startTime || !booking.endTime) continue;
 
-const startTs = new Date(booking.startTime).getTime();
-const endTs = new Date(booking.sessionEndAt || booking.endTime).getTime();
+        const startTs = new Date(booking.startTime).getTime();
+        const endTs = new Date(booking.sessionEndAt || booking.endTime).getTime();
 
-if (isNaN(startTs) || isNaN(endTs)) continue;
+        if (isNaN(startTs) || isNaN(endTs)) continue;
 
-      const startRemaining = Math.ceil((startTs - now.getTime()) / 60000);
-      const endRemaining = Math.ceil((endTs - now.getTime()) / 60000);
+        const startRemaining = Math.ceil((startTs - now.getTime()) / 60000);
+        const endRemaining = Math.ceil((endTs - now.getTime()) / 60000);
 
-      console.log(`[Cron] Booking ${booking._id} start in ${startRemaining} min, end in ${endRemaining} min`);
+        console.log(`[Cron] Booking ${booking._id} start in ${startRemaining} min, end in ${endRemaining} min`);
 
-      // -------------------------
-      // CHECK-IN REMINDER (5 min before start)
-      // -------------------------
-if (startRemaining <= 5 && startRemaining > 3 && !booking.checkinReminderSent){
-  await sendNotificationToUser(
-    booking,
-    "Check-in Reminder",
-    "Your parking starts in 5 minutes."
-  );
+        // 🚫 prevent re-processing
+        if (booking.status === "cancelled" || booking.status === "completed") continue;
 
-  booking.checkinReminderSent = true;
-  await booking.save();
-}
+        // =========================
+        // ✅ CHECK-IN REMINDER
+        // =========================
+        if (
+          startRemaining <= 5 &&
+          startRemaining > 3 &&
+          !booking.checkinReminderSent
+        ) {
+          await sendNotificationToUser(
+            booking,
+            "Check-in Reminder",
+            "Your parking starts in 5 minutes."
+          );
 
-      // -------------------------
-      // CHECKOUT REMINDER (5 min before end)
-      // -------------------------
-const durationMinutes = Math.ceil((endTs - startTs) / 60000);
+          booking.checkinReminderSent = true;
+          await booking.save();
+        }
 
-let reminderTime = 10;
-if (durationMinutes >= 60) reminderTime = 30;
+        // =========================
+        // ✅ AUTO CANCEL (NO CHECK-IN)
+        // =========================
+        if (
+          booking.paymentStatus === "paid" &&
+          booking.status === "accepted"
+        ) {
+          // 10 min grace after end
+          if (endRemaining <= -10) {
 
-if (endRemaining <= reminderTime && endRemaining > reminderTime - 2 && !booking.checkoutReminderSent) {
-  await sendNotificationToUser(
-    booking,
-    "Checkout Reminder",
-    `Your parking will end in ${reminderTime} minutes.`
-  );
+            booking.status = "cancelled";
+            booking.cancelledAt = new Date();
 
-  booking.checkoutReminderSent = true;
-  await booking.save();
-}
+            await booking.save();
 
-      // -------------------------
-      // MARK OVERDUE
-      // -------------------------
-if (endRemaining <= 0 && booking.status === "active") {
-  booking.status = "overdue";
-  booking.overdueFinePaid = false;
+            console.log(`[Cron] Auto cancelled (no check-in): ${booking._id}`);
 
-  booking.overdueStartAt = new Date(); // ⭐ important
+            // ✅ release slot ONLY if it was occupied
+            try {
+              if (booking.parkingSpace && booking.startedAt) {
+                await releaseParkingSpot(booking.parkingSpace, booking);
+              }
+            } catch (err) {
+              console.warn("Slot release failed:", err);
+            }
 
-  await booking.save();
-}
+            // ✅ notify user
+            await sendNotificationToUser(
+              booking,
+              "Booking Cancelled",
+              "Your booking was cancelled because you did not check in on time."
+            );
 
-if (
-  booking.status === "overdue" &&
-  booking.overdueStartAt
-) {
-  const overdueMinutes = Math.floor(
-    (now.getTime() - new Date(booking.overdueStartAt).getTime()) / 60000
-  );
+            continue; // ⛔ stop further processing
+          }
+        }
 
-  if (overdueMinutes >= 5 && !booking.overdueReminderSent) {
-    await sendNotificationToUser(
-      booking,
-      "Overdue Alert",
-      "Your booking is overdue. Pay now to avoid additional fine."
-    );
+        // =========================
+        // ✅ CHECKOUT REMINDER
+        // =========================
+        const durationMinutes = Math.ceil((endTs - startTs) / 60000);
 
-    booking.overdueReminderSent = true;
-    await booking.save();
-  }
-}
+        let reminderTime = 10;
+        if (durationMinutes >= 60) reminderTime = 30;
 
+        if (
+          endRemaining <= reminderTime &&
+          endRemaining > reminderTime - 2 &&
+          !booking.checkoutReminderSent
+        ) {
+          await sendNotificationToUser(
+            booking,
+            "Checkout Reminder",
+            `Your parking will end in ${reminderTime} minutes.`
+          );
+
+          booking.checkoutReminderSent = true;
+          await booking.save();
+        }
+
+        // =========================
+        // ✅ MARK OVERDUE
+        // =========================
+        if (
+          endRemaining <= 0 &&
+          booking.status === "active" &&
+          !booking.overdueFinePaid
+        ) {
+          booking.status = "overdue";
+          booking.overdueFinePaid = false;
+          booking.overdueStartAt = new Date();
+
+          await booking.save();
+
+          console.log(`[Cron] Booking overdue: ${booking._id}`);
+        }
+
+        // =========================
+        // ✅ OVERDUE REMINDER
+        // =========================
+        if (
+          booking.status === "overdue" &&
+          booking.overdueStartAt &&
+          !booking.overdueFinePaid
+        ) {
+          const overdueMinutes = Math.floor(
+            (now.getTime() - new Date(booking.overdueStartAt).getTime()) / 60000
+          );
+
+          if (overdueMinutes >= 5 && !booking.overdueReminderSent) {
+            await sendNotificationToUser(
+              booking,
+              "Overdue Alert",
+              "Your booking is overdue. Pay now to avoid additional fine."
+            );
+
+            booking.overdueReminderSent = true;
+            await booking.save();
+          }
+        }
+
+      }
+
+    } catch (err) {
+      console.error("[Cron] Error", err);
     }
 
-  } catch (err) {
-
-    console.error("[Cron] Error", err);
-
-  }
-
-});
+  });
 
 };

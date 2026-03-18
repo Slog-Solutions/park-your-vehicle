@@ -82,6 +82,35 @@ export const getCoupon = async (req, res) => {
   }
 };
 
+export const getAvailableCoupons = async (req, res) => {
+  try {
+    const userId = req.user?._id;
+    const email = req.user?.email;
+    const phone = req.user?.phone;
+
+    const coupons = await Coupon.find({
+      isActive: true,
+    });
+
+    const validCoupons = coupons.filter((coupon) => {
+      return (
+        coupon.isValidNow() &&
+        !coupon.isUsedByUser(userId, email, phone)
+      );
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: validCoupons,
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch coupons",
+    });
+  }
+};
 
 // TOGGLE STATUS
 export const toggleCouponStatus = async (req, res) => {
@@ -148,14 +177,10 @@ export const deleteCoupon = async (req, res) => {
 export const applyCoupon = async (req, res) => {
   try {
     const { code, totalAmount } = req.body;
-    const userId = req.user._id;
 
-    if (!code || !totalAmount) {
-      return res.status(400).json({
-        success: false,
-        message: "Coupon code and total amount are required",
-      });
-    }
+    const userId = req.user?._id;
+    const email = req.user?.email;
+    const phone = req.user?.phone;
 
     const coupon = await Coupon.findOne({
       code: code.toUpperCase(),
@@ -169,7 +194,7 @@ export const applyCoupon = async (req, res) => {
     }
 
     try {
-      coupon.validateCoupon(userId, totalAmount);
+      coupon.validateCoupon(userId, totalAmount, email, phone);
     } catch (err) {
       return res.status(400).json({
         success: false,
@@ -178,24 +203,19 @@ export const applyCoupon = async (req, res) => {
     }
 
     const discount = coupon.calculateDiscount(totalAmount);
-    const finalAmount = Math.max(totalAmount - discount, 0);
 
     return res.status(200).json({
       success: true,
       data: {
         originalAmount: totalAmount,
-        finalAmount,
+        finalAmount: totalAmount - discount,
         discount,
         couponCode: coupon.code,
         couponId: coupon._id,
       },
     });
   } catch (err) {
-    console.error("Error:", err);
-    return res.status(500).json({
-      success: false,
-      message: "Server error while applying coupon",
-    });
+    return res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
