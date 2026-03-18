@@ -560,4 +560,72 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
   }
 });
 
+
+// create qr buyer
+router.post("/create-buyer-qr", protect, async (req, res) => {
+  try {
+
+    const { bookingId, totalAmout } = req.body;
+    console.log("booking id : ",bookingId)
+
+    const booking = await Booking.findById(bookingId);
+
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found"
+      });
+    }
+
+    if (booking.paymentStatus === "paid") {
+      return res.status(400).json({
+        success: false,
+        message: "Booking already paid"
+      });
+    }
+
+    const amountPaise = totalAmout
+
+    const closeBy = Math.floor(Date.now() / 1000) + 10 * 60;
+
+    const qr = await razorpay.qrCode.create({
+
+      type: "upi_qr",
+      name: `booking_${booking._id.toString().slice(-6)}`,
+      usage: "single_use",
+      fixed_amount: true,
+      payment_amount: amountPaise,
+      description: `Parking booking ${booking._id}`,
+      close_by: closeBy,
+
+      notes: {
+        bookingId: booking._id.toString()
+      }
+
+    });
+
+    booking.qrCodeId = qr.id;
+
+    await booking.save();
+
+    res.json({
+      success: true,
+      qrId: qr.id,
+      qrImage: qr.image_url,
+      amount: booking.totalPrice,
+      expiresAt: closeBy
+    });
+
+  } catch (err) {
+
+    console.error("QR creation error", err);
+
+    res.status(500).json({
+      success: false,
+      message: "QR creation failed",
+      error:err
+    });
+
+  }
+});
 export default router;
