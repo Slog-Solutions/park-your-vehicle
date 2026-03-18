@@ -39,6 +39,10 @@ import supportRoutes from './routes/support.js';
 // Swagger
 import swaggerUi from 'swagger-ui-express';
 import { swaggerSpec } from './swagger.js';
+import Api from 'twilio/lib/rest/Api.js';
+
+//coupon
+import couponRoutes from './routes/coupon.routes.js'
 
 // ------------------------------
 // Environment
@@ -153,6 +157,10 @@ app.use('/api/ratings', ratingRoutes);
 app.use('/api/seller-rating', sellerToBuyerRatingRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/partner/v1', partnerRoutes);
+
+//coupon routes
+
+app.use("/api/coupon",couponRoutes)
 
 // ------------------------------
 // Multer (initialize ONLY if/when needed for multipart endpoints)

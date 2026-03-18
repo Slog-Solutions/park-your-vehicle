@@ -499,25 +499,106 @@ export const getParkingSpaceById = async (req, res) => {
 };
 
 // Get My Parking Spaces
+// export const getMyParkingSpaces = async (req, res) => {
+//   try {
+//     const parkingSpaces = await ParkingSpace.find({
+//       owner: req.user._id,
+//       isDeleted: { $ne: true }
+//     }).sort('-createdAt');
+
+//     const normalized = parkingSpaces.map(ps => {
+//       const obj = ps.toObject();
+//       if (Array.isArray(obj.photos)) {
+//         obj.photos = obj.photos.map(p =>
+//           p?.startsWith('http') ? p : p?.startsWith('/') ? `${req.protocol}://${req.get('host')}${p}` : `${req.protocol}://${req.get('host')}/uploads/${p}`
+//         );
+//       }
+//       return obj;
+//     });
+
+//     res.json(normalized);
+//   } catch (error) {
+//     res.status(500).json({ message: 'Failed to get your parking spaces' });
+//   }
+// };
+
 export const getMyParkingSpaces = async (req, res) => {
   try {
+    const { startTime, endTime, startDate, endDate } = req.query;
+
     const parkingSpaces = await ParkingSpace.find({
       owner: req.user._id,
       isDeleted: { $ne: true }
     }).sort('-createdAt');
 
-    const normalized = parkingSpaces.map(ps => {
-      const obj = ps.toObject();
-      if (Array.isArray(obj.photos)) {
-        obj.photos = obj.photos.map(p =>
-          p?.startsWith('http') ? p : p?.startsWith('/') ? `${req.protocol}://${req.get('host')}${p}` : `${req.protocol}://${req.get('host')}/uploads/${p}`
-        );
+    let parsedStart = null;
+    let parsedEnd = null;
+
+    // Case 1: Full datetime (startTime + endTime)
+    if (startTime && endTime) {
+      parsedStart = new Date(startTime);
+      parsedEnd = new Date(endTime);
+
+      if (isNaN(parsedStart) || isNaN(parsedEnd) || parsedEnd <= parsedStart) {
+        return res.status(400).json({ message: 'Invalid startTime or endTime' });
       }
-      return obj;
-    });
+    }
+
+    // Case 2: Only date range (startDate + endDate)
+    else if (startDate && endDate) {
+      parsedStart = new Date(startDate);
+      parsedStart.setHours(0, 0, 0, 0);
+
+      parsedEnd = new Date(endDate);
+      parsedEnd.setHours(23, 59, 59, 999);
+
+      if (isNaN(parsedStart) || isNaN(parsedEnd) || parsedEnd <= parsedStart) {
+        return res.status(400).json({ message: 'Invalid startDate or endDate' });
+      }
+    }
+
+let normalized = await Promise.all(
+  parkingSpaces.map(async (ps) => {
+    const obj = ps.toObject();
+
+    const totalSpots = Number(ps.totalSpots || 0);
+
+    if (parsedStart && parsedEnd) {
+      const bookedCount = await BookedSlot.countDocuments({
+        parkingSpace: ps._id,
+        startTime: { $lt: parsedEnd },
+        endTime: { $gt: parsedStart },
+        status: { $in: ["accepted", "confirmed", "active"] }
+      });
+
+      obj.availableSpots = Math.max(0, totalSpots - bookedCount);
+    } else {
+      obj.availableSpots = Number(ps.availableSpots ?? totalSpots);
+    }
+
+    if (Array.isArray(obj.photos)) {
+      obj.photos = obj.photos.map(p =>
+        p?.startsWith('http')
+          ? p
+          : p?.startsWith('/')
+          ? `${req.protocol}://${req.get('host')}${p}`
+          : `${req.protocol}://${req.get('host')}/uploads/${p}`
+      );
+    }
+
+    return obj;
+  })
+);
+
+// ✅ IMPORTANT: filter INSIDE normalized (same variable)
+if (parsedStart && parsedEnd) {
+  normalized = normalized.filter(space => space.availableSpots > 0);
+}
 
     res.json(normalized);
+
   } catch (error) {
+    console.error(error);
     res.status(500).json({ message: 'Failed to get your parking spaces' });
   }
 };

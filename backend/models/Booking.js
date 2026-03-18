@@ -82,6 +82,14 @@ const bookingSchema = new mongoose.Schema({
     type:String,
     default:null
   },
+  coupon: {
+  code: String,
+  discountAmount: Number,
+  couponId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Coupon",
+  }
+},
   // OTPs
   otp: {
     type: String,
