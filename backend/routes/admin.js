@@ -200,7 +200,7 @@ router.post("/seed", async(req,res) => {
 });
 
 // === USERS: CRUD + BULK DELETE ===
-router.get("/users", protect, adminOnly, async (req, res) => {
+router.get("/users",  async (req, res) => {
   try {
     const users = await User.find();
     res.json({ users });
@@ -210,19 +210,299 @@ router.get("/users", protect, adminOnly, async (req, res) => {
   }
 });
 
+router.get("/get-users", protect, adminOnly, async (req, res) => {
+  try {
+    let {
+      isVerified,
+      kycStatus,
+      isCaptain,
+      state,
+      city,
+      region,
+      search,
+      page = 1,
+      limit = 20,
+    } = req.query;
+
+    // ✅ Convert types properly
+    page = Number(page) || 1;
+    limit = Number(limit) || 20;
+
+    const query = {};
+
+    // -------------------------
+    // Boolean filters
+    // -------------------------
+    if (isVerified !== undefined) {
+      query.isVerified = isVerified === "true";
+    }
+
+    if (isCaptain !== undefined) {
+      query.isCaptain = isCaptain === "true";
+    }
+
+    // -------------------------
+    // Exact filters
+    // -------------------------
+    if (kycStatus) {
+      query.kycStatus = kycStatus;
+    }
+
+    if (region) {
+      query.region = region;
+    }
+
+    // -------------------------
+    // Location filters (robust)
+    // -------------------------
+    if (state) {
+      query["kycData.state"] = {
+        $regex: state.trim(),
+        $options: "i",
+      };
+    }
+
+    if (city) {
+      query["kycData.city"] = {
+        $regex: city.trim(),
+        $options: "i",
+      };
+    }
+
+    // -------------------------
+    // Search filter
+    // -------------------------
+    if (search) {
+      const searchRegex = new RegExp(search.trim(), "i");
+
+      query.$or = [
+        { name: searchRegex },
+        { email: searchRegex },
+        { phone: searchRegex },
+      ];
+    }
+
+    // -------------------------
+    // Pagination
+    // -------------------------
+    const skip = (page - 1) * limit;
+
+    const [users, total] = await Promise.all([
+      User.find(query)
+        .select("-password")
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit),
+
+      User.countDocuments(query),
+    ]);
+
+    res.status(200).json({
+      users,
+      total,
+      page,
+      pages: Math.ceil(total / limit),
+    });
+
+  } catch (err) {
+    console.error("Error fetching users:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/locations', protect, adminOnly, async (req, res) => {
+  try {
+    const locations = await User.aggregate([
+      {
+        $project: {
+          state: { $ifNull: ["$kycData.state", ""] },
+          city: { $ifNull: ["$kycData.city", ""] }
+        }
+      },
+      {
+        $match: {
+          state: { $ne: "" },
+          city: { $ne: "" }
+        }
+      },
+      {
+        $group: {
+          _id: "$state", // keep original case for now
+          cities: { $addToSet: "$city" }
+        }
+      },
+      {
+        $project: {
+          _id: 0,
+          state: "$_id",
+          cities: 1
+        }
+      },
+      { $sort: { state: 1 } }
+    ]);
+
+    console.log('Locations:', locations); // debug: see what we get
+    res.json({ locations });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get("/dashboard-stats", protect, adminOnly, async (req, res) => {
+  try {
+    const now = new Date();
+
+    // Start of current month
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    // -------------------------
+    // USERS
+    // -------------------------
+    const totalUsers = await User.countDocuments({ isCaptain: false });
+    const totalCaptains = await User.countDocuments({ isCaptain: true });
+
+    const verifiedUsers = await User.countDocuments({ isVerified: true });
+
+    // -------------------------
+    // BOOKINGS
+    // -------------------------
+    const totalBookings = await Booking.countDocuments();
+
+    const activeBookings = await Booking.countDocuments({
+      status: { $in: ["confirmed", "pending", "accepted"] },
+    });
+
+    const monthlyBookings = await Booking.countDocuments({
+      createdAt: { $gte: startOfMonth },
+    });
+
+    // -------------------------
+    // REVENUE
+    // -------------------------
+    const revenueData = await Booking.aggregate([
+      { $match: { status: "completed" } },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: "$totalPrice" },
+        },
+      },
+    ]);
+
+    const revenue = revenueData[0]?.total || 0;
+
+    // Monthly revenue
+    const monthlyRevenueData = await Booking.aggregate([
+      {
+        $match: {
+          status: "completed",
+          createdAt: { $gte: startOfMonth },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: "$totalPrice" },
+        },
+      },
+    ]);
+
+    const monthlyRevenue = monthlyRevenueData[0]?.total || 0;
+
+    // -------------------------
+    // PARKING SPACES
+    // -------------------------
+    const totalSpaces = await ParkingSpace.countDocuments();
+
+    const occupiedSpaces = await ParkingSpace.countDocuments({
+      availableSpots: 0,
+    });
+
+    // -------------------------
+    // RESPONSE
+    // -------------------------
+    res.status(200).json({
+      totalUsers,
+      totalCaptains,
+      totalBookings,
+      monthlyBookings,
+      totalSpaces,
+      occupiedSpaces,
+      activeBookings,
+      revenue,
+      monthlyRevenue,
+      verifiedUsers,
+    });
+
+  } catch (err) {
+    console.error("Dashboard stats error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// router.put("/users/:id", protect, adminOnly, async (req, res) => {
+//   try {
+//     const { id } = req.params;
+//     const updateData = req.body;
+//     const user = await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
+//     if (!user) return res.status(404).json({ error: "User not found" });
+//     res.json({ user });
+//   } catch (err) {
+//     console.error("Error updating user:", err);
+//     res.status(500).json({ error: err.message });
+//   }
+// });
+
 router.put("/users/:id", protect, adminOnly, async (req, res) => {
   try {
     const { id } = req.params;
-    const updateData = req.body;
-    const user = await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
+    const { isActive, disableReason, disableHours } = req.body;
+
+    let updateData = {};
+
+    // -------------------------
+    // DISABLE USER
+    // -------------------------
+    if (isActive === false) {
+      const now = new Date();
+
+      updateData = {
+        isActive: false,
+        disabledAt: now,
+        disableReason: disableReason || "No reason provided",
+        disabledUntil: disableHours
+          ? new Date(now.getTime() + disableHours * 60 * 60 * 1000)
+          : null,
+      };
+    }
+
+    // -------------------------
+    // ENABLE USER
+    // -------------------------
+    if (isActive === true) {
+      updateData = {
+        isActive: true,
+        disabledAt: null,
+        disabledUntil: null,
+        disableReason: null,
+      };
+    }
+
+    const user = await User.findByIdAndUpdate(id, updateData, {
+      new: true,
+      runValidators: true,
+    });
+
     if (!user) return res.status(404).json({ error: "User not found" });
+
     res.json({ user });
+
   } catch (err) {
     console.error("Error updating user:", err);
     res.status(500).json({ error: err.message });
   }
 });
-
 router.patch("/users/:id/verify", protect, adminOnly, async (req, res) => {
   try {
     const { id } = req.params;

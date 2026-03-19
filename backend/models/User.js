@@ -64,6 +64,28 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
+  // ADD inside userSchema
+
+isActive: {
+  type: Boolean,
+  default: true, // true = active, false = disabled
+},
+
+disabledAt: {
+  type: Date,
+  default: null,
+},
+
+disabledUntil: {
+  type: Date,
+  default: null,
+},
+
+disableReason: {
+  type: String,
+  default: null,
+},
+  
   verificationToken: String,
   verificationExpire: Date,
   resetPasswordToken: String,
@@ -116,6 +138,22 @@ userSchema.pre('save', async function(next) {
 userSchema.methods.comparePassword = async function(candidatePassword) {
   return bcrypt.compare(candidatePassword, this.password);
 };
+
+// add this method  it auto enable when time period over for expired
+userSchema.methods.checkAndRestoreStatus = function () {
+  if (this.disabledUntil && new Date() > this.disabledUntil) {
+    this.isActive = true;
+    this.disabledUntil = null;
+    this.disableReason = null;
+  }
+};
+
+userSchema.index({ email: 1 });
+userSchema.index({ isCaptain: 1 });
+userSchema.index({ kycStatus: 1 });
+userSchema.index({ "kycData.state": 1 });
+userSchema.index({ "kycData.city": 1 });
+userSchema.index({ region: 1 });
 
 const User =  mongoose.model('ParkFinderSecondUser', userSchema);
 export default User
