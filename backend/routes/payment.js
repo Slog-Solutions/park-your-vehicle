@@ -612,7 +612,7 @@ router.post("/create-buyer-qr", protect, async (req, res) => {
       success: true,
       qrId: qr.id,
       qrImage: qr.image_url,
-      amount: booking.totalPrice,
+      amount: amountPaise,
       expiresAt: closeBy
     });
 
