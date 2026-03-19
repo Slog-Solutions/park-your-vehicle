@@ -111,7 +111,7 @@ const cleanupOverdueBookings = async () => {
     const overdue = await Booking.find({
       sessionEndAt: { $lte: now },
       status: { $in: ['confirmed', 'active'] },
-      overdueFinePaid: { $ne: true } 
+      // overdueFinePaid: { $ne: true } 
     });
 
     for (const b of overdue) {
