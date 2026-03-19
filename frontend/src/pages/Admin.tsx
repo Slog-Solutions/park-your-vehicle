@@ -3,7 +3,14 @@ import React, { useEffect, useState } from "react";
 import api from "../utils/api";
 import Notification from "./Notification";
 
+import {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, StatCard} from "../card/admin/UserCard";
+
 export default function AdminDashboard() {
+const [disableUserModal, setDisableUserModal] = useState<any>(null);
+const [disableReason, setDisableReason] = useState("");
+const [disableDuration, setDisableDuration] = useState("");
+
+
   const [tab, setTab] = useState("dashboard");
   const [users, setUsers] = useState<any[]>([]);
   const [bookings, setBookings] = useState<any[]>([]);
@@ -33,8 +40,7 @@ export default function AdminDashboard() {
   // Filters for users
   const [isVerifiedFilter, setIsVerifiedFilter] = useState<boolean | null>(null);
   const [kycStatusFilter, setKycStatusFilter] = useState<string | null>(null);
-  const [stateFilter, setStateFilter] = useState<string | null>(null);
-  const [cityFilter, setCityFilter] = useState<string | null>(null);
+
 
   // Filters for captains
   const [captainIsVerifiedFilter, setCaptainIsVerifiedFilter] = useState<boolean | null>(null);
@@ -56,22 +62,67 @@ export default function AdminDashboard() {
   // View mode state
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
+  // for state and city 
+const [states, setStates] = useState<string[]>([]);
+const [cities, setCities] = useState<{ [key: string]: string[] }>({});
+
+const [selectedState, setSelectedState] = useState("");
+const [selectedCity, setSelectedCity] = useState("");
+
+  // for pagination
+  const [page, setPage] = useState(1);
+const [limit] = useState(20); // per page (grid friendly)
+const [totalPages, setTotalPages] = useState(1);
   // -------------------------
   // Fetchers
   // -------------------------
-  const fetchUsers = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await api.get("/admin/users");
-      setUsers(res.data.users || []);
-    } catch (err: any) {
-      console.error("Error fetching users:", err);
-      setError(err?.response?.data?.error || err?.message || "Failed to fetch users");
-    } finally {
-      setLoading(false);
-    }
-  };
+
+
+  //fetch location
+
+const fetchLocations = async () => {
+  try {
+    const res = await api.get("/admin/locations");
+
+    setStates(res.data?.states || []);
+    setCities(res.data?.cities || {});
+
+  } catch (err) {
+    console.error("Failed to fetch locations");
+  }
+};
+
+useEffect(() => {
+  fetchLocations();
+}, []);
+
+
+// fetch user
+const fetchUsers = async () => {
+  setLoading(true);
+  try {
+    const res = await api.get("/admin/get-users", {
+      params: {
+        page,
+        limit,
+            state: selectedState,
+    city: selectedCity,
+        search: searchTerm,
+        isVerified: isVerifiedFilter,
+        kycStatus: kycStatusFilter,
+        isCaptain: tab === "captains" ? true : undefined
+      }
+    });
+
+    setUsers(res.data.users || []);
+    setTotalPages(res.data.pages || 1);
+
+  } catch (err) {
+    setError("Failed to fetch users");
+  } finally {
+    setLoading(false);
+  }
+};
 
   const fetchBookings = async () => {
     setLoading(true);
@@ -118,17 +169,15 @@ export default function AdminDashboard() {
       fetchSpaces();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
+  }, [tab, page, searchTerm, isVerifiedFilter, kycStatusFilter, selectedCity, selectedState]);
 
   // Dashboard stats gatherer (runs once, and you can re-run manually if needed)
   useEffect(() => {
     const fetchDashboardStats = async () => {
       try {
-        const [usersRes, bookingsRes, spacesRes] = await Promise.all([
-          api.get("/admin/users"),
-          api.get("/admin/bookings"),
-          api.get("/admin/parkingspaces"),
-        ]);
+const res = await api.get("/admin/dashboard-stats");
+
+setDashboardStats(res.data);
 
         const allUsers = usersRes.data.users || [];
         const allBookings = bookingsRes.data.bookings || [];
@@ -264,19 +313,59 @@ export default function AdminDashboard() {
     }
   };
 
+  //handle disable and unable
+const handleDisableSubmit = async () => {
+  if (!disableReason.trim()) {
+    alert("Reason is required");
+    return;
+  }
+
+  try {
+    await api.put(`/admin/users/${disableUserModal._id}`, {
+      isActive: false,
+      disableReason,
+      disableHours: disableDuration ? Number(disableDuration) : null,
+    });
+
+    alert("User disabled successfully");
+
+    setDisableUserModal(null);
+    setDisableReason("");
+    setDisableDuration("");
+
+    fetchUsers();
+  } catch (err) {
+    alert("Failed to disable user");
+  }
+};
+
+const handleEnableUser = async (userId: string) => {
+  try {
+    await api.put(`/admin/users/${userId}`, {
+      isActive: true,
+    });
+
+    alert("User enabled successfully");
+    fetchUsers();
+  } catch (err) {
+    alert("Failed to enable user");
+  }
+};
+
   // -------------------------
   // Filter helper functions
   // -------------------------
-  const getFilteredUsers = () => {
-    return users.filter((user) => {
-      let match = true;
-      if (isVerifiedFilter !== null) match = match && user.isVerified === isVerifiedFilter;
-      if (kycStatusFilter !== null) match = match && user.kycStatus === kycStatusFilter;
-      if (stateFilter !== null) match = match && user.kycData?.state === stateFilter;
-      if (cityFilter !== null) match = match && user.kycData?.city === cityFilter;
-      return match;
-    });
-  };
+  // const getFilteredUsers = () => {
+  //   return users.filter((user) => {
+  //     let match = true;
+  //     if (isVerifiedFilter !== null) match = match && user.isVerified === isVerifiedFilter;
+  //     if (kycStatusFilter !== null) match = match && user.kycStatus === kycStatusFilter;
+  //     if (stateFilter !== null) match = match && user.kycData?.state === stateFilter;
+  //     if (cityFilter !== null) match = match && user.kycData?.city === cityFilter;
+  //     return match;
+  //   });
+  // };
+  const filteredUsers = users;
 
   const getFilteredCaptains = () => {
     return users.filter((user) => {
@@ -340,240 +429,8 @@ export default function AdminDashboard() {
   // -------------------------
   // Small UI helpers
   // -------------------------
-  const UserCard = ({ user, onEdit, selected, onSelect }: any) => (
-    <div className={`bg-white rounded-xl border-2 transition-all duration-300 hover:shadow-lg ${
-      selected ? "border-blue-500 bg-blue-50" : "border-gray-200 hover:border-gray-300"
-    }`}>
-      <div className="p-6">
-        <div className="flex items-start justify-between mb-4">
-          <div className="flex items-center space-x-3">
-            <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl flex items-center justify-center text-white font-bold text-lg">
-              {(user.name || "U").charAt(0).toUpperCase()}
-            </div>
-            <div>
-              <h3 className="font-semibold text-gray-900">{user.name || "Unknown"}</h3>
-              <p className="text-sm text-gray-500">{user.email}</p>
-            </div>
-          </div>
-          <input
-            type="checkbox"
-            checked={!!selected}
-            onChange={onSelect}
-            className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
-          />
-        </div>
 
-        <div className="grid grid-cols-2 gap-4 text-sm mb-4">
-          <div>
-            <span className="text-gray-500">Phone:</span>
-            <p className="font-medium">{user.phone || "—"}</p>
-          </div>
-          <div>
-            <span className="text-gray-500">Status:</span>
-            <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-              user.isAdmin ? "bg-purple-100 text-purple-800" : "bg-green-100 text-green-800"
-            }`}>
-              {user.isAdmin ? "Admin" : "User"}
-            </span>
-          </div>
-          <div>
-            <span className="text-gray-500">Email Verified:</span>
-            <span className={user.isVerified ? "text-green-600 font-medium" : "text-red-600 font-medium"}>
-              {user.isVerified ? "Yes" : "No"}
-            </span>
-          </div>
-          <div>
-            <span className="text-gray-500">Phone Verified:</span>
-            <span className={user.phoneVerified ? "text-green-600 font-medium" : "text-red-600 font-medium"}>
-              {user.phoneVerified ? "Yes" : "No"}
-            </span>
-          </div>
-        </div>
 
-        <div className="flex items-center justify-between">
-          <div className="flex space-x-2">
-            <button
-              onClick={() => onEdit(user)}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
-            >
-              Edit
-            </button>
-            {user.phone && (
-              user.phoneVerified ? (
-                <button
-                  onClick={() => handleUnverifyPhone(user._id)}
-                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"
-                >
-                  Unverify Phone
-                </button>
-              ) : (
-                <button
-                  onClick={() => handleVerifyPhone(user._id)}
-                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm font-medium"
-                >
-                  Verify Phone
-                </button>
-              )
-            )}
-          </div>
-          <span className="text-xs text-gray-400">
-            Joined {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "N/A"}
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-
-  const BookingCard = ({ booking, onEdit, selected, onSelect }: any) => {
-    const status = (booking.status || "").toLowerCase();
-    return (
-      <div className={`bg-white rounded-xl border-2 transition-all duration-300 hover:shadow-lg ${
-        selected ? "border-blue-500 bg-blue-50" : "border-gray-200 hover:border-gray-300"
-      }`}>
-        <div className="p-6">
-          <div className="flex items-start justify-between mb-4">
-            <div>
-              <h3 className="font-semibold text-gray-900">{booking.parkingSpace?.title || "Unknown Space"}</h3>
-              <p className="text-sm text-gray-500">{booking.user?.name || "Unknown User"}</p>
-            </div>
-            <input
-              type="checkbox"
-              checked={!!selected}
-              onChange={onSelect}
-              className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
-            />
-          </div>
-
-          <div className="space-y-3 mb-4">
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500">Date & Time:</span>
-              <span className="font-medium">
-                {booking.startTime ? new Date(booking.startTime).toLocaleString() : "N/A"}
-              </span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500">Amount:</span>
-              <span className="font-medium text-green-600">${booking.totalPrice || 0}</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500">Status:</span>
-              <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                status === "confirmed" ? "bg-green-100 text-green-800" :
-                status === "pending" ? "bg-yellow-100 text-yellow-800" :
-                status === "cancelled" ? "bg-red-100 text-red-800" :
-                "bg-gray-100 text-gray-800"
-              }`}>
-                {booking.status}
-              </span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500">Location:</span>
-              <span className="font-medium">{booking.parkingSpace?.address?.city || "No location"}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <button
-              onClick={() => onEdit(booking)}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
-            >
-              Edit Booking
-            </button>
-            <span className="text-xs text-gray-400">
-              {booking.createdAt ? new Date(booking.createdAt).toLocaleDateString() : "N/A"}
-            </span>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const SpaceCard = ({ space, onEdit, selected, onSelect }: any) => {
-    const status = (space.status || "").toLowerCase();
-    return (
-      <div className={`bg-white rounded-xl border-2 transition-all duration-300 hover:shadow-lg ${
-        selected ? "border-blue-500 bg-blue-50" : "border-gray-200 hover:border-gray-300"
-      }`}>
-        <div className="p-6">
-          <div className="flex items-start justify-between mb-4">
-            <div>
-              <h3 className="font-semibold text-gray-900">{space.title || "Untitled Space"}</h3>
-              <p className="text-sm text-gray-500">{space.owner?.name || "Unknown Owner"}</p>
-            </div>
-            <input
-              type="checkbox"
-              checked={!!selected}
-              onChange={onSelect}
-              className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
-            />
-          </div>
-
-          <div className="space-y-3 mb-4">
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500">Price/Hour:</span>
-              <span className="font-medium text-green-600">${space.pricePerHour || 0}</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500">Status:</span>
-              <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                status === "active" ? "bg-green-100 text-green-800" :
-                status === "pending" ? "bg-yellow-100 text-yellow-800" :
-                "bg-red-100 text-red-800"
-              }`}>
-                {space.status}
-              </span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500">Location:</span>
-              <span className="font-medium text-right">
-                {space.address?.city || "No city"}
-                {space.address?.state && `, ${space.address.state}`}
-              </span>
-            </div>
-            <div className="text-sm text-gray-600">
-              {space.description || "No description available"}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <button
-              onClick={() => onEdit(space)}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
-            >
-              Edit Space
-            </button>
-            <span className="text-xs text-gray-400">
-              {space.createdAt ? new Date(space.createdAt).toLocaleDateString() : "N/A"}
-            </span>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const GridView = ({ data, cardComponent, selectedItems, toggleSelection, onEdit, emptyMessage }: any) => (
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
-      {data.length === 0 ? (
-        <div className="col-span-full text-center py-12">
-          <div className="w-24 h-24 mx-auto mb-4 bg-gray-100 rounded-full flex items-center justify-center">
-            <svg className="w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
-            </svg>
-          </div>
-          <p className="text-gray-500 text-lg font-medium">{emptyMessage}</p>
-        </div>
-      ) : (
-        data.map((item: any) => React.createElement(cardComponent, {
-          key: item._id,
-          [cardComponent === UserCard ? "user" :
-           cardComponent === BookingCard ? "booking" : "space"]: item,
-          onEdit,
-          selected: selectedItems.includes(item._id),
-          onSelect: () => toggleSelection(item._id)
-        }))
-      )}
-    </div>
-  );
 
   const generateRecentActivity = () => {
     const activities: any[] = [];
@@ -615,33 +472,6 @@ export default function AdminDashboard() {
     return activities.slice(0, 4);
   };
 
-  const sidebarItems = [
-    { id: "dashboard", label: "Dashboard", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2H5a2 2 0 00-2-2z" /></svg>), gradient: "from-blue-500 to-purple-600" },
-    { id: "users", label: "Users", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197" /></svg>), gradient: "from-emerald-500 to-teal-600" },
-    { id: "captains", label: "Captains", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>), gradient: "from-indigo-500 to-blue-600" },
-    { id: "bookings", label: "Bookings", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>), gradient: "from-orange-500 to-red-600" },
-    { id: "parkingspaces", label: "Parking Spaces", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>), gradient: "from-purple-500 to-pink-600" },
-    { id: "notification", label: "Notification", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V4a2 2 0 10-4 0v1.341C8.67 6.165 8 7.388 8 9v5.159c0 .538-.214 1.055-.595 1.436L6 17h5m4 0v1a3 3 0 11-6 0v-1h6z" /></svg>), gradient: "from-yellow-500 to-orange-600" },
-  ];
-
-  const StatCard = ({ title, value, icon, gradient, change }: any) => (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow duration-300">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-sm font-medium text-gray-600 mb-1">{title}</p>
-          <p className="text-2xl font-bold text-gray-900">{value}</p>
-          {change && (
-            <p className="text-sm text-green-600 font-medium mt-1">
-              ↑ {change}% from last month
-            </p>
-          )}
-        </div>
-        <div className={`p-3 rounded-xl bg-gradient-to-br ${gradient} shadow-sm`}>
-          {icon}
-        </div>
-      </div>
-    </div>
-  );
 
   const DashboardContent = () => {
     const recentActivity = generateRecentActivity();
@@ -813,539 +643,6 @@ export default function AdminDashboard() {
   // -------------------------
   // Modals (User, Booking, Space)
   // -------------------------
-  const UserEditModal = ({ user, onClose, onSave }: any) => {
-    const [formData, setFormData] = useState<any>(user || {});
-    const [hasChanges, setHasChanges] = useState(false);
-
-    useEffect(() => {
-      setFormData(user || {});
-      setHasChanges(false);
-    }, [user]);
-
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      setFormData({ ...formData, [e.target.name]: e.target.value });
-      setHasChanges(true);
-    };
-
-    const handleDropdownChange = (field: string, value: any) => {
-      setFormData({ ...formData, [field]: value });
-      setHasChanges(true);
-    };
-
-    const handleSubmit = async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!hasChanges) {
-        alert("No changes to save");
-        return;
-      }
-      try {
-        await api.put(`/admin/users/${user._id}`, formData);
-        alert("User updated successfully");
-        onSave();
-        onClose();
-      } catch (err) {
-        console.error("Error updating user:", err);
-        alert("Failed to update user");
-      }
-    };
-
-    const handleDelete = async () => {
-      if (window.confirm("Are you sure you want to delete this user?")) {
-        try {
-          await api.delete(`/admin/users/${user._id}`);
-          alert("User deleted successfully");
-          onSave();
-          onClose();
-        } catch (err) {
-          console.error("Error deleting user:", err);
-          alert("Failed to delete user");
-        }
-      }
-    };
-
-    return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-          <div className="p-6 border-b border-gray-200">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-bold text-gray-900">Edit User</h3>
-              <button
-                onClick={onClose}
-                className="text-gray-400 hover:text-gray-600 transition-colors"
-              >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <form onSubmit={handleSubmit} className="p-6 space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Name</label>
-                <input
-                  name="name"
-                  value={formData.name || ""}
-                  onChange={handleChange}
-                  placeholder="Name"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Email</label>
-                <input
-                  name="email"
-                  value={formData.email || ""}
-                  onChange={handleChange}
-                  placeholder="Email"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Phone</label>
-                <input
-                  name="phone"
-                  value={formData.phone || ""}
-                  onChange={handleChange}
-                  placeholder="+91 9876543210"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Phone Verified</label>
-                <select
-                  value={formData.phoneVerified ? "true" : "false"}
-                  onChange={(e) => handleDropdownChange("phoneVerified", e.target.value === "true")}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="true">Verified</option>
-                  <option value="false">Not Verified</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Email Verification</label>
-                <select
-                  value={formData.isVerified ? "true" : "false"}
-                  onChange={(e) => handleDropdownChange("isVerified", e.target.value === "true")}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="true">Verified</option>
-                  <option value="false">Not Verified</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">KYC Status</label>
-                <select
-                  value={formData.kycStatus || "pending"}
-                  onChange={(e) => handleDropdownChange("kycStatus", e.target.value)}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="pending">Pending KYC</option>
-                  <option value="submitted">Submitted KYC</option>
-                  <option value="approved">Approved KYC</option>
-                  <option value="rejected">Rejected KYC</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Is Captain</label>
-                <select
-                  value={formData.isCaptain ? "true" : "false"}
-                  onChange={(e) => handleDropdownChange("isCaptain", e.target.value === "true")}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="true">Yes</option>
-                  <option value="false">No</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Region</label>
-                <input
-                  name="region"
-                  value={formData.region || ""}
-                  onChange={handleChange}
-                  placeholder="Region"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Captain Areas (comma separated)
-              </label>
-              <input
-                name="captainAreas"
-                value={Array.isArray(formData.captainAreas) ? formData.captainAreas.join(", ") : (formData.captainAreas || "")}
-                onChange={(e) => {
-                  setFormData({
-                    ...formData,
-                    captainAreas: e.target.value
-                      .split(",")
-                      .map((a: string) => a.trim())
-                      .filter((a: string) => a),
-                  });
-                  setHasChanges(true);
-                }}
-                placeholder="Area1, Area2"
-                className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-            </div>
-
-            <div className="flex space-x-4 pt-6">
-              <button
-                type="submit"
-                disabled={!hasChanges}
-                className={`flex-1 py-3 px-6 rounded-lg font-medium transition-colors ${
-                  hasChanges
-                    ? "bg-blue-600 text-white hover:bg-blue-700"
-                    : "bg-gray-300 text-gray-500 cursor-not-allowed"
-                }`}
-              >
-                Save Changes
-              </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="flex-1 bg-red-600 text-white py-3 px-6 rounded-lg hover:bg-red-700 transition-colors font-medium"
-              >
-                Delete User
-              </button>
-            </div>
-          </form>
-
-          <div className="p-6 border-t border-gray-200">
-            <button
-              onClick={onClose}
-              className="w-full bg-gray-300 text-gray-800 py-3 rounded-lg hover:bg-gray-400 transition-colors font-medium"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const BookingEditModal = ({ booking, onClose, onSave }: any) => {
-    const [formData, setFormData] = useState<any>(booking || {});
-    const [hasChanges, setHasChanges] = useState(false);
-
-    useEffect(() => {
-      setFormData(booking || {});
-      setHasChanges(false);
-    }, [booking]);
-
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      setFormData({ ...formData, [e.target.name]: e.target.value });
-      setHasChanges(true);
-    };
-
-    const handleDropdownChange = (field: string, value: any) => {
-      setFormData({ ...formData, [field]: value });
-      setHasChanges(true);
-    };
-
-    const handleSubmit = async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!hasChanges) {
-        alert("No changes to save");
-        return;
-      }
-      try {
-        await api.put(`/admin/bookings/${booking._id}`, formData);
-        alert("Booking updated successfully");
-        onSave();
-        onClose();
-      } catch (err) {
-        console.error("Error updating booking:", err);
-        alert("Failed to update booking");
-      }
-    };
-
-    const handleDelete = async () => {
-      if (window.confirm("Are you sure you want to delete this booking?")) {
-        try {
-          await api.delete(`/admin/bookings/${booking._id}`);
-          alert("Booking deleted successfully");
-          onSave();
-          onClose();
-        } catch (err) {
-          console.error("Error deleting booking:", err);
-          alert("Failed to delete booking");
-        }
-      }
-    };
-
-    // Helper to convert ISO-ish to datetime-local safely (fallbacks added)
-    const toDateTimeLocal = (val: any) => {
-      if (!val) return "";
-      try {
-        const dt = new Date(val);
-        if (isNaN(dt.getTime())) return "";
-        // produce local YYYY-MM-DDTHH:mm
-        const offset = dt.getTimezoneOffset();
-        const local = new Date(dt.getTime() - (offset * 60000));
-        return local.toISOString().slice(0, 16);
-      } catch {
-        return "";
-      }
-    };
-
-    return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-          <div className="p-6 border-b border-gray-200">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-bold text-gray-900">Edit Booking</h3>
-              <button
-                onClick={onClose}
-                className="text-gray-400 hover:text-gray-600 transition-colors"
-              >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <form onSubmit={handleSubmit} className="p-6 space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Start Time</label>
-                <input
-                  name="startTime"
-                  type="datetime-local"
-                  value={toDateTimeLocal(formData.startTime)}
-                  onChange={(e) => {
-                    setFormData({ ...formData, startTime: e.target.value });
-                    setHasChanges(true);
-                  }}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">End Time</label>
-                <input
-                  name="endTime"
-                  type="datetime-local"
-                  value={toDateTimeLocal(formData.endTime)}
-                  onChange={(e) => {
-                    setFormData({ ...formData, endTime: e.target.value });
-                    setHasChanges(true);
-                  }}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Total Price</label>
-                <input
-                  name="totalPrice"
-                  type="number"
-                  value={formData.totalPrice || ""}
-                  onChange={handleChange}
-                  placeholder="Total Price"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
-                <select
-                  value={formData.status || "pending"}
-                  onChange={(e) => handleDropdownChange("status", e.target.value)}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="pending">Pending</option>
-                  <option value="confirmed">Confirmed</option>
-                  <option value="completed">Completed</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="flex space-x-4 pt-6">
-              <button
-                type="submit"
-                disabled={!hasChanges}
-                className={`flex-1 py-3 px-6 rounded-lg font-medium transition-colors ${
-                  hasChanges
-                    ? "bg-blue-600 text-white hover:bg-blue-700"
-                    : "bg-gray-300 text-gray-500 cursor-not-allowed"
-                }`}
-              >
-                Save Changes
-              </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="flex-1 bg-red-600 text-white py-3 px-6 rounded-lg hover:bg-red-700 transition-colors font-medium"
-              >
-                Delete Booking
-              </button>
-            </div>
-          </form>
-
-          <div className="p-6 border-t border-gray-200">
-            <button
-              onClick={onClose}
-              className="w-full bg-gray-300 text-gray-800 py-3 rounded-lg hover:bg-gray-400 transition-colors font-medium"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const SpaceEditModal = ({ space, onClose, onSave }: any) => {
-    const [formData, setFormData] = useState<any>(space || {});
-    const [hasChanges, setHasChanges] = useState(false);
-
-    useEffect(() => {
-      setFormData(space || {});
-      setHasChanges(false);
-    }, [space]);
-
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      setFormData({ ...formData, [e.target.name]: e.target.value });
-      setHasChanges(true);
-    };
-
-    const handleDropdownChange = (field: string, value: any) => {
-      setFormData({ ...formData, [field]: value });
-      setHasChanges(true);
-    };
-
-    const handleSubmit = async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!hasChanges) {
-        alert("No changes to save");
-        return;
-      }
-      try {
-        await api.put(`/admin/parkingspaces/${space._id}`, formData);
-        alert("Parking space updated successfully");
-        onSave();
-        onClose();
-      } catch (err) {
-        console.error("Error updating parking space:", err);
-        alert("Failed to update parking space");
-      }
-    };
-
-    const handleDelete = async () => {
-      if (window.confirm("Are you sure you want to delete this parking space?")) {
-        try {
-          await api.delete(`/admin/parkingspaces/${space._id}`);
-          alert("Parking space deleted successfully");
-          onSave();
-          onClose();
-        } catch (err) {
-          console.error("Error deleting parking space:", err);
-          alert("Failed to delete parking space");
-        }
-      }
-    };
-
-    return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-          <div className="p-6 border-b border-gray-200">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-bold text-gray-900">Edit Parking Space</h3>
-              <button
-                onClick={onClose}
-                className="text-gray-400 hover:text-gray-600 transition-colors"
-              >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <form onSubmit={handleSubmit} className="p-6 space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Title</label>
-                <input
-                  name="title"
-                  value={formData.title || ""}
-                  onChange={handleChange}
-                  placeholder="Title"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
-                <input
-                  name="description"
-                  value={formData.description || ""}
-                  onChange={handleChange}
-                  placeholder="Description"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Price per Hour</label>
-                <input
-                  name="pricePerHour"
-                  type="number"
-                  value={formData.pricePerHour || ""}
-                  onChange={handleChange}
-                  placeholder="Price per Hour"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
-                <select
-                  value={formData.status || "pending"}
-                  onChange={(e) => handleDropdownChange("status", e.target.value)}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="pending">Pending</option>
-                  <option value="submitted">Submitted</option>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="flex space-x-4 pt-6">
-              <button
-                type="submit"
-                disabled={!hasChanges}
-                className={`flex-1 py-3 px-6 rounded-lg font-medium transition-colors ${
-                  hasChanges
-                    ? "bg-blue-600 text-white hover:bg-blue-700"
-                    : "bg-gray-300 text-gray-500 cursor-not-allowed"
-                }`}
-              >
-                Save Changes
-              </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="flex-1 bg-red-600 text-white py-3 px-6 rounded-lg hover:bg-red-700 transition-colors font-medium"
-              >
-                Delete Space
-              </button>
-            </div>
-          </form>
-
-          <div className="p-6 border-t border-gray-200">
-            <button
-              onClick={onClose}
-              className="w-full bg-gray-300 text-gray-800 py-3 rounded-lg hover:bg-gray-400 transition-colors font-medium"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  };
 
   // -------------------------
   // renderContent
@@ -1388,7 +685,7 @@ export default function AdminDashboard() {
       case "users": {
         const uniqueStates = [...new Set(users.map((u: any) => u.kycData?.state || "").filter(Boolean))].sort();
         const uniqueCities = [...new Set(users.map((u: any) => u.kycData?.city || "").filter(Boolean))].sort();
-        const filteredUsers = getFilteredUsers();
+        // const filteredUsers = getFilteredUsers();
 
         return (
           <div className="space-y-6">
@@ -1464,26 +761,36 @@ export default function AdminDashboard() {
                   <option value="approved">Approved</option>
                   <option value="rejected">Rejected</option>
                 </select>
-                <select
-                  value={stateFilter ?? ""}
-                  onChange={(e) => setStateFilter(e.target.value || null)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="">All States</option>
-                  {uniqueStates.map((state) => (
-                    <option key={state} value={state}>{state}</option>
-                  ))}
-                </select>
-                <select
-                  value={cityFilter ?? ""}
-                  onChange={(e) => setCityFilter(e.target.value || null)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="">All Cities</option>
-                  {uniqueCities.map((city) => (
-                    <option key={city} value={city}>{city}</option>
-                  ))}
-                </select>
+<select
+  value={selectedState}
+  onChange={(e) => {
+    setSelectedState(e.target.value);
+    setSelectedCity(""); // reset city
+  }}
+  className="border p-2 rounded"
+>
+  <option value="">All States</option>
+  {states.map((state) => (
+    <option key={state} value={state}>
+      {state}
+    </option>
+  ))}
+</select>
+<select
+  value={selectedCity}
+  onChange={(e) => setSelectedCity(e.target.value)}
+  className="border p-2 rounded"
+  disabled={!selectedState}
+>
+  <option value="">All Cities</option>
+
+  {selectedState &&
+    cities[selectedState]?.map((city) => (
+      <option key={city} value={city}>
+        {city}
+      </option>
+    ))}
+</select>
               </div>
             </div>
 
@@ -1505,18 +812,19 @@ export default function AdminDashboard() {
             )}
 
             {/* Users Grid */}
-            <GridView
-              data={filteredUsers.filter(user =>
-                (user.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (user.email || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (user.phone || "").includes(searchTerm)
-              )}
-              cardComponent={UserCard}
-              selectedItems={selectedUsers}
-              toggleSelection={toggleUserSelection}
-              onEdit={(item: any) => setSelectedUser(item)}
-              emptyMessage="No users found matching your criteria"
-            />
+<GridView
+  data={filteredUsers.filter(user =>
+    (user.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (user.email || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (user.phone || "").includes(searchTerm)
+  )}
+  cardComponent={UserCard}
+  selectedItems={selectedUsers}
+  toggleSelection={toggleUserSelection}
+  onEdit={(item: any) => setSelectedUser(item)}
+  emptyMessage="No users found matching your criteria"
+  onDisable={(item: any) => setDisableUserModal(item)}   // ✅ already added (GOOD)
+ />
           </div>
         );
       }
@@ -1642,7 +950,6 @@ export default function AdminDashboard() {
                 </select>
               </div>
             </div>
-
             {/* Bulk Actions */}
             {selectedCaptains.length > 0 && (
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
@@ -1916,6 +1223,7 @@ export default function AdminDashboard() {
               onEdit={(item: any) => setSelectedSpace(item)}
               emptyMessage="No parking spaces found matching your criteria"
             />
+
           </div>
         );
       }
@@ -1923,17 +1231,21 @@ export default function AdminDashboard() {
       case "notification":
         return <Notification />;
 
+        
+      case "buyer/seller":
+        return <Notification />;
+
       default:
         return <DashboardContent />;
     }
   };
-
   // -------------------------
   // Layout return
   // -------------------------
   return (
     <div className="flex min-h-screen bg-gray-50" style={{ zoom: "90%" }}>
       {/* Sidebar */}
+
       <div
         className={`${
           sidebarCollapsed ? "w-20" : "w-64"
@@ -1995,6 +1307,56 @@ export default function AdminDashboard() {
       <div className="flex-1 p-6">
         <div className="mb-6">{renderContent()}</div>
 
+{disableUserModal && (
+  <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+    <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+      
+      <h2 className="text-xl font-bold mb-4">Disable User</h2>
+
+      <p className="text-sm text-gray-500 mb-4">
+        {disableUserModal.name} ({disableUserModal.email})
+      </p>
+
+      {/* Reason */}
+      <textarea
+        placeholder="Enter reason (required)"
+        value={disableReason}
+        onChange={(e) => setDisableReason(e.target.value)}
+        className="w-full border rounded-lg p-2 mb-4"
+      />
+
+      {/* Duration */}
+      <select
+        value={disableDuration}
+        onChange={(e) => setDisableDuration(e.target.value)}
+        className="w-full border rounded-lg p-2 mb-4"
+      >
+        <option value="">Permanent</option>
+        <option value="1">1 Hour</option>
+        <option value="24">24 Hours</option>
+        <option value="168">7 Days</option>
+      </select>
+
+      {/* Actions */}
+      <div className="flex justify-end gap-3">
+        <button
+          onClick={() => setDisableUserModal(null)}
+          className="px-4 py-2 bg-gray-200 rounded-lg"
+        >
+          Cancel
+        </button>
+
+        <button
+          onClick={handleDisableSubmit}
+          className="px-4 py-2 bg-red-600 text-white rounded-lg"
+        >
+          Disable
+        </button>
+      </div>
+    </div>
+  </div>
+)}
+
         {/* Modals */}
         {selectedUser && (
           <UserEditModal
@@ -2025,6 +1387,17 @@ export default function AdminDashboard() {
             }}
           />
         )}
+
+
+                    <Pagination
+  page={page}
+  totalPages={totalPages}
+  setPage={setPage}
+/>
+
+<p className="text-gray-600">
+  Page {page} of {totalPages}
+</p>
       </div>
     </div>
   );

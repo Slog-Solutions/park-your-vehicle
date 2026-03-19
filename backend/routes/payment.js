@@ -309,11 +309,17 @@ router.post('/verify-payment', protect, async (req, res) => {
     if (fine === true || fine === 'true' || fine === 1) {
       // DO NOT change endTime or set status to active here.
       // We only generate secondOtp (checkout OTP) and keep booking.status as-is (likely 'overdue').
-      booking.overdueFinePaid = true;
+
+
+  booking.overdueFinePaid = true;
+  booking.status = 'active';
+
+      // booking.overdueFinePaid = true;
       generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
       booking.secondOtp = generatedOtp;
-      booking.secondOtpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
-      booking.status = "active"
+      // booking.secondOtpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
+      booking.secondOtpExpires = null;
+      // booking.status = "active"
     }
 
     let coupon = null;

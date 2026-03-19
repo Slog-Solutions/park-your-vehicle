@@ -109,29 +109,49 @@ const cleanupOverdueBookings = async () => {
   try {
     const now = new Date();
     const overdue = await Booking.find({
-      sessionEndAt: { $lte: now },
+        $or: [
+    { sessionEndAt: { $lte: now } },
+    { endTime: { $lte: now } }   // ✅ fallback
+  ],
+      
       status: { $in: ['confirmed', 'active'] },
-      // overdueFinePaid: { $ne: true } 
+      overdueFinePaid: { $ne: true } 
     });
 
-    for (const b of overdue) {
-       if (b.overdueFinePaid) continue;
-      b.status = 'overdue';
-      b.overdueFinePaid = false;
-      await b.save();
+for (const b of overdue) {
+  const end = b.sessionEndAt || b.endTime;
+  if (!end) continue;
 
-      try {
-        if (global.io) {
-          const populated = await Booking.findById(b._id).populate('parkingSpace').populate('user', 'name email');
-          global.io.emit('booking-updated', { booking: populated });
-          if (b.user) global.io.to(b.user.toString()).emit('booking-overdue', { bookingId: b._id.toString() });
+  // ✅ IMPORTANT: skip if fine already paid
+  if (b.overdueFinePaid === true) continue;
+
+  if (b.status === 'overdue') continue;
+
+  if (end <= now) {
+    b.status = 'overdue';
+    b.overdueFinePaid = false;
+
+    await b.save();
+
+    try {
+      if (global.io) {
+        const populated = await Booking.findById(b._id)
+          .populate('parkingSpace')
+          .populate('user', 'name email');
+
+        global.io.emit('booking-updated', { booking: populated });
+
+        if (b.user) {
+          global.io.to(b.user.toString()).emit('booking-overdue', {
+            bookingId: b._id.toString(),
+          });
         }
-      } catch (emitErr) {
-        console.warn('[cleanupOverdueBookings] emit error', emitErr);
       }
-
-      console.log(`Cleanup: marked booking ${b._id} overdue`);
+    } catch (err) {
+      console.warn(err);
     }
+  }
+}
   } catch (err) {
     console.error('cleanupOverdueBookings error', err);
   }
@@ -208,9 +228,10 @@ export const createBooking = async (req, res) => {
       status: 'accepted',
       paymentStatus: 'pending',
       bookingType:"buyer",
-      overdueFinePaid: true,
+      overdueFinePaid: false,
       checkinReminderSent: false,
     checkoutReminderSent: false,
+    sessionEndAt: parsedEnd,
     });
 
     await booking.save();
@@ -465,7 +486,8 @@ const totalPrice = hours * pricePerHour;
       status: 'pending',
       paymentStatus: 'pending',
       bookingType:"walkin",
-      overdueFinePaid: true,
+      overdueFinePaid: false,
+      sessionEndAt: parsedEnd,
     });
 
     let generatedOtp = null;
@@ -579,7 +601,8 @@ export const sendSellerCheckinOtp = async (req, res) => {
     const otp = String(Math.floor(100000 + Math.random() * 900000));
     booking.otp = otp;
     booking.otpProvider = 'local';
-    booking.otpExpires = new Date(Date.now() + 10 * 60 * 1000);
+    // booking.otpExpires = new Date(Date.now() + 10 * 60 * 1000);
+    booking.otpExpires = null;
     booking.otpVerified = false;
 
     let targetPhone = booking.contactNumber || '';
@@ -655,8 +678,8 @@ export const sendSellerCheckoutOtp = async (req, res) => {
     const otp = String(Math.floor(100000 + Math.random() * 900000));
     booking.secondOtp = otp;
     booking.secondOtpProvider = 'local';
-    booking.secondOtpExpires = new Date(Date.now() + 10 * 60 * 1000);
-
+    // booking.secondOtpExpires = new Date(Date.now() + 10 * 60 * 1000);
+booking.secondOtpExpires = null;
     let targetPhone = booking.contactNumber || '';
     if (!targetPhone && booking.user) {
       const customer = await ParkFinderSecondUser.findById(booking.user).select('phone');
@@ -1160,7 +1183,8 @@ export const generateOTP = async (req, res) => {
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const expiresInMs = 10 * 60 * 1000;
-    const expiresAt = new Date(Date.now() + expiresInMs);
+    // const expiresAt = new Date(Date.now() + expiresInMs);
+    const expiresAt = null;
 
     if (booking.status === 'active' || (booking.status === 'overdue' && booking.paymentStatus === 'paid')) {
       booking.secondOtp = otp;
@@ -1257,7 +1281,7 @@ export const verifyOTP = async (req, res) => {
     } else {
       // Ensure local OTP exists
       if (!booking.otp || !booking.otpExpires) return res.status(400).json({ message: 'OTP not generated for this booking' });
-      if (new Date(booking.otpExpires) < new Date()) return res.status(400).json({ message: 'OTP expired' });
+      // if (new Date(booking.otpExpires) < new Date()) return res.status(400).json({ message: 'OTP expired' });
       if (booking.otp.toString().trim() !== otp) return res.status(400).json({ message: 'Invalid OTP' });
     }
 
@@ -1431,8 +1455,8 @@ export const verifySecondOtp = async (req, res) => {
     } else {
       if (!booking.secondOtp || !booking.secondOtpExpires)
         return res.status(400).json({ message: 'Second OTP not generated for this booking' });
-      if (new Date(booking.secondOtpExpires) < new Date())
-        return res.status(400).json({ message: 'Second OTP expired' });
+      // if (new Date(booking.secondOtpExpires) < new Date())
+      //   return res.status(400).json({ message: 'Second OTP expired' });
       if (booking.secondOtp.toString().trim() !== otp) return res.status(400).json({ message: 'Invalid OTP' });
     }
 
