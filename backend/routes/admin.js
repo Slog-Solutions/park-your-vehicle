@@ -441,68 +441,19 @@ router.get("/dashboard-stats", protect, adminOnly, async (req, res) => {
   }
 });
 
-// router.put("/users/:id", protect, adminOnly, async (req, res) => {
-//   try {
-//     const { id } = req.params;
-//     const updateData = req.body;
-//     const user = await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
-//     if (!user) return res.status(404).json({ error: "User not found" });
-//     res.json({ user });
-//   } catch (err) {
-//     console.error("Error updating user:", err);
-//     res.status(500).json({ error: err.message });
-//   }
-// });
-
 router.put("/users/:id", protect, adminOnly, async (req, res) => {
   try {
     const { id } = req.params;
-    const { isActive, disableReason, disableHours } = req.body;
-
-    let updateData = {};
-
-    // -------------------------
-    // DISABLE USER
-    // -------------------------
-    if (isActive === false) {
-      const now = new Date();
-
-      updateData = {
-        isActive: false,
-        disabledAt: now,
-        disableReason: disableReason || "No reason provided",
-        disabledUntil: disableHours
-          ? new Date(now.getTime() + disableHours * 60 * 60 * 1000)
-          : null,
-      };
-    }
-
-    // -------------------------
-    // ENABLE USER
-    // -------------------------
-    if (isActive === true) {
-      updateData = {
-        isActive: true,
-        disabledAt: null,
-        disabledUntil: null,
-        disableReason: null,
-      };
-    }
-
-    const user = await User.findByIdAndUpdate(id, updateData, {
-      new: true,
-      runValidators: true,
-    });
-
+    const updateData = req.body;
+    const user = await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
     if (!user) return res.status(404).json({ error: "User not found" });
-
     res.json({ user });
-
   } catch (err) {
     console.error("Error updating user:", err);
     res.status(500).json({ error: err.message });
   }
 });
+
 router.patch("/users/:id/verify", protect, adminOnly, async (req, res) => {
   try {
     const { id } = req.params;

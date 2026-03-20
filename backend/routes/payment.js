@@ -315,10 +315,15 @@ router.post('/verify-payment', protect, async (req, res) => {
   booking.status = 'active';
 
       // booking.overdueFinePaid = true;
-      generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
-      booking.secondOtp = generatedOtp;
+if (!booking.secondOtp) {
+  generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+  booking.secondOtp = generatedOtp;
+  booking.secondOtpExpires = null;
+} else {
+  generatedOtp = booking.secondOtp;
+}
       // booking.secondOtpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
-      booking.secondOtpExpires = null;
+      // booking.secondOtpExpires = null;
       // booking.status = "active"
     }
 
