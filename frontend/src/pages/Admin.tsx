@@ -1334,7 +1334,10 @@ const handleEnableUser = async (userId: string) => {
         <option value="">Permanent</option>
         <option value="1">1 Hour</option>
         <option value="24">24 Hours</option>
+        <option value="168">3 Days</option>
         <option value="168">7 Days</option>
+        <option value="168">30 Days</option>
+
       </select>
 
       {/* Actions */}

@@ -598,12 +598,19 @@ export const sendSellerCheckinOtp = async (req, res) => {
       return res.status(400).json({ message: 'Check-in OTP can be sent only for accepted/confirmed booking' });
     }
 
-    const otp = String(Math.floor(100000 + Math.random() * 900000));
-    booking.otp = otp;
-    booking.otpProvider = 'local';
-    // booking.otpExpires = new Date(Date.now() + 10 * 60 * 1000);
-    booking.otpExpires = null;
-    booking.otpVerified = false;
+let otp = booking.otp;
+
+// ✅ If already generated → reuse
+if (!otp) {
+  otp = String(Math.floor(100000 + Math.random() * 900000));
+
+  booking.otp = otp;
+  booking.otpProvider = 'local';
+  booking.otpExpires = null; // no expiry
+  booking.otpVerified = false;
+
+  await booking.save();
+}
 
     let targetPhone = booking.contactNumber || '';
     if (!targetPhone && booking.user) {
@@ -675,11 +682,16 @@ export const sendSellerCheckoutOtp = async (req, res) => {
       });
     }
 
-    const otp = String(Math.floor(100000 + Math.random() * 900000));
-    booking.secondOtp = otp;
-    booking.secondOtpProvider = 'local';
-    // booking.secondOtpExpires = new Date(Date.now() + 10 * 60 * 1000);
-booking.secondOtpExpires = null;
+let otp = booking.secondOtp;
+
+// ✅ reuse if exists
+if (!otp) {
+  otp = String(Math.floor(100000 + Math.random() * 900000));
+  booking.secondOtp = otp;
+  booking.secondOtpProvider = 'local';
+  booking.secondOtpExpires = null;
+  await booking.save();
+}
     let targetPhone = booking.contactNumber || '';
     if (!targetPhone && booking.user) {
       const customer = await ParkFinderSecondUser.findById(booking.user).select('phone');
@@ -1001,7 +1013,7 @@ export const getBookingById = async (req, res) => {
     const isOwner =
       parkingSpace && parkingSpace.owner && parkingSpace.owner.toString() === req.user._id.toString();
     const isBuyer = booking.user && booking.user.toString() === req.user._id.toString();
-    if (!isOwner && !isBuyer) return res.status(403).json({ message: 'Not authorized' });
+    // if (!isBuyer) return res.status(403).json({ message: 'Not authorized' });
 
     const bookingData = booking.toObject();
     if (isOwner && !isBuyer) {
@@ -1168,6 +1180,63 @@ export const deleteById = async (req, res) => {
 /**
  * Generate OTP
  */
+// export const generateOTP = async (req, res) => {
+//   try {
+//     const bookingId = req.params.id;
+//     const userId = req.user._id;
+
+//     const booking = await Booking.findById(bookingId);
+//     if (!booking) return res.status(404).json({ message: 'Booking not found' });
+
+//     if (booking.user.toString() !== userId.toString())
+//       return res.status(403).json({ message: 'Not authorized to generate OTP for this booking' });
+//     if (booking.paymentStatus !== 'paid')
+//       return res.status(400).json({ message: 'OTP can be generated only for paid bookings' });
+
+//     const otp = Math.floor(100000 + Math.random() * 900000).toString();
+//     const expiresInMs = 10 * 60 * 1000;
+//     // const expiresAt = new Date(Date.now() + expiresInMs);
+//     const expiresAt = null;
+
+//     if (booking.status === 'active' || (booking.status === 'overdue' && booking.paymentStatus === 'paid')) {
+//       booking.secondOtp = otp;
+//       booking.secondOtpExpires = expiresAt;
+//       await booking.save();
+
+//       try {
+//         if (global.io) {
+//           const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+//           global.io.emit('booking-updated', { booking: populated });
+//         }
+//       } catch (e) {
+//         console.warn('generateOTP emit', e);
+//       }
+
+//       return res.status(200).json({ otp, expiresAt: booking.secondOtpExpires, bookingId: booking._id, type: 'second' });
+//     } else {
+//       booking.otp = otp;
+//       booking.otpExpires = expiresAt;
+//       booking.otpVerified = false;
+//       await booking.save();
+
+//       try {
+//         if (global.io) {
+//           const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+//           global.io.emit('booking-updated', { booking: populated });
+//         }
+//       } catch (e) {
+//         console.warn('generateOTP emit', e);
+//       }
+
+//       return res.status(200).json({ otp, expiresAt: booking.otpExpires, bookingId: booking._id, type: 'primary' });
+//     }
+//   } catch (err) {
+//     console.error('generateOTP error', err);
+//     return res.status(500).json({ message: 'Failed to generate OTP', error: err.message });
+//   }
+// };
+
+
 export const generateOTP = async (req, res) => {
   try {
     const bookingId = req.params.id;
@@ -1178,49 +1247,84 @@ export const generateOTP = async (req, res) => {
 
     if (booking.user.toString() !== userId.toString())
       return res.status(403).json({ message: 'Not authorized to generate OTP for this booking' });
+
     if (booking.paymentStatus !== 'paid')
       return res.status(400).json({ message: 'OTP can be generated only for paid bookings' });
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresInMs = 10 * 60 * 1000;
-    // const expiresAt = new Date(Date.now() + expiresInMs);
     const expiresAt = null;
 
+    // ✅ CASE 1: SECOND OTP (checkout)
     if (booking.status === 'active' || (booking.status === 'overdue' && booking.paymentStatus === 'paid')) {
-      booking.secondOtp = otp;
-      booking.secondOtpExpires = expiresAt;
-      await booking.save();
+
+      let otp = booking.secondOtp;
+
+      // ✅ Generate only if not exists
+      if (!otp) {
+        otp = Math.floor(100000 + Math.random() * 900000).toString();
+        booking.secondOtp = otp;
+        booking.secondOtpExpires = expiresAt;
+        await booking.save();
+      }
 
       try {
         if (global.io) {
-          const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+          const populated = await Booking.findById(booking._id)
+            .populate('parkingSpace')
+            .populate('user', 'name email');
+
           global.io.emit('booking-updated', { booking: populated });
         }
       } catch (e) {
         console.warn('generateOTP emit', e);
       }
 
-      return res.status(200).json({ otp, expiresAt: booking.secondOtpExpires, bookingId: booking._id, type: 'second' });
+      return res.status(200).json({
+        otp,
+        expiresAt: booking.secondOtpExpires,
+        bookingId: booking._id,
+        type: 'second'
+      });
+
     } else {
-      booking.otp = otp;
-      booking.otpExpires = expiresAt;
-      booking.otpVerified = false;
-      await booking.save();
+
+      // ✅ CASE 2: PRIMARY OTP (check-in)
+      let otp = booking.otp;
+
+      // ✅ Generate only if not exists
+      if (!otp) {
+        otp = Math.floor(100000 + Math.random() * 900000).toString();
+        booking.otp = otp;
+        booking.otpExpires = expiresAt;
+        booking.otpVerified = false;
+        await booking.save();
+      }
 
       try {
         if (global.io) {
-          const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+          const populated = await Booking.findById(booking._id)
+            .populate('parkingSpace')
+            .populate('user', 'name email');
+
           global.io.emit('booking-updated', { booking: populated });
         }
       } catch (e) {
         console.warn('generateOTP emit', e);
       }
 
-      return res.status(200).json({ otp, expiresAt: booking.otpExpires, bookingId: booking._id, type: 'primary' });
+      return res.status(200).json({
+        otp,
+        expiresAt: booking.otpExpires,
+        bookingId: booking._id,
+        type: 'primary'
+      });
     }
+
   } catch (err) {
     console.error('generateOTP error', err);
-    return res.status(500).json({ message: 'Failed to generate OTP', error: err.message });
+    return res.status(500).json({
+      message: 'Failed to generate OTP',
+      error: err.message
+    });
   }
 };
 
@@ -1280,7 +1384,7 @@ export const verifyOTP = async (req, res) => {
       if (!approved) return res.status(400).json({ message: 'Invalid OTP' });
     } else {
       // Ensure local OTP exists
-      if (!booking.otp || !booking.otpExpires) return res.status(400).json({ message: 'OTP not generated for this booking' });
+      if (!booking.otp) return res.status(400).json({ message: 'OTP not generated for this booking' });
       // if (new Date(booking.otpExpires) < new Date()) return res.status(400).json({ message: 'OTP expired' });
       if (booking.otp.toString().trim() !== otp) return res.status(400).json({ message: 'Invalid OTP' });
     }
@@ -1453,7 +1557,9 @@ export const verifySecondOtp = async (req, res) => {
       const approved = await verifyTwilioCode({ to: phone, code: otp });
       if (!approved) return res.status(400).json({ message: 'Invalid OTP' });
     } else {
-      if (!booking.secondOtp || !booking.secondOtpExpires)
+      // if (!booking.secondOtp || !booking.secondOtpExpires)
+      if(!booking.secondOtp )
+        
         return res.status(400).json({ message: 'Second OTP not generated for this booking' });
       // if (new Date(booking.secondOtpExpires) < new Date())
       //   return res.status(400).json({ message: 'Second OTP expired' });
