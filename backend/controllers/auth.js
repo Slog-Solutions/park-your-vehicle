@@ -221,6 +221,7 @@ export const login = async (req, res) => {
   try {
     const { email, password } = req.body;
     const user = await User.findOne({ email });
+    console.log("user found", user)
 
     if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({ message: 'Invalid credentials' });
@@ -242,6 +243,7 @@ export const login = async (req, res) => {
         name: user.name,
         email: user.email,
         isVerified: user.isVerified,
+        isSuperAdmin: user.isSuperAdmin,
       },
     });
   } catch (error) {

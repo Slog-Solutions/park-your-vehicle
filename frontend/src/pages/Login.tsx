@@ -26,6 +26,16 @@ export default function Login() {
       setFormData((prev) => ({ ...prev, email: rememberedEmail }));
     }
   }, []);
+  const { user } = useAuth();
+
+useEffect(() => {
+  if (!user) return;
+
+  if (user.isSuperAdmin) {
+    navigate("/super-admin", { replace: true });
+  }
+
+}, [user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,6 +65,8 @@ export default function Login() {
       setLoading(false);
     }
   };
+
+
 
   const handleGoogleSuccess = async (credentialResponse: any) => {
     try {

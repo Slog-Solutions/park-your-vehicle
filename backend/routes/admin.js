@@ -3,7 +3,7 @@ import express from "express";
 import dotenv from "dotenv";
 dotenv.config({ path: "./.env" });
 import UserToken from "../models/UserToken.js";
-import { protect, adminOnly } from "../middleware/auth.js";
+import { protect, adminOnly, superAdminOnly } from "../middleware/auth.js";
 import User from "../models/User.js";
 import Booking from "../models/Booking.js";
 import ParkingSpace from "../models/ParkingSpace.js";
@@ -12,6 +12,7 @@ import NotificationService from "../service/NotificationService.js";
 import DeviceToken from '../models/DeviceToken.js';
 import PartnerClient from '../models/PartnerClient.js';
 import crypto from 'crypto';
+import { FlatESLint } from "eslint/use-at-your-own-risk";
 
 const router = express.Router();
 
@@ -228,8 +229,11 @@ router.get("/get-users", protect, adminOnly, async (req, res) => {
     page = Number(page) || 1;
     limit = Number(limit) || 20;
 
-    const query = {};
+    // const query = {};
 
+const query = {
+  isSuperAdmin: { $ne: true } // ❌ exclude super admins
+};
     // -------------------------
     // Boolean filters
     // -------------------------
@@ -764,6 +768,249 @@ router.post('/partners/:id/rotate-secret', protect, adminOnly, async (req, res) 
   } catch (error) {
     console.error('[admin partners rotate] error', error);
     return res.status(500).json({ message: 'Failed to rotate partner secret', error: error.message });
+  }
+});
+
+
+// for disable user
+
+router.post("/users/:id/request-disable", protect, adminOnly, async (req, res) => {
+  try {
+    const { disableReason, disableHours } = req.body;
+
+    if (!disableReason) {
+      return res.status(400).json({
+        success: false,
+        message: "Reason is required"
+      });
+    }
+
+    if (!disableHours) {
+      return res.status(400).json({
+        success: false,
+        message: "Time period required"
+      });
+    }
+
+    console.log("user id:", req.params.id);
+
+    const user = await User.findById(req.params.id);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found"
+      });
+    }
+
+// Allow only admins (including admin + captain)
+if (!req.user.isAdmin) {
+  return res.status(403).json({
+    success: false,
+    message: "Only admins can request disable"
+  });
+}
+
+    if (user.disableRequest?.status === "pending") {
+      return res.status(400).json({
+        success: false,
+        message: "User request is already pending"
+      });
+    }
+
+    user.disableRequest = {
+      status: "pending",
+      reason: disableReason,
+      requestedBy: req.user._id,
+      requestedAt: new Date(),
+      disableHours: disableHours
+    };
+
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Request sent to super admin"
+    });
+
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: err.message || "Server error"
+    });
+  }
+});
+
+router.get("/fetch-suspicious-user", async (req, res) => {
+  try {
+    const users = await User.find({
+      "disableRequest.status": "pending"
+    })
+      .select("-password")
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      message: "Fetched successfully",
+      users
+    });
+
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: err.message || "Server error"
+    });
+  }
+});
+
+router.post("/users/:id/approve-disable", protect, superAdminOnly, async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+
+    if (!user || user.disableRequest?.status !== "pending") {
+      return res.status(400).json({ message: "No pending request" });
+    }
+
+    // 🔥 Disable user
+    user.isActive = false;
+    user.disabledAt = new Date();
+    user.disableReason = user.disableRequest.reason;
+
+    // ⏳ Handle duration
+    if (user.disableRequest.durationHours) {
+      const until = new Date();
+      until.setHours(until.getHours() + user.disableRequest.durationHours);
+      user.disabledUntil = until;
+    }
+
+    // ✅ Mark approved
+    user.disableRequest.status = "approved";
+
+    await user.save();
+
+    res.json({
+      success: true,
+      message: "User disabled successfully"
+    });
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+router.post("/users/:id/reject-disable", protect, superAdminOnly, async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+
+    if (!user || user.disableRequest?.status !== "pending") {
+      return res.status(400).json({ message: "No pending request" });
+    }
+
+    // ❌ Reject request
+    user.disableRequest.status = "rejected";
+
+    await user.save();
+
+    res.json({
+      success: true,
+      message: "Request rejected"
+    });
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+router.get("/fetch-captains", protect, superAdminOnly, async (req, res) => {
+  try {
+    // 🔒 Only Super Admin
+    if (!req.user.isSuperAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: "Only super admin allowed"
+      });
+    }
+
+    const { search } = req.query;
+
+    // 🔍 Base query
+    const query = {
+      isCaptain: true
+    };
+
+    // 🔍 Search filter
+    if (search) {
+      const regex = new RegExp(search.trim(), "i");
+
+      query.$or = [
+        { name: regex },
+        { email: regex },
+        { phone: regex }
+      ];
+    }
+
+    const captains = await User.find(query)
+      .select("-password")
+      .sort({ createdAt: -1 });
+
+    res.json({
+      success: true,
+      count: captains.length,
+      captains
+    });
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({
+      success: false,
+      message: err.message || "Server error"
+    });
+  }
+});
+
+router.get("/fetch-admins",protect,  async (req, res) => {
+  try {
+
+    if (!req.user.isSuperAdmin) {
+      return res.status(403).json({ message: "Only super admin allowed" });
+    }
+
+    let { page = 1, limit = 10 } = req.query;
+
+    page = Number(page);
+    limit = Number(limit);
+
+    const skip = (page - 1) * limit;
+
+    const [admins, total] = await Promise.all([
+      User.find({
+        isAdmin: true,
+         isSuperAdmin: { $ne: true }
+      })
+        .select("-password")
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit),
+
+      User.countDocuments({
+        isAdmin: true,
+        isSuperAdmin: false
+      })
+    ]);
+
+    res.json({
+      success: true,
+      admins,
+      total,
+      page,
+      pages: Math.ceil(total / limit)
+    });
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
   }
 });
 

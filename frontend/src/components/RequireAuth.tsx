@@ -5,7 +5,7 @@ import { useRole } from "../context/RoleContext";
 
 type RequireAuthProps = {
   children: JSX.Element;
-  role?: "captain" | "admin" | "buyer" | "seller";
+  role?: "captain" | "admin" | "buyer" | "seller" | "superadmin";
 };
 
 export default function RequireAuth({ children, role }: RequireAuthProps) {
@@ -33,6 +33,7 @@ export default function RequireAuth({ children, role }: RequireAuthProps) {
   const allowed =
     (role === "captain" && (user.isCaptain || ctxRole === "captain")) ||
     (role === "admin" && (user.isAdmin || ctxRole === "admin")) ||
+    (role === "superadmin" && user.isSuperAdmin) || // for super admin
     (role === "buyer" && ctxRole === "buyer") ||
     (role === "seller" && ctxRole === "seller");
 

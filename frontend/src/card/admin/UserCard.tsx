@@ -78,85 +78,122 @@ const UserCard = ({ user, onEdit, selected, onSelect ,  onDisable}: any) => (
           </span>
         </div>
       </div>
+{/* Actions Section */}
+<div className="flex flex-col gap-3">
+  
+  {/* Row 1: Buttons */}
+  <div className="flex flex-wrap items-center justify-between gap-2">
+    
+    {/* Left Buttons */}
+    <div className="flex flex-wrap gap-2">
+      <button
+        onClick={() => onEdit(user)}
+        className="px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+      >
+        Edit
+      </button>
 
-      {/* Actions Section */}
-      <div className="flex flex-col gap-3">
-        
-        {/* Row 1: Buttons */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          
-          {/* Left Buttons */}
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => onEdit(user)}
-              className="px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
-            >
-              Edit
-            </button>
+      {user.phone &&
+        (user.phoneVerified ? (
+          <button
+            onClick={() => handleUnverifyPhone(user._id)}
+            className="px-3 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm font-medium"
+          >
+            Unverify
+          </button>
+        ) : (
+          <button
+            onClick={() => handleVerifyPhone(user._id)}
+            className="px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-medium"
+          >
+            Verify
+          </button>
+        ))}
+    </div>
 
-            {user.phone &&
-              (user.phoneVerified ? (
-                <button
-                  onClick={() => handleUnverifyPhone(user._id)}
-                  className="px-3 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm font-medium"
-                >
-                  Unverify
-                </button>
-              ) : (
-                <button
-                  onClick={() => handleVerifyPhone(user._id)}
-                  className="px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-medium"
-                >
-                  Verify
-                </button>
-              ))}
-          </div>
+    {/* Right Button (Disable Flow) */}
+    <div>
+      {(() => {
+        const requestStatus = user.disableRequest?.status;
 
-          {/* Right Button */}
-          <div>
-            {user.isActive ? (
-<button
-  onClick={() =>  onDisable(user)}
-  className="bg-red-500 text-white px-3 py-1 rounded"
->
-  Disable
-</button>
-            ) : (
-              <button
-                onClick={() => handleEnableUser(user._id)}
-                className="px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-medium"
-              >
-                Enable
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Row 2: Status + Date */}
-        <div className="flex items-center justify-between text-sm">
-          
-          <div className="flex items-center gap-2">
-            <span className="text-gray-500">Account:</span>
-            <span
-              className={`px-2 py-1 rounded-full text-xs font-medium ${
-                user.isActive
-                  ? "bg-green-100 text-green-700"
-                  : "bg-red-100 text-red-700"
-              }`}
-            >
-              {user.isActive ? "Active" : "Disabled"}
+        // 🟡 Pending
+        if (requestStatus === "pending") {
+          return (
+            <span className="px-3 py-1 bg-yellow-100 text-yellow-700 rounded text-sm font-medium">
+              Pending Approval
             </span>
-          </div>
+          );
+        }
 
-          <span className="text-xs text-gray-400">
-            Joined{" "}
-            {user.createdAt
-              ? new Date(user.createdAt).toLocaleDateString()
-              : "N/A"}
-          </span>
-        </div>
+        // 🔴 Rejected → allow retry
+        if (requestStatus === "rejected") {
+          return (
+            <button
+              onClick={() => onDisable(user)}
+              className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600"
+            >
+              Disable Again
+            </button>
+          );
+        }
 
-      </div>
+        // 🟢 Active → allow disable
+        if (user.isActive) {
+          return (
+            <button
+              onClick={() => onDisable(user)}   // ✅ opens modal
+              className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600"
+            >
+              Disable
+            </button>
+          );
+        }
+
+        // ⚫ Disabled → allow enable
+        return (
+          <button
+            onClick={() => handleEnableUser(user._id)}
+            className="px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-medium"
+          >
+            Enable
+          </button>
+        );
+      })()}
+    </div>
+  </div>
+
+  {/* Row 2: Status + Date */}
+  <div className="flex items-center justify-between text-sm">
+    
+    <div className="flex items-center gap-2">
+      <span className="text-gray-500">Account:</span>
+      <span
+        className={`px-2 py-1 rounded-full text-xs font-medium ${
+          user.isActive
+            ? "bg-green-100 text-green-700"
+            : "bg-red-100 text-red-700"
+        }`}
+      >
+        {user.isActive ? "Active" : "Disabled"}
+      </span>
+    </div>
+
+    <span className="text-xs text-gray-400">
+      Joined{" "}
+      {user.createdAt
+        ? new Date(user.createdAt).toLocaleDateString()
+        : "N/A"}
+    </span>
+  </div>
+
+  {/* 🔥 Optional: Show rejection message */}
+  {user.disableRequest?.status === "rejected" && (
+    <p className="text-xs text-red-500">
+      Request was rejected by super admin
+    </p>
+  )}
+
+</div>
     </div>
   </div>
 );

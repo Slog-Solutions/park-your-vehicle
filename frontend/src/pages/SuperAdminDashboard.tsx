@@ -1,0 +1,40 @@
+import React, { useState } from "react";
+import Sidebar from "./superadmin/Sidebar";
+
+import Dashboard from "./superadmin/Dashboard";
+import Users from "./superadmin/User";
+import Captains from "./superadmin/Captain";
+import Admins from "./superadmin/Admin";
+import Action from "./superadmin/Action";
+// import DisableRequests from "./sections/DisableRequests";
+
+export default function SuperAdminDashboard() {
+  const [activeTab, setActiveTab] = useState("dashboard");
+
+  const renderContent = () => {
+    switch (activeTab) {
+      case "dashboard":
+        return <Dashboard />;
+      case "users":
+        return <Users />;
+      case "captains":
+        return <Captains />;
+              case "admin":
+        return <Admins />;
+      case "action":
+        return <Action />;
+      default:
+        return <Dashboard />;
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen bg-gray-100">
+      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
+
+      <div className="flex-1 p-6">
+        {renderContent()}
+      </div>
+    </div>
+  );
+}
