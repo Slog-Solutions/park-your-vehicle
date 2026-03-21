@@ -74,54 +74,111 @@ router.post("/webhook", async (req, res) => {
 
     const event = JSON.parse(req.body);
 
+    // if (event.event === "payment.captured") {
+
+    //   const payment = event.payload.payment.entity;
+
+    //   const bookingId = payment.notes?.bookingId;
+
+    //   if (!bookingId) return res.status(200).json({ received: true });
+
+    //   const booking = await Booking.findById(bookingId);
+
+    //   if (!booking) return res.status(404).json({});
+
+    //   if (booking.paymentStatus === "paid") {
+    //     return res.status(200).json({ received: true });
+    //   }
+
+    //   const paidAmount = payment.amount / 100;
+
+    //   booking.paymentStatus = "paid";
+    //   booking.paymentMethod = "razorpay";
+    //   booking.paymentId = payment.id;
+    //   booking.status = "accepted";
+    //   booking.totalPrice = paidAmount;
+
+    //   await booking.save();
+
+    //   const populated = await Booking.findById(booking._id)
+    //     .populate("parkingSpace")
+    //     .populate("user", "name email");
+
+    //   if (global.io) {
+
+    //     global.io.emit("booking-updated", {
+    //       booking: populated
+    //     });
+
+    //     if (booking.user) {
+    //       global.io
+    //         .to(booking.user.toString())
+    //         .emit("booking-updated", { booking: populated });
+    //     }
+
+    //   }
+
+    //   console.log("QR payment success for booking:", bookingId);
+
+    // }
+
     if (event.event === "payment.captured") {
 
-      const payment = event.payload.payment.entity;
+  const payment = event.payload.payment.entity;
 
-      const bookingId = payment.notes?.bookingId;
+  const bookingId = payment.notes?.bookingId;
+  const type = payment.notes?.type;
 
-      if (!bookingId) return res.status(200).json({ received: true });
+  if (!bookingId) return res.status(200).json({ received: true });
 
-      const booking = await Booking.findById(bookingId);
+  const booking = await Booking.findById(bookingId);
+  if (!booking) return res.status(404).json({});
 
-      if (!booking) return res.status(404).json({});
+  const paidAmount = payment.amount / 100;
 
-      if (booking.paymentStatus === "paid") {
-        return res.status(200).json({ received: true });
-      }
+    console.log("======================================");
+  console.log("💰 PAYMENT CAPTURED");
+  console.log("📌 Booking ID:", bookingId);
+  console.log("📌 Type:", type);
+  console.log("💵 Amount:", paidAmount);
+  console.log("🆔 Payment ID:", payment.id);
+  console.log("======================================");
 
-      const paidAmount = payment.amount / 100;
+  console.log("Webhook type:", type);
 
-      booking.paymentStatus = "paid";
-      booking.paymentMethod = "razorpay";
-      booking.paymentId = payment.id;
-      booking.status = "accepted";
-      booking.totalPrice = paidAmount;
+  // 🔥 CASE 1: NORMAL BOOKING QR
+  if (type === "booking") {
+    booking.paymentStatus = "paid";
+    booking.status = "accepted";
+    booking.totalPrice = paidAmount;
+  }
 
-      await booking.save();
+  // 🔥 CASE 2: BUYER QR (same as booking or custom logic)
+  else if (type === "buyer") {
+    booking.paymentStatus = "paid";
+    booking.status = "accepted";
+    booking.totalPrice = paidAmount;
+  }
 
-      const populated = await Booking.findById(booking._id)
-        .populate("parkingSpace")
-        .populate("user", "name email");
+  // 🔥 CASE 3: FINE QR (VERY IMPORTANT)
+  else if (type === "fine") {
+    booking.overdueFinePaid = true;
+    booking.status = "active";
 
-      if (global.io) {
-
-        global.io.emit("booking-updated", {
-          booking: populated
-        });
-
-        if (booking.user) {
-          global.io
-            .to(booking.user.toString())
-            .emit("booking-updated", { booking: populated });
-        }
-
-      }
-
-      console.log("QR payment success for booking:", bookingId);
-
+    if (!booking.secondOtp) {
+      const otp = Math.floor(100000 + Math.random() * 900000).toString();
+      booking.secondOtp = otp;
+      booking.secondOtpExpires = null;
     }
+  }
 
+  booking.paymentMethod = "razorpay";
+  booking.paymentId = payment.id;
+
+  await booking.save();
+
+  console.log(`✅ ${type} payment handled for booking:`, bookingId);
+}
     res.status(200).json({ received: true });
 
   } catch (err) {
@@ -169,9 +226,10 @@ router.post("/create-qr", protect, async (req, res) => {
       description: `Parking booking ${booking._id}`,
       close_by: closeBy,
 
-      notes: {
-        bookingId: booking._id.toString()
-      }
+notes: {
+  bookingId: booking._id.toString(),
+  type: "booking"
+}
 
     });
 
@@ -621,7 +679,8 @@ const amountPaise = Math.round(amount * 100);
       close_by: closeBy,
 
       notes: {
-        bookingId: booking._id.toString()
+        bookingId: booking._id.toString(),
+        type: "buyer"
       }
 
     });
@@ -733,6 +792,9 @@ router.post("/create-fine-qr", protect, async (req, res) => {
     });
 
     console.log("✅ QR created:", qr.id);
+
+
+    console.log("qr",qr)
 
     // ✅ Save QR ID
     booking.fineQrId = qr.id;
