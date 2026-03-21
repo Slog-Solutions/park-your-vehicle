@@ -39,6 +39,8 @@ import EditProfile from "./pages/EditProfile";
 import PhoneVerifyModal from "./components/PhoneVerifyModal";
 import CaptainDashboard from "./pages/CaptainDashboard";
 import RequireAuth from "./components/RequireAuth";
+
+import SuperAdminDashboard from "./pages/SuperAdminDashboard";
 // In carsix/test_park/frontend/src/App.tsx
 
 // ... near line 42
@@ -105,6 +107,18 @@ function AppRoutes() {
       <Navbar requirePhoneVerification={requirePhoneVerification} />
 
       <Routes>
+
+      {/* for super admin */}
+
+<Route
+  path="/super-admin"
+  element={
+    <RequireAuth role="superadmin">
+      <SuperAdminDashboard />
+    </RequireAuth>
+  }
+/>
+
         {/* Public / landing */}
         <Route path="/" element={<HomeOrFront />} />
         <Route path="/login" element={<Login />} />
@@ -243,6 +257,7 @@ function AppRoutes() {
         {user && role === "buyer" && buyerRoutes}
         {user && role === "seller" && sellerRoutes}
       </Routes>
+
 
       <ToastContainer position="top-right" />
 

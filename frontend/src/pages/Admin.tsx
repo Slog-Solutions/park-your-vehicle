@@ -124,6 +124,10 @@ const fetchUsers = async () => {
   }
 };
 
+//  handle disable user
+
+
+
   const fetchBookings = async () => {
     setLoading(true);
     setError(null);
@@ -315,19 +319,18 @@ setDashboardStats(res.data);
 
   //handle disable and unable
 const handleDisableSubmit = async () => {
-  if (!disableReason.trim()) {
-    alert("Reason is required");
-    return;
-  }
 
   try {
-    await api.put(`/admin/users/${disableUserModal._id}`, {
-      isActive: false,
-      disableReason,
-      disableHours: disableDuration ? Number(disableDuration) : null,
-    });
+    const res = await api.post(
+      `/admin/users/${disableUserModal._id}/request-disable`,
+      {
+        disableReason,
+        disableHours: disableDuration ? Number(disableDuration) : null,
+      }
+    );
 
-    alert("User disabled successfully");
+    const message = res.data?.message
+    alert(message);
 
     setDisableUserModal(null);
     setDisableReason("");
@@ -335,7 +338,10 @@ const handleDisableSubmit = async () => {
 
     fetchUsers();
   } catch (err) {
-    alert("Failed to disable user");
+    const errorMsg =
+      err.response?.data?.message || "Something went wrong";
+
+    alert(errorMsg);
   }
 };
 

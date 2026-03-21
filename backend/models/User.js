@@ -64,8 +64,13 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
-  // ADD inside userSchema
+  isSuperAdmin:{
+    type:Boolean,
+    default:false
+  },
 
+
+  // for disable user
 isActive: {
   type: Boolean,
   default: true, // true = active, false = disabled
@@ -84,6 +89,21 @@ disabledUntil: {
 disableReason: {
   type: String,
   default: null,
+},
+
+disableRequest: {
+  status: {
+    type: String,
+    enum: ["none", "pending", "approved", "rejected"],
+    default: "none"
+  },
+  reason: String,
+  requestedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "ParkFinderSecondUser"
+  },
+  requestedAt: Date,
+  disableHours: Number
 },
   
   verificationToken: String,
@@ -136,6 +156,9 @@ userSchema.pre('save', async function(next) {
 });
 
 userSchema.methods.comparePassword = async function(candidatePassword) {
+  console.log("candidate password : ", candidatePassword)
+  console.log("stored password : ", this.password)
+
   return bcrypt.compare(candidatePassword, this.password);
 };
 

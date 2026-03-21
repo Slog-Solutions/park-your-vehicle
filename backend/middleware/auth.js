@@ -36,3 +36,11 @@ export const adminOnly = (req, res, next) => {
   }
   return res.status(403).json({ message: 'Access denied, admin only' });
 };
+
+
+export const superAdminOnly = (req, res, next) => {
+  if (!req.user.isSuperAdmin) {
+    return res.status(403).json({ message: "Only super admin allowed" });
+  }
+  next();
+};

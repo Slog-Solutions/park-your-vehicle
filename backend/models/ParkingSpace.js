@@ -129,6 +129,22 @@ const parkingSpaceSchema = new mongoose.Schema({
     default: 'pending',
   },
 
+  registrationType:{
+    type:String,
+    enum:["permanent","duration"],
+    default:"permanent"
+  },
+  startedAt:{
+    type:Date
+  },
+  endAt:{
+    type:Date
+  },
+  isExpired:{
+    type:Boolean,
+    default:false
+  },
+
   createdAt: {
     type: Date,
     default: Date.now,

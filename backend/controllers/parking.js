@@ -101,6 +101,9 @@ export const registerParkingSpace = async (req, res) => {
       totalSpots,
       amenities,
       discount,
+      registrationType,
+      startingAt,
+      endingAt,
     } = req.body;
 
     // Parse address
@@ -223,6 +226,14 @@ export const registerParkingSpace = async (req, res) => {
       discountNum = Math.max(0, Math.min(100, discountNum));
     }
 
+
+    // for handle duration type parking
+
+    if(registrationType==="duration"){
+      if(!startTime || !endTime){
+        return res.status(403).json({sucess:False})
+      }
+    }
 const parkingSpace = new ParkingSpace({
   owner: req.user._id,
   title,

@@ -576,8 +576,10 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
 router.post("/create-buyer-qr", protect, async (req, res) => {
   try {
 
-    const { bookingId, totalAmout } = req.body;
+    const { bookingId, fineAmount } = req.body;
     console.log("booking id : ",bookingId)
+
+    console.log("Fine amount : ", fineAmount)
 
     const booking = await Booking.findById(bookingId);
 
@@ -595,7 +597,16 @@ router.post("/create-buyer-qr", protect, async (req, res) => {
       });
     }
 
-    const amountPaise = totalAmout
+const amount = Number(fineAmount); // ✅ FIX
+
+if (isNaN(amount) || amount <= 0) {
+  return res.status(400).json({
+    success: false,
+    message: "Invalid fine amount"
+  });
+}
+
+const amountPaise = Math.round(amount * 100);
 
     const closeBy = Math.floor(Date.now() / 1000) + 10 * 60;
 
@@ -637,6 +648,114 @@ router.post("/create-buyer-qr", protect, async (req, res) => {
       error:err
     });
 
+  }
+});
+
+router.post("/create-fine-qr", protect, async (req, res) => {
+  try {
+    console.log("🔥 API HIT /create-fine-qr");
+
+    const { bookingId, fineAmount } = req.body;
+
+    console.log("📌 bookingId:", bookingId);
+    console.log("📌 fineAmount (raw):", fineAmount);
+
+    // ✅ Validate bookingId
+    if (!bookingId) {
+      return res.status(400).json({
+        success: false,
+        message: "bookingId is required"
+      });
+    }
+
+    // ✅ Convert amount safely
+    const amount = Number(fineAmount);
+    console.log("📌 fineAmount (number):", amount);
+
+    if (isNaN(amount) || amount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid fine amount"
+      });
+    }
+
+    // ✅ Find booking
+    const booking = await Booking.findById(bookingId);
+
+    console.log("📌 booking found:", booking ? "YES" : "NO");
+
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found"
+      });
+    }
+
+    console.log("📌 booking status:", booking.status);
+
+    // ✅ Check overdue
+    if (booking.status !== "overdue") {
+      return res.status(400).json({
+        success: false,
+        message: "Fine QR is only allowed for overdue bookings"
+      });
+    }
+
+    // ✅ Prevent duplicate QR
+    if (booking.fineQrId) {
+      return res.status(400).json({
+        success: false,
+        message: "Fine QR already generated"
+      });
+    }
+
+    // ✅ Convert to paise
+    const amountPaise = Math.round(amount * 100);
+    console.log("📌 amountPaise:", amountPaise);
+
+    const closeBy = Math.floor(Date.now() / 1000) + 10 * 60;
+
+    console.log("📌 Creating Razorpay QR...");
+
+    // ✅ Create QR
+    const qr = await razorpay.qrCode.create({
+      type: "upi_qr",
+      name: `fine_${booking._id.toString().slice(-6)}`,
+      usage: "single_use",
+      fixed_amount: true,
+      payment_amount: amountPaise,
+      description: `Overdue fine for booking ${booking._id}`,
+      close_by: closeBy,
+      notes: {
+        bookingId: booking._id.toString(),
+        type: "fine"
+      }
+    });
+
+    console.log("✅ QR created:", qr.id);
+
+    // ✅ Save QR ID
+    booking.fineQrId = qr.id;
+    await booking.save();
+
+    return res.json({
+      success: true,
+      qrId: qr.id,
+      qrImage: qr.image_url,
+      amount: amount,
+      expiresAt: closeBy
+    });
+
+  } catch (err) {
+    console.error("❌ FULL ERROR:", err);
+    console.error("❌ ERROR MESSAGE:", err.message);
+    console.error("❌ STACK:", err.stack);
+
+    return res.status(500).json({
+      success: false,
+      message: "Fine QR creation failed",
+      error: err.message
+    });
   }
 });
 export default router;
