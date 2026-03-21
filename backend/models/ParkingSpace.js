@@ -134,12 +134,13 @@ const parkingSpaceSchema = new mongoose.Schema({
     enum:["permanent","duration"],
     default:"permanent"
   },
-  startedAt:{
-    type:Date
-  },
-  endAt:{
-    type:Date
-  },
+startDateTime: {
+  type: Date,
+},
+
+endDateTime: {
+  type: Date,
+},
   isExpired:{
     type:Boolean,
     default:false

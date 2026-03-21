@@ -102,8 +102,8 @@ export const registerParkingSpace = async (req, res) => {
       amenities,
       discount,
       registrationType,
-      startingAt,
-      endingAt,
+  startDateTime,
+  endDateTime,
     } = req.body;
 
     // Parse address
@@ -229,11 +229,23 @@ export const registerParkingSpace = async (req, res) => {
 
     // for handle duration type parking
 
-    if(registrationType==="duration"){
-      if(!startTime || !endTime){
-        return res.status(403).json({sucess:False})
-      }
-    }
+if (registrationType === "duration") {
+  if (!startDateTime || !endDateTime) {
+    return res.status(400).json({
+      success: false,
+      message: "Start DateTime and End DateTime are required"
+    });
+  }
+
+  if (new Date(endDateTime) <= new Date(startDateTime)) {
+    return res.status(400).json({
+      success: false,
+      message: "End DateTime must be greater than Start DateTime"
+    });
+  }
+}
+
+
 const parkingSpace = new ParkingSpace({
   owner: req.user._id,
   title,
@@ -248,6 +260,9 @@ const parkingSpace = new ParkingSpace({
   amenities: amenitiesParsed,
   photos,
   discount: discountNum,
+  registrationType:registrationType,
+startDateTime: registrationType === "duration" ? startDateTime : null,
+endDateTime: registrationType === "duration" ? endDateTime : null,
 });
 
     await parkingSpace.save();
@@ -293,23 +308,132 @@ export const getParkingSpaceAvailability = async (req, res) => {
 };
 
 // Update Parking Space
+// export const updateParkingSpace = async (req, res) => {
+//   try {
+//     const parkingSpace = await ParkingSpace.findById(req.params.id);
+//     if (!parkingSpace) return res.status(404).json({ message: 'Parking space not found' });
+//     if (parkingSpace.owner.toString() !== req.user._id.toString()) {
+//       return res.status(403).json({ message: 'Not authorized' });
+//     }
+
+//     if (req.files && req.files.length > 0) {
+//       const newPhotos = [];
+//       for (const file of req.files) {
+//         if (file.buffer) {
+//           try {
+//             const result = await uploadBufferToCloudinary(file.buffer, file.originalname);
+//             if (result?.secure_url) newPhotos.push(result.secure_url);
+//             else if (result?.url) newPhotos.push(result.url);
+//           } catch (err) { console.error('Upload failed:', err); }
+//         }
+
+//         if (file.path) {
+//           try {
+//             const result = await uploadFilePathToCloudinary(file.path, file.originalname);
+//             if (result?.secure_url) {
+//               newPhotos.push(result.secure_url);
+//               try { fs.unlinkSync(file.path); } catch {}
+//             } else if (result?.url) {
+//               newPhotos.push(result.url);
+//               try { fs.unlinkSync(file.path); } catch {}
+//             }
+//           } catch (err) { console.error('Path upload failed:', err); }
+//         }
+
+//         const url = makePhotoUrlFromFile(req, file);
+//         if (url) newPhotos.push(url);
+//         else if (file.filename) newPhotos.push(`/uploads/${file.filename}`);
+//       }
+
+//       const existing = Array.isArray(parkingSpace.photos) ? parkingSpace.photos : [];
+//       req.body.photos = [...existing, ...newPhotos];
+//     }
+
+//     const updatedSpace = await ParkingSpace.findByIdAndUpdate(
+//       req.params.id,
+//       { $set: req.body },
+//       { new: true }
+//     );
+
+//     const updatedObj = updatedSpace.toObject();
+//     if (Array.isArray(updatedObj.photos)) {
+//       updatedObj.photos = updatedObj.photos.map(p =>
+//         p?.startsWith('http') ? p : p?.startsWith('/') ? `${req.protocol}://${req.get('host')}${p}` : `${req.protocol}://${req.get('host')}/uploads/${p}`
+//       );
+//     }
+
+//     res.json(updatedObj);
+//   } catch (error) {
+//     console.error(error);
+//     res.status(500).json({ message: 'Failed to update parking space' });
+//   }
+// };
+
+//  update parking space along with duration
 export const updateParkingSpace = async (req, res) => {
   try {
     const parkingSpace = await ParkingSpace.findById(req.params.id);
-    if (!parkingSpace) return res.status(404).json({ message: 'Parking space not found' });
+
+    if (!parkingSpace) {
+      return res.status(404).json({ message: 'Parking space not found' });
+    }
+
     if (parkingSpace.owner.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: 'Not authorized' });
     }
 
+    // ===============================
+    // ✅ NEW: HANDLE DURATION UPDATE
+    // ===============================
+    const newRegistrationType = req.body.registrationType || parkingSpace.registrationType;
+
+    if (newRegistrationType === "duration") {
+      const start = req.body.startDateTime || parkingSpace.startDateTime;
+      const end = req.body.endDateTime || parkingSpace.endDateTime;
+
+      if (!start || !end) {
+        return res.status(400).json({
+          message: "Start DateTime and End DateTime are required for duration parking"
+        });
+      }
+
+      if (new Date(end) <= new Date(start)) {
+        return res.status(400).json({
+          message: "End DateTime must be greater than Start DateTime"
+        });
+      }
+
+      // ✅ If extended, reactivate parking
+      if (new Date(end) > new Date()) {
+        req.body.isExpired = false;
+        req.body.isOnline = true;
+      }
+    }
+
+    // ===============================
+    // ✅ NEW: HANDLE TYPE SWITCH
+    // ===============================
+    if (req.body.registrationType === "permanent") {
+      req.body.startDateTime = null;
+      req.body.endDateTime = null;
+      req.body.isExpired = false;
+    }
+
+    // ===============================
+    // EXISTING PHOTO LOGIC (UNCHANGED)
+    // ===============================
     if (req.files && req.files.length > 0) {
       const newPhotos = [];
+
       for (const file of req.files) {
         if (file.buffer) {
           try {
             const result = await uploadBufferToCloudinary(file.buffer, file.originalname);
             if (result?.secure_url) newPhotos.push(result.secure_url);
             else if (result?.url) newPhotos.push(result.url);
-          } catch (err) { console.error('Upload failed:', err); }
+          } catch (err) {
+            console.error('Upload failed:', err);
+          }
         }
 
         if (file.path) {
@@ -322,7 +446,9 @@ export const updateParkingSpace = async (req, res) => {
               newPhotos.push(result.url);
               try { fs.unlinkSync(file.path); } catch {}
             }
-          } catch (err) { console.error('Path upload failed:', err); }
+          } catch (err) {
+            console.error('Path upload failed:', err);
+          }
         }
 
         const url = makePhotoUrlFromFile(req, file);
@@ -334,25 +460,39 @@ export const updateParkingSpace = async (req, res) => {
       req.body.photos = [...existing, ...newPhotos];
     }
 
+    // ===============================
+    // UPDATE DB (UNCHANGED)
+    // ===============================
     const updatedSpace = await ParkingSpace.findByIdAndUpdate(
       req.params.id,
       { $set: req.body },
       { new: true }
     );
 
+    // ===============================
+    // RESPONSE FORMAT (UNCHANGED)
+    // ===============================
     const updatedObj = updatedSpace.toObject();
+
     if (Array.isArray(updatedObj.photos)) {
       updatedObj.photos = updatedObj.photos.map(p =>
-        p?.startsWith('http') ? p : p?.startsWith('/') ? `${req.protocol}://${req.get('host')}${p}` : `${req.protocol}://${req.get('host')}/uploads/${p}`
+        p?.startsWith('http')
+          ? p
+          : p?.startsWith('/')
+          ? `${req.protocol}://${req.get('host')}${p}`
+          : `${req.protocol}://${req.get('host')}/uploads/${p}`
       );
     }
 
     res.json(updatedObj);
+
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Failed to update parking space' });
   }
 };
+
+
 
 // Set Online Status
 export const setOnlineStatus = async (req, res) => {
@@ -420,7 +560,7 @@ export const getParkingSpaces = async (req, res) => {
   try {
     const { lat, lng, radius, startTime, endTime, onlyAvailable } = req.query;
 
-    const query = { isDeleted: { $ne: true } };
+    const query = { isDeleted: { $ne: true }, isOnline: true };
 
     if (lat && lng) {
       const maxDistance = radius ? parseInt(radius, 10) : 5000;
@@ -445,18 +585,49 @@ export const getParkingSpaces = async (req, res) => {
 
     const results = await Promise.all(
       parkings.map(async (p) => {
+
+        
         const out = { ...p };
+        // ✅ Handle expiry
+const now = new Date();
+
+if (p.registrationType === 'duration' && p.endDateTime && new Date(p.endDateTime) < now) {
+  await ParkingSpace.findByIdAndUpdate(p._id, {
+    isOnline: false,
+    isExpired: true
+  });
+
+  out.isOnline = false;
+  out.isExpired = true;
+}
         const totalSpots = Number(p.totalSpots ?? p.total_spots ?? p.slots ?? p.capacity ?? 0) || 0;
         out.totalSpots = totalSpots;
 
         if (parsedStart && parsedEnd) {
-          const overlapQuery = {
-            parkingSpace: p._id,
-            startTime: { $lt: parsedEnd },
-            endTime: { $gt: parsedStart },
-            status: { $in: ["accepted", "confirmed", "active"] } // ignore cancelled/completed
-          };
-          const overlappingCount = await BookedSlot.countDocuments(overlapQuery);
+// const overlapQuery = {
+//   parkingSpace: p._id,
+//   status: { $in: ["accepted", "confirmed", "active"] },
+
+//   startTime: { $lt: parsedEnd },
+//   endTime: { $gt: parsedStart }
+// };
+//           const overlappingCount = await BookedSlot.countDocuments(overlapQuery);
+
+
+const overlappingSlots = await BookedSlot.find({
+  parkingSpace: p._id,
+  startTime: { $lt: parsedEnd },
+  endTime: { $gt: parsedStart }
+}).populate({
+  path: "booking",
+  select: "status"
+});
+
+const overlappingCount = overlappingSlots.filter(slot =>
+  slot.booking &&
+  ["active", "overdue"].includes(slot.booking.status)
+).length;
+
           out.availableSpots = Math.max(0, totalSpots - overlappingCount);
         } else {
           out.availableSpots = Number(p.availableSpots ?? totalSpots);
@@ -469,7 +640,6 @@ export const getParkingSpaces = async (req, res) => {
               : ph
           );
         }
-
         return out;
       })
     );
@@ -498,9 +668,29 @@ export const getParkingSpaceById = async (req, res) => {
 
     const obj = parkingSpace.toObject();
     if (Array.isArray(obj.photos)) {
-      obj.photos = obj.photos.map(p =>
-        p?.startsWith('http') ? p : p?.startsWith('/') ? `${req.protocol}://${req.get('host')}${p}` : `${req.protocol}://${req.get('host')}/uploads/${p}`
-      );
+// ✅ Handle expiry
+const now = new Date();
+
+if (obj.registrationType === 'duration' && obj.endDateTime && new Date(obj.endDateTime) < now) {
+  await ParkingSpace.findByIdAndUpdate(obj._id, {
+    isOnline: false,
+    isExpired: true
+  });
+
+  obj.isOnline = false;
+  obj.isExpired = true;
+}
+
+// ✅ Fix photos mapping
+if (Array.isArray(obj.photos)) {
+  obj.photos = obj.photos.map(p =>
+    p?.startsWith('http')
+      ? p
+      : p?.startsWith('/')
+      ? `${req.protocol}://${req.get('host')}${p}`
+      : `${req.protocol}://${req.get('host')}/uploads/${p}`
+  );
+}
     }
 
     res.json(obj);
@@ -588,13 +778,29 @@ let normalized = await Promise.all(
     }
 
     if (Array.isArray(obj.photos)) {
-      obj.photos = obj.photos.map(p =>
-        p?.startsWith('http')
-          ? p
-          : p?.startsWith('/')
-          ? `${req.protocol}://${req.get('host')}${p}`
-          : `${req.protocol}://${req.get('host')}/uploads/${p}`
-      );
+// ✅ Handle expiry
+const now = new Date();
+
+if (obj.registrationType === 'duration' && obj.endDateTime && new Date(obj.endDateTime) < now) {
+  await ParkingSpace.findByIdAndUpdate(obj._id, {
+    isOnline: false,
+    isExpired: true
+  });
+
+  obj.isOnline = false;
+  obj.isExpired = true;
+}
+
+// ✅ Fix photos mapping
+if (Array.isArray(obj.photos)) {
+  obj.photos = obj.photos.map(p =>
+    p?.startsWith('http')
+      ? p
+      : p?.startsWith('/')
+      ? `${req.protocol}://${req.get('host')}${p}`
+      : `${req.protocol}://${req.get('host')}/uploads/${p}`
+  );
+}
     }
 
     return obj;
@@ -619,6 +825,8 @@ if (parsedStart && parsedEnd) {
 // ... (rest of file)
 
 // Update Parking Slots
+
+
 export const updateParkingSlots = async (req, res) => {
   try {
     if (!req.user) return res.status(401).json({ message: 'Not authorized, user missing' });
