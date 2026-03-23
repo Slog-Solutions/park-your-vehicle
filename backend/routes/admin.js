@@ -970,7 +970,7 @@ router.get("/fetch-captains", protect, superAdminOnly, async (req, res) => {
   }
 });
 
-router.get("/fetch-admins",protect,  async (req, res) => {
+router.get("/fetch-admins",protect, superAdminOnly,  async (req, res) => {
   try {
 
     if (!req.user.isSuperAdmin) {

@@ -172,6 +172,27 @@ router.post("/webhook", async (req, res) => {
   booking.totalPrice = paidAmount;
 
   await booking.save();
+
+  const populated = await Booking.findById(booking._id)
+  .populate("parkingSpace")
+  .populate("user", "name email");
+
+if (global.io) {
+  try {
+    global.io.emit("booking-updated", {
+      booking: populated
+    });
+
+    if (booking.user) {
+      global.io
+        .to(booking.user.toString())
+        .emit("booking-updated", { booking: populated });
+    }
+
+  } catch (err) {
+    console.warn("Socket emit error:", err);
+  }
+}
 }
 
     res.status(200).json({ received: true });
