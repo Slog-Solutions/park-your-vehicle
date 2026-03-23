@@ -469,6 +469,7 @@ await sendNotificationToUser(
   }
 });
 
+
 router.post('/cash-payment/:bookingId', protect, async (req, res) => {
   try {
 
@@ -644,7 +645,6 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
     });
   }
 });
-
 
 // create qr buyer
 router.post("/create-buyer-qr", protect, async (req, res) => {
@@ -826,4 +826,6 @@ router.post("/create-fine-qr", protect, async (req, res) => {
     });
   }
 });
+
+
 export default router;

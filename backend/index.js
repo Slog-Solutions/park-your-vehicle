@@ -116,7 +116,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // (Keep a second json parser for compatibility with older code)
 app.use(express.json());
 
-// Static uploads
+// Static uploads 
 const uploadsPath = path.join(process.cwd(), 'uploads');
 app.use('/uploads', express.static(uploadsPath));
 
