@@ -367,6 +367,7 @@ router.post('/verify-payment', protect, async (req, res) => {
     booking.totalPrice = Number((previousTotal + paidRupees).toFixed(2));
     booking.paymentStatus = 'paid';
     booking.paymentMethod='razorpay'
+    booking.paymentId = razorpay_payment_id;
     booking.status = 'accepted';
 
     let generatedOtp = null;
