@@ -1139,11 +1139,11 @@ booking.refund = {
   percent: refundPercent,
   amount: refundAmount,
   razorpayRefundId: razorpayRefund?.id || null,
-  status: razorpayRefund
-    ? razorpayRefund.status
-    : refundAmount > 0
-    ? "failed"
-    : null,
+status: razorpayRefund
+  ? razorpayRefund.status
+  : booking.paymentMethod === "razorpay" && booking.paymentId
+  ? "failed"
+  : "not_applicable",
   processedAt: new Date(),
   refundedBy: requesterId,
 };

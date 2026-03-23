@@ -9,9 +9,13 @@ const refundSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['pending', 'processed', 'failed'],
+    enum: ['pending', 'processed', 'failed', 'not_applicable'],
     default: null,
   },
+  refundRequestedAt: {
+  type: Date,
+  default: Date.now,
+},
   processedAt: { type: Date, default: null }, // when refund was recorded / processed
   refundedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'ParkFinderSecondUser', default: null }, // optional actor who processed refund
 }, { _id: false });
