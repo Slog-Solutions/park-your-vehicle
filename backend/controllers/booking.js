@@ -1058,12 +1058,12 @@ export const deleteById = async (req, res) => {
       return res.status(400).json({ message: 'Cancellation not allowed within 1 hour of start time' });
     }
 
-    const computeCancelRefundPercent = (hrs) => {
-      if (hrs > 3) return 60;
-      if (hrs > 2) return 40;
-      if (hrs > 1) return 10;
-      return 0;
-    };
+const computeCancelRefundPercent = (hrs) => {
+  if (hrs <= 1) return 0; // ❌ not allowed
+  if (hrs <= 24) return 40;
+  if (hrs <= 72) return 60; // 3 days
+  return 85;
+};
 
     let requestedPercent = Number.isFinite(Number(req.body?.refundPercent)) ? Number(req.body.refundPercent) : null;
     let refundPercent = computeCancelRefundPercent(hoursUntilStart);
@@ -1086,14 +1086,71 @@ export const deleteById = async (req, res) => {
       paidAmount = +(perHour * hours);
     }
 
-    const refundAmount = +(paidAmount * (refundPercent / 100));
+    if (paidAmount <= 30) {
+  return res.status(400).json({
+    message: "Refund not allowed for amount less than or equal to ₹30",
+  });
+}
+
+let refundAmount = 0;
+
+if (refundPercent > 0 && paidAmount > 30) {
+  refundAmount = +(paidAmount * (refundPercent / 100));
+
+  // 🔥 deduct Razorpay charge
+  refundAmount = Math.max(0, refundAmount - 10);
+}
+
+    let razorpayRefund = null;
+
+try {
+  if (
+    booking.paymentMethod === "razorpay" &&   // only online payments
+    booking.paymentStatus === "paid" &&
+    booking.paymentId &&
+    refundAmount > 0
+  ) {
+    // 🚨 prevent double refund
+    if (booking.refund?.razorpayRefundId) {
+      console.log("Refund already processed");
+    } else {
+      razorpayRefund = await razorpay.payments.refund(
+        booking.paymentId,
+        {
+          amount: Math.round(refundAmount * 100), // ₹ → paisa
+          notes: {
+            bookingId: booking._id.toString(),
+            reason: "User cancelled booking",
+          },
+        }
+      );
+
+      console.log("Refund success:", razorpayRefund.id);
+    }
+  }
+} catch (err) {
+  console.error("Refund failed:", err.message);
+}
 
     booking.status = 'cancelled';
     booking.cancelledAt = new Date();
-    booking.refund = {
-      percent: refundPercent,
-      amount: refundAmount,
-    };
+
+booking.refund = {
+  percent: refundPercent,
+  amount: refundAmount,
+  razorpayRefundId: razorpayRefund?.id || null,
+  status: razorpayRefund
+    ? razorpayRefund.status
+    : refundAmount > 0
+    ? "failed"
+    : null,
+  processedAt: new Date(),
+  refundedBy: requesterId,
+};
+
+if (razorpayRefund) {
+  booking.paymentStatus = "refunded";
+}
     booking.cancelledBy = requesterId;
 
     try {

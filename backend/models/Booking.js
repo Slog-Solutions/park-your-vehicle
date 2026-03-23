@@ -3,6 +3,15 @@ import mongoose from 'mongoose';
 const refundSchema = new mongoose.Schema({
   percent: { type: Number, default: 0 }, // percent refunded
   amount: { type: Number, default: 0 }, // absolute amount refunded
+    razorpayRefundId: {
+    type: String,
+    default: null,
+  },
+  status: {
+    type: String,
+    enum: ['pending', 'processed', 'failed'],
+    default: null,
+  },
   processedAt: { type: Date, default: null }, // when refund was recorded / processed
   refundedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'ParkFinderSecondUser', default: null }, // optional actor who processed refund
 }, { _id: false });
