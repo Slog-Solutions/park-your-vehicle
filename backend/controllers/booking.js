@@ -1116,8 +1116,10 @@ try {
     } else {
       razorpayRefund = await razorpay.payments.refund(
         booking.paymentId,
+        
         {
           amount: Math.round(refundAmount * 100), // ₹ → paisa
+          speed: "optimum",
           notes: {
             bookingId: booking._id.toString(),
             reason: "User cancelled booking",
