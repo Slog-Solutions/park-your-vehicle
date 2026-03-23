@@ -72,7 +72,7 @@ router.post("/webhook", async (req, res) => {
       return res.status(400).send("Invalid signature");
     }
 
-    const event = JSON.parse(req.body);
+    const event = JSON.parse(req.body.toString());
 
     // if (event.event === "payment.captured") {
 
@@ -127,58 +127,53 @@ router.post("/webhook", async (req, res) => {
   const payment = event.payload.payment.entity;
 
   const bookingId = payment.notes?.bookingId;
-  const type = payment.notes?.type;
+  const type = payment.notes?.type || "normal";
 
   if (!bookingId) return res.status(200).json({ received: true });
 
   const booking = await Booking.findById(bookingId);
+
   if (!booking) return res.status(404).json({});
+
+  if (booking.paymentStatus === "paid" && type !== "fine") {
+    return res.status(200).json({ received: true });
+  }
 
   const paidAmount = payment.amount / 100;
 
-    console.log("======================================");
-  console.log("💰 PAYMENT CAPTURED");
-  console.log("📌 Booking ID:", bookingId);
-  console.log("📌 Type:", type);
-  console.log("💵 Amount:", paidAmount);
-  console.log("🆔 Payment ID:", payment.id);
-  console.log("======================================");
+  booking.paymentStatus = "paid";
+  booking.paymentMethod = "razorpay";
+  booking.paymentId = payment.id;
 
-  console.log("Webhook type:", type);
-
-  // 🔥 CASE 1: NORMAL BOOKING QR
-  if (type === "booking") {
-    booking.paymentStatus = "paid";
-    booking.status = "accepted";
-    booking.totalPrice = paidAmount;
-  }
-
-  // 🔥 CASE 2: BUYER QR (same as booking or custom logic)
-  else if (type === "buyer") {
-    booking.paymentStatus = "paid";
-    booking.status = "accepted";
-    booking.totalPrice = paidAmount;
-  }
-
-  // 🔥 CASE 3: FINE QR (VERY IMPORTANT)
-  else if (type === "fine") {
+  // 🔥 HANDLE TYPES
+  if (type === "fine") {
     booking.overdueFinePaid = true;
     booking.status = "active";
 
     if (!booking.secondOtp) {
-      const otp = Math.floor(100000 + Math.random() * 900000).toString();
-      booking.secondOtp = otp;
+      booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
       booking.secondOtpExpires = null;
     }
+
+    console.log("✅ Fine payment success:", bookingId);
+
+  } else if (type === "buyer") {
+    booking.status = "accepted";
+
+    console.log("✅ Buyer QR payment success:", bookingId);
+
+  } else {
+    // normal QR
+    booking.status = "accepted";
+
+    console.log("✅ Normal QR payment success:", bookingId);
   }
 
-  booking.paymentMethod = "razorpay";
-  booking.paymentId = payment.id;
+  booking.totalPrice = paidAmount;
 
   await booking.save();
-
-  console.log(`✅ ${type} payment handled for booking:`, bookingId);
 }
+
     res.status(200).json({ received: true });
 
   } catch (err) {
@@ -226,10 +221,10 @@ router.post("/create-qr", protect, async (req, res) => {
       description: `Parking booking ${booking._id}`,
       close_by: closeBy,
 
-notes: {
-  bookingId: booking._id.toString(),
-  type: "booking"
-}
+      notes: {
+        bookingId: booking._id.toString(),
+        type:"normal"
+      }
 
     });
 
@@ -634,10 +629,8 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
 router.post("/create-buyer-qr", protect, async (req, res) => {
   try {
 
-    const { bookingId, fineAmount } = req.body;
+    const { bookingId, totalAmout } = req.body;
     console.log("booking id : ",bookingId)
-
-    console.log("Fine amount : ", fineAmount)
 
     const booking = await Booking.findById(bookingId);
 
@@ -655,16 +648,7 @@ router.post("/create-buyer-qr", protect, async (req, res) => {
       });
     }
 
-const amount = Number(fineAmount); // ✅ FIX
-
-if (isNaN(amount) || amount <= 0) {
-  return res.status(400).json({
-    success: false,
-    message: "Invalid fine amount"
-  });
-}
-
-const amountPaise = Math.round(amount * 100);
+    const amountPaise = totalAmout
 
     const closeBy = Math.floor(Date.now() / 1000) + 10 * 60;
 
@@ -680,7 +664,7 @@ const amountPaise = Math.round(amount * 100);
 
       notes: {
         bookingId: booking._id.toString(),
-        type: "buyer"
+        type:"buyer"
       }
 
     });
@@ -709,6 +693,7 @@ const amountPaise = Math.round(amount * 100);
 
   }
 });
+
 
 router.post("/create-fine-qr", protect, async (req, res) => {
   try {
@@ -783,7 +768,7 @@ router.post("/create-fine-qr", protect, async (req, res) => {
       usage: "single_use",
       fixed_amount: true,
       payment_amount: amountPaise,
-      description: `Overdue fine for booking ${booking._id}`,
+      description:` Overdue fine for booking ${booking._id}`,
       close_by: closeBy,
       notes: {
         bookingId: booking._id.toString(),
