@@ -460,6 +460,39 @@ export const updateParkingSpace = async (req, res) => {
       req.body.photos = [...existing, ...newPhotos];
     }
 
+
+
+    // ===============================
+// ✅ NEW: HANDLE SLOT OVERRIDES
+// ===============================
+if (req.body.slotOverrides) {
+  if (!Array.isArray(req.body.slotOverrides)) {
+    return res.status(400).json({
+      message: "slotOverrides must be an array"
+    });
+  }
+
+  req.body.slotOverrides = req.body.slotOverrides.map((s) => {
+    const start = new Date(s.startDateTime);
+    const end = new Date(s.endDateTime);
+
+    if (!start || !end || isNaN(start) || isNaN(end)) {
+      throw new Error("Invalid slotOverrides date format");
+    }
+
+    if (end <= start) {
+      throw new Error("slotOverrides endDateTime must be greater than startDateTime");
+    }
+
+    return {
+      startDateTime: start,
+      endDateTime: end,
+      totalSpots: Number(s.totalSpots)
+    };
+  });
+}
+
+
     // ===============================
     // UPDATE DB (UNCHANGED)
     // ===============================
@@ -572,8 +605,6 @@ export const getParkingSpaces = async (req, res) => {
       };
     }
 
-    const parkings = await ParkingSpace.find(query).populate('owner', 'name').lean();
-
     let parsedStart = null, parsedEnd = null;
     if (startTime && endTime) {
       parsedStart = new Date(startTime);
@@ -581,7 +612,18 @@ export const getParkingSpaces = async (req, res) => {
       if (isNaN(parsedStart) || isNaN(parsedEnd) || parsedEnd <= parsedStart) {
         return res.status(400).json({ message: 'Invalid startTime or endTime' });
       }
+
+        query.$or = [
+    { registrationType: "permanent" },
+    {
+      registrationType: "duration",
+      startDateTime: { $lt: parsedEnd },
+      endDateTime: { $gt: parsedStart }
     }
+  ];
+    }
+    const parkings = await ParkingSpace.find(query).populate('owner', 'name').lean();
+
 
     const results = await Promise.all(
       parkings.map(async (p) => {
@@ -600,8 +642,39 @@ if (p.registrationType === 'duration' && p.endDateTime && new Date(p.endDateTime
   out.isOnline = false;
   out.isExpired = true;
 }
-        const totalSpots = Number(p.totalSpots ?? p.total_spots ?? p.slots ?? p.capacity ?? 0) || 0;
-        out.totalSpots = totalSpots;
+        // const totalSpots = Number(p.totalSpots ?? p.total_spots ?? p.slots ?? p.capacity ?? 0) || 0;
+        // out.totalSpots = totalSpots;
+
+        let totalSpots = Number(p.totalSpots ?? p.total_spots ?? p.slots ?? p.capacity ?? 0) || 0;
+
+// ✅ APPLY SLOT OVERRIDE (CORE FIX)
+if (parsedStart && Array.isArray(p.slotOverrides)) {
+
+  // const override = p.slotOverrides.find(s =>
+  //   new Date(s.startDateTime) < parsedEnd &&
+  //   new Date(s.endDateTime) > parsedStart
+  // );
+
+  const matchingOverrides = (p.slotOverrides || []).filter(s =>
+  new Date(s.startDateTime) < parsedEnd &&
+  new Date(s.endDateTime) > parsedStart
+);
+
+// 🔥 pick most relevant override
+const override = matchingOverrides.sort((a, b) =>
+  new Date(b.startDateTime) - new Date(a.startDateTime)
+)[0];
+
+if (override) {
+  totalSpots = override.totalSpots;
+}
+
+  if (override) {
+    totalSpots = override.totalSpots;
+  }
+}
+
+out.totalSpots = totalSpots;
 
         if (parsedStart && parsedEnd) {
 // const overlapQuery = {

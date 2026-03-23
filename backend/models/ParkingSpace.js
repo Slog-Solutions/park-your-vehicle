@@ -141,6 +141,13 @@ startDateTime: {
 endDateTime: {
   type: Date,
 },
+slotOverrides: [
+  {
+    startDateTime: Date,
+    endDateTime: Date,
+    totalSpots: Number
+  }
+],
   isExpired:{
     type:Boolean,
     default:false

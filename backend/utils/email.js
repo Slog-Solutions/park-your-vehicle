@@ -1,38 +1,10 @@
-import nodemailer from 'nodemailer';
 
 // Uncomment if you want to load env vars here, usually done in your main entry file
 import dotenv from 'dotenv';
+import transporter from '../config/mail.config.js';
 dotenv.config();
 
-const createTransporter = () => {
-  console.log('[EMAIL] Creating transporter...');
-  
-  const port = Number(process.env.SMTP_PORT);
-  const isSecure = port === 465; // true only for port 465
-
-  if (!process.env.SMTP_HOST || !process.env.SMTP_EMAIL || !process.env.SMTP_PASSWORD) {
-    throw new Error('[EMAIL] Missing required SMTP environment variables');
-  }
-
-  const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: port,
-    secure: isSecure,
-    auth: {
-      user: process.env.SMTP_EMAIL,
-      pass: process.env.SMTP_PASSWORD,
-    },
-    logger:true,
-    debug:true,
-    // tls: { rejectUnauthorized: false }, // uncomment if TLS issues
-  });
-
-  console.log('[EMAIL] Transporter created successfully');
-  return transporter;
-};
-
 export const sendEmail = async ({ email, subject, message, html }) => {
-  const transporter = createTransporter();
 
   const mailOptions = {
     from: `${process.env.FROM_NAME} <${process.env.FROM_EMAIL}>`,
@@ -43,12 +15,13 @@ export const sendEmail = async ({ email, subject, message, html }) => {
   };
 
   console.log(`[EMAIL] Sending email to ${email} with subject "${subject}"...`);
+
   try {
     const info = await transporter.sendMail(mailOptions);
     console.log(`[EMAIL] Email sent: ${info.messageId}`);
   } catch (error) {
     console.error('[EMAIL] Error sending email:', error);
-    throw error; // rethrow to handle upstream if needed
+    throw error;
   }
 };
 
