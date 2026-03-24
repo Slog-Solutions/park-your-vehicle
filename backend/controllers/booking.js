@@ -8,6 +8,7 @@ import UserToken from '../models/UserToken.js';
 import NotificationService from '../service/NotificationService.js';
 import BookedSlot from '../models/BookedSlot.js';
 import { sendNotificationToUser } from '../cronjob.js';
+import axios from 'axios';
 
 const twilioClient =
   process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN

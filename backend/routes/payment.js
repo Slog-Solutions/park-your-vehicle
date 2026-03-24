@@ -295,6 +295,8 @@ router.post('/initiate-payment', protect, async (req, res) => {
     const shortTs = Date.now().toString().slice(-6);
     const receipt = `r_${shortBooking}_${shortTs}`;
 
+
+    npm install axios --save
     const options = {
       amount: amountPaise,
       currency: 'INR',

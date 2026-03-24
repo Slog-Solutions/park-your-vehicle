@@ -40,6 +40,9 @@ const bookingSchema = new mongoose.Schema({
     type: Number,
     required: true,
   },
+  convenienceFee: { type: Number, default: 0 },
+handlingFee: { type: Number, default: 0 },
+lateFee: { type: Number, default: 0 },
   startTime: {
     type: Date,
     required: true,
