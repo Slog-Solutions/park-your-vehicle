@@ -295,6 +295,7 @@ router.post('/initiate-payment', protect, async (req, res) => {
     const shortTs = Date.now().toString().slice(-6);
     const receipt = `r_${shortBooking}_${shortTs}`;
 
+
     const options = {
       amount: amountPaise,
       currency: 'INR',
@@ -824,6 +825,83 @@ router.post("/create-fine-qr", protect, async (req, res) => {
       success: false,
       message: "Fine QR creation failed",
       error: err.message
+    });
+  }
+});
+
+router.post("/charge-fee", protect, async (req, res) => {
+  try {
+    const { bookingId, amount } = req.body;
+
+    if (!bookingId || !amount) {
+      return res.status(400).json({
+        success: false,
+        message: "bookingId and amount required",
+      });
+    }
+
+    const booking = await Booking.findById(bookingId);
+
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found",
+      });
+    }
+
+    const baseAmount = Number(amount);
+
+    // ✅ prevent double charge
+    if (booking.convenienceFee || booking.handlingFee || booking.lateFee) {
+      return res.status(200).json({
+        success: true,
+        message: "Charge already calculated",
+        baseAmount:
+          booking.totalPrice -
+          (booking.convenienceFee +
+            booking.handlingFee +
+            booking.lateFee),
+        convenienceFee: booking.convenienceFee,
+        handlingFee: booking.handlingFee,
+        lateFee: booking.lateFee,
+        finalAmount: booking.totalPrice,
+      });
+    }
+
+    // ✅ calculate
+    const convenienceFee = 2;
+    const handlingFee = Math.round(baseAmount * 0.10);
+    const lateFee = booking.status === "overdue" ? 5 : 0;
+
+    const finalAmount =
+      baseAmount +
+      convenienceFee +
+      handlingFee +
+      lateFee;
+
+    // ✅ save properly
+    booking.convenienceFee = convenienceFee;
+    booking.handlingFee = handlingFee;
+    booking.lateFee = lateFee;
+    booking.totalPrice = finalAmount;
+
+    await booking.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Successfully added charges",
+      baseAmount,
+      convenienceFee,
+      handlingFee,
+      lateFee,
+      finalAmount,
+    });
+
+  } catch (err) {
+    console.error("charge-fee error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
     });
   }
 });

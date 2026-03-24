@@ -396,6 +396,7 @@ export const getMe = async (req, res) => {
  * Allows updating only safe fields: name, bio, kycData (phoneNumber, address, city, country)
  * Does NOT allow updating role, kycStatus, isAdmin, or other privileged fields.
  */
+
 export const updateProfile = async (req, res) => {
   try {
     const userId = req.user?._id || req.user?.id;
@@ -441,7 +442,6 @@ export const updateProfile = async (req, res) => {
 };
 
 // for mobile
-
 export const sendPhoneOtpLogin = async (req, res) => {
   try {
     let { phone } = req.body;
