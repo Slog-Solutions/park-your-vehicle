@@ -73,55 +73,7 @@ router.post("/webhook", async (req, res) => {
     }
 
     const event = JSON.parse(req.body.toString());
-
-    // if (event.event === "payment.captured") {
-
-    //   const payment = event.payload.payment.entity;
-
-    //   const bookingId = payment.notes?.bookingId;
-
-    //   if (!bookingId) return res.status(200).json({ received: true });
-
-    //   const booking = await Booking.findById(bookingId);
-
-    //   if (!booking) return res.status(404).json({});
-
-    //   if (booking.paymentStatus === "paid") {
-    //     return res.status(200).json({ received: true });
-    //   }
-
-    //   const paidAmount = payment.amount / 100;
-
-    //   booking.paymentStatus = "paid";
-    //   booking.paymentMethod = "razorpay";
-    //   booking.paymentId = payment.id;
-    //   booking.status = "accepted";
-    //   booking.totalPrice = paidAmount;
-
-    //   await booking.save();
-
-    //   const populated = await Booking.findById(booking._id)
-    //     .populate("parkingSpace")
-    //     .populate("user", "name email");
-
-    //   if (global.io) {
-
-    //     global.io.emit("booking-updated", {
-    //       booking: populated
-    //     });
-
-    //     if (booking.user) {
-    //       global.io
-    //         .to(booking.user.toString())
-    //         .emit("booking-updated", { booking: populated });
-    //     }
-
-    //   }
-
-    //   console.log("QR payment success for booking:", bookingId);
-
-    // }
-
+    
     if (event.event === "payment.captured") {
 
   const payment = event.payload.payment.entity;
@@ -193,6 +145,46 @@ if (global.io) {
     console.warn("Socket emit error:", err);
   }
 }
+}
+
+// 🔥 HANDLE REFUND EVENTS
+if (event.event === "refund.processed" || event.event === "refund.failed") {
+
+  const refund = event.payload.refund.entity;
+
+  const paymentId = refund.payment_id;
+  const refundId = refund.id;
+  const status = refund.status; // processed / failed
+
+  console.log("🔔 Refund webhook received:", {
+    paymentId,
+    refundId,
+    status
+  });
+
+  const booking = await Booking.findOne({ paymentId });
+
+  if (!booking) {
+    console.log("⚠️ Booking not found for refund");
+    return res.status(200).json({ received: true });
+  }
+
+  // ✅ update refund info
+  booking.refund = {
+    ...booking.refund,
+    razorpayRefundId: refundId,
+    status: status,
+    processedAt: new Date(),
+  };
+
+  // ✅ update payment status ONLY if processed
+  if (status === "processed") {
+    booking.paymentStatus = "refunded";
+  }
+
+  await booking.save();
+
+  console.log("✅ Refund status updated in DB:", booking._id);
 }
 
     res.status(200).json({ received: true });
