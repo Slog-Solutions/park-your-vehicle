@@ -53,7 +53,7 @@
 import express from 'express';
 import { body } from 'express-validator';
  // use your auth middleware
-import { updateProfile } from '../controllers/auth.js';
+import { sendPhoneOtpLogin, updateProfile, verifyPhoneOtpLogin } from '../controllers/auth.js';
 import { sendPhoneOtp, verifyPhoneOtp } from '../controllers/auth.js';
 import {
   register,
@@ -102,7 +102,10 @@ router.post('/resend-verification', resendVerification);
 router.patch('/online', protect, setOnlineStatus);
 router.patch('/me', protect, updateProfile);
 router.patch('/me', protect, updateProfile);
-router.post('/send-phone-otp', protect, sendPhoneOtp);
+router.post('/send-phone-otp',protect,  sendPhoneOtp);
 router.post('/verify-phone-otp', protect, verifyPhoneOtp);
+//for otp verification while direct booking
+router.post('/send-otp-login',sendPhoneOtpLogin)
+router.post('/verify-phone-otp-login', verifyPhoneOtpLogin)
 
 export default router;

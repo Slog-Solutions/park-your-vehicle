@@ -1028,24 +1028,43 @@ export const getBookingById = async (req, res) => {
   }
 };
 
+
 export const deleteById = async (req, res) => {
   try {
     const { bookingId } = req.params;
     const requesterId = req.user._id;
 
-    if (!mongoose.Types.ObjectId.isValid(bookingId)) return res.status(400).json({ message: 'Invalid booking id' });
+    // ✅ validate id
+    if (!mongoose.Types.ObjectId.isValid(bookingId)) {
+      return res.status(400).json({ message: "Invalid booking id" });
+    }
 
     const booking = await Booking.findById(bookingId);
-    if (!booking) return res.status(404).json({ message: 'Booking not found' });
 
+    if (!booking) {
+      return res.status(404).json({ message: "Booking not found" });
+    }
+
+    // ✅ authorization
     if (!booking.user || booking.user.toString() !== requesterId.toString()) {
-      return res.status(403).json({ message: 'Not authorized to cancel this booking' });
+      return res.status(403).json({ message: "Not authorized" });
     }
 
-    if (['completed', 'active', 'overdue', 'cancelled'].includes(booking.status)) {
-      return res.status(400).json({ message: `Cannot cancel booking in status '${booking.status}'` });
+    // ✅ prevent invalid states
+    if (["completed", "active", "overdue", "cancelled"].includes(booking.status)) {
+      return res.status(400).json({
+        message: `Cannot cancel booking in status '${booking.status}'`,
+      });
     }
 
+    // ✅ prevent double refund
+    if (booking.paymentStatus === "refunded") {
+      return res.status(400).json({
+        message: "Already refunded",
+      });
+    }
+
+    // ⏱ calculate hours
     let hoursUntilStart = Infinity;
     if (booking.startTime) {
       const startTs = new Date(booking.startTime).getTime();
@@ -1055,247 +1074,171 @@ export const deleteById = async (req, res) => {
     }
 
     if (hoursUntilStart <= 1) {
-      return res.status(400).json({ message: 'Cancellation not allowed within 1 hour of start time' });
+      return res.status(400).json({
+        message: "Cancellation not allowed within 1 hour",
+      });
     }
 
-const computeCancelRefundPercent = (hrs) => {
-  if (hrs <= 1) return 0; // ❌ not allowed
-  if (hrs <= 24) return 40;
-  if (hrs <= 72) return 60; // 3 days
-  return 85;
-};
+    // 🎯 refund %
+    const computeRefundPercent = (hrs) => {
+      if (hrs <= 24) return 40;
+      if (hrs <= 72) return 60;
+      return 85;
+    };
 
-    let requestedPercent = Number.isFinite(Number(req.body?.refundPercent)) ? Number(req.body.refundPercent) : null;
-    let refundPercent = computeCancelRefundPercent(hoursUntilStart);
-    if (requestedPercent !== null && !isNaN(requestedPercent)) {
-      requestedPercent = Math.max(0, Math.min(100, requestedPercent));
-      if (requestedPercent <= refundPercent) {
-        refundPercent = requestedPercent;
-      }
-    }
+    const refundPercent = computeRefundPercent(hoursUntilStart);
 
-    let paidAmount = Number(booking.totalPrice ?? 0);
-    if (!paidAmount || paidAmount <= 0) {
-      const startTs = booking.startTime ? new Date(booking.startTime).getTime() : null;
-      const endTs = booking.endTime ? new Date(booking.endTime).getTime() : null;
-      let hours = 1;
-      if (startTs && endTs && !isNaN(startTs) && !isNaN(endTs) && endTs > startTs) {
-        hours = Math.max(1, Math.ceil((endTs - startTs) / (1000 * 60 * 60)));
-      }
-      const perHour = Number(booking.pricePerHour ?? booking.priceParking ?? 0) || 0;
-      paidAmount = +(perHour * hours);
-    }
+    // 💰 get paid amount
+    let paidAmount = Number(booking.totalPrice || 0);
 
     if (paidAmount <= 30) {
-  return res.status(400).json({
-    message: "Refund not allowed for amount less than or equal to ₹30",
-  });
-}
+      return res.status(400).json({
+        message: "Refund not allowed ≤ ₹30",
+      });
+    }
 
-let refundAmount = 0;
+    // 💰 calculate refund
+    let refundAmount = (paidAmount * refundPercent) / 100;
 
-if (refundPercent > 0 && paidAmount > 30) {
-  refundAmount = +(paidAmount * (refundPercent / 100));
-
-  // 🔥 deduct Razorpay charge
-  refundAmount = Math.max(0, refundAmount - 10);
-}
+    // deduct Razorpay fee
+    refundAmount = Math.max(0, refundAmount - 10);
 
     let razorpayRefund = null;
 
-try {
-  if (
-    booking.paymentMethod === "razorpay" &&   // only online payments
-    booking.paymentStatus === "paid" &&
-    booking.paymentId &&
-    refundAmount > 0
-  ) {
-    // 🚨 prevent double refund
-    if (booking.refund?.razorpayRefundId) {
-      console.log("Refund already processed");
-    } else {
-      razorpayRefund = await razorpay.payments.refund(
-        booking.paymentId,
-        
-        {
-          amount: Math.round(refundAmount * 100), // ₹ → paisa
-          speed: "optimum",
-          notes: {
-            bookingId: booking._id.toString(),
-            reason: "User cancelled booking",
+    try {
+      if (
+        booking.paymentMethod === "razorpay" &&
+        booking.paymentStatus === "paid" &&
+        booking.paymentId &&
+        refundAmount > 0
+      ) {
+        console.log("🔁 Refund Start:", {
+          paymentId: booking.paymentId,
+          refundAmount,
+        });
+
+        // 🔥 Razorpay API (same as Postman)
+        const response = await axios.post(
+          `https://api.razorpay.com/v1/payments/${booking.paymentId}/refund`,
+          {
+            amount: Math.round(refundAmount * 100),
+            speed: "optimum",
           },
-        }
-      );
+          {
+            auth: {
+              username: process.env.RAZORPAY_KEY_ID,
+              password: process.env.RAZORPAY_KEY_SECRET,
+            },
+          }
+        );
 
-      console.log("Refund success:", razorpayRefund.id);
+        razorpayRefund = response.data;
+
+        console.log("✅ Refund Success:", razorpayRefund.id);
+      }
+    } catch (err) {
+      console.error("❌ FULL REFUND ERROR:", err?.response?.data || err);
+
+      booking.refund = {
+        percent: refundPercent,
+        amount: refundAmount,
+        razorpayRefundId: null,
+        status: "failed",
+        processedAt: new Date(),
+        refundedBy: requesterId,
+      };
+
+      await booking.save();
+
+      return res.status(500).json({
+        message: "Refund failed",
+        error: err?.response?.data || err.message,
+      });
     }
-  }
-} catch (err) {
-  console.error("Refund failed:", err.message);
-}
 
-    booking.status = 'cancelled';
+    // ✅ update booking
+    booking.status = "cancelled";
     booking.cancelledAt = new Date();
-
-booking.refund = {
-  percent: refundPercent,
-  amount: refundAmount,
-  razorpayRefundId: razorpayRefund?.id || null,
-status: razorpayRefund
-  ? razorpayRefund.status
-  : booking.paymentMethod === "razorpay" && booking.paymentId
-  ? "failed"
-  : "not_applicable",
-  processedAt: new Date(),
-  refundedBy: requesterId,
-};
-
-if (razorpayRefund) {
-  booking.paymentStatus = "refunded";
-}
     booking.cancelledBy = requesterId;
 
+    booking.refund = {
+      percent: refundPercent,
+      amount: refundAmount,
+      razorpayRefundId: razorpayRefund?.id || null,
+      status: razorpayRefund ? razorpayRefund.status : "failed",
+      processedAt: new Date(),
+      refundedBy: requesterId,
+    };
+
+    if (razorpayRefund && razorpayRefund.status === "processed") {
+      booking.paymentStatus = "refunded";
+    }
+
+    // 🔁 free parking slot
     try {
       if (booking.parkingSpace && booking.startTime && booking.endTime) {
         const startDateMidnight = new Date(booking.startTime);
         startDateMidnight.setHours(0, 0, 0, 0);
+
         await ParkingSpace.findByIdAndUpdate(
           booking.parkingSpace,
-          { $set: { 'availability.$[dateElem].slots.$[slotElem].isBooked': false } },
+          {
+            $set: {
+              "availability.$[dateElem].slots.$[slotElem].isBooked": false,
+            },
+          },
           {
             arrayFilters: [
-              { 'dateElem.date': { $eq: startDateMidnight } },
-              { 'slotElem.startTime': new Date(booking.startTime), 'slotElem.endTime': new Date(booking.endTime) },
+              { "dateElem.date": { $eq: startDateMidnight } },
+              {
+                "slotElem.startTime": new Date(booking.startTime),
+                "slotElem.endTime": new Date(booking.endTime),
+              },
             ],
-            new: true,
           }
         );
       }
-    } catch (unmarkErr) {
-      console.warn('Warning: failed to unmark availability slot (nonfatal)', unmarkErr);
+    } catch (err) {
+      console.warn("Slot update warning:", err);
     }
 
     await booking.save();
 
-    // emit update to sockets
-    try {
-      if (global.io) {
-        const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
-        global.io.emit('booking-updated', { booking: populated });
-
-          if (booking.providerId) {
-    global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
-      booking: populated,
-      type: "created"
-    });
-  }
-      }
-    } catch (emitErr) {
-      console.warn('[deleteById] emit error', emitErr);
-    }
-
-    // FCM notification
+    // 🔔 notification
     try {
       const userId = booking.user;
       if (userId) {
-        const docs = await UserToken.find({ userId }).select('token -_id');
-        const tokens = docs.map((d) => d.token).filter(Boolean);
+        const tokens = (await UserToken.find({ userId })).map((t) => t.token);
 
         if (tokens.length > 0) {
-          const title = `Booking cancelled`;
-          const body = `Your booking has been cancelled. Refund: ₹${refundAmount.toFixed(2)} (${refundPercent}%).`;
+          const title = "Booking Cancelled";
+          const body = `Refund: ₹${refundAmount.toFixed(2)} (${refundPercent}%)`;
 
-          const MAX_BATCH = 500;
-          for (let i = 0; i < tokens.length; i += MAX_BATCH) {
-            const chunk = tokens.slice(i, i + MAX_BATCH);
-            if (chunk.length === 1) {
-              await NotificationService.sendToDevice(chunk[0], title, body);
-            } else {
-              await NotificationService.sendToMultiple(chunk, title, body);
-            }
-          }
-
-          console.log(`[FCM] Sent cancellation notification to user ${userId} (${tokens.length} tokens)`);
-        } else {
-          console.warn(`[FCM] No device tokens found for user ${userId}`);
+          await NotificationService.sendToMultiple(tokens, title, body);
         }
       }
-    } catch (notifErr) {
-      console.error('[deleteById] Notification error', notifErr);
+    } catch (err) {
+      console.error("Notification error:", err);
     }
 
     return res.status(200).json({
-      message: 'Booking cancelled successfully',
-      booking: await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email'),
-      refundAmount,
-      refundPercent,
+      message: "Booking cancelled & refund processed",
+      refund: booking.refund,
     });
+
   } catch (err) {
-    console.error('deleteById error:', err);
-    return res.status(500).json({ message: 'Failed to cancel booking', error: err.message });
+    console.error("deleteById error:", err);
+
+    return res.status(500).json({
+      message: "Failed to cancel booking",
+      error: err.message,
+    });
   }
 };
 
 /**
  * Generate OTP
  */
-// export const generateOTP = async (req, res) => {
-//   try {
-//     const bookingId = req.params.id;
-//     const userId = req.user._id;
-
-//     const booking = await Booking.findById(bookingId);
-//     if (!booking) return res.status(404).json({ message: 'Booking not found' });
-
-//     if (booking.user.toString() !== userId.toString())
-//       return res.status(403).json({ message: 'Not authorized to generate OTP for this booking' });
-//     if (booking.paymentStatus !== 'paid')
-//       return res.status(400).json({ message: 'OTP can be generated only for paid bookings' });
-
-//     const otp = Math.floor(100000 + Math.random() * 900000).toString();
-//     const expiresInMs = 10 * 60 * 1000;
-//     // const expiresAt = new Date(Date.now() + expiresInMs);
-//     const expiresAt = null;
-
-//     if (booking.status === 'active' || (booking.status === 'overdue' && booking.paymentStatus === 'paid')) {
-//       booking.secondOtp = otp;
-//       booking.secondOtpExpires = expiresAt;
-//       await booking.save();
-
-//       try {
-//         if (global.io) {
-//           const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
-//           global.io.emit('booking-updated', { booking: populated });
-//         }
-//       } catch (e) {
-//         console.warn('generateOTP emit', e);
-//       }
-
-//       return res.status(200).json({ otp, expiresAt: booking.secondOtpExpires, bookingId: booking._id, type: 'second' });
-//     } else {
-//       booking.otp = otp;
-//       booking.otpExpires = expiresAt;
-//       booking.otpVerified = false;
-//       await booking.save();
-
-//       try {
-//         if (global.io) {
-//           const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
-//           global.io.emit('booking-updated', { booking: populated });
-//         }
-//       } catch (e) {
-//         console.warn('generateOTP emit', e);
-//       }
-
-//       return res.status(200).json({ otp, expiresAt: booking.otpExpires, bookingId: booking._id, type: 'primary' });
-//     }
-//   } catch (err) {
-//     console.error('generateOTP error', err);
-//     return res.status(500).json({ message: 'Failed to generate OTP', error: err.message });
-//   }
-// };
-
-
 export const generateOTP = async (req, res) => {
   try {
     const bookingId = req.params.id;
