@@ -19,6 +19,7 @@ const TWILIO_VERIFY_SID = process.env.TWILIO_VERIFY_SERVICE_SID;
  *
  * This keeps backward compatibility with existing calls that pass user._id.
  */
+
 const generateToken = (userOrId) => {
   // If a string (or something that's not an object) was passed, treat it as id
   if (!userOrId || typeof userOrId === 'string' || typeof userOrId === 'number') {
@@ -439,4 +440,112 @@ export const updateProfile = async (req, res) => {
   }
 };
 
+// for mobile
 
+export const sendPhoneOtpLogin = async (req, res) => {
+  try {
+    let { phone } = req.body;
+
+    if (!phone) {
+      return res.status(400).json({ message: "Phone required" });
+    }
+
+    phone = phone.trim();
+
+    if (!phone.startsWith("+")) {
+      phone = `+91${phone}`;
+    }
+
+    console.log("OTP sending to:", phone);
+
+    const verification = await twilioClient.verify.v2
+      .services(TWILIO_VERIFY_SID)
+      .verifications.create({
+        to: phone,
+        channel: "sms",
+      });
+
+    res.json({
+      message: "OTP sent successfully",
+      status: verification.status,
+    });
+
+  } catch (error) {
+    console.error("FULL ERROR:", error);
+    res.status(500).json({
+      message: error.message,
+    });
+  }
+};
+
+export const verifyPhoneOtpLogin = async (req, res) => {
+  try {
+    let { phone, code, name } = req.body;
+
+    // ✅ Validation
+    if (!phone || !code) {
+      return res.status(400).json({
+        message: "Phone and OTP are required",
+      });
+    }
+
+    // ✅ Normalize phone (IMPORTANT)
+    phone = phone.trim();
+    if (!phone.startsWith("+")) {
+      phone = `+91${phone}`;
+    }
+
+    // ✅ Verify OTP (FIXED v2 API)
+    const verificationCheck = await twilioClient.verify.v2
+      .services(TWILIO_VERIFY_SID)
+      .verificationChecks.create({
+        to: phone,
+        code,
+      });
+
+    if (verificationCheck.status !== "approved") {
+      return res.status(400).json({ message: "Invalid OTP" });
+    }
+
+    // ✅ Find user by phone
+    let user = await User.findOne({ phone });
+
+    // ✅ If NOT exists → auto register
+    if (!user) {
+      user = await User.create({
+        name: name?.trim() || "User",
+        phone,
+        phoneVerified: true,
+        isVerified: true,
+      });
+    } else {
+      // ✅ If exists → ensure verified
+      if (!user.phoneVerified) {
+        user.phoneVerified = true;
+        user.isVerified = true;
+        await user.save();
+      }
+    }
+
+    // ✅ Generate JWT (use full user object)
+    const token = generateToken(user);
+
+    return res.json({
+      message: "Login successful",
+      token,
+      user: {
+        id: user._id,
+        name: user.name,
+        phone: user.phone,
+        isVerified: user.isVerified,
+      },
+    });
+
+  } catch (error) {
+    console.error("OTP Login Error:", error);
+
+    return res.status(500).json({
+      message: error.message || "OTP verification failed",
+    });
+  }
+};
