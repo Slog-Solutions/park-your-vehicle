@@ -53,7 +53,7 @@
 import express from 'express';
 import { body } from 'express-validator';
  // use your auth middleware
-import { sendPhoneOtpLogin, updateProfile, verifyPhoneOtpLogin } from '../controllers/auth.js';
+import { onBoarding, sendPhoneOtpLogin, updateProfile, verifyPhoneOtpLogin } from '../controllers/auth.js';
 import { sendPhoneOtp, verifyPhoneOtp } from '../controllers/auth.js';
 import {
   register,
@@ -68,6 +68,7 @@ import {
   firebaseLogin
 } from '../controllers/auth.js';
 import { protect } from '../middleware/auth.js';
+import { upload } from '../middleware/upload.js';
 
 const router = express.Router();
 
@@ -107,5 +108,15 @@ router.post('/verify-phone-otp', protect, verifyPhoneOtp);
 //for otp verification while direct booking
 router.post('/send-otp-login',sendPhoneOtpLogin)
 router.post('/verify-phone-otp-login', verifyPhoneOtpLogin)
+
+router.post(
+  "/onboarding",
+  protect,
+  upload.fields([
+    { name: "aadharFront", maxCount: 1 },
+    { name: "aadharBack", maxCount: 1 },
+  ]),
+  onBoarding
+);
 
 export default router;

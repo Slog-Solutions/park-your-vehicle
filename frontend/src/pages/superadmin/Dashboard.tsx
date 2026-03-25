@@ -14,13 +14,23 @@ export default function Dashboard() {
 
       {/* 🔥 Tableau Embed */}
       <div className="w-full h-[80vh] rounded-xl overflow-hidden shadow-lg border">
-<iframe
-  src="https://public.tableau.com/views/ParkingBookingAnalysis/Dashboard12?:showVizHome=no&:embed=true"
+{/* <iframe
+  src="https://app.powerbi.com/links/GiqGVT30nc?ctid=1490b17d-5dc9-4cbf-aeba-a2e854f521b8&pbi_source=linkShare"
   width="100%"
   height="100%"
   frameBorder="0"
   allowFullScreen
-/>
+/> */}
+
+<iframe  className="py-3"
+title="parkingdashboard" 
+width="1140"
+ height="541.25"
+  src="https://app.powerbi.com/reportEmbed?reportId=dc2dcef7-ccf1-4f0a-a148-276d447e5bb2&autoAuth=true&ctid=1490b17d-5dc9-4cbf-aeba-a2e854f521b8"
+   frameborder="0"
+    allowFullScreen="true">
+
+    </iframe>
       </div>
 
     </div>

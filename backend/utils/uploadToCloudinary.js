@@ -1,4 +1,4 @@
-const cloudinary = require('../config/cloudinary');
+import { v2 as cloudinary } from 'cloudinary';
 
 const uploadBuffer = (buffer, folder = process.env.CLOUDINARY_FOLDER || 'parkfinder') =>
   new Promise((resolve, reject) => {
@@ -9,4 +9,4 @@ const uploadBuffer = (buffer, folder = process.env.CLOUDINARY_FOLDER || 'parkfin
     stream.end(buffer);
   });
 
-module.exports = { uploadBuffer };
+export {uploadBuffer}
