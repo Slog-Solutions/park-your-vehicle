@@ -1,0 +1,186 @@
+import mongoose from "mongoose";
+
+const captainProfileSchema = new mongoose.Schema(
+  {
+    // 🔗 Reference to User
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ParkFinderSecondUser",
+      required: true,
+      unique: true,
+    },
+    name:{
+      type:String,
+      required:true
+    },
+    email:{
+      type:String,
+      required:true
+    },
+    phone:{
+      type:String,
+      required:true
+    },
+
+    // 📞 Contact
+    alternatePhone: {
+      type: String,
+      required: true,
+    },
+addressAsPerAadhar: {
+  address: { type: String, required: true },
+  state: { type: String, required: true },
+  city: { type: String, required: true },
+  pinCode: { type: String, required: true }
+},
+
+    // 🆔 Aadhar
+    aadharNumber: {
+      type: String,
+      required: true,
+    },
+
+    // 📸 Documents
+    documents: {
+      aadharFront: {
+        type: String,
+        required: true,
+      },
+      aadharBack: {
+        type: String,
+        required: true,
+      },
+    },
+
+    // 📜 Terms
+    acceptedTerms: {
+      type: Boolean,
+      required: true,
+    },
+
+    // 💼 Business Type
+    businessType: {
+      type: String,
+      enum: ["registered", "unregistered"],
+      required: true,
+    },
+
+    // 🏢 GST Details (only if registered)
+    gstDetails: {
+      gstNumber: {
+        type: String,
+        default: null,
+      },
+      gstEmail: {
+        type: String,
+        default: null,
+      },
+      gstAddress: {
+        type: String,
+        default: null,
+      },
+    },
+
+    // 🅿️ Parking Info (only if unregistered)
+    parkName: {
+      type: String,
+      default: null,
+    },
+
+    address: {
+      fullAddress: {
+        type: String,
+        default: null,
+      },
+      state: {
+        type: String,
+        default: null,
+        index: true,
+      },
+      city: {
+        type: String,
+        default: null,
+        index: true,
+      },
+      pinCode: {
+        type: String,
+        default: null,
+      },
+    },
+
+    // ✅ Park verification (admin controlled)
+    isParkVerified: {
+      type: Boolean,
+      default: false,
+    },
+
+    // 📊 Onboarding status
+    onboardingStatus: {
+      type: String,
+      enum: ["pending", "submitted", "approved", "rejected"],
+      default: "submitted",
+    },
+
+    // ❌ Rejection reason (if any)
+    rejectionReason: {
+      type: String,
+      default: null,
+    },
+
+    // 👨‍💼 Approved by admin
+    approvedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ParkFinderSecondUser",
+      default: null,
+    },
+
+    approvedAt: {
+      type: Date,
+      default: null,
+    },
+
+    // 🕒 Timestamps
+    createdAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { timestamps: true }
+);
+
+
+// 📌 Indexes (performance)
+captainProfileSchema.index({ user: 1 });
+captainProfileSchema.index({ businessType: 1 });
+captainProfileSchema.index({ onboardingStatus: 1 });
+
+
+// 🔥 Pre-save validation (IMPORTANT)
+captainProfileSchema.pre("save", function (next) {
+  // ✅ Registered → GST + Parking BOTH required
+  if (this.businessType === "registered") {
+    if (!this.gstDetails?.gstNumber) {
+      return next(new Error("GST details required for registered business"));
+    }
+
+    if (!this.parkName || !this.address?.fullAddress) {
+      return next(new Error("Parking details also required for registered business"));
+    }
+  }
+
+  // ✅ Unregistered → Only Parking required
+  if (this.businessType === "unregistered") {
+    if (!this.parkName || !this.address?.fullAddress) {
+      return next(new Error("Parking name and address required"));
+    }
+  }
+
+  next();
+});
+
+const CaptainProfile = mongoose.model(
+  "CaptainProfile",
+  captainProfileSchema
+);
+
+export default CaptainProfile;

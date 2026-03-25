@@ -7,6 +7,10 @@ import User from '../models/User.js';
 import { sendVerificationEmail, sendPasswordResetEmail } from '../utils/email.js';
 import Twilio from 'twilio';
 import admin from "firebase-admin";
+import cloudinary from '../config/cloudinary.js';
+import CaptainProfile from '../models/CaptainProfile.model.js';
+import { uploadBuffer } from '../utils/uploadToCloudinary.js';
+import { sendAgreementMail } from '../config/mail.config.js';
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const twilioClient = Twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
@@ -245,6 +249,8 @@ export const login = async (req, res) => {
         email: user.email,
         isVerified: user.isVerified,
         isSuperAdmin: user.isSuperAdmin,
+        onBoarding: user.onBoarding,
+
       },
     });
   } catch (error) {
@@ -546,6 +552,201 @@ export const verifyPhoneOtpLogin = async (req, res) => {
 
     return res.status(500).json({
       message: error.message || "OTP verification failed",
+    });
+  }
+};
+
+
+// helper: upload buffer to cloudinary
+const uploadToCloudinary = (fileBuffer) => {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      { folder: "aadhar_docs" },
+      (error, result) => {
+        if (error) return reject(error);
+        resolve(result.secure_url);
+      }
+    );
+    stream.end(fileBuffer);
+  });
+};
+
+
+export const onBoarding = async (req, res) => {
+  try {
+    const userId = req.user._id;
+
+    // ✅ Check duplicate
+    const existing = await CaptainProfile.findOne({ user: userId });
+    if (existing) {
+      return res.status(400).json({
+        success: false,
+        message: "Onboarding already submitted",
+      });
+    }
+
+    // 📸 Files
+    const frontFile = req.files?.aadharFront?.[0];
+    const backFile = req.files?.aadharBack?.[0];
+
+    if (!frontFile || !backFile) {
+      return res.status(400).json({
+        success: false,
+        message: "Aadhar front & back images are required",
+      });
+    }
+
+    // 🧾 Body
+    const {
+      name,
+      phone,
+      email,
+      alternatePhone,
+      aadharNumber,
+      acceptedTerms,
+      businessType,
+      gstNumber,
+      gstEmail,
+      gstAddress,
+      parkName,
+      address,
+      addressAsPerAadhar,
+    } = req.body;
+
+    // ✅ Basic validation
+    if (!alternatePhone || !aadharNumber || !businessType) {
+      return res.status(400).json({
+        success: false,
+        message: "Missing required fields",
+      });
+    }
+
+    if (!acceptedTerms) {
+      return res.status(400).json({
+        success: false,
+        message: "Accept terms required",
+      });
+    }
+
+    // ✅ Aadhar Address Required
+    if (!addressAsPerAadhar) {
+      return res.status(400).json({
+        success: false,
+        message: "Aadhar address is required",
+      });
+    }
+
+    // ✅ Conditional Validation
+    if (businessType === "registered") {
+      if (!gstNumber || !gstEmail || !gstAddress) {
+        return res.status(400).json({
+          success: false,
+          message: "GST details required",
+        });
+      }
+
+      if (!parkName || !address) {
+        return res.status(400).json({
+          success: false,
+          message: "Parking details required",
+        });
+      }
+    }
+
+    if (businessType === "unregistered") {
+      if (!parkName || !address) {
+        return res.status(400).json({
+          success: false,
+          message: "Parking details required",
+        });
+      }
+    }
+
+    // 📍 Safe JSON parsing
+    let parsedAddress = null;
+    let parsedAadharAddress = null;
+
+    try {
+      parsedAddress =
+        typeof address === "string" ? JSON.parse(address) : address;
+
+      parsedAadharAddress =
+        typeof addressAsPerAadhar === "string"
+          ? JSON.parse(addressAsPerAadhar)
+          : addressAsPerAadhar;
+    } catch (err) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid JSON format in address",
+      });
+    }
+
+    // ☁️ Upload images
+    const frontUpload = await uploadBuffer(frontFile.buffer, "parkfinder/aadhar");
+    const backUpload = await uploadBuffer(backFile.buffer, "parkfinder/aadhar");
+
+    // 🧱 Create profile
+    const profile = await CaptainProfile.create({
+      user: userId,
+      name,
+      email,
+      phone,
+      alternatePhone,
+      aadharNumber,
+      acceptedTerms,
+      businessType,
+
+      addressAsPerAadhar: parsedAadharAddress,
+
+      gstDetails:
+        businessType === "registered"
+          ? {
+              gstNumber,
+              gstEmail,
+              gstAddress,
+            }
+          : undefined,
+
+      parkName,
+      address: parsedAddress,
+
+      documents: {
+        aadharFront: frontUpload.secure_url,
+        aadharBack: backUpload.secure_url,
+      },
+
+      onboardingStatus: "submitted",
+    });
+
+    // ✅ Get user
+    const user = await User.findById(userId);
+
+    // 📧 Send agreement mail
+    await sendAgreementMail({
+      email: user.email,
+      name: user.name,
+      pdfUrl:
+        "https://res.cloudinary.com/dfyyhjder/image/upload/v1774416330/parkfinder/aadhar/p2seaybiwvuotvo7jd3m.png",
+    });
+
+    // ✅ Update user
+   await User.findByIdAndUpdate(userId, {
+      onBoarding: true,
+      isCaptain: true,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Onboarding submitted successfully",
+      profile,
+    });
+
+  } catch (err) {
+    console.error("Onboarding Error:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: err.message || "Server error",
     });
   }
 };
