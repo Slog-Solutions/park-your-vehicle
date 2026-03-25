@@ -6,6 +6,7 @@ import streamifier from 'streamifier';
 import fs from 'fs';
 import path from 'path';
 import BookedSlot from '../models/BookedSlot.js';
+import Rating from '../models/Rating.js';
 
 /**
  * Helper to make accessible photo URL from multer file object or stored filename.
@@ -307,68 +308,6 @@ export const getParkingSpaceAvailability = async (req, res) => {
   }
 };
 
-// Update Parking Space
-// export const updateParkingSpace = async (req, res) => {
-//   try {
-//     const parkingSpace = await ParkingSpace.findById(req.params.id);
-//     if (!parkingSpace) return res.status(404).json({ message: 'Parking space not found' });
-//     if (parkingSpace.owner.toString() !== req.user._id.toString()) {
-//       return res.status(403).json({ message: 'Not authorized' });
-//     }
-
-//     if (req.files && req.files.length > 0) {
-//       const newPhotos = [];
-//       for (const file of req.files) {
-//         if (file.buffer) {
-//           try {
-//             const result = await uploadBufferToCloudinary(file.buffer, file.originalname);
-//             if (result?.secure_url) newPhotos.push(result.secure_url);
-//             else if (result?.url) newPhotos.push(result.url);
-//           } catch (err) { console.error('Upload failed:', err); }
-//         }
-
-//         if (file.path) {
-//           try {
-//             const result = await uploadFilePathToCloudinary(file.path, file.originalname);
-//             if (result?.secure_url) {
-//               newPhotos.push(result.secure_url);
-//               try { fs.unlinkSync(file.path); } catch {}
-//             } else if (result?.url) {
-//               newPhotos.push(result.url);
-//               try { fs.unlinkSync(file.path); } catch {}
-//             }
-//           } catch (err) { console.error('Path upload failed:', err); }
-//         }
-
-//         const url = makePhotoUrlFromFile(req, file);
-//         if (url) newPhotos.push(url);
-//         else if (file.filename) newPhotos.push(`/uploads/${file.filename}`);
-//       }
-
-//       const existing = Array.isArray(parkingSpace.photos) ? parkingSpace.photos : [];
-//       req.body.photos = [...existing, ...newPhotos];
-//     }
-
-//     const updatedSpace = await ParkingSpace.findByIdAndUpdate(
-//       req.params.id,
-//       { $set: req.body },
-//       { new: true }
-//     );
-
-//     const updatedObj = updatedSpace.toObject();
-//     if (Array.isArray(updatedObj.photos)) {
-//       updatedObj.photos = updatedObj.photos.map(p =>
-//         p?.startsWith('http') ? p : p?.startsWith('/') ? `${req.protocol}://${req.get('host')}${p}` : `${req.protocol}://${req.get('host')}/uploads/${p}`
-//       );
-//     }
-
-//     res.json(updatedObj);
-//   } catch (error) {
-//     console.error(error);
-//     res.status(500).json({ message: 'Failed to update parking space' });
-//   }
-// };
-
 //  update parking space along with duration
 export const updateParkingSpace = async (req, res) => {
   try {
@@ -591,9 +530,33 @@ export const deleteParkingSpace = async (req, res) => {
 // Get All Parking Spaces (with optional geo + time filter)
 export const getParkingSpaces = async (req, res) => {
   try {
-    const { lat, lng, radius, startTime, endTime, onlyAvailable } = req.query;
+    const { lat, lng, radius, startTime, endTime, onlyAvailable,   rating,  amenities, minPrice, maxPrice, minDiscount,hasOffer  } = req.query;
 
     const query = { isDeleted: { $ne: true }, isOnline: true };
+
+//     if (rating) {
+//   query.rating = { $gte: Number(rating) };
+// }
+
+if (amenities) {
+  const amenitiesArray = amenities.split(',').map(a => a.trim().toLowerCase());
+  query.amenities = { $in: amenitiesArray };
+}
+
+if (minPrice || maxPrice) {
+  query.pricePerHour = {};
+
+  if (minPrice) query.pricePerHour.$gte = Number(minPrice);
+  if (maxPrice) query.pricePerHour.$lte = Number(maxPrice);
+}
+
+if (minDiscount) {
+  query.discount = { $gte: Number(minDiscount) };
+}
+// 🎯 Offer Filter (ANY discount > 0)
+if (hasOffer === "true") {
+  query.discount = { $gt: 0 };
+}
 
     if (lat && lng) {
       const maxDistance = radius ? parseInt(radius, 10) : 5000;
@@ -624,14 +587,39 @@ export const getParkingSpaces = async (req, res) => {
     }
     const parkings = await ParkingSpace.find(query).populate('owner', 'name').lean();
 
+    const parkingIds = parkings.map(p => p._id);
+
+const ratings = await Rating.aggregate([
+  { $match: { parkingSpace: { $in: parkingIds } } },
+  {
+    $group: {
+      _id: "$parkingSpace",
+      avgRating: { $avg: "$score" },
+      totalReviews: { $sum: 1 }
+    }
+  }
+]);
+
+const ratingMap = {};
+
+ratings.forEach(r => {
+  ratingMap[r._id.toString()] = {
+    avgRating: r.avgRating,
+    totalReviews: r.totalReviews
+  };
+});
 
     const results = await Promise.all(
       parkings.map(async (p) => {
+const out = { ...p };
+        const ratingInfo = ratingMap[p._id.toString()] || {};
 
+out.rating = Number((ratingInfo.avgRating || 0).toFixed(1));
+out.totalReviews = ratingInfo.totalReviews || 0;
         
-        const out = { ...p };
         // ✅ Handle expiry
 const now = new Date();
+
 
 if (p.registrationType === 'duration' && p.endDateTime && new Date(p.endDateTime) < now) {
   await ParkingSpace.findByIdAndUpdate(p._id, {
@@ -677,15 +665,6 @@ if (override) {
 out.totalSpots = totalSpots;
 
         if (parsedStart && parsedEnd) {
-// const overlapQuery = {
-//   parkingSpace: p._id,
-//   status: { $in: ["accepted", "confirmed", "active"] },
-
-//   startTime: { $lt: parsedEnd },
-//   endTime: { $gt: parsedStart }
-// };
-//           const overlappingCount = await BookedSlot.countDocuments(overlapQuery);
-
 
 const overlappingSlots = await BookedSlot.find({
   parkingSpace: p._id,
@@ -723,7 +702,9 @@ const overlappingCount = overlappingSlots.filter(slot =>
     }
 
     filtered.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-
+if (rating) {
+  filtered = filtered.filter(r => r.rating >= Number(rating));
+}
     res.json(filtered);
   } catch (err) {
     console.error('[getParkingSpaces] error:', err);
@@ -772,29 +753,6 @@ if (Array.isArray(obj.photos)) {
   }
 };
 
-// Get My Parking Spaces
-// export const getMyParkingSpaces = async (req, res) => {
-//   try {
-//     const parkingSpaces = await ParkingSpace.find({
-//       owner: req.user._id,
-//       isDeleted: { $ne: true }
-//     }).sort('-createdAt');
-
-//     const normalized = parkingSpaces.map(ps => {
-//       const obj = ps.toObject();
-//       if (Array.isArray(obj.photos)) {
-//         obj.photos = obj.photos.map(p =>
-//           p?.startsWith('http') ? p : p?.startsWith('/') ? `${req.protocol}://${req.get('host')}${p}` : `${req.protocol}://${req.get('host')}/uploads/${p}`
-//         );
-//       }
-//       return obj;
-//     });
-
-//     res.json(normalized);
-//   } catch (error) {
-//     res.status(500).json({ message: 'Failed to get your parking spaces' });
-//   }
-// };
 
 export const getMyParkingSpaces = async (req, res) => {
   try {
@@ -892,13 +850,6 @@ if (parsedStart && parsedEnd) {
     res.status(500).json({ message: 'Failed to get your parking spaces' });
   }
 };
-
-// carfive/test_park/backend/controllers/parking.js
-
-// ... (rest of file)
-
-// Update Parking Slots
-
 
 export const updateParkingSlots = async (req, res) => {
   try {
