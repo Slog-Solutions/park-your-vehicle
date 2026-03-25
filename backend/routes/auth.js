@@ -109,14 +109,6 @@ router.post('/verify-phone-otp', protect, verifyPhoneOtp);
 router.post('/send-otp-login',sendPhoneOtpLogin)
 router.post('/verify-phone-otp-login', verifyPhoneOtpLogin)
 
-router.post(
-  "/onboarding",
-  protect,
-  upload.fields([
-    { name: "aadharFront", maxCount: 1 },
-    { name: "aadharBack", maxCount: 1 },
-  ]),
-  onBoarding
-);
+router.post("/onboarding",protect,upload.fields([{ name: "aadharFront", maxCount: 1 },{ name: "aadharBack", maxCount: 1 },]),onBoarding);
 
 export default router;

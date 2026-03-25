@@ -730,15 +730,21 @@ export const onBoarding = async (req, res) => {
     });
 
     // ✅ Update user
-   await User.findByIdAndUpdate(userId, {
+  const updatedUser = await User.findByIdAndUpdate(userId, {
       onBoarding: true,
       isCaptain: true,
-    });
+    },
+  {new:true});
 
     return res.status(201).json({
       success: true,
       message: "Onboarding submitted successfully",
       profile,
+   user: {
+    id: updatedUser._id,
+    onBoarding: updatedUser.onBoarding,
+    isCaptain: updatedUser.isCaptain,
+  },
     });
 
   } catch (err) {
