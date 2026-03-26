@@ -11,6 +11,7 @@ const sidebarItems = [
   { id: "captains", label: "Captains" },
   { id: "admin", label: "Admins" },
   { id: "action", label: "Action" },
+  { id: "coupon", label: "Coupon"},
 ];
 
 export default function Sidebar({ activeTab, setActiveTab }: SidebarProps) {

@@ -250,6 +250,7 @@ export const login = async (req, res) => {
         isVerified: user.isVerified,
         isSuperAdmin: user.isSuperAdmin,
         onBoarding: user.onBoarding,
+        userAddressStatus: user.userAddressStatus
 
       },
     });
@@ -415,7 +416,7 @@ export const updateProfile = async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    const { name, fullName, bio, kycData } = req.body;
+    const { name, fullName, bio, kycData, userAddress } = req.body;
 
     // allow alias 'fullName' from frontend
     if (typeof fullName === "string" && !name) {
@@ -433,6 +434,33 @@ export const updateProfile = async (req, res) => {
       if (typeof kycData.city === "string") user.kycData.city = kycData.city;
       if (typeof kycData.country === "string") user.kycData.country = kycData.country;
       // IMPORTANT: Do NOT allow clients to set kycStatus/approved directly here.
+    }
+
+        // ✅ NEW ADDRESS LOGIC
+    if (userAddress && typeof userAddress === "object") {
+      user.userAddress = user.userAddress || {};
+
+      if (typeof userAddress.fullAddress === "string")
+        user.userAddress.fullAddress = userAddress.fullAddress.trim();
+
+      if (typeof userAddress.city === "string")
+        user.userAddress.city = userAddress.city.trim().toLowerCase();
+
+      if (typeof userAddress.state === "string")
+        user.userAddress.state = userAddress.state.trim().toLowerCase();
+
+      if (typeof userAddress.pincode === "string")
+        user.userAddress.pincode = userAddress.pincode.trim();
+
+      // ✅ AUTO STATUS UPDATE
+      if (
+        user.userAddress.fullAddress &&
+        user.userAddress.city &&
+        user.userAddress.state &&
+        user.userAddress.pincode
+      ) {
+        user.userAddressStatus = true;
+      }
     }
 
     const updated = await user.save();
