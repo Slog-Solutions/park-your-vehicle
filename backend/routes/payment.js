@@ -316,7 +316,8 @@ router.post('/initiate-payment', protect, async (req, res) => {
 router.post('/verify-payment', protect, async (req, res) => {
   try {
     const { bookingId, razorpay_order_id, razorpay_payment_id, razorpay_signature, extend, fine } = req.body;
-    const { couponId, discount } = req.body;
+    const { couponId, discount, vehicleNumber } = req.body;
+    console.log("vehicle number : ", vehicleNumber)
     if (!bookingId || !razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
       return res.status(400).json({ success: false, message: 'Missing required verification fields' });
     }
@@ -406,7 +407,7 @@ if (couponId) {
   }
 
   // security validation
-  if (coupon.isUsedByUser(req.user._id)) {
+ if (coupon.isUsedByVehicle(booking.vehicleNumber)) {
     return res.status(400).json({ success: false, message: "Coupon already used" });
   }
 
@@ -426,7 +427,11 @@ booking.coupon = {
 await booking.save();
 
 if (coupon) {
-  await markCouponUsed(req.user._id, coupon._id);
+  await markCouponUsed(
+  req.user._id,
+  coupon._id,
+  booking.vehicleNumber
+);
 }
 
     //send notification after paid
