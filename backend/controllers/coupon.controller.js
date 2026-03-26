@@ -96,9 +96,18 @@ export const getCoupon = async (req, res) => {
 
 export const getAvailableCoupons = async (req, res) => {
   try {
-    const userId = req.user?._id;
-    const email = req.user?.email;
-    const phone = req.user?.phone;
+    const { vehicleNumber } = req.query;
+
+    if (!vehicleNumber) {
+      return res.status(400).json({
+        success: false,
+        message: "vehicleNumber is required",
+      });
+    }
+
+    const normalizedVehicle = vehicleNumber
+      .replace(/\s+/g, "")
+      .toUpperCase();
 
     const coupons = await Coupon.find({
       isActive: true,
@@ -107,7 +116,7 @@ export const getAvailableCoupons = async (req, res) => {
     const validCoupons = coupons.filter((coupon) => {
       return (
         coupon.isValidNow() &&
-        !coupon.isUsedByUser(userId, email, phone)
+        !coupon.isUsedByVehicle(normalizedVehicle)
       );
     });
 
