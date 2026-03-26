@@ -1,0 +1,21 @@
+import express from "express";
+import multer from "multer";
+import {
+  createBanner,
+  getBanners,
+  toggleBanner,
+  deleteBanner,
+} from "../controllers/banner.controller.js";
+import { protect,  adminOnly } from "../middleware/auth.js";
+import {upload}  from '../middleware/upload.js'
+
+const router = express.Router();
+// USER
+router.get("/", getBanners);
+
+// ADMIN
+router.post("/create-banner", protect,  adminOnly, upload.single("image"), createBanner);
+router.patch("/:id/toggle", protect,  adminOnly, toggleBanner);
+router.delete("/:id", protect,  adminOnly, deleteBanner);
+
+export default router;
