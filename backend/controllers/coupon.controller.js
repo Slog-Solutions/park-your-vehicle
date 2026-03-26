@@ -35,18 +35,30 @@ export const createCoupon = async (req, res) => {
       });
     }
 
-    const coupon = await Coupon.create({
-      code,
-      title,
-      description,
-      discountType,
-      discountValue,
-      maxDiscountAmount,
-      minimumOrderAmount,
-      usageLimit,
-      validFrom,
-      validTill,
-    });
+const coupon = await Coupon.create({
+  code,
+  title,
+  description,
+  discountType,
+
+  discountValue: Number(discountValue),
+
+  maxDiscountAmount:
+    discountType === "percentage"
+      ? maxDiscountAmount
+        ? Number(maxDiscountAmount)
+        : null
+      : null,
+
+  minimumOrderAmount: minimumOrderAmount
+    ? Number(minimumOrderAmount)
+    : 0,
+
+  usageLimit: usageLimit ? Number(usageLimit) : null,
+
+  validFrom,
+  validTill,
+});
 
     return res.status(201).json({
       success: true,
@@ -235,5 +247,67 @@ export const markCouponUsed = async (userId, couponId) => {
     });
   } catch (err) {
     console.error("Coupon usage update failed:", err);
+  }
+};
+
+// update coupon
+export const updateCoupon = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const {
+      discountType,
+      discountValue,
+      maxDiscountAmount,
+      minimumOrderAmount,
+      usageLimit,
+      ...rest
+    } = req.body;
+
+    const updatedData = {
+      ...rest,
+
+      // ✅ ensure number types
+      discountValue: Number(discountValue),
+
+      minimumOrderAmount: minimumOrderAmount
+        ? Number(minimumOrderAmount)
+        : 0,
+
+      usageLimit: usageLimit ? Number(usageLimit) : null,
+
+      // ✅ IMPORTANT FIX
+      maxDiscountAmount:
+        discountType === "percentage"
+          ? maxDiscountAmount
+            ? Number(maxDiscountAmount)
+            : null
+          : null,
+
+      discountType,
+    };
+
+    const coupon = await Coupon.findByIdAndUpdate(id, updatedData, {
+      new: true,
+    });
+
+    if (!coupon) {
+      return res.status(404).json({
+        success: false,
+        message: "Coupon not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Coupon updated",
+      data: coupon,
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
   }
 };

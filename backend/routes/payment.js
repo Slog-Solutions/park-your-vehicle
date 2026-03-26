@@ -32,6 +32,7 @@ import { scheduleBookingEndReminders } from '../utils/notificationScheduler.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import { Coupon } from '../models/coupon.model.js';
 import { sendNotificationToUser } from '../cronjob.js';
+import { markCouponUsed } from '../controllers/coupon.controller.js';
 
 const router = express.Router();
 
@@ -416,7 +417,9 @@ if (couponId) {
 booking.coupon = {
   code: coupon.code,
   discountAmount: discount,
-  couponId: coupon._id
+  couponId: coupon._id,
+  vehicleNumber:booking.vehicleNumber
+  
 };
 }
 

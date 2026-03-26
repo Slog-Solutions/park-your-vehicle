@@ -73,6 +73,19 @@ const userSchema = new mongoose.Schema({
     default:false
   },
 
+  // Add below region or anywhere logical
+
+userAddress: {
+  fullAddress: { type: String, default: null },
+  city: { type: String, default: null },
+  state: { type: String, default: null },
+  pincode: { type: String, default: null },
+},
+
+userAddressStatus: {
+  type: Boolean,
+  default: false, // false until user adds address
+},
 
   // for disable user
 isActive: {

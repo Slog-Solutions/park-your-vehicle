@@ -6,6 +6,7 @@ import Users from "./superadmin/User";
 import Captains from "./superadmin/Captain";
 import Admins from "./superadmin/Admin";
 import Action from "./superadmin/Action";
+import CouponPage from "./superadmin/Coupon";
 // import DisableRequests from "./sections/DisableRequests";
 
 export default function SuperAdminDashboard() {
@@ -23,6 +24,8 @@ export default function SuperAdminDashboard() {
         return <Admins />;
       case "action":
         return <Action />;
+      case "coupon":
+        return <CouponPage />
       default:
         return <Dashboard />;
     }
