@@ -188,11 +188,7 @@ export const deleteCoupon = async (req, res) => {
 // ✅ APPLY COUPON
 export const applyCoupon = async (req, res) => {
   try {
-    const { code, totalAmount } = req.body;
-
-    const userId = req.user?._id;
-    const email = req.user?.email;
-    const phone = req.user?.phone;
+    const { code, totalAmount, vehicleNumber } = req.body;
 
     const coupon = await Coupon.findOne({
       code: code.toUpperCase(),
@@ -206,7 +202,7 @@ export const applyCoupon = async (req, res) => {
     }
 
     try {
-      coupon.validateCoupon(userId, totalAmount, email, phone);
+      coupon.validateCoupon(vehicleNumber, totalAmount);
     } catch (err) {
       return res.status(400).json({
         success: false,
@@ -232,7 +228,7 @@ export const applyCoupon = async (req, res) => {
 };
 
 // MARK COUPON USED
-export const markCouponUsed = async (userId, couponId) => {
+export const markCouponUsed = async (userId, couponId, vehicleNumber) => {
   try {
     if (!couponId) return;
 
@@ -241,6 +237,7 @@ export const markCouponUsed = async (userId, couponId) => {
       $push: {
         usedBy: {
           user: userId,
+          vehicleNumber: vehicleNumber.toUpperCase(),
           usedAt: new Date(),
         },
       },

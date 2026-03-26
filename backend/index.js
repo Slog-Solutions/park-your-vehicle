@@ -162,6 +162,9 @@ app.use('/api/partner/v1', partnerRoutes);
 
 app.use("/api/coupon",couponRoutes)
 
+import stats from './routes/stats.js'
+app.use("/api/stats",stats)
+
 // ------------------------------
 // Multer (initialize ONLY if/when needed for multipart endpoints)
 const upload = multer();

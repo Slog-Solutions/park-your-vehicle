@@ -1,7 +1,7 @@
 const crypto = require("crypto");
 
-const order_id = "order_SVlc1W8oMCCqdk";
-const payment_id = "r_db58134a_041874";
+const order_id = "order_SVoC4HoXJqPD73";
+const payment_id = "r_d11489a8_132395";
 const secret = "BGzT1IIBANjZukY8LR9Pmjyy"; // 🔥 put your real secret here
 
 const signature = crypto

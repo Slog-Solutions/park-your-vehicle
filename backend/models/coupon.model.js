@@ -57,14 +57,12 @@ const couponSchema = new mongoose.Schema(
           type: mongoose.Schema.Types.ObjectId,
           ref: "ParkFinderSecondUser",
         },
-            email: {
+    vehicleNumber: {
       type: String,
-      default: null,
+      uppercase: true,
+      trim: true,
     },
-    phone: {
-      type: String,
-      default: null,
-    },
+
         usedAt: {
           type: Date,
           default: Date.now,
@@ -110,14 +108,11 @@ couponSchema.methods.isValidNow = function () {
 };
 
 // 🔹 Check if user already used
-couponSchema.methods.isUsedByUser = function (userId, email, phone) {
-  return this.usedBy.some((entry) => {
-    return (
-      (userId && entry.user?.toString() === userId.toString()) ||
-      (email && entry.email === email) ||
-      (phone && entry.phone === phone)
-    );
-  });
+couponSchema.methods.isUsedByVehicle = function (vehicleNumber) {
+  return this.usedBy.some(
+    (entry) =>
+      entry.vehicleNumber === vehicleNumber.toUpperCase()
+  );
 };
 
 // 🔹 Usage limit
@@ -127,13 +122,13 @@ couponSchema.methods.isUsageLimitReached = function () {
 };
 
 // 🔹 Validate coupon
-couponSchema.methods.validateCoupon = function (userId, totalAmount, email, phone) {
+couponSchema.methods.validateCoupon = function (vehicleNumber, totalAmount) {
   if (!this.isValidNow()) {
     throw new Error("Coupon expired");
   }
 
-  if (this.isUsedByUser(userId, email, phone)) {
-    throw new Error("Coupon already used");
+  if (this.isUsedByVehicle(vehicleNumber)) {
+    throw new Error("Coupon already used for this vehicle");
   }
 
   if (this.isUsageLimitReached()) {
