@@ -26,13 +26,14 @@
 import express from 'express';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
-import { protect } from '../middleware/auth.js';
+import { protect, superAdminOnly } from '../middleware/auth.js';
 import Booking from '../models/Booking.js';
 import { scheduleBookingEndReminders } from '../utils/notificationScheduler.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import { Coupon } from '../models/coupon.model.js';
 import { sendNotificationToUser } from '../cronjob.js';
 import { markCouponUsed } from '../controllers/coupon.controller.js';
+import User from '../models/User.js';
 
 const router = express.Router();
 
@@ -98,29 +99,52 @@ router.post("/webhook", async (req, res) => {
   booking.paymentMethod = "razorpay";
   booking.paymentId = payment.id;
 
-  // 🔥 HANDLE TYPES
-  if (type === "fine") {
-    booking.overdueFinePaid = true;
-    booking.status = "active";
+// 🔥 COUPON HANDLE FOR QR PAYMENT
+if (booking.coupon?.couponId) {
+  const coupon = await Coupon.findById(booking.coupon.couponId);
 
-    if (!booking.secondOtp) {
-      booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
-      booking.secondOtpExpires = null;
+  if (coupon) {
+    const vehicle = booking.coupon.vehicleNumber;
+
+    // 🚫 prevent reuse
+    if (coupon.isUsedByVehicle(vehicle)) {
+      console.warn("Coupon already used for vehicle:", vehicle);
+    } else {
+      await markCouponUsed(
+        booking.user,
+        coupon._id,
+        vehicle
+      );
+
+      console.log("✅ Coupon marked used (QR):", coupon.code);
     }
-
-    console.log("✅ Fine payment success:", bookingId);
-
-  } else if (type === "buyer") {
-    booking.status = "accepted";
-
-    console.log("✅ Buyer QR payment success:", bookingId);
-
-  } else {
-    // normal QR
-    booking.status = "accepted";
-
-    console.log("✅ Normal QR payment success:", bookingId);
   }
+}
+
+  // ✅ COUPON HANDLING (IMPORTANT)
+if (booking.coupon?.couponId) {
+  const coupon = await Coupon.findById(booking.coupon.couponId);
+
+  if (!coupon) {
+    console.warn("Coupon not found in webhook");
+  } else {
+    const vehicleNumber = booking.coupon.vehicleNumber;
+
+    // 🚫 prevent reuse
+    if (coupon.isUsedByVehicle(vehicleNumber)) {
+      console.warn("Coupon already used for vehicle:", vehicleNumber);
+    } else {
+      // ✅ mark used
+      await markCouponUsed(
+        booking.user,
+        coupon._id,
+        vehicleNumber
+      );
+
+      console.log("✅ Coupon marked used via QR:", coupon.code);
+    }
+  }
+}
 
   booking.totalPrice = paidAmount;
 
@@ -564,87 +588,163 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
 });
 
 
-  router.get('/user-payment-details', protect, async (req, res) => {
+router.get("/details", protect, async (req, res) => {
   try {
-    const providerId = req.user._id;
+    const {
+      page = 1,
+      limit = 10,
+      status,
+      method,
+      startDate,
+      endDate,
+      type = "daily",
+      includeStats = "true",
+      includeAnalytics = "true",
+    } = req.query;
 
-    // 1. Find seller parking spaces
-    const spaces = await ParkingSpace.find({ owner: providerId }).select("_id");
+    const skip = (page - 1) * limit;
 
-    if (!spaces.length) {
-      return res.status(200).json({
-        payments: [],
-        message: "No parking spaces found"
-      });
+    let filter = {};
+
+    // ✅ Role-based restriction
+    if (req.user.role === "captain") {
+      const spaces = await ParkingSpace.find({ owner: req.user._id }).select("_id");
+      filter.parkingSpace = { $in: spaces.map(s => s._id) };
     }
 
-    // 2. Extract IDs
-    const spaceIds = spaces.map(s => s._id);
+    // ✅ Filters
+    if (status) filter.paymentStatus = status;
+    if (method) filter.paymentMethod = method;
 
-    // 3. Find paid bookings
-    const bookings = await Booking.find({
-      parkingSpace: { $in: spaceIds },
-      paymentStatus: "paid"
-    })
-      .populate("user", "name email phone")
-      .populate("parkingSpace", "title address")
+    if (startDate && endDate) {
+      filter.createdAt = {
+        $gte: new Date(startDate),
+        $lte: new Date(endDate),
+      };
+    }
+
+    // 🔥 Parallel execution (VERY IMPORTANT)
+    const promises = {};
+
+    // ✅ Payments List
+    promises.payments = Booking.find(filter)
+      .populate("user", "name email")
+      .populate("parkingSpace", "title")
       .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(Number(limit))
       .lean();
 
-    // 4. Format response
-    const payments = bookings.map(b => {
-      const addr = b?.parkingSpace?.address || {};
+    promises.total = Booking.countDocuments(filter);
 
-      return {
-        bookingId: b._id,
-        user: b.user,
+    // ✅ Stats
+    if (includeStats === "true") {
+      const now = new Date();
 
-        parkingSpaceTitle: b?.parkingSpace?.title || null,
-        parkingSpaceAddress: [
-          addr.street,
-          addr.city,
-          addr.zipCode,
-          addr.state,
-          addr.country
-        ].filter(Boolean).join(", "),
+      const startOfDay = new Date(now.setHours(0, 0, 0, 0));
+      const startOfWeek = new Date();
+      startOfWeek.setDate(startOfWeek.getDate() - 7);
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-        // 💰 Payment
-        payment: {
-          status: b.paymentStatus,
-          method: b.paymentMethod,
-          amount: b.totalPrice,
-          paymentId: b.paymentId,
-          orderId: b.orderId || null
+      promises.stats = Booking.aggregate([
+        { $match: { ...filter, paymentStatus: "paid" } },
+        {
+          $facet: {
+            today: [
+              { $match: { createdAt: { $gte: startOfDay } } },
+              { $group: { _id: null, total: { $sum: "$totalPrice" } } }
+            ],
+            week: [
+              { $match: { createdAt: { $gte: startOfWeek } } },
+              { $group: { _id: null, total: { $sum: "$totalPrice" } } }
+            ],
+            month: [
+              { $match: { createdAt: { $gte: startOfMonth } } },
+              { $group: { _id: null, total: { $sum: "$totalPrice" } } }
+            ],
+            total: [
+              { $group: { _id: null, total: { $sum: "$totalPrice" } } }
+            ]
+          }
+        }
+      ]);
+    }
+
+    // ✅ Analytics
+    if (includeAnalytics === "true") {
+      let groupId;
+
+      if (type === "daily") {
+        groupId = {
+          day: { $dayOfMonth: "$createdAt" },
+          month: { $month: "$createdAt" },
+          year: { $year: "$createdAt" }
+        };
+      } else if (type === "weekly") {
+        groupId = {
+          week: { $week: "$createdAt" },
+          year: { $year: "$createdAt" }
+        };
+      } else {
+        groupId = {
+          month: { $month: "$createdAt" },
+          year: { $year: "$createdAt" }
+        };
+      }
+
+      promises.analytics = Booking.aggregate([
+        { $match: { ...filter, paymentStatus: "paid" } },
+        {
+          $group: {
+            _id: groupId,
+            totalAmount: { $sum: "$totalPrice" },
+            totalTransactions: { $sum: 1 }
+          }
         },
+        { $sort: { "_id.year": -1 } }
+      ]);
+    }
 
-        // 📅 Booking
-        bookingDetails: {
-          startTime: b.startTime,
-          endTime: b.endTime,
-          status: b.status,
-          bookingType: b.bookingType,
-        },
+    // 🔥 Execute all
+    const results = await Promise.all(Object.values(promises));
 
-        // 🚗 Vehicle
-        vehicle: {
-          number: b.vehicleNumber,
-          type: b.vehicleType,
-          model: b.vehicleModel,
-        },
+    // Map results properly
+    let i = 0;
 
-        createdAt: b.createdAt
+    const payments = results[i++];
+    const total = results[i++];
+
+    let stats = null;
+    let analytics = null;
+
+    if (includeStats === "true") {
+      const s = results[i++][0];
+      stats = {
+        today: s.today[0]?.total || 0,
+        week: s.week[0]?.total || 0,
+        month: s.month[0]?.total || 0,
+        total: s.total[0]?.total || 0
       };
+    }
+
+    if (includeAnalytics === "true") {
+      analytics = results[i++];
+    }
+
+    return res.json({
+      success: true,
+      page: Number(page),
+      totalPages: Math.ceil(total / limit),
+      totalRecords: total,
+
+      payments,
+      stats,
+      analytics
     });
 
-    return res.status(200).json({ payments });
-
-  } catch (error) {
-    console.error("user-payment-details error:", error);
-
-    return res.status(500).json({
-      message: "Failed to fetch payment details",
-      error: error.message
-    });
+  } catch (err) {
+    console.error("payment details error", err);
+    res.status(500).json({ message: "Failed to fetch payment data" });
   }
 });
 
@@ -906,5 +1006,298 @@ router.post("/charge-fee", protect, async (req, res) => {
   }
 });
 
+router.get("/admin/payments", protect, superAdminOnly, async (req, res) => {
+  try {
+    const {
+      page = 1,
+      limit = 10,
+      status,
+      method,
+      userId,
+      captainId,
+      vehicleNumber,
+      startDate,
+      endDate,
+      type = "daily"
+    } = req.query;
+
+    const skip = (page - 1) * limit;
+
+    let filter = {};
+
+    // ✅ Basic filters
+    if (status) filter.paymentStatus = status;
+    if (method) filter.paymentMethod = method;
+    if (userId) filter.user = userId;
+    if (vehicleNumber) filter.vehicleNumber = vehicleNumber;
+
+    // ✅ Date filter
+    if (startDate && endDate) {
+      filter.createdAt = {
+        $gte: new Date(startDate),
+        $lte: new Date(endDate)
+      };
+    }
+
+    // ✅ Captain filter (OPTIMIZED)
+    let captainSpaceIds = [];
+
+    if (captainId) {
+      captainSpaceIds = await ParkingSpace.find({ owner: captainId }).distinct("_id");
+      filter.parkingSpace = { $in: captainSpaceIds };
+    }
+
+    // 🔥 PARALLEL EXECUTION
+    const [
+      payments,
+      total,
+      stats,
+      analytics,
+      captainSummary,
+      captainGraph
+    ] = await Promise.all([
+
+      // 1️⃣ Payments list
+      Booking.find(filter)
+        .populate("user", "name email phone")
+        .populate({
+          path: "parkingSpace",
+          select: "title owner",
+          populate: { path: "owner", select: "name email" }
+        })
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(Number(limit))
+        .lean(),
+
+      // 2️⃣ Total count
+      Booking.countDocuments(filter),
+
+      // 3️⃣ Stats
+      Booking.aggregate([
+        { $match: { ...filter, paymentStatus: "paid" } },
+        {
+          $facet: {
+            today: [
+              {
+                $match: {
+                  createdAt: {
+                    $gte: new Date(new Date().setHours(0, 0, 0, 0))
+                  }
+                }
+              },
+              { $group: { _id: null, total: { $sum: "$totalPrice" } } }
+            ],
+            week: [
+              {
+                $match: {
+                  createdAt: {
+                    $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+                  }
+                }
+              },
+              { $group: { _id: null, total: { $sum: "$totalPrice" } } }
+            ],
+            month: [
+              {
+                $match: {
+                  createdAt: {
+                    $gte: new Date(
+                      new Date().getFullYear(),
+                      new Date().getMonth(),
+                      1
+                    )
+                  }
+                }
+              },
+              { $group: { _id: null, total: { $sum: "$totalPrice" } } }
+            ],
+            total: [
+              { $group: { _id: null, total: { $sum: "$totalPrice" } } }
+            ]
+          }
+        }
+      ]),
+
+      // 4️⃣ Global analytics
+      Booking.aggregate([
+        { $match: { ...filter, paymentStatus: "paid" } },
+        {
+          $group: {
+            _id:
+              type === "daily"
+                ? {
+                    day: { $dayOfMonth: "$createdAt" },
+                    month: { $month: "$createdAt" },
+                    year: { $year: "$createdAt" }
+                  }
+                : type === "weekly"
+                ? {
+                    week: { $week: "$createdAt" },
+                    year: { $year: "$createdAt" }
+                  }
+                : {
+                    month: { $month: "$createdAt" },
+                    year: { $year: "$createdAt" }
+                  },
+
+            totalAmount: { $sum: "$totalPrice" },
+            totalTransactions: { $sum: 1 }
+          }
+        },
+        { $sort: { "_id.year": -1 } }
+      ]),
+
+      // 5️⃣ Captain Summary
+      captainId
+        ? Booking.aggregate([
+            {
+              $match: {
+                parkingSpace: { $in: captainSpaceIds }
+              }
+            },
+            {
+              $group: {
+                _id: null,
+                totalPaid: {
+                  $sum: {
+                    $cond: [
+                      { $eq: ["$paymentStatus", "paid"] },
+                      "$totalPrice",
+                      0
+                    ]
+                  }
+                },
+                totalPending: {
+                  $sum: {
+                    $cond: [
+                      { $ne: ["$paymentStatus", "paid"] },
+                      "$totalPrice",
+                      0
+                    ]
+                  }
+                },
+                totalTransactions: { $sum: 1 }
+              }
+            }
+          ])
+        : Promise.resolve([]),
+
+      // 6️⃣ Captain Graph
+      captainId? Booking.aggregate([
+            {
+              $match: {
+                paymentStatus: "paid",
+                parkingSpace: { $in: captainSpaceIds }
+              }
+            },
+            {
+              $group: {
+                _id:
+                  type === "daily"
+                    ? {
+                        day: { $dayOfMonth: "$createdAt" },
+                        month: { $month: "$createdAt" },
+                        year: { $year: "$createdAt" }
+                      }
+                    : {
+                        month: { $month: "$createdAt" },
+                        year: { $year: "$createdAt" }
+                      },
+                total: { $sum: "$totalPrice" }
+              }
+            },
+            { 
+  $sort: { 
+    "_id.year": 1,
+    "_id.month": 1,
+    "_id.day": 1
+  } 
+}
+          ])
+        : Promise.resolve([])
+    ]);
+
+    // ✅ Format stats
+    const s = stats[0] || {};
+
+    const formattedStats = {
+      today: s.today?.[0]?.total || 0,
+      week: s.week?.[0]?.total || 0,
+      month: s.month?.[0]?.total || 0,
+      total: s.total?.[0]?.total || 0
+    };
+
+    // ✅ Captain data format
+    const captainData = captainSummary[0] || {
+      totalPaid: 0,
+      totalPending: 0,
+      totalTransactions: 0
+    };
+
+    return res.json({
+      success: true,
+
+      pagination: {
+        page: Number(page),
+        totalPages: Math.ceil(total / limit),
+        totalRecords: total
+      },
+
+      stats: formattedStats,
+      analytics,
+
+      // 🔥 NEW
+      captainSummary: captainData,
+      captainGraph,
+
+      payments
+    });
+
+  } catch (err) {
+    console.error("Admin payment error:", err);
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch admin payments"
+    });
+  }
+});
+
+router.get("/admin/captains", protect, superAdminOnly, async (req, res) => {
+  try {
+    const captains = await User.find({ isCaptain: true })
+      .select("_id name email phone")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    // 🔥 attach parking spaces
+    const data = await Promise.all(
+      captains.map(async (c) => {
+        const parkings = await ParkingSpace.find({ owner: c._id })
+          .select("_id title address availableSpots")
+          .lean();
+
+        return {
+          ...c,
+          totalParkings: parkings.length,
+          parkings
+        };
+      })
+    );
+
+    return res.json({
+      success: true,
+      total: data.length,
+      captains: data
+    });
+
+  } catch (err) {
+    console.error("Captain fetch error:", err);
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch captains"
+    });
+  }
+});
 
 export default router;
