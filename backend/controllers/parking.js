@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import BookedSlot from '../models/BookedSlot.js';
 import Rating from '../models/Rating.js';
+import Booking from '../models/Booking.js';
 
 /**
  * Helper to make accessible photo URL from multer file object or stored filename.
@@ -677,7 +678,7 @@ const overlappingSlots = await BookedSlot.find({
 
 const overlappingCount = overlappingSlots.filter(slot =>
   slot.booking &&
-  ["active", "overdue"].includes(slot.booking.status)
+  ["accepted","active", "overdue"].includes(slot.booking.status)
 ).length;
 
           out.availableSpots = Math.max(0, totalSpots - overlappingCount);
@@ -796,12 +797,19 @@ let normalized = await Promise.all(
     const totalSpots = Number(ps.totalSpots || 0);
 
     if (parsedStart && parsedEnd) {
-      const bookedCount = await BookedSlot.countDocuments({
-        parkingSpace: ps._id,
-        startTime: { $lt: parsedEnd },
-        endTime: { $gt: parsedStart },
-        status: { $in: ["accepted", "confirmed", "active"] }
-      });
+      // const bookedCount = await BookedSlot.countDocuments({
+      //   parkingSpace: ps._id,
+      //   startTime: { $lt: parsedEnd },
+      //   endTime: { $gt: parsedStart },
+      //   status: { $in: ["accepted", "confirmed", "active"] }
+      // });
+
+      const bookedCount = await Booking.countDocuments({
+  parkingSpace: ps._id,
+  startTime: { $lt: parsedEnd },
+  endTime: { $gt: parsedStart },
+  status: { $in: ["accepted", "confirmed", "active", "overdue"] }
+});
 
       obj.availableSpots = Math.max(0, totalSpots - bookedCount);
     } else {

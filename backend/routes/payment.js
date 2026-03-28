@@ -96,6 +96,32 @@ router.post("/webhook", async (req, res) => {
   const paidAmount = payment.amount / 100;
 
   booking.paymentStatus = "paid";
+
+// 🔥 VERY IMPORTANT CONDITION
+if (booking.paymentStatus !== "paid") {
+
+  const parking = await ParkingSpace.findOneAndUpdate(
+    {
+      _id: booking.parkingSpace,
+      availableSpots: { $gt: 0 }
+    },
+    {
+      $inc: { availableSpots: -1 }
+    },
+    { new: true }
+  );
+
+  if (!parking) {
+    console.warn("⚠️ Parking full after QR payment");
+    // optional: trigger refund later
+  }
+
+  booking.paymentStatus = "paid";
+}
+
+if (!parking) {
+  console.warn("⚠️ Parking full after payment");
+}
   booking.paymentMethod = "razorpay";
   booking.paymentId = payment.id;
 
@@ -320,6 +346,14 @@ router.post('/initiate-payment', protect, async (req, res) => {
       payment_capture: 1,
     };
 
+    const parking = await ParkingSpace.findById(booking.parkingSpace);
+
+if (!parking || parking.availableSpots <= 0) {
+  return res.status(400).json({
+    success: false,
+    message: "No slots available"
+  });
+}
     const order = await razorpay.orders.create(options);
 
     return res.status(200).json({
@@ -386,6 +420,27 @@ router.post('/verify-payment', protect, async (req, res) => {
     // booking.totalPrice = Number((previousTotal + paidRupees).toFixed(2));
     booking.totalPrice = paidRupees;
     booking.paymentStatus = 'paid';
+
+    // 🔥 LOCK SLOT AT PAYMENT TIME
+const parking = await ParkingSpace.findOneAndUpdate(
+  {
+    _id: booking.parkingSpace,
+    availableSpots: { $gt: 0 }
+  },
+  {
+    $inc: { availableSpots: -1 }
+  },
+  { new: true }
+);
+
+if (!parking) {
+  return res.status(400).json({
+    success: false,
+    message: "Parking full — payment cannot be accepted"
+  });
+}
+
+
     booking.paymentMethod='razorpay'
     booking.paymentId = razorpay_payment_id;
     booking.status = 'accepted';
