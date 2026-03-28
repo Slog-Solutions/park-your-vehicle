@@ -27,6 +27,14 @@ const captainProfileSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    picture:{
+      type:String,
+      required:true
+    },
+    gender:{
+      type:String,
+      enum:["male","female","other"]
+    },
 addressAsPerAadhar: {
   address: { type: String, required: true },
   state: { type: String, required: true },
@@ -52,6 +60,7 @@ addressAsPerAadhar: {
       },
     },
 
+
     // 📜 Terms
     acceptedTerms: {
       type: Boolean,
@@ -70,6 +79,10 @@ addressAsPerAadhar: {
       gstNumber: {
         type: String,
         default: null,
+      },
+      gstRegisteredNumber:{
+        type:String,
+        default:null
       },
       gstEmail: {
         type: String,
