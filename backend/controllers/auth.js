@@ -24,28 +24,41 @@ const TWILIO_VERIFY_SID = process.env.TWILIO_VERIFY_SERVICE_SID;
  * This keeps backward compatibility with existing calls that pass user._id.
  */
 
-const generateToken = (userOrId) => {
-  // If a string (or something that's not an object) was passed, treat it as id
-  if (!userOrId || typeof userOrId === 'string' || typeof userOrId === 'number') {
-    const id = typeof userOrId === 'string' || typeof userOrId === 'number' ? userOrId : undefined;
-    return jwt.sign({ id }, process.env.JWT_SECRET, {
-      expiresIn: '30d',
-    });
-  }
+// const generateToken = (userOrId) => {
+//   // If a string (or something that's not an object) was passed, treat it as id
+//   if (!userOrId || typeof userOrId === 'string' || typeof userOrId === 'number') {
+//     const id = typeof userOrId === 'string' || typeof userOrId === 'number' ? userOrId : undefined;
+//     return jwt.sign({ id }, process.env.JWT_SECRET, {
+//       expiresIn: '30d',
+//     });
+//   }
 
-  // If a user object was passed, include flags
-  const user = userOrId;
+//   // If a user object was passed, include flags
+//   const user = userOrId;
+//   return jwt.sign(
+//     {
+//       id: user._id,
+//       isAdmin: !!user.isAdmin,
+//       isCaptain: !!user.isCaptain,
+//     },
+//     process.env.JWT_SECRET,
+//     { expiresIn: '7d' }
+//   );
+// };
+
+
+const generateToken = (user) => {
   return jwt.sign(
     {
       id: user._id,
       isAdmin: !!user.isAdmin,
       isCaptain: !!user.isCaptain,
+      isSuperAdmin: !!user.isSuperAdmin
     },
     process.env.JWT_SECRET,
-    { expiresIn: '7d' }
+    { expiresIn: '7d' } // ✅ same everywhere
   );
 };
-
 //for easy Register 
 export const register = async (req, res) => {
   const errors = validationResult(req);
@@ -174,7 +187,7 @@ export const verifyEmail = async (req, res) => {
     user.verificationExpire = undefined;
     await user.save();
 
-    const authToken = generateToken(user._id);
+    const authToken = generateToken(user);
 
     res.json({
       message: 'Email verified successfully',
@@ -239,7 +252,7 @@ export const login = async (req, res) => {
     //   });
     // }
 
-    const token = generateToken(user._id);
+    const token = generateToken(user);
 
     res.json({
       token,
@@ -331,7 +344,7 @@ export const googleAuth = async (req, res) => {
       await user.save();
     }
 
-    const token = generateToken(user._id);
+    const token = generateToken(user);
 
     res.json({
   token,
@@ -616,6 +629,7 @@ export const onBoarding = async (req, res) => {
     // 📸 Files
     const frontFile = req.files?.aadharFront?.[0];
     const backFile = req.files?.aadharBack?.[0];
+    const profilePic = req.files?.picture?.[0];
 
     if (!frontFile || !backFile) {
       return res.status(400).json({
@@ -623,6 +637,13 @@ export const onBoarding = async (req, res) => {
         message: "Aadhar front & back images are required",
       });
     }
+
+    if (!profilePic) {
+  return res.status(400).json({
+    success: false,
+    message: "Profile picture is required",
+  });
+}
 
     // 🧾 Body
     const {
@@ -639,10 +660,12 @@ export const onBoarding = async (req, res) => {
       parkName,
       address,
       addressAsPerAadhar,
+       gstRegisteredNumber,
+       gender
     } = req.body;
 
     // ✅ Basic validation
-    if (!alternatePhone || !aadharNumber || !businessType) {
+    if (!alternatePhone || !aadharNumber ||  !gstRegisteredNumber || !businessType) {
       return res.status(400).json({
         success: false,
         message: "Missing required fields",
@@ -690,6 +713,13 @@ export const onBoarding = async (req, res) => {
       }
     }
 
+    if (gender && !["male", "female", "other"].includes(gender)) {
+  return res.status(400).json({
+    success: false,
+    message: "Invalid gender value",
+  });
+}
+
     // 📍 Safe JSON parsing
     let parsedAddress = null;
     let parsedAadharAddress = null;
@@ -712,6 +742,7 @@ export const onBoarding = async (req, res) => {
     // ☁️ Upload images
     const frontUpload = await uploadBuffer(frontFile.buffer, "parkfinder/aadhar");
     const backUpload = await uploadBuffer(backFile.buffer, "parkfinder/aadhar");
+    const profileUpload = await uploadBuffer(profilePic.buffer, "parkfinder/profile");
 
     // 🧱 Create profile
     const profile = await CaptainProfile.create({
@@ -723,6 +754,8 @@ export const onBoarding = async (req, res) => {
       aadharNumber,
       acceptedTerms,
       businessType,
+       gender,
+  picture: profileUpload.secure_url,
 
       addressAsPerAadhar: parsedAadharAddress,
 
@@ -732,6 +765,7 @@ export const onBoarding = async (req, res) => {
               gstNumber,
               gstEmail,
               gstAddress,
+              gstRegisteredNumber,
             }
           : undefined,
 
