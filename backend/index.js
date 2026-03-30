@@ -168,6 +168,9 @@ app.use("/api/stats",stats)
 import banner from './routes/bannere.route.js'
 app.use("/api/banner",banner)
 
+import statePricinng from './routes/statePricing.routes.js'
+app.use("/api/statepricing", statePricinng)
+
 // ------------------------------
 // Multer (initialize ONLY if/when needed for multipart endpoints)
 const upload = multer();

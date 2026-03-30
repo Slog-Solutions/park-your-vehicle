@@ -34,6 +34,9 @@ import { Coupon } from '../models/coupon.model.js';
 import { sendNotificationToUser } from '../cronjob.js';
 import { markCouponUsed } from '../controllers/coupon.controller.js';
 import User from '../models/User.js';
+import { StatePricing } from "../models/statePricing.model.js";
+
+
 
 const router = express.Router();
 
@@ -56,6 +59,38 @@ function normalizeToPaise(amount, opts = { isPaise: undefined }) {
   if (opts.isPaise === true) return Math.round(parsed);
   return Math.round(parsed * 100);
 }
+
+const calculateFee = (fee) => {
+  if (!fee) {
+    return {
+      originalAmount: 0,
+      discountType: "flat",
+      discountValue: 0,
+      discountAmount: 0,
+      finalAmount: 0,
+    };
+  }
+
+  const originalAmount = fee.amount;
+
+  let discountAmount = 0;
+
+  if (fee.discountType === "percentage") {
+    discountAmount = (originalAmount * fee.discountValue) / 100;
+  } else {
+    discountAmount = fee.discountValue;
+  }
+
+  const finalAmount = Math.max(0, originalAmount - discountAmount);
+
+  return {
+    originalAmount: Number(originalAmount.toFixed(2)),
+    discountType: fee.discountType,
+    discountValue: fee.discountValue,
+    discountAmount: Number(discountAmount.toFixed(2)),
+    finalAmount: Number(finalAmount.toFixed(2)),
+  };
+};
 
 router.post("/webhook", async (req, res) => {
   try {
@@ -987,23 +1022,32 @@ router.post("/create-fine-qr", protect, async (req, res) => {
 
 router.post("/charge-fee", protect, async (req, res) => {
   try {
-    const { bookingId, amount } = req.body;
+    const { bookingId, amount, parkingSpaceId } = req.body;
 
-    if (!bookingId || !amount) {
+    if (!bookingId || !amount || !parkingSpaceId) {
       return res.status(400).json({
         success: false,
-        message: "bookingId and amount required",
+        message: "bookingId, amount, parkingSpaceId required",
       });
     }
 
     const booking = await Booking.findById(bookingId);
-
     if (!booking) {
       return res.status(404).json({
         success: false,
         message: "Booking not found",
       });
     }
+
+    const parking = await ParkingSpace.findById(parkingSpaceId);
+    if (!parking) {
+      return res.status(404).json({
+        success: false,
+        message: "Parking not found",
+      });
+    }
+
+    const state = parking.address?.state?.toLowerCase().trim();
 
     const baseAmount = Number(amount);
 
@@ -1012,11 +1056,7 @@ router.post("/charge-fee", protect, async (req, res) => {
       return res.status(200).json({
         success: true,
         message: "Charge already calculated",
-        baseAmount:
-          booking.totalPrice -
-          (booking.convenienceFee +
-            booking.handlingFee +
-            booking.lateFee),
+        baseAmount,
         convenienceFee: booking.convenienceFee,
         handlingFee: booking.handlingFee,
         lateFee: booking.lateFee,
@@ -1024,35 +1064,75 @@ router.post("/charge-fee", protect, async (req, res) => {
       });
     }
 
-    // ✅ calculate
-    const convenienceFee = 2;
-    const handlingFee = Number((baseAmount * 0.10).toFixed(2));
-    const lateFee = booking.status === "overdue" ? 5 : 0;
+    // ✅ get state pricing
+    const config = await StatePricing.findOne({ state });
+
+    if (!config) {
+      return res.status(404).json({
+        success: false,
+        message: "State pricing not found",
+      });
+    }
+
+    // ✅ calculate each fee
+    const convenience = calculateFee(config.convenienceFee);
+    const handling = calculateFee(config.handlingFee);
+
+    const late =
+      booking.status === "overdue"
+        ? calculateFee(config.lateFee)
+        : {
+            originalAmount: 0,
+            discountType: "flat",
+            discountValue: 0,
+            discountAmount: 0,
+            finalAmount: 0,
+          };
+
+    const totalFees =
+      convenience.finalAmount +
+      handling.finalAmount +
+      late.finalAmount;
+
+    // ✅ GST on BASE (as you asked)
+    const gstPercent = config.gstPercent || 0;
+    const gstAmount = (baseAmount * gstPercent) / 100;
 
     const finalAmount =
       baseAmount +
-      convenienceFee +
-      handlingFee +
-      lateFee;
+      totalFees +
+      Number(gstAmount.toFixed(2));
 
-    // ✅ save properly
-    booking.convenienceFee = convenienceFee;
-    booking.handlingFee = handlingFee;
-    booking.lateFee = lateFee;
-    booking.totalPrice = finalAmount;
+    // ✅ SAVE (same as your old logic style)
+    booking.convenienceFee = convenience.finalAmount;
+    booking.handlingFee = handling.finalAmount;
+    booking.lateFee = late.finalAmount;
+    booking.totalPrice = Number(finalAmount.toFixed(2));
 
     await booking.save();
 
+    // ✅ RESPONSE (detailed)
     return res.status(200).json({
       success: true,
-      message: "Successfully added charges",
-      baseAmount,
-      convenienceFee,
-      handlingFee,
-      lateFee,
-      finalAmount,
-    });
+      message: "Charges calculated successfully",
 
+      data: {
+        baseAmount: Number(baseAmount.toFixed(2)),
+
+        fees: {
+          convenienceFee: convenience,
+          handlingFee: handling,
+          lateFee: late,
+        },
+
+        summary: {
+          totalFees: Number(totalFees.toFixed(2)),
+          gstPercent,
+          gstAmount: Number(gstAmount.toFixed(2)),
+          finalAmount: Number(finalAmount.toFixed(2)),
+        },
+      },
+    });
   } catch (err) {
     console.error("charge-fee error:", err);
     return res.status(500).json({
