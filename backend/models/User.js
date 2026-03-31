@@ -193,23 +193,29 @@ userSchema.methods.checkAndRestoreStatus = function () {
   if (!this.disabledUntil) return false;
 
   const now = new Date();
-  const disabledUntil = new Date(this.disabledUntil);
+  const until = new Date(this.disabledUntil); // ✅ FORCE DATE
 
   console.log("NOW:", now);
-  console.log("DISABLED UNTIL:", disabledUntil);
+  console.log("UNTIL:", until);
+  console.log("NOW:", new Date().toISOString());
+console.log("UNTIL:", new Date(this.disabledUntil).toISOString());
+console.log("NOW > UNTIL:", new Date() > new Date(this.disabledUntil));
 
-  if (now > disabledUntil) {
+  if (now > until) {
     this.isActive = true;
     this.disabledUntil = null;
-    this.disableReason = null;
     this.disabledAt = null;
+    this.disableReason = null;
 
-    return true; // ✅ restored
+    if (this.disableRequest) {
+      this.disableRequest.status = "none";
+    }
+
+    return true;
   }
 
-  return false; // ❌ still disabled
+  return false;
 };
-
 userSchema.index({ email: 1 });
 userSchema.index({ isCaptain: 1 });
 userSchema.index({ kycStatus: 1 });
