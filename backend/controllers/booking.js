@@ -123,7 +123,7 @@ for (const b of overdue) {
   const end = b.sessionEndAt || b.endTime;
   if (!end) continue;
 
-  if (b.overdueFinePaid === true || b.status === 'overdue') continue;
+  if (b.overdueFinePaid === true ) continue;
 
   if (end <= now) {
     const updatedBooking = await Booking.findOneAndUpdate(
@@ -1455,8 +1455,8 @@ export const verifyOTP = async (req, res) => {
           clearTimeout(bookingTimers.get(booking._id.toString()));
           bookingTimers.delete(booking._id.toString());
         }
-        const t = setTimeout(() => cleanupOverdueBookings().catch(console.error), msUntilEnd);
-        bookingTimers.set(booking._id.toString(), t);
+        // const t = setTimeout(() => cleanupOverdueBookings().catch(console.error), msUntilEnd);
+        // bookingTimers.set(booking._id.toString(), t);
       } else {
         booking.status = 'overdue';
         await booking.save();
