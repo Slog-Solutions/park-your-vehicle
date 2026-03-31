@@ -665,27 +665,21 @@ if (override) {
 
 out.totalSpots = totalSpots;
 
-        if (parsedStart && parsedEnd) {
+if (parsedStart && parsedEnd) {
 
-const overlappingSlots = await BookedSlot.find({
-  parkingSpace: p._id,
-  startTime: { $lt: parsedEnd },
-  endTime: { $gt: parsedStart }
-}).populate({
-  path: "booking",
-  select: "status"
-});
+  const overlappingCount = await Booking.countDocuments({
+    parkingSpace: p._id,
+    startTime: { $lt: parsedEnd },
+    endTime: { $gt: parsedStart },
+    status: { $in: ["accepted", "active"] },
+    paymentStatus: "paid"
+  });
 
-const overlappingCount = overlappingSlots.filter(slot =>
-  slot.booking &&
-  ["accepted","active", "overdue"].includes(slot.booking.status)
-).length;
+  out.availableSpots = Math.max(0, totalSpots - overlappingCount);
 
-          out.availableSpots = Math.max(0, totalSpots - overlappingCount);
-        } else {
-          out.availableSpots = Number(p.availableSpots ?? totalSpots);
-        }
-
+} else {
+  out.availableSpots = Number(p.availableSpots ?? totalSpots);
+}
         if (Array.isArray(out.photos)) {
           out.photos = out.photos.map(ph =>
             typeof ph === 'string'
@@ -712,6 +706,7 @@ if (rating) {
     res.status(500).json({ message: 'Failed to fetch parking spaces', error: err.message });
   }
 };
+
 
 // Get Single Parking Space
 export const getParkingSpaceById = async (req, res) => {

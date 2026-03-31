@@ -122,65 +122,39 @@ router.post("/webhook", async (req, res) => {
 
   const booking = await Booking.findById(bookingId);
 
-  if (!booking) return res.status(404).json({});
+  if (!booking) return res.status(200).json({ received: true });
 
   if (booking.paymentStatus === "paid" && type !== "fine") {
     return res.status(200).json({ received: true });
   }
 
-  const paidAmount = payment.amount / 100;
 
-  booking.paymentStatus = "paid";
-
-// 🔥 VERY IMPORTANT CONDITION
-// if (booking.paymentStatus !== "paid") {
-
-//   const parking = await ParkingSpace.findOneAndUpdate(
-//     {
-//       _id: booking.parkingSpace,
-//       availableSpots: { $gt: 0 }
-//     },
-//     {
-//       $inc: { availableSpots: -1 }
-//     },
-//     { new: true }
-//   );
-
-//   if (!parking) {
-//     console.warn("⚠️ Parking full after QR payment");
-//     // optional: trigger refund later
-//   }
-
-//   booking.paymentStatus = "paid";
-// }
+  // 🔥 CHECK BEFORE MARKING PAID
+const parking = await ParkingSpace.findById(booking.parkingSpace);
 
 if (!parking) {
-  console.warn("⚠️ Parking full after payment");
+  return res.status(404).json({ received: true });
 }
+
+const overlappingCount = await Booking.countDocuments({
+  parkingSpace: booking.parkingSpace,
+  startTime: { $lt: booking.endTime },
+  endTime: { $gt: booking.startTime },
+  status: "accepted",
+  paymentStatus: "paid"
+});
+
+if (overlappingCount >= parking.totalSpots) {
+  console.warn("⚠️ Parking full during webhook");
+  return res.status(200).json({ received: true });
+}
+booking.paymentStatus = "paid";
   booking.paymentMethod = "razorpay";
+  booking.status = "accepted";
   booking.paymentId = payment.id;
+  const paidAmount = payment.amount / 100;
+booking.totalPrice = paidAmount;
 
-// 🔥 COUPON HANDLE FOR QR PAYMENT
-if (booking.coupon?.couponId) {
-  const coupon = await Coupon.findById(booking.coupon.couponId);
-
-  if (coupon) {
-    const vehicle = booking.coupon.vehicleNumber;
-
-    // 🚫 prevent reuse
-    if (coupon.isUsedByVehicle(vehicle)) {
-      console.warn("Coupon already used for vehicle:", vehicle);
-    } else {
-      await markCouponUsed(
-        booking.user,
-        coupon._id,
-        vehicle
-      );
-
-      console.log("✅ Coupon marked used (QR):", coupon.code);
-    }
-  }
-}
 
   // ✅ COUPON HANDLING (IMPORTANT)
 if (booking.coupon?.couponId) {
@@ -207,7 +181,6 @@ if (booking.coupon?.couponId) {
   }
 }
 
-  booking.totalPrice = paidAmount;
 
   await booking.save();
 
@@ -629,7 +602,7 @@ await sendNotificationToUser(
       message: 'Payment verified and booking updated',
       booking: populated,
       paidAmount: paidRupees,
-      previousTotal,
+      
       newTotal: booking.totalPrice,
       otp: generatedOtp ? { otp: generatedOtp, expiresAt: booking.secondOtpExpires } : null,
     });
