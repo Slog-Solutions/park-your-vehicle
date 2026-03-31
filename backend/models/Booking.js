@@ -174,7 +174,7 @@ checkoutReminderSent: {
   },
   overdueFinePaid: {
     type: Boolean,
-    default: true,
+    default: false,
   },
 
   // cancellation/refund metadata
