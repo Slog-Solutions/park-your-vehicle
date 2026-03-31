@@ -167,8 +167,8 @@ for (const b of overdue) {
   }
 };
 
-setInterval(cleanupOverdueBookings, 60 * 1000);
-cleanupOverdueBookings().catch((e) => console.error(e));
+// setInterval(cleanupOverdueBookings, 60 * 1000);
+// cleanupOverdueBookings().catch((e) => console.error(e));
 
 /* -------------------- controllers -------------------- */
 
