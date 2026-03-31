@@ -183,6 +183,10 @@ export const startBookingReminderCron = () => {
 
       for (const booking of bookings) {
 
+        // 🔥 NEVER TOUCH if fine already paid
+if (booking.overdueFinePaid === true) {
+  continue;
+}
         // ✅ skip invalid
         if (!booking.startTime || !booking.endTime) continue;
 
@@ -271,27 +275,44 @@ export const startBookingReminderCron = () => {
         // =========================
         // ✅ MARK OVERDUE
         // =========================
-if (
-  endRemaining <= 0 &&
-  booking.status === "active" &&
-   booking.overdueFinePaid !== true
-) {
-  const fresh = await Booking.findById(booking._id);
-  if (!fresh) continue;
+// if (
+//   endRemaining <= 0 &&
+//   booking.status === "active" &&
+//    booking.overdueFinePaid !== true
+// ) {
+//   const fresh = await Booking.findById(booking._id);
+//   if (!fresh) continue;
 
-  // ✅ skip if fine already paid
-  if (fresh.overdueFinePaid === true) {
-    continue;
+//   // ✅ skip if fine already paid
+//   if (fresh.overdueFinePaid === true) {
+//     continue;
+//   }
+
+//   fresh.status = "overdue";
+//   // fresh.overdueFinePaid = false;
+
+//   await fresh.save();
+
+//   console.log("Marked overdue:", fresh._id);
+// }
+
+if (endRemaining <= 0) {
+  const updated = await Booking.findOneAndUpdate(
+    {
+      _id: booking._id,
+      status: "active",
+      overdueFinePaid: false, // 🔥 only if fine NOT paid
+    },
+    {
+      $set: { status: "overdue" },
+    },
+    { new: true }
+  );
+
+  if (updated) {
+    console.log("Marked overdue:", updated._id);
   }
-
-  fresh.status = "overdue";
-  // fresh.overdueFinePaid = false;
-
-  await fresh.save();
-
-  console.log("Marked overdue:", fresh._id);
 }
-
         // =========================
         // ✅ OVERDUE REMINDER
         // =========================
