@@ -2,8 +2,7 @@ import axios from "axios";
 
 export const sendBulkSms = async (phone, otp) => {
   try {
-    const message = `Your OTP for ParkyourVehicles is ${otp}. This code is valid for 60 seconds. Do not share this OTP.`;
-
+const message = `Your OTP for PARKV is ${otp}. This code is valid for ${ 60 } seconds. Please do not share this OTP with anyone for security reasons. Regards ParkyourVehicles`;
     const url = `http://bulksms.saakshisoftware.com/api/mt/SendSMS`;
 
     const params = {
