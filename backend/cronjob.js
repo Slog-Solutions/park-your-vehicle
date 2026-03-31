@@ -307,7 +307,7 @@ export const startBookingReminderCron = () => {
         if (
           endRemaining <= 0 &&
           booking.status === "active" &&
-          !booking.overdueFinePaid
+          booking.overdueFinePaid !== true
         ) {
           booking.status = "overdue";
           // booking.overdueFinePaid = false;
