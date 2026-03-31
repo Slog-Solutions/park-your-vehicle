@@ -13,6 +13,7 @@ const sidebarItems = [
   { id: "action", label: "Action" },
   { id: "coupon", label: "Coupon"},
   { id: "paymendetail", label: "Payment details"},
+  { id:"statepricing", label: "State Pricing"}
 ];
 
 export default function Sidebar({ activeTab, setActiveTab }: SidebarProps) {

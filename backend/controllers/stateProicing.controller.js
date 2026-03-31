@@ -93,3 +93,69 @@ export const upsertStatePricing = async (req, res) => {
     });
   }
 };
+
+export const getAllStatePricing = async (req, res) => {
+  try {
+    const data = await StatePricing.find().sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch state pricing",
+    });
+  }
+};
+
+export const getStatePricingByState = async (req, res) => {
+  try {
+    const state = req.params.state.toLowerCase().trim();
+
+    const data = await StatePricing.findOne({ state });
+
+    if (!data) {
+      return res.status(404).json({
+        success: false,
+        message: "State not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Error fetching state pricing",
+    });
+  }
+};
+
+export const deleteStatePricing = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const deleted = await StatePricing.findByIdAndDelete(id);
+
+    if (!deleted) {
+      return res.status(404).json({
+        success: false,
+        message: "State pricing not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "State pricing deleted",
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Delete failed",
+    });
+  }
+};
