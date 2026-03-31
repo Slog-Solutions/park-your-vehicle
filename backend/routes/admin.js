@@ -871,23 +871,22 @@ router.post("/users/:id/approve-disable", protect, superAdminOnly, async (req, r
       return res.status(400).json({ message: "No pending request" });
     }
 
-    const now = new Date();
+const now = new Date();
 
-    // 🔒 Disable user
-    user.isActive = false;
-    user.disabledAt = now;
-    user.disableReason = user.disableRequest.reason;
+user.isActive = false;
+user.disabledAt = now;
+user.disableReason = user.disableRequest.reason;
 
-    // ⏳ Correct field
-    if (user.disableRequest.disableHours) {
-      const until = new Date(now);
-      until.setHours(until.getHours() + user.disableRequest.disableHours);
+// ✅ IMPORTANT FIX
+if (user.disableRequest.disableHours) {
+  const until = new Date(now);
+  until.setHours(until.getHours() + user.disableRequest.disableHours);
+  user.disabledUntil = until;
+}
 
-      user.disabledUntil = until;
-    }
+user.disableRequest.status = "approved";
 
-    // ✅ Mark approved
-    user.disableRequest.status = "approved";
+await user.save();
 
     await user.save();
 console.log("Saved user:", {

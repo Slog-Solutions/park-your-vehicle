@@ -251,8 +251,8 @@ export const login = async (req, res) => {
     //     needsVerification: true 
     //   });
     // }
-        user.checkAndRestoreStatus();
-    await user.save();
+const restored = user.checkAndRestoreStatus();
+if (restored) await user.save();
 
     const token = generateToken(user);
 
@@ -411,8 +411,8 @@ console.log("user : ", user)
 export const getMe = async (req, res) => {
   try {
     const user = await User.findById(req.user._id).select('-password');
-      user.checkAndRestoreStatus();
-    await user.save();
+const restored = user.checkAndRestoreStatus();
+if (restored) await user.save();
     res.json(user);
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
