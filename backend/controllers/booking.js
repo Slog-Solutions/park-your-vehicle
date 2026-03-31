@@ -370,7 +370,7 @@ const sendBookingOtpSms = async ({ to, otp }) => {
     throw new Error("Invalid phone number");
   }
 
-  return await sendBulkSms({phone, otp});
+  return await sendBulkSms(phone, otp);
 };
 
 const verifyTwilioCode = async ({ to, code }) => {

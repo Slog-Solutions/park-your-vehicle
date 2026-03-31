@@ -220,39 +220,6 @@ export const startBookingReminderCron = () => {
         // =========================
         // ✅ AUTO CANCEL (NO CHECK-IN)
         // =========================
-        // if (
-        //   booking.paymentStatus === "paid" &&
-        //   booking.status === "accepted"
-        // ) {
-        //   // 10 min grace after end
-        //   if (endRemaining <= -10) {
-
-        //     booking.status = "cancelled";
-        //     booking.cancelledAt = new Date();
-
-        //     await booking.save();
-
-        //     console.log(`[Cron] Auto cancelled (no check-in): ${booking._id}`);
-
-        //     // ✅ release slot ONLY if it was occupied
-        //     try {
-        //       if (booking.parkingSpace && booking.startedAt) {
-        //         await releaseParkingSpot(booking.parkingSpace, booking);
-        //       }
-        //     } catch (err) {
-        //       console.warn("Slot release failed:", err);
-        //     }
-
-        //     // ✅ notify user
-        //     await sendNotificationToUser(
-        //       booking,
-        //       "Booking Cancelled",
-        //       "Your booking was cancelled because you did not check in on time."
-        //     );
-
-        //     continue; // ⛔ stop further processing
-        //   }
-        // }
 
         if (
   booking.paymentStatus === "paid" &&
@@ -304,18 +271,6 @@ export const startBookingReminderCron = () => {
         // =========================
         // ✅ MARK OVERDUE
         // =========================
-  //       if (
-  //         endRemaining <= 0 &&
-  //         booking.status === "active" &&
-  //         booking.overdueFinePaid === false
-  //       ) {
-  //        booking.status = "overdue";
-  // booking.overdueFinePaid = false;
-
-  // await booking.save();
-
-  // console.log(`[Cron] Booking overdue: ${booking._id}`);
-  //       }
 if (
   endRemaining <= 0 &&
   booking.status === "active" &&
