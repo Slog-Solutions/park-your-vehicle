@@ -123,28 +123,37 @@ for (const b of overdue) {
   const end = b.sessionEndAt || b.endTime;
   if (!end) continue;
 
-  // ✅ IMPORTANT: skip if fine already paid
-  if (b.overdueFinePaid === true) continue;
-
-  if (b.status === 'overdue') continue;
+  if (b.overdueFinePaid === true || b.status === 'overdue') continue;
 
   if (end <= now) {
-    b.status = 'overdue';
-    b.overdueFinePaid = false;
+    const updatedBooking = await Booking.findOneAndUpdate(
+      {
+        _id: b._id,
+        status: { $in: ['confirmed', 'active'] },
+        overdueFinePaid: { $ne: true },
+      },
+      {
+        $set: {
+          status: 'overdue',
+          overdueFinePaid: false,
+        },
+      },
+      { new: true }
+    );
 
-    await b.save();
+    if (!updatedBooking) continue;
 
     try {
       if (global.io) {
-        const populated = await Booking.findById(b._id)
+        const populated = await Booking.findById(updatedBooking._id)
           .populate('parkingSpace')
           .populate('user', 'name email');
 
         global.io.emit('booking-updated', { booking: populated });
 
-        if (b.user) {
-          global.io.to(b.user.toString()).emit('booking-overdue', {
-            bookingId: b._id.toString(),
+        if (updatedBooking.user) {
+          global.io.to(updatedBooking.user.toString()).emit('booking-overdue', {
+            bookingId: updatedBooking._id.toString(),
           });
         }
       }
