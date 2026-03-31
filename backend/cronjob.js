@@ -87,7 +87,7 @@ import cron from 'node-cron';
 import Booking from './models/Booking.js';
 import UserToken from './models/UserToken.js';
 import NotificationService from './service/NotificationService.js';
-import { releaseParkingSpot } from './controllers/booking.js';
+// import { releaseParkingSpot } from './controllers/booking.js';
 
 // Helper: send notification to all tokens for user, skip invalid
 // const sendNotificationToUser = async (booking, minutesBefore) => {
