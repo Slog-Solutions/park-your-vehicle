@@ -9,6 +9,7 @@ import NotificationService from '../service/NotificationService.js';
 import BookedSlot from '../models/BookedSlot.js';
 import { sendNotificationToUser } from '../cronjob.js';
 import axios from 'axios';
+import { sendBulkSms } from '../utils/sendBulkSms.js';
 
 const twilioClient =
   process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN
@@ -309,57 +310,67 @@ const normalizePhoneNumber = (value = '') => {
   return `+${digits}`;
 };
 
-const sendBookingOtpSms = async ({ to, otp, bookingId, purpose = 'check-in' }) => {
-  if (!twilioClient) {
-    throw new Error('Twilio is not configured on server');
+// const sendBookingOtpSms = async ({ to, otp, bookingId, purpose = 'check-in' }) => {
+//   if (!twilioClient) {
+//     throw new Error('Twilio is not configured on server');
+//   }
+
+//   const toPhone = normalizePhoneNumber(to);
+//   if (!toPhone) {
+//     throw new Error('Valid mobile number is required to send OTP');
+//   }
+
+//   const payload = {
+//     to: toPhone,
+//     body: `Your parking ${purpose} OTP is ${otp}. Booking ID: ${String(bookingId).slice(-6)}. Valid for 10 minutes.`,
+//   };
+
+//   if (TWILIO_MESSAGING_SERVICE_SID || TWILIO_FROM_NUMBER) {
+//     if (TWILIO_MESSAGING_SERVICE_SID) {
+//       payload.messagingServiceSid = TWILIO_MESSAGING_SERVICE_SID;
+//     } else {
+//       payload.from = TWILIO_FROM_NUMBER;
+//     }
+
+//     const message = await twilioClient.messages.create(payload);
+//     return {
+//       sid: message.sid,
+//       to: message.to,
+//       status: message.status,
+//       channel: 'messages',
+//     };
+//   }
+
+//   if (TWILIO_VERIFY_SID) {
+//     const verification = await twilioClient.verify.v2
+//       .services(TWILIO_VERIFY_SID)
+//       .verifications.create({
+//         to: toPhone,
+//         channel: 'sms',
+//       });
+
+//     return {
+//       sid: verification.sid,
+//       to: verification.to,
+//       status: verification.status,
+//       channel: 'verify',
+//       usesTwilioCode: true,
+//     };
+//   }
+
+//   throw new Error(
+//     'Twilio sender is not configured (set TWILIO_PHONE_NUMBER or TWILIO_MESSAGING_SERVICE_SID) and TWILIO_VERIFY_SERVICE_SID not available'
+//   );
+// };
+
+const sendBookingOtpSms = async ({ to, otp }) => {
+  const phone = normalizePhoneNumber(to);
+
+  if (!phone) {
+    throw new Error("Invalid phone number");
   }
 
-  const toPhone = normalizePhoneNumber(to);
-  if (!toPhone) {
-    throw new Error('Valid mobile number is required to send OTP');
-  }
-
-  const payload = {
-    to: toPhone,
-    body: `Your parking ${purpose} OTP is ${otp}. Booking ID: ${String(bookingId).slice(-6)}. Valid for 10 minutes.`,
-  };
-
-  if (TWILIO_MESSAGING_SERVICE_SID || TWILIO_FROM_NUMBER) {
-    if (TWILIO_MESSAGING_SERVICE_SID) {
-      payload.messagingServiceSid = TWILIO_MESSAGING_SERVICE_SID;
-    } else {
-      payload.from = TWILIO_FROM_NUMBER;
-    }
-
-    const message = await twilioClient.messages.create(payload);
-    return {
-      sid: message.sid,
-      to: message.to,
-      status: message.status,
-      channel: 'messages',
-    };
-  }
-
-  if (TWILIO_VERIFY_SID) {
-    const verification = await twilioClient.verify.v2
-      .services(TWILIO_VERIFY_SID)
-      .verifications.create({
-        to: toPhone,
-        channel: 'sms',
-      });
-
-    return {
-      sid: verification.sid,
-      to: verification.to,
-      status: verification.status,
-      channel: 'verify',
-      usesTwilioCode: true,
-    };
-  }
-
-  throw new Error(
-    'Twilio sender is not configured (set TWILIO_PHONE_NUMBER or TWILIO_MESSAGING_SERVICE_SID) and TWILIO_VERIFY_SERVICE_SID not available'
-  );
+  return await sendBulkSms({phone, otp});
 };
 
 const verifyTwilioCode = async ({ to, code }) => {
@@ -523,12 +534,12 @@ const totalPrice = hours * pricePerHour;
           bookingId: booking._id,
           purpose: 'check-in',
         });
-        if (smsDelivery?.channel === 'verify') {
-          booking.otp = null;
-          booking.otpProvider = 'twilio_verify';
-          booking.otpPhone = normalizedMobile || null;
-          await booking.save();
-        }
+        // if (smsDelivery?.channel === 'verify') {
+        //   booking.otp = null;
+        //   booking.otpProvider = 'twilio_verify';
+        //   booking.otpPhone = normalizedMobile || null;
+        //   await booking.save();
+        // }
       } catch (smsErr) {
         smsDelivery = { status: 'failed', error: smsErr.message };
         console.warn('[createSellerWalkInBooking] OTP SMS failed', smsErr.message);
@@ -637,11 +648,11 @@ if (!otp) {
       bookingId: booking._id,
       purpose: 'check-in',
     });
-    if (smsDelivery?.channel === 'verify') {
-      booking.otp = null;
-      booking.otpProvider = 'twilio_verify';
-      await booking.save();
-    }
+    // if (smsDelivery?.channel === 'verify') {
+    //   booking.otp = null;
+    //   booking.otpProvider = 'twilio_verify';
+    //   await booking.save();
+    // }
 
     try {
       if (global.io) {
@@ -717,11 +728,11 @@ if (!otp) {
       bookingId: booking._id,
       purpose: 'checkout',
     });
-    if (smsDelivery?.channel === 'verify') {
-      booking.secondOtp = null;
-      booking.secondOtpProvider = 'twilio_verify';
-      await booking.save();
-    }
+    // if (smsDelivery?.channel === 'verify') {
+    //   booking.secondOtp = null;
+    //   booking.secondOtpProvider = 'twilio_verify';
+    //   await booking.save();
+    // }
 
     try {
       if (global.io) {
@@ -1387,20 +1398,29 @@ export const verifyOTP = async (req, res) => {
     }
     if (!isAuthorized) return res.status(403).json({ message: 'Not authorized' });
 
-    if (booking.otpProvider === 'twilio_verify') {
-      let phone = booking.otpPhone || booking.contactNumber || '';
-      if (!phone && booking.user?._id) {
-        const customer = await ParkFinderSecondUser.findById(booking.user._id).select('phone');
-        phone = customer?.phone || '';
-      }
-      const approved = await verifyTwilioCode({ to: phone, code: otp });
-      if (!approved) return res.status(400).json({ message: 'Invalid OTP' });
-    } else {
-      // Ensure local OTP exists
-      if (!booking.otp) return res.status(400).json({ message: 'OTP not generated for this booking' });
-      // if (new Date(booking.otpExpires) < new Date()) return res.status(400).json({ message: 'OTP expired' });
-      if (booking.otp.toString().trim() !== otp) return res.status(400).json({ message: 'Invalid OTP' });
-    }
+    // if (booking.otpProvider === 'twilio_verify') {
+    //   let phone = booking.otpPhone || booking.contactNumber || '';
+    //   if (!phone && booking.user?._id) {
+    //     const customer = await ParkFinderSecondUser.findById(booking.user._id).select('phone');
+    //     phone = customer?.phone || '';
+    //   }
+    //   const approved = await verifyTwilioCode({ to: phone, code: otp });
+    //   if (!approved) return res.status(400).json({ message: 'Invalid OTP' });
+    // } else {
+    //   // Ensure local OTP exists
+    //   if (!booking.otp) return res.status(400).json({ message: 'OTP not generated for this booking' });
+    //   // if (new Date(booking.otpExpires) < new Date()) return res.status(400).json({ message: 'OTP expired' });
+    //   if (booking.otp.toString().trim() !== otp) return res.status(400).json({ message: 'Invalid OTP' });
+    // }
+
+    if (!booking.otp) {
+  return res.status(400).json({ message: "OTP not generated" });
+}
+
+if (booking.otp.toString().trim() !== otp) {
+  return res.status(400).json({ message: "Invalid OTP" });
+}
+
 
     // Enforce start window (15 minutes before startTime)
     if (booking.startTime) {
@@ -1563,23 +1583,31 @@ export const verifySecondOtp = async (req, res) => {
       });
     }
 
-    if (booking.secondOtpProvider === 'twilio_verify') {
-      let phone = booking.secondOtpPhone || booking.contactNumber || '';
-      if (!phone && booking.user?._id) {
-        const customer = await ParkFinderSecondUser.findById(booking.user._id).select('phone');
-        phone = customer?.phone || '';
-      }
-      const approved = await verifyTwilioCode({ to: phone, code: otp });
-      if (!approved) return res.status(400).json({ message: 'Invalid OTP' });
-    } else {
-      // if (!booking.secondOtp || !booking.secondOtpExpires)
-      if(!booking.secondOtp )
+    // if (booking.secondOtpProvider === 'twilio_verify') {
+    //   let phone = booking.secondOtpPhone || booking.contactNumber || '';
+    //   if (!phone && booking.user?._id) {
+    //     const customer = await ParkFinderSecondUser.findById(booking.user._id).select('phone');
+    //     phone = customer?.phone || '';
+    //   }
+    //   const approved = await verifyTwilioCode({ to: phone, code: otp });
+    //   if (!approved) return res.status(400).json({ message: 'Invalid OTP' });
+    // } else {
+    //   // if (!booking.secondOtp || !booking.secondOtpExpires)
+    //   if(!booking.secondOtp )
         
-        return res.status(400).json({ message: 'Second OTP not generated for this booking' });
-      // if (new Date(booking.secondOtpExpires) < new Date())
-      //   return res.status(400).json({ message: 'Second OTP expired' });
-      if (booking.secondOtp.toString().trim() !== otp) return res.status(400).json({ message: 'Invalid OTP' });
-    }
+    //     return res.status(400).json({ message: 'Second OTP not generated for this booking' });
+    //   // if (new Date(booking.secondOtpExpires) < new Date())
+    //   //   return res.status(400).json({ message: 'Second OTP expired' });
+    //   if (booking.secondOtp.toString().trim() !== otp) return res.status(400).json({ message: 'Invalid OTP' });
+    // }
+
+    if (!booking.secondOtp) {
+  return res.status(400).json({ message: "Second OTP not generated" });
+}
+
+if (booking.secondOtp.toString().trim() !== otp) {
+  return res.status(400).json({ message: "Invalid OTP" });
+}
 
     booking.status = 'completed';
     booking.completedAt = new Date();
