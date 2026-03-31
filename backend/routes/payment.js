@@ -402,9 +402,11 @@ if (!parking) {
 // 🔥 TIME-BASED CHECK
 const overlappingCount = await Booking.countDocuments({
   parkingSpace: booking.parkingSpace,
-  paymentStatus: "paid",
+ 
   startTime: { $lt: booking.endTime },
-  endTime: { $gt: booking.startTime }
+  endTime: { $gt: booking.startTime },
+  status: "accepted",
+   paymentStatus: "paid",
 });
 
 if (overlappingCount >= parking.totalSpots) {
@@ -512,9 +514,12 @@ if (!parking) {
 // 🔥 AGAIN CHECK (important for race condition)
 const overlappingCount = await Booking.countDocuments({
   parkingSpace: booking.parkingSpace,
-  paymentStatus: "paid",
+
   startTime: { $lt: booking.endTime },
-  endTime: { $gt: booking.startTime }
+  endTime: { $gt: booking.startTime },
+  status: "accepted",
+  paymentStatus: "paid",
+  
 });
 
 if (overlappingCount >= parking.totalSpots) {

@@ -808,7 +808,8 @@ let normalized = await Promise.all(
   parkingSpace: ps._id,
   startTime: { $lt: parsedEnd },
   endTime: { $gt: parsedStart },
-  status: { $in: ["accepted", "confirmed", "active", "overdue"] }
+  status: { $in: ["accepted", "confirmed", "active", "overdue"] },
+  paymentStatus: "paid",
 });
 
       obj.availableSpots = Math.max(0, totalSpots - bookedCount);
