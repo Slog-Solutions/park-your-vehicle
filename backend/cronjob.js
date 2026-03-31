@@ -307,15 +307,14 @@ export const startBookingReminderCron = () => {
         if (
           endRemaining <= 0 &&
           booking.status === "active" &&
-          booking.overdueFinePaid !== true
+          booking.overdueFinePaid === false
         ) {
-          booking.status = "overdue";
-          // booking.overdueFinePaid = false;
-          booking.overdueStartAt = new Date();
+         booking.status = "overdue";
+  booking.overdueFinePaid = false;
 
-          await booking.save();
+  await booking.save();
 
-          console.log(`[Cron] Booking overdue: ${booking._id}`);
+  console.log(`[Cron] Booking overdue: ${booking._id}`);
         }
 
         // =========================
