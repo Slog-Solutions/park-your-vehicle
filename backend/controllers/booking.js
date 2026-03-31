@@ -82,9 +82,9 @@ const markBookingCompleted = async (bookingId) => {
       bookingTimers.delete(bookingId.toString());
     }
 
-    if (booking.parkingSpace) {
-      await releaseParkingSpot(booking.parkingSpace, booking);
-    }
+    // if (booking.parkingSpace) {
+    //   await releaseParkingSpot(booking.parkingSpace, booking);
+    // }
 
     try {
       const io = global.io;
@@ -203,6 +203,7 @@ export const createBooking = async (req, res) => {
       startTime: { $lt: parsedEnd },
       endTime: { $gt: parsedStart },
       status: { $in: overlappingStatuses },
+      paymentStatus: "paid"
     };
 
     const overlappingCount = await Booking.countDocuments(overlapQuery);
@@ -934,7 +935,7 @@ export const updateBookingStatus = async (req, res) => {
       if (!booking.endTime) booking.endTime = booking.sessionEndAt ?? booking.completedAt;
       if (booking.parkingSpace) {
         try {
-           await releaseParkingSpot(booking.parkingSpace, booking);
+          //  await releaseParkingSpot(booking.parkingSpace, booking);
           console.log('release logic will come here');
         } catch (e) {
           console.warn('release failed on manual complete', e);
@@ -1495,7 +1496,7 @@ export const verifyOTP = async (req, res) => {
         bookingTimers.delete(booking._id.toString());
       }
 
-      if (booking.parkingSpace) await releaseParkingSpot(booking.parkingSpace, booking);
+      // if (booking.parkingSpace) await releaseParkingSpot(booking.parkingSpace, booking);
 
       try {
         if (global.io) {
@@ -1599,7 +1600,7 @@ export const verifySecondOtp = async (req, res) => {
       console.warn('Failed to clear booking timer after completion', e);
     }
 
-    if (booking.parkingSpace) await releaseParkingSpot(booking.parkingSpace, booking);
+    // if (booking.parkingSpace) await releaseParkingSpot(booking.parkingSpace, booking);
 
     try {
       if (global.io) {
