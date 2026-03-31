@@ -304,18 +304,40 @@ export const startBookingReminderCron = () => {
         // =========================
         // ✅ MARK OVERDUE
         // =========================
-        if (
-          endRemaining <= 0 &&
-          booking.status === "active" &&
-          booking.overdueFinePaid === false
-        ) {
-         booking.status = "overdue";
-  booking.overdueFinePaid = false;
+  //       if (
+  //         endRemaining <= 0 &&
+  //         booking.status === "active" &&
+  //         booking.overdueFinePaid === false
+  //       ) {
+  //        booking.status = "overdue";
+  // booking.overdueFinePaid = false;
 
-  await booking.save();
+  // await booking.save();
 
-  console.log(`[Cron] Booking overdue: ${booking._id}`);
-        }
+  // console.log(`[Cron] Booking overdue: ${booking._id}`);
+  //       }
+  if (
+  endRemaining <= 0 &&
+  booking.status === "active"
+) {
+
+  // ✅ RE-FETCH LATEST DATA FROM DB
+  const freshBooking = await Booking.findById(booking._id);
+
+  if (!freshBooking) continue;
+
+  // ✅ SKIP if fine already paid
+  if (freshBooking.overdueFinePaid === true) {
+    continue;
+  }
+
+  freshBooking.status = "overdue";
+  freshBooking.overdueFinePaid = false;
+
+  await freshBooking.save();
+
+  console.log(`[Cron] Booking overdue: ${freshBooking._id}`);
+}
 
         // =========================
         // ✅ OVERDUE REMINDER
