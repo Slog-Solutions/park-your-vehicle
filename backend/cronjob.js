@@ -220,39 +220,63 @@ export const startBookingReminderCron = () => {
         // =========================
         // ✅ AUTO CANCEL (NO CHECK-IN)
         // =========================
+        // if (
+        //   booking.paymentStatus === "paid" &&
+        //   booking.status === "accepted"
+        // ) {
+        //   // 10 min grace after end
+        //   if (endRemaining <= -10) {
+
+        //     booking.status = "cancelled";
+        //     booking.cancelledAt = new Date();
+
+        //     await booking.save();
+
+        //     console.log(`[Cron] Auto cancelled (no check-in): ${booking._id}`);
+
+        //     // ✅ release slot ONLY if it was occupied
+        //     try {
+        //       if (booking.parkingSpace && booking.startedAt) {
+        //         await releaseParkingSpot(booking.parkingSpace, booking);
+        //       }
+        //     } catch (err) {
+        //       console.warn("Slot release failed:", err);
+        //     }
+
+        //     // ✅ notify user
+        //     await sendNotificationToUser(
+        //       booking,
+        //       "Booking Cancelled",
+        //       "Your booking was cancelled because you did not check in on time."
+        //     );
+
+        //     continue; // ⛔ stop further processing
+        //   }
+        // }
+
         if (
-          booking.paymentStatus === "paid" &&
-          booking.status === "accepted"
-        ) {
-          // 10 min grace after end
-          if (endRemaining <= -10) {
+  booking.paymentStatus === "paid" &&
+  booking.status === "accepted" &&
+  !booking.startedAt
+) {
+  if (endRemaining <= 0) {
 
-            booking.status = "cancelled";
-            booking.cancelledAt = new Date();
+    booking.status = "cancelled";
+    booking.cancelledAt = new Date();
 
-            await booking.save();
+    await booking.save();
 
-            console.log(`[Cron] Auto cancelled (no check-in): ${booking._id}`);
+    console.log(`[Cron] Auto cancelled (no check-in): ${booking._id}`);
 
-            // ✅ release slot ONLY if it was occupied
-            try {
-              if (booking.parkingSpace && booking.startedAt) {
-                await releaseParkingSpot(booking.parkingSpace, booking);
-              }
-            } catch (err) {
-              console.warn("Slot release failed:", err);
-            }
+    await sendNotificationToUser(
+      booking,
+      "Booking Cancelled",
+      "You did not check-in on time."
+    );
 
-            // ✅ notify user
-            await sendNotificationToUser(
-              booking,
-              "Booking Cancelled",
-              "Your booking was cancelled because you did not check in on time."
-            );
-
-            continue; // ⛔ stop further processing
-          }
-        }
+    continue;
+  }
+}
 
         // =========================
         // ✅ CHECKOUT REMINDER
@@ -286,7 +310,7 @@ export const startBookingReminderCron = () => {
           !booking.overdueFinePaid
         ) {
           booking.status = "overdue";
-          booking.overdueFinePaid = false;
+          // booking.overdueFinePaid = false;
           booking.overdueStartAt = new Date();
 
           await booking.save();
