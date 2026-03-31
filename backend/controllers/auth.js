@@ -734,7 +734,7 @@ export const verifyPhoneOtpLogin = async (req, res) => {
 
     let user = await User.findOne({ phone });
 
-    if (!user || user.otp !== code || user.otpExpire < Date.now()) {
+    if (!user || user.otp !== code) {
       return res.status(400).json({ message: "Invalid OTP" });
     }
 

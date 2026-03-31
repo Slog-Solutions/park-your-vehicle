@@ -3,16 +3,22 @@ import bcrypt from 'bcryptjs';
 
 const userSchema = new mongoose.Schema({
   // Existing fields...
-  name: {
-    type: String,
-    required: true,
+email: {
+  type: String,
+  required: function () {
+    return !this.phone; // email required only if no phone
   },
-  email: {
-    type: String,
-    required: true,
-    unique: true,
-    lowercase: true,
+  unique: true,
+  lowercase: true,
+  sparse: true,
+},
+
+name: {
+  type: String,
+  required: function () {
+    return !this.phone;
   },
+},
   phone: {
     type: String,
     default: null,
