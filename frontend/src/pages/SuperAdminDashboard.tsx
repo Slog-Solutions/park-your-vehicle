@@ -8,6 +8,7 @@ import Admins from "./superadmin/Admin";
 import Action from "./superadmin/Action";
 import CouponPage from "./superadmin/Coupon";
 import PaymentDetail from "./superadmin/PaymentDetail";
+import StatePricing from "./superadmin/StatePricing";
 // import DisableRequests from "./sections/DisableRequests";
 
 export default function SuperAdminDashboard() {
@@ -29,6 +30,8 @@ export default function SuperAdminDashboard() {
         return <CouponPage />;
         case "paymendetail" :
         return <PaymentDetail />;
+      case "statepricing":
+        return <StatePricing />
       default:
         return <Dashboard />;
     }
