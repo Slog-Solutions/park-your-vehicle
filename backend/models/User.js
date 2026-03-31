@@ -48,6 +48,15 @@ const userSchema = new mongoose.Schema({
     type:Boolean,
     default:false
   },
+  termsAccepted: {
+  type: Boolean,
+  default: false,
+},
+
+termsAcceptedAt: {
+  type: Date,
+  default: null,
+},
   isCaptain:
    { type: Boolean, default: false,
     },
@@ -181,11 +190,24 @@ userSchema.methods.comparePassword = async function(candidatePassword) {
 
 // add this method  it auto enable when time period over for expired
 userSchema.methods.checkAndRestoreStatus = function () {
-  if (this.disabledUntil && new Date() > this.disabledUntil) {
+  if (!this.disabledUntil) return false;
+
+  const now = new Date();
+  const disabledUntil = new Date(this.disabledUntil);
+
+  console.log("NOW:", now);
+  console.log("DISABLED UNTIL:", disabledUntil);
+
+  if (now > disabledUntil) {
     this.isActive = true;
     this.disabledUntil = null;
     this.disableReason = null;
+    this.disabledAt = null;
+
+    return true; // ✅ restored
   }
+
+  return false; // ❌ still disabled
 };
 
 userSchema.index({ email: 1 });

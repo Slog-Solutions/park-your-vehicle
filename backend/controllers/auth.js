@@ -251,6 +251,8 @@ export const login = async (req, res) => {
     //     needsVerification: true 
     //   });
     // }
+        user.checkAndRestoreStatus();
+    await user.save();
 
     const token = generateToken(user);
 
@@ -263,8 +265,12 @@ export const login = async (req, res) => {
         isVerified: user.isVerified,
         isSuperAdmin: user.isSuperAdmin,
         onBoarding: user.onBoarding,
-        userAddressStatus: user.userAddressStatus
-
+        userAddressStatus: user.userAddressStatus,
+         termsAccepted: user.termsAccepted,
+           isActive: user.isActive,             // ✅ ADD
+  disabledAt: user.disabledAt,         // ✅ ADD
+  disabledUntil: user.disabledUntil,   // ✅ ADD
+  disableReason: user.disableReason,
       },
     });
   } catch (error) {
@@ -383,7 +389,8 @@ export const firebaseLogin = async (req, res) => {
         email,
         firebaseUid: uid,
         profileImage: picture,
-        isVerified: true
+        isVerified: true,
+        
       });
     }
 
@@ -404,6 +411,8 @@ console.log("user : ", user)
 export const getMe = async (req, res) => {
   try {
     const user = await User.findById(req.user._id).select('-password');
+      user.checkAndRestoreStatus();
+    await user.save();
     res.json(user);
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
@@ -816,5 +825,31 @@ export const onBoarding = async (req, res) => {
       success: false,
       message: err.message || "Server error",
     });
+  }
+};
+
+export const acceptTerms = async (req, res) => {
+  try {
+    const userId = req.user._id;
+
+    const user = await User.findById(userId);
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    user.termsAccepted = true;
+    user.termsAcceptedAt = new Date();
+
+    await user.save();
+
+    return res.json({
+      message: "Terms accepted successfully",
+      termsAccepted: user.termsAccepted,
+      termsAcceptedAt: user.termsAcceptedAt
+    });
+
+  } catch (error) {
+    res.status(500).json({ message: "Server error" });
   }
 };

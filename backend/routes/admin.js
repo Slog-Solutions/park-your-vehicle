@@ -871,15 +871,18 @@ router.post("/users/:id/approve-disable", protect, superAdminOnly, async (req, r
       return res.status(400).json({ message: "No pending request" });
     }
 
-    // 🔥 Disable user
+    const now = new Date();
+
+    // 🔒 Disable user
     user.isActive = false;
-    user.disabledAt = new Date();
+    user.disabledAt = now;
     user.disableReason = user.disableRequest.reason;
 
-    // ⏳ Handle duration
-    if (user.disableRequest.durationHours) {
-      const until = new Date();
-      until.setHours(until.getHours() + user.disableRequest.durationHours);
+    // ⏳ Correct field
+    if (user.disableRequest.disableHours) {
+      const until = new Date(now);
+      until.setHours(until.getHours() + user.disableRequest.disableHours);
+
       user.disabledUntil = until;
     }
 
@@ -887,10 +890,16 @@ router.post("/users/:id/approve-disable", protect, superAdminOnly, async (req, r
     user.disableRequest.status = "approved";
 
     await user.save();
-
+console.log("Saved user:", {
+  isActive: user.isActive,
+  disabledAt: user.disabledAt,
+  disabledUntil: user.disabledUntil
+});
     res.json({
       success: true,
-      message: "User disabled successfully"
+      message: "User disabled successfully",
+      disabledAt: user.disabledAt,
+      disabledUntil: user.disabledUntil
     });
 
   } catch (err) {
@@ -1013,5 +1022,7 @@ router.get("/fetch-admins",protect, superAdminOnly,  async (req, res) => {
     res.status(500).json({ message: "Server error" });
   }
 });
+
+
 
 export default router;
