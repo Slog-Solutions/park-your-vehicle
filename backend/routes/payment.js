@@ -1052,17 +1052,62 @@ router.post("/charge-fee", protect, async (req, res) => {
     const baseAmount = Number(amount);
 
     // ✅ prevent double charge
-    if (booking.convenienceFee || booking.handlingFee || booking.lateFee) {
-      return res.status(200).json({
-        success: true,
-        message: "Charge already calculated",
-        baseAmount,
-        convenienceFee: booking.convenienceFee,
-        handlingFee: booking.handlingFee,
-        lateFee: booking.lateFee,
-        finalAmount: booking.totalPrice,
-      });
-    }
+if (booking.convenienceFee || booking.handlingFee || booking.lateFee) {
+
+  const config = await StatePricing.findOne({ state });
+
+  if (!config) {
+    return res.status(404).json({
+      success: false,
+      message: "State pricing not found",
+    });
+  }
+
+  // 🔁 rebuild detailed fees
+  const convenience = calculateFee(config.convenienceFee);
+  const handling = calculateFee(config.handlingFee);
+
+  const late =
+    booking.status === "overdue"
+      ? calculateFee(config.lateFee)
+      : {
+          originalAmount: 0,
+          discountType: "flat",
+          discountValue: 0,
+          discountAmount: 0,
+          finalAmount: 0,
+        };
+
+  const totalFees =
+    convenience.finalAmount +
+    handling.finalAmount +
+    late.finalAmount;
+
+  const gstPercent = config.gstPercent || 0;
+  const gstAmount = (baseAmount * gstPercent) / 100;
+
+  return res.status(200).json({
+    success: true,
+    message: "Charge already calculated",
+
+    data: {
+      baseAmount: Number(baseAmount.toFixed(2)),
+
+      fees: {
+        convenienceFee: convenience,
+        handlingFee: handling,
+        lateFee: late,
+      },
+
+      summary: {
+        totalFees: Number(totalFees.toFixed(2)),
+        gstPercent,
+        gstAmount: Number(gstAmount.toFixed(2)),
+        finalAmount: Number(booking.totalPrice.toFixed(2)),
+      },
+    },
+  });
+}
 
     // ✅ get state pricing
     const config = await StatePricing.findOne({ state });
