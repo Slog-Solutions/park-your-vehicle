@@ -318,7 +318,8 @@ export const startBookingReminderCron = () => {
   //       }
 if (
   endRemaining <= 0 &&
-  booking.status === "active"
+  booking.status === "active" &&
+   booking.overdueFinePaid !== true
 ) {
   const fresh = await Booking.findById(booking._id);
   if (!fresh) continue;
@@ -329,7 +330,7 @@ if (
   }
 
   fresh.status = "overdue";
-  fresh.overdueFinePaid = false;
+  // fresh.overdueFinePaid = false;
 
   await fresh.save();
 

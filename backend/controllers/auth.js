@@ -11,6 +11,7 @@ import cloudinary from '../config/cloudinary.js';
 import CaptainProfile from '../models/CaptainProfile.model.js';
 import { uploadBuffer } from '../utils/uploadToCloudinary.js';
 import { sendAgreementMail } from '../config/mail.config.js';
+import { sendBulkSms } from '../utils/sendBulkSms.js';
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const twilioClient = Twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
@@ -101,52 +102,130 @@ export const register = async (req, res) => {
 
 
 // POST /api/auth/send-phone-otp
+// export const sendPhoneOtp = async (req, res) => {
+//   try {
+//     const { phone } = req.body;
+//     if (!phone) return res.status(400).json({ message: 'Phone is required' });
+
+//     const verification = await twilioClient.verify
+//       .services(TWILIO_VERIFY_SID)
+//       .verifications.create({ to: phone, channel: 'sms' });
+
+//     return res.json({ message: 'OTP sent', status: verification.status });
+//   } catch (error) {
+//     console.error('sendPhoneOtp error', error);
+//     return res.status(500).json({ message: 'Failed to send OTP' });
+//   }
+// };
+
+
 export const sendPhoneOtp = async (req, res) => {
   try {
-    const { phone } = req.body;
-    if (!phone) return res.status(400).json({ message: 'Phone is required' });
+    let { phone } = req.body;
 
-    const verification = await twilioClient.verify
-      .services(TWILIO_VERIFY_SID)
-      .verifications.create({ to: phone, channel: 'sms' });
+    if (!phone) {
+      return res.status(400).json({ message: "Phone required" });
+    }
 
-    return res.json({ message: 'OTP sent', status: verification.status });
+    if (!phone.startsWith("+")) {
+      phone = `+91${phone}`;
+    }
+
+    // ✅ Generate OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+
+    // ✅ Save OTP in DB
+    const user = await User.findOneAndUpdate(
+      { phone },
+      {
+        otp,
+        otpExpire: Date.now() + 60 * 1000 // 60 sec
+      },
+      { upsert: true, new: true }
+    );
+
+    // ✅ Send SMS
+    await sendBulkSms(phone.replace("+91", ""), otp);
+
+    return res.json({
+      message: "OTP sent successfully via Bulk SMS"
+    });
+
   } catch (error) {
-    console.error('sendPhoneOtp error', error);
-    return res.status(500).json({ message: 'Failed to send OTP' });
+    console.error("OTP send error:", error);
+    res.status(500).json({ message: "Failed to send OTP" });
   }
 };
 
 // POST /api/auth/verify-phone-otp
+// export const verifyPhoneOtp = async (req, res) => {
+//   try {
+//     const { phone, code } = req.body;
+//     if (!phone || !code) return res.status(400).json({ message: 'Phone and code required' });
+
+//     const verificationCheck = await twilioClient.verify
+//       .services(TWILIO_VERIFY_SID)
+//       .verificationChecks.create({ to: phone, code });
+
+//     if (verificationCheck.status === 'approved') {
+//       const userId = req.user && req.user.id;
+//       if (!userId) return res.status(401).json({ message: 'Not authenticated' });
+
+//       const user = await User.findById(userId);
+//       if (!user) return res.status(404).json({ message: 'User not found' });
+
+//       user.phone = phone;
+//       user.phoneVerified = true;
+//       await user.save();
+
+//       return res.json({ message: 'Phone verified', phone: user.phone, phoneVerified: true });
+//     }
+//     return res.status(400).json({ message: 'Invalid code' });
+//   } catch (error) {
+//     console.error('verifyPhoneOtp error', error);
+//     return res.status(500).json({ message: 'Failed to verify OTP' });
+//   }
+// };
+
 export const verifyPhoneOtp = async (req, res) => {
   try {
-    const { phone, code } = req.body;
-    if (!phone || !code) return res.status(400).json({ message: 'Phone and code required' });
+    let { phone, code } = req.body;
 
-    const verificationCheck = await twilioClient.verify
-      .services(TWILIO_VERIFY_SID)
-      .verificationChecks.create({ to: phone, code });
-
-    if (verificationCheck.status === 'approved') {
-      const userId = req.user && req.user.id;
-      if (!userId) return res.status(401).json({ message: 'Not authenticated' });
-
-      const user = await User.findById(userId);
-      if (!user) return res.status(404).json({ message: 'User not found' });
-
-      user.phone = phone;
-      user.phoneVerified = true;
-      await user.save();
-
-      return res.json({ message: 'Phone verified', phone: user.phone, phoneVerified: true });
+    if (!phone || !code) {
+      return res.status(400).json({ message: "Phone & OTP required" });
     }
-    return res.status(400).json({ message: 'Invalid code' });
+
+    if (!phone.startsWith("+")) {
+      phone = `+91${phone}`;
+    }
+
+    const user = await User.findOne({ phone });
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // ✅ Check OTP
+    if (user.otp !== code || user.otpExpire < Date.now()) {
+      return res.status(400).json({ message: "Invalid or expired OTP" });
+    }
+
+    // ✅ Mark verified
+    user.phoneVerified = true;
+    user.otp = undefined;
+    user.otpExpire = undefined;
+
+    await user.save();
+
+    return res.json({
+      message: "Phone verified successfully"
+    });
+
   } catch (error) {
-    console.error('verifyPhoneOtp error', error);
-    return res.status(500).json({ message: 'Failed to verify OTP' });
+    console.error("Verify OTP error:", error);
+    res.status(500).json({ message: "OTP verification failed" });
   }
 };
-
 
 export const setOnlineStatus = async (req, res) => {
   try {
@@ -498,116 +577,190 @@ export const updateProfile = async (req, res) => {
 };
 
 // for mobile
+// export const sendPhoneOtpLogin = async (req, res) => {
+//   try {
+//     let { phone } = req.body;
+
+//     if (!phone) {
+//       return res.status(400).json({ message: "Phone required" });
+//     }
+
+//     phone = phone.trim();
+
+//     if (!phone.startsWith("+")) {
+//       phone = `+91${phone}`;
+//     }
+
+//     console.log("OTP sending to:", phone);
+
+//     const verification = await twilioClient.verify.v2
+//       .services(TWILIO_VERIFY_SID)
+//       .verifications.create({
+//         to: phone,
+//         channel: "sms",
+//       });
+
+//     res.json({
+//       message: "OTP sent successfully",
+//       status: verification.status,
+//     });
+
+//   } catch (error) {
+//     console.error("FULL ERROR:", error);
+//     res.status(500).json({
+//       message: error.message,
+//     });
+//   }
+// };
+
 export const sendPhoneOtpLogin = async (req, res) => {
   try {
     let { phone } = req.body;
 
-    if (!phone) {
-      return res.status(400).json({ message: "Phone required" });
-    }
-
-    phone = phone.trim();
+    if (!phone) return res.status(400).json({ message: "Phone required" });
 
     if (!phone.startsWith("+")) {
       phone = `+91${phone}`;
     }
 
-    console.log("OTP sending to:", phone);
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
-    const verification = await twilioClient.verify.v2
-      .services(TWILIO_VERIFY_SID)
-      .verifications.create({
-        to: phone,
-        channel: "sms",
-      });
+    let user = await User.findOne({ phone });
 
-    res.json({
-      message: "OTP sent successfully",
-      status: verification.status,
-    });
+    if (!user) {
+      user = await User.create({ phone });
+    }
+
+    user.otp = otp;
+    user.otpExpire = Date.now() + 60 * 1000;
+
+    await user.save();
+
+    await sendBulkSms(phone.replace("+91", ""), otp);
+
+    res.json({ message: "OTP sent via Bulk SMS" });
 
   } catch (error) {
-    console.error("FULL ERROR:", error);
-    res.status(500).json({
-      message: error.message,
-    });
+    res.status(500).json({ message: error.message });
   }
 };
+
+// export const verifyPhoneOtpLogin = async (req, res) => {
+//   try {
+//     let { phone, code, name } = req.body;
+
+//     // ✅ Validation
+//     if (!phone || !code) {
+//       return res.status(400).json({
+//         message: "Phone and OTP are required",
+//       });
+//     }
+
+//     // ✅ Normalize phone (IMPORTANT)
+//     phone = phone.trim();
+//     if (!phone.startsWith("+")) {
+//       phone = `+91${phone}`;
+//     }
+
+//     // ✅ Verify OTP (FIXED v2 API)
+//     const verificationCheck = await twilioClient.verify.v2
+//       .services(TWILIO_VERIFY_SID)
+//       .verificationChecks.create({
+//         to: phone,
+//         code,
+//       });
+
+//     if (verificationCheck.status !== "approved") {
+//       return res.status(400).json({ message: "Invalid OTP" });
+//     }
+
+//     // ✅ Find user by phone
+//     let user = await User.findOne({ phone });
+
+//     // ✅ If NOT exists → auto register
+//     if (!user) {
+//       user = await User.create({
+//         name: name?.trim() || "User",
+//         phone,
+//         phoneVerified: true,
+//         isVerified: true,
+//       });
+//     } else {
+//       // ✅ If exists → ensure verified
+//       if (!user.phoneVerified) {
+//         user.phoneVerified = true;
+//         user.isVerified = true;
+//         await user.save();
+//       }
+//     }
+
+//     // ✅ Generate JWT (use full user object)
+//     const token = generateToken(user);
+
+//     return res.json({
+//       message: "Login successful",
+//       token,
+//       user: {
+//         id: user._id,
+//         name: user.name,
+//         phone: user.phone,
+//         isVerified: user.isVerified,
+//       },
+//     });
+
+//   } catch (error) {
+//     console.error("OTP Login Error:", error);
+
+//     return res.status(500).json({
+//       message: error.message || "OTP verification failed",
+//     });
+//   }
+// };
+
+
+// helper: upload buffer to cloudinary
 
 export const verifyPhoneOtpLogin = async (req, res) => {
   try {
     let { phone, code, name } = req.body;
 
-    // ✅ Validation
     if (!phone || !code) {
-      return res.status(400).json({
-        message: "Phone and OTP are required",
-      });
+      return res.status(400).json({ message: "Phone & OTP required" });
     }
 
-    // ✅ Normalize phone (IMPORTANT)
-    phone = phone.trim();
     if (!phone.startsWith("+")) {
       phone = `+91${phone}`;
     }
 
-    // ✅ Verify OTP (FIXED v2 API)
-    const verificationCheck = await twilioClient.verify.v2
-      .services(TWILIO_VERIFY_SID)
-      .verificationChecks.create({
-        to: phone,
-        code,
-      });
+    let user = await User.findOne({ phone });
 
-    if (verificationCheck.status !== "approved") {
+    if (!user || user.otp !== code || user.otpExpire < Date.now()) {
       return res.status(400).json({ message: "Invalid OTP" });
     }
 
-    // ✅ Find user by phone
-    let user = await User.findOne({ phone });
+    // ✅ clear OTP
+    user.otp = undefined;
+    user.otpExpire = undefined;
+    user.phoneVerified = true;
+    user.isVerified = true;
 
-    // ✅ If NOT exists → auto register
-    if (!user) {
-      user = await User.create({
-        name: name?.trim() || "User",
-        phone,
-        phoneVerified: true,
-        isVerified: true,
-      });
-    } else {
-      // ✅ If exists → ensure verified
-      if (!user.phoneVerified) {
-        user.phoneVerified = true;
-        user.isVerified = true;
-        await user.save();
-      }
-    }
+    if (!user.name && name) user.name = name;
 
-    // ✅ Generate JWT (use full user object)
+    await user.save();
+
     const token = generateToken(user);
 
-    return res.json({
+    res.json({
       message: "Login successful",
       token,
-      user: {
-        id: user._id,
-        name: user.name,
-        phone: user.phone,
-        isVerified: user.isVerified,
-      },
+      user
     });
 
   } catch (error) {
-    console.error("OTP Login Error:", error);
-
-    return res.status(500).json({
-      message: error.message || "OTP verification failed",
-    });
+    res.status(500).json({ message: error.message });
   }
 };
 
-
-// helper: upload buffer to cloudinary
 const uploadToCloudinary = (fileBuffer) => {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
@@ -853,3 +1006,8 @@ export const acceptTerms = async (req, res) => {
     res.status(500).json({ error });
   }
 };
+
+
+
+
+// http://bulksms.saakshisoftware.com/api/mt/SendSMS?user=SLOGSOLUTIONS&password=7456000240&senderid=PARKYV&channel=Trans&DCS=0&flashsms=0&number=7456000240&text=Your OTP for {#var#} is {#var#}. This code is valid for {#var#} seconds. Please do not share this OTP with anyone for security reasons. Regards ParkyourVehicles&route=04&DLTTemplateId=1207177485300497806&PEID=1201160170437505773

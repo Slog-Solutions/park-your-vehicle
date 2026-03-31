@@ -36,6 +36,8 @@ const userSchema = new mongoose.Schema({
       return !this.firebaseUid && !this.phone;
     },
   },
+  otp: String,
+otpExpire: Date,
   googleId: {
     type: String,
     sparse: true,
