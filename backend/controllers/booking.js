@@ -136,7 +136,7 @@ for (const b of overdue) {
       {
         $set: {
           status: 'overdue',
-          overdueFinePaid: false,
+          // overdueFinePaid: false,
         },
       },
       { new: true }

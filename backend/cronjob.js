@@ -297,21 +297,21 @@ if (booking.overdueFinePaid === true) {
 // }
 
 if (endRemaining <= 0) {
-  const updated = await Booking.findOneAndUpdate(
-    {
-      _id: booking._id,
-      status: "active",
-      overdueFinePaid: false, // 🔥 only if fine NOT paid
-    },
-    {
-      $set: { status: "overdue" },
-    },
-    { new: true }
-  );
 
-  if (updated) {
-    console.log("Marked overdue:", updated._id);
+  const fresh = await Booking.findById(booking._id);
+  if (!fresh) continue;
+
+  // ✅ ONLY go inside if fine NOT paid
+  if (
+    fresh.status === "active" &&
+    fresh.overdueFinePaid === false
+  ) {
+    fresh.status = "overdue";
+    await fresh.save();
+
+    console.log("Marked overdue:", fresh._id);
   }
+
 }
         // =========================
         // ✅ OVERDUE REMINDER
