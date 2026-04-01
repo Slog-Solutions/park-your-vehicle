@@ -165,6 +165,13 @@ disableRequest: {
     phoneNumber: String,
     idDocumentUrl: String,
   },
+  isAdharNumberGiven:{
+    type:Boolean,
+    default:false,
+  },
+  adharNumber:{
+    type:String,
+  },
   vehicles: [
     {
       vehicleType:{ type:String, enum:["twoWheeler","fourWheeler","heavyWheeler"]},

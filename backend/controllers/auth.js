@@ -57,7 +57,7 @@ const generateToken = (user) => {
       isSuperAdmin: !!user.isSuperAdmin
     },
     process.env.JWT_SECRET,
-    { expiresIn: '7d' } // ✅ same everywhere
+    { expiresIn: '1y' } // ✅ same everywhere
   );
 };
 //for easy Register 
@@ -350,6 +350,7 @@ if (restored) await user.save();
   disabledAt: user.disabledAt,         // ✅ ADD
   disabledUntil: user.disabledUntil,   // ✅ ADD
   disableReason: user.disableReason,
+  isAdharNumberGiven: user.isAdharNumberGiven,
       },
     });
   } catch (error) {
@@ -517,7 +518,7 @@ export const updateProfile = async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    const { name, fullName, bio, kycData, userAddress } = req.body;
+    const { name, fullName, bio, kycData, userAddress, adharNumber } = req.body;
 
     // allow alias 'fullName' from frontend
     if (typeof fullName === "string" && !name) {
@@ -526,6 +527,18 @@ export const updateProfile = async (req, res) => {
       user.name = name.trim();
     }
 
+// Aadhar handling
+if (adharNumber !== undefined) {
+  if (!adharNumber || typeof adharNumber !== "string") {
+    return res.status(400).json({
+      success: false,
+      message: "Aadhar number is required and must be a string"
+    });
+  }
+
+  user.adharNumber = adharNumber.trim();
+  user.isAdharNumberGiven = true;
+}
     if (typeof bio === "string") user.bio = bio.trim();
 
     if (kycData && typeof kycData === "object") {
@@ -1006,8 +1019,3 @@ export const acceptTerms = async (req, res) => {
     res.status(500).json({ error });
   }
 };
-
-
-
-
-// http://bulksms.saakshisoftware.com/api/mt/SendSMS?user=SLOGSOLUTIONS&password=7456000240&senderid=PARKYV&channel=Trans&DCS=0&flashsms=0&number=7456000240&text=Your OTP for {#var#} is {#var#}. This code is valid for {#var#} seconds. Please do not share this OTP with anyone for security reasons. Regards ParkyourVehicles&route=04&DLTTemplateId=1207177485300497806&PEID=1201160170437505773
