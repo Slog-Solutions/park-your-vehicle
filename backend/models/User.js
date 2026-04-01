@@ -167,6 +167,7 @@ disableRequest: {
   },
   vehicles: [
     {
+      vehicleType:{ type:String, enum:["twoWheeler","fourWheeler","heavyWheeler"]},
       make: { type: String, required: true },
       model: { type: String, required: true },
       year: { type: Number, required: true },

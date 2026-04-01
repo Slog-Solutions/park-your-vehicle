@@ -92,9 +92,9 @@ router.put("/:id/update-payment-status", protect, async (req, res) => {
 
 // Vehicle routes kept as-is in original file (if needed)
 router.post('/add-vehicle', protect, async (req, res) => {
-  const { make, model, year, licensePlate, chassisNumber, registrationDate } = req.body;
+  const { make, model, year, licensePlate, chassisNumber, registrationDate, vehicleType } = req.body;
 
-  if (!make || !model || !year || !licensePlate) {
+  if (!make || !model || !year || !licensePlate || !vehicleType) {
     return res.status(400).json({ message: 'All required fields must be filled.' });
   }
 
@@ -105,7 +105,7 @@ router.post('/add-vehicle', protect, async (req, res) => {
       return res.status(404).json({ message: 'User not found.' });
     }
 
-    user.vehicles.push({ make, model, year, licensePlate, chassisNumber, registrationDate });
+    user.vehicles.push({ make, model, year, licensePlate, chassisNumber, registrationDate , vehicleType});
     await user.save();
 
     res.status(200).json({ message: 'Vehicle added successfully!', vehicles: user.vehicles });
