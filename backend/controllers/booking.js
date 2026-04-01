@@ -28,41 +28,6 @@ const bookingTimers = new Map();
 
 /* -------------------- helpers -------------------- */
 
-// export const releaseParkingSpot = async (parkingId, booking = null) => {
-//   try {
-//     if (!parkingId) return null;
-
-//     const parking = await ParkingSpace.findById(parkingId);
-//     if (!parking) return null;
-
-//     const current = typeof parking.availableSpots === 'number' ? parking.availableSpots : 0;
-//     const total = typeof parking.totalSpots === 'number' && parking.totalSpots >= 0 ? parking.totalSpots : null;
-//     let newAvailable = current + 1;
-//     if (total !== null) newAvailable = Math.min(newAvailable, total);
-//     if (newAvailable === current) return parking;
-
-//     parking.availableSpots = newAvailable;
-//     await parking.save();
-
-//     try {
-//       const io = global.io;
-//       if (io) {
-//         io.emit('parking-released', { parkingId: parking._id.toString(), availableSpots: parking.availableSpots });
-//         if (booking && booking.user) {
-//           io.to(booking.user.toString()).emit('booking-completed', { bookingId: booking._id.toString() });
-//         }
-//       }
-//     } catch (e) {
-//       console.warn('[releaseParkingSpot] socket emit error', e);
-//     }
-
-//     return parking;
-//   } catch (err) {
-//     console.error('[releaseParkingSpot] error', err);
-//     return null;
-//   }
-// };
-
 const markBookingCompleted = async (bookingId) => {
   try {
     const booking = await Booking.findById(bookingId);
@@ -102,11 +67,6 @@ const markBookingCompleted = async (bookingId) => {
   }
 };
 
-/**
- * Periodic cleanup:
- * - For bookings whose sessionEndAt <= now and status in ['confirmed','active'] -> mark as 'overdue'
- * - DO NOT auto-complete or release spot here. Provider must complete after secondOtp verification.
- */
 const cleanupOverdueBookings = async () => {
   try {
     const now = new Date();
@@ -167,9 +127,6 @@ for (const b of overdue) {
     console.error('cleanupOverdueBookings error', err);
   }
 };
-
-// setInterval(cleanupOverdueBookings, 60 * 1000);
-// cleanupOverdueBookings().catch((e) => console.error(e));
 
 /* -------------------- controllers -------------------- */
 
@@ -473,6 +430,7 @@ export const createSellerWalkInBooking = async (req, res) => {
       startTime: { $lt: parsedEnd },
       endTime: { $gt: parsedStart },
       status: { $in: overlappingStatuses },
+      paymentStatus: "paid",
     });
 
     const totalSpots = Number(parkingSpace.totalSpots ?? 1);

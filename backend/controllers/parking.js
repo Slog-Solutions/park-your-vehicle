@@ -106,7 +106,39 @@ export const registerParkingSpace = async (req, res) => {
       registrationType,
   startDateTime,
   endDateTime,
+  pricing
     } = req.body;
+
+    let pricingParsed = pricing;
+
+if (typeof pricing === "string") {
+  try {
+    pricingParsed = JSON.parse(pricing);
+  } catch (err) {
+    return res.status(400).json({ message: '"pricing" is not valid JSON' });
+  }
+}
+
+if (pricingParsed?.hourly) {
+  const vehicles = ["twoWheeler", "fourWheeler", "heavyWheeler"];
+
+  for (const v of vehicles) {
+    const slabs = pricingParsed?.hourly?.[v]?.slabs;
+
+    if (slabs && slabs.length > 0) {
+      // ✅ sort slabs (important)
+      slabs.sort((a, b) => a.fromHour - b.fromHour);
+
+      // ✅ first slab must be fixed
+      if (slabs[0].type !== "fixed" || slabs[0].fromHour !== 0) {
+        return res.status(400).json({
+          message: `${v} first slab must start from 0 and be fixed`
+        });
+      }
+    }
+  }
+}
+
 
     // Parse address
     let addressParsed = address;
@@ -262,6 +294,7 @@ const parkingSpace = new ParkingSpace({
   amenities: amenitiesParsed,
   photos,
   discount: discountNum,
+   pricing: pricingParsed || {},
   registrationType:registrationType,
 startDateTime: registrationType === "duration" ? startDateTime : null,
 endDateTime: registrationType === "duration" ? endDateTime : null,
@@ -326,6 +359,16 @@ export const updateParkingSpace = async (req, res) => {
     // ✅ NEW: HANDLE DURATION UPDATE
     // ===============================
     const newRegistrationType = req.body.registrationType || parkingSpace.registrationType;
+
+if (req.body.pricing) {
+  if (typeof req.body.pricing === "string") {
+    try {
+      req.body.pricing = JSON.parse(req.body.pricing);
+    } catch {
+      return res.status(400).json({ message: "Invalid pricing JSON" });
+    }
+  }
+}
 
     if (newRegistrationType === "duration") {
       const start = req.body.startDateTime || parkingSpace.startDateTime;
