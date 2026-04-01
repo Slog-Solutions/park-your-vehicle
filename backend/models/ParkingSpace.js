@@ -64,8 +64,90 @@ const parkingSpaceSchema = new mongoose.Schema({
   },
   pricePerHour: {
     type: Number,
-    required: true,
+    // required: true,
   },
+
+
+pricing: {
+  hourly: {
+    twoWheeler: {
+      slabs: [
+        {
+          fromHour: {
+            type: Number,
+            required: true,
+            min: 0
+          },
+          toHour: {
+            type: Number,
+            required: true,
+            min: 0
+          },
+          price: {
+            type: Number,
+            required: true,
+            min: 0
+          },
+          type: {
+            type: String,
+            enum: ["fixed", "increment"],
+            required: true
+          }
+        }
+      ]
+    },
+
+    fourWheeler: {
+      slabs: [
+        {
+          fromHour: { type: Number, required: true, min: 0 },
+          toHour: { type: Number, required: true, min: 0 },
+          price: { type: Number, required: true, min: 0 },
+          type: {
+            type: String,
+            enum: ["fixed", "increment"],
+            required: true
+          }
+        }
+      ]
+    },
+
+    heavyWheeler: {
+      slabs: [
+        {
+          fromHour: { type: Number, required: true, min: 0 },
+          toHour: { type: Number, required: true, min: 0 },
+          price: { type: Number, required: true, min: 0 },
+          type: {
+            type: String,
+            enum: ["fixed", "increment"],
+            required: true
+          }
+        }
+      ]
+    }
+  },
+
+  day: {
+    twoWheeler: { type: Number, min: 0 },
+    fourWheeler: { type: Number, min: 0 },
+    heavyWheeler: { type: Number, min: 0 }
+  },
+
+  pass: {
+    weekly: {
+      twoWheeler: { type: Number, min: 0 },
+      fourWheeler: { type: Number, min: 0 },
+      heavyWheeler: { type: Number, min: 0 }
+    },
+    monthly: {
+      twoWheeler: { type: Number, min: 0 },
+      fourWheeler: { type: Number, min: 0 },
+      heavyWheeler: { type: Number, min: 0 }
+    }
+  }
+},
+
   // NEW: discount percentage (0-100)
   discount: {
     type: Number,

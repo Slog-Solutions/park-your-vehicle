@@ -150,11 +150,32 @@ if (overlappingCount >= parking.totalSpots) {
 }
 booking.paymentStatus = "paid";
   booking.paymentMethod = "razorpay";
-  booking.status = "accepted";
+  // booking.status = "accepted";
   booking.paymentId = payment.id;
   const paidAmount = payment.amount / 100;
 booking.totalPrice = paidAmount;
 
+// 🔥 HANDLE DIFFERENT TYPES SAFELY
+if (type === "fine") {
+  booking.overdueFinePaid = true;
+
+  // ✅ Only update if currently overdue
+  if (booking.status === "overdue") {
+    booking.status = "active";
+  }
+
+} else if (type === "buyer") {
+  // buyer QR flow
+  if (!["active", "overdue"].includes(booking.status)) {
+    booking.status = "accepted";
+  }
+
+} else {
+  // normal flow
+  if (!["active", "overdue"].includes(booking.status)) {
+    booking.status = "accepted";
+  }
+}
 
   // ✅ COUPON HANDLING (IMPORTANT)
 if (booking.coupon?.couponId) {
@@ -256,6 +277,7 @@ if (event.event === "refund.processed" || event.event === "refund.failed") {
 
   }
 });
+
 
 router.post("/create-qr", protect, async (req, res) => {
   try {
