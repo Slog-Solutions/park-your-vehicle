@@ -1,6 +1,5 @@
 import mongoose from 'mongoose';
 import crypto from 'crypto';
-import Twilio from 'twilio';
 import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import ParkFinderSecondUser from '../models/User.js';
@@ -11,123 +10,80 @@ import { sendNotificationToUser } from '../cronjob.js';
 import axios from 'axios';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
 
-const twilioClient =
-  process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN
-    ? Twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN)
-    : null;
-const TWILIO_FROM_NUMBER = process.env.TWILIO_PHONE_NUMBER || '';
-const TWILIO_MESSAGING_SERVICE_SID = process.env.TWILIO_MESSAGING_SERVICE_SID || '';
-const TWILIO_VERIFY_SID = process.env.TWILIO_VERIFY_SERVICE_SID || '';
+// const bookingTimers = new Map();
 
-// Simple notification placeholder
-const sendNotification = (email, subject, message) => {
-  console.log(`Notification sent to ${email}: ${subject} - ${message}`);
-};
+const calculatePrice = ({
+  parking,
+  vehicleType,
+  durationType,
+  startTime,
+  endTime,
+  passType
+}) => {
 
-const bookingTimers = new Map();
+  const pricing = parking.pricing || {};
 
-/* -------------------- helpers -------------------- */
+  const hours = Math.max(
+    1,
+    Math.ceil((new Date(endTime) - new Date(startTime)) / (1000 * 60 * 60))
+  );
 
-const markBookingCompleted = async (bookingId) => {
-  try {
-    const booking = await Booking.findById(bookingId);
-    if (!booking) return;
+  const days = Math.ceil(hours / 24);
 
-    if (['completed', 'cancelled', 'rejected'].includes(booking.status)) return;
+  console.log("CALC INPUT:", { vehicleType, durationType, hours });
 
-    booking.status = 'completed';
-    booking.completedAt = new Date();
+  // =====================
+  // HOURLY
+  // =====================
+  if (durationType === "hourly") {
+    const slabs = pricing?.hourly?.[vehicleType]?.slabs;
 
-    if (!booking.endedAt) booking.endedAt = booking.sessionEndAt ? booking.sessionEndAt : new Date();
-    if (!booking.endTime) booking.endTime = booking.sessionEndAt ? booking.sessionEndAt : booking.endedAt;
+    if (slabs && slabs.length > 0) {
+      let total = 0;
 
-    await booking.save();
+      for (const slab of slabs) {
+        if (hours > slab.fromHour) {
+          const applicable = Math.min(hours, slab.toHour) - slab.fromHour;
 
-    if (bookingTimers.has(bookingId.toString())) {
-      clearTimeout(bookingTimers.get(bookingId.toString()));
-      bookingTimers.delete(bookingId.toString());
-    }
-
-    // if (booking.parkingSpace) {
-    //   await releaseParkingSpot(booking.parkingSpace, booking);
-    // }
-
-    try {
-      const io = global.io;
-      if (io) {
-        const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
-        io.emit('booking-updated', { booking: populated });
-        if (booking.user) io.to(booking.user.toString()).emit('booking-completed', { bookingId: booking._id.toString() });
-      }
-    } catch (emitErr) {
-      console.warn('[markBookingCompleted] emit error', emitErr);
-    }
-  } catch (err) {
-    console.error('markBookingCompleted error:', err);
-  }
-};
-
-const cleanupOverdueBookings = async () => {
-  try {
-    const now = new Date();
-    const overdue = await Booking.find({
-        $or: [
-    { sessionEndAt: { $lte: now } },
-    { endTime: { $lte: now } }   // ✅ fallback
-  ],
-      
-      status: { $in: ['confirmed', 'active'] },
-      overdueFinePaid: { $ne: true } 
-    });
-
-for (const b of overdue) {
-  const end = b.sessionEndAt || b.endTime;
-  if (!end) continue;
-
-  if (b.overdueFinePaid === true ) continue;
-
-  if (end <= now) {
-    const updatedBooking = await Booking.findOneAndUpdate(
-      {
-        _id: b._id,
-        status: { $in: ['confirmed', 'active'] },
-        overdueFinePaid: { $ne: true },
-      },
-      {
-        $set: {
-          status: 'overdue',
-          // overdueFinePaid: false,
-        },
-      },
-      { new: true }
-    );
-
-    if (!updatedBooking) continue;
-
-    try {
-      if (global.io) {
-        const populated = await Booking.findById(updatedBooking._id)
-          .populate('parkingSpace')
-          .populate('user', 'name email');
-
-        global.io.emit('booking-updated', { booking: populated });
-
-        if (updatedBooking.user) {
-          global.io.to(updatedBooking.user.toString()).emit('booking-overdue', {
-            bookingId: updatedBooking._id.toString(),
-          });
+          if (slab.type === "fixed") {
+            total += slab.price;
+          } else {
+            total += applicable * slab.price;
+          }
         }
       }
-    } catch (err) {
-      console.warn(err);
+
+      console.log("SLAB TOTAL:", total);
+
+      if (total > 0) return total;
     }
   }
-}
-  } catch (err) {
-    console.error('cleanupOverdueBookings error', err);
-  }
-};
 
+  // =====================
+  // DAY
+  // =====================
+  if (durationType === "day") {
+    const price = pricing?.day?.[vehicleType];
+    if (price) return price * days;
+  }
+
+  // =====================
+  // PASS
+  // =====================
+  if (durationType === "pass") {
+    const price = pricing?.pass?.[passType]?.[vehicleType];
+    if (price) return price;
+  }
+
+  // =====================
+  // FALLBACK
+  // =====================
+  const fallback = hours * (parking.pricePerHour || 0);
+
+  console.log("FALLBACK:", fallback);
+
+  return fallback;
+};
 /* -------------------- controllers -------------------- */
 
 export const createBooking = async (req, res) => {
@@ -141,6 +97,8 @@ export const createBooking = async (req, res) => {
       vehicleModel,
       contactNumber,
       chassisNumber,
+      durationType, // "hourly" | "day" | "pass"
+      passType      // "weekly" | "monthly"
     } = req.body;
 
     if (!parkingSpaceId) return res.status(400).json({ message: 'parkingSpaceId required' });
@@ -150,7 +108,7 @@ export const createBooking = async (req, res) => {
 
     // Use the price field your project expects:
     const pricePerHour = parkingSpace.priceParking ?? parkingSpace.pricePerHour;
-    if (!startTime || !endTime || !pricePerHour) {
+    if (!startTime || !endTime) {
       return res.status(400).json({ message: 'Invalid data: startTime, endTime and price required' });
     }
 
@@ -180,13 +138,26 @@ export const createBooking = async (req, res) => {
       return res.status(400).json({ message: 'No slots available for the selected time interval' });
     }
 
+    console.log("VehicleType:", vehicleType);
+console.log("Pricing:", parkingSpace.pricing);
+
+    const totalPrice = calculatePrice({
+  parking: parkingSpace,
+  vehicleType,
+  durationType,
+  startTime: parsedStart,
+  endTime: parsedEnd,
+  passType
+});
+
     // Create booking
     const booking = new Booking({
       user: req.user._id,
       parkingSpace: parkingSpaceId,
       startTime: parsedStart,
       endTime: parsedEnd,
-      totalPrice: 0,
+      totalPrice, // ✅ NEW
+      pricePerHour: parkingSpace.pricePerHour,
       pricePerHour,
       vehicleNumber,
       vehicleType,
@@ -267,59 +238,6 @@ const normalizePhoneNumber = (value = '') => {
   return `+${digits}`;
 };
 
-// const sendBookingOtpSms = async ({ to, otp, bookingId, purpose = 'check-in' }) => {
-//   if (!twilioClient) {
-//     throw new Error('Twilio is not configured on server');
-//   }
-
-//   const toPhone = normalizePhoneNumber(to);
-//   if (!toPhone) {
-//     throw new Error('Valid mobile number is required to send OTP');
-//   }
-
-//   const payload = {
-//     to: toPhone,
-//     body: `Your parking ${purpose} OTP is ${otp}. Booking ID: ${String(bookingId).slice(-6)}. Valid for 10 minutes.`,
-//   };
-
-//   if (TWILIO_MESSAGING_SERVICE_SID || TWILIO_FROM_NUMBER) {
-//     if (TWILIO_MESSAGING_SERVICE_SID) {
-//       payload.messagingServiceSid = TWILIO_MESSAGING_SERVICE_SID;
-//     } else {
-//       payload.from = TWILIO_FROM_NUMBER;
-//     }
-
-//     const message = await twilioClient.messages.create(payload);
-//     return {
-//       sid: message.sid,
-//       to: message.to,
-//       status: message.status,
-//       channel: 'messages',
-//     };
-//   }
-
-//   if (TWILIO_VERIFY_SID) {
-//     const verification = await twilioClient.verify.v2
-//       .services(TWILIO_VERIFY_SID)
-//       .verifications.create({
-//         to: toPhone,
-//         channel: 'sms',
-//       });
-
-//     return {
-//       sid: verification.sid,
-//       to: verification.to,
-//       status: verification.status,
-//       channel: 'verify',
-//       usesTwilioCode: true,
-//     };
-//   }
-
-//   throw new Error(
-//     'Twilio sender is not configured (set TWILIO_PHONE_NUMBER or TWILIO_MESSAGING_SERVICE_SID) and TWILIO_VERIFY_SERVICE_SID not available'
-//   );
-// };
-
 const sendBookingOtpSms = async ({ to, otp }) => {
   const phone = normalizePhoneNumber(to);
 
@@ -328,23 +246,6 @@ const sendBookingOtpSms = async ({ to, otp }) => {
   }
 
   return await sendBulkSms(phone, otp);
-};
-
-const verifyTwilioCode = async ({ to, code }) => {
-  if (!twilioClient || !TWILIO_VERIFY_SID) {
-    throw new Error('Twilio Verify is not configured on server');
-  }
-  const toPhone = normalizePhoneNumber(to);
-  if (!toPhone) throw new Error('Valid phone is required to verify OTP');
-
-  const verificationCheck = await twilioClient.verify.v2
-    .services(TWILIO_VERIFY_SID)
-    .verificationChecks.create({
-      to: toPhone,
-      code: String(code || '').trim(),
-    });
-
-  return verificationCheck.status === 'approved';
 };
 
 const isProviderAuthorizedForBooking = (booking, providerId) => {
@@ -388,6 +289,8 @@ export const createSellerWalkInBooking = async (req, res) => {
       endTime,
       vehicleNumber,
       vehicleType,
+      durationType,
+       passType,
       vehicleModel,
       chassisNumber,
       autoGenerateOtp = false,
@@ -440,14 +343,15 @@ export const createSellerWalkInBooking = async (req, res) => {
 
     const customer = await ensureWalkInCustomer({ customerName, mobileNumber });
 
-const durationMs = parsedEnd.getTime() - parsedStart.getTime();
+const totalPrice = calculatePrice({
+  parking: parkingSpace,
+  vehicleType,
+  durationType,
+  startTime: parsedStart,
+  endTime: parsedEnd,
+  passType
+});
 
-const hours = Math.max(
-  1,
-  Math.ceil(durationMs / (1000 * 60 * 60))
-);
-
-const totalPrice = hours * pricePerHour;
 
     const booking = new Booking({
       user: customer._id,
@@ -1216,9 +1120,6 @@ export const deleteById = async (req, res) => {
   }
 };
 
-/**
- * Generate OTP
- */
 export const generateOTP = async (req, res) => {
   try {
     const bookingId = req.params.id;
@@ -1310,9 +1211,6 @@ export const generateOTP = async (req, res) => {
   }
 };
 
-/**
- * Decrement parking available spots atomically
- */
 export const decrementParkingAvailable = async (parkingId) => {
   if (!parkingId) return null;
   const updated = await ParkingSpace.findOneAndUpdate(
@@ -1330,9 +1228,6 @@ export const decrementParkingAvailable = async (parkingId) => {
   return updated;
 };
 
-/**
- * Verify primary OTP (provider verifies check-in)
- */
 export const verifyOTP = async (req, res) => {
   try {
     const bookingId = req.params.id;
@@ -1505,9 +1400,6 @@ if (booking.otp.toString().trim() !== otp) {
   }
 };
 
-/**
- * Verify second OTP (provider verifies checkout)
- */
 export const verifySecondOtp = async (req, res) => {
   try {
     const bookingId = req.params.id;
@@ -1615,9 +1507,6 @@ if (booking.secondOtp.toString().trim() !== otp) {
   }
 };
 
-/**
- * Extend booking by hours
- */
 export const extendBooking = async (req, res) => {
   try {
     const bookingId = req.params.id;
