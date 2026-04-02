@@ -389,6 +389,13 @@ export const createSellerWalkInBooking = async (req, res) => {
         .json({ message: 'parkingSpaceId, customerName, mobileNumber, startTime and endTime are required' });
     }
 
+    // ❌ block pass booking in walk-in
+if (durationType === "pass") {
+  return res.status(400).json({
+    message: "Pass booking is not allowed in walk-in"
+  });
+}
+
     const parkingSpace = await ParkingSpace.findById(parkingSpaceId);
     if (!parkingSpace) return res.status(404).json({ message: 'Parking space not found' });
 
@@ -430,6 +437,31 @@ export const createSellerWalkInBooking = async (req, res) => {
 
     const customer = await ensureWalkInCustomer({ customerName, mobileNumber });
 
+
+    const pricing = parkingSpace.pricing || {};
+
+// ✅ HOURLY
+if (durationType === "hourly") {
+  const slabs = pricing?.hourly?.[vehicleType]?.slabs;
+
+  if (!slabs || slabs.length === 0) {
+    return res.status(400).json({
+      message: `Hourly pricing not available for ${vehicleType}`
+    });
+  }
+}
+
+// ✅ DAY
+if (durationType === "day") {
+  const price = pricing?.day?.[vehicleType];
+
+  if (!price) {
+    return res.status(400).json({
+      message: `Day pricing not available for ${vehicleType}`
+    });
+  }
+}
+
 const totalPrice = calculatePrice({
   parking: parkingSpace,
   vehicleType,
@@ -445,7 +477,8 @@ const totalPrice = calculatePrice({
       parkingSpace: parkingSpace._id,
       startTime: parsedStart,
       endTime: parsedEnd,
-      totalPrice,
+      basePrice: totalPrice,   // actual price
+      totalPrice: totalPrice,  // will be updated later
       pricePerHour,
       vehicleNumber,
       customerName: String(customerName).trim(),
@@ -528,6 +561,8 @@ const totalPrice = calculatePrice({
     return res.status(201).json({
       message: 'Walk-in booking created successfully',
       booking: populated,
+        basePrice: booking.basePrice,
+        totalPrice: booking.totalPrice,
       paymentRequired: true,
       nextStep: 'Complete payment, then call checkin-otp/send',
       checkinOtp: generatedOtp
