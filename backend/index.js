@@ -279,6 +279,15 @@ socket.on("join-provider-bookings", (providerId) => {
     }
   });
 
+  socket.on("join-user", (userId) => {
+  if (!userId) return;
+
+  const room = `user-${userId}`;
+  socket.join(room);
+
+  console.log(`User joined room: ${room}`);
+});
+
   socket.on('disconnect', () => {
     try {
       Object.keys(connectedProviders).forEach((providerId) => {

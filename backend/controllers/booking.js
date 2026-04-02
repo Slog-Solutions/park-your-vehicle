@@ -1826,6 +1826,23 @@ export const passCheckin = async (req, res) => {
   booking.isCurrentlyParked = true;
 
   await booking.save();
+  
+  // 🔥 SOCKET (TARGETED ONLY)
+if (global.io) {
+  const payload = {
+    bookingId: booking._id,
+    isCurrentlyParked: true,
+    totalEntries: booking.passUsage.length,
+    lastEntry: booking.passUsage.at(-1),
+    type: "checkin"
+  };
+
+  // ✅ USER
+  global.io.to(`user-${booking.user}`).emit("pass-update", payload);
+
+  // ✅ SELLER
+  global.io.to(`provider-${booking.providerId}`).emit("pass-update", payload);
+}
 
   res.json({
     message: "Check-in successful",
@@ -1857,6 +1874,21 @@ export const passCheckOut = async (req, res) => {
   booking.isCurrentlyParked = false;
 
   await booking.save();
+
+
+// 🔥 SOCKET
+if (global.io) {
+  const payload = {
+    bookingId: booking._id,
+    isCurrentlyParked: false,
+    totalEntries: booking.passUsage.length,
+    lastEntry: booking.passUsage.at(-1),
+    type: "checkout"
+  };
+
+  global.io.to(`user-${booking.user}`).emit("pass-update", payload);
+  global.io.to(`provider-${booking.providerId}`).emit("pass-update", payload);
+}
 
   res.json({
     message: "Check-out successful"

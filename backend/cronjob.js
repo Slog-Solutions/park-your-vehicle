@@ -190,6 +190,41 @@ if (booking.overdueFinePaid === true) {
         // ✅ skip invalid
         if (!booking.startTime || !booking.endTime) continue;
 
+        // =========================
+// ✅ PASS BOOKING FLOW
+// =========================
+if (booking.isPass && booking.status !== "completed" && booking.status !== "cancelled") {
+
+  const startTs = new Date(booking.startTime).getTime();
+  const endTs = new Date(booking.passEnd || booking.endTime).getTime();
+
+  // ✅ ACTIVATE PASS
+  if (
+    booking.paymentStatus === "paid" &&
+    booking.status === "accepted" &&
+    now.getTime() >= startTs
+  ) {
+    booking.status = "active";
+    await booking.save();
+
+    console.log(`[Cron] Pass activated: ${booking._id}`);
+  }
+
+  // ✅ COMPLETE PASS
+  if (
+    booking.status === "active" &&
+    now.getTime() >= endTs
+  ) {
+    booking.status = "completed";
+    booking.completedAt = new Date();
+    await booking.save();
+
+    console.log(`[Cron] Pass completed: ${booking._id}`);
+  }
+
+  continue;
+}
+
         const startTs = new Date(booking.startTime).getTime();
         const endTs = new Date(booking.sessionEndAt || booking.endTime).getTime();
 
@@ -206,11 +241,7 @@ if (booking.overdueFinePaid === true) {
         // =========================
         // ✅ CHECK-IN REMINDER
         // =========================
-        if (
-          startRemaining <= 5 &&
-          startRemaining > 3 &&
-          !booking.checkinReminderSent
-        ) {
+        if (startRemaining <= 5 && startRemaining > 3 &&  !booking.checkinReminderSent    ) {
           await sendNotificationToUser(
             booking,
             "Check-in Reminder",
@@ -225,11 +256,7 @@ if (booking.overdueFinePaid === true) {
         // ✅ AUTO CANCEL (NO CHECK-IN)
         // =========================
 
-        if (
-  booking.paymentStatus === "paid" &&
-  booking.status === "accepted" &&
-  !booking.startedAt
-) {
+        if ( booking.paymentStatus === "paid" && booking.status === "accepted" && !booking.startedAt) {
   if (endRemaining <= 0) {
 
     booking.status = "cancelled";
@@ -257,11 +284,7 @@ if (booking.overdueFinePaid === true) {
         let reminderTime = 10;
         if (durationMinutes >= 60) reminderTime = 30;
 
-        if (
-          endRemaining <= reminderTime &&
-          endRemaining > reminderTime - 2 &&
-          !booking.checkoutReminderSent
-        ) {
+        if ( endRemaining <= reminderTime && endRemaining > reminderTime - 2 &&   !booking.checkoutReminderSent ) {
           await sendNotificationToUser(
             booking,
             "Checkout Reminder",
@@ -316,11 +339,7 @@ if (endRemaining <= 0) {
         // =========================
         // ✅ OVERDUE REMINDER
         // =========================
-        if (
-          booking.status === "overdue" &&
-          booking.overdueStartAt &&
-          !booking.overdueFinePaid
-        ) {
+        if (   booking.status === "overdue" &&   booking.overdueStartAt &&   !booking.overdueFinePaid ) {
           const overdueMinutes = Math.floor(
             (now.getTime() - new Date(booking.overdueStartAt).getTime()) / 60000
           );
