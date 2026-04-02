@@ -1738,21 +1738,46 @@ export const getProviderPassBookings = async (req, res) => {
     .sort("-createdAt");
 
     const formatted = bookings.map(b => ({
+
       bookingId: b._id,
+
+      // 👤 USER INFO
       name: b.user?.name,
+      email: b.user?.email,
+
+      // 🚗 VEHICLE
       vehicleNumber: b.vehicleNumber,
       vehicleType: b.vehicleType,
 
+      // 📌 STATUS
       status: b.status,
+      paymentStatus: b.paymentStatus,
       isCurrentlyParked: b.isCurrentlyParked,
 
+      // 🔁 ACTION
       action: b.isCurrentlyParked ? "checkout" : "checkin",
 
+      // 🔑 PASS
       passCode: b.passCode,
-      validTill: b.passEnd
+      passType: b.passType,
+
+      // ⏱️ TIME
+      validFrom: b.passStart,
+      validTill: b.passEnd,
+
+      // 📊 USAGE
+      totalEntries: b.passUsage?.length || 0,
+
+      // 🕒 OPTIONAL LAST ACTIVITY (VERY USEFUL)
+      lastEntry: b.passUsage?.length
+        ? b.passUsage[b.passUsage.length - 1]
+        : null
     }));
 
-    return res.json({ bookings: formatted });
+    return res.json({
+      total: formatted.length,
+      bookings: formatted
+    });
 
   } catch (err) {
     res.status(500).json({ message: err.message });
