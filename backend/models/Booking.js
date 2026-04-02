@@ -36,10 +36,44 @@ const bookingSchema = new mongoose.Schema({
     ref: 'ParkFinderSecondUser',
     default: null,
   },
+
+  // handle pass
+  isPass: {
+  type: Boolean,
+  default: false
+},
+
+passType: {
+  type: String,
+  enum: ["weekly", "monthly"],
+  default: null
+},
+
+passCode: {
+  type: String,
+  default: null
+},
+
+passStart: Date,
+passEnd: Date,
+
+passUsage: [
+  {
+    checkInTime: Date,
+    checkOutTime: Date
+  }
+],
+
+isCurrentlyParked: {
+  type: Boolean,
+  default: false
+},
+
   pricePerHour: {
     type: Number,
     required: true,
   },
+
   convenienceFee: { type: Number, default: 0 },
 handlingFee: { type: Number, default: 0 },
 lateFee: { type: Number, default: 0 },

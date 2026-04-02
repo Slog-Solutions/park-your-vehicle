@@ -211,6 +211,22 @@ if (durationType === "pass") {
     sessionEndAt: parsedEnd,
     });
 
+    if (durationType === "pass") {
+  booking.isPass = true;
+  booking.passType = passType;
+
+  // 🔥 generate pass code
+  booking.passCode = Math.random().toString(36).substring(2, 9).toUpperCase();
+
+  booking.passStart = parsedStart;
+
+  const days = passType === "weekly" ? 7 : 30;
+
+  booking.passEnd = new Date(
+    parsedStart.getTime() + days * 24 * 60 * 60 * 1000
+  );
+}
+
     await booking.save();
 await sendNotificationToUser(
   booking,
@@ -273,6 +289,17 @@ parkingSpace.availableVehicleTypes = availableVehicleTypes;
     } catch (emitErr) {
       console.warn('[createBooking] emit error', emitErr);
     }
+
+
+    if (booking.isPass) {
+  return res.status(201).json({
+    message: "Pass booking created",
+    passCode: booking.passCode,
+    validTill: booking.passEnd,
+    booking,
+    availableVehicleTypes
+  });
+}
 
     return res.status(201).json({ message: 'Booking created and auto-accepted; proceed to payment', booking, availableVehicleTypes });
   } catch (error) {
@@ -1601,3 +1628,219 @@ export const extendBooking = async (req, res) => {
     return res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
+
+export const getMyAllPasses = async (req, res) => {
+  try {
+    const bookings = await Booking.find({
+      user: req.user._id,
+      isPass: true
+    })
+    .populate("parkingSpace", "title address")
+    .sort("-createdAt");
+
+    if (!bookings.length) {
+      return res.status(404).json({
+        message: "No passes found"
+      });
+    }
+
+    const formatted = bookings.map(b => ({
+      bookingId: b._id,
+
+      passCode: b.passCode,
+      passType: b.passType,
+
+      validFrom: b.passStart,
+      validTill: b.passEnd,
+
+      status: b.status,
+      isActive: b.isCurrentlyParked,
+
+      vehicleNumber: b.vehicleNumber,
+      vehicleType: b.vehicleType,
+
+      totalEntries: b.passUsage.length,
+
+      parking: b.parkingSpace
+    }));
+
+    return res.json({
+      totalPasses: formatted.length,
+      passes: formatted
+    });
+
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+export const getMyPassDetails = async (req, res) => {
+  try {
+    const booking = await Booking.findOne({
+      _id: req.params.id,
+      user: req.user._id,
+      isPass: true
+    }).populate("parkingSpace", "title address");
+
+    if (!booking) {
+      return res.status(404).json({ message: "Pass not found" });
+    }
+
+    return res.json({
+      passCode: booking.passCode,
+      passType: booking.passType,
+      validFrom: booking.passStart,
+      validTill: booking.passEnd,
+      status: booking.status,
+      isActive: booking.isCurrentlyParked,
+
+      usage: {
+        totalEntries: booking.passUsage.length,
+        history: booking.passUsage
+      },
+
+      parking: booking.parkingSpace
+    });
+
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+export const getProviderPassBookings = async (req, res) => {
+  try {
+    const providerId = req.user._id;
+
+    const bookings = await Booking.find({
+      providerId,
+      isPass: true
+    })
+    .populate("user", "name email")
+    .sort("-createdAt");
+
+    const formatted = bookings.map(b => ({
+      bookingId: b._id,
+      name: b.user?.name,
+      vehicleNumber: b.vehicleNumber,
+      vehicleType: b.vehicleType,
+
+      status: b.status,
+      isCurrentlyParked: b.isCurrentlyParked,
+
+      action: b.isCurrentlyParked ? "checkout" : "checkin",
+
+      passCode: b.passCode,
+      validTill: b.passEnd
+    }));
+
+    return res.json({ bookings: formatted });
+
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+export const getPassHistory = async (req, res) => {
+  try {
+    const booking = await Booking.findById(req.params.id);
+
+    if (!booking || !booking.isPass) {
+      return res.status(404).json({ message: "Pass not found" });
+    }
+
+    // allow both user & provider
+    if (
+      booking.user.toString() !== req.user._id.toString() &&
+      booking.providerId.toString() !== req.user._id.toString()
+    ) {
+      return res.status(403).json({ message: "Not authorized" });
+    }
+
+    const history = booking.passUsage.map(entry => {
+      const duration =
+        entry.checkOutTime && entry.checkInTime
+          ? (new Date(entry.checkOutTime) - new Date(entry.checkInTime)) / (1000 * 60)
+          : null;
+
+      return {
+        checkIn: entry.checkInTime,
+        checkOut: entry.checkOutTime,
+        durationMinutes: duration
+      };
+    });
+
+    return res.json({
+      totalEntries: booking.passUsage.length,
+      history
+    });
+
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+export const passCheckin = async (req, res) => {
+  const { bookingId, passCode } = req.body;
+
+  const booking = await Booking.findById(bookingId);
+
+  if (!booking || !booking.isPass) {
+    return res.status(400).json({ message: "Invalid pass booking" });
+  }
+
+  if (booking.passCode !== passCode) {
+    return res.status(400).json({ message: "Invalid pass code" });
+  }
+
+  if (booking.isCurrentlyParked) {
+    return res.status(400).json({ message: "Already checked-in" });
+  }
+
+  if (new Date() > booking.passEnd) {
+    return res.status(400).json({ message: "Pass expired" });
+  }
+
+  booking.passUsage.push({
+    checkInTime: new Date()
+  });
+
+  booking.isCurrentlyParked = true;
+
+  await booking.save();
+
+  res.json({
+    message: "Check-in successful",
+    totalEntries: booking.passUsage.length
+  });
+}
+
+export const passCheckOut = async (req, res) => {
+  const { bookingId, passCode } = req.body;
+
+  const booking = await Booking.findById(bookingId);
+
+  if (!booking || !booking.isPass) {
+    return res.status(400).json({ message: "Invalid pass booking" });
+  }
+
+  if (booking.passCode !== passCode) {
+    return res.status(400).json({ message: "Invalid pass code" });
+  }
+
+  if (!booking.isCurrentlyParked) {
+    return res.status(400).json({ message: "Not checked-in" });
+  }
+
+  const lastEntry = booking.passUsage[booking.passUsage.length - 1];
+
+  lastEntry.checkOutTime = new Date();
+
+  booking.isCurrentlyParked = false;
+
+  await booking.save();
+
+  res.json({
+    message: "Check-out successful"
+  });
+}
+

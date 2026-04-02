@@ -36,7 +36,13 @@ import {
   generateOTP,
   verifyOTP,
   verifySecondOtp,
-  extendBooking
+  extendBooking,
+  passCheckin,
+  passCheckOut,
+  getProviderPassBookings,
+  getPassHistory,
+  getMyPassDetails,
+  getMyAllPasses
 } from '../controllers/booking.js';
 import User from '../models/User.js';
 import Booking from '../models/Booking.js';
@@ -63,7 +69,7 @@ router.post('/:id/verify-second-otp', protect, verifySecondOtp);
 router.put('/:id/status', protect, updateBookingStatus);
 
 // Single booking, cancel (DELETE) — frontend calls DELETE /api/booking/:bookingId with body { refundPercent }
-router.get('/:id', protect, getBookingById);
+
 router.delete('/:bookingId', protect, deleteById);
 
 // Extend route (payment flow may call this, kept for compatibility)
@@ -151,5 +157,22 @@ router.delete('/data/vehicles/:vehicleId', protect, async (req, res) => {
     res.status(500).json({ message: 'Server error.', error: error.message });
   }
 });
+
+
+// for user to get pass
+router.get('/get-user-pass', protect, getMyAllPasses)
+
+// for pass detail- work for buyer
+router.get('/user-pass-details/:id',protect, getMyPassDetails)
+
+//for seller
+router.get("/seller/pass-booking-data",protect,getProviderPassBookings)
+
+// it give only history for seller
+router.get('/seller/pass-history/:id',protect,getPassHistory)
+router.post('/seller/pass-check-in', protect, passCheckin)
+router.post('/seller/pass-check-out',protect, passCheckOut)
+
+router.get('/:id', protect, getBookingById);
 
 export default router;
