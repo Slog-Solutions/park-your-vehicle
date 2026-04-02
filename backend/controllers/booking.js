@@ -141,6 +141,42 @@ export const createBooking = async (req, res) => {
     console.log("VehicleType:", vehicleType);
 console.log("Pricing:", parkingSpace.pricing);
 
+const pricing = parkingSpace.pricing || {};
+
+// =====================
+// VALIDATE BASED ON durationType
+// =====================
+
+if (durationType === "hourly") {
+  const slabs = pricing?.hourly?.[vehicleType]?.slabs;
+
+  if (!slabs || slabs.length === 0) {
+    return res.status(400).json({
+      message: `Hourly pricing not available for ${vehicleType}`
+    });
+  }
+}
+
+if (durationType === "day") {
+  const price = pricing?.day?.[vehicleType];
+
+  if (!price) {
+    return res.status(400).json({
+      message: `Day pricing not available for ${vehicleType}`
+    });
+  }
+}
+
+if (durationType === "pass") {
+  const price = pricing?.pass?.[passType]?.[vehicleType];
+
+  if (!price) {
+    return res.status(400).json({
+      message: `Pass pricing not available for ${vehicleType}`
+    });
+  }
+}
+
     const totalPrice = calculatePrice({
   parking: parkingSpace,
   vehicleType,
@@ -156,7 +192,8 @@ console.log("Pricing:", parkingSpace.pricing);
       parkingSpace: parkingSpaceId,
       startTime: parsedStart,
       endTime: parsedEnd,
-      totalPrice, // ✅ NEW
+     basePrice: totalPrice,   // 🔥 original price
+      totalPrice: totalPrice,  // will be updated later
       pricePerHour: parkingSpace.pricePerHour,
       pricePerHour,
       vehicleNumber,
@@ -181,6 +218,29 @@ await sendNotificationToUser(
   "Your parking is booked. Pay now to avoid cancellation."
 );
 
+
+
+const availableVehicleTypes = [];
+
+if (pricing.hourly?.twoWheeler?.slabs?.length > 0 ||
+    pricing.day?.twoWheeler ||
+    pricing.pass?.weekly?.twoWheeler) {
+  availableVehicleTypes.push("twoWheeler");
+}
+
+if (pricing.hourly?.fourWheeler?.slabs?.length > 0 ||
+    pricing.day?.fourWheeler ||
+    pricing.pass?.weekly?.fourWheeler) {
+  availableVehicleTypes.push("fourWheeler");
+}
+
+if (pricing.hourly?.heavyWheeler?.slabs?.length > 0 ||
+    pricing.day?.heavyWheeler ||
+    pricing.pass?.weekly?.heavyWheeler) {
+  availableVehicleTypes.push("heavyWheeler");
+}
+
+parkingSpace.availableVehicleTypes = availableVehicleTypes;
 
     // Audit
     try {
@@ -214,7 +274,7 @@ await sendNotificationToUser(
       console.warn('[createBooking] emit error', emitErr);
     }
 
-    return res.status(201).json({ message: 'Booking created and auto-accepted; proceed to payment', booking });
+    return res.status(201).json({ message: 'Booking created and auto-accepted; proceed to payment', booking, availableVehicleTypes });
   } catch (error) {
     console.error('createBooking error', error);
     return res.status(500).json({ message: 'Failed to create booking', error: error.message });

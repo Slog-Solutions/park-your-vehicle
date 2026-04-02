@@ -1070,9 +1070,9 @@ router.post("/create-fine-qr", protect, async (req, res) => {
 
 router.post("/charge-fee", protect, async (req, res) => {
   try {
-    const { bookingId, amount, parkingSpaceId } = req.body;
+    const { bookingId,  parkingSpaceId } = req.body;
 
-    if (!bookingId || !amount || !parkingSpaceId) {
+    if (!bookingId || !parkingSpaceId) {
       return res.status(400).json({
         success: false,
         message: "bookingId, amount, parkingSpaceId required",
@@ -1097,7 +1097,17 @@ router.post("/charge-fee", protect, async (req, res) => {
 
     const state = parking.address?.state?.toLowerCase().trim();
 
-    const baseAmount = Number(amount);
+    const baseAmount = Number(booking.basePrice);
+
+    if (booking.totalPrice !== booking.basePrice) {
+  return res.status(200).json({
+    success: true,
+    message: "Charges already applied",
+    data: {
+      finalAmount: booking.totalPrice
+    }
+  });
+}
 
     // ✅ prevent double charge
 if (booking.convenienceFee || booking.handlingFee || booking.lateFee) {
