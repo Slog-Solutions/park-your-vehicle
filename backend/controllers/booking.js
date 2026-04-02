@@ -1661,6 +1661,15 @@ export const getMyAllPasses = async (req, res) => {
 
       totalEntries: b.passUsage.length,
 
+      // ✅ NEW: payment info
+      payment: {
+        status: b.paymentStatus,
+        method: b.paymentMethod,
+        amount: b.totalPrice,
+        orderId: b.orderId,
+        paymentId: b.paymentId
+      },
+
       parking: b.parkingSpace
     }));
 
@@ -1691,8 +1700,18 @@ export const getMyPassDetails = async (req, res) => {
       passType: booking.passType,
       validFrom: booking.passStart,
       validTill: booking.passEnd,
+
       status: booking.status,
       isActive: booking.isCurrentlyParked,
+
+      // ✅ NEW: payment details
+      payment: {
+        status: booking.paymentStatus,
+        method: booking.paymentMethod,
+        amount: booking.totalPrice,
+        orderId: booking.orderId,
+        paymentId: booking.paymentId
+      },
 
       usage: {
         totalEntries: booking.passUsage.length,
