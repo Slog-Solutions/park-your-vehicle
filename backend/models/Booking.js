@@ -51,6 +51,11 @@ lateFee: { type: Number, default: 0 },
     type: Date,
     required: true,
   },
+  basePrice: {
+  type: Number,
+  required: true,
+  default: 0
+},
   totalPrice: {
     type: Number,
     required: true,
