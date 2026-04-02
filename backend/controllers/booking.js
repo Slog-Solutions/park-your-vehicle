@@ -10,7 +10,7 @@ import { sendNotificationToUser } from '../cronjob.js';
 import axios from 'axios';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
 
-// const bookingTimers = new Map();
+const bookingTimers = new Map();
 
 const calculatePrice = ({
   parking,
