@@ -53,7 +53,7 @@
 import express from 'express';
 import { body } from 'express-validator';
  // use your auth middleware
-import { acceptTerms, onBoarding, sendPhoneOtpLogin, updateProfile, verifyPhoneOtpLogin } from '../controllers/auth.js';
+import { acceptTerms, getMyOnboarding, onBoarding, requestOnboardingUpdate, sendPhoneOtpLogin, updateProfile, verifyPhoneOtpLogin } from '../controllers/auth.js';
 import { sendPhoneOtp, verifyPhoneOtp } from '../controllers/auth.js';
 import {
   register,
@@ -110,6 +110,8 @@ router.post('/send-otp-login',sendPhoneOtpLogin)
 router.post('/verify-phone-otp-login', verifyPhoneOtpLogin)
 
 router.post("/onboarding",protect,upload.fields([{ name: "aadharFront", maxCount: 1 },{ name: "aadharBack", maxCount: 1 },{ name: "picture", maxCount: 1 }]),onBoarding);
+router.get('/get-onboarding',protect,getMyOnboarding)
+router.post("/onboarding/request-update", protect, requestOnboardingUpdate);
 router.post("/accepet-term",protect,acceptTerms)
 
 export default router;

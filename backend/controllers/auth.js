@@ -14,39 +14,6 @@ import { sendAgreementMail } from '../config/mail.config.js';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
-const twilioClient = Twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
-const TWILIO_VERIFY_SID = process.env.TWILIO_VERIFY_SERVICE_SID;
-
-/**
- * Single generateToken function that accepts either:
- * - a user object (preferred) -> will include id, isAdmin, isCaptain in payload
- * - or an id string -> will include only id in payload
- *
- * This keeps backward compatibility with existing calls that pass user._id.
- */
-
-// const generateToken = (userOrId) => {
-//   // If a string (or something that's not an object) was passed, treat it as id
-//   if (!userOrId || typeof userOrId === 'string' || typeof userOrId === 'number') {
-//     const id = typeof userOrId === 'string' || typeof userOrId === 'number' ? userOrId : undefined;
-//     return jwt.sign({ id }, process.env.JWT_SECRET, {
-//       expiresIn: '30d',
-//     });
-//   }
-
-//   // If a user object was passed, include flags
-//   const user = userOrId;
-//   return jwt.sign(
-//     {
-//       id: user._id,
-//       isAdmin: !!user.isAdmin,
-//       isCaptain: !!user.isCaptain,
-//     },
-//     process.env.JWT_SECRET,
-//     { expiresIn: '7d' }
-//   );
-// };
-
 
 const generateToken = (user) => {
   return jwt.sign(
@@ -100,25 +67,6 @@ export const register = async (req, res) => {
   }
 };
 
-
-// POST /api/auth/send-phone-otp
-// export const sendPhoneOtp = async (req, res) => {
-//   try {
-//     const { phone } = req.body;
-//     if (!phone) return res.status(400).json({ message: 'Phone is required' });
-
-//     const verification = await twilioClient.verify
-//       .services(TWILIO_VERIFY_SID)
-//       .verifications.create({ to: phone, channel: 'sms' });
-
-//     return res.json({ message: 'OTP sent', status: verification.status });
-//   } catch (error) {
-//     console.error('sendPhoneOtp error', error);
-//     return res.status(500).json({ message: 'Failed to send OTP' });
-//   }
-// };
-
-
 export const sendPhoneOtp = async (req, res) => {
   try {
     let { phone } = req.body;
@@ -156,37 +104,6 @@ export const sendPhoneOtp = async (req, res) => {
     res.status(500).json({ message: "Failed to send OTP" });
   }
 };
-
-// POST /api/auth/verify-phone-otp
-// export const verifyPhoneOtp = async (req, res) => {
-//   try {
-//     const { phone, code } = req.body;
-//     if (!phone || !code) return res.status(400).json({ message: 'Phone and code required' });
-
-//     const verificationCheck = await twilioClient.verify
-//       .services(TWILIO_VERIFY_SID)
-//       .verificationChecks.create({ to: phone, code });
-
-//     if (verificationCheck.status === 'approved') {
-//       const userId = req.user && req.user.id;
-//       if (!userId) return res.status(401).json({ message: 'Not authenticated' });
-
-//       const user = await User.findById(userId);
-//       if (!user) return res.status(404).json({ message: 'User not found' });
-
-//       user.phone = phone;
-//       user.phoneVerified = true;
-//       await user.save();
-
-//       return res.json({ message: 'Phone verified', phone: user.phone, phoneVerified: true });
-//     }
-//     return res.status(400).json({ message: 'Invalid code' });
-//   } catch (error) {
-//     console.error('verifyPhoneOtp error', error);
-//     return res.status(500).json({ message: 'Failed to verify OTP' });
-//   }
-// };
-
 export const verifyPhoneOtp = async (req, res) => {
   try {
     let { phone, code } = req.body;
@@ -499,12 +416,6 @@ if (restored) await user.save();
   }
 };
 
-/**
- * Update profile controller
- * PATCH /api/auth/me
- * Allows updating only safe fields: name, bio, kycData (phoneNumber, address, city, country)
- * Does NOT allow updating role, kycStatus, isAdmin, or other privileged fields.
- */
 
 export const updateProfile = async (req, res) => {
   try {
@@ -589,42 +500,6 @@ if (adharNumber !== undefined) {
   }
 };
 
-// for mobile
-// export const sendPhoneOtpLogin = async (req, res) => {
-//   try {
-//     let { phone } = req.body;
-
-//     if (!phone) {
-//       return res.status(400).json({ message: "Phone required" });
-//     }
-
-//     phone = phone.trim();
-
-//     if (!phone.startsWith("+")) {
-//       phone = `+91${phone}`;
-//     }
-
-//     console.log("OTP sending to:", phone);
-
-//     const verification = await twilioClient.verify.v2
-//       .services(TWILIO_VERIFY_SID)
-//       .verifications.create({
-//         to: phone,
-//         channel: "sms",
-//       });
-
-//     res.json({
-//       message: "OTP sent successfully",
-//       status: verification.status,
-//     });
-
-//   } catch (error) {
-//     console.error("FULL ERROR:", error);
-//     res.status(500).json({
-//       message: error.message,
-//     });
-//   }
-// };
 
 export const sendPhoneOtpLogin = async (req, res) => {
   try {
@@ -657,81 +532,6 @@ export const sendPhoneOtpLogin = async (req, res) => {
     res.status(500).json({ message: error.message });
   }
 };
-
-// export const verifyPhoneOtpLogin = async (req, res) => {
-//   try {
-//     let { phone, code, name } = req.body;
-
-//     // ✅ Validation
-//     if (!phone || !code) {
-//       return res.status(400).json({
-//         message: "Phone and OTP are required",
-//       });
-//     }
-
-//     // ✅ Normalize phone (IMPORTANT)
-//     phone = phone.trim();
-//     if (!phone.startsWith("+")) {
-//       phone = `+91${phone}`;
-//     }
-
-//     // ✅ Verify OTP (FIXED v2 API)
-//     const verificationCheck = await twilioClient.verify.v2
-//       .services(TWILIO_VERIFY_SID)
-//       .verificationChecks.create({
-//         to: phone,
-//         code,
-//       });
-
-//     if (verificationCheck.status !== "approved") {
-//       return res.status(400).json({ message: "Invalid OTP" });
-//     }
-
-//     // ✅ Find user by phone
-//     let user = await User.findOne({ phone });
-
-//     // ✅ If NOT exists → auto register
-//     if (!user) {
-//       user = await User.create({
-//         name: name?.trim() || "User",
-//         phone,
-//         phoneVerified: true,
-//         isVerified: true,
-//       });
-//     } else {
-//       // ✅ If exists → ensure verified
-//       if (!user.phoneVerified) {
-//         user.phoneVerified = true;
-//         user.isVerified = true;
-//         await user.save();
-//       }
-//     }
-
-//     // ✅ Generate JWT (use full user object)
-//     const token = generateToken(user);
-
-//     return res.json({
-//       message: "Login successful",
-//       token,
-//       user: {
-//         id: user._id,
-//         name: user.name,
-//         phone: user.phone,
-//         isVerified: user.isVerified,
-//       },
-//     });
-
-//   } catch (error) {
-//     console.error("OTP Login Error:", error);
-
-//     return res.status(500).json({
-//       message: error.message || "OTP verification failed",
-//     });
-//   }
-// };
-
-
-// helper: upload buffer to cloudinary
 
 export const verifyPhoneOtpLogin = async (req, res) => {
   try {
@@ -960,8 +760,10 @@ export const onBoarding = async (req, res) => {
 
     // 📧 Send agreement mail
     await sendAgreementMail({
-      email: user.email,
-      name: user.name,
+  email: user.email,
+  name: user.name,
+  userCode: profile.userCode,
+  profileData: profile,
       pdfUrl:
         "https://res.cloudinary.com/dfyyhjder/image/upload/v1774416330/parkfinder/aadhar/p2seaybiwvuotvo7jd3m.png",
     });
@@ -1017,5 +819,173 @@ export const acceptTerms = async (req, res) => {
 
   } catch (error) {
     res.status(500).json({ error });
+  }
+};
+
+
+export const getMyOnboarding = async (req, res) => {
+  try {
+    const userId = req.user._id;
+
+    const profile = await CaptainProfile.findOne({ user: userId })
+      .populate("approvedBy", "name email");
+
+    if (!profile) {
+      return res.status(404).json({
+        success: false,
+        message: "Onboarding not found",
+      });
+    }
+
+    return res.json({
+      success: true,
+      profile,
+    });
+
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+export const requestOnboardingUpdate = async (req, res) => {
+  try {
+    const userId = req.user._id;
+
+    const profile = await CaptainProfile.findOne({ user: userId });
+
+    if (!profile) {
+      return res.status(404).json({
+        success: false,
+        message: "Profile not found",
+      });
+    }
+
+    // ❌ Already pending request
+    if (profile.updateRequest?.status === "pending") {
+      return res.status(400).json({
+        success: false,
+        message: "Update request already pending",
+      });
+    }
+
+    const {
+      phone,
+      parkName,
+      businessType,
+      gstDetails,
+      alternatePhone
+    } = req.body;
+
+    let changes = {};
+
+    // ✅ Compare and store only changed values
+
+    if (phone && phone !== profile.phone) {
+      changes.phone = phone;
+    }
+        if (alternatePhone && alternatePhone !== profile.alternatePhone) {
+      changes.alternatePhone = alternatePhone;
+    }
+
+    if (parkName && parkName !== profile.parkName) {
+      changes.parkName = parkName;
+    }
+
+    if (businessType && businessType !== profile.businessType) {
+      changes.businessType = businessType;
+    }
+
+    if (gstDetails) {
+      const gstChanges = {};
+
+      if (gstDetails.gstNumber !== profile.gstDetails?.gstNumber) {
+        gstChanges.gstNumber = gstDetails.gstNumber;
+      }
+
+      if (gstDetails.gstEmail !== profile.gstDetails?.gstEmail) {
+        gstChanges.gstEmail = gstDetails.gstEmail;
+      }
+
+      if (gstDetails.gstAddress !== profile.gstDetails?.gstAddress) {
+        gstChanges.gstAddress = gstDetails.gstAddress;
+      }
+
+      if (gstDetails.gstRegisteredNumber !== profile.gstDetails?.gstRegisteredNumber) {
+        gstChanges.gstRegisteredNumber = gstDetails.gstRegisteredNumber;
+      }
+
+      if (Object.keys(gstChanges).length > 0) {
+        changes.gstDetails = gstChanges;
+      }
+    }
+
+    // ❌ No changes
+    if (Object.keys(changes).length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "No changes detected",
+      });
+    }
+
+    // ✅ Save request
+    profile.updateRequest = {
+      status: "pending",
+      requestedData: changes,
+      requestedAt: new Date(),
+    };
+
+    await profile.save();
+
+    return res.json({
+      success: true,
+      message: "Update request submitted successfully",
+      requestedChanges: changes,
+    });
+
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+export const approveUpdateRequest = async (req, res) => {
+  try {
+    const { profileId } = req.params;
+
+    const profile = await CaptainProfile.findById(profileId);
+
+    if (!profile || profile.updateRequest.status !== "pending") {
+      return res.status(400).json({
+        message: "No pending request",
+      });
+    }
+
+    const changes = profile.updateRequest.requestedData;
+
+    // ✅ Apply changes
+    Object.keys(changes).forEach((key) => {
+      if (key === "gstDetails") {
+        profile.gstDetails = {
+          ...profile.gstDetails,
+          ...changes.gstDetails,
+        };
+      } else {
+        profile[key] = changes[key];
+      }
+    });
+
+    // ✅ Update status
+    profile.updateRequest.status = "approved";
+    profile.updateRequest.reviewedAt = new Date();
+
+    await profile.save();
+
+    res.json({
+      success: true,
+      message: "Update approved",
+      profile,
+    });
+
+  } catch (error) {
+    res.status(500).json({ message: error.message });
   }
 };
