@@ -173,7 +173,7 @@ pricing: {
   amenities: [
     {
       type: String,
-      enum: ["covered", "security", "charging", "cctv", "wheelchair"],
+      enum: ["covered", "security", "charging", "cctv", "wheelchair","concrete_surface","open_land","valet_parking"],
     },
   ],
   // availableSpots: {
