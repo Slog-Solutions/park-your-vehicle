@@ -122,7 +122,7 @@ export const createBooking = async (req, res) => {
     }
 
     // Overlap count
-    const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active'];
+    const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active','overdue'];
     const overlapQuery = {
       parkingSpace: parkingSpace._id,
       startTime: { $lt: parsedEnd },
@@ -421,7 +421,7 @@ if (durationType === "pass") {
       return res.status(400).json({ message: 'endTime must be after startTime' });
     }
 
-    const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active'];
+    const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active', 'overdue'];
     const overlappingCount = await Booking.countDocuments({
       parkingSpace: parkingSpace._id,
       startTime: { $lt: parsedEnd },
@@ -1554,24 +1554,6 @@ export const verifySecondOtp = async (req, res) => {
         fineRequired: true,
       });
     }
-
-    // if (booking.secondOtpProvider === 'twilio_verify') {
-    //   let phone = booking.secondOtpPhone || booking.contactNumber || '';
-    //   if (!phone && booking.user?._id) {
-    //     const customer = await ParkFinderSecondUser.findById(booking.user._id).select('phone');
-    //     phone = customer?.phone || '';
-    //   }
-    //   const approved = await verifyTwilioCode({ to: phone, code: otp });
-    //   if (!approved) return res.status(400).json({ message: 'Invalid OTP' });
-    // } else {
-    //   // if (!booking.secondOtp || !booking.secondOtpExpires)
-    //   if(!booking.secondOtp )
-        
-    //     return res.status(400).json({ message: 'Second OTP not generated for this booking' });
-    //   // if (new Date(booking.secondOtpExpires) < new Date())
-    //   //   return res.status(400).json({ message: 'Second OTP expired' });
-    //   if (booking.secondOtp.toString().trim() !== otp) return res.status(400).json({ message: 'Invalid OTP' });
-    // }
 
     if (!booking.secondOtp) {
   return res.status(400).json({ message: "Second OTP not generated" });
