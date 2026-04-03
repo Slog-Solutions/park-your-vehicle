@@ -125,14 +125,19 @@ export const createBooking = async (req, res) => {
     const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active','overdue'];
     const overlapQuery = {
       parkingSpace: parkingSpace._id,
-      startTime: { $lt: parsedEnd },
+      // startTime: { $lt: parsedEnd },
       // endTime: { $gt: parsedStart },
       status: { $in: overlappingStatuses },
       paymentStatus: "paid",
 
-        $or: [
-    { endTime: { $gt: parsedStart } },
-    { status: "overdue" } // 🔥 THIS IS KEY
+  $or: [
+    {
+      startTime: { $lt: parsedEnd },
+      sessionEndAt: { $gt: parsedStart }
+    },
+    {
+      status: "overdue"
+    }
   ]
     };
 
@@ -429,14 +434,19 @@ if (durationType === "pass") {
     const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active', 'overdue'];
     const overlappingCount = await Booking.countDocuments({
       parkingSpace: parkingSpace._id,
-      startTime: { $lt: parsedEnd },
+      // startTime: { $lt: parsedEnd },
       // endTime: { $gt: parsedStart },
       status: { $in: overlappingStatuses },
       paymentStatus: "paid",
 
-        $or: [
-    { endTime: { $gt: parsedStart } },
-    { status: "overdue" } // 🔥 THIS IS KEY
+  $or: [
+    {
+      startTime: { $lt: parsedEnd },
+      sessionEndAt: { $gt: parsedStart }
+    },
+    {
+      status: "overdue"
+    }
   ]
     });
 

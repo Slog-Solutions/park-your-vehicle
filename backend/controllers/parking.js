@@ -710,13 +710,31 @@ out.totalSpots = totalSpots;
 
 if (parsedStart && parsedEnd) {
 
-  const overlappingCount = await Booking.countDocuments({
-    parkingSpace: p._id,
-    startTime: { $lt: parsedEnd },
-    endTime: { $gt: parsedStart },
-    status: { $in: ["accepted", "active"] },
-    paymentStatus: "paid"
-  });
+  // const overlappingCount = await Booking.countDocuments({
+  //   parkingSpace: p._id,
+  //   startTime: { $lt: parsedEnd },
+  //   endTime: { $gt: parsedStart },
+  //   status: { $in: ["accepted", "active"] },
+  //   paymentStatus: "paid"
+  // });
+
+  const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active', 'overdue'];
+
+const overlappingCount = await Booking.countDocuments({
+  parkingSpace: p._id,
+  paymentStatus: "paid",
+  status: { $in: overlappingStatuses },
+
+  $or: [
+    {
+      startTime: { $lt: parsedEnd },
+      sessionEndAt: { $gt: parsedStart }
+    },
+    {
+      status: "overdue"
+    }
+  ]
+});
 
   out.availableSpots = Math.max(0, totalSpots - overlappingCount);
 
