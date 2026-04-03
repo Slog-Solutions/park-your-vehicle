@@ -66,7 +66,10 @@ const parkingSpaceSchema = new mongoose.Schema({
     type: Number,
     // required: true,
   },
-
+  lateFeePerHour:{
+    type:Number,
+    default:0
+  },
 
 pricing: {
   hourly: {

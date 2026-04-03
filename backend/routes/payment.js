@@ -35,6 +35,7 @@ import { sendNotificationToUser } from '../cronjob.js';
 import { markCouponUsed } from '../controllers/coupon.controller.js';
 import User from '../models/User.js';
 import { StatePricing } from "../models/statePricing.model.js";
+import { NumberListInstance } from 'twilio/lib/rest/pricing/v2/voice/number.js';
 
 
 
@@ -1097,12 +1098,10 @@ router.post("/charge-fee", protect, async (req, res) => {
 
     const state = parking.address?.state?.toLowerCase().trim();
 
-    const baseAmount = Number(booking.basePrice);
+    const baseAmount = Number(booking.priceAfterDiscount || booking.basePrice);
 
-if (booking.totalPrice !== booking.basePrice) {
-
+if (booking.chargesApplied) {
   const config = await StatePricing.findOne({ state });
-
   if (!config) {
     return res.status(404).json({
       success: false,
@@ -1110,7 +1109,7 @@ if (booking.totalPrice !== booking.basePrice) {
     });
   }
 
-  const baseAmount = Number(booking.basePrice);
+  const baseAmount = Number(booking.priceAfterDiscount || booking.basePrice)
 
   // 🔁 rebuild breakdown (NO price change)
   const convenience = calculateFee(config.convenienceFee);
@@ -1172,63 +1171,6 @@ if (booking.totalPrice !== booking.basePrice) {
   });
 }
 
-    // ✅ prevent double charge
-// if (booking.convenienceFee || booking.handlingFee || booking.lateFee) {
-
-//   const config = await StatePricing.findOne({ state });
-
-//   if (!config) {
-//     return res.status(404).json({
-//       success: false,
-//       message: "State pricing not found",
-//     });
-//   }
-
-//   // 🔁 rebuild detailed fees
-//   const convenience = calculateFee(config.convenienceFee);
-//   const handling = calculateFee(config.handlingFee);
-
-//   const late =
-//     booking.status === "overdue"
-//       ? calculateFee(config.lateFee)
-//       : {
-//           originalAmount: 0,
-//           discountType: "flat",
-//           discountValue: 0,
-//           discountAmount: 0,
-//           finalAmount: 0,
-//         };
-
-//   const totalFees =
-//     convenience.finalAmount +
-//     handling.finalAmount +
-//     late.finalAmount;
-
-//   const gstPercent = config.gstPercent || 0;
-//   const gstAmount = (baseAmount * gstPercent) / 100;
-
-//   return res.status(200).json({
-//     success: true,
-//     message: "Charge already calculated",
-
-//     data: {
-//       baseAmount: Number(baseAmount.toFixed(2)),
-
-//       fees: {
-//         convenienceFee: convenience,
-//         handlingFee: handling,
-//         lateFee: late,
-//       },
-
-//       summary: {
-//         totalFees: Number(totalFees.toFixed(2)),
-//         gstPercent,
-//         gstAmount: Number(gstAmount.toFixed(2)),
-//         finalAmount: Number(booking.totalPrice.toFixed(2)),
-//       },
-//     },
-//   });
-// }
 
     // ✅ get state pricing
     const config = await StatePricing.findOne({ state });
@@ -1274,7 +1216,7 @@ if (booking.totalPrice !== booking.basePrice) {
     booking.handlingFee = handling.finalAmount;
     booking.lateFee = late.finalAmount;
     booking.totalPrice = Number(finalAmount.toFixed(2));
-
+booking.chargesApplied = true;
     await booking.save();
 
     // ✅ RESPONSE (detailed)

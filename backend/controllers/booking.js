@@ -196,14 +196,30 @@ if (durationType === "pass") {
   passType
 });
 
+// ✅ Discount
+const discountPercent = Number(parkingSpace.discount || 0);
+
+const discountAmount = Math.round(
+  (totalPrice * discountPercent) / 100
+);
+
+const priceAfterDiscount = totalPrice - discountAmount;
+
     // Create booking
     const booking = new Booking({
       user: req.user._id,
       parkingSpace: parkingSpaceId,
       startTime: parsedStart,
       endTime: parsedEnd,
-     basePrice: totalPrice,   // 🔥 original price
-      totalPrice: totalPrice,  // will be updated later
+  // 🔥 PRICE BREAKDOWN
+  basePrice: totalPrice,
+  discountPercent,
+  discountAmount,
+  priceAfterDiscount,
+  totalPrice: priceAfterDiscount,
+
+  // 🔥 FLAG
+  chargesApplied: false,
       pricePerHour: parkingSpace.pricePerHour,
       pricePerHour,
       vehicleNumber,
@@ -491,14 +507,25 @@ const totalPrice = calculatePrice({
   passType
 });
 
+const discountPercent = Number(parkingSpace.discount || 0);
+
+const discountAmount = Math.round(
+  (totalPrice * discountPercent) / 100
+);
+
+const priceAfterDiscount = totalPrice - discountAmount;
+
 
     const booking = new Booking({
       user: customer._id,
       parkingSpace: parkingSpace._id,
       startTime: parsedStart,
       endTime: parsedEnd,
-      basePrice: totalPrice,   // actual price
-      totalPrice: totalPrice,  // will be updated later
+basePrice: totalPrice,
+discountPercent,
+discountAmount,
+priceAfterDiscount,
+totalPrice: priceAfterDiscount,
       pricePerHour,
       vehicleNumber,
       customerName: String(customerName).trim(),

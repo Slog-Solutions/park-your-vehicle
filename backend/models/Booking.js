@@ -95,6 +95,11 @@ lateFee: { type: Number, default: 0 },
     required: true,
     default: 0,
   },
+  discountPercent: { type: Number, default: 0 },
+discountAmount: { type: Number, default: 0 },
+priceAfterDiscount: { type: Number, default: 0 },
+
+chargesApplied: { type: Boolean, default: false },
   sellerRatedBuyer: { type: Boolean, default: false },
 
   vehicleNumber: String,
