@@ -106,7 +106,8 @@ export const registerParkingSpace = async (req, res) => {
       registrationType,
   startDateTime,
   endDateTime,
-  pricing
+  pricing,
+  lateFeePerHour
     } = req.body;
 
     let pricingParsed = pricing;
@@ -298,6 +299,7 @@ const parkingSpace = new ParkingSpace({
   registrationType:registrationType,
 startDateTime: registrationType === "duration" ? startDateTime : null,
 endDateTime: registrationType === "duration" ? endDateTime : null,
+lateFeePerHour: Number(lateFeePerHour) || 0
 });
 
     await parkingSpace.save();
