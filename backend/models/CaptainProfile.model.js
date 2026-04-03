@@ -9,6 +9,11 @@ const captainProfileSchema = new mongoose.Schema(
       required: true,
       unique: true,
     },
+    userCode: {
+  type: String,
+  unique: true,
+  index: true,
+},
     name:{
       type:String,
       required:true
@@ -25,7 +30,6 @@ const captainProfileSchema = new mongoose.Schema(
     // 📞 Contact
     alternatePhone: {
       type: String,
-      required: true,
     },
     picture:{
       type:String,
@@ -140,6 +144,7 @@ addressAsPerAadhar: {
       default: null,
     },
 
+
     // 👨‍💼 Approved by admin
     approvedBy: {
       type: mongoose.Schema.Types.ObjectId,
@@ -151,6 +156,29 @@ addressAsPerAadhar: {
       type: Date,
       default: null,
     },
+
+    updateRequest: {
+  status: {
+    type: String,
+    enum: ["none", "pending", "approved", "rejected"],
+    default: "none",
+  },
+  requestedData: {
+    phone: String,
+    alternatePhone:String,
+    parkName: String,
+    businessType: String,
+    gstDetails: {
+      gstNumber: String,
+      gstEmail: String,
+      gstAddress: String,
+      gstRegisteredNumber: String,
+    },
+  },
+  requestedAt: Date,
+  reviewedAt: Date,
+  rejectionReason: String,
+},
 
     // 🕒 Timestamps
     createdAt: {
@@ -186,6 +214,30 @@ captainProfileSchema.pre("save", function (next) {
     if (!this.parkName || !this.address?.fullAddress) {
       return next(new Error("Parking name and address required"));
     }
+  }
+
+  next();
+});
+
+captainProfileSchema.pre("save", async function (next) {
+  if (!this.userCode) {
+    const base = this.name.toLowerCase().replace(/\s+/g, "");
+
+    let unique = false;
+    let generatedCode;
+
+    while (!unique) {
+      const random = Math.floor(1000 + Math.random() * 9000);
+      generatedCode = `${base}${random}`;
+
+      const exists = await mongoose.models.CaptainProfile.findOne({
+        userCode: generatedCode,
+      });
+
+      if (!exists) unique = true;
+    }
+
+    this.userCode = generatedCode;
   }
 
   next();
