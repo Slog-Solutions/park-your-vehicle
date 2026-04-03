@@ -126,9 +126,14 @@ export const createBooking = async (req, res) => {
     const overlapQuery = {
       parkingSpace: parkingSpace._id,
       startTime: { $lt: parsedEnd },
-      endTime: { $gt: parsedStart },
+      // endTime: { $gt: parsedStart },
       status: { $in: overlappingStatuses },
-      paymentStatus: "paid"
+      paymentStatus: "paid",
+
+        $or: [
+    { endTime: { $gt: parsedStart } },
+    { status: "overdue" } // 🔥 THIS IS KEY
+  ]
     };
 
     const overlappingCount = await Booking.countDocuments(overlapQuery);
@@ -425,9 +430,14 @@ if (durationType === "pass") {
     const overlappingCount = await Booking.countDocuments({
       parkingSpace: parkingSpace._id,
       startTime: { $lt: parsedEnd },
-      endTime: { $gt: parsedStart },
+      // endTime: { $gt: parsedStart },
       status: { $in: overlappingStatuses },
       paymentStatus: "paid",
+
+        $or: [
+    { endTime: { $gt: parsedStart } },
+    { status: "overdue" } // 🔥 THIS IS KEY
+  ]
     });
 
     const totalSpots = Number(parkingSpace.totalSpots ?? 1);
