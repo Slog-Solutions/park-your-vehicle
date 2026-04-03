@@ -840,7 +840,7 @@ export const onBoarding = async (req, res) => {
     } = req.body;
 
     // ✅ Basic validation
-    if (!alternatePhone || !aadharNumber || !businessType) {
+    if ( !aadharNumber || !businessType) {
       return res.status(400).json({
         success: false,
         message: "Missing required fields",
