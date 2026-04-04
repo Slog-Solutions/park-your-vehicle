@@ -262,7 +262,10 @@ checkoutReminderSent: {
     type: Boolean,
     default: false,
   },
-
+graceNotified: {
+  type: Boolean,
+  default: false
+},
 
   createdAt: {
     type: Date,

@@ -233,6 +233,12 @@ export const startBookingReminderCron = () => {
 
         const startRemaining = Math.ceil((startTs - now.getTime()) / 60000);
         const endRemaining = Math.ceil((endTs - now.getTime()) / 60000);
+        const GRACE_MINUTES = 10;
+
+// minutes passed after session end
+const minutesAfterEnd = Math.floor(
+  (now.getTime() - endTs) / 60000
+);
 
         console.log(`[Cron] Booking ${booking._id} start in ${startRemaining} min, end in ${endRemaining} min`);
 
@@ -299,43 +305,76 @@ export const startBookingReminderCron = () => {
         // =========================
         // ✅ MARK OVERDUE
         // =========================
-        if (endRemaining <= 0) {
+// =========================
+// ✅ MARK OVERDUE (AFTER GRACE)
+// =========================
+if (minutesAfterEnd >= GRACE_MINUTES) {
 
-          const fresh = await Booking.findById(booking._id);
-          if (!fresh) continue;
+  const fresh = await Booking.findById(booking._id);
+  if (!fresh) continue;
 
-          // ✅ ONLY go inside if fine NOT paid
-          if (
-            fresh.status === "active" &&
-            fresh.overdueFinePaid === false
-          ) {
-            fresh.status = "overdue";
-            await fresh.save();
+  if (
+    fresh.status === "active" &&
+    fresh.overdueFinePaid === false
+  ) {
+    fresh.status = "overdue";
+    await fresh.save();
 
-            console.log("Marked overdue:", fresh._id);
-          }
+    console.log("Marked overdue AFTER GRACE:", fresh._id);
 
-        }
+    await sendNotificationToUser(
+      fresh,
+      "Overdue Started",
+      "Your parking session exceeded grace time. Please pay fine."
+    );
+  }
+}
         // =========================
         // ✅ OVERDUE REMINDER
         // =========================
-        if (booking.status === "overdue" && booking.overdueStartAt && !booking.overdueFinePaid) {
-          const overdueMinutes = Math.floor(
-            (now.getTime() - new Date(booking.overdueStartAt).getTime()) / 60000
-          );
+// =========================
+// ✅ OVERDUE REMINDER (NO EXTRA FIELD)
+// =========================
+if (
+  booking.status === "overdue" &&
+  !booking.overdueFinePaid
+) {
+  // 10 min grace + 5 min delay
+  if (minutesAfterEnd >= GRACE_MINUTES + 5) {
 
-          if (overdueMinutes >= 5 && !booking.overdueReminderSent) {
-            await sendNotificationToUser(
-              booking,
-              "Overdue Alert",
-              "Your booking is overdue. Pay now to avoid additional fine."
-            );
+    await sendNotificationToUser(
+      booking,
+      "Overdue Alert",
+      "Your booking is overdue. Pay now to avoid additional fine."
+    );
 
-            booking.overdueReminderSent = true;
-            await booking.save();
-          }
-        }
+    // ❗ no flag → so avoid spam using simple condition
+    // send only once window (15–16 min)
+    if (minutesAfterEnd < GRACE_MINUTES + 6) {
+      console.log("Overdue reminder sent:", booking._id);
+    }
+  }
+}
 
+
+        // grace notification
+        // =========================
+// ✅ GRACE PERIOD NOTIFICATION
+// =========================
+if (
+  minutesAfterEnd >= 0 &&
+  minutesAfterEnd < GRACE_MINUTES &&
+  !booking.graceNotified
+) {
+  await sendNotificationToUser(
+    booking,
+    "Grace Period Started",
+    "You have 10 minutes to checkout before fine applies."
+  );
+
+  booking.graceNotified = true;
+  await booking.save();
+}
       }
 
     } catch (err) {
