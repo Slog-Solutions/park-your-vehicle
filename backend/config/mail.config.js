@@ -145,4 +145,114 @@ ${pdfUrl}
   }
 };
 
+export const sendParkStatusMail = async ({
+  email,
+  name,
+  parkName,
+  status,
+}) => {
+  try {
+    let subject = "";
+    let message = "";
+
+    // 🎯 Dynamic content based on status
+    if (status === "submitted") {
+      subject = " Your Parking is Submitted Successfully";
+      message = "Your park has been approved. You can now start parking services.";
+    }
+
+    if (status === "approved") {
+      subject = " Your Parking is Approved & Live";
+      message = "Your park is now live and visible to users.";
+    }
+
+    if (status === "rejected") {
+      subject = " Your Parking Submission was Rejected";
+      message = "Your park submission was rejected. Please update details and try again.";
+    }
+
+          if (status === "active") {
+  title = " Park is Now Active";
+  body = "Your parking is now active and users can start booking.";
+}
+
+      if (status === "inactive") {
+  title = " Park is Now In-Active";
+  body = "Your parking is now in-active.";
+}
+
+    await transporter.sendMail({
+      from: `"ParkFinder" <${process.env.SMTP_MAIL_USER}>`,
+      to: email,
+      subject,
+
+      // ✅ Plain text fallback
+      text: `
+Hello ${name},
+
+Your parking "${parkName}" status has been updated to: ${status.toUpperCase()}
+
+${message}
+
+- Team ParkFinder
+      `,
+
+      // ✅ HTML Email
+      html: `
+        <div style="font-family: Arial, sans-serif; background:#f5f7fb; padding:20px;">
+          
+          <div style="max-width:600px; margin:auto; background:#ffffff; border-radius:10px; padding:20px;">
+            
+            <h2 style="color:#4CAF50;">🚗 Park Status Update</h2>
+
+            <p>Hello <b>${name}</b>,</p>
+
+            <p>Your park <b>${parkName}</b> status has been updated.</p>
+
+            <div style="background:#eef7ff; padding:12px; border-radius:6px; margin:15px 0;">
+              <p style="margin:0;">
+                📌 <b>Status:</b> ${status.toUpperCase()}
+              </p>
+            </div>
+
+            <p>${message}</p>
+
+            ${
+              status === "approved"
+                ? `<div style="margin-top:15px; padding:10px; background:#e6ffed; border-radius:6px;">
+                     🚀 Your parking is now LIVE and users can book slots.
+                   </div>`
+                : ""
+            }
+
+            ${
+              status === "rejected"
+                ? `<div style="margin-top:15px; padding:10px; background:#ffe6e6; border-radius:6px;">
+                     ❗ Please review your details and resubmit your park.
+                   </div>`
+                : ""
+            }
+
+            <p style="margin-top:30px; font-size:14px; color:#777;">
+              If you have any questions, contact our support team.
+            </p>
+
+            <hr/>
+
+            <p style="font-size:12px; color:#aaa;">
+              — Team ParkFinder
+            </p>
+
+          </div>
+        </div>
+      `,
+    });
+
+    console.log("✅ Park status email sent successfully");
+
+  } catch (error) {
+    console.error("❌ Park status email failed:", error.message);
+  }
+};
+
 export default transporter

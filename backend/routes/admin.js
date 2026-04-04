@@ -13,6 +13,7 @@ import DeviceToken from '../models/DeviceToken.js';
 import PartnerClient from '../models/PartnerClient.js';
 import crypto from 'crypto';
 import { FlatESLint } from "eslint/use-at-your-own-risk";
+import { sendParkStatusMail } from "../config/mail.config.js";
 
 const router = express.Router();
 
@@ -579,15 +580,158 @@ router.get("/parkingspaces", protect, adminOnly, async (req, res) => {
   }
 });
 
+// router.put("/parkingspaces/:id", protect, adminOnly, async (req, res) => {
+//   try {
+//     const { id } = req.params;
+//     const updateData = req.body;
+//     const space = await ParkingSpace.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
+//     if (!space) return res.status(404).json({ error: "Parking space not found" });
+//     res.json({ space });
+//   } catch (err) {
+//     console.error("Error updating parking space:", err);
+//     res.status(500).json({ error: err.message });
+//   }
+// });
+
+
 router.put("/parkingspaces/:id", protect, adminOnly, async (req, res) => {
   try {
     const { id } = req.params;
     const updateData = req.body;
-    const space = await ParkingSpace.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
-    if (!space) return res.status(404).json({ error: "Parking space not found" });
-    res.json({ space });
+
+    console.log("🔧 Admin updating parking:", id);
+    console.log("📦 Incoming updateData:", updateData);
+
+    // ✅ Get existing data
+    const existingSpace = await ParkingSpace.findById(id).populate("owner");
+
+    if (!existingSpace) {
+      console.log("❌ Parking not found");
+      return res.status(404).json({ error: "Parking space not found" });
+    }
+
+    const oldStatus = existingSpace.status;
+    console.log("📌 Old Status:", oldStatus);
+
+    // ✅ Update parking
+    const space = await ParkingSpace.findByIdAndUpdate(
+      id,
+      updateData,
+      { new: true, runValidators: true }
+    ).populate("owner");
+
+    const newStatus = space.status;
+    console.log("📌 New Status:", newStatus);
+
+    // 🎯 Check status change
+    if (oldStatus !== newStatus) {
+      console.log("🚀 Status changed → triggering notification + email");
+
+      const owner = space.owner;
+
+      console.log("👤 Owner:", {
+        id: owner._id,
+        email: owner.email,
+        name: owner.name,
+      });
+
+      // =========================
+      // 🔔 PUSH NOTIFICATION
+      // =========================
+
+
+const tokensDoc = await UserToken.find({ userId: owner._id });
+const tokens = tokensDoc.map(t => t.token);
+
+      console.log("📱 Tokens found:", tokens.length);
+
+      let title = "";
+      let body = "";
+
+      if (newStatus === "submitted") {
+        title = " Park Submitted Successfully";
+        body = "Your parking is submitted. You can now start parking services.";
+      }
+
+      if (newStatus === "approved") {
+        title = " Park Approved";
+        body = "Your parking is now live and visible to users.";
+      }
+
+      if (newStatus === "rejected") {
+        title = " Park Rejected";
+        body = "Your parking submission was rejected. Please review and update.";
+      }
+
+      if (newStatus === "active") {
+  title = " Park is Now Active";
+  body = "Your parking is now active and users can start booking.";
+}
+
+      if (newStatus === "inactive") {
+  title = " Park is Now In-Active";
+  body = "Your parking is now in-active.";
+}
+
+      if (tokens.length > 0 && title) {
+        try {
+          console.log("📤 Sending push notification...");
+          
+          const response = await NotificationService.sendToMultiple(
+            tokens,
+            title,
+            body,
+            {
+              type: "PARK_STATUS_UPDATE",
+              parkId: space._id.toString(),
+              status: newStatus,
+            }
+          );
+
+console.log("📊 FULL Firebase Response:", JSON.stringify(response, null, 2));
+
+        } catch (err) {
+          console.error("❌ Notification failed:", err.message);
+        }
+      } else {
+        console.log("⚠️ No tokens or title missing → notification skipped");
+      }
+
+      // =========================
+      // 📧 EMAIL
+      // =========================
+      if (title) {
+        try {
+          console.log("📧 Sending email to:", owner.email);
+
+          await sendParkStatusMail({
+            email: owner.email,
+            name: owner.name,
+            parkName: space.title,
+            status: newStatus,
+          });
+
+          console.log("✅ Email sent successfully");
+
+        } catch (err) {
+          console.error("❌ Email failed:", err.message);
+        }
+      } else {
+        console.log("⚠️ Email skipped (no title)");
+      }
+
+    } else {
+      console.log("ℹ️ Status not changed → no notification/email");
+    }
+
+    return res.json({
+      success: true,
+      message: "Parking space updated successfully",
+      space,
+    });
+
   } catch (err) {
-    console.error("Error updating parking space:", err);
+    console.error("❌ Error updating parking space:", err);
     res.status(500).json({ error: err.message });
   }
 });
