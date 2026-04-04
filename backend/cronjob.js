@@ -339,19 +339,22 @@ if (
   booking.status === "overdue" &&
   !booking.overdueFinePaid
 ) {
-  // 10 min grace + 5 min delay
-  if (minutesAfterEnd >= GRACE_MINUTES + 5) {
+  const reminderStart = GRACE_MINUTES + 1; // 15 min
 
-    await sendNotificationToUser(
-      booking,
-      "Overdue Alert",
-      "Your booking is overdue. Pay now to avoid additional fine."
-    );
+  if (minutesAfterEnd >= reminderStart) {
 
-    // ❗ no flag → so avoid spam using simple condition
-    // send only once window (15–16 min)
-    if (minutesAfterEnd < GRACE_MINUTES + 6) {
-      console.log("Overdue reminder sent:", booking._id);
+    const diff = minutesAfterEnd - reminderStart;
+
+    // ✅ send at 15, 25, 35, 45...
+    if (diff % 10 === 0) {
+
+      await sendNotificationToUser(
+        booking,
+        "Overdue Alert",
+        "Your booking is overdue. Pay now to avoid additional fine."
+      );
+
+      console.log("Overdue reminder sent:", booking._id, "at", minutesAfterEnd);
     }
   }
 }
