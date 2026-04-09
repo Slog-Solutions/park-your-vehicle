@@ -804,157 +804,644 @@ data.map((item: any) => React.createElement(cardComponent, {
       );
     };
 
-      const SpaceEditModal = ({ space, onClose, onSave }: any) => {
-    const [formData, setFormData] = useState<any>(space || {});
-    const [hasChanges, setHasChanges] = useState(false);
+  //     const SpaceEditModal = ({ space, onClose, onSave }: any) => {
+  //   const [formData, setFormData] = useState<any>(space || {});
+  //   const [hasChanges, setHasChanges] = useState(false);
 
-    useEffect(() => {
-      setFormData(space || {});
-      setHasChanges(false);
-    }, [space]);
+  //   useEffect(() => {
+  //     setFormData(space || {});
+  //     setHasChanges(false);
+  //   }, [space]);
 
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      setFormData({ ...formData, [e.target.name]: e.target.value });
-      setHasChanges(true);
-    };
+  //   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  //     setFormData({ ...formData, [e.target.name]: e.target.value });
+  //     setHasChanges(true);
+  //   };
 
-    const handleDropdownChange = (field: string, value: any) => {
-      setFormData({ ...formData, [field]: value });
-      setHasChanges(true);
-    };
+  //   const handleDropdownChange = (field: string, value: any) => {
+  //     setFormData({ ...formData, [field]: value });
+  //     setHasChanges(true);
+  //   };
 
-    const handleSubmit = async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!hasChanges) {
-        alert("No changes to save");
-        return;
-      }
-      try {
-        await api.put(`/admin/parkingspaces/${space._id}`, formData);
-        alert("Parking space updated successfully");
-        onSave();
-        onClose();
-      } catch (err) {
-        console.error("Error updating parking space:", err);
-        alert("Failed to update parking space");
-      }
-    };
+  //   const handleSubmit = async (e: React.FormEvent) => {
+  //     e.preventDefault();
+  //     if (!hasChanges) {
+  //       alert("No changes to save");
+  //       return;
+  //     }
+  //     try {
+  //       await api.put(`/admin/parkingspaces/${space._id}`, formData);
+  //       alert("Parking space updated successfully");
+  //       onSave();
+  //       onClose();
+  //     } catch (err) {
+  //       console.error("Error updating parking space:", err);
+  //       alert("Failed to update parking space");
+  //     }
+  //   };
 
-    const handleDelete = async () => {
-      if (window.confirm("Are you sure you want to delete this parking space?")) {
-        try {
-          await api.delete(`/admin/parkingspaces/${space._id}`);
-          alert("Parking space deleted successfully");
-          onSave();
-          onClose();
-        } catch (err) {
-          console.error("Error deleting parking space:", err);
-          alert("Failed to delete parking space");
-        }
-      }
-    };
+  //   const handleDelete = async () => {
+  //     if (window.confirm("Are you sure you want to delete this parking space?")) {
+  //       try {
+  //         await api.delete(`/admin/parkingspaces/${space._id}`);
+  //         alert("Parking space deleted successfully");
+  //         onSave();
+  //         onClose();
+  //       } catch (err) {
+  //         console.error("Error deleting parking space:", err);
+  //         alert("Failed to delete parking space");
+  //       }
+  //     }
+  //   };
 
-    return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-          <div className="p-6 border-b border-gray-200">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-bold text-gray-900">Edit Parking Space</h3>
-              <button
-                onClick={onClose}
-                className="text-gray-400 hover:text-gray-600 transition-colors"
-              >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-          </div>
+  //   return (
+  //     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+  //       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+  //         <div className="p-6 border-b border-gray-200">
+  //           <div className="flex items-center justify-between">
+  //             <h3 className="text-xl font-bold text-gray-900">Edit Parking Space</h3>
+  //             <button
+  //               onClick={onClose}
+  //               className="text-gray-400 hover:text-gray-600 transition-colors"
+  //             >
+  //               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  //                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+  //               </svg>
+  //             </button>
+  //           </div>
+  //         </div>
 
-          <form onSubmit={handleSubmit} className="p-6 space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Title</label>
-                <input
-                  name="title"
-                  value={formData.title || ""}
-                  onChange={handleChange}
-                  placeholder="Title"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
-                <input
-                  name="description"
-                  value={formData.description || ""}
-                  onChange={handleChange}
-                  placeholder="Description"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Price per Hour</label>
-                <input
-                  name="pricePerHour"
-                  type="number"
-                  value={formData.pricePerHour || ""}
-                  onChange={handleChange}
-                  placeholder="Price per Hour"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
-                <select
-                  value={formData.status || "pending"}
-                  onChange={(e) => handleDropdownChange("status", e.target.value)}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="pending">Pending</option>
-                  <option value="submitted">Submitted</option>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
-              </div>
-            </div>
+  //         <form onSubmit={handleSubmit} className="p-6 space-y-6">
+  //           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+  //             <div>
+  //               <label className="block text-sm font-medium text-gray-700 mb-2">Title</label>
+  //               <input
+  //                 name="title"
+  //                 value={formData.title || ""}
+  //                 onChange={handleChange}
+  //                 placeholder="Title"
+  //                 className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+  //               />
+  //             </div>
+  //             <div>
+  //               <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
+  //               <input
+  //                 name="description"
+  //                 value={formData.description || ""}
+  //                 onChange={handleChange}
+  //                 placeholder="Description"
+  //                 className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+  //               />
+  //             </div>
+  //             <div>
+  //               <label className="block text-sm font-medium text-gray-700 mb-2">Price per Hour</label>
+  //               <input
+  //                 name="pricePerHour"
+  //                 type="number"
+  //                 value={formData.pricePerHour || ""}
+  //                 onChange={handleChange}
+  //                 placeholder="Price per Hour"
+  //                 className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+  //               />
+  //             </div>
+  //             <div>
+  //               <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
+  //               <select
+  //                 value={formData.status || "pending"}
+  //                 onChange={(e) => handleDropdownChange("status", e.target.value)}
+  //                 className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+  //               >
+  //                 <option value="pending">Pending</option>
+  //                 <option value="submitted">Submitted</option>
+  //                 <option value="active">Active</option>
+  //                 <option value="inactive">Inactive</option>
+  //               </select>
+  //             </div>
+  //           </div>
 
-            <div className="flex space-x-4 pt-6">
-              <button
-                type="submit"
-                disabled={!hasChanges}
-                className={`flex-1 py-3 px-6 rounded-lg font-medium transition-colors ${
-                  hasChanges
-                    ? "bg-blue-600 text-white hover:bg-blue-700"
-                    : "bg-gray-300 text-gray-500 cursor-not-allowed"
-                }`}
-              >
-                Save Changes
-              </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="flex-1 bg-red-600 text-white py-3 px-6 rounded-lg hover:bg-red-700 transition-colors font-medium"
-              >
-                Delete Space
-              </button>
-            </div>
-          </form>
+  //           <div className="flex space-x-4 pt-6">
+  //             <button
+  //               type="submit"
+  //               disabled={!hasChanges}
+  //               className={`flex-1 py-3 px-6 rounded-lg font-medium transition-colors ${
+  //                 hasChanges
+  //                   ? "bg-blue-600 text-white hover:bg-blue-700"
+  //                   : "bg-gray-300 text-gray-500 cursor-not-allowed"
+  //               }`}
+  //             >
+  //               Save Changes
+  //             </button>
+  //             <button
+  //               type="button"
+  //               onClick={handleDelete}
+  //               className="flex-1 bg-red-600 text-white py-3 px-6 rounded-lg hover:bg-red-700 transition-colors font-medium"
+  //             >
+  //               Delete Space
+  //             </button>
+  //           </div>
+  //         </form>
 
-          <div className="p-6 border-t border-gray-200">
-            <button
-              onClick={onClose}
-              className="w-full bg-gray-300 text-gray-800 py-3 rounded-lg hover:bg-gray-400 transition-colors font-medium"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+  //         <div className="p-6 border-t border-gray-200">
+  //           <button
+  //             onClick={onClose}
+  //             className="w-full bg-gray-300 text-gray-800 py-3 rounded-lg hover:bg-gray-400 transition-colors font-medium"
+  //           >
+  //             Close
+  //           </button>
+  //         </div>
+  //       </div>
+  //     </div>
+  //   );
+  // };
+
+
+const SpaceEditModal = ({ space, onClose, onSave }: any) => {
+  const [formData, setFormData] = useState<any>(space || {});
+  const [hasChanges, setHasChanges] = useState(false);
+
+  useEffect(() => {
+    setFormData(space || {});
+    setHasChanges(false);
+  }, [space]);
+
+  // ✅ basic change
+  const handleChange = (e: any) => {
+    const { name, value } = e.target;
+    setFormData({ ...formData, [name]: value });
+    setHasChanges(true);
   };
 
-  
+  // ✅ nested change
+  const handleNestedChange = (e: any) => {
+    const { name, value } = e.target;
+    const keys = name.split(".");
+    let updated = { ...formData };
+    let current = updated;
+
+    for (let i = 0; i < keys.length - 1; i++) {
+      current[keys[i]] = { ...current[keys[i]] };
+      current = current[keys[i]];
+    }
+
+    current[keys[keys.length - 1]] = value;
+
+    setFormData(updated);
+    setHasChanges(true);
+  };
+
+  const handleSubmit = async (e: any) => {
+    e.preventDefault();
+    if (!hasChanges) return alert("No changes to save");
+
+    try {
+      await api.put(`/admin/parkingspaces/${space._id}`, formData);
+      alert("Updated successfully");
+      onSave();
+      onClose();
+    } catch {
+      alert("Update failed");
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm("Delete this parking space?")) return;
+    try {
+      await api.delete(`/admin/parkingspaces/${space._id}`);
+      alert("Deleted successfully");
+      onSave();
+      onClose();
+    } catch {
+      alert("Delete failed");
+    }
+  };
+
+  // ✅ Add slab
+const addSlab = (vehicle: string) => {
+  const slabs = formData.pricing?.hourly?.[vehicle]?.slabs || [];
+
+  const updated = [...slabs, { fromHour: 0, toHour: 1, price: 0, type: "fixed" }];
+
+  setFormData({
+    ...formData,
+    pricing: {
+      ...formData.pricing,
+      hourly: {
+        ...formData.pricing?.hourly,
+        [vehicle]: { slabs: updated },
+      },
+    },
+  });
+
+  setHasChanges(true);
+};
+
+// ✅ Update slab
+const updateSlab = (vehicle: string, index: number, field: string, value: any) => {
+  const slabs = [...formData.pricing.hourly[vehicle].slabs];
+  slabs[index][field] = value;
+
+  setFormData({
+    ...formData,
+    pricing: {
+      ...formData.pricing,
+      hourly: {
+        ...formData.pricing.hourly,
+        [vehicle]: { slabs },
+      },
+    },
+  });
+
+  setHasChanges(true);
+};
+
+// ✅ Remove slab
+const removeSlab = (vehicle: string, index: number) => {
+  const slabs = formData.pricing.hourly[vehicle].slabs.filter((_:any,i:number)=>i!==index);
+
+  setFormData({
+    ...formData,
+    pricing: {
+      ...formData.pricing,
+      hourly: {
+        ...formData.pricing.hourly,
+        [vehicle]: { slabs },
+      },
+    },
+  });
+
+  setHasChanges(true);
+};
+
+// ✅ Update pricing (deep)
+const updatePricing = (path: string, value: any) => {
+  const keys = path.split(".");
+  let updated = { ...formData };
+
+  let current = updated.pricing;
+  keys.forEach((k, i) => {
+    if (i === keys.length - 1) {
+      current[k] = value;
+    } else {
+      current[k] = { ...current[k] };
+      current = current[k];
+    }
+  });
+
+  setFormData(updated);
+  setHasChanges(true);
+};
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+
+        {/* HEADER */}
+        <div className="p-6 border-b flex justify-between items-center">
+          <h3 className="text-xl font-bold">Edit Parking Space</h3>
+          <button onClick={onClose}>✕</button>
+        </div>
+
+        {/* FORM */}
+        <form onSubmit={handleSubmit} className="p-6 space-y-6">
+
+          {/* BASIC */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <Input label="Title" name="title" value={formData.title} onChange={handleChange} />
+            <Input label="Description" name="description" value={formData.description} onChange={handleChange} />
+            <Input label="Price / Hour" name="pricePerHour" type="number" value={formData.pricePerHour} onChange={handleChange} />
+            <Input label="Parking Price" name="priceParking" type="number" value={formData.priceParking} onChange={handleChange} />
+            <Input label="Late Fee / Hour" name="lateFeePerHour" type="number" value={formData.lateFeePerHour} onChange={handleChange} />
+            <Input label="Total Spots" name="totalSpots" type="number" value={formData.totalSpots} onChange={handleChange} />
+            <Input label="Available Spots" name="availableSpots" type="number" value={formData.availableSpots} onChange={handleChange} />
+            <Input label="Discount (%)" name="discount" type="number" value={formData.discount} onChange={handleChange} />
+          </div>
+
+          {/* STATUS + TYPE */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <Select label="Status" value={formData.status} onChange={(v:any)=>setField("status",v)}>
+              <option value="pending">Pending</option>
+              <option value="submitted">Submitted</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </Select>
+
+            <Select label="Registration Type" value={formData.registrationType} onChange={(v:any)=>setField("registrationType",v)}>
+              <option value="permanent">Permanent</option>
+              <option value="duration">Duration</option>
+            </Select>
+          </div>
+
+          {/* ADDRESS */}
+          <Section title="Address">
+            <Grid>
+              <Input label="Street" name="address.street" value={formData.address?.street} onChange={handleNestedChange} />
+              <Input label="City" name="address.city" value={formData.address?.city} onChange={handleNestedChange} />
+              <Input label="State" name="address.state" value={formData.address?.state} onChange={handleNestedChange} />
+              <Input label="Zip Code" name="address.zipCode" value={formData.address?.zipCode} onChange={handleNestedChange} />
+            </Grid>
+          </Section>
+
+          {/* LOCATION */}
+          <Section title="Location">
+            <Grid>
+              <Input
+                label="Latitude"
+                value={formData.location?.coordinates?.[1]}
+                onChange={(e:any)=>updateCoords(1,e.target.value)}
+              />
+              <Input
+                label="Longitude"
+                value={formData.location?.coordinates?.[0]}
+                onChange={(e:any)=>updateCoords(0,e.target.value)}
+              />
+            </Grid>
+          </Section>
+
+          {/* PRICING */}
+          <Grid>
+  <Input
+    label="Start Date & Time"
+    type="datetime-local"
+    value={formData.startDateTime?.slice(0, 16)}
+    onChange={(e: any) => setField("startDateTime", e.target.value)}
+  />
+
+  <Input
+    label="End Date & Time"
+    type="datetime-local"
+    value={formData.endDateTime?.slice(0, 16)}
+    onChange={(e: any) => setField("endDateTime", e.target.value)}
+  />
+</Grid>
+{/* ================= PRICING - HOURLY SLABS ================= */}
+<div>
+  <h4 className="font-semibold text-lg mb-4">Hourly Pricing (Time Slabs)</h4>
+
+  {["twoWheeler", "fourWheeler", "heavyWheeler"].map((vehicle) => (
+    <div key={vehicle} className="mb-6">
+      <h5 className="font-medium mb-3 capitalize">{vehicle}</h5>
+
+      {(formData.pricing?.hourly?.[vehicle]?.slabs || []).map(
+        (slab: any, index: number) => (
+          <div key={index} className="grid grid-cols-1 md:grid-cols-5 gap-3 mb-3">
+
+            {/* FROM TIME */}
+            <div>
+              <label className="text-xs mb-1 block">From Hour</label>
+              <input
+                type="number"
+                value={slab.fromHour}
+                onChange={(e) =>
+                  updateSlab(vehicle, index, "fromHour", e.target.value)
+                }
+                className="p-2 border rounded-lg w-full"
+              />
+            </div>
+
+            {/* TO TIME */}
+            <div>
+              <label className="text-xs mb-1 block">To Hour</label>
+              <input
+                type="number"
+                value={slab.toHour}
+                onChange={(e) =>
+                  updateSlab(vehicle, index, "toHour", e.target.value)
+                }
+                className="p-2 border rounded-lg w-full"
+              />
+            </div>
+
+            {/* PRICE */}
+            <div>
+              <label className="text-xs mb-1 block">Price</label>
+              <input
+                type="number"
+                value={slab.price}
+                onChange={(e) =>
+                  updateSlab(vehicle, index, "price", e.target.value)
+                }
+                className="p-2 border rounded-lg w-full"
+              />
+            </div>
+
+            {/* TYPE */}
+            <div>
+              <label className="text-xs mb-1 block">Type</label>
+              <select
+                value={slab.type}
+                onChange={(e) =>
+                  updateSlab(vehicle, index, "type", e.target.value)
+                }
+                className="p-2 border rounded-lg w-full"
+              >
+                <option value="fixed">Fixed</option>
+                <option value="increment">Increment</option>
+              </select>
+            </div>
+
+            {/* DELETE */}
+            <div className="flex items-end">
+              <button
+                type="button"
+                onClick={() => removeSlab(vehicle, index)}
+                className="bg-red-500 text-white rounded-lg px-3 py-2 w-full"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        )
+      )}
+
+      <button
+        type="button"
+        onClick={() => addSlab(vehicle)}
+        className="text-sm bg-blue-600 text-white px-3 py-1 rounded"
+      >
+        + Add Slab
+      </button>
+    </div>
+  ))}
+</div>
+
+{/* ================= DAY PRICING ================= */}
+<div>
+  <h4 className="font-semibold text-lg mb-4">Day Pricing</h4>
+
+  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+    {["twoWheeler", "fourWheeler", "heavyWheeler"].map((v) => (
+      <div key={v}>
+        <label className="text-sm mb-1 block capitalize">
+          {v} Price (Per Day)
+        </label>
+        <input
+          type="number"
+          value={formData.pricing?.day?.[v] || ""}
+          onChange={(e) => updatePricing(`day.${v}`, e.target.value)}
+          className="w-full p-3 border rounded-lg"
+        />
+      </div>
+    ))}
+  </div>
+</div>
+
+{/* ================= PASS PRICING ================= */}
+<div>
+  <h4 className="font-semibold text-lg mb-4">Pass Pricing</h4>
+
+  {/* WEEKLY */}
+  <p className="font-medium mb-2">Weekly Pass</p>
+  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+    {["twoWheeler", "fourWheeler", "heavyWheeler"].map((v) => (
+      <div key={v}>
+        <label className="text-sm mb-1 block capitalize">{v}</label>
+        <input
+          type="number"
+          value={formData.pricing?.pass?.weekly?.[v] || ""}
+          onChange={(e) =>
+            updatePricing(`pass.weekly.${v}`, e.target.value)
+          }
+          className="p-3 border rounded-lg w-full"
+        />
+      </div>
+    ))}
+  </div>
+
+  {/* MONTHLY */}
+  <p className="font-medium mb-2">Monthly Pass</p>
+  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+    {["twoWheeler", "fourWheeler", "heavyWheeler"].map((v) => (
+      <div key={v}>
+        <label className="text-sm mb-1 block capitalize">{v}</label>
+        <input
+          type="number"
+          value={formData.pricing?.pass?.monthly?.[v] || ""}
+          onChange={(e) =>
+            updatePricing(`pass.monthly.${v}`, e.target.value)
+          }
+          className="p-3 border rounded-lg w-full"
+        />
+      </div>
+    ))}
+  </div>
+</div>
+
+
+
+          {/* AMENITIES */}
+          <Section title="Amenities">
+            <input
+              value={formData.amenities?.join(", ") || ""}
+              onChange={(e) => {
+                setFormData({
+                  ...formData,
+                  amenities: e.target.value.split(",").map((a:any) => a.trim()),
+                });
+                setHasChanges(true);
+              }}
+              className="w-full p-3 border rounded-lg"
+            />
+          </Section>
+
+          {/* DATE */}
+          <Grid>
+            <Input label="Start Date" type="datetime-local" value={formData.startDateTime?.slice(0,16)} onChange={(e:any)=>setField("startDateTime",e.target.value)} />
+            <Input label="End Date" type="datetime-local" value={formData.endDateTime?.slice(0,16)} onChange={(e:any)=>setField("endDateTime",e.target.value)} />
+          </Grid>
+
+          {/* IMAGES */}
+          {formData.photos?.length > 0 && (
+            <Section title="Images">
+              <div className="grid grid-cols-3 gap-4">
+                {formData.photos.map((img:any,i:number)=>(
+                  <img key={i} src={img} className="h-24 w-full object-cover rounded-lg border"/>
+                ))}
+              </div>
+            </Section>
+          )}
+
+          {/* BUTTONS */}
+          <div className="flex space-x-4">
+            <button type="submit" disabled={!hasChanges} className={`flex-1 py-3 rounded-lg ${hasChanges ? "bg-blue-600 text-white":"bg-gray-300"}`}>
+              Save Changes
+            </button>
+            <button type="button" onClick={handleDelete} className="flex-1 bg-red-600 text-white py-3 rounded-lg">
+              Delete Space
+            </button>
+          </div>
+
+        </form>
+
+        {/* FOOTER */}
+        <div className="p-6 border-t">
+          <button onClick={onClose} className="w-full bg-gray-300 py-3 rounded-lg">Close</button>
+        </div>
+
+      </div>
+    </div>
+  );
+
+  // 🔧 helpers
+  function setField(field:any,val:any){
+    setFormData({...formData,[field]:val});
+    setHasChanges(true);
+  }
+
+  function updateCoords(index:number,val:any){
+    const coords = [...(formData.location?.coordinates || [0,0])];
+    coords[index] = val;
+    setFormData({...formData,location:{...formData.location,coordinates:coords}});
+    setHasChanges(true);
+  }
+
+  function setPricing(path:string,val:any){
+    const keys = path.split(".");
+    let updated = {...formData};
+    let cur = updated.pricing || {};
+
+    updated.pricing = {...cur};
+    cur = updated.pricing;
+
+    keys.forEach((k,i)=>{
+      if(i===keys.length-1){
+        cur[k]=val;
+      }else{
+        cur[k]={...cur[k]};
+        cur=cur[k];
+      }
+    });
+
+    setFormData(updated);
+    setHasChanges(true);
+  }
+};
+
+const Input = ({ label, ...props }: any) => (
+  <div>
+    <label className="block text-sm mb-2">{label}</label>
+    <input {...props} className="w-full p-3 border rounded-lg" />
+  </div>
+);
+
+const Select = ({ label, children, onChange, value }: any) => (
+  <div>
+    <label className="block text-sm mb-2">{label}</label>
+    <select value={value} onChange={(e)=>onChange(e.target.value)} className="w-full p-3 border rounded-lg">
+      {children}
+    </select>
+  </div>
+);
+
+const Section = ({ title, children }: any) => (
+  <div>
+    <h4 className="font-semibold mb-3">{title}</h4>
+    {children}
+  </div>
+);
+
+const Grid = ({ children }: any) => (
+  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">{children}</div>
+);
   const sidebarItems = [
     { id: "dashboard", label: "Dashboard", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2H5a2 2 0 00-2-2z" /></svg>), gradient: "from-blue-500 to-purple-600" },
     { id: "users", label: "Users", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197" /></svg>), gradient: "from-emerald-500 to-teal-600" },
@@ -962,7 +1449,6 @@ data.map((item: any) => React.createElement(cardComponent, {
     { id: "bookings", label: "Bookings", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>), gradient: "from-orange-500 to-red-600" },
     { id: "parkingspaces", label: "Parking Spaces", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>), gradient: "from-purple-500 to-pink-600" },
     { id: "notification", label: "Notification", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V4a2 2 0 10-4 0v1.341C8.67 6.165 8 7.388 8 9v5.159c0 .538-.214 1.055-.595 1.436L6 17h5m4 0v1a3 3 0 11-6 0v-1h6z" /></svg>), gradient: "from-yellow-500 to-orange-600" },
-     { id: "notification", label: "buyer/seller", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V4a2 2 0 10-4 0v1.341C8.67 6.165 8 7.388 8 9v5.159c0 .538-.214 1.055-.595 1.436L6 17h5m4 0v1a3 3 0 11-6 0v-1h6z" /></svg>), gradient: "from-yellow-500 to-orange-600" },
   ];
 
   const StatCard = ({ title, value, icon, gradient, change }: any) => (

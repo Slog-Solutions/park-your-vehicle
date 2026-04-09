@@ -37,6 +37,22 @@ export const adminOnly = (req, res, next) => {
   return res.status(403).json({ message: 'Access denied, admin only' });
 };
 
+export const adminOrHiredCaptain = (req, res, next) => {
+  if (
+    req.user &&
+    (
+      req.user.isAdmin || 
+      (req.user.isCaptain && req.user.isCaptainHired)
+    )
+  ) {
+    return next();
+  }
+
+  return res.status(403).json({
+    message: "Access denied, admin or hired captain only",
+  });
+};
+
 
 export const superAdminOnly = (req, res, next) => {
   if (!req.user.isSuperAdmin) {

@@ -68,6 +68,14 @@ termsAcceptedAt: {
   isCaptain:
    { type: Boolean, default: false,
     },
+    isCaptainHired:{
+      type:Boolean,
+      default:false
+    },
+    isApppliedForCaptain:{
+      type:Boolean,
+      default:false
+    },
   captainAreas:
    [{ type: String }],
 

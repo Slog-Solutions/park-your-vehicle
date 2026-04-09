@@ -71,14 +71,33 @@ addressAsPerAadhar: {
       required: true,
     },
 
-    // 💼 Business Type
     businessType: {
       type: String,
       enum: ["registered", "unregistered"],
       required: true,
     },
+bankDetails: {
+  accountHolderName: {
+    type: String,
+    required: true,
+    trim: true,
+  },
+  bankName: {
+    type: String,
+    required: true,
+    trim: true,
+  },
+  accountNumber: {
+    type: String,
+    required: true,
+  },
+  ifscCode: {
+    type: String,
+    required: true,
+    uppercase: true,
+  },
+},
 
-    // 🏢 GST Details (only if registered)
     gstDetails: {
       gstNumber: {
         type: String,

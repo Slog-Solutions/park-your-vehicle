@@ -4,6 +4,7 @@ import api from "../utils/api";
 import Notification from "./Notification";
 
 import {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, StatCard} from "../card/admin/UserCard";
+// import MakeCaptain from "./MakeCaptain";
 
 export default function AdminDashboard() {
 const [disableUserModal, setDisableUserModal] = useState<any>(null);
@@ -1238,8 +1239,8 @@ const handleEnableUser = async (userId: string) => {
         return <Notification />;
 
         
-      case "buyer/seller":
-        return <Notification />;
+      // case "makecaptain":
+      //   return <MakeCaptain />;
 
       default:
         return <DashboardContent />;

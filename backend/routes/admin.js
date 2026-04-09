@@ -3,7 +3,7 @@ import express from "express";
 import dotenv from "dotenv";
 dotenv.config({ path: "./.env" });
 import UserToken from "../models/UserToken.js";
-import { protect, adminOnly, superAdminOnly } from "../middleware/auth.js";
+import { protect, adminOnly, superAdminOnly, adminOrHiredCaptain } from "../middleware/auth.js";
 import User from "../models/User.js";
 import Booking from "../models/Booking.js";
 import ParkingSpace from "../models/ParkingSpace.js";
@@ -594,7 +594,7 @@ router.get("/parkingspaces", protect, adminOnly, async (req, res) => {
 // });
 
 
-router.put("/parkingspaces/:id", protect, adminOnly, async (req, res) => {
+router.put("/parkingspaces/:id", protect, adminOrHiredCaptain, async (req, res) => {
   try {
     const { id } = req.params;
     const updateData = req.body;
@@ -736,7 +736,9 @@ console.log("📊 FULL Firebase Response:", JSON.stringify(response, null, 2));
   }
 });
 
-router.patch("/parkingspaces/:id/status", protect, adminOnly, async (req, res) => {
+
+
+router.patch("/parkingspaces/:id/status", protect, adminOrHiredCaptain, async (req, res) => {
   try {
     const { id } = req.params;
     const { status } = req.body;
@@ -749,7 +751,7 @@ router.patch("/parkingspaces/:id/status", protect, adminOnly, async (req, res) =
   }
 });
 
-router.delete("/parkingspaces/:id", protect, adminOnly, async (req, res) => {
+router.delete("/parkingspaces/:id", protect, adminOrHiredCaptain, async (req, res) => {
   try {
     const { id } = req.params;
     const space = await ParkingSpace.findByIdAndDelete(id);
@@ -761,7 +763,7 @@ router.delete("/parkingspaces/:id", protect, adminOnly, async (req, res) => {
   }
 });
 
-router.post("/parkingspaces/bulk-delete", protect, adminOnly, async (req, res) => {
+router.post("/parkingspaces/bulk-delete", protect, adminOrHiredCaptain, async (req, res) => {
   try {
     const { ids } = req.body;
     if (!Array.isArray(ids) || ids.length === 0) {
