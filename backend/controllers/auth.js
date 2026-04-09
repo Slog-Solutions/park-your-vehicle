@@ -53,6 +53,7 @@ export const register = async (req, res) => {
     });
 
     // Save user
+    user.isApppliedForCaptain=true
     const savedUser = await user.save();
     console.log("User saved:", savedUser._id);
 
@@ -636,7 +637,11 @@ export const onBoarding = async (req, res) => {
       address,
       addressAsPerAadhar,
        gstRegisteredNumber,
-       gender
+       gender,
+  accountHolderName,
+  bankName,
+  accountNumber,
+  ifscCode
     } = req.body;
 
     // ✅ Basic validation
@@ -695,6 +700,14 @@ export const onBoarding = async (req, res) => {
   });
 }
 
+// 🏦 Bank Validation
+if (!accountHolderName || !bankName || !accountNumber || !ifscCode) {
+  return res.status(400).json({
+    success: false,
+    message: "All bank details are required",
+  });
+}
+
     // 📍 Safe JSON parsing
     let parsedAddress = null;
     let parsedAadharAddress = null;
@@ -730,6 +743,12 @@ export const onBoarding = async (req, res) => {
       acceptedTerms,
       businessType,
        gender,
+       bankDetails:{
+      accountHolderName,
+  bankName,
+  accountNumber,
+  ifscCode
+       },
   picture: profileUpload.secure_url,
 
       addressAsPerAadhar: parsedAadharAddress,

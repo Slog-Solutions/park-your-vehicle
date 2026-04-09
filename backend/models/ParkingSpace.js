@@ -48,6 +48,11 @@ const parkingSpaceSchema = new mongoose.Schema({
     zipCode: String,
     country: String,
   },
+  // for range to give captain
+  pincodeNumber: {
+  type: Number,
+  index: true
+},
   totalSpots: {
     type: Number,
     required: true,
@@ -151,6 +156,28 @@ pricing: {
   }
 },
 
+pricingOverrides: [
+  {
+    type: {
+      type: String,
+      enum: ["date_range", "day_of_week"],
+      required: true
+    },
+
+    // optional (for date range)
+    startDateTime: Date,
+    endDateTime: Date,
+
+    // optional (for day-wise)
+    daysOfWeek: [Number],
+
+    pricing: {
+      hourly: Object,
+      day: Object,
+      pass: Object
+    }
+  }
+],
   // NEW: discount percentage (0-100)
   discount: {
     type: Number,
@@ -226,10 +253,27 @@ startDateTime: {
 endDateTime: {
   type: Date,
 },
+// slotOverrides: [
+//   {
+//     startDateTime: Date,
+//     endDateTime: Date,
+//     totalSpots: Number
+//   }
+// ],
+
 slotOverrides: [
   {
+    type: {
+      type: String,
+      enum: ["date_range", "day_of_week"],
+      default: "date_range"
+    },
+
     startDateTime: Date,
     endDateTime: Date,
+
+    daysOfWeek: [Number], // NEW
+
     totalSpots: Number
   }
 ],
@@ -256,6 +300,13 @@ parkingSpaceSchema.virtual('discountedPrice').get(function() {
   const discount = Number(this.discount || 0);
   const dp = price * (1 - discount / 100);
   return Number(dp.toFixed(2));
+});
+
+parkingSpaceSchema.pre("save", function (next) {
+  if (this.address?.zipCode) {
+    this.pincodeNumber = Number(this.address.zipCode);
+  }
+  next();
 });
 
 // Prevent OverwriteModelError

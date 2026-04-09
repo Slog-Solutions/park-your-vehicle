@@ -9,6 +9,57 @@ import BookedSlot from '../models/BookedSlot.js';
 import Rating from '../models/Rating.js';
 import Booking from '../models/Booking.js';
 
+// for slot and price override
+function getApplicablePricing(parking, date) {
+  const d = new Date(date);
+  const day = d.getDay();
+
+  // 1. Date range (highest priority)
+  const dateOverride = parking.pricingOverrides?.find(p =>
+    p.type === "date_range" &&
+    new Date(p.startDateTime) <= d &&
+    new Date(p.endDateTime) >= d
+  );
+
+  if (dateOverride?.pricing) return dateOverride.pricing;
+
+  // 2. Day of week
+  const dayOverride = parking.pricingOverrides?.find(p =>
+    p.type === "day_of_week" &&
+    p.daysOfWeek?.includes(day)
+  );
+
+  if (dayOverride?.pricing) return dayOverride.pricing;
+
+  // 3. Default
+  return parking.pricing;
+}
+
+function getApplicableSpots(parking, date) {
+  const d = new Date(date);
+  const day = d.getDay();
+
+  // 1. Date range
+  const dateOverride = parking.slotOverrides?.find(o =>
+    o.type === "date_range" &&
+    new Date(o.startDateTime) <= d &&
+    new Date(o.endDateTime) >= d
+  );
+
+  if (dateOverride?.totalSpots) return dateOverride.totalSpots;
+
+  // 2. Day of week
+  const dayOverride = parking.slotOverrides?.find(o =>
+    o.type === "day_of_week" &&
+    o.daysOfWeek?.includes(day)
+  );
+
+  if (dayOverride?.totalSpots) return dayOverride.totalSpots;
+
+  // 3. Default
+  return parking.totalSpots;
+}
+
 /**
  * Helper to make accessible photo URL from multer file object or stored filename.
  */
@@ -280,6 +331,70 @@ if (registrationType === "duration") {
   }
 }
 
+// ✅ safe parse
+function parseJSONField(field) {
+  if (!field) return [];
+
+  if (typeof field === "string") {
+    try {
+      return JSON.parse(field);
+    } catch {
+      return [];
+    }
+  }
+
+  if (Array.isArray(field)) return field;
+
+  return [];
+}
+
+const pricingOverridesParsed = parseJSONField(req.body.pricingOverrides);
+const slotOverridesParsed = parseJSONField(req.body.slotOverrides);
+
+// ✅ validation
+function validateOverrides(pricingOverrides, slotOverrides) {
+  for (const p of pricingOverrides) {
+    if (!p.type) throw new Error("pricingOverride type required");
+
+    if (p.type === "day_of_week" && !Array.isArray(p.daysOfWeek)) {
+      throw new Error("daysOfWeek must be array");
+    }
+
+    if (p.type === "date_range" && (!p.startDateTime || !p.endDateTime)) {
+      throw new Error("date range requires start & end");
+    }
+  }
+
+  for (const s of slotOverrides) {
+    if (!s.totalSpots) throw new Error("slotOverride totalSpots required");
+
+    if (s.type === "day_of_week" && !Array.isArray(s.daysOfWeek)) {
+      throw new Error("slotOverride daysOfWeek must be array");
+    }
+  }
+}
+
+try {
+  validateOverrides(pricingOverridesParsed, slotOverridesParsed);
+} catch (err) {
+  return res.status(400).json({ message: err.message });
+}
+
+// ✅ normalize
+const normalizedPricingOverrides = pricingOverridesParsed.map(p => ({
+  ...p,
+  startDateTime: p.startDateTime ? new Date(p.startDateTime) : undefined,
+  endDateTime: p.endDateTime ? new Date(p.endDateTime) : undefined,
+  daysOfWeek: p.daysOfWeek || []
+}));
+
+const normalizedSlotOverrides = slotOverridesParsed.map(s => ({
+  ...s,
+  startDateTime: s.startDateTime ? new Date(s.startDateTime) : undefined,
+  endDateTime: s.endDateTime ? new Date(s.endDateTime) : undefined,
+  daysOfWeek: s.daysOfWeek || [],
+  totalSpots: Number(s.totalSpots)
+}));
 
 const parkingSpace = new ParkingSpace({
   owner: req.user._id,
@@ -296,6 +411,8 @@ const parkingSpace = new ParkingSpace({
   photos,
   discount: discountNum,
    pricing: pricingParsed || {},
+pricingOverrides: normalizedPricingOverrides,
+slotOverrides: normalizedSlotOverrides,
   registrationType:registrationType,
 startDateTime: registrationType === "duration" ? startDateTime : null,
 endDateTime: registrationType === "duration" ? endDateTime : null,
@@ -682,33 +799,18 @@ if (p.registrationType === 'duration' && p.endDateTime && new Date(p.endDateTime
         let totalSpots = Number(p.totalSpots ?? p.total_spots ?? p.slots ?? p.capacity ?? 0) || 0;
 
 // ✅ APPLY SLOT OVERRIDE (CORE FIX)
-if (parsedStart && Array.isArray(p.slotOverrides)) {
+const checkDate = parsedStart || new Date();
 
-  // const override = p.slotOverrides.find(s =>
-  //   new Date(s.startDateTime) < parsedEnd &&
-  //   new Date(s.endDateTime) > parsedStart
-  // );
+// ✅ apply dynamic pricing
+const appliedPricing = getApplicablePricing(p, checkDate);
 
-  const matchingOverrides = (p.slotOverrides || []).filter(s =>
-  new Date(s.startDateTime) < parsedEnd &&
-  new Date(s.endDateTime) > parsedStart
-);
+// ✅ apply dynamic slots
+const appliedSpots = getApplicableSpots(p, checkDate);
 
-// 🔥 pick most relevant override
-const override = matchingOverrides.sort((a, b) =>
-  new Date(b.startDateTime) - new Date(a.startDateTime)
-)[0];
+out.pricing = appliedPricing;
+out.totalSpots = appliedSpots;
 
-if (override) {
-  totalSpots = override.totalSpots;
-}
-
-  if (override) {
-    totalSpots = override.totalSpots;
-  }
-}
-
-out.totalSpots = totalSpots;
+// out.totalSpots = totalSpots;
 
 if (parsedStart && parsedEnd) {
 
@@ -738,7 +840,7 @@ const overlappingCount = await Booking.countDocuments({
   ]
 });
 
-  out.availableSpots = Math.max(0, totalSpots - overlappingCount);
+out.availableSpots = Math.max(0, appliedSpots - overlappingCount);
 
 } else {
   out.availableSpots = Number(p.availableSpots ?? totalSpots);

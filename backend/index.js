@@ -158,6 +158,10 @@ app.use('/api/seller-rating', sellerToBuyerRatingRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/partner/v1', partnerRoutes);
 
+//hire captain
+import hireCaptain from './routes/captain.routes.js'
+app.use('/api',hireCaptain)
+
 //coupon routes
 
 app.use("/api/coupon",couponRoutes)
