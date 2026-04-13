@@ -709,7 +709,7 @@ export const deleteParkingSpace = async (req, res) => {
 export const getParkingSpaces = async (req, res) => {
   try {
     const { lat, lng, radius, startTime, endTime, onlyAvailable,   rating,  amenities, minPrice, maxPrice, minDiscount,hasOffer  } = req.query;
-
+let vehicleType = req.query.vehicleType;
     const query = { isDeleted: { $ne: true }, isOnline: true };
 
 //     if (rating) {
