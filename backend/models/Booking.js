@@ -71,7 +71,7 @@ isCurrentlyParked: {
 
   pricePerHour: {
     type: Number,
-    required: true,
+    // required: true,
   },
 
   convenienceFee: { type: Number, default: 0 },
