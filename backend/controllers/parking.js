@@ -807,10 +807,21 @@ const checkDate = parsedStart || new Date();
 const appliedPricing = getApplicablePricing(p, checkDate);
 
 // ✅ apply dynamic slots
+// const appliedSpots = getApplicableSpots(p, checkDate);
+
+// out.pricing = appliedPricing;
+// out.totalSpots = appliedSpots;
+
 const appliedSpots = getApplicableSpots(p, checkDate);
 
+// ✅ DO NOT overwrite original
 out.pricing = appliedPricing;
-out.totalSpots = appliedSpots;
+
+// keep original total
+out.totalSpots = p.totalSpots;
+
+// new field for override
+out.dynamicTotalSpots = appliedSpots;
 
 // out.totalSpots = totalSpots;
 
@@ -845,23 +856,38 @@ const overlappingCount = await Booking.countDocuments({
 // out.availableSpots = Math.max(0, appliedSpots - overlappingCount);
 
 // ✅ vehicle-wise logic (if exists)
+const vehicleType = req.query.vehicleType || "fourWheeler";
+
 if (p.vehicleSpots && Object.keys(p.vehicleSpots).length > 0) {
-  const vehicleType = req.query.vehicleType || "fourWheeler";
 
-  const totalVehicle = p.vehicleSpots[vehicleType] || 0;
+  // ✅ base vehicle spots
+  let baseVehicleSpots = p.vehicleSpots[vehicleType] || 0;
 
+  // ✅ fallback to slot override if vehicle not defined
+  if (!baseVehicleSpots) {
+    baseVehicleSpots = appliedSpots;
+  }
+
+  // ✅ count bookings for that vehicle
   const bookedCount = await Booking.countDocuments({
     parkingSpace: p._id,
-    vehicleType: vehicleType, // IMPORTANT
-    paymentStatus: "paid",
+    vehicleType: vehicleType,
     status: { $in: ['pending','accepted','confirmed','active','overdue'] },
+    paymentStatus: "paid",
+
     $or: [
       { startTime: { $lt: parsedEnd }, sessionEndAt: { $gt: parsedStart } },
       { status: "overdue" }
     ]
   });
 
-  out.availableSpots = Math.max(0, totalVehicle - bookedCount);
+  // ✅ final available
+  out.availableSpots = Math.max(0, baseVehicleSpots - bookedCount);
+
+  // ✅ extra info for frontend
+  out.vehicleSpots = p.vehicleSpots;
+  out.selectedVehicleType = vehicleType;
+  out.totalVehicleSpots = baseVehicleSpots;
 
 } else {
   // ✅ fallback old system
@@ -941,9 +967,117 @@ if (Array.isArray(obj.photos)) {
 };
 
 
+// export const getMyParkingSpaces = async (req, res) => {
+//   try {
+//     const { startTime, endTime, startDate, endDate } = req.query;
+
+    
+
+//     const parkingSpaces = await ParkingSpace.find({
+//       owner: req.user._id,
+//       isDeleted: { $ne: true }
+//     }).sort('-createdAt');
+
+//     let parsedStart = null;
+//     let parsedEnd = null;
+
+//     // Case 1: Full datetime (startTime + endTime)
+//     if (startTime && endTime) {
+//       parsedStart = new Date(startTime);
+//       parsedEnd = new Date(endTime);
+
+//       if (isNaN(parsedStart) || isNaN(parsedEnd) || parsedEnd <= parsedStart) {
+//         return res.status(400).json({ message: 'Invalid startTime or endTime' });
+//       }
+//     }
+
+//     // Case 2: Only date range (startDate + endDate)
+//     else if (startDate && endDate) {
+//       parsedStart = new Date(startDate);
+//       parsedStart.setHours(0, 0, 0, 0);
+
+//       parsedEnd = new Date(endDate);
+//       parsedEnd.setHours(23, 59, 59, 999);
+
+//       if (isNaN(parsedStart) || isNaN(parsedEnd) || parsedEnd <= parsedStart) {
+//         return res.status(400).json({ message: 'Invalid startDate or endDate' });
+//       }
+//     }
+
+// let normalized = await Promise.all(
+//   parkingSpaces.map(async (ps) => {
+//     const obj = ps.toObject();
+
+//     const totalSpots = Number(ps.totalSpots || 0);
+
+//     if (parsedStart && parsedEnd) {
+//       // const bookedCount = await BookedSlot.countDocuments({
+//       //   parkingSpace: ps._id,
+//       //   startTime: { $lt: parsedEnd },
+//       //   endTime: { $gt: parsedStart },
+//       //   status: { $in: ["accepted", "confirmed", "active"] }
+//       // });
+
+//       const bookedCount = await Booking.countDocuments({
+//   parkingSpace: ps._id,
+//   startTime: { $lt: parsedEnd },
+//   endTime: { $gt: parsedStart },
+//   status: { $in: ["accepted", "confirmed", "active", "overdue"] },
+//   paymentStatus: "paid",
+// });
+
+//       obj.availableSpots = Math.max(0, totalSpots - bookedCount);
+//     } else {
+//       obj.availableSpots = Number(ps.availableSpots ?? totalSpots);
+//     }
+
+//     if (Array.isArray(obj.photos)) {
+// // ✅ Handle expiry
+// const now = new Date();
+
+// if (obj.registrationType === 'duration' && obj.endDateTime && new Date(obj.endDateTime) < now) {
+//   await ParkingSpace.findByIdAndUpdate(obj._id, {
+//     isOnline: false,
+//     isExpired: true
+//   });
+
+//   obj.isOnline = false;
+//   obj.isExpired = true;
+// }
+
+// // ✅ Fix photos mapping
+// if (Array.isArray(obj.photos)) {
+//   obj.photos = obj.photos.map(p =>
+//     p?.startsWith('http')
+//       ? p
+//       : p?.startsWith('/')
+//       ? `${req.protocol}://${req.get('host')}${p}`
+//       : `${req.protocol}://${req.get('host')}/uploads/${p}`
+//   );
+// }
+//     }
+
+//     return obj;
+//   })
+// );
+
+// // ✅ IMPORTANT: filter INSIDE normalized (same variable)
+// if (parsedStart && parsedEnd) {
+//   normalized = normalized.filter(space => space.availableSpots > 0);
+// }
+
+//     res.json(normalized);
+
+//   } catch (error) {
+//     console.error(error);
+//     res.status(500).json({ message: 'Failed to get your parking spaces' });
+//   }
+// };
+
+
 export const getMyParkingSpaces = async (req, res) => {
   try {
-    const { startTime, endTime, startDate, endDate } = req.query;
+    const { startTime, endTime, startDate, endDate, vehicleType = "fourWheeler" } = req.query;
 
     const parkingSpaces = await ParkingSpace.find({
       owner: req.user._id,
@@ -953,7 +1087,7 @@ export const getMyParkingSpaces = async (req, res) => {
     let parsedStart = null;
     let parsedEnd = null;
 
-    // Case 1: Full datetime (startTime + endTime)
+    // ✅ Case 1: datetime
     if (startTime && endTime) {
       parsedStart = new Date(startTime);
       parsedEnd = new Date(endTime);
@@ -963,7 +1097,7 @@ export const getMyParkingSpaces = async (req, res) => {
       }
     }
 
-    // Case 2: Only date range (startDate + endDate)
+    // ✅ Case 2: date range
     else if (startDate && endDate) {
       parsedStart = new Date(startDate);
       parsedStart.setHours(0, 0, 0, 0);
@@ -976,67 +1110,86 @@ export const getMyParkingSpaces = async (req, res) => {
       }
     }
 
-let normalized = await Promise.all(
-  parkingSpaces.map(async (ps) => {
-    const obj = ps.toObject();
+    let normalized = await Promise.all(
+      parkingSpaces.map(async (ps) => {
+        const obj = ps.toObject();
 
-    const totalSpots = Number(ps.totalSpots || 0);
+        // ✅ Apply slot override (same as public API)
+        const checkDate = parsedStart || new Date();
+        const appliedSpots = getApplicableSpots(ps, checkDate);
 
+        // ✅ Decide total spots (vehicle-wise or fallback)
+        let totalSpots;
+
+        if (ps.vehicleSpots && ps.vehicleSpots[vehicleType]) {
+          totalSpots = ps.vehicleSpots[vehicleType];
+        } else {
+          totalSpots = appliedSpots || Number(ps.totalSpots || 0);
+        }
+
+        if (parsedStart && parsedEnd) {
+
+          const bookedCount = await Booking.countDocuments({
+            parkingSpace: ps._id,
+            vehicleType: vehicleType, // ✅ vehicle-based filtering
+            status: { $in: ["accepted", "confirmed", "active", "overdue", "pending"] },
+            paymentStatus: "paid",
+
+            $or: [
+              {
+                startTime: { $lt: parsedEnd },
+                sessionEndAt: { $gt: parsedStart }
+              },
+              {
+                status: "overdue"
+              }
+            ]
+          });
+
+          obj.availableSpots = Math.max(0, totalSpots - bookedCount);
+
+        } else {
+          // ✅ fallback old logic
+          obj.availableSpots = Number(ps.availableSpots ?? ps.totalSpots);
+        }
+
+        // ✅ extra info for frontend
+        obj.selectedVehicleType = vehicleType;
+        obj.totalVehicleSpots = totalSpots;
+        obj.vehicleSpots = ps.vehicleSpots || null;
+
+        // ✅ expiry handling (unchanged)
+        const now = new Date();
+
+        if (obj.registrationType === 'duration' && obj.endDateTime && new Date(obj.endDateTime) < now) {
+          await ParkingSpace.findByIdAndUpdate(obj._id, {
+            isOnline: false,
+            isExpired: true
+          });
+
+          obj.isOnline = false;
+          obj.isExpired = true;
+        }
+
+        // ✅ photo fix (unchanged)
+        if (Array.isArray(obj.photos)) {
+          obj.photos = obj.photos.map(p =>
+            p?.startsWith('http')
+              ? p
+              : p?.startsWith('/')
+              ? `${req.protocol}://${req.get('host')}${p}`
+              : `${req.protocol}://${req.get('host')}/uploads/${p}`
+          );
+        }
+
+        return obj;
+      })
+    );
+
+    // ✅ filter available only
     if (parsedStart && parsedEnd) {
-      // const bookedCount = await BookedSlot.countDocuments({
-      //   parkingSpace: ps._id,
-      //   startTime: { $lt: parsedEnd },
-      //   endTime: { $gt: parsedStart },
-      //   status: { $in: ["accepted", "confirmed", "active"] }
-      // });
-
-      const bookedCount = await Booking.countDocuments({
-  parkingSpace: ps._id,
-  startTime: { $lt: parsedEnd },
-  endTime: { $gt: parsedStart },
-  status: { $in: ["accepted", "confirmed", "active", "overdue"] },
-  paymentStatus: "paid",
-});
-
-      obj.availableSpots = Math.max(0, totalSpots - bookedCount);
-    } else {
-      obj.availableSpots = Number(ps.availableSpots ?? totalSpots);
+      normalized = normalized.filter(space => space.availableSpots > 0);
     }
-
-    if (Array.isArray(obj.photos)) {
-// ✅ Handle expiry
-const now = new Date();
-
-if (obj.registrationType === 'duration' && obj.endDateTime && new Date(obj.endDateTime) < now) {
-  await ParkingSpace.findByIdAndUpdate(obj._id, {
-    isOnline: false,
-    isExpired: true
-  });
-
-  obj.isOnline = false;
-  obj.isExpired = true;
-}
-
-// ✅ Fix photos mapping
-if (Array.isArray(obj.photos)) {
-  obj.photos = obj.photos.map(p =>
-    p?.startsWith('http')
-      ? p
-      : p?.startsWith('/')
-      ? `${req.protocol}://${req.get('host')}${p}`
-      : `${req.protocol}://${req.get('host')}/uploads/${p}`
-  );
-}
-    }
-
-    return obj;
-  })
-);
-
-// ✅ IMPORTANT: filter INSIDE normalized (same variable)
-if (parsedStart && parsedEnd) {
-  normalized = normalized.filter(space => space.availableSpots > 0);
-}
 
     res.json(normalized);
 
