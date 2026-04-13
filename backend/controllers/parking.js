@@ -856,38 +856,59 @@ const overlappingCount = await Booking.countDocuments({
 // out.availableSpots = Math.max(0, appliedSpots - overlappingCount);
 
 // ✅ vehicle-wise logic (if exists)
-const vehicleType = req.query.vehicleType || "fourWheeler";
+const vehicleType = req.query.vehicleType ;
 
+// ✅ vehicle-wise logic (if exists)
 if (p.vehicleSpots && Object.keys(p.vehicleSpots).length > 0) {
 
-  // ✅ base vehicle spots
-  let baseVehicleSpots = p.vehicleSpots[vehicleType] || 0;
+  // 👉 CASE 1: vehicleType PROVIDED
+  if (vehicleType) {
 
-  // ✅ fallback to slot override if vehicle not defined
-  if (!baseVehicleSpots) {
-    baseVehicleSpots = appliedSpots;
+    let baseVehicleSpots = p.vehicleSpots[vehicleType] || 0;
+
+    if (!baseVehicleSpots) {
+      baseVehicleSpots = appliedSpots;
+    }
+
+    const bookedCount = await Booking.countDocuments({
+      parkingSpace: p._id,
+      vehicleType: vehicleType,
+      status: { $in: ['pending','accepted','confirmed','active','overdue'] },
+      paymentStatus: "paid",
+
+      $or: [
+        { startTime: { $lt: parsedEnd }, sessionEndAt: { $gt: parsedStart } },
+        { status: "overdue" }
+      ]
+    });
+
+    out.availableSpots = Math.max(0, baseVehicleSpots - bookedCount);
+
+    out.selectedVehicleType = vehicleType;
+    out.totalVehicleSpots = baseVehicleSpots;
+
+  } 
+
+  // 👉 CASE 2: NO vehicleType → RETURN TOTAL
+  else {
+
+    const overlappingCount = await Booking.countDocuments({
+      parkingSpace: p._id,
+      status: { $in: ['pending','accepted','confirmed','active','overdue'] },
+      paymentStatus: "paid",
+
+      $or: [
+        { startTime: { $lt: parsedEnd }, sessionEndAt: { $gt: parsedStart } },
+        { status: "overdue" }
+      ]
+    });
+
+    out.availableSpots = Math.max(0, appliedSpots - overlappingCount);
+
+    // optional info
+    out.selectedVehicleType = null;
+    out.totalVehicleSpots = null;
   }
-
-  // ✅ count bookings for that vehicle
-  const bookedCount = await Booking.countDocuments({
-    parkingSpace: p._id,
-    vehicleType: vehicleType,
-    status: { $in: ['pending','accepted','confirmed','active','overdue'] },
-    paymentStatus: "paid",
-
-    $or: [
-      { startTime: { $lt: parsedEnd }, sessionEndAt: { $gt: parsedStart } },
-      { status: "overdue" }
-    ]
-  });
-
-  // ✅ final available
-  out.availableSpots = Math.max(0, baseVehicleSpots - bookedCount);
-
-  // ✅ extra info for frontend
-  out.vehicleSpots = p.vehicleSpots;
-  out.selectedVehicleType = vehicleType;
-  out.totalVehicleSpots = baseVehicleSpots;
 
 } else {
   // ✅ fallback old system
@@ -1077,7 +1098,7 @@ if (Array.isArray(obj.photos)) {
 
 export const getMyParkingSpaces = async (req, res) => {
   try {
-    const { startTime, endTime, startDate, endDate, vehicleType = "fourWheeler" } = req.query;
+    const { startTime, endTime, startDate, endDate, vehicleType } = req.query;
 
     const parkingSpaces = await ParkingSpace.find({
       owner: req.user._id,
@@ -1119,13 +1140,23 @@ export const getMyParkingSpaces = async (req, res) => {
         const appliedSpots = getApplicableSpots(ps, checkDate);
 
         // ✅ Decide total spots (vehicle-wise or fallback)
+        // let totalSpots;
+
+        // if (ps.vehicleSpots && ps.vehicleSpots[vehicleType]) {
+        //   totalSpots = ps.vehicleSpots[vehicleType];
+        // } else {
+        //   totalSpots = appliedSpots || Number(ps.totalSpots || 0);
+        // }
+
         let totalSpots;
 
-        if (ps.vehicleSpots && ps.vehicleSpots[vehicleType]) {
-          totalSpots = ps.vehicleSpots[vehicleType];
-        } else {
-          totalSpots = appliedSpots || Number(ps.totalSpots || 0);
-        }
+if (vehicleType && ps.vehicleSpots && ps.vehicleSpots[vehicleType]) {
+  // 👉 vehicle specific
+  totalSpots = ps.vehicleSpots[vehicleType];
+} else {
+  // 👉 total (NO vehicleType)
+  totalSpots = appliedSpots || Number(ps.totalSpots || 0);
+}
 
         if (parsedStart && parsedEnd) {
 
