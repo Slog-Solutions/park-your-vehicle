@@ -161,9 +161,22 @@ export const registerParkingSpace = async (req, res) => {
   lateFeePerHour
     } = req.body;
 
+
+    console.log("data : ", req.body)
+
     let pricingParsed = pricing;
 
-    const vehicleSpots = req.body.vehicleSpots || null;
+   let vehicleSpots = req.body.vehicleSpots;
+
+if (typeof vehicleSpots === "string") {
+  try {
+    vehicleSpots = JSON.parse(vehicleSpots);
+  } catch (err) {
+    return res.status(400).json({
+      message: "Invalid vehicleSpots format"
+    });
+  }
+}
 
 if (typeof pricing === "string") {
   try {
@@ -856,38 +869,48 @@ const overlappingCount = await Booking.countDocuments({
 // out.availableSpots = Math.max(0, appliedSpots - overlappingCount);
 
 // ✅ vehicle-wise logic (if exists)
-const vehicleType = req.query.vehicleType ;
+if (
+  !vehicleType ||
+  vehicleType === "undefined" ||
+  vehicleType === "null" ||
+  vehicleType === ""
+) {
+  vehicleType = null;
+}
+
+const allowedTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
+
+if (vehicleType && !allowedTypes.includes(vehicleType)) {
+  vehicleType = null;
+}
 
 // ✅ vehicle-wise logic (if exists)
 if (p.vehicleSpots && Object.keys(p.vehicleSpots).length > 0) {
 
   // 👉 CASE 1: vehicleType PROVIDED
-  if (vehicleType) {
+if (vehicleType && p.vehicleSpots && p.vehicleSpots[vehicleType]) {
 
-    let baseVehicleSpots = p.vehicleSpots[vehicleType] || 0;
+  // ✅ SAME AS getMyParkingSpaces
+  const baseVehicleSpots = p.vehicleSpots[vehicleType];
 
-    if (!baseVehicleSpots) {
-      baseVehicleSpots = appliedSpots;
-    }
+  const bookedCount = await Booking.countDocuments({
+    parkingSpace: p._id,
+    vehicleType: vehicleType,
+    status: { $in: ['pending','accepted','confirmed','active','overdue'] },
+    paymentStatus: "paid",
 
-    const bookedCount = await Booking.countDocuments({
-      parkingSpace: p._id,
-      vehicleType: vehicleType,
-      status: { $in: ['pending','accepted','confirmed','active','overdue'] },
-      paymentStatus: "paid",
+    $or: [
+      { startTime: { $lt: parsedEnd }, sessionEndAt: { $gt: parsedStart } },
+      { status: "overdue" }
+    ]
+  });
 
-      $or: [
-        { startTime: { $lt: parsedEnd }, sessionEndAt: { $gt: parsedStart } },
-        { status: "overdue" }
-      ]
-    });
+  out.availableSpots = Math.max(0, baseVehicleSpots - bookedCount);
 
-    out.availableSpots = Math.max(0, baseVehicleSpots - bookedCount);
+  out.selectedVehicleType = vehicleType;
+  out.totalVehicleSpots = baseVehicleSpots;
 
-    out.selectedVehicleType = vehicleType;
-    out.totalVehicleSpots = baseVehicleSpots;
-
-  } 
+}
 
   // 👉 CASE 2: NO vehicleType → RETURN TOTAL
   else {
