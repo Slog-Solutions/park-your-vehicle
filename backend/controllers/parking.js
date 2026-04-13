@@ -808,8 +808,7 @@ if (p.registrationType === 'duration' && p.endDateTime && new Date(p.endDateTime
   out.isOnline = false;
   out.isExpired = true;
 }
-        // const totalSpots = Number(p.totalSpots ?? p.total_spots ?? p.slots ?? p.capacity ?? 0) || 0;
-        // out.totalSpots = totalSpots;
+
 
         let totalSpots = Number(p.totalSpots ?? p.total_spots ?? p.slots ?? p.capacity ?? 0) || 0;
 
@@ -819,11 +818,6 @@ const checkDate = parsedStart || new Date();
 // ✅ apply dynamic pricing
 const appliedPricing = getApplicablePricing(p, checkDate);
 
-// ✅ apply dynamic slots
-// const appliedSpots = getApplicableSpots(p, checkDate);
-
-// out.pricing = appliedPricing;
-// out.totalSpots = appliedSpots;
 
 const appliedSpots = getApplicableSpots(p, checkDate);
 
@@ -839,14 +833,6 @@ out.dynamicTotalSpots = appliedSpots;
 // out.totalSpots = totalSpots;
 
 if (parsedStart && parsedEnd) {
-
-  // const overlappingCount = await Booking.countDocuments({
-  //   parkingSpace: p._id,
-  //   startTime: { $lt: parsedEnd },
-  //   endTime: { $gt: parsedStart },
-  //   status: { $in: ["accepted", "active"] },
-  //   paymentStatus: "paid"
-  // });
 
   const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active', 'overdue'];
 
@@ -866,8 +852,34 @@ const overlappingCount = await Booking.countDocuments({
   ]
 });
 
-// out.availableSpots = Math.max(0, appliedSpots - overlappingCount);
 
+const vehicleTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
+out.vehicleAvailability = {};
+out.availableVehicleSpots = out.vehicleAvailability;
+
+for (const type of vehicleTypes) {
+
+  const total = p.vehicleSpots?.[type] || 0;
+
+  if (!total) {
+    out.vehicleAvailability[type] = 0;
+    continue;
+  }
+
+  const booked = await Booking.countDocuments({
+    parkingSpace: p._id,
+    vehicleType: type,
+    paymentStatus: "paid",
+    status: { $in: ['pending','accepted','confirmed','active','overdue'] },
+
+    $or: [
+      { startTime: { $lt: parsedEnd }, sessionEndAt: { $gt: parsedStart } },
+      { status: "overdue" }
+    ]
+  });
+
+  out.vehicleAvailability[type] = Math.max(0, total - booked);
+}
 // ✅ vehicle-wise logic (if exists)
 if (
   !vehicleType ||
@@ -906,6 +918,7 @@ if (vehicleType && p.vehicleSpots && p.vehicleSpots[vehicleType]) {
   });
 
   out.availableSpots = Math.max(0, baseVehicleSpots - bookedCount);
+  
 
   out.selectedVehicleType = vehicleType;
   out.totalVehicleSpots = baseVehicleSpots;
@@ -915,16 +928,16 @@ if (vehicleType && p.vehicleSpots && p.vehicleSpots[vehicleType]) {
   // 👉 CASE 2: NO vehicleType → RETURN TOTAL
   else {
 
-    const overlappingCount = await Booking.countDocuments({
-      parkingSpace: p._id,
-      status: { $in: ['pending','accepted','confirmed','active','overdue'] },
-      paymentStatus: "paid",
+    // const overlappingCount = await Booking.countDocuments({
+    //   parkingSpace: p._id,
+    //   status: { $in: ['pending','accepted','confirmed','active','overdue'] },
+    //   paymentStatus: "paid",
 
-      $or: [
-        { startTime: { $lt: parsedEnd }, sessionEndAt: { $gt: parsedStart } },
-        { status: "overdue" }
-      ]
-    });
+    //   $or: [
+    //     { startTime: { $lt: parsedEnd }, sessionEndAt: { $gt: parsedStart } },
+    //     { status: "overdue" }
+    //   ]
+    // });
 
     out.availableSpots = Math.max(0, appliedSpots - overlappingCount);
 
