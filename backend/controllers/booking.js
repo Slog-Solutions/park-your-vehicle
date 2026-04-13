@@ -125,6 +125,7 @@ export const createBooking = async (req, res) => {
     const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active','overdue'];
     const overlapQuery = {
       parkingSpace: parkingSpace._id,
+      vehicleType: vehicleType,
       // startTime: { $lt: parsedEnd },
       // endTime: { $gt: parsedStart },
       status: { $in: overlappingStatuses },
@@ -142,7 +143,14 @@ export const createBooking = async (req, res) => {
     };
 
     const overlappingCount = await Booking.countDocuments(overlapQuery);
-    const totalSpots = Number(parkingSpace.totalSpots ?? 1);
+    // const totalSpots = Number(parkingSpace.totalSpots ?? 1);
+    let totalSpots;
+
+if (parkingSpace.vehicleSpots && parkingSpace.vehicleSpots[vehicleType]) {
+  totalSpots = parkingSpace.vehicleSpots[vehicleType];
+} else {
+  totalSpots = Number(parkingSpace.totalSpots ?? 1);
+}
 
     if (overlappingCount >= totalSpots) {
       return res.status(400).json({ message: 'No slots available for the selected time interval' });

@@ -163,6 +163,8 @@ export const registerParkingSpace = async (req, res) => {
 
     let pricingParsed = pricing;
 
+    const vehicleSpots = req.body.vehicleSpots || null;
+
 if (typeof pricing === "string") {
   try {
     pricingParsed = JSON.parse(pricing);
@@ -406,6 +408,8 @@ const parkingSpace = new ParkingSpace({
   priceParking,
   totalSpots,
   availableSpots: totalSpots, 
+  vehicleSpots: vehicleSpots || undefined,
+availableVehicleSpots: vehicleSpots || undefined,
   availability: availabilityParsed,
   amenities: amenitiesParsed,
   photos,
@@ -627,8 +631,6 @@ if (req.body.slotOverrides) {
   }
 };
 
-
-
 // Set Online Status
 export const setOnlineStatus = async (req, res) => {
   try {
@@ -840,7 +842,31 @@ const overlappingCount = await Booking.countDocuments({
   ]
 });
 
-out.availableSpots = Math.max(0, appliedSpots - overlappingCount);
+// out.availableSpots = Math.max(0, appliedSpots - overlappingCount);
+
+// ✅ vehicle-wise logic (if exists)
+if (p.vehicleSpots && Object.keys(p.vehicleSpots).length > 0) {
+  const vehicleType = req.query.vehicleType || "fourWheeler";
+
+  const totalVehicle = p.vehicleSpots[vehicleType] || 0;
+
+  const bookedCount = await Booking.countDocuments({
+    parkingSpace: p._id,
+    vehicleType: vehicleType, // IMPORTANT
+    paymentStatus: "paid",
+    status: { $in: ['pending','accepted','confirmed','active','overdue'] },
+    $or: [
+      { startTime: { $lt: parsedEnd }, sessionEndAt: { $gt: parsedStart } },
+      { status: "overdue" }
+    ]
+  });
+
+  out.availableSpots = Math.max(0, totalVehicle - bookedCount);
+
+} else {
+  // ✅ fallback old system
+  out.availableSpots = Math.max(0, appliedSpots - overlappingCount);
+}
 
 } else {
   out.availableSpots = Number(p.availableSpots ?? totalSpots);

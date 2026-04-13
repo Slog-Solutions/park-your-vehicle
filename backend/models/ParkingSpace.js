@@ -64,6 +64,17 @@ const parkingSpaceSchema = new mongoose.Schema({
     required: true,
     default: 1
   },
+  vehicleSpots: {
+  twoWheeler: { type: Number, default: 0 },
+  fourWheeler: { type: Number, default: 0 },
+  heavyWheeler: { type: Number, default: 0 }
+},
+
+availableVehicleSpots: {
+  twoWheeler: { type: Number, default: 0 },
+  fourWheeler: { type: Number, default: 0 },
+  heavyWheeler: { type: Number, default: 0 }
+},
   priceParking: {
     type: Number,
   },
@@ -253,13 +264,6 @@ startDateTime: {
 endDateTime: {
   type: Date,
 },
-// slotOverrides: [
-//   {
-//     startDateTime: Date,
-//     endDateTime: Date,
-//     totalSpots: Number
-//   }
-// ],
 
 slotOverrides: [
   {
