@@ -8,7 +8,7 @@ function Login() {
   const { setUser } = useContext(UserContext);
   const navigate = useNavigate();
 
-  const [formData, setFormData] = useState({
+  const [formData,  setFormData] = useState({
     email: "",
     password: "",
   });
