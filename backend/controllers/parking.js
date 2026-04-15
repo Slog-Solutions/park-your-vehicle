@@ -612,6 +612,34 @@ if (req.body.slotOverrides) {
 }
 
 
+const vehicleTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
+
+let bookedMap = {};
+
+for (const type of vehicleTypes) {
+  bookedMap[type] = await Booking.countDocuments({
+    parkingSpace: parkingSpace._id,
+    vehicleType: type,
+    paymentStatus: "paid",
+    status: { $in: ['pending','accepted','confirmed','active','overdue'] }
+  });
+}
+
+if (req.body.vehicleSpots) {
+  const newVehicleSpots = req.body.vehicleSpots;
+
+  let updatedAvailable = {};
+
+  for (const type of vehicleTypes) {
+    const total = newVehicleSpots[type] || 0;
+    const booked = bookedMap[type] || 0;
+
+    updatedAvailable[type] = Math.max(0, total - booked);
+  }
+
+  req.body.availableVehicleSpots = updatedAvailable;
+}
+
     // ===============================
     // UPDATE DB (UNCHANGED)
     // ===============================
