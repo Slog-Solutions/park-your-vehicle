@@ -458,6 +458,7 @@ if (durationType === "pass") {
     const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active', 'overdue'];
     const overlappingCount = await Booking.countDocuments({
       parkingSpace: parkingSpace._id,
+      vehicleType: vehicleType,
       // startTime: { $lt: parsedEnd },
       // endTime: { $gt: parsedStart },
       status: { $in: overlappingStatuses },
@@ -474,7 +475,15 @@ if (durationType === "pass") {
   ]
     });
 
-    const totalSpots = Number(parkingSpace.totalSpots ?? 1);
+    // const totalSpots = Number(parkingSpace.totalSpots ?? 1);
+    let totalSpots;
+
+if (vehicleType && parkingSpace.vehicleSpots?.[vehicleType]) {
+  totalSpots = parkingSpace.vehicleSpots[vehicleType]; // ✅ vehicle-based
+} else {
+  totalSpots = Number(parkingSpace.totalSpots ?? 1); // fallback
+}
+
     if (overlappingCount >= totalSpots) {
       return res.status(400).json({ message: 'No slots available for the selected time interval' });
     }
