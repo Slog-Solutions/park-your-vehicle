@@ -15,7 +15,10 @@ import {
   Sun,
   Moon,
   LucideParkingMeter,
-  PlusSquare
+  PlusSquare,
+    Ticket,        
+  List,         
+  CalendarPlus  
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -44,6 +47,10 @@ export function Sidebar({
     { icon: PlusSquare, label: 'Register Space', id: 'register' },
     { icon: LucideParkingMeter, label: 'Spaces', id: 'spaces' },
     { icon: BellRing, label: 'Requests', id: 'requests' },
+
+      { icon: CalendarDays, label: 'Walk-in Booking', id: 'walkin-booking' },
+  { icon: LayoutDashboard, label: 'Walk-in List', id: 'walkin-list' },
+  { icon: WalletCards, label: 'Your Pass', id: 'your-pass' },
   ];
 
   // accessible keyboard handler for toggles (Enter / Space)

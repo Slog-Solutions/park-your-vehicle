@@ -22,6 +22,7 @@ import {
   Settings,
   X,
 } from 'lucide-react';
+import { SpaceEditModal } from '../../card/admin/UserCard';
 
 interface Location {
   _id: string;
@@ -74,33 +75,53 @@ const ProviderLocations: React.FC = () => {
           }
         );
 
-        const mapped: Location[] = (response.data || []).map((item: any) => {
-          const coords = Array.isArray(item?.location?.coordinates)
-            ? item.location.coordinates
-            : [0, 0];
-          const addr = item?.address || {};
-          const addressStr = [addr.street, addr.city, addr.state, addr.zipCode, addr.country]
-            .filter(Boolean)
-            .join(', ');
+const mapped: Location[] = (response.data || []).map((item: any) => {
+  const coords = Array.isArray(item?.location?.coordinates)
+    ? item.location.coordinates
+    : [0, 0];
 
-          return {
-            _id: item._id,
-            title: item.title,
-            latitude: Number(coords[1] ?? 0),
-            longitude: Number(coords[0] ?? 0),
-            address: addressStr || '—',
-            description: item.description || '',
-            pricePerHour: Number(item.pricePerHour ?? 0),
-            priceParking: Number(item.priceParking ?? 0),
-            amenities: Array.isArray(item.amenities) ? item.amenities : [],
-            rating: Number(item.rating ?? 0),
-            ratingCount: undefined,
-            totalSpots: Number(item.totalSpots ?? 0),
-            availableSpots: Number(item.availableSpots ?? item.totalSpots ?? 0),
-            status: item.status || 'pending',
-            isOnline: Boolean(item.isOnline),
-          };
-        });
+  const addr = item?.address || {};
+
+  const addressStr = [
+    addr.street,
+    addr.city,
+    addr.state,
+    addr.zipCode,
+    addr.country,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  return {
+    ...item, // ✅ keep full structure (pricing, slabs, etc.)
+
+    latitude: Number(coords[1] ?? 0),
+    longitude: Number(coords[0] ?? 0),
+
+    // ✅ KEEP OBJECT (for form)
+    address: {
+      street: addr.street || "",
+      city: addr.city || "",
+      state: addr.state || "",
+      zipCode: addr.zipCode || "",
+      country: addr.country || "",
+    },
+
+    // ✅ ADD STRING (for UI display only)
+    addressText: addressStr || "—",
+
+    pricePerHour: Number(item.pricePerHour ?? 0),
+    priceParking: Number(item.priceParking ?? 0),
+
+    totalSpots: Number(item.totalSpots ?? 0),
+    availableSpots: Number(item.availableSpots ?? item.totalSpots ?? 0),
+
+    rating: Number(item.rating ?? 0),
+    amenities: Array.isArray(item.amenities) ? item.amenities : [],
+    status: item.status || "pending",
+    isOnline: Boolean(item.isOnline),
+  };
+});
 
         setLocations(mapped);
 
@@ -278,6 +299,30 @@ const ProviderLocations: React.FC = () => {
     );
   };
 
+  //update option
+  const [editSpace, setEditSpace] = useState<Location | null>(null);
+
+  const handleEditOpen = (space: Location) => {
+  setEditSpace(space);
+};
+
+const handleEditClose = () => {
+  setEditSpace(null);
+};
+
+const handleEditSave = async () => {
+  // re-fetch OR update locally
+  const res = await axios.get(
+    `${import.meta.env.VITE_BASE_URL}/api/parking/my-spaces`,
+    {
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem('token')}`,
+      },
+    }
+  );
+  setLocations(res.data);
+};
+
   if (loading) {
     return (
       <div className="h-[calc(100vh-64px)] flex items-center justify-center">
@@ -340,9 +385,9 @@ const ProviderLocations: React.FC = () => {
 
                   <div className="flex items-start mb-3">
                     <MapPin className="h-4 w-4 text-gray-400 mt-0.5 mr-2 flex-shrink-0" />
-                    <p className="text-sm text-gray-600 dark:text-gray-400 line-clamp-2">
-                      {location.address}
-                    </p>
+<p className="text-sm text-gray-600 dark:text-gray-400 line-clamp-2">
+  {location.addressText}
+</p>
                   </div>
 
                   {location.description && (
@@ -435,6 +480,14 @@ const ProviderLocations: React.FC = () => {
                         <Settings className="h-4 w-4 mr-1.5" />
                         Slots
                       </button>
+
+                      <button
+  onClick={() => handleEditOpen(location)}
+  className="flex items-center px-3 py-1.5 rounded-lg text-sm font-medium bg-yellow-50 text-yellow-700 hover:bg-yellow-100 dark:bg-yellow-900/20 dark:text-yellow-400 dark:hover:bg-yellow-900/30 transition-colors duration-200"
+>
+  <Settings className="h-4 w-4 mr-1.5" />
+  Update
+</button>
                     </div>
 
                     <button
@@ -510,6 +563,14 @@ const ProviderLocations: React.FC = () => {
           onUpdate={handleSlotUpdate}
         />
       )}
+
+      {editSpace && (
+  <SpaceEditModal
+    space={editSpace}
+    onClose={handleEditClose}
+    onSave={handleEditSave}
+  />
+)}
     </div>
   );
 };

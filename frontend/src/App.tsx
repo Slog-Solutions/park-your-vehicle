@@ -46,6 +46,7 @@ import SuperAdminDashboard from "./pages/SuperAdminDashboard";
 // ... near line 42
 
 import SupportBot from "./components/SupportBot"; // <-- ADD THIS LINE
+import DeleteAccount from "./pages/DeleteAccount";
 
 export default function App() {
   return (
@@ -121,6 +122,7 @@ function AppRoutes() {
 
         {/* Public / landing */}
         <Route path="/" element={<HomeOrFront />} />
+        <Route path="/delete-account" element={<DeleteAccount />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
