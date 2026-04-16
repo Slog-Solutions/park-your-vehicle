@@ -16,6 +16,8 @@ import RegisterParking from './pages/RegisterParking';
 import ProviderLocations from './components/dashboard/ProviderSpaces';
 import { BookingManagement } from './components/dashboard/BookingManagement';
 import BookedSlots from './components/dashboard/BookedSlot';
+import WalkInBooking from './components/dashboard/WalkInBooking';
+import WalkInSlotBooking from './components/dashboard/WalkInSlotBooking';
 
 function Dash() {
   const navigate = useNavigate();
@@ -100,40 +102,70 @@ function Dash() {
       />
 
       {/* Main area: make this fill remaining space and also min-h-screen */}
-      <div className="flex-1 min-h-screen flex flex-col">
-        <main className="flex-1 overflow-y-auto pb-16 md:pb-0 bg-transparent">
-          {currentPage === 'dashboard' && provider && (
-            <Dashboard provider={provider} bookings={bookings} />
-          )}
+<main className="flex-1 overflow-y-auto pb-16 md:pb-0 bg-transparent">
+  {currentPage === 'dashboard' && provider && (
+    <Dashboard provider={provider} bookings={bookings} />
+  )}
 
-          {currentPage === 'register' && (
-            <div className="p-6 max-w-7xl mx-auto">
-              <RegisterParking />
-            </div>
-          )}
+  {currentPage === 'register' && (
+    <div className="p-6 max-w-7xl mx-auto">
+      <RegisterParking />
+    </div>
+  )}
 
-          {currentPage === 'spaces' && (
-            <div className="p-6 max-w-7xl mx-auto">
-              <ProviderLocations />
-            </div>
-          )}
+  {currentPage === 'spaces' && (
+    <div className="p-6 max-w-7xl mx-auto">
+      <ProviderLocations />
+    </div>
+  )}
 
-          {currentPage === 'requests' && (
-            <div className="p-6 max-w-7xl mx-auto">
-              <Requests />
-            </div>
-          )}
+  {currentPage === 'requests' && (
+    <div className="p-6 max-w-7xl mx-auto">
+      <Requests />
+    </div>
+  )}
 
-                    {currentPage === 'ProviderDash' && <ProviderDashboard />}
-          {currentPage === 'BookedSlots' && <BookedSlots bookings={bookings} />}
-          {currentPage === 'Profile' && <Profile />}
-        </main>
+  {/* ✅ NEW PAGES START */}
+
+{/* 
+  {currentPage === 'walkin-list' && (
+    <div className="p-6 max-w-7xl mx-auto">
+      <WalkInList />
+    </div>
+  )}
+
+  {currentPage === 'your-pass' && (
+    <div className="p-6 max-w-7xl mx-auto">
+      <YourPass />
+    </div>
+  )} */}
+
+  {/* ✅ NEW PAGES END */}
+  {/* Walk-in Booking List */}
+{currentPage === 'walkin-booking' && (
+  <div className="p-6 max-w-7xl mx-auto">
+    <WalkInBooking onSelectSpace={(id: string) => setCurrentPage(`walkin-slot-${id}`)} />
+  </div>
+)}
+
+{/* Walk-in Slot Booking (NO SIDEBAR ENTRY) */}
+{currentPage.startsWith('walkin-slot-') && (
+  <div className="p-6 max-w-7xl mx-auto">
+    <WalkInSlotBooking id={currentPage.split('-')[2]} />
+  </div>
+)}
+
+  {currentPage === 'ProviderDash' && <ProviderDashboard />}
+  {currentPage === 'BookedSlots' && <BookedSlots bookings={bookings} />}
+  {currentPage === 'Profile' && <Profile />}
+
+</main>
 
         {/* BottomNav usually only for mobile; it can overlap on top of main content.
             The outer container has no white background so overlapping won't show white gaps. */}
         <BottomNav currentPage={currentPage} onNavigate={setCurrentPage} />
       </div>
-    </div>
+
   );
 }
 
