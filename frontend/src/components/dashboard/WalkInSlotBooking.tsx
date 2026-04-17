@@ -1,159 +1,810 @@
-import React, { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import React, { useEffect, useState, useRef } from "react";
 import api from "../../utils/api";
+import { useSocket } from "../../context/SocketContext";
 
-const WalkInSlotBooking = ({ id }: any) => {
- 
+const VEHICLE_LABELS: Record<string, string> = {
+  twoWheeler: "2-Wheeler",
+  fourWheeler: "4-Wheeler",
+  heavyWheeler: "Heavy",
+};
+const VEHICLE_ICONS: Record<string, string> = {
+  twoWheeler: "🛵",
+  fourWheeler: "🚗",
+  heavyWheeler: "🚛",
+};
 
+type Step = "form" | "charges" | "payment" | "qr" | "cash-otp" | "done";
+
+const WalkInSlotBooking = ({ id }: { id: string }) => {
+  /* ── space ── */
   const [space, setSpace] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  /* ── form ── */
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [vehicleType, setVehicleType] = useState("twoWheeler");
   const [pricingType, setPricingType] = useState("hourly");
+  const [customerName, setCustomerName] = useState("");
+  const [contactNumber, setContactNumber] = useState("");
+  const [vehicleNumber, setVehicleNumber] = useState("");
+  const [vehicleModel, setVehicleModel] = useState("");
+  const [chassisNumber, setChassisNumber] = useState("");
+  const [duration, setDuration] = useState(1);
 
+  /* ── flow ── */
+  const [step, setStep] = useState<Step>("form");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [bookingData, setBookingData] = useState<any>(null);
+  const [chargeData, setChargeData] = useState<any>(null);
+  const [loadingCharges, setLoadingCharges] = useState(false);
+
+  /* ── QR ── */
+  const [qrData, setQrData] = useState<any>(null);
+  const [qrCountdown, setQrCountdown] = useState(0);
+  const qrTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  /* ── Cash payment ── */
+  const [cashLoading, setCashLoading] = useState(false);
+
+  /* ── OTP — split into clear independent states ── */
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);     // true = API call succeeded, SMS dispatched
+  const [otpResending, setOtpResending] = useState(false);
+  const [otpInput, setOtpInput] = useState("");       // what the operator types
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpError, setOtpError] = useState("");       // send or verify error
+  const otpInputRef = useRef<HTMLInputElement>(null);
+
+  /* ── init ── */
+  useEffect(() => { fetchSpace(); }, []);
   useEffect(() => {
-    fetchSpace();
-  }, []);
+    setSelectedSlot(null);
+    const p = space?.pricing || {};
+    const hasH = (p?.hourly?.[vehicleType]?.slabs?.length ?? 0) > 0;
+    const hasD = !!p?.day?.[vehicleType];
+    if (!hasH && hasD) setPricingType("day");
+    else if (hasH) setPricingType("hourly");
+  }, [vehicleType, space]);
+  useEffect(() => () => { if (qrTimerRef.current) clearInterval(qrTimerRef.current); }, []);
 
+  /* ── helpers ── */
   const fetchSpace = async () => {
     try {
       const res = await api.get(`/parking/${id}`);
       setSpace(res.data);
-    } catch (err) {
-      console.error(err);
-    }
+    } catch { setErrorMsg("Failed to load parking space."); }
+    finally { setLoading(false); }
   };
 
-  if (!space) return <div className="p-6">Loading...</div>;
+  const totalSlots: number = space?.vehicleSpots?.[vehicleType] ?? 0;
+  const availableSlots: number = space?.availableVehicleSpots?.[vehicleType] ?? 0;
+  const bookedSlots = Math.max(0, totalSlots - availableSlots);
+  const pricing = space?.pricing || {};
+  const hasHourly = (pricing?.hourly?.[vehicleType]?.slabs?.length ?? 0) > 0;
+  const hasDay = !!pricing?.day?.[vehicleType];
+  const availablePricingTypes = [hasHourly && "hourly", hasDay && "day"].filter(Boolean) as string[];
 
-  const totalSlots = space.totalSpots;
-  const bookedSlots = totalSlots - space.availableSpots;
-
-  // Dummy booked slots (replace with real backend later)
-  const bookedArray = Array.from({ length: bookedSlots }, (_, i) => i);
-
-  const getPrice = () => {
+  const getPricePreview = () => {
     if (pricingType === "hourly") {
-      return (
-        space.pricing.hourly?.[vehicleType]?.slabs?.[0]?.price || 0
-      );
+      const slabs = pricing?.hourly?.[vehicleType]?.slabs ?? [];
+      if (!slabs.length) return "N/A";
+      const s = slabs[0];
+      return s.type === "fixed" ? `₹${s.price} (first ${s.toHour}h)` : `₹${s.price}/hr`;
     }
     if (pricingType === "day") {
-      return space.pricing.day?.[vehicleType] || 0;
+      const p = pricing?.day?.[vehicleType];
+      return p ? `₹${p}/day` : "N/A";
     }
-    if (pricingType === "weekly") {
-      return space.pricing.pass?.weekly?.[vehicleType] || 0;
-    }
-    if (pricingType === "monthly") {
-      return space.pricing.pass?.monthly?.[vehicleType] || 0;
-    }
-    return 0;
+    return "N/A";
   };
 
+  const getStartEndTime = () => {
+    const start = new Date(Date.now() + 10 * 60 * 1000);
+    const end = new Date(start);
+    if (pricingType === "hourly") end.setHours(start.getHours() + Number(duration));
+    else end.setDate(start.getDate() + Number(duration));
+    return { startTime: start.toISOString(), endTime: end.toISOString() };
+  };
+
+  const fmtSecs = (s: number) =>
+    `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+
+  /* ── STEP 1: create booking ── */
   const handleBooking = async () => {
-    if (selectedSlot === null) {
-      alert("Select a slot");
-      return;
-    }
+    setErrorMsg("");
+    if (selectedSlot === null) return setErrorMsg("Please select a slot.");
+    if (!customerName.trim()) return setErrorMsg("Customer name is required.");
+    if (!contactNumber.trim()) return setErrorMsg("Contact number is required.");
+    if (!vehicleNumber.trim()) return setErrorMsg("Vehicle number is required.");
+    if (duration < 1) return setErrorMsg("Duration must be at least 1.");
+    if (!availablePricingTypes.includes(pricingType))
+      return setErrorMsg(`${pricingType} pricing not available for ${VEHICLE_LABELS[vehicleType]}.`);
 
+    const { startTime, endTime } = getStartEndTime();
+    setSubmitting(true);
     try {
-      await api.post("/walkin-booking", {
-        parkingId: id,
-        slot: selectedSlot,
+      const res = await api.post("/booking/seller/walk-in", {
+        parkingSpaceId: id,
+        customerName: customerName.trim(),
+        mobileNumber: contactNumber.trim(),
+        startTime, endTime,
+        vehicleNumber: vehicleNumber.trim(),
         vehicleType,
-        pricingType,
-        price: getPrice(),
+        durationType: pricingType,
+        vehicleModel: vehicleModel.trim() || undefined,
+        chassisNumber: chassisNumber.trim() || undefined,
       });
+      setBookingData(res.data);
+      setLoadingCharges(true);
+      setStep("charges");
+      try {
+        const cr = await api.post("/payment/charge-fee", {
+          bookingId: res.data.booking._id,
+          parkingSpaceId: id,
+        });
+        setChargeData(cr.data.data);
+      } catch (ce: any) {
+        setErrorMsg(ce?.response?.data?.message || "Failed to calculate charges.");
+      } finally { setLoadingCharges(false); }
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || "Booking failed. Try again.");
+    } finally { setSubmitting(false); }
+  };
 
-      alert("Booking successful 🚀");
-    } catch (err) {
-      console.error(err);
+  /* ── STEP 3a: QR ── */
+  const handleQrPay = async () => {
+    setErrorMsg("");
+    const bookingId = bookingData?.booking?._id;
+    if (!bookingId) return;
+    try {
+      const res = await api.post("/payment/create-qr", { bookingId });
+      setQrData(res.data);
+      if (qrTimerRef.current) clearInterval(qrTimerRef.current);
+      const expiresAt: number = res.data.expiresAt * 1000;
+      const tick = () => {
+        const rem = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
+        setQrCountdown(rem);
+        if (rem <= 0 && qrTimerRef.current) clearInterval(qrTimerRef.current);
+      };
+      tick();
+      qrTimerRef.current = setInterval(tick, 1000);
+      setStep("qr");
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || "QR generation failed.");
     }
   };
 
+  /* ── STEP 3b: Cash — navigate first, then OTP state is fresh ── */
+  const handleCashPay = async () => {
+    setErrorMsg("");
+    setCashLoading(true);
+    const bookingId = bookingData?.booking?._id;
+    try {
+      await api.post(`/payment/cash-payment/${bookingId}`);
+      /* Reset all OTP state cleanly before entering the step */
+      setOtpSent(false);
+      setOtpSending(false);
+      setOtpResending(false);
+      setOtpInput("");
+      setOtpError("");
+      setStep("cash-otp");
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || "Cash payment failed.");
+    } finally { setCashLoading(false); }
+  };
+
+  /* ── Send OTP (first time) ── */
+  const handleSendOtp = async () => {
+    setOtpError("");
+    setOtpSending(true);
+    const bookingId = bookingData?.booking?._id;
+    try {
+      await api.post(`/booking/seller/${bookingId}/checkin-otp/send`);
+      setOtpSent(true);
+      /* auto-focus input so operator can type immediately */
+      setTimeout(() => otpInputRef.current?.focus(), 80);
+    } catch (err: any) {
+      setOtpError(err?.response?.data?.message || "Failed to send OTP.");
+    } finally { setOtpSending(false); }
+  };
+
+  /* ── Resend OTP ── */
+  const handleResendOtp = async () => {
+    setOtpError("");
+    setOtpResending(true);
+    setOtpInput(""); // clear old value
+    const bookingId = bookingData?.booking?._id;
+    try {
+      await api.post(`/booking/seller/${bookingId}/checkin-otp/send`);
+      setOtpSent(true);
+      setTimeout(() => otpInputRef.current?.focus(), 80);
+    } catch (err: any) {
+      setOtpError(err?.response?.data?.message || "Failed to resend OTP.");
+    } finally { setOtpResending(false); }
+  };
+
+  /* ── Verify OTP ── */
+  const handleVerifyOtp = async () => {
+    setOtpError("");
+    if (!otpInput.trim()) return setOtpError("Enter OTP.");
+    setOtpVerifying(true);
+    const bookingId = bookingData?.booking?._id;
+    try {
+      await api.post(`/booking/seller/${bookingId}/checkin-otp/verify`, { otp: otpInput.trim() });
+      setStep("done");
+    } catch (err: any) {
+      setOtpError(err?.response?.data?.message || "Invalid OTP. Please try again.");
+    } finally { setOtpVerifying(false); }
+  };
+
+  const resetAll = () => {
+    setStep("form"); setBookingData(null); setChargeData(null); setQrData(null);
+    setOtpSent(false); setOtpSending(false); setOtpResending(false);
+    setOtpInput(""); setOtpError(""); setErrorMsg("");
+    setSelectedSlot(null); setCustomerName(""); setContactNumber("");
+    setVehicleNumber(""); setVehicleModel(""); setChassisNumber(""); setDuration(1);
+    fetchSpace();
+  };
+
+  /* ── Socket: QR payment auto-confirm ── */
+  const socket = useSocket();
+  useEffect(() => {
+    if (!socket) return;
+    if (!bookingData?.booking?._id) return;
+    const bookingId = bookingData.booking._id;
+    const handler = (data: any) => {
+      const updated = data.booking;
+      if (updated._id === bookingId && updated.paymentStatus === "paid") {
+        if (qrTimerRef.current) clearInterval(qrTimerRef.current);
+        setQrData((prev: any) => ({ ...prev, paid: true }));
+        setStep("done");
+      }
+    };
+    socket.on("booking-updated", handler);
+    return () => socket.off("booking-updated", handler);
+  }, [socket, bookingData]);
+
+  /* ── guards ── */
+  if (loading) return (
+    <div className="wib-loading"><div className="wib-spinner" /><span>Loading space…</span></div>
+  );
+  if (!space) return <div className="wib-err-page">Parking space not found.</div>;
+
+  const totalPayable = chargeData?.summary?.finalAmount ?? bookingData?.booking?.totalPrice;
+  const bookingName = bookingData?.booking?.customerName || customerName;
+  const bookingPhone = bookingData?.booking?.contactNumber || contactNumber;
+
+  /* ════════════════════════════════════════════════════════ */
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      {/* Title */}
-      <h2 className="text-2xl font-bold mb-4">{space.title}</h2>
-      <p className="text-gray-500 mb-6">
-        {space.address.street}, {space.address.city}
-      </p>
+    <div className="wib-root">
+      <style>{`
+        *{box-sizing:border-box;}
+        .wib-root{font-family:'Segoe UI',system-ui,sans-serif;padding:24px;max-width:780px;margin:0 auto;color:#1a1a2e;}
+        .wib-loading{display:flex;align-items:center;gap:12px;padding:40px;color:#555;}
+        .wib-err-page{padding:40px;color:#991b1b;}
+        .wib-spinner{width:20px;height:20px;border:3px solid #ddd;border-top-color:#4f46e5;border-radius:50%;animation:spin .8s linear infinite;}
+        @keyframes spin{to{transform:rotate(360deg);}}
+        .wib-title{font-size:22px;font-weight:700;margin:0 0 4px;}
+        .wib-addr{color:#666;font-size:14px;margin:0 0 20px;}
+        .wib-section-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#9ca3af;margin:0 0 10px;}
+        .wib-divider{border:none;border-top:1px solid #f3f4f6;margin:20px 0;}
 
-      {/* SLOT GRID */}
-      <div className="grid grid-cols-6 gap-3 mb-8">
-        {Array.from({ length: totalSlots }).map((_, index) => {
-          const isBooked = bookedArray.includes(index);
+        /* steps */
+        .wib-steps{display:flex;align-items:center;gap:0;margin-bottom:28px;}
+        .wib-step{display:flex;align-items:center;gap:6px;}
+        .wib-step-circle{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;border:2px solid #e5e7eb;background:#fff;color:#9ca3af;}
+        .wib-step-circle.active{background:#4f46e5;border-color:#4f46e5;color:#fff;}
+        .wib-step-circle.done{background:#16a34a;border-color:#16a34a;color:#fff;}
+        .wib-step-label{font-size:12px;color:#9ca3af;font-weight:500;}
+        .wib-step-label.active{color:#4f46e5;font-weight:700;}
+        .wib-step-label.done{color:#16a34a;}
+        .wib-step-line{flex:1;height:2px;background:#e5e7eb;margin:0 6px;}
+        .wib-step-line.done{background:#16a34a;}
 
-          return (
-            <div
-              key={index}
-              onClick={() => !isBooked && setSelectedSlot(index)}
-              className={`
-                h-12 flex items-center justify-center rounded-lg cursor-pointer text-sm font-semibold
-                ${isBooked
-                  ? "bg-red-400 text-white cursor-not-allowed"
-                  : selectedSlot === index
-                  ? "bg-indigo-600 text-white"
-                  : "bg-gray-200 hover:bg-indigo-200"}
-              `}
-            >
-              {index + 1}
+        /* pills */
+        .wib-pills{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px;}
+        .wib-pill{padding:8px 16px;border-radius:20px;border:2px solid #e5e7eb;background:#fff;cursor:pointer;font-size:14px;font-weight:500;transition:all .15s;display:flex;align-items:center;gap:6px;}
+        .wib-pill:hover{border-color:#a5b4fc;}
+        .wib-pill.active{background:#4f46e5;color:#fff;border-color:#4f46e5;}
+        .wib-pill.active-green{background:#16a34a;color:#fff;border-color:#16a34a;}
+        .wib-pill.inactive{opacity:.4;cursor:not-allowed;pointer-events:none;}
+
+        /* stats */
+        .wib-stats{display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;}
+        .wib-stat{flex:1;min-width:90px;padding:12px 16px;border-radius:10px;text-align:center;font-weight:600;}
+        .wib-stat-val{font-size:22px;display:block;}
+        .wib-stat-lbl{font-size:11px;text-transform:uppercase;letter-spacing:.5px;opacity:.75;}
+        .wib-stat.avail{background:#dcfce7;color:#166534;}
+        .wib-stat.booked{background:#fee2e2;color:#991b1b;}
+        .wib-stat.total{background:#e0e7ff;color:#3730a3;}
+
+        /* slot grid */
+        .wib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:8px;margin-bottom:24px;}
+        .wib-slot{height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;border:2px solid transparent;transition:all .15s;user-select:none;}
+        .wib-slot.free{background:#f0fdf4;color:#166534;border-color:#bbf7d0;}
+        .wib-slot.free:hover{background:#dcfce7;border-color:#4ade80;}
+        .wib-slot.selected{background:#4f46e5;color:#fff;border-color:#4f46e5;}
+        .wib-slot.taken{background:#fee2e2;color:#991b1b;border-color:#fca5a5;cursor:not-allowed;}
+
+        /* price badge */
+        .wib-price-badge{display:inline-block;background:#fef9c3;color:#854d0e;border:1px solid #fde047;border-radius:8px;padding:4px 12px;font-size:13px;font-weight:600;margin-bottom:20px;}
+
+        /* duration */
+        .wib-duration{display:flex;align-items:center;gap:10px;margin-bottom:24px;}
+        .wib-dur-btn{width:34px;height:34px;border-radius:8px;border:1.5px solid #e5e7eb;background:#fff;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:700;color:#4f46e5;}
+        .wib-dur-val{font-size:18px;font-weight:700;min-width:28px;text-align:center;}
+        .wib-dur-unit{font-size:13px;color:#888;}
+
+        /* form */
+        .wib-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px;}
+        @media(max-width:500px){.wib-form{grid-template-columns:1fr;}}
+        .wib-field{display:flex;flex-direction:column;gap:4px;}
+        .wib-label{font-size:12px;font-weight:600;color:#555;}
+        .wib-input{padding:10px 12px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:14px;outline:none;transition:border .15s;width:100%;}
+        .wib-input:focus{border-color:#4f46e5;}
+
+        /* alerts */
+        .wib-err{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;padding:12px 16px;border-radius:10px;font-size:14px;margin-bottom:16px;}
+        .wib-ok{background:#dcfce7;color:#166534;border:1px solid #bbf7d0;padding:12px 16px;border-radius:10px;font-size:14px;margin-bottom:16px;}
+        .wib-info{background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;padding:12px 16px;border-radius:10px;font-size:13px;margin-bottom:16px;}
+
+        /* buttons */
+        .wib-btn{width:100%;padding:14px;border-radius:10px;border:none;font-size:15px;font-weight:700;cursor:pointer;transition:all .15s;}
+        .wib-btn:disabled{opacity:.55;cursor:not-allowed;}
+        .wib-btn-indigo{background:#4f46e5;color:#fff;}
+        .wib-btn-indigo:hover:not(:disabled){background:#4338ca;}
+        .wib-btn-green{background:#16a34a;color:#fff;}
+        .wib-btn-green:hover:not(:disabled){background:#15803d;}
+        .wib-btn-gray{background:#6b7280;color:#fff;}
+        .wib-btn-gray:hover:not(:disabled){background:#4b5563;}
+        .wib-btn-outline{background:#fff;color:#4f46e5;border:2px solid #4f46e5;width:auto;padding:10px 20px;}
+        .wib-btn-outline:hover:not(:disabled){background:#eef2ff;}
+        .wib-btn-sm{padding:10px 20px;border-radius:8px;border:none;font-size:14px;font-weight:600;cursor:pointer;}
+
+        /* charge card */
+        .wib-charge-card{background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;padding:20px;margin-bottom:20px;}
+        .wib-charge-row{display:flex;justify-content:space-between;font-size:14px;padding:5px 0;color:#374151;}
+        .wib-charge-total{display:flex;justify-content:space-between;font-size:18px;font-weight:800;color:#111827;border-top:2px solid #e5e7eb;margin-top:10px;padding-top:12px;}
+
+        /* payment cards */
+        .wib-pay-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px;}
+        @media(max-width:480px){.wib-pay-grid{grid-template-columns:1fr;}}
+        .wib-pay-card{padding:24px 16px;border-radius:14px;border:2px solid #e5e7eb;cursor:pointer;text-align:center;transition:all .2s;background:#fff;}
+        .wib-pay-card:hover{border-color:#a5b4fc;background:#f5f3ff;transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.1);}
+        .wib-pay-card.card-green:hover{border-color:#6ee7b7;background:#f0fdf4;box-shadow:0 4px 12px rgba(22,163,74,.1);}
+        .wib-pay-card.inactive{opacity:.55;pointer-events:none;}
+        .wib-pay-icon{font-size:36px;display:block;margin-bottom:10px;}
+        .wib-pay-label{font-weight:700;font-size:16px;margin-bottom:4px;}
+        .wib-pay-desc{font-size:12px;color:#6b7280;line-height:1.4;}
+
+        /* QR */
+        .wib-qr-box{text-align:center;padding:28px 20px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:14px;margin-bottom:20px;}
+        .wib-qr-amount{font-size:26px;font-weight:800;color:#111827;margin-bottom:4px;}
+        .wib-qr-hint{font-size:13px;color:#6b7280;margin-bottom:18px;}
+        .wib-qr-img{width:220px;height:220px;object-fit:contain;border-radius:10px;margin:0 auto 16px;display:block;border:2px solid #e5e7eb;background:#fff;}
+        .wib-countdown{font-size:32px;font-weight:900;color:#4f46e5;letter-spacing:3px;font-variant-numeric:tabular-nums;}
+        .wib-countdown.urgent{color:#dc2626;animation:blink 1s step-start infinite;}
+        @keyframes blink{50%{opacity:.3;}}
+        .wib-qr-expired{color:#dc2626;font-weight:700;font-size:16px;margin:12px 0;}
+
+        /* amount pill */
+        .wib-amount-pill{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px 18px;font-size:16px;font-weight:800;color:#166534;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;}
+
+        /* done */
+        .wib-done{text-align:center;padding:48px 20px;}
+        .wib-done-icon{font-size:72px;margin-bottom:16px;}
+        .wib-done-title{font-size:26px;font-weight:800;margin-bottom:8px;}
+        .wib-done-sub{color:#6b7280;font-size:15px;margin-bottom:28px;}
+
+        /* ═══ OTP card (cash-otp step) ═══ */
+        .wib-otp-card{background:#f9fafb;border:1px solid #e5e7eb;border-radius:14px;padding:22px;margin-bottom:20px;display:flex;flex-direction:column;gap:18px;}
+
+        /* customer info row */
+        .wib-otp-customer{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:12px 16px;}
+        .wib-otp-cname{font-size:15px;font-weight:700;color:#111827;margin-bottom:3px;}
+        .wib-otp-cmeta{font-size:13px;color:#6b7280;}
+
+        /* section: send otp */
+        .wib-otp-send-section{display:flex;flex-direction:column;gap:10px;}
+        .wib-otp-send-row{display:flex;align-items:center;gap:12px;}
+        .wib-otp-send-desc{flex:1;font-size:13px;color:#6b7280;line-height:1.4;}
+        .wib-otp-send-btn{padding:10px 18px;border-radius:8px;border:none;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;flex-shrink:0;transition:all .12s;}
+        .wib-otp-send-btn:disabled{opacity:.5;cursor:not-allowed;}
+        .wib-otp-send-btn-primary{background:#4f46e5;color:#fff;}
+        .wib-otp-send-btn-primary:hover:not(:disabled){background:#4338ca;}
+        .wib-otp-send-btn-gray{background:#6b7280;color:#fff;}
+        .wib-otp-send-btn-gray:hover:not(:disabled){background:#4b5563;}
+        .wib-otp-sent-notice{display:flex;align-items:center;gap:7px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px 12px;font-size:13px;color:#15803d;font-weight:600;}
+
+        /* section: enter otp */
+        .wib-otp-enter-section{display:flex;flex-direction:column;gap:8px;}
+        .wib-otp-enter-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:#374151;}
+        .wib-otp-enter-row{display:flex;gap:10px;align-items:stretch;}
+        .wib-otp-input{flex:1;padding:14px 10px;font-size:28px;letter-spacing:12px;text-align:center;border:2px solid #e5e7eb;border-radius:10px;font-weight:800;outline:none;font-variant-numeric:tabular-nums;color:#111827;background:#fff;font-family:monospace;transition:border .15s;}
+        .wib-otp-input:focus{border-color:#4f46e5;box-shadow:0 0 0 3px rgba(79,70,229,.07);}
+        .wib-otp-input.active-border{border-color:#4f46e5;}
+        .wib-otp-input:disabled{background:#f3f4f6;color:#9ca3af;cursor:not-allowed;}
+        .wib-otp-verify-btn{padding:14px 20px;border-radius:10px;border:none;background:#16a34a;color:#fff;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;flex-shrink:0;transition:all .12s;min-width:96px;}
+        .wib-otp-verify-btn:disabled{opacity:.45;cursor:not-allowed;background:#9ca3af;}
+        .wib-otp-verify-btn:hover:not(:disabled){background:#15803d;}
+        .wib-otp-hint{font-size:11px;color:#9ca3af;text-align:center;}
+        .wib-otp-err{font-size:13px;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:7px;padding:8px 12px;}
+      `}</style>
+
+      {/* Header */}
+      <h2 className="wib-title">{space.title}</h2>
+      <p className="wib-addr">{space.address?.street}, {space.address?.city}, {space.address?.state}</p>
+
+      {/* Step indicator */}
+      {step !== "done" && (() => {
+        const steps = [
+          { key: "form", label: "Booking" },
+          { key: "charges", label: "Charges" },
+          { key: "payment", label: "Payment" },
+        ];
+        const orderMap: Record<string, number> = { form: 0, charges: 1, payment: 2, qr: 2, "cash-otp": 2, done: 3 };
+        const cur = orderMap[step] ?? 0;
+        return (
+          <div className="wib-steps">
+            {steps.map((s, i) => {
+              const isDone = cur > i;
+              const isActive = cur === i;
+              return (
+                <React.Fragment key={s.key}>
+                  <div className="wib-step">
+                    <div className={`wib-step-circle ${isDone ? "done" : isActive ? "active" : ""}`}>
+                      {isDone ? "✓" : i + 1}
+                    </div>
+                    <span className={`wib-step-label ${isDone ? "done" : isActive ? "active" : ""}`}>{s.label}</span>
+                  </div>
+                  {i < steps.length - 1 && <div className={`wib-step-line ${cur > i ? "done" : ""}`} />}
+                </React.Fragment>
+              );
+            })}
+          </div>
+        );
+      })()}
+
+      {/* ════ DONE ════ */}
+      {step === "done" && (
+        <div className="wib-done">
+          <div className="wib-done-icon">🎉</div>
+          <div className="wib-done-title">Check-in Complete!</div>
+          <div className="wib-done-sub">Booking is now active. Customer is successfully checked in.</div>
+          <button className="wib-btn wib-btn-indigo" style={{ maxWidth: 260, margin: "0 auto" }} onClick={resetAll}>
+            + New Walk-in Booking
+          </button>
+        </div>
+      )}
+
+      {/* ════ FORM ════ */}
+      {step === "form" && (
+        <>
+          <p className="wib-section-title">Vehicle Type</p>
+          <div className="wib-pills">
+            {Object.keys(VEHICLE_LABELS).map((type) => {
+              const has = (space.vehicleSpots?.[type] ?? 0) > 0;
+              return (
+                <button key={type} onClick={() => has && setVehicleType(type)}
+                  className={`wib-pill ${!has ? "inactive" : vehicleType === type ? "active" : ""}`}>
+                  {VEHICLE_ICONS[type]} {VEHICLE_LABELS[type]}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="wib-stats">
+            <div className="wib-stat avail"><span className="wib-stat-val">{availableSlots}</span><span className="wib-stat-lbl">Available</span></div>
+            <div className="wib-stat booked"><span className="wib-stat-val">{bookedSlots}</span><span className="wib-stat-lbl">Booked</span></div>
+            <div className="wib-stat total"><span className="wib-stat-val">{totalSlots}</span><span className="wib-stat-lbl">Total</span></div>
+          </div>
+
+          <p className="wib-section-title">Select Slot</p>
+          {totalSlots === 0 ? (
+            <p style={{ color: "#f87171", marginBottom: 20 }}>No slots configured for {VEHICLE_LABELS[vehicleType]}.</p>
+          ) : (
+            <div className="wib-grid">
+              {Array.from({ length: totalSlots }, (_, i) => {
+                const taken = i < bookedSlots;
+                return (
+                  <div key={i} onClick={() => !taken && setSelectedSlot(i)}
+                    className={`wib-slot ${taken ? "taken" : selectedSlot === i ? "selected" : "free"}`}>
+                    {i + 1}
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
+          )}
 
-      {/* VEHICLE TYPE */}
-      <div className="mb-4">
-        <h3 className="font-semibold mb-2">Vehicle Type</h3>
-        <div className="flex gap-3">
-          {["twoWheeler", "fourWheeler", "heavyWheeler"].map((type) => (
+          <hr className="wib-divider" />
+
+          <p className="wib-section-title">Pricing Type</p>
+          {availablePricingTypes.length === 0 ? (
+            <p style={{ color: "#f87171", marginBottom: 20 }}>No pricing configured for {VEHICLE_LABELS[vehicleType]}.</p>
+          ) : (
+            <div className="wib-pills" style={{ marginBottom: 10 }}>
+              {availablePricingTypes.map((t) => (
+                <button key={t} onClick={() => setPricingType(t)}
+                  className={`wib-pill ${pricingType === t ? "active-green" : ""}`}>
+                  {t === "hourly" ? "⏱ Hourly" : "📅 Per Day"}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="wib-price-badge">
+            Rate: {getPricePreview()}
+            {space.discount > 0 && ` · ${space.discount}% discount`}
+          </div>
+
+          <p className="wib-section-title">{pricingType === "hourly" ? "Duration (Hours)" : "Duration (Days)"}</p>
+          <div className="wib-duration">
+            <button className="wib-dur-btn" onClick={() => setDuration(Math.max(1, duration - 1))}>−</button>
+            <span className="wib-dur-val">{duration}</span>
+            <button className="wib-dur-btn" onClick={() => setDuration(duration + 1)}>+</button>
+            <span className="wib-dur-unit">{pricingType === "hourly" ? "hr" : "day"}{duration > 1 ? "s" : ""}</span>
+          </div>
+
+          <hr className="wib-divider" />
+
+          <p className="wib-section-title">Customer Details</p>
+          <div className="wib-form">
+            {[
+              { label: "Customer Name *", ph: "e.g. Rahul Sharma", val: customerName, set: setCustomerName },
+              { label: "Mobile Number *", ph: "e.g. 9876543210", val: contactNumber, set: setContactNumber },
+              { label: "Vehicle Number *", ph: "e.g. UK07AB1234", val: vehicleNumber, set: setVehicleNumber },
+              { label: "Vehicle Model", ph: "e.g. Honda Activa", val: vehicleModel, set: setVehicleModel },
+              { label: "Chassis Number", ph: "Optional", val: chassisNumber, set: setChassisNumber },
+            ].map(({ label, ph, val, set }) => (
+              <div className="wib-field" key={label}>
+                <label className="wib-label">{label}</label>
+                <input className="wib-input" placeholder={ph} value={val} onChange={(e) => set(e.target.value)} />
+              </div>
+            ))}
+          </div>
+
+          {errorMsg && <div className="wib-err">⚠ {errorMsg}</div>}
+
+          <button className="wib-btn wib-btn-indigo" onClick={handleBooking}
+            disabled={submitting || totalSlots === 0 || availablePricingTypes.length === 0}>
+            {submitting ? "Creating Booking…" : "Continue to Charges →"}
+          </button>
+        </>
+      )}
+
+      {/* ════ CHARGES ════ */}
+      {step === "charges" && (
+        <>
+          <p className="wib-section-title">Price Breakdown</p>
+          {loadingCharges ? (
+            <div className="wib-loading"><div className="wib-spinner" /><span>Calculating charges…</span></div>
+          ) : chargeData ? (
+            <div className="wib-charge-card">
+              <div className="wib-charge-row"><span>Base Price</span><strong>₹{chargeData.baseAmount}</strong></div>
+              {chargeData.fees.convenienceFee.finalAmount > 0 && (
+                <div className="wib-charge-row"><span>Convenience Fee</span><span>₹{chargeData.fees.convenienceFee.finalAmount}</span></div>
+              )}
+              {chargeData.fees.handlingFee.finalAmount > 0 && (
+                <div className="wib-charge-row"><span>Handling Fee</span><span>₹{chargeData.fees.handlingFee.finalAmount}</span></div>
+              )}
+              {chargeData.fees.lateFee.finalAmount > 0 && (
+                <div className="wib-charge-row"><span>Late Fee</span><span>₹{chargeData.fees.lateFee.finalAmount}</span></div>
+              )}
+              {chargeData.summary.gstAmount > 0 && (
+                <div className="wib-charge-row">
+                  <span>GST ({chargeData.summary.gstPercent}%)</span>
+                  <span>₹{chargeData.summary.gstAmount}</span>
+                </div>
+              )}
+              <div className="wib-charge-total">
+                <span>Total Payable</span>
+                <span>₹{chargeData.summary.finalAmount}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="wib-err">Could not load charges. {errorMsg}</div>
+          )}
+          {errorMsg && chargeData && <div className="wib-err">⚠ {errorMsg}</div>}
+          <button className="wib-btn wib-btn-indigo" style={{ marginBottom: 10 }}
+            disabled={!chargeData} onClick={() => setStep("payment")}>
+            Choose Payment Method →
+          </button>
+          <button className="wib-btn wib-btn-outline" onClick={() => setStep("form")}>← Back</button>
+        </>
+      )}
+
+      {/* ════ PAYMENT ════ */}
+      {step === "payment" && (
+        <>
+          <p className="wib-section-title">Select Payment Method</p>
+          <div className="wib-amount-pill">
+            <span>Amount to Collect</span>
+            <span>₹{totalPayable}</span>
+          </div>
+          <div className="wib-pay-grid">
+            <div className="wib-pay-card" onClick={handleQrPay}>
+              <span className="wib-pay-icon">📱</span>
+              <div className="wib-pay-label">UPI / QR Pay</div>
+              <div className="wib-pay-desc">Customer scans QR code.<br />Auto-confirmed on payment.</div>
+            </div>
+            <div className={`wib-pay-card card-green ${cashLoading ? "inactive" : ""}`}
+              onClick={!cashLoading ? handleCashPay : undefined}>
+              <span className="wib-pay-icon">💵</span>
+              <div className="wib-pay-label">Cash</div>
+              <div className="wib-pay-desc">
+                {cashLoading ? "Recording payment…" : "Collect cash, then send check-in OTP to customer."}
+              </div>
+            </div>
+          </div>
+          {errorMsg && <div className="wib-err">⚠ {errorMsg}</div>}
+          <button className="wib-btn wib-btn-outline" onClick={() => setStep("charges")}>← Back</button>
+        </>
+      )}
+
+      {/* ════ QR ════ */}
+      {step === "qr" && qrData && (
+        <>
+          <p className="wib-section-title">UPI QR Payment</p>
+          <div className="wib-qr-box">
+            <div className="wib-qr-amount">₹{totalPayable}</div>
+            <div className="wib-qr-hint">Ask the customer to scan this QR code with any UPI app</div>
+            {qrData?.paid ? (
+              <div style={{ textAlign: "center", padding: "20px 0" }}>
+                <div style={{ fontSize: 56, marginBottom: 8 }}>✅</div>
+                <p style={{ fontWeight: 700, color: "#16a34a", fontSize: 16 }}>Payment Successful</p>
+              </div>
+            ) : qrCountdown > 0 ? (
+              <>
+                <img src={qrData.qrImage} alt="UPI QR Code" className="wib-qr-img" />
+                <div className={`wib-countdown ${qrCountdown <= 60 ? "urgent" : ""}`}>
+                  ⏱ {fmtSecs(qrCountdown)}
+                </div>
+                <div style={{ fontSize: 12, color: "#9ca3af", marginTop: 6 }}>
+                  {qrCountdown <= 60 ? "⚠ QR expiring soon!" : "QR valid for " + fmtSecs(qrCountdown)}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="wib-qr-expired">⛔ QR Expired</div>
+                <button className="wib-btn-sm wib-btn-indigo" onClick={handleQrPay} style={{ marginTop: 12 }}>
+                  🔄 Generate New QR
+                </button>
+              </>
+            )}
+          </div>
+          <div className="wib-info">
+            💡 Payment confirmation is automatic. Once the customer pays, the booking will be marked as paid via webhook.
+          </div>
+          {errorMsg && <div className="wib-err">⚠ {errorMsg}</div>}
+          <button className="wib-btn wib-btn-outline"
+            onClick={() => { if (qrTimerRef.current) clearInterval(qrTimerRef.current); setStep("payment"); }}>
+            ← Back
+          </button>
+        </>
+      )}
+
+      {/* ════ CASH OTP ════
+          Two sections always rendered simultaneously:
+          1. Send OTP row — with Send / Resend button
+          2. OTP input + Verify button — always visible, disabled until OTP is sent
+      ════════════════════ */}
+      {step === "cash-otp" && (
+        <>
+          <p className="wib-section-title">Check-in OTP Verification</p>
+
+          <div className="wib-ok">
+            💵 Cash payment recorded. Send check-in OTP to the customer and enter it below.
+          </div>
+
+          <div className="wib-otp-card">
+
+            {/* Customer info */}
+            <div className="wib-otp-customer">
+              <div className="wib-otp-cname">{bookingName}</div>
+              <div className="wib-otp-cmeta">📱 {bookingPhone}</div>
+            </div>
+
+            {/* ── Section 1: Send OTP ── */}
+            <div className="wib-otp-send-section">
+              <div className="wib-otp-send-row">
+                <span className="wib-otp-send-desc">
+                  {!otpSent
+                    ? "Send a check-in OTP to the customer's mobile number."
+                    : `OTP sent to ${bookingPhone}.`}
+                </span>
+                {!otpSent ? (
+                  <button
+                    className="wib-otp-send-btn wib-otp-send-btn-primary"
+                    disabled={otpSending}
+                    onClick={handleSendOtp}
+                  >
+                    {otpSending ? "Sending…" : "Send OTP"}
+                  </button>
+                ) : (
+                  <button
+                    className="wib-otp-send-btn wib-otp-send-btn-gray"
+                    disabled={otpResending}
+                    onClick={handleResendOtp}
+                  >
+                    {otpResending ? "Sending…" : "Resend"}
+                  </button>
+                )}
+              </div>
+
+              {/* Sent confirmation */}
+              {otpSent && (
+                <div className="wib-otp-sent-notice">
+                  <span>✅</span>
+                  OTP sent — ask the customer to share it with you.
+                </div>
+              )}
+
+              {/* Send/resend error */}
+              {otpError && !otpSent && (
+                <div className="wib-otp-err">⚠ {otpError}</div>
+              )}
+            </div>
+
+            {/* ── Section 2: OTP Input + Verify button — ALWAYS visible ── */}
+            <div className="wib-otp-enter-section">
+              <div className="wib-otp-enter-label">Enter OTP shared by customer</div>
+              <div className="wib-otp-enter-row">
+                <input
+                  ref={otpInputRef}
+                  className={`wib-otp-input${otpInput.length > 0 ? " active-border" : ""}`}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="· · · · · ·"
+                  value={otpInput}
+                  disabled={!otpSent || otpVerifying}
+                  onChange={(e) => {
+                    setOtpError("");
+                    setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && otpSent && otpInput.length >= 4) {
+                      handleVerifyOtp();
+                    }
+                  }}
+                />
+                <button
+                  className="wib-otp-verify-btn"
+                  disabled={!otpSent || otpInput.length < 4 || otpVerifying}
+                  onClick={handleVerifyOtp}
+                >
+                  {otpVerifying ? "…" : "Verify"}
+                </button>
+              </div>
+
+              {/* Contextual hint */}
+              {!otpSent && (
+                <div className="wib-otp-hint">Send OTP first, then enter the code here</div>
+              )}
+              {otpSent && otpInput.length === 0 && (
+                <div className="wib-otp-hint">Type the 6-digit OTP the customer tells you</div>
+              )}
+
+              {/* Verify error */}
+              {otpError && otpSent && (
+                <div className="wib-otp-err">⚠ {otpError}</div>
+              )}
+            </div>
+
+            {/* Full-width verify button for easy tap on mobile */}
             <button
-              key={type}
-              onClick={() => setVehicleType(type)}
-              className={`px-4 py-2 rounded-lg ${
-                vehicleType === type
-                  ? "bg-indigo-600 text-white"
-                  : "bg-gray-200"
-              }`}
+              className="wib-btn wib-btn-green"
+              disabled={!otpSent || otpInput.length < 4 || otpVerifying}
+              onClick={handleVerifyOtp}
             >
-              {type}
+              {otpVerifying ? "Verifying…" : "✅ Verify & Complete Check-in"}
             </button>
-          ))}
-        </div>
-      </div>
 
-      {/* PRICING TYPE */}
-      <div className="mb-4">
-        <h3 className="font-semibold mb-2">Pricing</h3>
-        <div className="flex gap-3">
-          {["hourly", "day", "weekly", "monthly"].map((type) => (
-            <button
-              key={type}
-              onClick={() => setPricingType(type)}
-              className={`px-4 py-2 rounded-lg ${
-                pricingType === type
-                  ? "bg-green-600 text-white"
-                  : "bg-gray-200"
-              }`}
-            >
-              {type}
-            </button>
-          ))}
-        </div>
-      </div>
+          </div>
 
-      {/* PRICE DISPLAY */}
-      <div className="mb-6 text-lg font-bold">
-        Price: ₹{getPrice()}
-      </div>
-
-      {/* BOOK BUTTON */}
-      <button
-        onClick={handleBooking}
-        className="w-full bg-indigo-600 text-white py-3 rounded-lg hover:bg-indigo-700 transition"
-      >
-        Confirm Booking
-      </button>
+          <button className="wib-btn wib-btn-outline" onClick={() => setStep("payment")}>← Back</button>
+        </>
+      )}
     </div>
   );
 };

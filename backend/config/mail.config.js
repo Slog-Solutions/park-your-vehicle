@@ -32,9 +32,9 @@ export const sendAgreementMail = async ({
 }) => {
   try {
     await transporter.sendMail({
-      from: `"ParkFinder" <${process.env.SMTP_MAIL_USER}>`,
+      from: `"Park Your Vehicle" <${process.env.SMTP_MAIL_USER}>`,
       to: email,
-      subject: "🎉 Onboarding Successful – ParkFinder Agreement",
+      subject: "🎉 Onboarding Successful – Park Your Vehicle Agreement",
 
       // ✅ Plain text fallback
       text: `
@@ -182,7 +182,7 @@ export const sendParkStatusMail = async ({
 }
 
     await transporter.sendMail({
-      from: `"ParkFinder" <${process.env.SMTP_MAIL_USER}>`,
+      from: `"Park Your Vehicle" <${process.env.SMTP_MAIL_USER}>`,
       to: email,
       subject,
 
