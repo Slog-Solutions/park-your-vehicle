@@ -784,7 +784,7 @@ if (!accountHolderName || !bankName || !accountNumber || !ifscCode) {
   userCode: profile.userCode,
   profileData: profile,
       pdfUrl:
-        "https://res.cloudinary.com/dfyyhjder/image/upload/v1774416330/parkfinder/aadhar/p2seaybiwvuotvo7jd3m.png",
+        "https://drive.google.com/file/d/1xahs3q0cOoXLuNYdF_2XjciB0g3jkARS/view?usp=drive_link",
     });
 
     // ✅ Update user

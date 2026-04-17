@@ -18,6 +18,8 @@ import { BookingManagement } from './components/dashboard/BookingManagement';
 import BookedSlots from './components/dashboard/BookedSlot';
 import WalkInBooking from './components/dashboard/WalkInBooking';
 import WalkInSlotBooking from './components/dashboard/WalkInSlotBooking';
+import WalkInList from './components/dashboard/WalkInList';
+import Pass from './components/dashboard/Pass';
 
 function Dash() {
   const navigate = useNavigate();
@@ -127,18 +129,19 @@ function Dash() {
 
   {/* ✅ NEW PAGES START */}
 
-{/* 
+
   {currentPage === 'walkin-list' && (
     <div className="p-6 max-w-7xl mx-auto">
       <WalkInList />
     </div>
   )}
 
+
   {currentPage === 'your-pass' && (
     <div className="p-6 max-w-7xl mx-auto">
-      <YourPass />
+      <Pass />
     </div>
-  )} */}
+  )} 
 
   {/* ✅ NEW PAGES END */}
   {/* Walk-in Booking List */}

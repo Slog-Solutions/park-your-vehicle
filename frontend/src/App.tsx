@@ -47,6 +47,7 @@ import SuperAdminDashboard from "./pages/SuperAdminDashboard";
 
 import SupportBot from "./components/SupportBot"; // <-- ADD THIS LINE
 import DeleteAccount from "./pages/DeleteAccount";
+import { SocketProvider } from "./context/SocketContext";
 
 export default function App() {
   return (
@@ -54,9 +55,12 @@ export default function App() {
       <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
         <RoleProvider>
           <MapProvider>
-            <Router>
+            <SocketProvider >
+                          <Router>
               <AppRoutes />
             </Router>
+            </SocketProvider>
+
           </MapProvider>
         </RoleProvider>
       </GoogleOAuthProvider>
