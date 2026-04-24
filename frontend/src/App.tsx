@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { RoleProvider, useRole } from "./context/RoleContext";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -36,7 +36,7 @@ import { buyerRoutes } from "./routes/BuyerRoutes";
 import { sellerRoutes } from "./routes/SellerRoutes";
 import { useFirebaseMessaging } from "./hooks/useFirebaseMessaging";
 import EditProfile from "./pages/EditProfile";
-import PhoneVerifyModal from "./components/PhoneVerifyModal";
+
 import CaptainDashboard from "./pages/CaptainDashboard";
 import RequireAuth from "./components/RequireAuth";
 
@@ -47,7 +47,12 @@ import SuperAdminDashboard from "./pages/SuperAdminDashboard";
 
 import SupportBot from "./components/SupportBot"; // <-- ADD THIS LINE
 import DeleteAccount from "./pages/DeleteAccount";
+import NotificationsScreen from "./pages/NotificationsScreen";
 import { SocketProvider } from "./context/SocketContext";
+import GuestLoginPlaceholder from "./components/GuestLoginPlaceholder";
+import TermsAndConditions from "./pages/TermsAndConditions";
+import ProfileCompletionSheet from "./components/ProfileCompletionSheet";
+import HelpSupport from "./pages/HelpSupport";
 
 export default function App() {
   return (
@@ -70,6 +75,15 @@ export default function App() {
 
 function HomeOrFront() {
   const [showHome, setShowHome] = useState(false);
+  const location = useLocation();
+
+  useEffect(() => {
+    if (location.state?.showFront) {
+      setShowHome(false);
+    } else if (location.state?.showHome) {
+      setShowHome(true);
+    }
+  }, [location.state]);
 
   try {
     if (showHome) return <Home />;
@@ -88,28 +102,42 @@ function HomeOrFront() {
 function AppRoutes() {
   const { user } = useAuth();
   const { role } = useRole();
-  const [showPhoneModal, setShowPhoneModal] = useState(false);
+  const [showProfileSheet, setShowProfileSheet] = useState(false);
+  const profileSheetShown = React.useRef(false);
+  const navigate = useNavigate();
+
+  // Terms gate — redirect new users to /terms if they haven't accepted yet
+  React.useEffect(() => {
+    if (!user) return;
+    if ((user as any).termsAccepted === false) {
+      const skip = ['/terms', '/login', '/register', '/guest', '/forgot-password', '/delete-account'];
+      const path = window.location.pathname;
+      const isSkip = skip.some((p) => path.startsWith(p))
+        || path.startsWith('/reset-password')
+        || path.startsWith('/verify-email');
+      if (!isSkip) navigate('/terms', { replace: true });
+    }
+  }, [user]);
+
+  // Profile completion gate — show sheet once per session after terms accepted
+  React.useEffect(() => {
+    if (!user || (user as any).termsAccepted === false) return;
+    if (profileSheetShown.current) return;
+    const missingAadhar = (user as any).isAdharNumberGiven === false;
+    const missingAddress = (user as any).userAddressStatus === false;
+    if (missingAadhar || missingAddress) {
+      profileSheetShown.current = true;
+      // Small delay so the home page renders first
+      setTimeout(() => setShowProfileSheet(true), 600);
+    }
+  }, [user]);
 
   // Register FCM for the whole app session
   useFirebaseMessaging(user);
 
-  // Gate actions (e.g., "Book Now") behind phone verification without blocking browsing
-  const requirePhoneVerification = (action: () => void) => {
-    if (!user) {
-      window.location.href = "/login";
-      return;
-    }
-    const phoneVerified = (user as any)?.phoneVerified;
-    if (phoneVerified === false) {
-      setShowPhoneModal(true);
-      return;
-    }
-    action();
-  };
-
   return (
     <div className="min-h-screen bg-gray-50">
-      <Navbar requirePhoneVerification={requirePhoneVerification} />
+      <Navbar />
 
       <Routes>
 
@@ -126,6 +154,8 @@ function AppRoutes() {
 
         {/* Public / landing */}
         <Route path="/" element={<HomeOrFront />} />
+        <Route path="/guest" element={<GuestLoginPlaceholder />} />
+        <Route path="/terms" element={<ProtectedRoute><TermsAndConditions /></ProtectedRoute>} />
         <Route path="/delete-account" element={<DeleteAccount />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
@@ -151,7 +181,7 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/add-vechile"
+          path="/add-vehicle"
           element={
             <ProtectedRoute>
               <AddVehicle />
@@ -175,7 +205,7 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/check-vechile"
+          path="/check-vehicle"
           element={
             <ProtectedRoute>
               <VehicleList />
@@ -214,6 +244,14 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute>
+              <NotificationsScreen />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Role-protected */}
         <Route
@@ -243,20 +281,12 @@ function AppRoutes() {
           }
         />
 
-        {/* Browsing pages stay open; booking actions are gated by requirePhoneVerification */}
-        <Route
-          path="/parking-details"
-          element={
-            <ParkingDetails requirePhoneVerification={requirePhoneVerification} />
-          }
-        />
-        <Route
-          path="/find"
-          element={<FindParking requirePhoneVerification={requirePhoneVerification} />}
-        />
+        <Route path="/parking-details" element={<ParkingDetails />} />
+        <Route path="/find" element={<FindParking />} />
 
         {/* Misc open pages */}
         <Route path="/favorite" element={<Favorites />} />
+        <Route path="/help" element={<HelpSupport />} />
         <Route path="/profileuser" element={<Profile />} />
 
         {/* Dynamic role-based route groups */}
@@ -267,13 +297,14 @@ function AppRoutes() {
 
       <ToastContainer position="top-right" />
 
-      {/* Phone verification modal appears only when a gated action is attempted */}
-      {showPhoneModal && (
-        <PhoneVerifyModal
-          open={showPhoneModal}
-          onClose={() => setShowPhoneModal(false)}
+      {/* Profile completion sheet — shown once per session for incomplete profiles */}
+      {showProfileSheet && (
+        <ProfileCompletionSheet
+          user={user}
+          onClose={() => setShowProfileSheet(false)}
         />
       )}
+
        <SupportBot />
     </div>
   );

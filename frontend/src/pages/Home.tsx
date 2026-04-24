@@ -2,6 +2,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import Map, { Source, Layer } from 'react-map-gl';
 import { toast } from 'react-toastify';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ParkingSpace } from '../types/parking';
 import ParkingSpaceList from '../components/parking/ParkingSpaceList';
 import ParkingMarker from '../components/map/ParkingMarker';
@@ -21,25 +22,34 @@ import {
   MdAccessTime,
   MdSchedule,
   MdList,
-  MdExpandMore,
-  MdExpandLess
+  MdStar,
+  MdLocalOffer,
+  MdDirections,
+  MdArrowBack,
+  MdEditLocation,
+  MdInfo,
+  MdZoomOutMap,
 } from 'react-icons/md';
 import { FaParking, FaMapMarkerAlt, FaShieldAlt, FaBolt, FaWheelchair, FaVideo, FaUmbrella } from 'react-icons/fa';
-import { useNavigate } from 'react-router-dom';
 import LoadingScreen from './LoadingScreen';
 import { useSocket } from '../context/SocketContext';
 
 export default function Home() {
   const { viewport, setViewport } = useMapContext();
   const { user } = useAuth();
-  const navigate = useNavigate();
   const socket = useSocket();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const [parkingSpaces, setParkingSpaces] = useState<ParkingSpace[]>([]);
   const [filteredSpaces, setFilteredSpaces] = useState<ParkingSpace[]>([]);
   const [selectedSpace, setSelectedSpace] = useState<ParkingSpace | null>(null);
   const [currentLocation, setCurrentLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [searchedLocation, setSearchedLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [nearbyModeActive, setNearbyModeActive] = useState(false);
+  const [nearbyOrigin, setNearbyOrigin] = useState<{ lat: number; lng: number } | null>(null);
+  const [nearbyRadiusKm, setNearbyRadiusKm] = useState<number | null>(null);
+  const [pendingNearbyRequest, setPendingNearbyRequest] = useState(false);
   const [loading, setLoading] = useState(true);
   const [routeData, setRouteData] = useState<any>(null);
   const [popupTimeout, setPopupTimeout] = useState<NodeJS.Timeout | null>(null);
@@ -47,8 +57,13 @@ export default function Home() {
 
   // UI State
   const [showFilters, setShowFilters] = useState(false);
-  const [showParkingList, setShowParkingList] = useState(true);
-  const [showTimeFilter, setShowTimeFilter] = useState(true);
+  const [showParkingList, setShowParkingList] = useState(false);
+  const [showTimeFilter, setShowTimeFilter] = useState(false);
+  const [showHighRatedOnly, setShowHighRatedOnly] = useState(false);
+  const [showOffersOnly, setShowOffersOnly] = useState(false);
+  const [showAvailableOnly, setShowAvailableOnly] = useState(false);
+  // Cycling vehicle-type index for spots marquee (matches Flutter marquee)
+  const [marqueeVehicleIdx, setMarqueeVehicleIdx] = useState(0);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -73,14 +88,6 @@ export default function Home() {
     isPriceFilterActive: false,
   });
 
-  // Amenity config
-  const amenityFilters = [
-    { id: 'covered', label: 'Covered', icon: FaUmbrella, description: 'Protected from weather' },
-    { id: 'security', label: 'Security', icon: FaShieldAlt, description: '24/7 security guard' },
-    { id: 'charging', label: 'EV Charging', icon: FaBolt, description: 'Electric vehicle charging' },
-    { id: 'cctv', label: 'CCTV', icon: FaVideo, description: 'Surveillance cameras' },
-    { id: 'wheelchair', label: 'Accessible', icon: FaWheelchair, description: 'Wheelchair accessible' },
-  ];
 
   // detect dark theme from html class (keeps map style consistent)
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -112,13 +119,6 @@ export default function Home() {
     return now.toISOString().slice(0, 16);
   };
 
-  // Get minimum end time (start time + 30 minutes)
-  const getMinEndTime = () => {
-    if (!startTime) return getCurrentDateTimeRounded();
-    const start = new Date(startTime);
-    start.setMinutes(start.getMinutes() + 30);
-    return start.toISOString().slice(0, 16);
-  };
 
   // Get maximum date (current date + 30 days)
   const getMaxDateTime = () => {
@@ -252,10 +252,58 @@ export default function Home() {
 
   // -------------------------------------------------------------
 
-  // Keep filteredSpaces in sync with parkingSpaces
+  const getDistanceKm = (lat1: number, lng1: number, lat2: number, lng2: number) => {
+    const toRad = (value: number) => (value * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  };
+
+  // Marquee: cycle vehicle-type index every 2s (matches Flutter _marqueeTimer)
   useEffect(() => {
-    setFilteredSpaces(parkingSpaces);
-  }, [parkingSpaces]);
+    const t = setInterval(() => setMarqueeVehicleIdx((p) => (p + 1) % 3), 2000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Keep filteredSpaces in sync with parkingSpaces + quick-filters
+  useEffect(() => {
+    let spaces = [...parkingSpaces];
+    if (showHighRatedOnly) spaces = spaces.filter((s: any) => Number(s.rating ?? s.averageRating ?? 0) >= 3.5);
+    if (showOffersOnly) spaces = spaces.filter((s: any) => (s as any).__price?.hasDiscount);
+    if (showAvailableOnly) spaces = spaces.filter((s: any) => Number(s.availableSpots ?? 0) > 0);
+    if (nearbyOrigin && nearbyRadiusKm != null) {
+      spaces = spaces.filter((s: any) => {
+        const coords = s.location?.coordinates;
+        if (!coords || coords.length < 2) return false;
+        return getDistanceKm(nearbyOrigin.lat, nearbyOrigin.lng, coords[1], coords[0]) <= nearbyRadiusKm;
+      });
+    }
+    setFilteredSpaces(spaces);
+  }, [parkingSpaces, showHighRatedOnly, showOffersOnly, showAvailableOnly, nearbyOrigin, nearbyRadiusKm]);
+
+  useEffect(() => {
+    if (location.state?.nearby) {
+      setPendingNearbyRequest(true);
+    }
+  }, [location.state?.nearby]);
+
+  useEffect(() => {
+    if (!pendingNearbyRequest || !currentLocation) return;
+    setNearbyModeActive(true);
+    setNearbyOrigin(currentLocation);
+    setNearbyRadiusKm(3);
+    setIsSearchFilterActive(false);
+    setSearchedLocation(null);
+    setSearchQuery('');
+    setViewport({ ...viewport, latitude: currentLocation.lat, longitude: currentLocation.lng, zoom: 16 });
+    loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
+    toast.success('Showing parking within 3 km');
+    setPendingNearbyRequest(false);
+  }, [pendingNearbyRequest, currentLocation]);
 
   // Socket: handle realtime park updates & respect time filter
   useEffect(() => {
@@ -544,51 +592,19 @@ export default function Home() {
   };
 
   // Fetch nearby when searching or fetching all (only approved)
-  const fetchNearbyParkingSpaces = async (_lat: number, _lng: number) => {
-    try {
-      setLoading(true);
-
-      const spaces = await parkingService.getAllSpaces(
-        startTime ?? undefined,
-        endTime ?? undefined,
-        true
-      );
-
-      const spacesWithPrice = (spaces || []).map((s: any) => decorateSpace(s));
-
-      let allowed = onlyApproved(spacesWithPrice);
-
-      if (startTime && endTime) {
-        allowed = allowed.filter((s) => Number(s.availableSpots) > 0);
-      }
-
-      setParkingSpaces(allowed);
-
-      if (allowed && allowed.length > 0) {
-        setTimeout(() => {
-          setViewport((prev) => ({
-            ...prev,
-            zoom: Math.min((prev.zoom ?? 9), 11),
-          }));
-        }, 500);
-      }
-    } catch (error) {
-      console.error('Failed to fetch parking spaces.', error);
-      toast.error('Failed to fetch parking spaces.');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   // ----- Handlers -----
   const handleSearchByCurrentLocation = () => {
     if (currentLocation) {
+      setNearbyModeActive(true);
+      setNearbyOrigin(currentLocation);
+      setNearbyRadiusKm(3);
       setIsSearchFilterActive(false);
       setSearchedLocation(null);
       setSearchQuery('');
       setViewport({ ...viewport, latitude: currentLocation.lat, longitude: currentLocation.lng, zoom: 16 });
       loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
-      toast.success('Showing parking spaces around you');
+      toast.success('Showing parking spaces within 3 km');
     } else {
       toast.info('Current location not available.');
     }
@@ -598,11 +614,11 @@ export default function Home() {
     setSelectedSpace(space);
     if (popupTimeout) clearTimeout(popupTimeout);
 
-    setViewport((prev) => ({
-      ...prev,
+    setViewport({
+      ...viewport,
       latitude: space.location.coordinates[1],
       longitude: space.location.coordinates[0],
-    }));
+    });
 
     if (currentLocation) {
       const { lat: originLat, lng: originLng } = currentLocation;
@@ -629,6 +645,10 @@ export default function Home() {
   const handleClosePopup = () => {
     setSelectedSpace(null);
     if (popupTimeout) clearTimeout(popupTimeout);
+  };
+
+  const handleBackButton = () => {
+    navigate('/', { replace: true, state: { showFront: true } });
   };
 
   const handleFilterToggle = (amenity: string) => {
@@ -695,6 +715,11 @@ export default function Home() {
 
   const handleGoToCurrentLocation = () => {
     if (currentLocation) {
+      setNearbyModeActive(true);
+      setNearbyOrigin(currentLocation);
+      setNearbyRadiusKm(3);
+      setSearchedLocation(null);
+      setSearchQuery('');
       setViewport({ ...viewport, latitude: currentLocation.lat, longitude: currentLocation.lng, zoom: 16 });
       loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
     } else {
@@ -702,13 +727,34 @@ export default function Home() {
     }
   };
 
+  const handleBookNow = (space: ParkingSpace) => {
+    navigate('/parking-details', { state: { space } });
+  };
+
+  const handleDirections = async (space: ParkingSpace) => {
+    if (!currentLocation) { toast.info('Current location not available.'); return; }
+    const [destLng, destLat] = (space as any).location.coordinates;
+    await fetchRoute(currentLocation.lat, currentLocation.lng, destLat, destLng);
+    setSelectedSpace(space);
+    setViewport({ ...viewport, latitude: destLat, longitude: destLng });
+  };
+
+  // Display-friendly location label
+  const locationLabel = searchQuery.trim()
+    ? searchQuery.split(',')[0]
+    : currentLocation
+    ? `${currentLocation.lat.toFixed(3)}, ${currentLocation.lng.toFixed(3)}${nearbyModeActive ? ' · 3 km' : ''}`
+    : 'Locating…';
+
+  const [showLocationSearch, setShowLocationSearch] = useState(false);
+
   // Route layer setup
   const routeLayer = {
     id: 'route',
     type: 'line',
     source: 'route',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': '#3887be', 'line-width': 5 },
+    paint: { 'line-color': '#ff3b30', 'line-width': 5, 'line-opacity': 0.88 },
   };
 
   const routeSourceData = routeData ? { type: 'Feature', geometry: routeData.geometry } : null;
@@ -738,7 +784,7 @@ export default function Home() {
       const results: GeocodingResult[] = response.data.features.map((feature: any) => ({
         latitude: feature.center[1],
         longitude: feature.center[0],
-        address: feature.place_name,
+        placeName: feature.place_name ?? feature.text ?? '',
       }));
 
       setSearchResults(results);
@@ -752,8 +798,12 @@ export default function Home() {
   // When user selects a search suggestion: center map & fetch that area's parkings
   const handleLocationSelect = async (result: GeocodingResult) => {
     setIsSearchFilterActive(false);
+    setNearbyModeActive(false);
+    setNearbyOrigin(null);
+    setNearbyRadiusKm(null);
+    setPendingNearbyRequest(false);
 
-    setSearchQuery(result.address || '');
+    setSearchQuery(result.placeName || '');
     setSearchedLocation({ lat: result.latitude, lng: result.longitude });
     setViewport({ ...viewport, longitude: result.longitude, latitude: result.latitude, zoom: 16 });
     setShowSearchResults(false);
@@ -781,7 +831,8 @@ export default function Home() {
       if (!allowed || allowed.length === 0) {
         toast.info('No parking spaces found in this area. Try increasing the search radius or remove time filter.');
       } else {
-        toast.success(`Found ${allowed.length} parking spaces near ${result.address.split(',')[0]}`);
+        const placeLabel = (result.placeName ?? '').split(',')[0].trim() || 'this location';
+        toast.success(`Found ${allowed.length} parking spaces near ${placeLabel}`);
       }
     } catch (error) {
       toast.error('Failed to fetch parking spaces for the selected location.');
@@ -905,10 +956,69 @@ export default function Home() {
     };
   }, []);
 
+  // ── Card helpers (matching Flutter ParkingCarouselCard logic) ──────────────
+
+  const VEHICLE_LABELS = ['2W', '4W', 'HV'];
+  const VEHICLE_KEYS   = ['twoWheeler', 'fourWheeler', 'heavyWheeler'];
+
+  const getPriceRows = (space: any) => {
+    const p = space.pricing;
+    if (p?.hourly) {
+      return VEHICLE_KEYS.map((k, i) => {
+        const cat = p.hourly[k];
+        const price = cat?.startingPrice ?? (typeof cat === 'number' ? cat : null);
+        return { label: VEHICLE_LABELS[i], value: price != null ? `₹${Math.round(price)}` : null, unit: '/hr' };
+      });
+    }
+    if (p?.day) {
+      return VEHICLE_KEYS.map((k, i) => {
+        const price = p.day[k];
+        return { label: VEHICLE_LABELS[i], value: price != null ? `₹${Math.round(price)}` : null, unit: '/day' };
+      });
+    }
+    // flat price fallback
+    const base = space.__price?.discountedPrice ?? space.__price?.basePrice ?? space.priceParking ?? space.pricePerHour ?? 0;
+    return VEHICLE_LABELS.map((lbl) => ({ label: lbl, value: lbl === '4W' ? `₹${Math.round(base)}` : null, unit: '/hr' }));
+  };
+
+  const getVehicleSpots = (space: any): { label: string; avail: number; total: number }[] | null => {
+    const spots = space.vehicleSpots;
+    const avail = space.availableVehicleSpots;
+    if (spots && avail) {
+      const result = VEHICLE_KEYS
+        .map((k, i) => ({ label: VEHICLE_LABELS[i], avail: Number(avail[k] ?? 0), total: Number(spots[k] ?? 0) }))
+        .filter((s) => s.total > 0);
+      if (result.length > 0) return result;
+    }
+    return null;
+  };
+
+  const AMENITY_MAP: Record<string, string> = {
+    covered: 'Covered', security: 'Security', ev_charging: 'EV',
+    'ev charging': 'EV', charging: 'EV', cctv: 'CCTV',
+    accessible: 'Accessible', wheelchair: 'Accessible',
+    concrete_surface: 'Concrete', 'concrete surface': 'Concrete',
+    valet_parking: 'Valet', 'valet parking': 'Valet',
+    open_land: 'Open', 'open land': 'Open',
+  };
+  const getAmenityLabel = (a: string) => AMENITY_MAP[a.toLowerCase()] ?? a;
+
+  const activeFilterCount = getActiveFilterCount();
+  const chipClass = (active: boolean) =>
+    `flex-shrink-0 inline-flex min-h-10 items-center gap-2 rounded-full border px-4 py-2 text-[12px] font-bold shadow-sm backdrop-blur-2xl transition-all duration-300 hover:-translate-y-0.5 ${
+      active
+        ? 'border-[#ff3b30] bg-[#ff3b30] text-white shadow-[#ff3b30]/25'
+        : 'border-white/60 bg-white/[0.88] text-black/70 hover:bg-white dark:border-white/10 dark:bg-[#171717]/[0.82] dark:text-white/80 dark:hover:bg-[#242424]'
+    }`;
+  const panelClass =
+    'border border-white/65 bg-white/92 shadow-[0_24px_80px_rgba(23,23,23,0.18)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#171717]/92';
+  const inputClass =
+    'w-full rounded-2xl border border-black/10 bg-white px-4 py-3 text-sm font-semibold text-black shadow-sm transition focus:border-[#ff3b30] focus:outline-none focus:ring-4 focus:ring-[#ff3b30]/10 disabled:cursor-not-allowed disabled:opacity-55 dark:border-white/10 dark:bg-[#242424] dark:text-white';
+
   // ----- Loading UI -----
   if (loading) {
     return (
-      <div className="h-[calc(100vh-64px)] flex items-center justify-center bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-gray-900 dark:via-gray-900 dark:to-gray-900 animate-gradient-x">
+      <div className="flex h-[calc(100vh-64px)] items-center justify-center bg-[#f6f3ee] dark:bg-[#0f1012]">
         <LoadingScreen />
       </div>
     );
@@ -916,141 +1026,165 @@ export default function Home() {
 
   // ----- Render -----
   return (
-    <div className={`h-[calc(100vh-64px)] relative bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-gray-900 dark:via-gray-900 dark:to-gray-900 animate-gradient-x`}>
-      {/* Top Search Bar - Fixed Compact Layout */}
-      <div className="absolute top-4 left-4 right-4 z-20 animate-fade-in-down">
-        <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center">
+    <div
+      className="relative h-[calc(100vh-64px)] overflow-hidden bg-[#f6f3ee] text-[#171717] dark:bg-[#0f1012] dark:text-white"
+      style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" }}
+    >
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-44 bg-gradient-to-b from-[#f6f3ee]/95 via-[#f6f3ee]/54 to-transparent dark:from-[#0f1012]/95 dark:via-[#0f1012]/54" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-44 bg-gradient-to-t from-black/20 to-transparent" />
+      {/* ── Zomato-style Location Header + Filter Chips ──────────────────── */}
+      <div className="absolute left-0 right-0 top-0 z-30 animate-fade-in-down">
 
-          {/* Search Input */}
-          <div className="flex-1 w-full max-w-2xl">
-            <div className="relative">
-              <MdSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-xl z-10 dark:text-gray-300" />
+        {/* Location Header Bar */}
+        <div className={`flex items-center gap-2 px-3 py-2.5 sm:px-4 sm:py-3 ${panelClass}`}>
+          {/* Back button */}
+          <button
+            type="button"
+            onClick={handleBackButton}
+            className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-2xl bg-black/[0.055] text-black/70 transition hover:bg-black/10 dark:bg-white/[0.07] dark:text-white/80"
+            aria-label="Back"
+          >
+            <MdArrowBack className="text-xl" />
+          </button>
+
+          {/* Location chip / search toggle */}
+          {!showLocationSearch ? (
+            <button
+              type="button"
+              onClick={() => setShowLocationSearch(true)}
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl bg-black/[0.04] px-3.5 py-2.5 text-left transition hover:bg-black/[0.07] dark:bg-white/[0.06] dark:hover:bg-white/[0.1]"
+            >
+              <span className="grid h-7 w-7 flex-shrink-0 place-items-center rounded-xl bg-[#ff3b30]/12 text-[#ff3b30]">
+                <MdLocationOn className="text-base" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-black/45 dark:text-white/45">Parking near</p>
+                <p className="truncate text-sm font-bold text-black dark:text-white">{locationLabel}</p>
+              </div>
+              <MdEditLocation className="flex-shrink-0 text-lg text-black/30 dark:text-white/30" />
+            </button>
+          ) : (
+            <div className="relative flex-1">
+              <div className="absolute left-3 top-1/2 z-10 -translate-y-1/2">
+                <MdSearch className="text-lg text-black/42 dark:text-white/42" />
+              </div>
               <input
+                // eslint-disable-next-line jsx-a11y/no-autofocus
+                autoFocus
                 type="text"
-                placeholder="Search for locations, areas, or landmarks..."
+                placeholder="Search locations, areas…"
                 value={searchQuery}
                 onChange={(e) => handleSearchInputChange(e.target.value)}
-                className="w-full pl-12 pr-12 py-4 bg-white/95 dark:bg-gray-800/80 backdrop-blur-sm border border-white/20 dark:border-gray-700 rounded-2xl shadow-2xl focus:outline-none focus:ring-4 focus:ring-blue-500/30 focus:border-transparent text-lg font-medium placeholder-gray-500 dark:placeholder-gray-400 transition-all duration-500 hover:shadow-3xl"
+                className={`h-11 w-full rounded-2xl pl-9 pr-10 text-sm font-semibold text-black outline-none transition placeholder:text-black/38 focus:ring-2 focus:ring-[#ff3b30]/25 dark:text-white dark:placeholder:text-white/38 ${panelClass}`}
               />
-              {searchQuery && (
-                <button
-                  onClick={() => {
-                    setSearchQuery('');
-                    setShowSearchResults(false);
+              <button
+                onClick={() => {
+                  setShowLocationSearch(false);
+                  setShowSearchResults(false);
+                  if (!searchQuery) {
                     setIsSearchFilterActive(false);
-                    if (currentLocation) loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
-                  }}
-                  className="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-all duration-300 hover:scale-110 dark:text-gray-300 dark:hover:text-gray-100"
-                >
-                  <MdClose className="text-xl" />
-                </button>
-              )}
+                  }
+                }}
+                className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-black/42 transition hover:bg-black/5 dark:text-white/52"
+                aria-label="Close search"
+              >
+                <MdClose className="text-base" />
+              </button>
             </div>
+          )}
 
-            {/* Search Results Dropdown */}
-            {showSearchResults && searchResults.length > 0 && (
-              <div className="absolute top-full left-0 right-0 mt-2 bg-white/95 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl shadow-2xl border border-white/20 dark:border-gray-700 overflow-hidden z-30 max-h-48 overflow-y-auto animate-fade-in-up">
-                {searchResults.map((result, index) => (
-                  <button
-                    key={index}
-                    onClick={() => handleLocationSelect(result)}
-                    className="w-full px-4 py-3 text-left hover:bg-blue-50 dark:hover:bg-gray-700 transition-all duration-300 border-b border-gray-100 last:border-b-0 flex items-center gap-3"
-                  >
-                    <MdLocationOn className="text-blue-500 text-xl flex-shrink-0" />
-                    <div className="text-left">
-                      <div className="font-medium text-gray-900 dark:text-gray-100 text-sm">{result.address.split(',')[0]}</div>
-                      <div className="text-xs text-gray-500 dark:text-gray-400 truncate">{result.address.split(',').slice(1).join(',').trim()}</div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          {/* GPS button */}
+          <button
+            onClick={handleGoToCurrentLocation}
+            className={`group grid h-10 w-10 flex-shrink-0 place-items-center rounded-2xl transition hover:-translate-y-0.5 ${panelClass}`}
+            title="My location"
+          >
+            <MdGpsFixed className="text-lg text-[#ff3b30] transition-transform group-hover:scale-110" />
+          </button>
+        </div>
 
-          {/* Action Buttons Container */}
-          <div className="flex gap-3 items-center">
-            {/* Time Filter Button */}
-            <button
-              onClick={() => setShowTimeFilter(!showTimeFilter)}
-              className="bg-white/95 dark:bg-gray-800/80 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white dark:hover:bg-gray-700 flex items-center gap-3 border border-white/20 dark:border-gray-700 transform hover:scale-105 group"
-            >
-              <div className="relative">
-                <MdSchedule className="text-2xl text-blue-600 group-hover:scale-110 transition-transform duration-300" />
-                {(startTime || endTime) && (
-                  <span className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full animate-pulse"></span>
-                )}
-              </div>
-              <div className="text-left">
-                <div className="font-semibold text-gray-700 dark:text-gray-200 text-sm">Time Filter</div>
-                <div className="text-xs text-gray-500 dark:text-gray-400">
-                  {startTime && endTime
-                    ? `${formatDisplayTime(startTime)} - ${formatDisplayTime(endTime)}`
-                    : 'Set time range'}
-                </div>
-              </div>
-              {showTimeFilter ? <MdExpandLess className="text-gray-400 dark:text-gray-300" /> : <MdExpandMore className="text-gray-400 dark:text-gray-300" />}
-            </button>
-
-            {/* Filters Button */}
-            <button
-              onClick={() => setShowFilters(!showFilters)}
-              className="bg-white/95 dark:bg-gray-800/80 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white dark:hover:bg-gray-700 flex items-center gap-3 border border-white/20 dark:border-gray-700 transform hover:scale-105 group"
-            >
-              <div className="relative">
-                <MdFilterList className="text-2xl text-purple-600 group-hover:scale-110 transition-transform duration-300" />
-                {getActiveFilterCount() > 0 && (
-                  <span className="absolute -top-1 -right-1 w-5 h-5 bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs rounded-full flex items-center justify-center font-bold animate-pulse">
-                    {getActiveFilterCount()}
-                  </span>
-                )}
-              </div>
-              <div className="text-left">
-                <div className="font-semibold text-gray-700 dark:text-gray-200 text-sm">Filters</div>
-                <div className="text-xs text-gray-500 dark:text-gray-400">{getActiveFilterCount()} active</div>
-              </div>
-              {showFilters ? <MdExpandLess className="text-gray-400 dark:text-gray-300" /> : <MdExpandMore className="text-gray-400 dark:text-gray-300" />}
-            </button>
-
-            {/* Parking List Button */}
-            <button
-              onClick={() => setShowParkingList(!showParkingList)}
-              className="bg-white/95 dark:bg-gray-800/80 backdrop-blur-sm px-6 py-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white dark:hover:bg-gray-700 flex items-center gap-3 border border-white/20 dark:border-gray-700 transform hover:scale-105 group"
-            >
-              <div className="relative">
-                <MdList className="text-2xl text-green-600 group-hover:scale-110 transition-transform duration-300" />
-                <span className="absolute -top-1 -right-1 w-5 h-5 bg-gradient-to-r from-green-600 to-teal-600 text-white text-xs rounded-full flex items-center justify-center font-bold animate-pulse">
-                  {filteredSpaces.length}
+        {/* Search Results Dropdown */}
+        {showLocationSearch && showSearchResults && searchResults.length > 0 && (
+          <div className={`mx-3 mt-1 max-h-60 overflow-y-auto rounded-[1.25rem] animate-fade-in-up sm:mx-4 ${panelClass}`}>
+            {searchResults.map((result, index) => (
+              <button
+                key={index}
+                onClick={() => { handleLocationSelect(result); setShowLocationSearch(false); }}
+                className="flex w-full items-center gap-3 border-b border-black/5 px-4 py-3 text-left transition last:border-b-0 hover:bg-[#fff5f4] dark:border-white/10 dark:hover:bg-white/[0.07]"
+              >
+                <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-2xl bg-[#ff3b30]/10 text-[#ff3b30]">
+                  <MdLocationOn className="text-base" />
                 </span>
-              </div>
-              <div className="text-left">
-                <div className="font-semibold text-gray-700 dark:text-gray-200 text-sm">Parking List</div>
-                <div className="text-xs text-gray-500 dark:text-gray-400">{filteredSpaces.length} spaces</div>
-              </div>
-              {showParkingList ? <MdExpandLess className="text-gray-400 dark:text-gray-300" /> : <MdExpandMore className="text-gray-400 dark:text-gray-300" />}
-            </button>
+                <div className="min-w-0">
+                  {(() => {
+                    const placeName = result.placeName ?? '';
+                    const parts = placeName.split(',');
+                    const label = parts[0]?.trim() || 'Unknown location';
+                    const subtitle = parts.slice(1).join(',').trim();
+                    return (
+                      <>
+                        <div className="truncate text-sm font-bold text-black dark:text-white">{label}</div>
+                        <div className="truncate text-xs font-medium text-black/45 dark:text-white/45">{subtitle}</div>
+                      </>
+                    );
+                  })()}
+                </div>
+              </button>
+            ))}
           </div>
+        )}
+
+        {/* Filter Chips Row */}
+        <div className="flex gap-2 overflow-x-auto px-3 pb-2.5 pt-2 sm:px-4 [mask-image:linear-gradient(to_right,black_90%,transparent)] [&::-webkit-scrollbar]:hidden">
+          <button type="button" onClick={() => setShowFilters(true)} className={chipClass(activeFilterCount > 0)}>
+            <MdFilterList className="text-sm" />
+            Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+          </button>
+          <button type="button" onClick={() => setShowHighRatedOnly(!showHighRatedOnly)} className={chipClass(showHighRatedOnly)}>
+            <MdStar className="text-sm" />
+            Rated 3.5+
+          </button>
+          <button type="button" onClick={() => setShowOffersOnly(!showOffersOnly)} className={chipClass(showOffersOnly)}>
+            <MdLocalOffer className="text-sm" />
+            Offers
+          </button>
+          <button type="button" onClick={() => setShowTimeFilter(!showTimeFilter)} className={chipClass(Boolean(startTime || endTime))}>
+            <MdSchedule className="text-sm" />
+            {startTime && endTime ? formatDisplayTime(startTime).slice(0, 8) + '…' : 'Time'}
+          </button>
+          <button type="button" onClick={() => handleFilterToggle('charging')} className={chipClass(filters.amenities.charging)}>
+            <FaBolt className="text-sm" />
+            EV Charging
+          </button>
+          <button type="button" onClick={() => setShowParkingList(!showParkingList)} className={chipClass(showParkingList)}>
+            <MdList className="text-sm" />
+            List ({filteredSpaces.length})
+          </button>
         </div>
       </div>
 
       {/* Time Filter Modal - Centered on screen */}
       {showTimeFilter && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 animate-fade-in">
-    <div className="bg-white/95 dark:bg-gray-800/90 backdrop-blur-md rounded-2xl border border-gray-200 dark:border-gray-700 shadow-2xl p-6 w-full max-w-md transition-all duration-500 animate-fade-in-up">
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/58 p-4 backdrop-blur-sm animate-fade-in">
+    <div className={`w-full max-w-md rounded-[1.75rem] p-6 transition-all duration-500 animate-fade-in-up ${panelClass}`}>
       
       {/* Header */}
-      <div className="flex items-center justify-between mb-5">
-        <h3 className="font-bold text-gray-800 dark:text-gray-100 text-lg flex items-center gap-2">
-          <MdSchedule className="text-blue-600 text-xl" />
+      <div className="mb-6 flex items-center justify-between">
+        <h3 className="flex items-center gap-2 text-lg font-bold text-black dark:text-white">
+          <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[#ff3b30]/10 text-[#ff3b30]">
+            <MdSchedule className="text-xl" />
+          </span>
           Select Parking Time
           {(startTime || endTime) && (
-            <span className="ml-2 bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 text-xs px-2 py-1 rounded-full animate-pulse">
+            <span className="ml-1 rounded-full bg-emerald-500/12 px-2 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-300">
               Active
             </span>
           )}
         </h3>
         <button
           onClick={() => setShowTimeFilter(false)}
-          className="text-gray-400 hover:text-gray-600 transition-all duration-300 hover:scale-110 dark:text-gray-300 dark:hover:text-gray-100"
+          className="grid h-10 w-10 place-items-center rounded-full text-black/42 transition hover:bg-black/5 hover:text-black dark:text-white/52 dark:hover:bg-white/10 dark:hover:text-white"
+          aria-label="Close time filter"
         >
           <MdClose className="text-xl" />
         </button>
@@ -1058,8 +1192,8 @@ export default function Home() {
 
       {/* Start Section */}
       <div className="mb-6">
-        <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">
-          <MdAccessTime className="inline text-blue-500 mr-1" />
+        <label className="mb-2 block text-sm font-bold text-black/70 dark:text-white/70">
+          <MdAccessTime className="mr-1 inline text-[#ff3b30]" />
           Start
         </label>
 
@@ -1075,7 +1209,7 @@ export default function Home() {
               const time = startTime ? startTime.split("T")[1] : "09:00";
               setStartTime(`${date}T${time}`);
             }}
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 shadow-sm text-gray-700 dark:text-gray-100"
+            className={inputClass}
           />
 
           {/* TIME */}
@@ -1086,7 +1220,7 @@ export default function Home() {
               const date = startTime ? startTime.split("T")[0] : getCurrentDateTimeRounded().split("T")[0];
               setStartTime(`${date}T${time}`);
             }}
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 shadow-sm text-gray-700 dark:text-gray-100"
+            className={inputClass}
           >
             <option value="">Select Time</option>
             {Array.from({ length: 24 * 2 }).map((_, idx) => {
@@ -1108,8 +1242,8 @@ export default function Home() {
 
       {/* End Section */}
       <div className="mb-6">
-        <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">
-          <MdAccessTime className="inline text-green-500 mr-1" />
+        <label className="mb-2 block text-sm font-bold text-black/70 dark:text-white/70">
+          <MdAccessTime className="mr-1 inline text-emerald-500" />
           End
         </label>
 
@@ -1125,7 +1259,7 @@ export default function Home() {
               const time = endTime ? endTime.split("T")[1] : "10:00";
               setEndTime(`${date}T${time}`);
             }}
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 bg-white dark:bg-gray-700 shadow-sm text-gray-700 dark:text-gray-100"
+            className={inputClass}
           />
 
           {/* TIME */}
@@ -1136,7 +1270,7 @@ export default function Home() {
               const date = endTime ? endTime.split("T")[0] : getCurrentDateTimeRounded().split("T")[0];
               setEndTime(`${date}T${time}`);
             }}
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 bg-white dark:bg-gray-700 shadow-sm text-gray-700 dark:text-gray-100"
+            className={inputClass}
             disabled={!startTime}
           >
             <option value="">Select Time</option>
@@ -1162,7 +1296,7 @@ export default function Home() {
         <button
           onClick={applyTimeFilter}
           disabled={!(startTime && endTime && validateTimeSelection(startTime, endTime))}
-          className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:from-blue-700 hover:to-purple-700 transition-all duration-300 disabled:opacity-50 flex items-center justify-center gap-2 shadow-md"
+          className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-black px-6 py-3 text-sm font-bold text-white shadow-xl shadow-black/15 transition hover:-translate-y-0.5 hover:bg-[#ff3b30] disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-white dark:text-black dark:hover:bg-[#ff3b30] dark:hover:text-white"
         >
           <MdSchedule className="text-lg" />
           Apply
@@ -1170,7 +1304,7 @@ export default function Home() {
 
         <button
           onClick={clearTimeFilter}
-          className="px-6 py-3 border border-gray-300 dark:border-gray-600 rounded-xl text-sm font-semibold text-gray-700 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-300 bg-white dark:bg-gray-700 flex items-center justify-center gap-2"
+          className="flex items-center justify-center gap-2 rounded-2xl border border-black/10 bg-white px-6 py-3 text-sm font-bold text-black/70 transition hover:-translate-y-0.5 hover:bg-black/5 dark:border-white/10 dark:bg-white/10 dark:text-white/80 dark:hover:bg-white/15"
         >
           <MdClose className="text-lg" />
           Clear
@@ -1178,7 +1312,7 @@ export default function Home() {
       </div>
 
       {/* Info Footer */}
-      <div className="mt-5 text-xs text-gray-500 dark:text-gray-400 text-center border-t border-gray-100 dark:border-gray-700 bg-blue-50 dark:bg-gray-800 rounded-lg p-3">
+      <div className="mt-5 rounded-2xl border border-black/5 bg-[#f6f3ee] p-3 text-center text-xs font-medium text-black/50 dark:border-white/10 dark:bg-white/[0.07] dark:text-white/50">
         <p className="font-medium mb-1">📅 Pick date and time separately</p>
         <p>Supports AM/PM display • Book up to 30 days in advance</p>
       </div>
@@ -1186,98 +1320,163 @@ export default function Home() {
   </div>
 )}
 
-      {/* Filters Panel */}
+      {/* ── Filters Bottom Sheet — matches ZomatoStyleFilterSheet exactly ── */}
       {showFilters && (
-        <div className="absolute top-32 right-4 z-10 w-72 bg-white/95 dark:bg-gray-800/90 backdrop-blur-sm rounded-xl shadow-2xl border border-white/20 dark:border-gray-700 animate-fade-in-up">
-          <div className="p-3 border-b border-gray-100 dark:border-gray-700">
-            <div className="flex justify-between items-center">
-              <h3 className="font-bold text-gray-800 dark:text-gray-100 text-base">Filter Parking</h3>
-              <button
-                onClick={clearAllFilters}
-                className="text-xs bg-gradient-to-r from-blue-600 to-purple-600 text-white px-2 py-1 rounded-md hover:opacity-90 transition-all duration-300 font-medium transform hover:scale-105"
-              >
-                Clear all
-              </button>
-            </div>
-          </div>
-          <div className="p-3 border-b border-gray-100 dark:border-gray-700">
-            <h4 className="font-semibold text-gray-700 dark:text-gray-200 text-sm mb-2 flex items-center gap-2">
-              <span>Price Range</span>
-              <span className="text-xs bg-gradient-to-r from-blue-600 to-purple-600 text-transparent bg-clip-text font-medium">
-                {filters.isPriceFilterActive ? `₹${filters.priceRange[0]} - ₹${filters.priceRange[1]}/hr` : 'Any price'}
-              </span>
-            </h4>
-            <div className="flex items-center justify-between mb-1 text-xs text-gray-600 dark:text-gray-400">
-              <span>₹0</span>
-              <span>₹1000</span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="1000"
-              step="50"
-              value={filters.priceRange[1]}
-              onChange={(e) => handlePriceRangeChange(filters.priceRange[0], parseInt(e.target.value))}
-              className="w-full slider-thumb"
-            />
-          </div>
+        <div className="fixed inset-0 z-50 flex items-end justify-center" onClick={() => setShowFilters(false)}>
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm animate-fade-in" />
+          <div
+            className="relative w-full max-w-lg animate-fade-in-up overflow-hidden rounded-t-[24px] bg-white dark:bg-[#1c1c1e]"
+            style={{ maxHeight: '75vh' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Drag handle */}
+            <div className="mx-auto mt-3 mb-2 h-1 w-10 rounded-full bg-gray-300 dark:bg-white/20" />
 
-          <div className="p-3">
-            <h4 className="font-semibold text-gray-700 dark:text-gray-200 text-sm mb-2">Amenities</h4>
-            <div className="space-y-1">
-              {amenityFilters.map((amenity) => {
-                const IconComponent = amenity.icon;
-                const isActive = filters.amenities[amenity.id as keyof typeof filters.amenities];
-                return (
-                  <button
-                    key={amenity.id}
-                    onClick={() => handleFilterToggle(amenity.id)}
-                    className={`w-full flex items-center gap-2 p-2 rounded-lg transition-all duration-300 transform hover:scale-[1.02] ${
-                      isActive
-                        ? 'bg-gradient-to-r from-blue-50 to-purple-50 border-blue-200 shadow-md dark:bg-gray-700/60'
-                        : 'bg-gray-50 dark:bg-gray-800/60 border-transparent hover:bg-gray-100 dark:hover:bg-gray-700'
-                    }`}
-                  >
-                    <div
-                      className={`p-1.5 rounded-md transition-all duration-300 ${
-                        isActive
-                          ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white transform scale-110'
-                          : 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
-                      }`}
+            {/* Header — Flutter: _buildHeader */}
+            <div className="flex items-center border-b border-gray-100 px-5 pb-4 pt-2 dark:border-white/10">
+              <span className="text-xl font-bold text-[#1A1A1A] dark:text-white">Filters</span>
+              {(() => {
+                const cnt = getActiveFilterCount() + (showAvailableOnly ? 1 : 0);
+                return cnt > 0 ? (
+                  <span className="ml-2 rounded-xl px-2 py-1 text-xs font-bold text-white" style={{ backgroundColor: '#E23744' }}>
+                    {cnt}
+                  </span>
+                ) : null;
+              })()}
+              <div className="ml-auto">
+                <button
+                  onClick={() => setShowFilters(false)}
+                  className="grid h-9 w-9 place-items-center rounded-full bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-white/70"
+                >
+                  <MdClose className="text-lg" />
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable body */}
+            <div className="overflow-y-auto px-5 pb-28 pt-4" style={{ maxHeight: 'calc(75vh - 140px)' }}>
+
+              {/* Quick Filters — Flutter: _buildTopPicksSection */}
+              <div className="mb-6">
+                <div className="mb-3 flex items-center gap-2">
+                  <span className="grid h-7 w-7 place-items-center rounded-lg" style={{ backgroundColor: 'rgba(226,55,68,0.10)' }}>
+                    <MdStar className="text-sm" style={{ color: '#E23744' }} />
+                  </span>
+                  <span className="text-[15px] font-bold text-[#1A1A1A] dark:text-white">Quick Filters</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { label: 'Available Now', active: showAvailableOnly, onTap: () => setShowAvailableOnly(!showAvailableOnly) },
+                    { label: 'Rated 3.5+', active: showHighRatedOnly, onTap: () => setShowHighRatedOnly(!showHighRatedOnly) },
+                    { label: 'EV Charging', active: filters.amenities.charging, onTap: () => handleFilterToggle('charging') },
+                    { label: 'Offers', active: showOffersOnly, onTap: () => setShowOffersOnly(!showOffersOnly) },
+                  ].map(({ label, active, onTap }) => (
+                    <button
+                      key={label}
+                      onClick={onTap}
+                      className="flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition"
+                      style={{
+                        backgroundColor: active ? '#E23744' : '#F5F5F5',
+                        color: active ? '#fff' : '#1A1A1A',
+                        borderColor: active ? '#E23744' : 'transparent',
+                      }}
                     >
-                      <IconComponent className="text-sm" />
-                    </div>
-                    <div className="flex-1 text-left">
-                      <div className="font-medium text-gray-800 dark:text-gray-100 text-xs">{amenity.label}</div>
-                      <div className="text-xs text-gray-500 dark:text-gray-400 truncate">{amenity.description}</div>
-                    </div>
-                    <div
-                      className={`w-4 h-4 rounded-md border-2 flex items-center justify-center transition-all duration-300 ${
-                        isActive
-                          ? 'bg-gradient-to-r from-blue-500 to-purple-500 border-blue-500 transform scale-110'
-                          : 'bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600'
-                      }`}
-                    >
-                      {isActive && <span className="text-white text-xs font-bold animate-scale-in">✓</span>}
-                    </div>
-                  </button>
-                );
-              })}
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Amenities — Flutter: _buildAmenitiesSection */}
+              <div className="mb-6">
+                <div className="mb-3 flex items-center gap-2">
+                  <span className="grid h-7 w-7 place-items-center rounded-lg bg-blue-50">
+                    <MdFilterList className="text-sm text-blue-500" />
+                  </span>
+                  <span className="text-[15px] font-bold text-[#1A1A1A] dark:text-white">Amenities</span>
+                </div>
+                <div className="space-y-1.5">
+                  {[
+                    { id: 'covered',          label: 'Covered',          Icon: FaUmbrella },
+                    { id: 'security',         label: 'Security',         Icon: FaShieldAlt },
+                    { id: 'cctv',             label: 'CCTV',             Icon: FaVideo },
+                    { id: 'wheelchair',       label: 'Accessible',       Icon: FaWheelchair },
+                    { id: 'concrete surface', label: 'Concrete Surface', Icon: FaParking },
+                    { id: 'valet parking',    label: 'Valet Parking',    Icon: FaParking },
+                    { id: 'open land',        label: 'Open Land',        Icon: FaMapMarkerAlt },
+                  ].map(({ id, label, Icon }) => {
+                    const isActive = filters.amenities[id as keyof typeof filters.amenities] ?? false;
+                    return (
+                      <button
+                        key={id}
+                        onClick={() => handleFilterToggle(id)}
+                        className="flex w-full items-center gap-3 rounded-2xl p-3 transition"
+                        style={{ backgroundColor: isActive ? 'rgba(226,55,68,0.08)' : 'rgba(0,0,0,0.025)' }}
+                      >
+                        <div
+                          className="grid h-9 w-9 place-items-center rounded-xl"
+                          style={{ backgroundColor: isActive ? '#E23744' : '#fff', color: isActive ? '#fff' : '#666' }}
+                        >
+                          <Icon className="text-sm" />
+                        </div>
+                        <span className="flex-1 text-left text-sm font-medium text-[#1A1A1A] dark:text-white">{label}</span>
+                        <div
+                          className="flex h-5 w-5 items-center justify-center rounded-full border transition"
+                          style={{
+                            backgroundColor: isActive ? '#E23744' : '#fff',
+                            borderColor: isActive ? '#E23744' : 'rgba(0,0,0,0.2)',
+                          }}
+                        >
+                          {isActive && <span className="text-[10px] font-bold text-white">✓</span>}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Price Range — Flutter: _buildPriceRangeSection */}
+              <div>
+                <div className="mb-3 flex items-center gap-2">
+                  <span className="grid h-7 w-7 place-items-center rounded-lg bg-green-50">
+                    <FaBolt className="text-sm text-green-500" />
+                  </span>
+                  <span className="text-[15px] font-bold text-[#1A1A1A] dark:text-white">Price Range</span>
+                  <span className="ml-auto text-xs font-semibold" style={{ color: '#E23744' }}>
+                    {filters.isPriceFilterActive ? `₹${filters.priceRange[0]} – ₹${filters.priceRange[1]}/hr` : 'Any'}
+                  </span>
+                </div>
+                <div className="mb-1 flex justify-between text-xs text-gray-400">
+                  <span>₹0</span><span>₹1000</span>
+                </div>
+                <input
+                  type="range" min="0" max="1000" step="50"
+                  value={filters.priceRange[1]}
+                  onChange={(e) => handlePriceRangeChange(filters.priceRange[0], parseInt(e.target.value))}
+                  className="w-full slider-thumb"
+                />
+              </div>
+            </div>
+
+            {/* Bottom actions — Flutter: _buildBottomActions (Clear All + Apply) */}
+            <div className="absolute bottom-0 left-0 right-0 flex gap-3 border-t border-gray-100 bg-white px-5 py-4 dark:border-white/10 dark:bg-[#1c1c1e]">
+              <button
+                onClick={() => { clearAllFilters(); setShowAvailableOnly(false); }}
+                className="flex-1 rounded-2xl border border-gray-200 bg-gray-50 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 dark:border-white/10 dark:bg-white/5 dark:text-white/80"
+              >
+                Clear All
+              </button>
+              <button
+                onClick={() => setShowFilters(false)}
+                className="flex-1 rounded-2xl py-3 text-sm font-bold text-white shadow-md transition hover:opacity-90"
+                style={{ backgroundColor: '#E23744' }}
+              >
+                Apply
+              </button>
             </div>
           </div>
         </div>
       )}
-
-      {/* Current Location Button */}
-      <div className="absolute top-20 right-4 z-30 animate-fade-in-down">
-        <button
-          onClick={handleGoToCurrentLocation}
-          className="bg-white/95 dark:bg-gray-800/80 backdrop-blur-sm p-4 rounded-2xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:bg-white dark:hover:bg-gray-700 border border-white/20 dark:border-gray-700 group transform hover:scale-110"
-          title="Go to current location"
-        >
-          <MdGpsFixed className="text-2xl text-blue-600 group-hover:scale-110 transition-transform duration-300" />
-        </button>
-      </div>
 
       {/* Map */}
       <div className="relative h-full animate-fade-in">
@@ -1286,7 +1485,7 @@ export default function Home() {
           onMove={(evt) => setViewport(evt.viewState)}
           mapboxAccessToken="pk.eyJ1IjoicGFya2Vhc2UxIiwiYSI6ImNtNGN1M3pmZzBkdWoya3M4OGFydjgzMzUifQ.wbsW51a7zFMq0yz0SeV6_A"
           style={{ width: '100%', height: '100%' }}
-          mapStyle={isDark ? "mapbox://styles/mapbox/dark-v10" : "mapbox://styles/mapbox/streets-v12"}
+          mapStyle={isDark ? "mapbox://styles/mapbox/dark-v11" : "mapbox://styles/mapbox/light-v11"}
         >
           {/* Current Location Marker */}
           {currentLocation && (
@@ -1323,7 +1522,7 @@ export default function Home() {
           {/* Route visualization */}
           {routeSourceData && (
             <Source id="route" type="geojson" data={routeSourceData}>
-              <Layer {...routeLayer} />
+              <Layer {...(routeLayer as any)} />
             </Source>
           )}
 
@@ -1353,33 +1552,245 @@ export default function Home() {
         </Map>
       </div>
 
+      {/* ── Parking Panel — right-side vertical scrollable ─ */}
+      {filteredSpaces.length > 0 && !showParkingList && (
+        <div
+          className="absolute inset-x-3 bottom-3 z-30 flex max-h-[52vh] flex-col overflow-hidden rounded-[1.35rem] border border-white/70 bg-white/92 shadow-[0_22px_80px_rgba(0,0,0,0.22)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#171717]/92 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-[7.6rem] sm:max-h-none sm:w-[min(440px,calc(100vw-2rem))]"
+        >
+          {/* Panel header */}
+          <div
+            className="flex shrink-0 items-center justify-between border-b border-black/5 px-4 py-3 dark:border-white/10"
+          >
+            <div>
+              <p className="text-[15px] font-extrabold text-black dark:text-white">Nearby Parking</p>
+              <p className="text-[11px] font-semibold text-black/45 dark:text-white/45">{filteredSpaces.length} spaces found</p>
+            </div>
+            <div
+              className="flex items-center gap-2 rounded-full bg-emerald-500/10 px-3 py-1.5"
+            >
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Live</span>
+            </div>
+          </div>
+
+          {/* Scrollable cards */}
+          <div
+            className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {filteredSpaces.slice(0, 30).map((space) => {
+              const spaceId = (space as any)._id
+                ? typeof (space as any)._id === 'object'
+                  ? (space as any)._id.toString()
+                  : ((space as any)._id as string)
+                : (space as any).id;
+              const isSelected = selectedSpace
+                ? (((selectedSpace as any)._id
+                    ? typeof (selectedSpace as any)._id === 'object'
+                      ? (selectedSpace as any)._id.toString()
+                      : (selectedSpace as any)._id
+                    : (selectedSpace as any).id) === spaceId)
+                : false;
+
+              const rating   = Number((space as any).rating ?? (space as any).averageRating ?? 0);
+              const discount = Number((space as any).discount ?? 0);
+              const priceRows   = getPriceRows(space);
+              const vehicleSpots = getVehicleSpots(space);
+              const amenities: string[] = Array.isArray((space as any).amenities) ? (space as any).amenities : [];
+              const imgSrc      = (space as any).images?.[0] || (space as any).photos?.[0];
+              const isFull      = Number((space as any).availableSpots ?? 1) === 0;
+              const avail       = (space as any).availableSpots;
+              const total       = (space as any).totalSpots ?? (space as any).total_slots;
+
+              let spotsChip: { label: string; avail: number; total: number } | null = null;
+              if (vehicleSpots && vehicleSpots.length > 0) {
+                spotsChip = vehicleSpots[marqueeVehicleIdx % vehicleSpots.length];
+              }
+
+              return (
+                <div
+                  key={spaceId}
+                  onClick={() => handleMarkerClick(space)}
+                  className={`group cursor-pointer overflow-hidden rounded-[1.15rem] border bg-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl dark:bg-[#1f1f21] ${
+                    isSelected ? 'border-[#ff3b30] ring-4 ring-[#ff3b30]/15' : 'border-black/5 dark:border-white/10'
+                  }`}
+                >
+                  <div className="grid grid-cols-[104px_minmax(0,1fr)] sm:grid-cols-[128px_minmax(0,1fr)]">
+
+                    {/* Image */}
+                    <div className="relative min-h-[132px] overflow-hidden bg-[#f0eff8]">
+                      {imgSrc ? (
+                        <img src={imgSrc} alt={(space as any).title ?? ''} className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105" />
+                      ) : (
+                        <div className="absolute inset-0 flex items-center justify-center bg-[#f0eff8]">
+                          <FaParking className="text-3xl text-[#ff3b30]" />
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/28 via-transparent to-transparent" />
+                      {discount > 0 && (
+                        <div className="absolute left-2 top-2 rounded-full bg-[#ff3b30] px-2 py-1 text-[10px] font-extrabold leading-none text-white shadow-lg">
+                          {Math.round(discount)}% off
+                        </div>
+                      )}
+                      <div className="absolute top-2 right-2 flex flex-col gap-2">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedSpace(space);
+                          }}
+                          className="grid h-8 w-8 place-items-center rounded-full bg-black/50 text-white transition hover:bg-black/70"
+                          aria-label="Info"
+                        >
+                          <MdInfo className="text-base" />
+                        </button>
+                        {imgSrc && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              window.open(imgSrc, '_blank');
+                            }}
+                            className="grid h-8 w-8 place-items-center rounded-full bg-black/50 text-white transition hover:bg-black/70"
+                            aria-label="Open image"
+                          >
+                            <MdZoomOutMap className="text-base" />
+                          </button>
+                        )}
+                      </div>
+                      {(((space as any).images?.length ?? 0) || ((space as any).photos?.length ?? 0)) > 1 && (
+                        <div className="absolute bottom-2 right-2 rounded-full bg-black/50 px-2 py-1 text-[10px] font-semibold text-white">
+                          {Math.max((space as any).images?.length ?? 0, (space as any).photos?.length ?? 0)} images
+                        </div>
+                      )}
+                      {/* Availability dot */}
+                      <div className="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-white/90 px-2 py-1 text-[10px] font-bold text-black backdrop-blur">
+                        <span className={`block h-2 w-2 rounded-full ${isFull ? 'bg-[#ff3b30]' : 'bg-emerald-500'}`} />
+                        {isFull ? 'Full' : 'Open'}
+                      </div>
+                    </div>
+
+                    {/* Content */}
+                    <div className="min-w-0 p-3 sm:p-4">
+
+                      {/* Title + Rating */}
+                      <div className="flex min-w-0 items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-[15px] font-extrabold leading-tight text-black dark:text-white">
+                            {(space as any).title || (space as any).name || 'Parking Space'}
+                          </p>
+                          <div className="mt-1 flex min-w-0 items-center gap-1 text-[11px] font-semibold text-black/45 dark:text-white/45">
+                            <MdLocationOn className="shrink-0 text-[#ff3b30]" />
+                            <span className="truncate">
+                              {(space as any).address?.street || (space as any).address?.city || (space as any).city || 'Nearby area'}
+                              {(space as any).address?.zipCode ? `, ${(space as any).address.zipCode}` : ''}
+                            </span>
+                          </div>
+                        </div>
+                        {rating > 0 && (
+                          <div className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-600 px-2 py-1 text-[10px] font-extrabold text-white">
+                            {rating.toFixed(1)}
+                            <MdStar className="text-[10px]" />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Amenity chips */}
+                      {amenities.length > 0 && (
+                        <div className="mt-2 flex min-w-0 gap-1 overflow-hidden">
+                          {amenities.slice(0, 2).map((a) => (
+                            <span
+                              key={a}
+                              className="max-w-[92px] truncate rounded-full bg-[#f2f0ff] px-2 py-1 text-[10px] font-bold text-[#534AB7]"
+                            >
+                              {getAmenityLabel(a)}
+                            </span>
+                          ))}
+                          {amenities.length > 2 && (
+                            <span className="rounded-full bg-[#f2f0ff] px-2 py-1 text-[10px] font-bold text-[#534AB7]">
+                              +{amenities.length - 2}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="mt-3 grid grid-cols-[1fr_70px] gap-2">
+                        <div className="flex flex-col gap-2">
+                          <div className="grid grid-cols-3 gap-2">
+                            {priceRows.filter((r) => r.value).slice(0, 3).map((row) => (
+                              <div
+                                key={row.label}
+                                className="rounded-xl border border-black/5 bg-[#f7f6fb] px-2.5 py-1.5 dark:border-white/10 dark:bg-white/[0.07]"
+                              >
+                                <div className="text-[9px] font-bold text-black/42 dark:text-white/42">{row.label}</div>
+                                <div className="text-[12px] font-extrabold text-[#3C3489] dark:text-white">
+                                  {String(row.value).replace('â‚¹', 'Rs ')}
+                                  <span className="text-[9px] font-bold text-black/35 dark:text-white/35">{row.unit}</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                          {(spotsChip || avail !== undefined) && (
+                            <div className="inline-flex items-center rounded-xl bg-emerald-500/10 px-3 py-2 text-[12px] font-extrabold text-emerald-700 dark:text-emerald-200">
+                              {spotsChip ? `${spotsChip.avail}/${spotsChip.total}` : `${avail ?? '?'}${total ? `/${total}` : ''}`}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-end justify-end sm:justify-center">
+                          <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-black/10 bg-white text-[#3C3489] transition hover:bg-[#f2f0ff] dark:border-white/10 dark:bg-white/10 dark:text-white">
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleDirections(space); }}
+                              aria-label="Directions"
+                              className="grid h-full w-full place-items-center"
+                            >
+                              <MdDirections className="text-lg" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="mt-3">
+                        <button
+                          onClick={(e) => { e.stopPropagation(); handleBookNow(space); }}
+                          disabled={isFull}
+                          className="flex h-10 w-full items-center justify-center rounded-xl bg-[#171717] px-3 text-[12px] font-extrabold text-white transition hover:bg-[#ff3b30] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black dark:hover:bg-[#ff3b30] dark:hover:text-white"
+                        >
+                          Book now
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Draggable Sidebar - Conditionally Rendered */}
       {showParkingList && (
         <div
           ref={sidebarRef}
-          style={{ top: sidebarPos.top, left: sidebarPos.left, width: 384 }}
-          className="absolute z-40 h-[480px] bg-white/95 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl shadow-2xl overflow-hidden border border-white/20 dark:border-gray-700 animate-fade-in-left"
+          style={{ top: sidebarPos.top, left: sidebarPos.left, width: 'min(384px, calc(100vw - 24px))' }}
+          className={`absolute z-40 h-[480px] overflow-hidden rounded-[1.75rem] animate-fade-in-left ${panelClass}`}
         >
           <div
             onPointerDown={onPointerDownSidebar}
-            className="p-4 border-b border-gray-100 dark:border-gray-700 bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white cursor-grab select-none transition-all duration-300 hover:shadow-lg"
+            className="cursor-grab select-none border-b border-white/10 bg-[#171717] p-4 text-white transition-all duration-300"
             style={{ touchAction: 'none' }}
           >
             <div className="flex justify-between items-center">
               <div>
-                <h2 className="text-xl font-bold mb-1">Find your perfect parking...</h2>
-                <p className="text-blue-100 text-sm opacity-90">Drag this panel anywhere</p>
+                <h2 className="mb-1 text-xl font-bold">Nearby parking</h2>
+                <p className="text-sm font-medium text-white/52">Drag this panel anywhere</p>
               </div>
               <div className="flex gap-2">
                 <button
                   onClick={() => setShowParkingList(false)}
-                  className="bg-white/10 px-3 py-1 rounded-lg text-sm hover:bg-white/20 transition-all duration-300 transform hover:scale-105"
+                  className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-sm transition hover:bg-white/20"
+                  aria-label="Close parking list"
                 >
                   <MdClose className="text-lg" />
                 </button>
                 <button
                   onClick={() => setSidebarPos({ top: 80, left: 16 })}
-                  className="bg-white/10 px-3 py-1 rounded-lg text-sm hover:bg-white/20 transition-all duration-300 transform hover:scale-105"
+                  className="rounded-full bg-white/10 px-3 py-1 text-sm font-bold transition hover:bg-white/20"
                 >
                   Reset
                 </button>
@@ -1387,14 +1798,14 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="p-4 border-b border-gray-100 dark:border-gray-700 bg-gradient-to-r from-blue-50 to-purple-50 dark:from-gray-800/60 dark:to-gray-700/50">
+          <div className="border-b border-black/5 bg-[#f6f3ee] p-4 dark:border-white/10 dark:bg-white/[0.04]">
             <div className="flex gap-3">
               <button
                 onClick={handleSearchByCurrentLocation}
-                className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white py-3 px-4 rounded-xl transition-all duration-300 flex items-center justify-center gap-2 font-semibold shadow-lg hover:shadow-xl transform hover:scale-105"
+                className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-black px-4 py-3 font-bold text-white shadow-lg shadow-black/15 transition hover:-translate-y-0.5 hover:bg-[#ff3b30] dark:bg-white dark:text-black dark:hover:bg-[#ff3b30] dark:hover:text-white"
               >
                 <MdMyLocation className="text-lg" />
-                <span>Show More</span>
+                <span>Refresh nearby</span>
               </button>
             </div>
           </div>
@@ -1413,7 +1824,7 @@ export default function Home() {
       )}
 
       {/* Custom CSS */}
-      <style jsx>{`
+      <style>{`
         @keyframes gradient-x {
           0%, 100% { background-position: 0% 50%; }
           50% { background-position: 100% 50%; }
@@ -1457,25 +1868,25 @@ export default function Home() {
         .slider-thumb::-webkit-slider-thumb {
           appearance: none;
           height: 24px; width: 24px; border-radius: 50%;
-          background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+          background: linear-gradient(135deg, #171717, #ff3b30);
           cursor: pointer; border: 3px solid #ffffff;
-          box-shadow: 0 4px 15px rgba(59, 130, 246, 0.5);
+          box-shadow: 0 4px 15px rgba(255, 59, 48, 0.38);
           transition: all 0.3s ease;
         }
         .slider-thumb::-webkit-slider-thumb:hover {
           transform: scale(1.1);
-          box-shadow: 0 6px 20px rgba(59, 130, 246, 0.7);
+          box-shadow: 0 6px 20px rgba(255, 59, 48, 0.48);
         }
         .slider-thumb::-moz-range-thumb {
           height: 24px; width: 24px; border-radius: 50%;
-          background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+          background: linear-gradient(135deg, #171717, #ff3b30);
           cursor: pointer; border: 3px solid #ffffff;
-          box-shadow: 0 4px 15px rgba(59, 130, 246, 0.5);
+          box-shadow: 0 4px 15px rgba(255, 59, 48, 0.38);
           transition: all 0.3s ease;
         }
         .slider-thumb::-moz-range-thumb:hover {
           transform: scale(1.1);
-          box-shadow: 0 6px 20px rgba(59, 130, 246, 0.7);
+          box-shadow: 0 6px 20px rgba(255, 59, 48, 0.48);
         }
       `}</style>
     </div>

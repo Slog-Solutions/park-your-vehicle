@@ -1,58 +1,58 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { KYCFormData } from '../../types/kyc';
+import { MdPerson, MdCalendarToday, MdPhone } from 'react-icons/md';
 
-interface PersonalInfoFormProps {
+interface Props {
   formData: KYCFormData;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }
 
-export default function PersonalInfoForm({ formData, onChange }: PersonalInfoFormProps) {
+function Field({
+  label, name, value, onChange, icon, placeholder, type = 'text',
+}: {
+  label: string; name: string; value: string;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  icon: React.ReactNode; placeholder?: string; type?: string;
+}) {
+  const [focused, setFocused] = useState(false);
   return (
-    <div className="space-y-4">
-      <div>
-        <label htmlFor="fullName" className="block text-sm font-medium text-gray-700">
-          Full Legal Name
-        </label>
+    <div className="mb-3.5">
+      <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>
+        {label}
+      </span>
+      <div
+        className="flex items-center gap-2.5 rounded-[12px] px-3 py-3 transition-all"
+        style={{
+          backgroundColor: focused ? 'white' : '#F6F7F9',
+          border: `1.5px solid ${focused ? '#DC2626' : '#EEEFF2'}`,
+        }}
+      >
+        <span style={{ color: '#9CA3AF', fontSize: 18 }}>{icon}</span>
         <input
-          type="text"
-          id="fullName"
-          name="fullName"
-          value={formData.fullName}
+          type={type}
+          name={name}
+          value={value}
           onChange={onChange}
-          className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-          required
+          placeholder={placeholder}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          className="flex-1 bg-transparent text-[14px] font-medium outline-none placeholder:text-[#B0B7C3]"
+          style={{ color: '#1C1C2E' }}
         />
       </div>
+    </div>
+  );
+}
 
-      <div>
-        <label htmlFor="dateOfBirth" className="block text-sm font-medium text-gray-700">
-          Date of Birth
-        </label>
-        <input
-          type="text"
-          id="dateOfBirth"
-          name="dateOfBirth"
-          value={formData.dateOfBirth}
-          onChange={onChange}
-          className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-          required
-        />
-      </div>
-
-      <div>
-        <label htmlFor="phoneNumber" className="block text-sm font-medium text-gray-700">
-          Phone Number
-        </label>
-        <input
-          type="tel"
-          id="phoneNumber"
-          name="phoneNumber"
-          value={formData.phoneNumber}
-          onChange={onChange}
-          className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-          required
-        />
-      </div>
+export default function PersonalInfoForm({ formData, onChange }: Props) {
+  return (
+    <div>
+      <Field label="Full Legal Name" name="fullName" value={formData.fullName}
+        onChange={onChange} icon={<MdPerson />} placeholder="As per Aadhaar" />
+      <Field label="Date of Birth" name="dateOfBirth" value={formData.dateOfBirth}
+        onChange={onChange} icon={<MdCalendarToday />} placeholder="DD/MM/YYYY" />
+      <Field label="Phone Number" name="phoneNumber" value={formData.phoneNumber}
+        onChange={onChange} icon={<MdPhone />} placeholder="10-digit mobile number" type="tel" />
     </div>
   );
 }

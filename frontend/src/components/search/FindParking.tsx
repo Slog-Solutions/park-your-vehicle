@@ -7,7 +7,7 @@ import Loader from '../../pages/LoadingScreen';
 import { useAuth } from '../../context/AuthContext';
 const socket = io(import.meta.env.VITE_SOCKET_URL || '');
 
-export default function FindParking({ requirePhoneVerification }: FindParkingProps) {
+export default function FindParking() {
   const [location, setLocation] = useState('');
   const [filters, setFilters] = useState<string[]>([]);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);

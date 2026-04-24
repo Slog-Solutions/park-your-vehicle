@@ -3,18 +3,9 @@ import React, { useEffect, useState } from 'react';
 import { ParkingSpace } from '../../types/parking';
 import {
   FaStar,
-  FaStarHalfAlt,
-  FaRegStar,
   FaMapMarkerAlt,
-  FaClock,
-  FaShieldAlt,
-  FaBolt,
-  FaWheelchair,
-  FaVideo,
-  FaUmbrella,
   FaCar,
   FaSearch,
-  FaRoad,
 } from 'react-icons/fa';
 import axios from 'axios';
 
@@ -250,188 +241,170 @@ export default function ParkingSpaceList({
 
   if (filteredSpaces.length === 0) {
     return (
-      <div className="py-list-root flex flex-col items-center justify-center p-4 text-center h-32 rounded-xl">
-        <div className="w-12 h-12 rounded-full flex items-center justify-center mb-2 shadow-lg">
-          <FaSearch className="text-lg" />
-        </div>
-        <h3 className="text-sm font-bold mb-1">No parking spaces found</h3>
-        <p className="text-xs mb-2 max-w-xs">Try adjusting your filters or search radius</p>
-        <style jsx>{`
-          .py-list-root { --bg: #f8fafc; --card: #ffffff; --muted: #6b7280; --accent-from:#3b82f6; --accent-to:#8b5cf6; }
-          .dark .py-list-root { --bg: #0b1220; --card: #0f1724; --muted: #9fb0c8; --accent-from:#5b8dff; --accent-to:#9a7bff; }
-          .py-list-root { background: transparent; color: var(--muted); }
-          .py-list-root .w-12 { background: linear-gradient(135deg,var(--accent-from),var(--accent-to)); color: white; }
-        `}</style>
+      <div className="flex flex-col items-center justify-center py-10 text-center">
+        <span className="flex h-12 w-12 items-center justify-center rounded-2xl mb-2"
+          style={{ background: '#EEEDFE' }}>
+          <FaSearch className="text-[#534AB7] text-lg" />
+        </span>
+        <p className="text-sm font-semibold text-gray-700">No parking spaces found</p>
+        <p className="text-xs text-gray-400 mt-1 max-w-xs">Try adjusting your filters or searching a different area</p>
       </div>
     );
   }
 
   const durationHours = computeDurationHours(startTime, endTime);
-  const timeFilterActive = Boolean(startTime && endTime);
+
+  const amenityShortLabel = (a: string) => {
+    const map: Record<string, string> = {
+      covered: 'Covered', security: 'Security', cctv: 'CCTV',
+      charging: 'EV', 'ev charging': 'EV', ev_charging: 'EV',
+      wheelchair: 'Accessible', accessible: 'Accessible', surveillance: 'CCTV',
+    };
+    return map[a.toLowerCase()] ?? (a.length > 9 ? a.slice(0, 8) + '…' : a);
+  };
 
   return (
-    <div className="py-list-root space-y-1 max-h-64 overflow-y-auto pr-1">
+    <div className="space-y-2 max-h-64 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#AFA9EC]">
       {filteredSpaces.map((space: any) => {
         const address: any = space.address || {};
         const amenities = Array.isArray(space.amenities) ? space.amenities : [];
-        const id =
-          space?._id && typeof space._id === 'object' && space._id.toString ? space._id.toString() : String(space._id ?? '');
+        const photos: string[] = Array.isArray(space.photos) ? space.photos : [];
+        const id = space?._id?.toString ? space._id.toString() : String(space._id ?? '');
         const mapped = ratingsMap[id];
-        const ratingVal = mapped?.avg ?? (typeof space.rating === 'number' ? space.rating : typeof space.avg === 'number' ? space.avg : 0);
-        const ratingCount = mapped?.count ?? (typeof space.ratingCount === 'number' ? space.ratingCount : 0);
-        const timeWindowAvail = typeof space.availableSpots === 'number' ? space.availableSpots : undefined;
+        const ratingVal = mapped?.avg ?? (typeof space.rating === 'number' ? space.rating : 0);
         const totalCapacity = Number(space.totalSpots ?? space.total_slots ?? space.capacity ?? 0) || 0;
-        const shownAvailability = timeFilterActive ? (timeWindowAvail ?? 0) : totalCapacity;
-        const priceMeta = (space as any).__price ?? computePriceMeta(space);
-        const basePrice = priceMeta.basePrice;
-        const discountedPrice = priceMeta.discountedPrice;
-        const hasDiscount = priceMeta.hasDiscount;
-        const discountPercent = priceMeta.discountPercent;
+        const availSpots = typeof space.availableSpots === 'number' ? space.availableSpots : totalCapacity;
+        const priceMeta = computePriceMeta(space);
+        const { basePrice, discountedPrice, hasDiscount, discountPercent } = priceMeta;
         const perHour = hasDiscount ? discountedPrice : basePrice;
         const totalAmount = durationHours ? +(perHour * durationHours).toFixed(2) : null;
         const durationReadable = durationHours ? formatDurationReadable(durationHours) : null;
-        const key = id || `${Math.random()}`;
+        const isGoodRating = ratingVal >= 3.5;
+        const locationStr = [address.city, address.zipCode].filter(Boolean).join(', ')
+          || address.street || 'Location not specified';
 
         return (
           <div
-            key={key}
+            key={id || Math.random()}
             onClick={() => onSpaceSelect(space)}
-            className="group bg-white/90 dark:bg-[#0f1724] rounded-lg shadow-sm hover:shadow-md cursor-pointer transition-all duration-300 transform hover:-translate-y-0.5 border border-white/30 dark:border-transparent overflow-hidden hover:border-blue-300 relative"
+            className="overflow-hidden rounded-2xl bg-white cursor-pointer transition-all duration-200 hover:shadow-md"
+            style={{ border: '0.5px solid rgba(0,0,0,0.08)', boxShadow: '0 2px 6px rgba(0,0,0,0.04)' }}
           >
-            <div className="p-1.5">
-              <div className="flex justify-between items-start mb-1">
-                <div className="flex-1 min-w-0">
-                  <h3 className="font-bold text-gray-900 dark:text-white text-[10px] leading-tight truncate mb-0.5">
-                    {space.title || 'Premium Parking Space'}
-                  </h3>
-                  <div className="flex items-center text-gray-600 dark:text-[#9fb0c8] text-[9px]">
-                    <FaMapMarkerAlt className="text-red-500 mr-0.5 flex-shrink-0" />
-                    <span className="truncate">
-                      {address.street || 'Unknown Street'}, {address.city || 'Unknown City'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="text-right ml-1 flex-shrink-0">
-                  {hasDiscount ? (
-                    <div className="flex flex-col items-end">
-                      <div className="text-[9px] text-gray-400 line-through">{formatINR(basePrice, false)}</div>
-                      <div className="text-sm font-bold text-green-700 dark:text-green-300">{formatINR(discountedPrice, true)}</div>
-                      <div className="text-[7px] mt-0.5 inline-block bg-gradient-to-r from-green-500 to-emerald-600 text-white px-1 py-0.5 rounded font-semibold">
-                        {discountPercent}% OFF
-                      </div>
-                      <div className="text-[9px] text-gray-500 mt-0.5">/hr</div>
-                    </div>
-                  ) : (
-                    <div className="bg-gradient-to-r from-green-500 to-emerald-600 text-white px-1 py-0.5 rounded text-[10px] font-bold">
-                      {formatINR(basePrice, false)}
-                      <span className="text-[8px] ml-0.5">/hr</span>
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-end mt-0.5">
-                    {ratingVal > 0 ? (
-                      <div className="flex items-center">
-                        <div className="mr-1">{renderStars(ratingVal, 'text-[8px]')}</div>
-                        <div className="text-[9px] font-semibold text-gray-700 dark:text-[#dbe7f7]">{Number(ratingVal).toFixed(1)}</div>
-                        {ratingCount ? <div className="text-[8px] text-gray-400 ml-0.5">({ratingCount})</div> : null}
-                      </div>
-                    ) : (
-                      <div className="text-[9px] text-gray-400">No ratings</div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between mb-1">
-                <div className="flex items-center text-[9px] text-gray-600 dark:text-[#9fb0c8] bg-blue-50 dark:bg-[#0b1220] px-1 py-0.5 rounded-full">
-                  <FaRoad className="text-blue-500 mr-0.5" />
-                  <span>{(space.distance as number)?.toFixed(1)} km away</span>
-                </div>
-
-                <div
-                  className={`flex items-center text-[9px] px-1 py-0.5 rounded-full font-semibold ${
-                    timeFilterActive ? 'text-green-600 bg-green-50 dark:bg-transparent' : 'text-gray-600 bg-gray-100 dark:bg-[#0b1220]'
-                  }`}
-                >
-                  {shownAvailability} spot{shownAvailability !== 1 ? 's' : ''} {timeFilterActive ? 'available' : 'total'}
-                </div>
-              </div>
-
-              {amenities.length > 0 && (
-                <div className="mb-1">
-                  <div className="flex flex-wrap gap-0.5">
-                    {amenities.slice(0, 2).map((amenity: string, idx: number) => {
-                      const AmenityIcon = getAmenityIcon(amenity);
-                      return (
-                        <span
-                          key={idx}
-                          className="inline-flex items-center px-1 py-0.5 bg-gradient-to-r from-blue-50 to-blue-100 text-blue-700 rounded-full text-[9px] font-medium border border-blue-200 dark:bg-transparent dark:border-[#1f2a38] dark:text-[#9fb0c8]"
-                          title={amenity}
-                        >
-                          <AmenityIcon className="mr-0.5 text-[9px]" />
-                          {amenity.length > 10 ? amenity.substring(0, 8) + '...' : amenity}
-                        </span>
-                      );
-                    })}
-                    {amenities.length > 2 && (
-                      <span className="inline-flex items-center px-1 py-0.5 bg-gray-100 text-gray-600 rounded-full text-[9px] font-medium dark:bg-transparent dark:border-[#1f2a38] dark:text-[#9fb0c8]">
-                        +{amenities.length - 2} more
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <div className="mb-1">
-                {durationHours && totalAmount ? (
-                  <div className="flex items-center justify-between">
-                    <div className="text-[9px] text-gray-600 dark:text-[#9fb0c8]">Total for {durationReadable}</div>
-                    <div className="font-semibold text-gray-900 dark:text-white text-[10px]">{formatINR(totalAmount, true)}</div>
-                  </div>
+            <div className="flex">
+              {/* ── Image column ── */}
+              <div className="relative w-24 flex-shrink-0" style={{ minHeight: 120 }}>
+                {photos.length > 0 ? (
+                  <img src={photos[0]} alt="" className="absolute inset-0 w-full h-full object-cover" />
                 ) : (
-                  <div className="flex items-center justify-between">
-                    <div className="text-[9px] text-gray-600 dark:text-[#9fb0c8]">Rate</div>
-                    <div className="font-semibold text-gray-900 dark:text-white text-[11px]">{formatINR(perHour, false)}/hr</div>
+                  <div className="absolute inset-0 flex items-center justify-center" style={{ background: '#F3F4F6' }}>
+                    <FaCar className="text-gray-300 text-2xl" />
                   </div>
+                )}
+                {/* bottom gradient */}
+                <div className="absolute bottom-0 inset-x-0 h-11 pointer-events-none"
+                  style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.5), transparent)' }} />
+                {/* discount badge */}
+                {hasDiscount && (
+                  <div className="absolute top-2 left-0 rounded-r px-1.5 py-0.5 text-[9px] font-medium"
+                    style={{ background: '#E24B4A', color: '#FCEBEB' }}>
+                    {discountPercent}% off
+                  </div>
+                )}
+                {/* distance */}
+                {typeof space.distance === 'number' && (
+                  <p className="absolute bottom-1.5 inset-x-0 text-center text-[8px] text-white font-medium">
+                    {space.distance.toFixed(1)} km
+                  </p>
                 )}
               </div>
 
-              <div className="flex items-center justify-between pt-1 border-t border-gray-100 dark:border-[#15202b]">
-                <div className="flex items-center text-[9px] text-gray-500 dark:text-[#9fb0c8]">
-                  <span className="flex items-center bg-gray-100 px-1 py-0.5 rounded-full dark:bg-[#07101a]">
-                    <FaClock className="mr-0.5 text-blue-500 text-[9px]" />
-                    {space.available24_7 ? '24/7' : 'Limited'}
+              {/* ── Content column ── */}
+              <div className="flex-1 min-w-0 flex flex-col gap-1 p-2.5">
+                {/* Title + rating pill */}
+                <div className="flex items-start gap-1.5">
+                  <p className="flex-1 min-w-0 truncate text-[13px] font-semibold text-[#1A1A1A] leading-tight">
+                    {space.title || 'Parking Space'}
+                  </p>
+                  <span className="shrink-0 flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium"
+                    style={{
+                      background: ratingVal > 0 ? (isGoodRating ? '#1D9E75' : '#BA7517') : '#9CA3AF',
+                      color: ratingVal > 0 ? (isGoodRating ? '#E1F5EE' : '#FAEEDA') : '#fff',
+                    }}>
+                    {ratingVal > 0 ? ratingVal.toFixed(1) : '—'}
+                    <FaStar style={{ fontSize: 8 }} />
                   </span>
                 </div>
 
-                <button
-                  className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white px-2 py-0.5 rounded text-[9px] font-semibold transition-all duration-200 shadow-sm hover:shadow-md transform hover:scale-105 active:scale-95"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSpaceSelect(space);
-                  }}
-                >
-                  View Details
-                </button>
+                {/* Location */}
+                <div className="flex items-center gap-0.5">
+                  <FaMapMarkerAlt style={{ color: '#E24B4A', fontSize: 10, flexShrink: 0 }} />
+                  <span className="truncate text-[10px] text-gray-500">{locationStr}</span>
+                </div>
+
+                {/* Amenity tags — max 2 + overflow */}
+                {amenities.length > 0 && (
+                  <div className="flex gap-1 flex-wrap">
+                    {amenities.slice(0, 2).map((a: string, i: number) => (
+                      <span key={i} className="px-1.5 py-0.5 rounded text-[9px] font-medium"
+                        style={{ background: '#EEEDFE', color: '#534AB7', border: '0.5px solid #AFA9EC' }}>
+                        {amenityShortLabel(a)}
+                      </span>
+                    ))}
+                    {amenities.length > 2 && (
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-medium"
+                        style={{ background: '#EEEDFE', color: '#534AB7', border: '0.5px solid #AFA9EC' }}>
+                        +{amenities.length - 2}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Price grid */}
+                <div className="flex gap-1">
+                  <div className="flex-1 flex flex-col items-center py-1 rounded"
+                    style={{ background: '#F9F9F9', border: '0.5px solid rgba(0,0,0,0.06)' }}>
+                    <span className="text-[8px] text-gray-400 font-medium tracking-wide">Price</span>
+                    <span className="text-[11px] font-semibold text-[#1A1A1A]">
+                      ₹{Math.round(perHour)}<span className="text-[8px] text-gray-400">/hr</span>
+                    </span>
+                  </div>
+                  {hasDiscount && (
+                    <div className="flex-1 flex flex-col items-center py-1 rounded"
+                      style={{ background: '#F9F9F9', border: '0.5px solid rgba(0,0,0,0.06)' }}>
+                      <span className="text-[8px] text-gray-400 font-medium tracking-wide">Was</span>
+                      <span className="text-[11px] font-semibold text-gray-400 line-through">₹{Math.round(basePrice)}</span>
+                    </div>
+                  )}
+                  {totalAmount && durationReadable && (
+                    <div className="flex-1 flex flex-col items-center py-1 rounded"
+                      style={{ background: '#F9F9F9', border: '0.5px solid rgba(0,0,0,0.06)' }}>
+                      <span className="text-[8px] text-gray-400 font-medium tracking-wide">{durationReadable}</span>
+                      <span className="text-[11px] font-semibold text-[#1A1A1A]">₹{Math.round(totalAmount)}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Footer: spots + book button */}
+                <div className="flex items-center gap-1.5 mt-1">
+                  <div className="flex items-center gap-1 rounded-[5px] px-1.5 h-[26px] flex-shrink-0"
+                    style={{ background: '#F3F4F6', minWidth: 60 }}>
+                    <span className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                      style={{ background: availSpots > 0 ? '#1D9E75' : '#E24B4A' }} />
+                    <span className="text-[9px] text-gray-600">{availSpots}/{totalCapacity || '?'}</span>
+                  </div>
+                  <button
+                    className="flex-1 h-[30px] rounded-[7px] text-[11px] font-semibold text-white"
+                    style={{ background: '#3C3489' }}
+                    onClick={(e) => { e.stopPropagation(); onSpaceSelect(space); }}
+                  >
+                    Book now
+                  </button>
+                </div>
               </div>
             </div>
-
-            <div className="absolute inset-0 border-2 border-transparent group-hover:border-blue-300 rounded-lg pointer-events-none transition-all duration-300"></div>
           </div>
         );
       })}
-
-      <style jsx>{`
-        .py-list-root { --card-bg: #ffffff; --muted: #6b7280; color: var(--muted); }
-        .dark .py-list-root { --card-bg: #0b1220; --muted: #9fb0c8; color: var(--muted); }
-        .py-list-root::-webkit-scrollbar { width: 4px; }
-        .py-list-root::-webkit-scrollbar-track { background: transparent; border-radius: 10px; }
-        .py-list-root::-webkit-scrollbar-thumb { background: linear-gradient(135deg,#3b82f6,#8b5cf6); border-radius: 10px; }
-        .py-list-root::-webkit-scrollbar-thumb:hover { background: linear-gradient(135deg,#2563eb,#7c3aed); }
-        .py-list-root .bg-white\\/90 { background: linear-gradient(180deg, rgba(255,255,255,0.92), rgba(250,250,250,0.94)); }
-        .dark .py-list-root .bg-white\\/90 { background: linear-gradient(180deg, rgba(12,18,28,0.85), rgba(11,17,26,0.9)); }
-      `}</style>
     </div>
   );
 }

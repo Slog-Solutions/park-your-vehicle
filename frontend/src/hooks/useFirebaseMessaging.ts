@@ -150,6 +150,19 @@ export const useFirebaseMessaging = (user: any) => {
     // Setup onMessage once and store unsubscribe
     if (!listenerRef.current.unsub) {
       const unsub = onMessage(messaging, (payload) => {
+        const notification = {
+          id: Date.now().toString(),
+          title: payload.notification?.title || "Notification",
+          message: payload.notification?.body || "",
+          time: new Date().toISOString(),
+          isRead: false,
+        };
+        try {
+          const stored = JSON.parse(localStorage.getItem("app_notifications") || "[]");
+          stored.unshift(notification);
+          localStorage.setItem("app_notifications", JSON.stringify(stored.slice(0, 50)));
+        } catch { /* ignore */ }
+
         toast.info(
           `${payload.notification?.title || "Notification"}: ${payload.notification?.body || ""}`,
           { position: "top-right", autoClose: 5000 }

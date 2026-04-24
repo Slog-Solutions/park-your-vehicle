@@ -1,253 +1,468 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
-import { ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import {
+  MdArrowBackIosNew, MdAddCircle, MdDirectionsCar, MdBadge,
+  MdCalendarToday, MdNumbers, MdVerified, MdSearch, MdTwoWheeler,
+  MdLocalShipping, MdCategory,
+} from 'react-icons/md';
+
+const API_BASE = import.meta.env.VITE_BASE_URL || '';
+
+// ── helpers ────────────────────────────────────────────────────────────────────
+
+function FieldIcon({ icon, color }: { icon: React.ReactNode; color: string }) {
+  return (
+    <div
+      className="w-9 h-9 rounded-[10px] flex items-center justify-center flex-shrink-0"
+      style={{ backgroundColor: color + '18' }}
+    >
+      <span style={{ color }}>{icon}</span>
+    </div>
+  );
+}
+
+interface FieldProps {
+  label: string;
+  icon: React.ReactNode;
+  iconColor: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  type?: string;
+  required?: boolean;
+}
+
+function Field({ label, icon, iconColor, value, onChange, placeholder, type = 'text', required }: FieldProps) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <div className="mb-3">
+      <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>
+        {label}{required && <span style={{ color: '#DC2626' }}> *</span>}
+      </span>
+      <div
+        className="flex items-center gap-2.5 rounded-[13px] px-3 py-2.5 transition-all"
+        style={{
+          backgroundColor: focused ? '#FFFFFF' : '#FAFAFB',
+          border: `1.5px solid ${focused ? '#DC2626' : '#E9EBF0'}`,
+        }}
+      >
+        <FieldIcon icon={icon} color={iconColor} />
+        <input
+          type={type}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          className="flex-1 bg-transparent text-[14px] font-medium outline-none placeholder:text-[#B0B7C3]"
+          style={{ color: '#1C1C2E' }}
+        />
+      </div>
+    </div>
+  );
+}
+
+interface SelectFieldProps {
+  label: string;
+  icon: React.ReactNode;
+  iconColor: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: { label: string; value: string }[];
+  required?: boolean;
+}
+
+function SelectField({ label, icon, iconColor, value, onChange, options, required }: SelectFieldProps) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <div className="mb-3">
+      <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>
+        {label}{required && <span style={{ color: '#DC2626' }}> *</span>}
+      </span>
+      <div
+        className="flex items-center gap-2.5 rounded-[13px] px-3 py-2.5 transition-all"
+        style={{
+          backgroundColor: focused ? '#FFFFFF' : '#FAFAFB',
+          border: `1.5px solid ${focused ? '#DC2626' : '#E9EBF0'}`,
+        }}
+      >
+        <FieldIcon icon={icon} color={iconColor} />
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          className="flex-1 bg-transparent text-[14px] font-medium outline-none appearance-none"
+          style={{ color: value ? '#1C1C2E' : '#B0B7C3' }}
+        >
+          <option value="" disabled>Select type</option>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
+function SectionCard({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+  return (
+    <div
+      className="bg-white rounded-[20px] p-4 mb-4"
+      style={{ border: '1.2px solid #F0F0F5', boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}
+    >
+      <p className="text-[15px] font-extrabold mb-0.5" style={{ color: '#1C1C2E' }}>{title}</p>
+      <p className="text-[12px] font-medium mb-4" style={{ color: '#9CA3AF' }}>{subtitle}</p>
+      {children}
+    </div>
+  );
+}
+
+const VEHICLE_TYPE_OPTIONS = [
+  { label: '2-Wheeler (Bike / Scooter)', value: '2-wheeler' },
+  { label: '4-Wheeler (Car / SUV)', value: '4-wheeler' },
+  { label: 'Heavy Vehicle (Truck / Bus)', value: 'heavy-vehicle' },
+];
+
+// ── main ───────────────────────────────────────────────────────────────────────
 
 interface VehicleDetails {
   make: string;
   model: string;
+  vehicleType: string;
   year: string;
   licensePlate: string;
   chassisNumber: string;
-  registrationDate: string; // ISO date string
+  registrationDate: string;
 }
 
-const initialVehicleDetails: VehicleDetails = {
-  make: '',
-  model: '',
-  year: '',
-  licensePlate: '',
-  chassisNumber: '',
-  registrationDate: '',
+const emptyDetails: VehicleDetails = {
+  make: '', model: '', vehicleType: '', year: '',
+  licensePlate: '', chassisNumber: '', registrationDate: '',
 };
 
-const AddVehicle: React.FC = () => {
-  const [step, setStep] = useState<number>(1);
-  const [rcNumber, setRcNumber] = useState<string>('');
-  const [vehicleDetails, setVehicleDetails] = useState<VehicleDetails>(initialVehicleDetails);
-  const [message, setMessage] = useState<string>('');
-  const [error, setError] = useState<string>('');
-  const totalSteps = 2;
+export default function AddVehicle() {
   const navigate = useNavigate();
+  const [step, setStep] = useState(1);
+  const [rcNumber, setRcNumber] = useState('');
+  const [rcFocused, setRcFocused] = useState(false);
+  const [rcLoading, setRcLoading] = useState(false);
+  const [rcError, setRcError] = useState('');
+  const [details, setDetails] = useState<VehicleDetails>(emptyDetails);
+  const [submitting, setSubmitting] = useState(false);
 
-  const progress = (step / totalSteps) * 100;
+  const set = (field: keyof VehicleDetails) => (v: string) =>
+    setDetails((prev) => ({ ...prev, [field]: v }));
 
-  const handleRcSubmit = async (e: React.FormEvent) => {
+  const handleRcFetch = async (e: React.FormEvent) => {
     e.preventDefault();
-    setMessage('');
-    setError('');
-
-    if (!rcNumber.trim()) {
-      setError('RC number is required.');
-      return;
-    }
-
+    if (!rcNumber.trim()) { setRcError('RC number is required.'); return; }
+    setRcError(''); setRcLoading(true);
     try {
-      const response = await axios.post(`${import.meta.env.VITE_BASE_URL}/proxy/validate-RC`, {
+      const res = await axios.post(`${API_BASE}/proxy/validate-RC`, {
         document_type: 'RC',
         reference_id: '0000-0000-0000-2005',
         consent_purpose: 'For bank account purpose only',
         id_number: rcNumber.trim(),
         consent: 'Y',
       });
-
-      if (response.data?.kycStatus === 'SUCCESS') {
-        const fetchedDetails = response.data.kycResult || {};
-        setVehicleDetails({
-          make: fetchedDetails.maker || '',
-          model: fetchedDetails.class || '',
-          year: fetchedDetails.registrationDate
-            ? new Date(fetchedDetails.registrationDate).getFullYear().toString()
-            : '',
-          licensePlate: fetchedDetails.registrationNumber || '',
-          chassisNumber: fetchedDetails.chassisNumber || '',
-          registrationDate: fetchedDetails.registrationDate || '',
+      if (res.data?.kycStatus === 'SUCCESS') {
+        const r = res.data.kycResult || {};
+        setDetails({
+          make: r.maker || '',
+          model: r.class || '',
+          vehicleType: '',
+          year: r.registrationDate ? new Date(r.registrationDate).getFullYear().toString() : '',
+          licensePlate: r.registrationNumber || '',
+          chassisNumber: r.chassisNumber || '',
+          registrationDate: r.registrationDate ? new Date(r.registrationDate).toISOString().slice(0, 10) : '',
         });
         setStep(2);
       } else {
-        setError('Failed to fetch vehicle details. Please try again.');
+        setRcError('Could not fetch vehicle details. Check the RC number and try again.');
       }
-    } catch (err) {
-      // eslint-disable-next-line no-console
-      console.error('Error fetching RC details:', err);
-      setError('Failed to fetch vehicle details. Please check your RC number and try again.');
+    } catch {
+      setRcError('Failed to fetch vehicle details. Please try again.');
+    } finally {
+      setRcLoading(false);
     }
   };
 
-  // name is a key of VehicleDetails
-  const handleChange = (name: keyof VehicleDetails, value: string) => {
-    setVehicleDetails((prev) => ({ ...prev, [name]: value }));
-  };
+  const handleSubmit = async () => {
+    if (!details.make.trim()) { toast.error('Make / Brand is required.'); return; }
+    if (!details.model.trim()) { toast.error('Model is required.'); return; }
+    if (!details.vehicleType) { toast.error('Vehicle type is required.'); return; }
+    if (!details.licensePlate.trim()) { toast.error('License plate is required.'); return; }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setMessage('');
-    setError('');
-
+    setSubmitting(true);
     try {
       const token = localStorage.getItem('token');
-      if (!token) {
-        setError('User is not authenticated. Please log in again.');
-        return;
-      }
-
-      const response = await axios.post(
-        `${import.meta.env.VITE_BASE_URL}/api/booking/add-vehicle`,
-        vehicleDetails,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-        }
+      await axios.post(
+        `${API_BASE}/api/booking/add-vehicle`,
+        details,
+        { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } },
       );
-
-      if (response.data) {
-        setMessage('Vehicle added successfully!');
-        setVehicleDetails(initialVehicleDetails);
-        setStep(1);
-        setRcNumber('');
-        toast.success('Your vehicle is registered now. Enjoy your booking!');
-        navigate('/vehicle-details');
-      } else {
-        setError('Failed to add vehicle. Please try again.');
-      }
-    } catch (err) {
-      // eslint-disable-next-line no-console
-      console.error('Error adding vehicle:', err);
-      setError('Failed to add vehicle. Please try again.');
+      toast.success('Your vehicle is registered now. Enjoy your booking!');
+      navigate('/vehicle-details');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to add vehicle. Please try again.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  // render field input by key with proper typing
-  const renderInputForKey = (key: keyof VehicleDetails) => {
-    const label = key
-      .replace(/([A-Z])/g, ' $1')
-      .replace(/^./, (str) => str.toUpperCase());
-
-    // special handling for registrationDate and year
-    if (key === 'registrationDate') {
-      const value = vehicleDetails.registrationDate
-        ? new Date(vehicleDetails.registrationDate).toISOString().slice(0, 10)
-        : '';
-      return (
-        <div key={key} className="mb-4">
-          <label className="block text-gray-700 font-medium">{label}:</label>
-          <input
-            type="date"
-            name={key}
-            value={value}
-            onChange={(e) => handleChange(key, e.target.value)}
-            required
-            className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-red-500"
-          />
-        </div>
-      );
-    }
-
-    if (key === 'year') {
-      return (
-        <div key={key} className="mb-4">
-          <label className="block text-gray-700 font-medium">{label}:</label>
-          <input
-            type="number"
-            name={key}
-            min={1900}
-            max={2100}
-            value={vehicleDetails.year}
-            onChange={(e) => handleChange(key, e.target.value)}
-            required
-            className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-red-500"
-          />
-        </div>
-      );
-    }
-
-    // default text input
-    return (
-      <div key={key} className="mb-4">
-        <label className="block text-gray-700 font-medium">{label}:</label>
-        <input
-          type="text"
-          name={key}
-          value={vehicleDetails[key] as string}
-          onChange={(e) => handleChange(key, e.target.value)}
-          required
-          className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-red-500"
-        />
-      </div>
-    );
-  };
+  const TypeIcon = details.vehicleType === '2-wheeler'
+    ? MdTwoWheeler
+    : details.vehicleType === 'heavy-vehicle'
+      ? MdLocalShipping
+      : MdDirectionsCar;
 
   return (
-    <div className="min-h-screen p-6">
-      <button
-        onClick={() => navigate(-1)}
-        className="flex items-center mb-6 text-gray-700 hover:text-black"
+    <div
+      className="min-h-screen flex flex-col bg-[#F2F4F8]"
+      style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}
+    >
+      {/* ── Header ──────────────────────────────────────────────────────── */}
+      <div
+        className="relative overflow-hidden flex-shrink-0"
+        style={{ background: 'linear-gradient(135deg, #DC2626 0%, #352121 100%)' }}
       >
-        <ArrowLeft className="mr-2" /> Back
-      </button>
+        <div className="pointer-events-none absolute rounded-full"
+          style={{ top: -35, right: -25, width: 140, height: 140, backgroundColor: 'rgba(255,255,255,0.06)' }} />
+        <div className="pointer-events-none absolute rounded-full"
+          style={{ bottom: -20, left: 40, width: 90, height: 90, backgroundColor: 'rgba(255,255,255,0.04)' }} />
 
-      {/* Progress bar */}
-      <div className="mb-4">
-        <div className="text-center text-gray-600">
-          <h3 className="text-xl font-semibold">
-            Step {step} of {totalSteps}
-          </h3>
+        <div className="relative flex items-center gap-3.5 px-5 pt-14 pb-[22px]">
+          <button
+            onClick={() => step === 2 ? setStep(1) : navigate(-1)}
+            className="flex-shrink-0 flex items-center justify-center rounded-[10px]"
+            style={{ width: 38, height: 38, backgroundColor: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.25)' }}
+          >
+            <MdArrowBackIosNew className="text-white text-[15px]" />
+          </button>
+
+          <div className="flex-1 min-w-0">
+            <h1 className="text-white font-black text-[22px] leading-tight" style={{ letterSpacing: -0.4 }}>
+              Add Vehicle
+            </h1>
+            <p className="text-[12px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,0.72)' }}>
+              {step === 1 ? 'Enter your RC number to auto-fill details' : 'Register a new vehicle for parking'}
+            </p>
+          </div>
+
+          {/* Step indicator */}
+          <div
+            className="flex-shrink-0 flex items-center justify-center rounded-[20px] px-3 py-1.5"
+            style={{ backgroundColor: 'rgba(255,255,255,0.20)', border: '1px solid rgba(255,255,255,0.30)' }}
+          >
+            <span className="text-white text-[12px] font-extrabold">{step} / 2</span>
+          </div>
         </div>
-        <div className="w-full bg-red-200 rounded-full h-2">
-          <div className="bg-red-500 h-2 rounded-full" style={{ width: `${progress}%` }} />
+
+        {/* Progress strip */}
+        <div className="mx-5 mb-4 h-1 rounded-full" style={{ backgroundColor: 'rgba(255,255,255,0.25)' }}>
+          <div
+            className="h-1 rounded-full transition-all duration-400"
+            style={{ width: `${(step / 2) * 100}%`, backgroundColor: 'white' }}
+          />
         </div>
       </div>
 
-      {step === 1 && (
-        <>
-          <h2 className="text-2xl font-bold mb-4">Enter RC Number</h2>
-          {error && <p className="text-red-500">{error}</p>}
-          <form onSubmit={handleRcSubmit}>
-            <div className="mb-4">
-              <label className="block text-gray-700 font-medium">RC Number:</label>
-              <input
-                type="text"
-                value={rcNumber}
-                onChange={(e) => setRcNumber(e.target.value)}
-                required
-                className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-red-500"
-              />
-            </div>
+      {/* ── Body ────────────────────────────────────────────────────────── */}
+      <div className="flex-1 overflow-y-auto px-4 py-5">
+
+        {/* ── Step 1: RC lookup ── */}
+        {step === 1 && (
+          <form onSubmit={handleRcFetch}>
+            <SectionCard
+              title="Vehicle RC Number"
+              subtitle="We'll auto-fill your vehicle details from the RC"
+            >
+              <div className="mb-1">
+                <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>
+                  RC Number <span style={{ color: '#DC2626' }}>*</span>
+                </span>
+                <div
+                  className="flex items-center gap-2.5 rounded-[13px] px-3 py-2.5 transition-all"
+                  style={{
+                    backgroundColor: rcFocused ? '#FFFFFF' : '#FAFAFB',
+                    border: `1.5px solid ${rcError ? '#DC2626' : rcFocused ? '#DC2626' : '#E9EBF0'}`,
+                  }}
+                >
+                  <FieldIcon icon={<MdBadge className="text-[18px]" />} color="#DC2626" />
+                  <input
+                    type="text"
+                    value={rcNumber}
+                    onChange={(e) => { setRcNumber(e.target.value.toUpperCase()); setRcError(''); }}
+                    placeholder="e.g. MH12AB1234"
+                    onFocus={() => setRcFocused(true)}
+                    onBlur={() => setRcFocused(false)}
+                    className="flex-1 bg-transparent text-[14px] font-medium outline-none placeholder:text-[#B0B7C3] uppercase"
+                    style={{ color: '#1C1C2E' }}
+                  />
+                </div>
+                {rcError && (
+                  <p className="text-[11px] mt-1.5 pl-1" style={{ color: '#DC2626' }}>{rcError}</p>
+                )}
+              </div>
+            </SectionCard>
+
             <button
               type="submit"
-              className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 transition"
+              disabled={rcLoading}
+              className="w-full flex items-center justify-center gap-2 rounded-[16px] text-white text-[15px] font-extrabold transition-opacity disabled:opacity-60"
+              style={{ height: 54, backgroundColor: '#DC2626' }}
             >
-              Fetch Details
+              {rcLoading ? (
+                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <>
+                  <MdSearch className="text-[20px]" />
+                  Fetch Vehicle Details
+                </>
+              )}
             </button>
-          </form>
-        </>
-      )}
 
-      {step === 2 && (
-        <>
-          <h2 className="text-2xl font-bold mb-4">Update Vehicle Details</h2>
-          {message && <p className="text-green-500">{message}</p>}
-          {error && <p className="text-red-500">{error}</p>}
-          <form onSubmit={handleSubmit}>
-            {(['make', 'model', 'year', 'licensePlate', 'chassisNumber', 'registrationDate'] as (keyof VehicleDetails)[]).map((k) =>
-              renderInputForKey(k)
+            <p className="text-center text-[12px] font-medium mt-4" style={{ color: '#9CA3AF' }}>
+              Or{' '}
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className="font-bold underline"
+                style={{ color: '#DC2626' }}
+              >
+                fill details manually
+              </button>
+            </p>
+          </form>
+        )}
+
+        {/* ── Step 2: Vehicle details ── */}
+        {step === 2 && (
+          <>
+            {/* Vehicle type preview chip */}
+            {details.vehicleType && (
+              <div className="flex justify-center mb-4">
+                <div
+                  className="flex items-center gap-2 rounded-[20px] px-4 py-2"
+                  style={{ backgroundColor: '#DC262612', border: '1px solid #DC262630' }}
+                >
+                  <TypeIcon className="text-[18px]" style={{ color: '#DC2626' }} />
+                  <span className="text-[13px] font-bold capitalize" style={{ color: '#DC2626' }}>
+                    {VEHICLE_TYPE_OPTIONS.find((o) => o.value === details.vehicleType)?.label ?? details.vehicleType}
+                  </span>
+                </div>
+              </div>
             )}
 
-            <button
-              type="submit"
-              className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 transition"
+            <SectionCard
+              title="Basic Details"
+              subtitle="Required information about your vehicle"
             >
-              Add Vehicle
+              <Field
+                label="Make / Brand"
+                icon={<MdDirectionsCar className="text-[18px]" />}
+                iconColor="#DC2626"
+                value={details.make}
+                onChange={set('make')}
+                placeholder="e.g. Maruti, Honda"
+                required
+              />
+              <Field
+                label="Model"
+                icon={<MdCategory className="text-[18px]" />}
+                iconColor="#667EEA"
+                value={details.model}
+                onChange={set('model')}
+                placeholder="e.g. Swift, Activa"
+                required
+              />
+              <SelectField
+                label="Vehicle Type"
+                icon={<MdTwoWheeler className="text-[18px]" />}
+                iconColor="#F59E0B"
+                value={details.vehicleType}
+                onChange={set('vehicleType')}
+                options={VEHICLE_TYPE_OPTIONS}
+                required
+              />
+              <Field
+                label="Year"
+                icon={<MdCalendarToday className="text-[18px]" />}
+                iconColor="#14B8A6"
+                value={details.year}
+                onChange={set('year')}
+                placeholder="e.g. 2020"
+                type="number"
+              />
+              <Field
+                label="License Plate"
+                icon={<MdBadge className="text-[18px]" />}
+                iconColor="#8B5CF6"
+                value={details.licensePlate}
+                onChange={(v) => set('licensePlate')(v.toUpperCase())}
+                placeholder="e.g. MH12AB1234"
+                required
+              />
+            </SectionCard>
+
+            <SectionCard
+              title="Additional Details"
+              subtitle="Optional but recommended for verification"
+            >
+              <Field
+                label="Chassis Number"
+                icon={<MdNumbers className="text-[18px]" />}
+                iconColor="#F5576C"
+                value={details.chassisNumber}
+                onChange={set('chassisNumber')}
+                placeholder="17-character VIN / chassis no."
+              />
+              <div className="mb-3">
+                <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>
+                  Registration Date
+                </span>
+                <div
+                  className="flex items-center gap-2.5 rounded-[13px] px-3 py-2.5"
+                  style={{ backgroundColor: '#FAFAFB', border: '1.5px solid #E9EBF0' }}
+                >
+                  <FieldIcon icon={<MdVerified className="text-[18px]" />} color="#0EA5E9" />
+                  <input
+                    type="date"
+                    value={details.registrationDate}
+                    onChange={(e) => set('registrationDate')(e.target.value)}
+                    className="flex-1 bg-transparent text-[14px] font-medium outline-none"
+                    style={{ color: details.registrationDate ? '#1C1C2E' : '#B0B7C3' }}
+                  />
+                </div>
+              </div>
+            </SectionCard>
+
+            <div className="h-2" />
+
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={submitting}
+              className="w-full flex items-center justify-center gap-2 rounded-[16px] text-white text-[15px] font-extrabold transition-opacity disabled:opacity-60"
+              style={{ height: 54, backgroundColor: '#DC2626' }}
+            >
+              {submitting ? (
+                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <>
+                  <MdAddCircle className="text-[20px]" />
+                  Add Vehicle
+                </>
+              )}
             </button>
-          </form>
-        </>
-      )}
+
+            <div className="h-8" />
+          </>
+        )}
+      </div>
     </div>
   );
-};
-
-export default AddVehicle;
+}

@@ -7,7 +7,7 @@ import Profile from "../pages/Profile";
 import KYC from "../pages/KYC";
 
 export const buyerRoutes = [
-  <Route key="bookings" path="/bookings" element={<ProtectedRoute><MyBookings /></ProtectedRoute>} />,
+  <Route key="bookings" path="/bookings" element={<ProtectedRoute guestPlaceholder><MyBookings /></ProtectedRoute>} />,
   <Route key="profile" path="/profileuser" element={<Profile />} />,
-  <Route key="kyc" path="/kyc" element={<ProtectedRoute><KYC /></ProtectedRoute>} />
+  <Route key="kyc" path="/kyc" element={<ProtectedRoute guestPlaceholder><KYC /></ProtectedRoute>} />
 ];
