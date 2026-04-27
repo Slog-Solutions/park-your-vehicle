@@ -6,6 +6,7 @@ export default {
       animation: {
         pop: 'pop 1s infinite',
         float: 'float 6s ease-in-out infinite',
+        'slide-up': 'slideUp 0.3s cubic-bezier(0.32,0.72,0,1)',
       },
       keyframes: {
         pop: {
@@ -15,6 +16,10 @@ export default {
         float: {
           '0%, 100%': { transform: 'translateY(0)' },
           '50%': { transform: 'translateY(-12px)' },
+        },
+        slideUp: {
+          '0%': { transform: 'translateY(100%)' },
+          '100%': { transform: 'translateY(0)' },
         },
       },
       colors: {

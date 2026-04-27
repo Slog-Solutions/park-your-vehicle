@@ -1,16 +1,19 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import GuestLoginPlaceholder from './GuestLoginPlaceholder';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
   requiresAdmin?: boolean;
+  guestPlaceholder?: boolean;
 }
 
 export default function ProtectedRoute({
   children,
   requiresAdmin = false,
+  guestPlaceholder = false,
 }: ProtectedRouteProps) {
-  const { isAuthenticated, loading, user }:any = useAuth(); // Ensure user contains `isAdmin`
+  const { isAuthenticated, loading, user }:any = useAuth();
 
   if (loading) {
     return (
@@ -21,7 +24,7 @@ export default function ProtectedRoute({
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" />;
+    return guestPlaceholder ? <GuestLoginPlaceholder /> : <Navigate to="/login" />;
   }
 
   if (requiresAdmin && !user?.isAdmin) {

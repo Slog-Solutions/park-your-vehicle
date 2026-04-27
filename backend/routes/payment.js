@@ -36,6 +36,7 @@ import { markCouponUsed } from '../controllers/coupon.controller.js';
 import User from '../models/User.js';
 import { StatePricing } from "../models/statePricing.model.js";
 import { NumberListInstance } from 'twilio/lib/rest/pricing/v2/voice/number.js';
+import { sendBulkSms } from '../utils/sendBulkSms.js';
 
 
 
@@ -527,7 +528,23 @@ if (overlappingCount >= parking.totalSpots) {
 
     booking.paymentMethod='razorpay'
     booking.paymentId = razorpay_payment_id;
-    booking.status = 'accepted';
+    // booking.status = 'accepted';
+
+    if (booking.bookingType === "walkin") {
+   booking.status = "active"; // start immediately
+   booking.startedAt = new Date();
+
+   // generate checkout otp immediately
+   if(!booking.secondOtp){
+      booking.secondOtp = Math.floor(
+        100000 + Math.random()*900000
+      ).toString();
+
+      booking.secondOtpExpires = null;
+   }
+} else {
+   booking.status = "accepted";
+}
 
     let generatedOtp = null;
 
@@ -664,7 +681,26 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
     // mark payment as cash
     booking.paymentStatus = "paid";
     booking.paymentMethod = "cash";
-    booking.status = "accepted";
+    // booking.status = "accepted";
+
+    if(booking.bookingType==="walkin"){
+   booking.status="active";
+   booking.startedAt = new Date();
+
+   if(!booking.secondOtp){
+      booking.secondOtp =
+       Math.floor(100000+Math.random()*900000).toString();
+   }
+
+   // send checkout otp sms
+await sendBulkSms(
+ booking.contactNumber,
+ booking.secondOtp
+);
+
+} else {
+   booking.status="accepted";
+}
     booking.paymentId = "cash";
     booking.orderId = null;
     booking.cashCollectedBy = req.user._id;

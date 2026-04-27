@@ -101,7 +101,29 @@ const WalkInList = () => {
       const walkins = (res.data.bookings ?? []).filter(
         (b: any) => b.bookingType === "walkin"
       );
+      // setBookings(walkins);
       setBookings(walkins);
+
+// auto show input for walkin cash active bookings
+const initialOtpState:any = {};
+
+walkins.forEach((b:any)=>{
+ if(
+   b.bookingType==="walkin" &&
+   b.paymentMethod==="cash" &&
+   b.status==="active"
+ ){
+   initialOtpState[b._id]={
+      ...defaultOtp(),
+      sent:true // important
+   };
+ }
+});
+
+setOtpMap(prev=>({
+ ...prev,
+ ...initialOtpState
+}));
     } catch (err) {
       console.error(err);
     } finally {
@@ -197,7 +219,7 @@ const WalkInList = () => {
   const sendOtp = async (id: string, type: "checkin" | "checkout", isResend = false) => {
     patchOtp(id, { sending: !isResend, resending: isResend, error: "", ...(isResend ? { otp: "" } : {}) });
     try {
-      await api.post(`/booking/seller/${id}/${type}-otp/send`);
+      await api.post(`/booking/seller/${id}/otp/send`);
       patchOtp(id, { sending: false, resending: false, sent: true });
       // auto-focus OTP input box
       setTimeout(() => otpInputRef.current?.focus(), 80);
@@ -211,7 +233,7 @@ const WalkInList = () => {
     if (!os?.otp || os.otp.length < 4) return;
     patchOtp(id, { verifying: true, error: "" });
     try {
-      await api.post(`/booking/seller/${id}/${type}-otp/verify`, { otp: os.otp });
+      await api.post(`/booking/seller/${id}/checkout-otp/verify`, { otp: os.otp });
       patchOtp(id, { verifying: false, verified: true });
       setModal({ type: "none", bookingId: "" });
       fetchBookings();
@@ -259,8 +281,7 @@ const WalkInList = () => {
   const modalBooking = bookings.find((b) => b._id === modal.bookingId);
   const modalFine = fineMap[modal.bookingId] ?? defaultFine();
   const modalOtp = otpMap[modal.bookingId] ?? defaultOtp();
-  const modalOtpType: "checkin" | "checkout" =
-    modalBooking?.status === "active" || modalBooking?.status === "overdue" ? "checkout" : "checkin";
+const modalOtpType: "checkout" = "checkout";
   const closeModal = () => setModal({ type: "none", bookingId: "" });
 
   /* ═══════════════════════ RENDER ═══════════════════════ */
@@ -505,20 +526,38 @@ const WalkInList = () => {
                       <button className="wl-act-btn wl-act-btn-red" onClick={() => openFineBreakdown(b)}>Collect Fine</button>
                     </>
                   )}
-                  {showOtp && (
-                    <button
-                      className={`wl-act-btn ${isCheckout ? "wl-act-btn-green" : "wl-act-btn-indigo"}`}
-                      onClick={() => openOtpModal(b._id)}
-                    >
-                      {isCheckout ? "Send Checkout OTP" : "Send Check-in OTP"}
-                    </button>
-                  )}
-                  {otpDone && (
-                    <div className="wl-verified-tag">✓ {isCheckout ? "Checkout" : "Check-in"} verified</div>
-                  )}
-                  {isOverdue && finePaid && !otpDone && (
-                    <div className="wl-verified-tag" style={{ color: "#15803d" }}>✓ Fine paid — proceed to checkout</div>
-                  )}
+{showOtp && (
+<>
+{!otpMap[b._id]?.sent ? (
+<button
+ className="wl-act-btn wl-act-btn-green"
+ onClick={()=>sendOtp(b._id)}
+>
+Send Checkout OTP
+</button>
+) : (
+<div style={{display:"flex",gap:"8px"}}>
+<input
+ value={otpMap[b._id]?.otp || ""}
+ onChange={(e)=>
+   patchOtp(b._id,{otp:e.target.value})
+ }
+ placeholder="Enter OTP"
+ maxLength={6}
+ className="otp-inline"
+/>
+
+<button
+className="wl-act-btn wl-act-btn-green"
+style={{width:"auto",padding:"8px 14px"}}
+onClick={()=>verifyOtp(b._id)}
+>
+Verify
+</button>
+</div>
+)}
+</>
+)}
                 </div>
               </div>
             );

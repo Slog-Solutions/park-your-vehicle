@@ -183,7 +183,7 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
     try {
       await api.post(`/payment/cash-payment/${bookingId}`);
       /* Reset all OTP state cleanly before entering the step */
-      setOtpSent(false);
+      setOtpSent(true);
       setOtpSending(false);
       setOtpResending(false);
       setOtpInput("");
@@ -200,7 +200,9 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
     setOtpSending(true);
     const bookingId = bookingData?.booking?._id;
     try {
-      await api.post(`/booking/seller/${bookingId}/checkin-otp/send`);
+      await api.post(
+ `/booking/seller/${bookingId}/checkout-otp/send`
+);
       setOtpSent(true);
       /* auto-focus input so operator can type immediately */
       setTimeout(() => otpInputRef.current?.focus(), 80);
@@ -231,7 +233,7 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
     setOtpVerifying(true);
     const bookingId = bookingData?.booking?._id;
     try {
-      await api.post(`/booking/seller/${bookingId}/checkin-otp/verify`, { otp: otpInput.trim() });
+      await api.post(`/booking/seller/${bookingId}/checkout-otp/verify`, { otp: otpInput.trim() });
       setStep("done");
     } catch (err: any) {
       setOtpError(err?.response?.data?.message || "Invalid OTP. Please try again.");
@@ -690,10 +692,10 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
       ════════════════════ */}
       {step === "cash-otp" && (
         <>
-          <p className="wib-section-title">Check-in OTP Verification</p>
+          <p className="wib-section-title">Checkout OTP Verification</p>
 
           <div className="wib-ok">
-            💵 Cash payment recorded. Send check-in OTP to the customer and enter it below.
+            💵 Cash payment recorded. Checkout OTP sent to customer. Enter it below.
           </div>
 
           <div className="wib-otp-card">

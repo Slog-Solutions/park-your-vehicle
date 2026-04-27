@@ -1,5 +1,6 @@
 // frontend/src/components/map/ParkingPopup.tsx
 import React, { useState, useEffect } from 'react';
+import { isFavorited, toggleFavoriteId } from '../../pages/Favorite';
 import { useNavigate } from 'react-router-dom';
 import { Popup } from 'react-map-gl';
 import axios from 'axios';
@@ -65,7 +66,7 @@ export default function ParkingPopup({
   const [reviews, setReviews] = useState<Review[]>([]);
   const [showReviewsModal, setShowReviewsModal] = useState(false);
   const [isImageLoaded, setIsImageLoaded] = useState(false);
-  const [isFavorite, setIsFavorite] = useState(false);
+  const [isFavorite, setIsFavorite] = useState(() => isFavorited(String(space._id)));
   const [showShareMenu, setShowShareMenu] = useState(false);
 
   // Dark theme detection (same as Home.tsx)
@@ -465,7 +466,7 @@ export default function ParkingPopup({
           {/* Action Buttons */}
           <div className="absolute top-2 left-2 z-30 flex gap-1.5">
             <button
-              onClick={() => setIsFavorite(!isFavorite)}
+              onClick={() => { const next = toggleFavoriteId(String(space._id)); setIsFavorite(next); }}
               className={`glass-effect rounded-full w-6 h-6 flex items-center justify-center transition-all duration-300 shadow-md ${isDark ? 'border-gray-600' : 'border-white/40'} hover:scale-110 ${
                 isFavorite ? `text-red-500 ${isDark ? 'bg-red-900/50' : 'bg-red-50/90'}` : `${isDark ? 'text-gray-300 hover:text-red-400' : 'text-gray-600 hover:text-red-500'}`
               }`}

@@ -17,12 +17,30 @@ interface SearchOverlayProps {
   onClose: () => void;
 }
 
+const RADIUS_KM = 5;
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number) {
+  const R = 6371;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.asin(Math.sqrt(a));
+}
+
+function filterByRadius(spaces: ParkingSpace[], lat: number, lng: number): ParkingSpace[] {
+  return spaces.filter((s) => {
+    const [sLng, sLat] = s.location?.coordinates ?? [0, 0];
+    return haversineKm(lat, lng, sLat, sLng) <= RADIUS_KM;
+  });
+}
+
 export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
   const [searchedLocation, setSearchedLocation] = useState<{ lat: number; lng: number } | null>(null);
   const { viewport, setViewport } = useMapContext();
   const [parkingSpaces, setParkingSpaces] = useState<ParkingSpace[]>([]);
   const [currentLocation, setCurrentLocation] = useState<{ lat: number; lng: number } | null>(null);
-    const { user } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   const [filters, setFilters] = useState({
@@ -39,56 +57,43 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
   const fetchNearbyParkingSpaces = async (lat: number, lng: number) => {
     try {
       const spaces = await parkingService.getNearbySpaces(lat, lng);
-      setParkingSpaces(spaces);
+      setParkingSpaces(filterByRadius(spaces, lat, lng));
     } catch (error) {
       toast.error('Failed to fetch parking spaces.');
     }
   };
 
-  // On mount: fetch all spaces when there is no explicit searched location
   useEffect(() => {
-    let cancelled = false;
-    const loadAll = async () => {
-      try {
-        const all = await parkingService.getAllSpaces();
-        if (!cancelled) setParkingSpaces(all || []);
-      } catch (err) {
-        console.warn('getAllSpaces failed in SearchOverlay mount', err);
-      }
-    };
-    loadAll();
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const { latitude, longitude } = position.coords;
-          setViewport({ ...viewport, latitude, longitude });
-          setCurrentLocation({ lat: latitude, lng: longitude });
-          // If you prefer to show only nearby on location detection, you can call fetchNearbyParkingSpaces(latitude, longitude)
-          // But to keep the "show all unless filters are applied" behavior, we don't overwrite the all-spaces list here.
-        },
-        (error) => {
-          console.error('Location error:', error);
-          toast.error('Could not get your location. Please enable location services.');
-        }
-      );
+    if (!isOpen) {
+      setParkingSpaces([]);
+      return;
     }
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const { latitude, longitude } = position.coords;
+        setViewport({ ...viewport, latitude, longitude });
+        setCurrentLocation({ lat: latitude, lng: longitude });
+        fetchNearbyParkingSpaces(latitude, longitude);
+      },
+      (error) => {
+        console.error('Location error:', error);
+        toast.error('Could not get your location. Please enable location services.');
+      }
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   const handleLocationSelect = async (result: GeocodingResult) => {
     setSearchedLocation({ lat: result.latitude, lng: result.longitude });
     setViewport({ ...viewport, longitude: result.longitude, latitude: result.latitude });
-
     try {
       const spaces = await parkingService.getNearbySpaces(result.latitude, result.longitude);
-      setParkingSpaces(spaces);
-      if (spaces.length === 0) toast.info('No nearby parking spaces available at the selected location.');
+      const filtered = filterByRadius(spaces, result.latitude, result.longitude);
+      setParkingSpaces(filtered);
+      if (filtered.length === 0) toast.info(`No parking spaces within ${RADIUS_KM} km of the selected location.`);
     } catch (error) {
       toast.error('Failed to fetch parking spaces for the selected location.');
     }
@@ -101,7 +106,7 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
         setCurrentLocation({ lat: latitude, lng: longitude });
         setSearchedLocation({ lat: latitude, lng: longitude });
         setViewport({ ...viewport, latitude, longitude, zoom: 14 });
-        // fetchNearbyParkingSpaces(latitude, longitude); // optional - user expectation may vary
+        fetchNearbyParkingSpaces(latitude, longitude);
       },
       () => {
         toast.error('Failed to access your current location.');

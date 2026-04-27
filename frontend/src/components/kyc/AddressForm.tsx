@@ -1,91 +1,65 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { KYCFormData } from '../../types/kyc';
+import { MdLocationOn, MdApartment, MdMap, MdLocalPostOffice, MdPublic } from 'react-icons/md';
 
-interface AddressFormProps {
+interface Props {
   formData: KYCFormData;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }
 
-export default function AddressForm({ formData, onChange }: AddressFormProps) {
+function Field({
+  label, name, value, onChange, icon, placeholder,
+}: {
+  label: string; name: string; value: string;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  icon: React.ReactNode; placeholder?: string;
+}) {
+  const [focused, setFocused] = useState(false);
   return (
-    <div className="space-y-4">
-      <div>
-        <label htmlFor="address" className="block text-sm font-medium text-gray-700">
-          Street Address
-        </label>
+    <div className="mb-3.5">
+      <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>
+        {label}
+      </span>
+      <div
+        className="flex items-center gap-2.5 rounded-[12px] px-3 py-3 transition-all"
+        style={{
+          backgroundColor: focused ? 'white' : '#F6F7F9',
+          border: `1.5px solid ${focused ? '#DC2626' : '#EEEFF2'}`,
+        }}
+      >
+        <span style={{ color: '#9CA3AF', fontSize: 18 }}>{icon}</span>
         <input
           type="text"
-          id="address"
-          name="address"
-          value={formData.address}
+          name={name}
+          value={value}
           onChange={onChange}
-          className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-          required
+          placeholder={placeholder}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          className="flex-1 bg-transparent text-[14px] font-medium outline-none placeholder:text-[#B0B7C3]"
+          style={{ color: '#1C1C2E' }}
         />
       </div>
+    </div>
+  );
+}
 
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <label htmlFor="city" className="block text-sm font-medium text-gray-700">
-            City
-          </label>
-          <input
-            type="text"
-            id="city"
-            name="city"
-            value={formData.city}
-            onChange={onChange}
-            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-            required
-          />
-        </div>
-
-        <div>
-          <label htmlFor="state" className="block text-sm font-medium text-gray-700">
-            State/Province
-          </label>
-          <input
-            type="text"
-            id="state"
-            name="state"
-            value={formData.state}
-            onChange={onChange}
-            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-            required
-          />
-        </div>
+export default function AddressForm({ formData, onChange }: Props) {
+  return (
+    <div>
+      <Field label="Street Address" name="address" value={formData.address}
+        onChange={onChange} icon={<MdLocationOn />} placeholder="Village / Street / Area" />
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="City / District" name="city" value={formData.city}
+          onChange={onChange} icon={<MdApartment />} placeholder="City" />
+        <Field label="State" name="state" value={formData.state}
+          onChange={onChange} icon={<MdMap />} placeholder="State" />
       </div>
-
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <label htmlFor="zipCode" className="block text-sm font-medium text-gray-700">
-            ZIP/Postal Code
-          </label>
-          <input
-            type="text"
-            id="zipCode"
-            name="zipCode"
-            value={formData.zipCode}
-            onChange={onChange}
-            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-            required
-          />
-        </div>
-
-        <div>
-          <label htmlFor="country" className="block text-sm font-medium text-gray-700">
-            Country
-          </label>
-          <input
-            type="text"
-            id="country"
-            name="country"
-            value={formData.country}
-            onChange={onChange}
-            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-            required
-          />
-        </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="PIN Code" name="zipCode" value={formData.zipCode}
+          onChange={onChange} icon={<MdLocalPostOffice />} placeholder="6-digit PIN" />
+        <Field label="Country" name="country" value={formData.country}
+          onChange={onChange} icon={<MdPublic />} placeholder="Country" />
       </div>
     </div>
   );

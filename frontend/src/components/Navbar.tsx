@@ -5,21 +5,18 @@ import {
   LogOut,
   User as UserIcon,
   Calendar,
-  FileCheck,
   LayoutDashboard,
+  Bell,
 } from "lucide-react";
 import { MdCalendarMonth, MdDashboard, MdHome, MdMap, MdPerson } from "react-icons/md";
 import { useRole } from "../context/RoleContext";
 
+
 // Vite serves files from public/ at the root path — use the root path instead of importing from /public
 const logoUrl = "/Park_your_Vehicle_log.png";
 
-// ✅ NEW: prop type for OTP gate
-type NavbarProps = {
-  requirePhoneVerification?: (action: () => void) => void;
-};
 
-export default function Navbar({ requirePhoneVerification }: NavbarProps) {
+export default function Navbar() {
   // NOTE: we request refreshUser so Navbar always shows up-to-date kycStatus
   const { isAuthenticated, logout, user, refreshUser } = useAuth();
   const { role, toggleRole } = useRole();
@@ -28,15 +25,19 @@ export default function Navbar({ requirePhoneVerification }: NavbarProps) {
   const [isMobile, setIsMobile] = useState<boolean>(
     typeof window !== "undefined" ? window.innerWidth < 768 : false
   );
+  const [unreadCount] = useState(0);
+  const [showLogoutDialog, setShowLogoutDialog] = useState(false);
+
+  const handleLogout = () => {
+    setShowLogoutDialog(false);
+    logout?.();
+    navigate('/');
+  };
   const location = useLocation();
   const navigate = useNavigate(); // ✅ NEW
 
-  // ✅ NEW: guard helper that triggers OTP before navigating
-  const guardNav = (path: string) => (e: React.MouseEvent) => {
-    if (requirePhoneVerification) {
-      e.preventDefault();
-      requirePhoneVerification(() => navigate(path));
-    }
+  const guardNav = (path: string) => (_e: React.MouseEvent) => {
+    navigate(path);
   };
 
   useEffect(() => {
@@ -129,18 +130,6 @@ export default function Navbar({ requirePhoneVerification }: NavbarProps) {
                 <MdHome className="h-6 w-6 home-icon" />
               </Link>
 
-              {/* Show KYC only if not approved — gated */}
-              {shouldShowKYC && (
-                <Link
-                  to="/kyc"
-                  onClick={guardNav("/kyc")}
-                  className={`flex flex-col items-center ${getNavItemClass("/kyc")}`}
-                >
-                  <FileCheck className="h-6 w-6" />
-                  <span className="text-xs mt-1 font-medium">KYC</span>
-                </Link>
-              )}
-
               {/* Register Space only for sellers AFTER KYC — gated */}
               {!shouldShowKYC && role === "seller" && (
                 <Link
@@ -187,26 +176,37 @@ export default function Navbar({ requirePhoneVerification }: NavbarProps) {
                 <span className="text-xs mt-1 font-medium">{(user as any)?.name || "Profile"}</span>
               </Link>
 
+              {/* Role Toggle - Mobile */}
               <button
-                onClick={logout}
+                onClick={toggleRole}
+                className={`flex flex-col items-center px-2 py-1 rounded-lg border-2 ${
+                  role === "seller"
+                    ? "border-red-500 bg-red-50 text-red-600"
+                    : "border-green-500 bg-green-50 text-green-600"
+                }`}
+                title={`Switch to ${role === "buyer" ? "seller" : "buyer"}`}
+              >
+                <span className="text-xs font-medium capitalize">{role}</span>
+              </button>
+
+              <button
+                onClick={() => setShowLogoutDialog(true)}
                 className="flex flex-col items-center text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
               >
                 <LogOut className="h-6 w-6" />
                 <span className="text-xs mt-1 font-medium">Logout</span>
               </button>
 
-              <button onClick={toggleRole} className="flex flex-col items-center text-gray-700 dark:text-gray-300">
-                <span className="text-xs mt-1 font-medium">Switch to {role === "buyer" ? "Seller" : "Buyer"}</span>
-              </button>
+              
             </>
           ) : (
             <>
-              <Link to="/login" className={`flex flex-col items-center ${getNavItemClass("/login")}`}>
+              <Link to="/guest" className={`flex flex-col items-center ${getNavItemClass("/guest")}`}>
                 <UserIcon className="h-6 w-6" />
                 <span className="text-xs">Login</span>
               </Link>
               <Link
-                to="/register"
+                to="/guest"
                 className="flex flex-col items-center text-white bg-red-600 px-3 py-1 rounded-md hover:bg-red-700"
               >
                 <span className="text-xs">Register</span>
@@ -219,8 +219,9 @@ export default function Navbar({ requirePhoneVerification }: NavbarProps) {
   }
 
   return (
+    <>
     <nav className="bg-white shadow-lg z-50 relative dark:bg-gray-900 dark:border-b dark:border-gray-800">
-      <div className="max-w-7xl mx-auto px-4">
+      <div className="w-full px-4 sm:px-6 lg:px-10">
         <div className="flex justify-between h-16 items-center">
           <div className="flex items-center">
             <Link to="/" className="flex items-center space-x-2">
@@ -236,18 +237,6 @@ export default function Navbar({ requirePhoneVerification }: NavbarProps) {
                 <Link to="/" className={`flex items-center space-x-1 ${getNavItemClass("/")}`}>
                   <MdHome className="h-5 w-5 home-icon" />
                 </Link>
-
-                {/* Show KYC only if not approved — gated */}
-                {shouldShowKYC && (
-                  <Link
-                    to="/kyc"
-                    onClick={guardNav("/kyc")}
-                    className={`flex items-center space-x-1 ${getNavItemClass("/kyc")}`}
-                  >
-                    <FileCheck className="h-5 w-5" />
-                    <span>KYC</span>
-                  </Link>
-                )}
 
                 {/* Register Space only visible for sellers AFTER KYC — gated */}
                 {!shouldShowKYC && role === "seller" && (
@@ -295,100 +284,63 @@ export default function Navbar({ requirePhoneVerification }: NavbarProps) {
                   <span>{(user as any)?.name || "Profile"}</span>
                 </Link>
 
+                {/* Role Toggle */}
                 <button
-                  onClick={logout}
+                  onClick={toggleRole}
+                  className={`flex items-center space-x-2 px-3 py-1.5 rounded-full border-2 transition-all ${
+                    role === "seller"
+                      ? "border-red-500 bg-red-50 text-red-600"
+                      : "border-green-500 bg-green-50 text-green-600"
+                  }`}
+                  title={`Switch to ${role === "buyer" ? "seller" : "buyer"}`}
+                >
+                  <span className="text-sm font-medium capitalize">{role}</span>
+                  <svg
+                    className="w-4 h-4"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"
+                    />
+                  </svg>
+                </button>
+
+                <button
+                            type="button"
+                            onClick={() => navigate('/notifications')}
+                            aria-label="Notifications"
+                            className="relative flex h-9 w-9 items-center justify-center rounded-full bg-black/[0.06] text-[#1d1d1f] transition hover:bg-black/10"
+                          >
+                            <Bell size={17} />
+                            {unreadCount > 0 && (
+                              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold text-white">
+                                {unreadCount}
+                              </span>
+                            )}
+                          </button>
+
+                <button
+                  onClick={() => setShowLogoutDialog(true)}
                   className="flex items-center space-x-1 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
                 >
                   <LogOut className="h-5 w-5" />
                   <span>Logout</span>
                 </button>
 
-                {/* ---------- BEAUTIFUL ROLE TOGGLE (kept from your code) ---------- */}
-                <label
-                  className="inline-flex items-center gap-3 select-none"
-                  aria-label="Toggle role between Buyer and Seller"
-                  title={`Switch to ${role === "seller" ? "Buyer" : "Seller"}`}
-                >
-                  <span
-                    className={`text-sm font-semibold transition-colors duration-250 ${
-                      role === "seller" ? "text-gray-400" : "text-gray-900 dark:text-gray-100"
-                    }`}
-                  >
-                    Buyer
-                  </span>
-
-                  <div className="relative">
-                    <input
-                      type="checkbox"
-                      className="sr-only"
-                      checked={role === "seller"}
-                      onChange={toggleRole}
-                      aria-checked={role === "seller"}
-                    />
-
-                    <div
-                      className={`w-16 h-8 rounded-full transition-colors duration-300 ease-out
-                        ${role === "seller"
-                          ? "bg-gradient-to-r from-pink-500 to-red-600 shadow-[0_8px_24px_rgba(239,68,68,0.18)]"
-                          : "bg-gradient-to-r from-emerald-400 to-emerald-600 shadow-[0_8px_24px_rgba(16,185,129,0.12)]"
-                        }`}
-                      role="presentation"
-                    />
-
-                    <div
-                      className={`absolute top-0 left-0 w-8 h-8 transform rounded-full bg-white dark:bg-gray-900
-                        shadow-lg transition-all duration-400 ease-out flex items-center justify-center
-                        ${role === "seller" ? "translate-x-8 scale-105" : "translate-x-0"}`}
-                      style={{ willChange: "transform" }}
-                      aria-hidden="true"
-                    >
-                      <span
-                        className={`inline-flex items-center justify-center w-5 h-5 rounded-full transition-transform duration-300
-                          ${role === "seller" ? "bg-red-50 text-red-600 animate-pulse-slow" : "bg-emerald-50 text-emerald-600 dark:bg-emerald-900 dark:text-emerald-300"}`}
-                      >
-                        {role === "seller" ? (
-                          <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-                            <path d="M3 7l9-5 9 5v2H3V7zm1 4h16v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8z" />
-                          </svg>
-                        ) : (
-                          <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-                            <path d="M12 12a5 5 0 100-10 5 5 0 000 10zm0 2c-4.418 0-8 1.79-8 4v2h16v-2c0-2.21-3.582-4-8-4z" />
-                          </svg>
-                        )}
-                      </span>
-                    </div>
-
-                    <div
-                      className={`pointer-events-none absolute inset-0 rounded-full transition-opacity duration-300 ${
-                        role === "seller" ? "opacity-60" : "opacity-60"
-                      }`}
-                      style={{
-                        background:
-                          role === "seller"
-                            ? "radial-gradient(circle at 20% 50%, rgba(255,99,132,0.08), transparent 30%)"
-                            : "radial-gradient(circle at 20% 50%, rgba(16,185,129,0.08), transparent 30%)",
-                      }}
-                      aria-hidden="true"
-                    />
-                  </div>
-
-                  <span
-                    className={`text-sm font-semibold transition-colors duration-250 ${
-                      role === "seller" ? "text-gray-900 dark:text-gray-100" : "text-gray-400"
-                    }`}
-                  >
-                    Seller
-                  </span>
-                </label>
-
+                
                 {/* end role toggle */}
               </>
             ) : (
               <>
-                <Link to="/login" className={`px-3 py-2 ${getNavItemClass("/login")}`}>
+                <Link to="/guest" className={`px-3 py-2 ${getNavItemClass("/guest")}`}>
                   Login
                 </Link>
-                <Link to="/register" className="bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700">
+                <Link to="/guest" className="bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700">
                   Register
                 </Link>
               </>
@@ -397,5 +349,35 @@ export default function Navbar({ requirePhoneVerification }: NavbarProps) {
         </div>
       </div>
     </nav>
+
+    {showLogoutDialog && (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center px-6 backdrop-blur-sm"
+        style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}
+        onClick={() => setShowLogoutDialog(false)}>
+        <div className="w-full max-w-xs bg-white rounded-2xl overflow-hidden shadow-2xl"
+          onClick={e => e.stopPropagation()}>
+          <div className="px-5 pt-5 pb-3 flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-red-50 flex items-center justify-center flex-shrink-0">
+              <LogOut className="text-red-500" size={17} />
+            </div>
+            <p className="text-[15px] font-bold text-gray-900">Log Out</p>
+          </div>
+          <p className="px-5 pb-4 text-[13px] text-gray-500">
+            Are you sure you want to log out from your account?
+          </p>
+          <div className="flex gap-2 px-5 pb-5">
+            <button type="button" onClick={() => setShowLogoutDialog(false)}
+              className="flex-1 h-10 rounded-xl text-[13px] font-semibold bg-gray-100 text-gray-600">
+              Cancel
+            </button>
+            <button type="button" onClick={handleLogout}
+              className="flex-1 h-10 rounded-xl text-[13px] font-semibold text-white bg-red-500">
+              Log Out
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+  </>
   );
 }
