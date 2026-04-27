@@ -632,7 +632,7 @@ chargesApplied: false,
     priceAfterDiscount: booking.priceAfterDiscount,
     totalPrice: booking.totalPrice,
       paymentRequired: true,
-      nextStep: 'Complete payment, then call checkin-otp/send',
+      nextStep: 'Complete payment to auto-start session',
       checkinOtp: generatedOtp
         && smsDelivery?.channel !== 'verify'
         ? {
