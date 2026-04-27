@@ -37,6 +37,7 @@ import User from '../models/User.js';
 import { StatePricing } from "../models/statePricing.model.js";
 import { NumberListInstance } from 'twilio/lib/rest/pricing/v2/voice/number.js';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
+import { sendInvoiceEmail } from '../config/mail.config.js';
 
 
 
@@ -635,6 +636,28 @@ booking.coupon = {
 }
 
 await booking.save();
+if(!booking.invoiceGenerated){
+
+ booking.invoiceNumber=
+ `INV-${Date.now()}-${String(booking._id).slice(-5)}`;
+
+ // generate pdf here
+ const invoiceUrl=await generateInvoicePdf(
+   booking
+ );
+
+ booking.invoiceUrl=invoiceUrl;
+ booking.invoiceGenerated=true;
+
+ await booking.save();
+
+await sendInvoiceEmail({
+ email: populated.user.email,
+ name: populated.user.name,
+ booking,
+ invoiceUrl
+});
+}
 
 if (coupon) {
   await markCouponUsed(
@@ -735,6 +758,28 @@ await sendBulkSms(
     booking.cashCollectedBy = req.user._id;
 
     await booking.save();
+    if(!booking.invoiceGenerated){
+
+ booking.invoiceNumber=
+ `INV-${Date.now()}-${String(booking._id).slice(-5)}`;
+
+ // generate pdf here
+ const invoiceUrl=await generateInvoicePdf(
+   booking
+ );
+
+ booking.invoiceUrl=invoiceUrl;
+ booking.invoiceGenerated=true;
+
+ await booking.save();
+
+await sendInvoiceEmail({
+ email: populated.user.email,
+ name: populated.user.name,
+ booking,
+ invoiceUrl
+});
+}
 
     // 🔽 decrease available parking slot
     const parking = await ParkingSpace.findOneAndUpdate(

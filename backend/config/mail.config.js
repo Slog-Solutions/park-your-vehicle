@@ -255,4 +255,100 @@ ${message}
   }
 };
 
+export const sendInvoiceEmail = async ({
+ email,
+ name,
+ booking,
+ invoiceUrl
+}) => {
+ try{
+
+ await transporter.sendMail({
+  from:`"Park Your Vehicle" <${process.env.SMTP_MAIL_USER}>`,
+  to:email,
+  subject:`Payment Receipt - ${booking.invoiceNumber}`,
+
+  text:`
+Hello ${name},
+
+Payment successful.
+
+Invoice: ${booking.invoiceNumber}
+Booking Id: ${booking._id}
+Vehicle: ${booking.vehicleNumber}
+Amount Paid: ₹${booking.totalPrice}
+
+Download Receipt:
+${invoiceUrl}
+
+Team Park Your Vehicle
+`,
+
+ html:`
+<div style="font-family:Arial;padding:20px;background:#f5f7fb">
+
+<div style="
+max-width:650px;
+margin:auto;
+background:#fff;
+padding:30px;
+border-radius:12px">
+
+<h2>Payment Successful ✅</h2>
+
+<p>Hello <b>${name}</b>,</p>
+
+<p>Your payment was received successfully.</p>
+
+<div style="
+background:#eef7ff;
+padding:15px;
+border-radius:8px">
+
+<p><b>Invoice:</b> ${booking.invoiceNumber}</p>
+<p><b>Booking ID:</b> ${booking._id}</p>
+<p><b>Vehicle:</b> ${booking.vehicleNumber}</p>
+<p><b>Amount:</b> ₹${booking.totalPrice}</p>
+<p><b>Method:</b> ${booking.paymentMethod}</p>
+<p><b>Status:</b> Paid</p>
+
+</div>
+
+<div style="margin-top:25px;text-align:center">
+
+<a href="${invoiceUrl}"
+style="
+background:#4CAF50;
+color:white;
+padding:12px 22px;
+border-radius:8px;
+text-decoration:none;
+font-weight:bold;">
+Download Receipt
+</a>
+
+</div>
+
+<p style="margin-top:30px">
+Thank you for using Park Your Vehicle.
+</p>
+
+</div>
+</div>
+`
+ });
+
+ console.log(
+  "Invoice email sent successfully"
+ );
+
+ }catch(error){
+   console.error(
+    "Invoice email failed:",
+     error.message
+   );
+ }
+
+};
+
 export default transporter
