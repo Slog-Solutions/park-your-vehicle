@@ -173,10 +173,32 @@ if (type === "fine") {
   }
 
 } else {
-  // normal flow
-  if (!["active", "overdue"].includes(booking.status)) {
-    booking.status = "accepted";
-  }
+
+ if(booking.bookingType==="walkin"){
+
+   booking.status="active";
+   booking.startedAt=new Date();
+
+   if(!booking.secondOtp){
+      booking.secondOtp=
+       Math.floor(
+        100000+Math.random()*900000
+       ).toString();
+   }
+
+   await sendBulkSms(
+      booking.contactNumber,
+      booking.secondOtp
+   );
+
+ } else {
+
+   if(!["active","overdue"].includes(booking.status)){
+      booking.status="accepted";
+   }
+
+ }
+
 }
 
   // ✅ COUPON HANDLING (IMPORTANT)
@@ -542,6 +564,13 @@ if (overlappingCount >= parking.totalSpots) {
 
       booking.secondOtpExpires = null;
    }
+    await sendBulkSms(
+   booking.contactNumber,
+   booking.secondOtp
+ );
+
+ generatedOtp=booking.secondOtp;
+
 } else {
    booking.status = "accepted";
 }
