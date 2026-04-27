@@ -19,7 +19,7 @@ const logoUrl = "/Park_your_Vehicle_log.png";
 export default function Navbar() {
   // NOTE: we request refreshUser so Navbar always shows up-to-date kycStatus
   const { isAuthenticated, logout, user, refreshUser } = useAuth();
-  const { role } = useRole();
+  const { role, toggleRole } = useRole();
 
   // SSR-safe window usage for initial state
   const [isMobile, setIsMobile] = useState<boolean>(
@@ -176,6 +176,19 @@ export default function Navbar() {
                 <span className="text-xs mt-1 font-medium">{(user as any)?.name || "Profile"}</span>
               </Link>
 
+              {/* Role Toggle - Mobile */}
+              <button
+                onClick={toggleRole}
+                className={`flex flex-col items-center px-2 py-1 rounded-lg border-2 ${
+                  role === "seller"
+                    ? "border-red-500 bg-red-50 text-red-600"
+                    : "border-green-500 bg-green-50 text-green-600"
+                }`}
+                title={`Switch to ${role === "buyer" ? "seller" : "buyer"}`}
+              >
+                <span className="text-xs font-medium capitalize">{role}</span>
+              </button>
+
               <button
                 onClick={() => setShowLogoutDialog(true)}
                 className="flex flex-col items-center text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
@@ -270,6 +283,32 @@ export default function Navbar() {
                   <MdPerson className="h-5 w-5" />
                   <span>{(user as any)?.name || "Profile"}</span>
                 </Link>
+
+                {/* Role Toggle */}
+                <button
+                  onClick={toggleRole}
+                  className={`flex items-center space-x-2 px-3 py-1.5 rounded-full border-2 transition-all ${
+                    role === "seller"
+                      ? "border-red-500 bg-red-50 text-red-600"
+                      : "border-green-500 bg-green-50 text-green-600"
+                  }`}
+                  title={`Switch to ${role === "buyer" ? "seller" : "buyer"}`}
+                >
+                  <span className="text-sm font-medium capitalize">{role}</span>
+                  <svg
+                    className="w-4 h-4"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"
+                    />
+                  </svg>
+                </button>
 
                 <button
                             type="button"
