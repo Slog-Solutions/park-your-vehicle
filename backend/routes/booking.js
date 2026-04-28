@@ -98,26 +98,76 @@ router.put("/:id/update-payment-status", protect, async (req, res) => {
 
 // Vehicle routes kept as-is in original file (if needed)
 router.post('/add-vehicle', protect, async (req, res) => {
-  const { make, model, year, licensePlate, chassisNumber, registrationDate, vehicleType } = req.body;
+  const {
+    make,
+    model,
+    year,
+    licensePlate,
+    chassisNumber,
+    registrationDate,
+    vehicleType
+  } = req.body;
 
   if (!make || !model || !year || !licensePlate || !vehicleType) {
-    return res.status(400).json({ message: 'All required fields must be filled.' });
+    return res.status(400).json({
+      message: "All required fields must be filled."
+    });
   }
 
   try {
     const user = await User.findById(req.user.id);
 
     if (!user) {
-      return res.status(404).json({ message: 'User not found.' });
+      return res.status(404).json({
+        message:"User not found"
+      });
     }
 
-    user.vehicles.push({ make, model, year, licensePlate, chassisNumber, registrationDate , vehicleType});
+    // normalize vehicle number
+    const normalizedPlate = licensePlate
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g,'');
+
+    // 🚫 prevent same user adding duplicate vehicle
+    const alreadyExists = user.vehicles.some(
+      v =>
+       v.licensePlate
+        ?.trim()
+        .toUpperCase()
+        .replace(/\s+/g,'') === normalizedPlate
+    );
+
+    if (alreadyExists) {
+      return res.status(400).json({
+        message:"This vehicle already exists in your account"
+      });
+    }
+
+    user.vehicles.push({
+      make,
+      model,
+      year,
+      licensePlate: normalizedPlate,
+      chassisNumber,
+      registrationDate,
+      vehicleType
+    });
+
     await user.save();
 
-    res.status(200).json({ message: 'Vehicle added successfully!', vehicles: user.vehicles });
+    res.status(200).json({
+      message:"Vehicle added successfully",
+      vehicles:user.vehicles
+    });
+
   } catch (error) {
     console.log(error);
-    res.status(500).json({ message: 'Server error.', error: error.message });
+
+    res.status(500).json({
+      message:"Server error",
+      error:error.message
+    });
   }
 });
 
@@ -134,27 +184,80 @@ router.get('/data/vehicles', protect, async (req, res) => {
   }
 });
 
+// router.delete('/data/vehicles/:vehicleId', protect, async (req, res) => {
+//   const { vehicleId } = req.params;
+
+//   try {
+//     const user = await User.findById(req.user.id);
+//     if (!user) {
+//       return res.status(404).json({ message: 'User not found.' });
+//     }
+
+//     const vehicleIndex = user.vehicles.findIndex(vehicle => vehicle._id.toString() === vehicleId);
+//     if (vehicleIndex === -1) {
+//       return res.status(404).json({ message: 'Vehicle not found.' });
+//     }
+
+//     user.vehicles.splice(vehicleIndex, 1);
+//     await user.save();
+
+//     res.status(200).json({ message: 'Vehicle deleted successfully!' });
+//   } catch (error) {
+//     console.log(error);
+//     res.status(500).json({ message: 'Server error.', error: error.message });
+//   }
+// });
+
 router.delete('/data/vehicles/:vehicleId', protect, async (req, res) => {
   const { vehicleId } = req.params;
 
   try {
     const user = await User.findById(req.user.id);
+
     if (!user) {
-      return res.status(404).json({ message: 'User not found.' });
+      return res.status(404).json({
+        message: "User not found"
+      });
     }
 
-    const vehicleIndex = user.vehicles.findIndex(vehicle => vehicle._id.toString() === vehicleId);
-    if (vehicleIndex === -1) {
-      return res.status(404).json({ message: 'Vehicle not found.' });
+    const vehicle = user.vehicles.id(vehicleId);
+
+    if (!vehicle) {
+      return res.status(404).json({
+        message: "Vehicle not found"
+      });
     }
 
-    user.vehicles.splice(vehicleIndex, 1);
+    // prevent delete if active booking exists
+    const activeBooking = await Booking.findOne({
+      user: req.user.id,
+      vehicleNumber: vehicle.vehicleNumber, // or vehicle.vehicleNumber if your subdoc uses that
+      status: {
+        $in: ["accepted","confirmed","active","overdue"]
+      }
+    });
+
+    if (activeBooking) {
+      return res.status(400).json({
+        message: "Cannot delete vehicle with active booking"
+      });
+    }
+
+    user.vehicles.pull(vehicleId);
+
     await user.save();
 
-    res.status(200).json({ message: 'Vehicle deleted successfully!' });
+    res.status(200).json({
+      message: "Vehicle deleted successfully"
+    });
+
   } catch (error) {
     console.log(error);
-    res.status(500).json({ message: 'Server error.', error: error.message });
+
+    res.status(500).json({
+      message: "Server error",
+      error: error.message
+    });
   }
 });
 

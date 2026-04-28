@@ -186,7 +186,12 @@ disableRequest: {
       make: { type: String, required: true },
       model: { type: String, required: true },
       year: { type: Number, required: true },
-      licensePlate: { type: String, required: true },
+      licensePlate: {
+ type: String,
+ required: true,
+ uppercase: true,
+ trim: true
+},
       chassisNumber: String,
       registrationDate: Date,
     },
@@ -195,6 +200,32 @@ disableRequest: {
     type: Date,
     default: Date.now,
   },
+});
+
+
+userSchema.pre("save", function(next){
+
+if(!this.isModified("vehicles")) {
+ return next();
+}
+
+const plates = this.vehicles.map(v =>
+ v.licensePlate
+  ?.toUpperCase()
+  .replace(/\s+/g,'')
+);
+
+const uniquePlates = new Set(plates);
+
+if(plates.length !== uniquePlates.size){
+ return next(
+  new Error(
+   "Duplicate vehicle number not allowed in same account"
+  )
+ );
+}
+
+next();
 });
 
 // Password hash middleware
