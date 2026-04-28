@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   MdArrowBackIosNew, MdDirectionsCar, MdTwoWheeler, MdLocalShipping,
   MdAddCircle, MdCheckCircle, MdAccessTime, MdCalendarToday, MdNumbers,
-  MdVerified, MdPhone, MdShield, MdChevronRight, MdChevronLeft,
+  MdVerified, MdPhone, MdShield, MdChevronRight, MdChevronLeft,MdDeleteOutline
 } from 'react-icons/md';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
@@ -40,17 +40,40 @@ function VehicleIcon({ vehicle, size = 36 }: { vehicle: any; size?: number }) {
   return <Icon style={{ fontSize: size, color: '#CBCDD6' }} />;
 }
 
-function VehicleSelectCard({ vehicle, selected, onSelect }: { vehicle: any; selected: boolean; onSelect: () => void }) {
+function VehicleSelectCard({
+ vehicle,
+ selected,
+ onSelect,
+ onDelete
+}:{
+ vehicle:any;
+ selected:boolean;
+ onSelect:()=>void;
+ onDelete:(e:any)=>void;
+}){
   return (
     <div
       onClick={onSelect}
-      className="rounded-[18px] overflow-hidden flex flex-col cursor-pointer transition-all"
+      className=" relative rounded-[18px] overflow-hidden flex flex-col cursor-pointer transition-all"
       style={{
         border: selected ? '2px solid #DC2626' : '1.2px solid #E9EBF0',
         boxShadow: selected ? '0 4px 16px rgba(220,38,38,0.18)' : '0 2px 8px rgba(0,0,0,0.06)',
         backgroundColor: 'white',
       }}
     >
+      <button
+onClick={onDelete}
+className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full flex items-center justify-center"
+style={{
+background:"#fff",
+boxShadow:"0 2px 8px rgba(0,0,0,.12)"
+}}
+>
+<MdDeleteOutline
+className="text-[18px]"
+style={{color:"#DC2626"}}
+/>
+</button>
       {selected && (
         <div
           className="flex items-center justify-center gap-1 py-1.5"
@@ -164,6 +187,7 @@ function TimeDropdown({
     <div>
       <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>{label}</span>
       <div ref={ref} className="relative">
+
         <button
           type="button"
           onClick={() => setOpen((p) => !p)}
@@ -309,6 +333,49 @@ export default function VehicleDetails() {
     } catch { alert('An error occurred. Please try again.'); }
     finally { setLoading(false); }
   };
+
+  const handleDeleteVehicle = async (
+ vehicleId:string,
+ e:any
+)=>{
+e.stopPropagation();
+
+const ok = window.confirm(
+ "Delete this vehicle?"
+);
+
+if(!ok) return;
+
+try{
+const res = await fetch(
+`${import.meta.env.VITE_BASE_URL}/api/booking/data/vehicles/${vehicleId}`,
+{
+ method:"DELETE",
+ headers:{
+   Authorization:`Bearer ${localStorage.getItem("token")}`
+ }
+}
+);
+
+const data = await res.json();
+
+if(!res.ok){
+ alert(data.message || "Delete failed");
+ return;
+}
+
+setVehicles(prev =>
+ prev.filter(v=>v._id!==vehicleId)
+);
+
+if(selectedVehicle?._id===vehicleId){
+ setSelectedVehicle(null);
+}
+
+}catch(err){
+alert("Failed to delete vehicle");
+}
+};
 //dwddwedwed
   const handleBack = () => {
     if (step === 'book') {
@@ -407,12 +474,13 @@ export default function VehicleDetails() {
             ) : (
               <div className="grid grid-cols-2 gap-3">
                 {vehicles.map((v) => (
-                  <VehicleSelectCard
-                    key={v._id}
-                    vehicle={v}
-                    selected={selectedVehicle?._id === v._id}
-                    onSelect={() => handleSelectVehicle(v)}
-                  />
+<VehicleSelectCard
+ key={v._id}
+ vehicle={v}
+ selected={selectedVehicle?._id===v._id}
+ onSelect={()=>handleSelectVehicle(v)}
+ onDelete={(e)=>handleDeleteVehicle(v._id,e)}
+/>
                 ))}
               </div>
             )}
