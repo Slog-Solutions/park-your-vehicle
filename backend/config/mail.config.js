@@ -255,4 +255,101 @@ ${message}
   }
 };
 
+export const sendInvoiceEmail = async ({
+ email,
+ name,
+ booking,
+ invoiceUrl
+}) => {
+
+try{
+
+await transporter.sendMail({
+
+from:`"Park Your Vehicle" <${process.env.SMTP_MAIL_USER}>`,
+to:email,
+
+subject:`Invoice ${booking.invoiceNumber}`,
+
+html:`
+<div style="
+font-family:Arial;
+padding:30px;
+background:#f5f7fb">
+
+<div style="
+max-width:650px;
+margin:auto;
+background:white;
+padding:35px;
+border-radius:16px">
+
+<h2 style="color:#0f766e">
+Payment Successful ✅
+</h2>
+
+<p>Hello <b>${name}</b></p>
+
+<p>Your professional tax invoice is attached.</p>
+
+<div style="
+background:#eef7ff;
+padding:20px;
+border-radius:10px">
+
+<p><b>Organization:</b>
+KIWI FOUNDATION
+</p>
+
+<p><b>GSTIN:</b>
+05AAKCK1274H1ZK
+</p>
+
+<p><b>Invoice:</b>
+${booking.invoiceNumber}
+</p>
+
+<p><b>Booking ID:</b>
+${booking._id}
+</p>
+
+<p><b>Amount:</b>
+₹${booking.totalPrice}
+</p>
+
+</div>
+
+<br/>
+
+<a href="${invoiceUrl}"
+style="
+background:#0f766e;
+color:#fff;
+padding:12px 20px;
+text-decoration:none;
+border-radius:8px;">
+Download Invoice
+</a>
+
+</div>
+</div>
+`,
+
+attachments:[
+{
+filename:`${booking.invoiceNumber}.pdf`,
+path:invoiceUrl
+}
+]
+
+});
+
+console.log("invoice sent");
+
+}catch(err){
+console.error(err);
+}
+
+};
+
 export default transporter

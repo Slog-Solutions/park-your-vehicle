@@ -266,6 +266,12 @@ graceNotified: {
   type: Boolean,
   default: false
 },
+invoiceNumber:String,
+invoiceUrl:String,
+invoiceGenerated:{
+ type:Boolean,
+ default:false
+},
 
   createdAt: {
     type: Date,

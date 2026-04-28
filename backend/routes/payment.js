@@ -37,8 +37,8 @@ import User from '../models/User.js';
 import { StatePricing } from "../models/statePricing.model.js";
 import { NumberListInstance } from 'twilio/lib/rest/pricing/v2/voice/number.js';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
-
-
+import { sendInvoiceEmail } from '../config/mail.config.js';
+import { generateInvoicePdf } from '../utils/generateInvovicePdf.js';
 
 const router = express.Router();
 
@@ -551,7 +551,7 @@ if (overlappingCount >= parking.totalSpots) {
     booking.paymentMethod='razorpay'
     booking.paymentId = razorpay_payment_id;
     // booking.status = 'accepted';
-
+ let generatedOtp = null;
     if (booking.bookingType === "walkin") {
    booking.status = "active"; // start immediately
    booking.startedAt = new Date();
@@ -575,7 +575,7 @@ if (overlappingCount >= parking.totalSpots) {
    booking.status = "accepted";
 }
 
-    let generatedOtp = null;
+   
 
     // If this payment is an extension (extend === true), extend endTime by 1 hour
     if (extend === true || extend === 'true' || extend === 1) {
@@ -636,6 +636,31 @@ booking.coupon = {
 
 await booking.save();
 
+// create populated BEFORE email use
+const populated = await Booking.findById(booking._id)
+ .populate("parkingSpace")
+ .populate("user","name email");
+
+if (!booking.invoiceGenerated) {
+
+ booking.invoiceNumber =
+ `INV-${Date.now()}-${String(booking._id).slice(-5)}`;
+
+ const invoiceUrl = await generateInvoicePdf(booking);
+
+ booking.invoiceUrl = invoiceUrl;
+ booking.invoiceGenerated = true;
+
+ await booking.save();
+
+ await sendInvoiceEmail({
+   email: populated?.user?.email,
+   name: populated?.user?.name,
+   booking,
+   invoiceUrl
+ });
+}
+
 if (coupon) {
   await markCouponUsed(
   req.user._id,
@@ -655,8 +680,6 @@ await sendNotificationToUser(
 );
 
     // Load populated booking for return and emit via socket
-    const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
-
     try {
       if (global.io) {
         global.io.emit('booking-updated', { booking: populated });
@@ -735,6 +758,33 @@ await sendBulkSms(
     booking.cashCollectedBy = req.user._id;
 
     await booking.save();
+    if(!booking.invoiceGenerated){
+
+ booking.invoiceNumber=
+ `INV-${Date.now()}-${String(booking._id).slice(-5)}`;
+
+ // generate pdf here
+ const invoiceUrl=await generateInvoicePdf(
+   booking
+ );
+
+ booking.invoiceUrl=invoiceUrl;
+ booking.invoiceGenerated=true;
+
+ await booking.save();
+
+     const populated = await Booking.findById(booking._id)
+      .populate("parkingSpace")
+      .populate("user", "name email")
+      .populate("cashCollectedBy", "name email");
+
+await sendInvoiceEmail({
+ email: populated.user.email,
+ name: populated.user.name,
+ booking,
+ invoiceUrl
+});
+}
 
     // 🔽 decrease available parking slot
     const parking = await ParkingSpace.findOneAndUpdate(
@@ -767,10 +817,7 @@ await sendBulkSms(
       }
     }
 
-    const populated = await Booking.findById(booking._id)
-      .populate("parkingSpace")
-      .populate("user", "name email")
-      .populate("cashCollectedBy", "name email");
+
 
     return res.status(200).json({
       success: true,
@@ -1609,4 +1656,71 @@ router.get("/admin/captains", protect, superAdminOnly, async (req, res) => {
   }
 });
 
+
+router.get(
+"/invoice/:bookingId",
+protect,
+async(req,res)=>{
+try{
+
+const { bookingId } = req.params;
+
+const booking = await Booking.findById(bookingId)
+.populate("user","name email")
+.populate("parkingSpace");
+
+if(!booking){
+ return res.status(404).json({
+  success:false,
+  message:"Booking not found"
+ });
+}
+
+if(booking.paymentStatus!=="paid"){
+ return res.status(400).json({
+  success:false,
+  message:"Invoice available only for paid bookings"
+ });
+}
+
+/*
+ if invoice missing generate again
+*/
+if(!booking.invoiceUrl){
+
+ if(!booking.invoiceNumber){
+   booking.invoiceNumber=
+   `INV-${Date.now()}-${String(
+      booking._id
+   ).slice(-5)}`;
+ }
+
+ const invoiceUrl=
+ await generateInvoicePdf(booking);
+
+ booking.invoiceUrl=invoiceUrl;
+ booking.invoiceGenerated=true;
+
+ await booking.save();
+}
+
+return res.json({
+ success:true,
+ invoiceNumber:booking.invoiceNumber,
+ invoiceUrl:booking.invoiceUrl,
+ bookingId:booking._id
+});
+
+}catch(err){
+
+console.error("invoice fetch error",err);
+
+return res.status(500).json({
+ success:false,
+ message:"Failed to fetch invoice"
+});
+
+}
+}
+);
 export default router;

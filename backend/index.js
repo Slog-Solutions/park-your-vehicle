@@ -80,6 +80,10 @@ const AllowedOrigin = [
 // ------------------------------
 // App + HTTP server + Socket.IO
 const app = express();
+app.use(
+ "/uploads",
+ express.static(path.join("uploads"))
+);
 const server = http.createServer(app);
 
 const io = new Server(server, {
