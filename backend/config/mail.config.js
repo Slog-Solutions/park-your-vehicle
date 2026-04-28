@@ -261,93 +261,94 @@ export const sendInvoiceEmail = async ({
  booking,
  invoiceUrl
 }) => {
- try{
 
- await transporter.sendMail({
-  from:`"Park Your Vehicle" <${process.env.SMTP_MAIL_USER}>`,
-  to:email,
-  subject:`Payment Receipt - ${booking.invoiceNumber}`,
+try{
 
-  text:`
-Hello ${name},
+await transporter.sendMail({
 
-Payment successful.
+from:`"Park Your Vehicle" <${process.env.SMTP_MAIL_USER}>`,
+to:email,
 
-Invoice: ${booking.invoiceNumber}
-Booking Id: ${booking._id}
-Vehicle: ${booking.vehicleNumber}
-Amount Paid: ₹${booking.totalPrice}
+subject:`Invoice ${booking.invoiceNumber}`,
 
-Download Receipt:
-${invoiceUrl}
-
-Team Park Your Vehicle
-`,
-
- html:`
-<div style="font-family:Arial;padding:20px;background:#f5f7fb">
+html:`
+<div style="
+font-family:Arial;
+padding:30px;
+background:#f5f7fb">
 
 <div style="
 max-width:650px;
 margin:auto;
-background:#fff;
-padding:30px;
-border-radius:12px">
+background:white;
+padding:35px;
+border-radius:16px">
 
-<h2>Payment Successful ✅</h2>
+<h2 style="color:#0f766e">
+Payment Successful ✅
+</h2>
 
-<p>Hello <b>${name}</b>,</p>
+<p>Hello <b>${name}</b></p>
 
-<p>Your payment was received successfully.</p>
+<p>Your professional tax invoice is attached.</p>
 
 <div style="
 background:#eef7ff;
-padding:15px;
-border-radius:8px">
+padding:20px;
+border-radius:10px">
 
-<p><b>Invoice:</b> ${booking.invoiceNumber}</p>
-<p><b>Booking ID:</b> ${booking._id}</p>
-<p><b>Vehicle:</b> ${booking.vehicleNumber}</p>
-<p><b>Amount:</b> ₹${booking.totalPrice}</p>
-<p><b>Method:</b> ${booking.paymentMethod}</p>
-<p><b>Status:</b> Paid</p>
+<p><b>Organization:</b>
+KIWI FOUNDATION
+</p>
 
-</div>
+<p><b>GSTIN:</b>
+05AAKCK1274H1ZK
+</p>
 
-<div style="margin-top:25px;text-align:center">
+<p><b>Invoice:</b>
+${booking.invoiceNumber}
+</p>
 
-<a href="${invoiceUrl}"
-style="
-background:#4CAF50;
-color:white;
-padding:12px 22px;
-border-radius:8px;
-text-decoration:none;
-font-weight:bold;">
-Download Receipt
-</a>
+<p><b>Booking ID:</b>
+${booking._id}
+</p>
 
-</div>
-
-<p style="margin-top:30px">
-Thank you for using Park Your Vehicle.
+<p><b>Amount:</b>
+₹${booking.totalPrice}
 </p>
 
 </div>
+
+<br/>
+
+<a href="${invoiceUrl}"
+style="
+background:#0f766e;
+color:#fff;
+padding:12px 20px;
+text-decoration:none;
+border-radius:8px;">
+Download Invoice
+</a>
+
 </div>
-`
- });
+</div>
+`,
 
- console.log(
-  "Invoice email sent successfully"
- );
+attachments:[
+{
+filename:`${booking.invoiceNumber}.pdf`,
+path:invoiceUrl
+}
+]
 
- }catch(error){
-   console.error(
-    "Invoice email failed:",
-     error.message
-   );
- }
+});
+
+console.log("invoice sent");
+
+}catch(err){
+console.error(err);
+}
 
 };
 

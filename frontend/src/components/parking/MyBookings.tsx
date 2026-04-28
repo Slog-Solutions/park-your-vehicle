@@ -1119,10 +1119,12 @@ import {
   FaParking,
   FaHistory,
   FaExclamationTriangle,
-  FaStar
+  FaStar,
+  FaFileInvoice
 } from "react-icons/fa";
 import { MdTimer, MdPayment, MdDirectionsCar } from "react-icons/md";
 import LoadingScreen from "../../pages/LoadingScreen";
+import api from "../../utils/api";
 
 type Refund = {
   percent?: number;
@@ -1773,6 +1775,54 @@ const submitRating = async () => {
     completed: bookings.filter(b => b.status === 'completed').length,
   };
 
+const handleDownloadInvoice = async (
+ bookingId:string
+) => {
+
+try{
+
+const res=await api.get(
+`payment/invoice/${bookingId}`
+);
+
+if(!res.data?.invoiceUrl){
+ alert("Invoice not available");
+ return;
+}
+
+const fileResponse=await fetch(
+res.data.invoiceUrl + "?fl_attachment"
+);
+
+const blob=await fileResponse.blob();
+
+const blobUrl=
+window.URL.createObjectURL(blob);
+
+const a=
+document.createElement("a");
+
+a.href=blobUrl;
+
+a.download=
+`${res.data.invoiceNumber}.pdf`;
+
+document.body.appendChild(a);
+
+a.click();
+
+a.remove();
+
+window.URL.revokeObjectURL(
+blobUrl
+);
+
+}catch(err){
+console.error(err);
+alert("Download failed");
+}
+};
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#F0F2F8]">
@@ -2130,6 +2180,25 @@ const submitRating = async () => {
                           <MdDirectionsCar /> Track
                         </button>
                       </div>
+
+                      {booking.paymentStatus === "paid" && (
+<button
+ type="button"
+ onClick={()=>handleDownloadInvoice(booking._id)}
+ className="
+ flex w-full items-center justify-center gap-2
+ rounded-xl py-3.5
+ text-[13px] font-extrabold text-white
+ active:scale-[0.98] transition-transform"
+ style={{
+ background:
+ 'linear-gradient(135deg,#0f766e,#14b8a6)'
+}}
+>
+  <FaFileInvoice />
+ Download Invoice PDF
+</button>
+)}
                       <button type="button" onClick={() => handleExtendAndPay(booking)}
                         className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-[13px] font-extrabold text-white active:scale-[0.98] transition-transform"
                         style={{ background: 'linear-gradient(135deg, #7C3AED, #A855F7)' }}>
