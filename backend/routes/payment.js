@@ -503,7 +503,10 @@ booking.cashCollectedBy=req.user._id;
 
 await booking.save();
 
-if(!booking.invoiceGenerated){
+if(
+ !booking.invoiceGenerated &&
+ booking.bookingType !== "walkin"
+){
 
  booking.invoiceNumber=
 `INV-${Date.now()}-${String(booking._id).slice(-5)}`;
