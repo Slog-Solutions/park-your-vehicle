@@ -452,256 +452,134 @@ if (overlappingCount >= parking.totalSpots) {
 });
 
 
-router.post('/verify-payment', protect, async (req, res) => {
-  try {
-    const { bookingId, razorpay_order_id, razorpay_payment_id, razorpay_signature, extend, fine } = req.body;
-    const { couponId, discount, vehicleNumber } = req.body;
-    console.log("vehicle number : ", vehicleNumber)
-    if (!bookingId || !razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-      return res.status(400).json({ success: false, message: 'Missing required verification fields' });
-    }
+router.post('/cash-payment/:bookingId', protect, async (req,res)=>{
+try{
 
-    // verify signature
-    const generatedSignature = crypto
-      .createHmac('sha256', RAZORPAY_KEY_SECRET)
-      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-      .digest('hex');
+const { bookingId } = req.params;
 
-    if (generatedSignature !== razorpay_signature) {
-      console.warn('[verify-payment] signature mismatch', { generatedSignature, razorpay_signature });
-      return res.status(400).json({ success: false, message: 'Invalid payment signature' });
-    }
+const booking = await Booking.findById(bookingId);
 
-    // try to fetch payment to get captured amount
-    let paidPaise = null;
-    try {
-      const payment = await razorpay.payments.fetch(razorpay_payment_id);
-      paidPaise = Number(payment.amount); // paise
-    } catch (errFetch) {
-      console.warn('[verify-payment] payment fetch failed', errFetch);
-      try {
-        const order = await razorpay.orders.fetch(razorpay_order_id);
-        paidPaise = Number(order.amount);
-      } catch (errOrder) {
-        console.error('[verify-payment] order fetch fallback failed', errOrder);
-      }
-    }
-
-    if (!paidPaise || isNaN(paidPaise) || paidPaise <= 0) {
-      return res.status(400).json({ success: false, message: 'Unable to determine paid amount from Razorpay' });
-    }
-
-    const paidRupees = Number((paidPaise / 100.0).toFixed(2));
-
-    // update booking safely (increment)
-    const booking = await Booking.findById(bookingId);
-    if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
-
-    // const previousTotal = Number(booking.totalPrice || 0);
-    // booking.totalPrice = Number((previousTotal + paidRupees).toFixed(2));
-    booking.totalPrice = paidRupees;
-    booking.paymentStatus = 'paid';
-
-    // 🔥 LOCK SLOT AT PAYMENT TIME
-// const parking = await ParkingSpace.findOneAndUpdate(
-//   {
-//     _id: booking.parkingSpace,
-//     availableSpots: { $gt: 0 }
-//   },
-//   {
-//     $inc: { availableSpots: -1 }
-//   },
-//   { new: true }
-// );
-
-// if (!parking) {
-//   return res.status(400).json({
-//     success: false,
-//     message: "Parking full — payment cannot be accepted"
-//   });
-// }
-
-const parking = await ParkingSpace.findById(booking.parkingSpace);
-
-if (!parking) {
-  return res.status(404).json({
-    success: false,
-    message: "Parking not found"
-  });
-}
-
-// 🔥 AGAIN CHECK (important for race condition)
-const overlappingCount = await Booking.countDocuments({
-  parkingSpace: booking.parkingSpace,
-
-  startTime: { $lt: booking.endTime },
-  endTime: { $gt: booking.startTime },
-  status: "accepted",
-  paymentStatus: "paid",
-  
-});
-
-if (overlappingCount >= parking.totalSpots) {
-  return res.status(400).json({
-    success: false,
-    message: "Parking full — cannot accept payment"
-  });
-}
-
-    booking.paymentMethod='razorpay'
-    booking.paymentId = razorpay_payment_id;
-    // booking.status = 'accepted';
- let generatedOtp = null;
-    if (booking.bookingType === "walkin") {
-   booking.status = "active"; // start immediately
-   booking.startedAt = new Date();
-
-   // generate checkout otp immediately
-   if(!booking.secondOtp){
-      booking.secondOtp = Math.floor(
-        100000 + Math.random()*900000
-      ).toString();
-
-      booking.secondOtpExpires = null;
-   }
-    await sendBulkSms(
-   booking.contactNumber,
-   booking.secondOtp
- );
-
- generatedOtp=booking.secondOtp;
-
-} else {
-   booking.status = "accepted";
-}
-
-   
-
-    // If this payment is an extension (extend === true), extend endTime by 1 hour
-    if (extend === true || extend === 'true' || extend === 1) {
-      const currentEndTs = booking.endTime ? new Date(booking.endTime).getTime() : Date.now();
-      const baseTs = isNaN(currentEndTs) ? Date.now() : currentEndTs;
-      booking.endTime = new Date(baseTs + 60 * 60 * 1000);
-      // Keep session active/state as-is; server will emit booking-updated
-    }
-
-    // If this payment is a fine (user paid because booking was overdue)
-    if (fine === true || fine === 'true' || fine === 1) {
-      // DO NOT change endTime or set status to active here.
-      // We only generate secondOtp (checkout OTP) and keep booking.status as-is (likely 'overdue').
-
-
-  booking.overdueFinePaid = true;
-  booking.status = 'active';
-
-      // booking.overdueFinePaid = true;
-if (!booking.secondOtp) {
-  generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
-  booking.secondOtp = generatedOtp;
-  booking.secondOtpExpires = null;
-} else {
-  generatedOtp = booking.secondOtp;
-}
-      // booking.secondOtpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
-      // booking.secondOtpExpires = null;
-      // booking.status = "active"
-    }
-
-    let coupon = null;
-
-if (couponId) {
-  coupon = await Coupon.findById(couponId);
-
-  if (!coupon) {
-    return res.status(400).json({ success: false, message: "Invalid coupon" });
-  }
-
-  // security validation
- if (coupon.isUsedByVehicle(booking.vehicleNumber)) {
-    return res.status(400).json({ success: false, message: "Coupon already used" });
-  }
-
-  if (!coupon.isValidNow()) {
-    return res.status(400).json({ success: false, message: "Coupon expired" });
-  }
-
-booking.coupon = {
-  code: coupon.code,
-  discountAmount: discount,
-  couponId: coupon._id,
-  vehicleNumber:booking.vehicleNumber
-  
-};
-}
-
-await booking.save();
-
-// create populated BEFORE email use
-const populated = await Booking.findById(booking._id)
- .populate("parkingSpace")
- .populate("user","name email");
-
-if (!booking.invoiceGenerated) {
-
- booking.invoiceNumber =
- `INV-${Date.now()}-${String(booking._id).slice(-5)}`;
-
- const invoiceUrl = await generateInvoicePdf(booking);
-
- booking.invoiceUrl = invoiceUrl;
- booking.invoiceGenerated = true;
-
- await booking.save();
-
- await sendInvoiceEmail({
-   email: populated?.user?.email,
-   name: populated?.user?.name,
-   booking,
-   invoiceUrl
+if(!booking){
+ return res.status(404).json({
+  success:false,
+  message:"Booking not found"
  });
 }
 
-if (coupon) {
-  await markCouponUsed(
-  req.user._id,
-  coupon._id,
-  booking.vehicleNumber
-);
+if(booking.paymentStatus==="paid"){
+ return res.status(400).json({
+  success:false,
+  message:"Booking already paid"
+ });
 }
 
-    //send notification after paid
-if (booking.paymentStatus === 'paid') {
-  scheduleBookingEndReminders(booking);
+booking.paymentStatus="paid";
+booking.paymentMethod="cash";
+
+if(booking.bookingType==="walkin"){
+
+ booking.status="active";
+ booking.startedAt=new Date();
+
+ if(!booking.secondOtp){
+   booking.secondOtp=
+   Math.floor(
+    100000+Math.random()*900000
+   ).toString();
+ }
+
+ await sendBulkSms(
+  booking.contactNumber,
+  booking.secondOtp
+ );
+
+}else{
+ booking.status="accepted";
 }
-await sendNotificationToUser(
-  booking,
-  "Payment Successful",
-  "Your slot is confirmed. You can check-in at scheduled time."
+
+booking.paymentId="cash";
+booking.orderId=null;
+booking.cashCollectedBy=req.user._id;
+
+await booking.save();
+
+if(!booking.invoiceGenerated){
+
+ booking.invoiceNumber=
+`INV-${Date.now()}-${String(booking._id).slice(-5)}`;
+
+const invoiceUrl=
+await generateInvoicePdf(booking);
+
+booking.invoiceUrl=invoiceUrl;
+booking.invoiceGenerated=true;
+
+await booking.save();
+}
+
+const populated = await Booking.findById(
+ booking._id
+)
+.populate("parkingSpace")
+.populate("user","name email")
+.populate("cashCollectedBy","name email");
+
+if(
+ booking.invoiceGenerated &&
+ populated?.user?.email
+){
+ await sendInvoiceEmail({
+   email: populated.user.email,
+   name: populated.user.name,
+   booking: populated,
+   invoiceUrl: booking.invoiceUrl
+ });
+}
+
+const parking=
+await ParkingSpace.findOneAndUpdate(
+{
+ _id:booking.parkingSpace,
+ availableSpots:{ $gt:0 }
+},
+{
+ $inc:{ availableSpots:-1 }
+},
+{new:true}
 );
 
-    // Load populated booking for return and emit via socket
-    try {
-      if (global.io) {
-        global.io.emit('booking-updated', { booking: populated });
-        if (booking.user) global.io.to(booking.user.toString()).emit('booking-updated', { booking: populated });
-      }
-    } catch (emitErr) {
-      console.warn('[verify-payment] socket emit error', emitErr);
-    }
+if(!parking){
+ return res.status(400).json({
+ success:false,
+ message:"Parking full"
+});
+}
 
-    return res.status(200).json({
-      success: true,
-      message: 'Payment verified and booking updated',
-      booking: populated,
-      paidAmount: paidRupees,
-      
-      newTotal: booking.totalPrice,
-      otp: generatedOtp ? { otp: generatedOtp, expiresAt: booking.secondOtpExpires } : null,
-    });
-  } catch (err) {
-    console.error('[verify-payment] error', err);
-    return res.status(500).json({ success: false, message: 'Payment verification failed', error: err.message || err });
-  }
+if(global.io){
+global.io.emit("parking-updated",{
+ parkingId:parking._id.toString(),
+ availableSpots:parking.availableSpots
+});
+}
+
+return res.status(200).json({
+success:true,
+message:"Cash payment recorded successfully",
+booking: populated,
+availableSpots: parking.availableSpots
+});
+
+}catch(err){
+
+console.error(err);
+
+return res.status(500).json({
+success:false,
+message:"Cash payment failed",
+error:err.message
+});
+
+}
 });
 
 
