@@ -430,7 +430,7 @@ export const updateProfile = async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    const { name, fullName, bio, kycData, userAddress, adharNumber } = req.body;
+    const { name, fullName, bio, kycData, userAddress, adharNumber,  kycMethod,  } = req.body;
 
     // allow alias 'fullName' from frontend
     if (typeof fullName === "string" && !name) {
@@ -453,14 +453,67 @@ if (adharNumber !== undefined) {
 }
     if (typeof bio === "string") user.bio = bio.trim();
 
-    if (kycData && typeof kycData === "object") {
-      user.kycData = user.kycData || {};
-      if (typeof kycData.phoneNumber === "string") user.kycData.phoneNumber = kycData.phoneNumber;
-      if (typeof kycData.address === "string") user.kycData.address = kycData.address;
-      if (typeof kycData.city === "string") user.kycData.city = kycData.city;
-      if (typeof kycData.country === "string") user.kycData.country = kycData.country;
-      // IMPORTANT: Do NOT allow clients to set kycStatus/approved directly here.
-    }
+// KYC Submit
+// ================= KYC =================
+if (kycMethod && kycData) {
+
+ if (!["drivingLicense","digilocker"].includes(kycMethod)) {
+   return res.status(400).json({
+      success:false,
+      message:"Invalid KYC method"
+   });
+ }
+
+ // Optional lock if already approved
+ if(user.kycStatus==="approved"){
+   return res.status(400).json({
+     success:false,
+     message:"KYC already approved"
+   });
+ }
+
+ user.kycMethod = kycMethod;
+ user.kycStatus = "approved";
+ user.kycSubmittedAt = new Date();
+ user.kycApprovedAt = new Date();
+
+ user.kycData = user.kycData || {};
+
+
+// -------- Driving License --------
+if (kycMethod === "drivingLicense") {
+
+ user.kycData.drivingLicense = {
+   licenseNumber: kycData?.licenseNumber || null,
+   dob: kycData?.dob || null,
+   bloodGroup: kycData?.bloodGroup || null,
+
+   validFrom: kycData?.validFrom || null,
+   validTo: kycData?.validTo || null,
+
+   fatherName: kycData?.fatherName || null,
+   gender: kycData?.gender || null,
+
+   rto: kycData?.rto || null,
+
+   address: kycData?.address || null
+ };
+
+}
+
+
+// -------- DigiLocker --------
+if (kycMethod === "digilocker") {
+
+ user.kycData.digilocker = {
+   documentId: kycData?.documentId || null,
+   verified: false,
+   fetchedData: {}
+ };
+
+}
+
+}
 
         // ✅ NEW ADDRESS LOGIC
     if (userAddress && typeof userAddress === "object") {
