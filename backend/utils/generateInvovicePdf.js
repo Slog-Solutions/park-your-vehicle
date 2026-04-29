@@ -1,220 +1,45 @@
-// import PDFDocument from "pdfkit";
-// import streamifier from "streamifier";
-// import cloudinary from "../config/cloudinary.js";
-
-// export const generateInvoicePdf = async (booking)=>{
-
-// return new Promise((resolve,reject)=>{
-
-// const doc = new PDFDocument({
-//  size:"A4",
-//  margin:50
-// });
-
-// let buffers=[];
-
-// doc.on("data",buffers.push.bind(buffers));
-
-// doc.on("end", async()=>{
-
-// try{
-
-// const pdfBuffer=Buffer.concat(buffers);
-
-// const result=await new Promise((res,rej)=>{
-// const uploadStream=
-// cloudinary.uploader.upload_stream(
-// {
-//  resource_type:"raw",
-//  folder:"parking-invoices",
-//  public_id:`invoice-${booking._id}`,
-//  format:"pdf"
-// },
-// (error,result)=>{
-//  if(error) rej(error);
-//  else res(result);
-// }
-// );
-
-// streamifier
-// .createReadStream(pdfBuffer)
-// .pipe(uploadStream);
-// });
-
-// resolve(result.secure_url);
-
-// }catch(e){
-// reject(e);
-// }
-// });
-
-
-// // HEADER
-// doc.rect(0,0,600,110)
-// .fill("#ffffff");
-
-// doc
-// .fillColor("#0f766e")
-// .fontSize(28)
-// .text("INVOICE",400,40);
-
-// doc
-// .fillColor("#111")
-// .fontSize(18)
-// .text("KIWI FOUNDATION",50,40);
-
-// doc
-// .fontSize(11)
-// .text("GSTIN: 05AAKCK1274H1ZK",50,65);
-
-// doc
-// .moveTo(50,100)
-// .lineTo(550,100)
-// .stroke();
-
-
-// // Invoice Box
-// doc.roundedRect(50,130,220,90,8)
-// .fill("#0ea5a4");
-
-// doc.fillColor("white")
-// .fontSize(15)
-// .text("Invoice To",70,145);
-
-// doc.fontSize(11)
-// .text(booking.userName || "Customer",70,170)
-// .text(`Vehicle: ${booking.vehicleNumber}`,70,188);
-
-// doc.fillColor("#111");
-
-// doc.text(
-// `Invoice No: ${booking.invoiceNumber}`,
-// 360,
-// 145
-// );
-
-// doc.text(
-// `Date: ${new Date().toLocaleDateString()}`,
-// 360,
-// 195
-// );
-
-
-// // table
-// let y=270;
-
-// doc.rect(50,y,500,30)
-// .fill("#0f766e");
-
-// doc.fillColor("white")
-// .text("Description",70,y+9)
-// .text("Price",300,y+9)
-// .text("Qty",390,y+9)
-// .text("Total",470,y+9);
-
-// y+=45;
-
-// const rows=[
-// ["Parking Charges",booking.totalPrice,1,booking.totalPrice],
-// ["Convenience Fee",booking.convenienceFee||0,1,booking.convenienceFee||0],
-// ["Handling Fee",booking.handlingFee||0,1,booking.handlingFee||0]
-// ];
-
-// rows.forEach(r=>{
-// doc.fillColor("#111")
-// .text(r[0],70,y)
-// .text(r[1],300,y)
-// .text(r[2],400,y)
-// .text(r[3],480,y)
-
-// doc.moveTo(50,y+22)
-// .lineTo(550,y+22)
-// .stroke();
-
-// y+=40;
-// });
-
-// y+=20;
-
-
-// // totals
-// doc.text("Subtotal:",390,y)
-// .text(`₹${booking.totalPrice}`,480,y)
-
-// y+=25
-
-// doc.font("Helvetica-Bold")
-// .text("Grand Total:",390,y)
-// .text(`₹${booking.totalPrice}`,480,y)
-
-
-// // payment info
-// y+=70
-
-// doc.fillColor("#0f766e")
-// .text("Payment Info",50,y)
-
-// y+=25
-
-// doc.fillColor("#111")
-// .text(`Method: ${booking.paymentMethod}`,50,y)
-// .text(`Status: Paid`,50,y+20)
-// .text(`Booking ID: ${booking._id}`,50,y+40)
-
-
-// // signature
-// doc.text(
-// "Authorized Signature",
-// 390,
-// y+70
-// );
-
-// doc.moveTo(390,y+60)
-// .lineTo(520,y+60)
-// .stroke();
-
-
-// // footer
-// doc.rect(0,760,600,40)
-// .fill("#0f766e");
-
-// doc.fillColor("white")
-// .fontSize(10)
-// .text(
-// "parkyourvehicle1@gmail.com | Thank you for your business",
-// 120,
-// 775
-// );
-
-// doc.end();
-
-// });
-// }
-
 import PDFDocument from "pdfkit";
 import streamifier from "streamifier";
 import cloudinary from "../config/cloudinary.js";
+import path from "path";
+import { fileURLToPath } from "url";
 
-// ─── Brand colours (matching Kiwi Foundation invoice) ───────────────────────
-const RED   = "#CC0000";   // header / accent red
-const BLACK = "#1A1A1A";   // near-black for dark band
-const WHITE = "#FFFFFF";
-const LIGHT = "#F5F5F5";   // alternating row tint
+const __filename = fileURLToPath(import.meta.url);
+const __dirname  = path.dirname(__filename);
 
-// ─── Page geometry ───────────────────────────────────────────────────────────
-const PAGE_W  = 595.28;   // A4 width  in points
-const PAGE_H  = 841.89;   // A4 height in points
-const MARGIN  = 50;
-const CONTENT = PAGE_W - MARGIN * 2;   // 495.28
+const SIGN_PATH = path.join(__dirname, "signed.png");
+
+// ── Palette ───────────────────────────────────────────────────────────────────
+const RED    = "#C62828";
+const RED2   = "#B71C1C";
+const RED3   = "#D32F2F";
+const DARK   = "#1A1A1A";
+const SLATE  = "#263238";
+const TEXT   = "#555555";
+const SUBTLE = "#777777";
+const LIGHT  = "#F8F8F8";
+const BORDER = "#E0E0E0";
+const WHITE  = "#FFFFFF";
+
+// ── Page geometry ─────────────────────────────────────────────────────────────
+const PAGE_W  = 595.28;
+const PAGE_H  = 841.89;
+const MARGIN  = 48;
+const CONTENT = PAGE_W - MARGIN * 2;   // 499.28
+
+// ── Currency helper ───────────────────────────────────────────────────────────
+// Helvetica built-in does NOT include the ₹ glyph – it renders as ' or a box.
+// Use the ASCII-safe "Rs." prefix which always renders correctly.
+const fmt = (n) => `Rs.${Number(n || 0).toFixed(2)}`;
 
 export const generateInvoicePdf = async (booking) => {
   return new Promise((resolve, reject) => {
 
-    const doc = new PDFDocument({ size: "A4", margin: 0, autoFirstPage: true });
-
+    const doc = new PDFDocument({ size: "A4", margin: 0 });
     const buffers = [];
-    doc.on("data",  (c) => buffers.push(c));
-    doc.on("end",   async () => {
+
+    doc.on("data", (c) => buffers.push(c));
+    doc.on("end",  async () => {
       try {
         const pdfBuffer = Buffer.concat(buffers);
         const result = await new Promise((res, rej) => {
@@ -225,300 +50,254 @@ export const generateInvoicePdf = async (booking) => {
               public_id     : `invoice-${booking._id}`,
               format        : "pdf",
             },
-            (error, result) => (error ? rej(error) : res(result))
+            (err, r) => (err ? rej(err) : res(r))
           );
           streamifier.createReadStream(pdfBuffer).pipe(uploadStream);
         });
         resolve(result.secure_url);
-      } catch (e) {
-        reject(e);
-      }
+      } catch (e) { reject(e); }
     });
 
-    // ── helpers ──────────────────────────────────────────────────────────────
-    const fmt = (n) => `₹${Number(n || 0).toFixed(2)}`;
+    // ── Derived values ────────────────────────────────────────────────────────
+    const start   = new Date(booking.startTime);
+    const end     = new Date(booking.sessionEndAt || booking.endTime);
+    const duration = Math.max(1, (end - start) / (1000 * 60 * 60)).toFixed(1);
 
-    // ════════════════════════════════════════════════════════════════════════
-    //  1.  TOP-RIGHT TITLE  ("Invoice XXXXXXX / Tax invoice")
-    // ════════════════════════════════════════════════════════════════════════
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(22)
-      .fillColor(BLACK)
-      .text(`Invoice ${booking.invoiceNumber}`, MARGIN, 42, {
-        align : "right",
-        width : CONTENT,
-      });
+    const invoiceDate    = new Date().toLocaleDateString("en-IN");
+    const parkingCharge  = Number(booking.basePrice        || booking.totalPrice || 0);
+    const convenienceFee = Number(booking.convenienceFee   || 0);
+    const handlingFee    = Number(booking.handlingFee      || 0);
+    const lateFee        = Number(booking.lateFee          || 0);
+    const discount       = Number(booking.discountAmount   || 0);
+    const grandTotal     = Number(booking.totalPrice       || 0);
 
-    doc
-      .font("Helvetica")
-      .fontSize(10)
-      .fillColor("#555555")
-      .text("Tax invoice", MARGIN, 68, { align: "right", width: CONTENT });
+    // ══════════════════════════════════════════════════════════════════════════
+    // 1.  HEADER
+    // ══════════════════════════════════════════════════════════════════════════
+    doc.rect(0, 0, PAGE_W, 90).fill("#FAFAFA");
 
-    // ── organisation name (top-left, bold large) ─────────────────────────
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(20)
-      .fillColor(RED)
-      .text("KIWI", MARGIN, 42);
+    // brand left
+    doc.font("Helvetica-Bold").fontSize(26).fillColor(RED)
+       .text("PARKYOURVEHICLE", MARGIN, 28);
+    doc.font("Helvetica").fontSize(10).fillColor(SUBTLE)
+       .text("Parking Booking Invoice", MARGIN, 58);
 
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(11)
-      .fillColor(BLACK)
-      .text("FOUNDATION", MARGIN, 65);
+    // invoice label + number right
+    doc.font("Helvetica-Bold").fontSize(24).fillColor(DARK)
+       .text("INVOICE", 0, 28, { align: "right", width: PAGE_W - MARGIN });
+    doc.font("Helvetica").fontSize(10).fillColor(SUBTLE)
+       .text(booking.invoiceNumber || "—", 0, 58,
+             { align: "right", width: PAGE_W - MARGIN });
 
-    // ── thin red rule under logo area ─────────────────────────────────────
-    doc
-      .moveTo(MARGIN, 100)
-      .lineTo(PAGE_W - MARGIN, 100)
-      .lineWidth(1)
-      .strokeColor(RED)
-      .stroke();
+    // red divider
+    doc.moveTo(MARGIN, 98).lineTo(PAGE_W - MARGIN, 98)
+       .strokeColor(RED).lineWidth(1.5).stroke();
 
-    // ════════════════════════════════════════════════════════════════════════
-    //  2.  BILL TO  +  ISSUE / DUE / REFERENCE block
-    // ════════════════════════════════════════════════════════════════════════
-    const billY = 120;
-    const issueDate = new Date().toLocaleDateString("en-AU");
-    const dueDate   = new Date(
-      Date.now() + 15 * 24 * 60 * 60 * 1000
-    ).toLocaleDateString("en-AU");
+    // ══════════════════════════════════════════════════════════════════════════
+    // 2.  CUSTOMER DETAILS  +  META TABLE
+    // ══════════════════════════════════════════════════════════════════════════
+    const topY = 120;
 
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(10)
-      .fillColor(BLACK)
-      .text("BILL TO", MARGIN, billY);
+    // left – customer
+    doc.font("Helvetica-Bold").fontSize(9).fillColor(SUBTLE)
+       .text("CUSTOMER DETAILS", MARGIN, topY);
 
-    doc
-      .font("Helvetica")
-      .fontSize(10)
-      .fillColor(BLACK)
-      .text(booking.userName || "Customer",      MARGIN, billY + 16)
-      .text(`Vehicle: ${booking.vehicleNumber}`, MARGIN, billY + 30)
-      .text("India",                             MARGIN, billY + 44);
-
-    // right column labels + bold values
-    const labelX = PAGE_W - MARGIN - 200;
-    const valueX = PAGE_W - MARGIN - 80;
-    const rowGap  = 18;
+    doc.font("Helvetica-Bold").fontSize(13).fillColor(DARK)
+       .text(
+         booking.customerName || booking.user?.name || "Customer",
+         MARGIN, topY + 16
+       );
 
     [
-      ["Issue date:",  issueDate],
-      ["Due date:",    dueDate],
-      ["Reference:",   booking.invoiceNumber],
+      `Vehicle Number : ${booking.vehicleNumber || "—"}`,
+      `Vehicle Type   : ${booking.vehicleType   || "—"}`,
+      `Duration       : ${duration} Hours`,
+    ].forEach((line, i) => {
+      doc.font("Helvetica").fontSize(10).fillColor(TEXT)
+         .text(line, MARGIN, topY + 38 + i * 18);
+    });
+
+    // right – meta grid
+    const metaLabelX = 332;
+    const metaValueX = 462;
+    const metaValueW = PAGE_W - MARGIN - metaValueX;
+
+    [
+      ["Invoice Date", invoiceDate],
+      ["Payment",      booking.paymentMethod || "Online"],
+      ["Booking",      booking.status        || "Accepted"],
+      ["Status",       booking.paymentStatus || "Paid"],
+    ].forEach(([label, val], i) => {
+      const ry = topY + i * 22;
+      doc.font("Helvetica").fontSize(10).fillColor(SUBTLE)
+         .text(`${label}:`, metaLabelX, ry);
+      doc.font("Helvetica-Bold").fontSize(10).fillColor(DARK)
+         .text(val, metaValueX, ry, { width: metaValueW, align: "right" });
+    });
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // 3.  SUMMARY BAND
+    // ══════════════════════════════════════════════════════════════════════════
+    const bandY = topY + 116;
+    const bandH = 54;
+    const colW  = CONTENT / 4;
+
+    [RED2, RED, RED3, SLATE].forEach((color, i) => {
+      doc.rect(MARGIN + i * colW, bandY, colW, bandH).fill(color);
+    });
+
+    [
+      ["Invoice",     booking.invoiceNumber || "—"],
+      ["Vehicle",     booking.vehicleNumber || "—"],
+      ["Duration",    `${duration} Hrs`],
+      ["Total Paid",  fmt(grandTotal)],
     ].forEach(([label, value], i) => {
-      const ry = billY + i * rowGap;
-      doc.font("Helvetica").fontSize(10).fillColor("#555555").text(label, labelX, ry);
-      doc.font("Helvetica-Bold").fontSize(10).fillColor(BLACK).text(value, valueX, ry, { align: "right", width: 80 });
+      const cx = MARGIN + i * colW + 12;
+      doc.font("Helvetica").fontSize(8).fillColor(WHITE)
+         .text(label, cx, bandY + 10, { width: colW - 16 });
+      doc.font("Helvetica-Bold").fontSize(13).fillColor(WHITE)
+         .text(value, cx, bandY + 26, { width: colW - 20 });
     });
 
-    // ════════════════════════════════════════════════════════════════════════
-    //  3.  COLOURED SUMMARY BAND  (red | red | red | black)
-    // ════════════════════════════════════════════════════════════════════════
-    const bandY = billY + 80;
-    const bandH = 52;
-    const cols  = [MARGIN, MARGIN + 124, MARGIN + 248, MARGIN + 372];
-    const widths = [124, 124, 124, CONTENT - 372];
+    // ══════════════════════════════════════════════════════════════════════════
+    // 4.  BOOKING DETAILS BOX
+    // ══════════════════════════════════════════════════════════════════════════
+    const boxY = bandY + bandH + 22;
+    const boxH = 80;
 
-    // first 3 cells → red,  last cell → black
-    const bgColors = [RED, RED, RED, BLACK];
-    bgColors.forEach((color, i) => {
-      doc.rect(cols[i], bandY, widths[i], bandH).fill(color);
-    });
+    doc.roundedRect(MARGIN, boxY, CONTENT, boxH, 6)
+       .strokeColor(BORDER).lineWidth(1).stroke();
 
-    // band labels (small, white)
-    const bandLabels = ["Invoice No.", "Issue date", "Due date", "Total due (AUD)"];
-    const bandValues = [booking.invoiceNumber, issueDate, dueDate, fmt(booking.totalPrice)];
+    doc.font("Helvetica-Bold").fontSize(10).fillColor(DARK)
+       .text("BOOKING DETAILS", MARGIN + 14, boxY + 13);
 
-    bandLabels.forEach((lbl, i) => {
-      doc
-        .font("Helvetica")
-        .fontSize(8)
-        .fillColor(WHITE)
-        .text(lbl, cols[i] + 10, bandY + 10, { width: widths[i] - 10 });
-      doc
-        .font("Helvetica-Bold")
-        .fontSize(14)
-        .fillColor(WHITE)
-        .text(bandValues[i], cols[i] + 10, bandY + 24, { width: widths[i] - 10 });
-    });
+    doc.font("Helvetica").fontSize(10).fillColor(TEXT)
+       .text(
+         `Parking  :  ${booking.parkingSpace?.title || "Parking Space"}`,
+         MARGIN + 14, boxY + 33
+       );
 
-    // ════════════════════════════════════════════════════════════════════════
-    //  4.  LINE-ITEM TABLE
-    // ════════════════════════════════════════════════════════════════════════
-    const tblY    = bandY + bandH + 24;
-    const colDesc = MARGIN;
-    const colQty  = MARGIN + 280;
-    const colUnit = MARGIN + 340;
-    const colAmt  = MARGIN + 420;
+    doc.font("Helvetica").fontSize(10).fillColor(TEXT)
+       .text(`Check In  :  ${start.toLocaleString("en-IN")}`,
+             MARGIN + 14, boxY + 56);
+    doc.text(`Check Out :  ${end.toLocaleString("en-IN")}`,
+             PAGE_W / 2 + 10, boxY + 56);
 
-    // table header row (text only, no background)
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(10)
-      .fillColor(BLACK)
-      .text("Description",      colDesc, tblY)
-      .text("Quantity",         colQty,  tblY, { width: 60, align: "center" })
-      .text("Unit price (₹)",   colUnit, tblY, { width: 80, align: "right"  })
-      .text("Amount (₹)",       colAmt,  tblY, { width: 75, align: "right"  });
+    // ══════════════════════════════════════════════════════════════════════════
+    // 5.  CHARGES TABLE
+    // ══════════════════════════════════════════════════════════════════════════
+    const tblY  = boxY + boxH + 22;
+    const descX = MARGIN + 10;
+    const amtX  = PAGE_W - MARGIN - 80;   // right edge anchor for amounts
 
-    // thin rule under header
-    doc
-      .moveTo(MARGIN, tblY + 16)
-      .lineTo(PAGE_W - MARGIN, tblY + 16)
-      .lineWidth(0.5)
-      .strokeColor("#CCCCCC")
-      .stroke();
+    // header row
+    doc.font("Helvetica-Bold").fontSize(10).fillColor(DARK)
+       .text("Description", descX, tblY)
+       .text("Amount", amtX, tblY, { width: 80, align: "right" });
+
+    doc.moveTo(MARGIN, tblY + 18).lineTo(PAGE_W - MARGIN, tblY + 18)
+       .strokeColor(BORDER).lineWidth(0.8).stroke();
 
     // data rows
-    const parkingPrice    = Number(booking.totalPrice)      || 0;
-    const convenienceFee  = Number(booking.convenienceFee)  || 0;
-    const handlingFee     = Number(booking.handlingFee)     || 0;
-
     const rows = [
-      ["Parking Charges",   parkingPrice,   1, parkingPrice  ],
-      ["Convenience Fee",   convenienceFee, 1, convenienceFee],
-      ["Handling Fee",      handlingFee,    1, handlingFee   ],
+      ["Parking Charges",  parkingCharge],
+      ["Convenience Fee",  convenienceFee],
+      ["Handling Fee",     handlingFee],
+      ...(lateFee  > 0 ? [["Late Fee",         lateFee]]   : []),
+      ...(discount > 0 ? [["Discount Applied", -discount]] : []),
     ];
 
-    let rowY = tblY + 26;
-    rows.forEach(([desc, unitPrice, qty, amount], idx) => {
-      // alternating tint
-      if (idx % 2 === 0) {
-        doc.rect(MARGIN, rowY - 4, CONTENT, 22).fill(LIGHT);
+    let rowY = tblY + 30;
+    rows.forEach(([label, amount], i) => {
+      if (i % 2 === 0) {
+        doc.rect(MARGIN, rowY - 6, CONTENT, 28).fill(LIGHT);
       }
+      doc.font("Helvetica").fontSize(10.5).fillColor(DARK)
+         .text(label, descX, rowY);
+      doc.font("Helvetica").fontSize(10.5).fillColor(DARK)
+         .text(fmt(amount), amtX, rowY, { width: 80, align: "right" });
 
-      doc
-        .font("Helvetica")
-        .fontSize(10)
-        .fillColor(BLACK)
-        .text(desc,              colDesc, rowY)
-        .text(String(qty),       colQty,  rowY, { width: 60, align: "center" })
-        .text(unitPrice.toFixed(2), colUnit, rowY, { width: 80, align: "right" })
-        .text(amount.toFixed(2), colAmt,  rowY, { width: 75, align: "right"  });
+      doc.moveTo(MARGIN, rowY + 22).lineTo(PAGE_W - MARGIN, rowY + 22)
+         .strokeColor(BORDER).lineWidth(0.5).stroke();
 
-      // row separator
-      doc
-        .moveTo(MARGIN, rowY + 18)
-        .lineTo(PAGE_W - MARGIN, rowY + 18)
-        .lineWidth(0.5)
-        .strokeColor("#CCCCCC")
-        .stroke();
-
-      rowY += 32;
+      rowY += 36;
     });
 
-    // ════════════════════════════════════════════════════════════════════════
-    //  5.  TOTALS BLOCK
-    // ════════════════════════════════════════════════════════════════════════
-    const subtotal   = parkingPrice + convenienceFee + handlingFee;
-    const gst        = subtotal * 0.1;   // 10 % GST – adjust as needed
-    const grandTotal = subtotal + gst;
+    // ══════════════════════════════════════════════════════════════════════════
+    // 6.  TOTAL PAID
+    // ══════════════════════════════════════════════════════════════════════════
+    const totalY = rowY + 18;
 
-    const totY      = rowY + 14;
-    const labelCol  = PAGE_W - MARGIN - 200;
-    const amtCol    = PAGE_W - MARGIN - 80;
+    doc.moveTo(PAGE_W / 2, totalY - 6).lineTo(PAGE_W - MARGIN, totalY - 6)
+       .strokeColor(BORDER).lineWidth(0.8).stroke();
 
-    const totals = [
-      ["Subtotal:",             subtotal,   false],
-      ["GST 10%:",              gst,        false],
-      ["Total (AUD):",          grandTotal, true ],
-    ];
+    doc.font("Helvetica-Bold").fontSize(12).fillColor(RED)
+       .text("TOTAL PAID", PAGE_W / 2 + 10, totalY + 6);
+    doc.font("Helvetica-Bold").fontSize(13).fillColor(RED)
+       .text(fmt(grandTotal), amtX, totalY + 6, { width: 80, align: "right" });
 
-    totals.forEach(([lbl, val, bold], i) => {
-      const ty = totY + i * 22;
-      doc
-        .font(bold ? "Helvetica-Bold" : "Helvetica")
-        .fontSize(10)
-        .fillColor(bold ? RED : BLACK)
-        .text(lbl, labelCol, ty)
-        .text(fmt(val), amtCol, ty, { align: "right", width: 80 });
-    });
+    // ══════════════════════════════════════════════════════════════════════════
+    // 7.  PAID BADGE  (left)  +  SIGNATURE BLOCK  (right)
+    //     Both sit on the same horizontal band so they never overlap.
+    // ══════════════════════════════════════════════════════════════════════════
+    const actionY = totalY + 48;
 
-    // ════════════════════════════════════════════════════════════════════════
-    //  6.  STAMP  (centred, below totals)
-    // ════════════════════════════════════════════════════════════════════════
-    const stampCX = MARGIN + 110;          // left-centre of the page
-    const stampCY = totY + totals.length * 22 + 70;
-    const outerR  = 60;
-    const innerR  = 52;
+    // — badge —
+    doc.roundedRect(MARGIN, actionY, 176, 34, 8).fill("#FBE9E7");
+    doc.font("Helvetica-Bold").fontSize(11).fillColor(RED)
+       .text(`PAID  •  ${booking.paymentMethod || "Online"}`,
+             MARGIN + 14, actionY + 11);
 
-    // outer circle
-    doc
-      .circle(stampCX, stampCY, outerR)
-      .lineWidth(2.5)
-      .strokeColor(RED)
-      .stroke();
+    // — signature block: fixed to right side —
+    const sigW      = 155;
+    const sigBlockX = PAGE_W - MARGIN - sigW;
+    const sigImgY   = actionY - 22;
 
-    // inner circle
-    doc
-      .circle(stampCX, stampCY, innerR)
-      .lineWidth(1)
-      .strokeColor(RED)
-      .stroke();
+    doc.image(SIGN_PATH, sigBlockX, sigImgY, { width: sigW });
 
-    // top arc text: "KIWI FOUNDATION"
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(9)
-      .fillColor(RED)
-      .text("KIWI  FOUNDATION", stampCX - 44, stampCY - outerR + 8, { width: 88, align: "center" });
+    const lineY = sigImgY + sigW * 0.44;   // ≈ natural image-height proportion
+    doc.moveTo(sigBlockX - 4, lineY)
+       .lineTo(sigBlockX + sigW + 4, lineY)
+       .strokeColor("#BBBBBB").lineWidth(0.8).stroke();
 
-    // centre text
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(8)
-      .fillColor(RED)
-      .text("★", stampCX - 6, stampCY - 6, { width: 12, align: "center" });
+    doc.font("Helvetica").fontSize(8.5).fillColor(SUBTLE)
+       .text("Authorized Signatory", sigBlockX, lineY + 5,
+             { width: sigW, align: "center" });
+    doc.font("Helvetica-Bold").fontSize(8.5).fillColor(DARK)
+       .text("KIWI FOUNDATION", sigBlockX, lineY + 18,
+             { width: sigW, align: "center" });
 
-    // bottom arc text: "MAKING A DIFFERENCE"
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(7.5)
-      .fillColor(RED)
-      .text("MAKING  A  DIFFERENCE", stampCX - 46, stampCY + outerR - 20, { width: 92, align: "center" });
+    // ══════════════════════════════════════════════════════════════════════════
+    // 8.  DISCLAIMER NOTE
+    // ══════════════════════════════════════════════════════════════════════════
+    const noteY = actionY + 50;
+    doc.font("Helvetica").fontSize(8.5).fillColor("#AAAAAA")
+       .text(
+         "Thank you for using ParkYourVehicle. This is a computer-generated invoice and does not require a physical signature.",
+         MARGIN, noteY, { width: CONTENT, align: "center" }
+       );
 
-    // ════════════════════════════════════════════════════════════════════════
-    //  7.  FOOTER BAR
-    // ════════════════════════════════════════════════════════════════════════
-    const footerY = PAGE_H - 80;
+    // ══════════════════════════════════════════════════════════════════════════
+    // 9.  FOOTER
+    // ══════════════════════════════════════════════════════════════════════════
+    const footerY = PAGE_H - 58;
 
-    // thin red separator
-    doc
-      .moveTo(MARGIN, footerY)
-      .lineTo(PAGE_W - MARGIN, footerY)
-      .lineWidth(1)
-      .strokeColor(RED)
-      .stroke();
+    doc.moveTo(MARGIN, footerY).lineTo(PAGE_W - MARGIN, footerY)
+       .strokeColor(RED).lineWidth(1).stroke();
 
-    // three footer columns
-    const footerItems = [
-      "+61200000000",
-      "www.kiwifoundation.org",
-      "info@kiwifoundation.org",
-    ];
-    const colW = CONTENT / 3;
+    // const fColW = CONTENT / 3;
+    // ["+91 00000 00000", "www.parkfinder.com", "support@parkfinder.com"]
+    //   .forEach((v, i) => {
+    //     doc.font("Helvetica").fontSize(9).fillColor(TEXT)
+    //        .text(v, MARGIN + i * fColW, footerY + 12,
+    //              { width: fColW, align: "center" });
+    //   });
 
-    footerItems.forEach((item, i) => {
-      doc
-        .font("Helvetica")
-        .fontSize(9)
-        .fillColor("#333333")
-        .text(item, MARGIN + i * colW, footerY + 12, { width: colW, align: "center" });
-    });
-
-    // address block
-    doc
-      .font("Helvetica")
-      .fontSize(8.5)
-      .fillColor("#555555")
-      .text("Kiwi Foundation | 5 Martin Pl, Sydney NSW 2000, Australia", MARGIN, footerY + 36, {
-        width : CONTENT,
-        align : "center",
-      });
+    // doc.font("Helvetica").fontSize(8).fillColor("#AAAAAA")
+    //    .text(
+    //      "ParkFinder  •  Secure Parking Solutions  •  India",
+    //      MARGIN, footerY + 34, { width: CONTENT, align: "center" }
+    //    );
 
     doc.end();
   });

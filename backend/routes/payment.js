@@ -639,17 +639,43 @@ await booking.save();
 // create populated BEFORE email use
 const populated = await Booking.findById(booking._id)
  .populate("parkingSpace")
- .populate("user","name email");
+ .populate("user","name email phone");
 
 if (!booking.invoiceGenerated) {
 
  booking.invoiceNumber =
- `INV-${Date.now()}-${String(booking._id).slice(-5)}`;
+ `INV-${Date.now().toString().slice(-5)}-${
+ String(booking._id)
+ .slice(-3)
+ .toUpperCase()
+ }`;
 
- const invoiceUrl = await generateInvoicePdf(booking);
+ // save invoice no first
+ await booking.save();
 
- booking.invoiceUrl = invoiceUrl;
- booking.invoiceGenerated = true;
+ // refresh populated so invoiceNumber exists in populated
+ await populated.populate("parkingSpace");
+ await populated.populate("user","name email phone");
+ await populated.reload?.(); // safe if supported
+
+ // safest refetch into same variable
+ const freshBooking =
+ await Booking.findById(booking._id)
+  .populate("parkingSpace")
+  .populate("user","name email phone");
+
+ Object.assign(
+   populated,
+   freshBooking.toObject()
+ );
+
+ const invoiceUrl=
+ await generateInvoicePdf(
+   populated
+ );
+
+ booking.invoiceUrl=invoiceUrl;
+ booking.invoiceGenerated=true;
 
  await booking.save();
 

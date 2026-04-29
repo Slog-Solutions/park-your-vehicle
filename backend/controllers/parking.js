@@ -749,12 +749,12 @@ if (amenities) {
   query.amenities = { $in: amenitiesArray };
 }
 
-if (minPrice || maxPrice) {
-  query.pricePerHour = {};
+// if (minPrice || maxPrice) {
+//   query.pricePerHour = {};
 
-  if (minPrice) query.pricePerHour.$gte = Number(minPrice);
-  if (maxPrice) query.pricePerHour.$lte = Number(maxPrice);
-}
+//   if (minPrice) query.pricePerHour.$gte = Number(minPrice);
+//   if (maxPrice) query.pricePerHour.$lte = Number(maxPrice);
+// }
 
 if (minDiscount) {
   query.discount = { $gte: Number(minDiscount) };
@@ -994,6 +994,42 @@ if (vehicleType && p.vehicleSpots && p.vehicleSpots[vehicleType]) {
     );
 
     let filtered = results;
+    if (minPrice || maxPrice) {
+
+filtered = filtered.filter(space=>{
+
+ let selectedVehicle =
+   vehicleType || "fourWheeler";
+
+ // dynamic pricing already assigned:
+ const slabs =
+   space?.pricing?.hourly?.[selectedVehicle]?.slabs || [];
+
+ if(!slabs.length) return false;
+
+ // use starting hourly price (first slab)
+ const basePrice =
+   Number(slabs[0].price || 0);
+
+ if(
+   minPrice &&
+   basePrice < Number(minPrice)
+ ){
+   return false;
+ }
+
+ if(
+   maxPrice &&
+   basePrice > Number(maxPrice)
+ ){
+   return false;
+ }
+
+ return true;
+
+});
+
+}
     if (parsedStart && parsedEnd && onlyAvailable === 'true') {
       filtered = results.filter(r => r.availableSpots > 0);
     }
