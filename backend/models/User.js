@@ -78,10 +78,6 @@ termsAcceptedAt: {
     },
   captainAreas:
    [{ type: String }],
-
-  // NEW: single region assigned to the user (captain)
-  // This field will be used to filter which parking spaces the captain can view/review.
-  // Stored as lowercase for consistent comparisons.
   region: {
     type: String,
     trim: true,
@@ -152,27 +148,70 @@ disableRequest: {
   verificationExpire: Date,
   resetPasswordToken: String,
   resetPasswordExpire: Date,
-  kycStatus: {
-    type: String,
-    enum: ['pending', 'submitted', 'approved', 'rejected'],
-    default: 'pending',
-  },
-  kycData: {
-    fullName: String,
-    dateOfBirth: String,
-    address: String,
-    city: String,
-    state: String,
-    zipCode: String,
-    country: String,
-    idType: {
-      type: String,
-      enum: ['passport', 'drivingLicense', 'nationalId'],
-    },
-    idNumber: String,
-    phoneNumber: String,
-    idDocumentUrl: String,
-  },
+kycStatus: {
+ type: String,
+ enum: ["pending","submitted","approved","rejected"],
+ default: "pending"
+},
+
+kycMethod: {
+ type: String,
+ enum: ["drivingLicense","digilocker"],
+ default: null
+},
+
+kycSubmittedAt:{
+ type: Date,
+ default:null
+},
+
+kycApprovedAt:{
+ type: Date,
+ default:null
+},
+
+kycApprovedBy:{
+ type: mongoose.Schema.Types.ObjectId,
+ ref:"ParkFinderSecondUser",
+ default:null
+},
+
+kycData: {
+
+ // Option 1 — Driving License
+ drivingLicense:{
+   fullName:String,
+   licenseNumber:String,
+   dob:String,
+   bloodGroup:String,
+
+   validFrom:Date,
+   validTo:Date,
+
+   fatherName:String,
+
+   gender:{
+    type:String,
+    enum:["male","female","other"]
+   },
+
+   rto:String,
+
+   address:String
+ },
+
+ // Option 2 — DigiLocker
+ digilocker:{
+    // keep flexible for future
+    documentId:String,
+    verified:Boolean,
+    fetchedData:{
+      type:mongoose.Schema.Types.Mixed,
+      default:{}
+    }
+ }
+
+},
   isAdharNumberGiven:{
     type:Boolean,
     default:false,
