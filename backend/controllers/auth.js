@@ -12,6 +12,10 @@ import CaptainProfile from '../models/CaptainProfile.model.js';
 import { uploadBuffer } from '../utils/uploadToCloudinary.js';
 import { sendAgreementMail } from '../config/mail.config.js';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
+import jwkToPem from "jwk-to-pem";
+import axios from "axios";
+
+
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
@@ -1059,5 +1063,109 @@ export const approveUpdateRequest = async (req, res) => {
 
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+};
+
+const APPLE_KEYS_URL = "https://appleid.apple.com/auth/keys";
+
+export const appleLogin = async (req, res) => {
+  try {
+    const {
+      identityToken,
+      authorizationCode,
+      email,
+      fullName,
+      deviceInfo,
+    } = req.body;
+
+    if (!identityToken) {
+      return res.status(400).json({ message: "Identity token required" });
+    }
+
+    // 🔥 STEP 1: Decode header to get key id
+    const decodedHeader = jwt.decode(identityToken, { complete: true });
+
+    if (!decodedHeader) {
+      return res.status(400).json({ message: "Invalid Apple token" });
+    }
+
+    const { kid, alg } = decodedHeader.header;
+
+    // 🔥 STEP 2: Fetch Apple public keys
+    const { data } = await axios.get(APPLE_KEYS_URL);
+
+    const key = data.keys.find((k) => k.kid === kid);
+
+    if (!key) {
+      return res.status(400).json({ message: "Apple public key not found" });
+    }
+
+    // 🔥 STEP 3: Build public key
+   const publicKey = jwkToPem(key);
+
+    // 🔥 STEP 4: Verify token
+const payload = jwt.verify(identityToken, publicKey, {
+  algorithms: [alg],
+});
+
+    const appleUid = payload.sub;
+    const appleEmail = payload.email || email;
+
+    // 🔥 STEP 5: Find or create user
+    let user = await User.findOne({
+  $or: [
+    { email: appleEmail },
+    { appleUid: payload.sub }
+  ]
+});
+
+    if (!user) {
+      user = await User.create({
+        name: fullName || "Apple User",
+        email: appleEmail,
+        appleUid,
+        isVerified: true,
+      });
+    } else {
+      user.appleUid = appleUid;
+      await user.save();
+    }
+
+    // 🔥 STEP 6: Generate JWT
+    const jwtToken = generateToken(user);
+
+    return res.json({
+      token: jwtToken,
+      user,
+      onboardingCompleted: !!user.profileCompleted,
+    });
+
+  } catch (error) {
+    console.error("Apple login error:", error);
+    res.status(401).json({
+      message: "Apple login failed",
+      error: error.message,
+    });
+  }
+};
+
+export const deleteAccount = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    // 🔥 Delete user
+    await User.findByIdAndDelete(userId);
+
+    res.json({
+      success: true,
+      message: "Account deleted successfully",
+    });
+
+  } catch (error) {
+    console.error("Delete account error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to delete account",
+      error: error.message,
+    });
   }
 };
