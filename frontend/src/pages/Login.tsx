@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'react-toastify';
-import { GoogleLogin } from '@react-oauth/google';
+import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { auth } from "../firebase";
 import { LockKeyhole, Eye, EyeOff } from 'lucide-react';
 
 export default function Login() {
@@ -68,20 +69,31 @@ useEffect(() => {
 
 
 
-  const handleGoogleSuccess = async (credentialResponse: any) => {
-    try {
-      await googleLogin(credentialResponse.credential);
+const handleGoogleLogin = async () => {
+  setLoading(true);
 
-      // Keep same remember logic for Google (email often not exposed)
-      localStorage.setItem('rememberMe', String(rememberMe));
-      if (!rememberMe) localStorage.removeItem('rememberedEmail');
+  try {
+    const provider = new GoogleAuthProvider();
 
-      toast.success('Google login successful!');
-      navigate('/', { replace: true });
-    } catch (error: any) {
-      toast.error(error?.message || 'Google login failed');
-    }
-  };
+    const result = await signInWithPopup(auth, provider);
+
+    const idToken = await result.user.getIdToken();
+
+    // ✅ send Firebase token to backend
+    await googleLogin(idToken);
+
+    localStorage.setItem('rememberMe', String(rememberMe));
+    if (!rememberMe) localStorage.removeItem('rememberedEmail');
+
+    toast.success('Google login successful!');
+    navigate('/', { replace: true });
+
+  } catch (error: any) {
+    toast.error(error?.message || 'Google login failed');
+  } finally {
+    setLoading(false);
+  }
+};
 
   return (
     <div className="min-h-screen flex flex-col justify-center py-12 sm:px-6 lg:px-8">
@@ -213,10 +225,16 @@ useEffect(() => {
             </div>
 
             <div className="mt-6 flex justify-center">
-              <GoogleLogin
-                onSuccess={handleGoogleSuccess}
-                onError={() => toast.error('Google login failed')}
-              />
+<button
+  type="button"
+  onClick={handleGoogleLogin}
+  className="w-full flex items-center justify-center gap-3 py-2.5 px-4 border border-gray-300 rounded-lg shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-all duration-200"
+>
+  <svg className="h-5 w-5" viewBox="0 0 24 24">
+    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92..." />
+  </svg>
+  Sign in with Google
+</button>
             </div>
           </div>
 

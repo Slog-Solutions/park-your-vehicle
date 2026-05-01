@@ -12,11 +12,10 @@ return { ...(response.data || {}), status: response.status };
 
   },
 
-  async googleLogin(credential: string) {
-    const response = await api.post('auth/google', { credential });
-    return response.data;
-  },
-
+async googleLogin(token: string) {
+  const response = await api.post('auth/firebase-login', { token });
+  return response.data;
+},
   async forgotPassword(email: string) {
     const response = await api.post('auth/forgot-password', { email });
     return response.data;

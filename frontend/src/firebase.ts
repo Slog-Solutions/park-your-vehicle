@@ -1,17 +1,20 @@
-// src/firebase.js
-import { initializeApp } from "firebase/app";
-import { getMessaging } from "firebase/messaging";
-
+import { initializeApp, getApps } from "firebase/app";
+import { getAuth } from "firebase/auth";
+import { getMessaging, isSupported } from "firebase/messaging";
 const firebaseConfig = {
-  apiKey: "AIzaSyB8ZUOwfnZvnKmrbfMT0F6fzqkkaZkERWM",
-  authDomain: "parkvech.firebaseapp.com",
-  projectId: "parkvech",
-  storageBucket: "parkvech.firebasestorage.app",
-  messagingSenderId: "113484775657",
-  appId: "1:113484775657:web:111eb6bcd375c9b7a63078",
-  measurementId: "G-8Z12P6H2T4"
+  apiKey: "AIzaSyB5koVxils4bDNW9wwVwxEWKtQ8a0bm4go",
+  authDomain: "parking-4cd30.firebaseapp.com",
+  projectId: "parking-4cd30",
+  storageBucket: "parking-4cd30.appspot.com", // ✅ FIX
+  messagingSenderId: "875862407798",
+  appId: "1:875862407798:web:6b2fc80c537c79544efd57",
 };
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-export const messaging = getMessaging(app);
+const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+
+export const auth = getAuth(app);
+
+export const messaging = async () => {
+  const supported = await isSupported();
+  return supported ? getMessaging(app) : null;
+};
