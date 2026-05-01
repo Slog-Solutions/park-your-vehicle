@@ -53,7 +53,7 @@
 import express from 'express';
 import { body } from 'express-validator';
  // use your auth middleware
-import { acceptTerms, getMyOnboarding, onBoarding, requestOnboardingUpdate, sendPhoneOtpLogin, updateProfile, verifyPhoneOtpLogin } from '../controllers/auth.js';
+import { acceptTerms, appleLogin, deleteAccount, getMyOnboarding, onBoarding, requestOnboardingUpdate, sendPhoneOtpLogin, updateProfile, verifyPhoneOtpLogin } from '../controllers/auth.js';
 import { sendPhoneOtp, verifyPhoneOtp } from '../controllers/auth.js';
 import {
   register,
@@ -113,5 +113,7 @@ router.post("/onboarding",protect,upload.fields([{ name: "aadharFront", maxCount
 router.get('/get-onboarding',protect,getMyOnboarding)
 router.post("/onboarding/request-update", protect, requestOnboardingUpdate);
 router.post("/accepet-term",protect,acceptTerms)
+router.post("/apple-login", appleLogin);
+router.delete("/delete-account", protect, deleteAccount);
 
 export default router;

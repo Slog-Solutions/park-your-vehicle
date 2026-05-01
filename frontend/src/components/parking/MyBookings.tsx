@@ -486,14 +486,15 @@ setBookings((prev) =>
     try {
       const now = Date.now();
       const endTs = booking.endTime ? new Date(booking.endTime).getTime() : now;
-      const overdueMs = Math.max(0, now - endTs);
-      const overdueHours = Math.max(1, Math.ceil(overdueMs / (1000 * 60 * 60)));
+      // const overdueMs = Math.max(0, now - endTs);
+      // const overdueHours = Math.max(1, Math.ceil(overdueMs / (1000 * 60 * 60)));
 
       const totals = computeTotalsForBooking(booking);
       const fallbackPerHour = totals.perHour || 0;
       const bookingTotalPrice = Number(booking.priceParking ?? 0);
-      const fineAmount = 100 + overdueHours * (bookingTotalPrice > 0 ? bookingTotalPrice : fallbackPerHour);
-      const fineInPaise = Math.round(fineAmount * 100);
+      // const fineAmount = 100 + overdueHours * (bookingTotalPrice > 0 ? bookingTotalPrice : fallbackPerHour);
+      // const fineInPaise = Math.round(fineAmount * 100);
+      const fineInPaise = Math.round((booking.totalPrice || 0) * 100);
 
       await loadRazorpayScript();
 
@@ -785,6 +786,48 @@ alert("Download failed");
 }
 };
 
+const getFineBreakdown = (booking: Booking) => {
+  const totalFine = Number(booking.totalPrice || 0);
+
+  // get per hour safely
+  const perHour =
+    Number(
+      booking.priceParking ??
+      booking.pricePerHour ??
+      0
+    );
+
+  const now = Date.now();
+  const end = booking.endTime ? new Date(booking.endTime).getTime() : now;
+
+  const overdueMs = Math.max(0, now - end);
+  const hours = Math.ceil(overdueMs / (1000 * 60 * 60));
+
+  if (hours <= 0) {
+    return {
+      baseFine: 0,
+      overdueCharge: 0,
+      hours: 0,
+      perHour,
+      totalFine,
+    };
+  }
+
+  // 🔥 reconstruct (approx, UI only)
+  const baseFine = 100;
+  const overdueCharge = hours * perHour;
+
+  return {
+    baseFine,
+    overdueCharge,
+    hours,
+    perHour,
+    totalFine,
+  };
+};
+
+
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#F0F2F8]">
@@ -911,6 +954,7 @@ alert("Download failed");
           </div>
         ) : (
           displayedBookings.map((booking) => {
+            const fine = getFineBreakdown(booking);
             const now = Date.now();
             const endTs = booking.endTime ? new Date(booking.endTime).getTime() : NaN;
             const isBookingActive = booking.status === 'active';
@@ -928,7 +972,7 @@ alert("Download failed");
             const overdueHours = overdueMs > 0 ? Math.ceil(overdueMs / (1000 * 60 * 60)) : 0;
             const bookingTotalPrice = Number(booking.totalPrice ?? 0);
             const finePerHour = bookingTotalPrice > 0 ? bookingTotalPrice : totals.perHour;
-            const previewFine = overdueHours > 0 ? 100 + overdueHours * finePerHour : 0;
+            // const previewFine = overdueHours > 0 ? 100 + overdueHours * finePerHour : 0;
 
             const hasEnded = !isNaN(endTs) && now > endTs;
             const showPayFine =
@@ -1226,12 +1270,79 @@ alert("Download failed");
                   )}
 
                   {showPayFine && (
+
+<>
+
+<div className="px-5 py-4">
+  <div className="rounded-2xl bg-[#FFF5F5] border border-[#FEE2E2] p-4 space-y-3">
+
+    <p className="text-[12px] font-bold text-red-500 uppercase">
+      Fine Breakdown
+    </p>
+
+    {/* Booking Paid */}
+    <div className="flex justify-between text-[13px] text-gray-400">
+      <div>
+        <p>Booking price</p>
+        <p className="text-[11px]">Already paid</p>
+      </div>
+      <span className="text-green-600 font-bold">
+        PAID
+      </span>
+    </div>
+
+    <div className="border-t border-dashed border-gray-300" />
+
+    {/* Overdue */}
+    <div className="flex justify-between text-[13px]">
+      <div>
+        <p className="text-red-500 font-semibold">Overdue charge</p>
+        <p className="text-[11px] text-gray-500">
+          {fine.hours}h × ₹{fine.perHour}/hr
+        </p>
+      </div>
+      <span className="text-red-600 font-bold">
+        ₹{fine.overdueCharge.toFixed(2)}
+      </span>
+    </div>
+
+    {/* Base Penalty */}
+    <div className="flex justify-between text-[13px]">
+      <div>
+        <p className="text-red-500 font-semibold">Late penalty</p>
+        <p className="text-[11px] text-gray-500">
+          Fixed penalty for exceeding slot
+        </p>
+      </div>
+      <span className="text-red-600 font-bold">
+        ₹{fine.baseFine.toFixed(2)}
+      </span>
+    </div>
+
+    <div className="border-t border-gray-300" />
+
+    {/* Total */}
+    <div className="flex justify-between items-center">
+      <span className="text-[14px] font-bold text-black">
+        Total Fine
+      </span>
+      <span className="text-[18px] font-black text-red-600">
+        ₹{fine.totalFine.toFixed(2)}
+      </span>
+    </div>
+
+  </div>
+</div>
+
                     <button type="button" onClick={() => handlePayFine(booking)}
                       className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white shadow-md shadow-red-100 active:scale-[0.98] transition-transform"
                       style={{ background: 'linear-gradient(135deg, #187fbb, #187fbb)' }}>
-                      Pay Fine — ₹{previewFine.toFixed(2)}
+                      Pay Fine ₹{(booking.totalPrice || 0).toFixed(2)}
                     </button>
-                  )}
+</>
+                  )
+                  
+                  }
 
                   {['pending','accepted','confirmed'].includes(booking.status ?? '') && canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
                     <button type="button" onClick={() => handleCancelBooking(booking)}

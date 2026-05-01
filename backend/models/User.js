@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 
+
 const userSchema = new mongoose.Schema({
   // Existing fields...
 email: {
@@ -48,6 +49,11 @@ otpExpire: Date,
     type: String,
     sparse: true,
   },
+  appleUid: {
+  type: String,
+  unique: true,
+  sparse: true
+},
   isVerified: {
     type: Boolean,
     default: false,
