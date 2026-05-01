@@ -29,6 +29,8 @@ import {
   MdEditLocation,
   MdInfo,
   MdZoomOutMap,
+  MdChevronLeft,
+  MdChevronRight,
 } from 'react-icons/md';
 import { FaParking, FaMapMarkerAlt, FaShieldAlt, FaBolt, FaWheelchair, FaVideo, FaUmbrella } from 'react-icons/fa';
 import LoadingScreen from './LoadingScreen';
@@ -62,6 +64,11 @@ export default function Home() {
   const [showHighRatedOnly, setShowHighRatedOnly] = useState(false);
   const [showOffersOnly, setShowOffersOnly] = useState(false);
   const [showAvailableOnly, setShowAvailableOnly] = useState(false);
+  const [imageModal, setImageModal] = useState<{
+    images: string[];
+    index: number;
+    title: string;
+  } | null>(null);
   // Cycling vehicle-type index for spots marquee (matches Flutter marquee)
   const [marqueeVehicleIdx, setMarqueeVehicleIdx] = useState(0);
 
@@ -452,6 +459,57 @@ export default function Home() {
     };
   }, [popupTimeout]);
 
+  const openImageModal = useCallback((space: any, startIndex = 0) => {
+    const images = [...((space?.images as string[] | undefined) ?? []), ...((space?.photos as string[] | undefined) ?? [])]
+      .filter(Boolean)
+      .filter((img, index, arr) => arr.indexOf(img) === index);
+
+    if (!images.length) return;
+
+    setImageModal({
+      images,
+      index: Math.min(Math.max(startIndex, 0), images.length - 1),
+      title: space?.title ?? space?.name ?? 'Parking Space',
+    });
+  }, []);
+
+  const closeImageModal = useCallback(() => setImageModal(null), []);
+
+  const showPrevImage = useCallback(() => {
+    setImageModal((prev) =>
+      prev
+        ? {
+            ...prev,
+            index: prev.index === 0 ? prev.images.length - 1 : prev.index - 1,
+          }
+        : prev
+    );
+  }, []);
+
+  const showNextImage = useCallback(() => {
+    setImageModal((prev) =>
+      prev
+        ? {
+            ...prev,
+            index: prev.index === prev.images.length - 1 ? 0 : prev.index + 1,
+          }
+        : prev
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!imageModal) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeImageModal();
+      if (event.key === 'ArrowLeft' && imageModal.images.length > 1) showPrevImage();
+      if (event.key === 'ArrowRight' && imageModal.images.length > 1) showNextImage();
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [imageModal, closeImageModal, showPrevImage, showNextImage]);
+
   // ----- Geolocation & initial load -----
   useEffect(() => {
     const init = async () => {
@@ -728,7 +786,7 @@ export default function Home() {
   };
 
   const handleBookNow = (space: ParkingSpace) => {
-    navigate('/parking-details', { state: { space } });
+    navigate(`/parking-details/${space._id}`);
   };
 
   const handleDirections = async (space: ParkingSpace) => {
@@ -1632,21 +1690,12 @@ export default function Home() {
                         </div>
                       )}
                       <div className="absolute top-2 right-2 flex flex-col gap-2">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedSpace(space);
-                          }}
-                          className="grid h-8 w-8 place-items-center rounded-full bg-black/50 text-white transition hover:bg-black/70"
-                          aria-label="Info"
-                        >
-                          <MdInfo className="text-base" />
-                        </button>
+                        
                         {imgSrc && (
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              window.open(imgSrc, '_blank');
+                              openImageModal(space);
                             }}
                             className="grid h-8 w-8 place-items-center rounded-full bg-black/50 text-white transition hover:bg-black/70"
                             aria-label="Open image"
@@ -1819,6 +1868,155 @@ export default function Home() {
               startTime={startTime}
               endTime={endTime}
             />
+          </div>
+        </div>
+      )}
+
+      {/* ═══════════════════════════════════════════════════════════════
+          IMAGE MODAL — redesigned with red theme
+          All state/callbacks unchanged: imageModal, closeImageModal,
+          showPrevImage, showNextImage, setImageModal
+      ════════════════════════════════════════════════════════════════ */}
+      {imageModal && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center p-4 sm:p-6"
+          onClick={closeImageModal}
+        >
+          {/* Backdrop */}
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-md animate-fade-in" />
+ 
+          {/* Modal shell */}
+          <div
+            className="relative z-10 flex w-full max-w-3xl flex-col overflow-hidden rounded-[2rem] bg-[#0f0f0f] shadow-[0_40px_120px_rgba(255,59,48,0.18)] animate-fade-in-up"
+            style={{ maxHeight: '90vh' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+ 
+            {/* ── Red accent bar at very top ── */}
+            <div className="h-1 w-full bg-gradient-to-r from-[#ff3b30] via-[#ff6b30] to-[#ff3b30] shrink-0" />
+ 
+            {/* ── Header ── */}
+            <div className="flex shrink-0 items-center gap-3 px-5 py-4">
+              {/* Icon */}
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[#ff3b30]/15">
+                <FaParking className="text-base text-[#ff3b30]" />
+              </div>
+ 
+              {/* Title + counter */}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[15px] font-extrabold text-white leading-tight">
+                  {imageModal.title}
+                </p>
+                <p className="text-[11px] font-semibold text-white/40 mt-0.5">
+                  Photo {imageModal.index + 1} of {imageModal.images.length}
+                </p>
+              </div>
+ 
+              {/* Counter pill */}
+              {imageModal.images.length > 1 && (
+                <div className="shrink-0 rounded-full bg-[#ff3b30]/15 border border-[#ff3b30]/30 px-3 py-1">
+                  <span className="text-[11px] font-bold text-[#ff3b30]">
+                    {imageModal.index + 1}/{imageModal.images.length}
+                  </span>
+                </div>
+              )}
+ 
+              {/* Close */}
+              <button
+                onClick={closeImageModal}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/8 text-white/60 transition hover:bg-[#ff3b30]/20 hover:text-[#ff3b30]"
+                aria-label="Close"
+              >
+                <MdClose className="text-lg" />
+              </button>
+            </div>
+ 
+            {/* ── Main image area ── */}
+            <div className="relative flex-1 overflow-hidden bg-[#080808] min-h-0" style={{ minHeight: '300px', maxHeight: '58vh' }}>
+              {/* Subtle red corner glow */}
+              <div className="pointer-events-none absolute -top-20 -left-20 h-64 w-64 rounded-full bg-[#ff3b30]/8 blur-3xl" />
+              <div className="pointer-events-none absolute -bottom-20 -right-20 h-64 w-64 rounded-full bg-[#ff3b30]/6 blur-3xl" />
+ 
+              <img
+                key={imageModal.images[imageModal.index]}
+                src={imageModal.images[imageModal.index]}
+                alt={`${imageModal.title} ${imageModal.index + 1}`}
+                className="h-full w-full object-contain p-4 animate-fade-in"
+              />
+ 
+              {/* Prev / Next arrow buttons */}
+              {imageModal.images.length > 1 && (
+                <>
+                  <button
+                    onClick={showPrevImage}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 grid h-11 w-11 place-items-center rounded-2xl bg-black/60 border border-white/10 text-white backdrop-blur-sm transition hover:bg-[#ff3b30] hover:border-[#ff3b30] hover:shadow-[0_0_20px_rgba(255,59,48,0.4)] active:scale-95"
+                    aria-label="Previous"
+                  >
+                    <MdChevronLeft className="text-2xl" />
+                  </button>
+                  <button
+                    onClick={showNextImage}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 grid h-11 w-11 place-items-center rounded-2xl bg-black/60 border border-white/10 text-white backdrop-blur-sm transition hover:bg-[#ff3b30] hover:border-[#ff3b30] hover:shadow-[0_0_20px_rgba(255,59,48,0.4)] active:scale-95"
+                    aria-label="Next"
+                  >
+                    <MdChevronRight className="text-2xl" />
+                  </button>
+                </>
+              )}
+ 
+              {/* Dot indicators (for ≤ 8 images) */}
+              {imageModal.images.length > 1 && imageModal.images.length <= 8 && (
+                <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5">
+                  {imageModal.images.map((_, i) => (
+                    <button
+                      key={i}
+                      onClick={() => setImageModal((p) => p ? { ...p, index: i } : p)}
+                      className={`rounded-full transition-all duration-300 ${
+                        i === imageModal.index
+                          ? 'w-5 h-2 bg-[#ff3b30]'
+                          : 'w-2 h-2 bg-white/30 hover:bg-white/60'
+                      }`}
+                      aria-label={`Go to image ${i + 1}`}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+ 
+            {/* ── Thumbnail strip (only when > 1 image) ── */}
+            {imageModal.images.length > 1 && (
+              <div className="shrink-0 border-t border-white/5 bg-[#0a0a0a] px-4 py-3">
+                <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {imageModal.images.map((img, i) => (
+                    <button
+                      key={`${img}-${i}`}
+                      onClick={() => setImageModal((p) => p ? { ...p, index: i } : p)}
+                      className={`relative h-14 w-20 shrink-0 overflow-hidden rounded-xl border-2 transition-all duration-200 hover:-translate-y-0.5 ${
+                        i === imageModal.index
+                          ? 'border-[#ff3b30] shadow-[0_0_12px_rgba(255,59,48,0.5)]'
+                          : 'border-transparent opacity-50 hover:opacity-80'
+                      }`}
+                      aria-label={`Thumbnail ${i + 1}`}
+                    >
+                      {/* Active top bar */}
+                      {i === imageModal.index && (
+                        <div className="absolute inset-x-0 top-0 h-0.5 bg-[#ff3b30] z-10" />
+                      )}
+                      <img src={img} alt="" className="h-full w-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+ 
+            {/* ── Footer: keyboard hint ── */}
+            {imageModal.images.length > 1 && (
+              <div className="shrink-0 px-5 py-2.5 bg-[#0f0f0f] border-t border-white/5">
+                <p className="text-center text-[10px] font-medium text-white/25 tracking-wide">
+                  ← → arrow keys to navigate · ESC to close
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}

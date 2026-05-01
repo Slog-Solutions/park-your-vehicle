@@ -3,12 +3,27 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   MdArrowBackIosNew, MdDirectionsCar, MdTwoWheeler, MdLocalShipping,
   MdAddCircle, MdCheckCircle, MdAccessTime, MdCalendarToday, MdNumbers,
-  MdVerified, MdPhone, MdShield, MdChevronRight, MdChevronLeft,MdDeleteOutline
+  MdVerified, MdPhone, MdShield, MdChevronRight, MdChevronLeft, MdDeleteOutline,
+  MdConfirmationNumber,
 } from 'react-icons/md';
+import { FiMinus, FiPlus, FiInfo } from 'react-icons/fi';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 
-// ── helpers ────────────────────────────────────────────────────────────────────
+// ─── constants ────────────────────────────────────────────────────────────────
+
+const RED       = '#DC2626';
+const DARK      = '#1C1C2E';
+const BG        = '#F2F4F8';
+const BORDER    = '#E9EBF0';
+const MUTED     = '#9CA3AF';
+
+const SLAB_LABELS = ['0–2 hr', '2–5 hr', '5–12 hr', '12–24 hr', '> 24 hr'];
+const SLAB_APPLY  = [2, 5, 12, 24, 25];          // hours to apply for each slab
+const SLAB_MIN    = [2, 3, 6, 13, 25];            // exact-hour min
+const SLAB_MAX    = [2, 5, 12, 24, 720];           // exact-hour max
+
+// ─── helpers ──────────────────────────────────────────────────────────────────
 
 function getVehicleType(v: any): 'two' | 'four' | 'heavy' {
   const t = (v.vehicleType || v.model || '').toLowerCase();
@@ -28,11 +43,18 @@ function fmtDate(dateStr?: string) {
 
 function shortenChassis(c?: string) {
   if (!c) return '—';
-  if (c.length <= 8) return c;
-  return `${c.slice(0, 4)}…${c.slice(-3)}`;
+  return c.length <= 8 ? c : `${c.slice(0, 4)}…${c.slice(-3)}`;
 }
 
-// ── sub-components ─────────────────────────────────────────────────────────────
+function fmtDuration(ms: number) {
+  const totalMins = Math.round(ms / 60000);
+  if (totalMins < 60) return `${totalMins} min`;
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  return m > 0 ? `${h}h ${m}m` : `${h} hr${h > 1 ? 's' : ''}`;
+}
+
+// ─── sub-components ───────────────────────────────────────────────────────────
 
 function VehicleIcon({ vehicle, size = 36 }: { vehicle: any; size?: number }) {
   const type = getVehicleType(vehicle);
@@ -40,45 +62,29 @@ function VehicleIcon({ vehicle, size = 36 }: { vehicle: any; size?: number }) {
   return <Icon style={{ fontSize: size, color: '#CBCDD6' }} />;
 }
 
-function VehicleSelectCard({
- vehicle,
- selected,
- onSelect,
- onDelete
-}:{
- vehicle:any;
- selected:boolean;
- onSelect:()=>void;
- onDelete:(e:any)=>void;
-}){
+function VehicleSelectCard({ vehicle, selected, onSelect, onDelete }: {
+  vehicle: any; selected: boolean; onSelect: () => void; onDelete: (e: any) => void;
+}) {
   return (
     <div
       onClick={onSelect}
-      className=" relative rounded-[18px] overflow-hidden flex flex-col cursor-pointer transition-all"
+      className="relative rounded-[18px] overflow-hidden flex flex-col cursor-pointer transition-all"
       style={{
-        border: selected ? '2px solid #DC2626' : '1.2px solid #E9EBF0',
+        border: selected ? `2px solid ${RED}` : `1.2px solid ${BORDER}`,
         boxShadow: selected ? '0 4px 16px rgba(220,38,38,0.18)' : '0 2px 8px rgba(0,0,0,0.06)',
         backgroundColor: 'white',
       }}
     >
       <button
-onClick={onDelete}
-className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full flex items-center justify-center"
-style={{
-background:"#fff",
-boxShadow:"0 2px 8px rgba(0,0,0,.12)"
-}}
->
-<MdDeleteOutline
-className="text-[18px]"
-style={{color:"#DC2626"}}
-/>
-</button>
+        onClick={onDelete}
+        className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full flex items-center justify-center"
+        style={{ background: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,.12)' }}
+      >
+        <MdDeleteOutline className="text-[18px]" style={{ color: RED }} />
+      </button>
+
       {selected && (
-        <div
-          className="flex items-center justify-center gap-1 py-1.5"
-          style={{ backgroundColor: '#DC2626' }}
-        >
+        <div className="flex items-center justify-center gap-1 py-1.5" style={{ backgroundColor: RED }}>
           <MdCheckCircle className="text-white text-[13px]" />
           <span className="text-white text-[11px] font-extrabold">Selected</span>
         </div>
@@ -88,12 +94,12 @@ style={{color:"#DC2626"}}
         <VehicleIcon vehicle={vehicle} size={40} />
       </div>
 
-      <p className="text-center text-[12px] font-black px-3 truncate" style={{ color: '#1C1C2E' }}>
+      <p className="text-center text-[12px] font-black px-3 truncate" style={{ color: DARK }}>
         {vehicle.make} {vehicle.model}
       </p>
 
       <div className="flex justify-center mt-1.5 mb-2.5">
-        <div className="rounded-[6px] px-2.5 py-1" style={{ backgroundColor: '#1C1C2E' }}>
+        <div className="rounded-[6px] px-2.5 py-1" style={{ backgroundColor: DARK }}>
           <span className="text-white text-[10px] font-extrabold tracking-[1.2px]">
             {vehicle.licensePlate || '—'}
           </span>
@@ -102,14 +108,14 @@ style={{color:"#DC2626"}}
 
       <div className="mx-3 mb-3 rounded-[10px] px-2.5 py-2 flex flex-col gap-1" style={{ backgroundColor: '#F6F7F9' }}>
         {[
-          { Icon: MdCalendarToday, label: 'Year', value: vehicle.year?.toString() || '—' },
-          { Icon: MdNumbers, label: 'Chassis', value: shortenChassis(vehicle.chassisNumber) },
-          { Icon: MdVerified, label: 'Reg.', value: fmtDate(vehicle.registrationDate) },
+          { Icon: MdCalendarToday, label: 'Year',    value: vehicle.year?.toString() || '—' },
+          { Icon: MdNumbers,       label: 'Chassis', value: shortenChassis(vehicle.chassisNumber) },
+          { Icon: MdVerified,      label: 'Reg.',    value: fmtDate(vehicle.registrationDate) },
         ].map(({ Icon, label, value }) => (
           <div key={label} className="flex items-center gap-1">
             <Icon className="text-[10px] flex-shrink-0" style={{ color: '#B0B7C3' }} />
-            <span className="text-[10px] font-medium" style={{ color: '#9CA3AF' }}>{label}</span>
-            <span className="ml-auto text-[10px] font-bold truncate max-w-[70px] text-right" style={{ color: '#1C1C2E' }}>{value}</span>
+            <span className="text-[10px] font-medium" style={{ color: MUTED }}>{label}</span>
+            <span className="ml-auto text-[10px] font-bold truncate max-w-[70px] text-right" style={{ color: DARK }}>{value}</span>
           </div>
         ))}
       </div>
@@ -117,172 +123,240 @@ style={{color:"#DC2626"}}
   );
 }
 
-function SectionCard({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
+function SectionHeader({ icon, label }: { icon: React.ReactNode; label: string }) {
   return (
-    <div className="bg-white rounded-[20px] p-4 mb-4" style={{ border: '1.2px solid #F0F0F5', boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}>
-      <div className="flex items-center gap-2.5 mb-4">
-        <div className="w-7 h-7 rounded-[8px] flex items-center justify-center" style={{ backgroundColor: 'rgba(220,38,38,0.10)' }}>
-          <span style={{ color: '#DC2626', fontSize: 15 }}>{icon}</span>
-        </div>
-        <span className="text-[13px] font-black uppercase tracking-wide" style={{ color: '#1C1C2E' }}>{title}</span>
+    <div className="flex items-center gap-2.5 mb-3.5">
+      <div className="w-7 h-7 rounded-[9px] flex items-center justify-center flex-shrink-0"
+           style={{ backgroundColor: 'rgba(220,38,38,0.09)' }}>
+        <span style={{ color: RED, fontSize: 15 }}>{icon}</span>
       </div>
-      {children}
+      <span className="text-[15px] font-black" style={{ color: DARK, letterSpacing: -0.2 }}>{label}</span>
+    </div>
+  );
+}
+
+function InfoNote({ text }: { text: string }) {
+  return (
+    <div className="flex items-start gap-2.5 rounded-[12px] px-3.5 py-2.5 mb-3"
+         style={{ backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE' }}>
+      <FiInfo className="text-[15px] flex-shrink-0 mt-0.5" style={{ color: '#3B82F6' }} />
+      <p className="text-[12px] leading-relaxed" style={{ color: '#1E3A8A', fontWeight: 500 }}>{text}</p>
+    </div>
+  );
+}
+
+function OrDivider() {
+  return (
+    <div className="flex items-center gap-3 my-4">
+      <div className="flex-1 h-px" style={{ backgroundColor: BORDER }} />
+      <span className="text-[11px] font-semibold" style={{ color: MUTED }}>or pick manually</span>
+      <div className="flex-1 h-px" style={{ backgroundColor: BORDER }} />
+    </div>
+  );
+}
+
+function DateTimeCard({
+  label, accentColor, date, time, onDateChange, onTimeChange, minDate, error,
+}: {
+  label: string; accentColor: string;
+  date: Date | null; time: string;
+  onDateChange: (d: Date | null) => void;
+  onTimeChange: (t: string) => void;
+  minDate?: Date; error?: string;
+}) {
+  const timeSlots: string[] = [];
+  for (let h = 0; h < 24; h++) {
+    for (let m = 0; m < 60; m += 30) {
+      timeSlots.push(`${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`);
+    }
+  }
+
+  return (
+    <div className="rounded-[16px] overflow-hidden mb-3"
+         style={{ border: `1.5px solid ${error ? RED : BORDER}`, backgroundColor: 'white' }}>
+      <div className="flex items-center gap-2 px-4 py-2.5"
+           style={{ backgroundColor: accentColor + '14', borderBottom: `1px solid ${BORDER}` }}>
+        <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: accentColor }} />
+        <span className="text-[12px] font-bold uppercase tracking-wider" style={{ color: accentColor }}>{label}</span>
+      </div>
+      <div className="grid grid-cols-2 divide-x p-0" style={{ borderColor: BORDER }}>
+        {/* Date */}
+        <div className="flex items-center gap-2 px-3 py-3">
+          <MdCalendarToday className="text-[14px] flex-shrink-0" style={{ color: MUTED }} />
+          <DatePicker
+            selected={date}
+            onChange={onDateChange}
+            minDate={minDate ?? new Date()}
+            placeholderText="Pick date"
+            dateFormat="dd MMM yy"
+            className="bg-transparent text-[13px] font-semibold outline-none w-full"
+            wrapperClassName="w-full"
+            customInput={<input style={{ color: date ? DARK : '#B0B7C3' }} />}
+          />
+        </div>
+        {/* Time */}
+        <div className="flex items-center gap-2 px-3 py-3">
+          <MdAccessTime className="text-[14px] flex-shrink-0" style={{ color: MUTED }} />
+          <select
+            value={time}
+            onChange={(e) => onTimeChange(e.target.value)}
+            className="flex-1 bg-transparent text-[13px] font-semibold outline-none"
+            style={{ color: time ? DARK : '#B0B7C3' }}
+          >
+            <option value="">Time</option>
+            {timeSlots.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </div>
+      </div>
+      {error && <p className="text-[11px] px-4 pb-2" style={{ color: RED }}>{error}</p>}
+    </div>
+  );
+}
+
+function DurationPreview({ startDT, endDT }: { startDT: Date; endDT: Date }) {
+  const ms   = endDT.getTime() - startDT.getTime();
+  if (ms <= 0) return null;
+  return (
+    <div className="rounded-[12px] px-4 py-3 mb-3"
+         style={{ backgroundColor: 'rgba(220,38,38,0.06)', border: '1px solid rgba(220,38,38,0.15)' }}>
+      <div className="flex items-center justify-between">
+        <span className="text-[12px] font-medium" style={{ color: '#B91C1C' }}>Duration</span>
+        <span className="text-[13px] font-extrabold" style={{ color: RED }}>{fmtDuration(ms)}</span>
+      </div>
     </div>
   );
 }
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between py-2" style={{ borderBottom: '1px solid #F6F7F9' }}>
-      <span className="text-[13px] font-medium" style={{ color: '#9CA3AF' }}>{label}</span>
-      <span className="text-[13px] font-bold" style={{ color: '#1C1C2E' }}>{value}</span>
+    <div className="flex items-center justify-between py-2" style={{ borderBottom: `1px solid #F6F7F9` }}>
+      <span className="text-[13px] font-medium" style={{ color: MUTED }}>{label}</span>
+      <span className="text-[13px] font-bold" style={{ color: DARK }}>{value}</span>
     </div>
   );
 }
 
-// ── Time slot dropdown ─────────────────────────────────────────────────────────
-
-function TimeDropdown({
-  label, value, onChange, disabled, minDate, error,
-}: {
-  label: string;
-  value: Date | null;
-  onChange: (d: Date | null) => void;
-  disabled?: boolean;
-  minDate?: Date;
-  error?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  const fmtTime = (d: Date | null) => {
-    if (!d) return 'Select time';
-    return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
-  };
-
-  const generateSlots = () => {
-    const slots: string[] = [];
-    const now = new Date();
-    for (let h = 0; h < 24; h++) {
-      for (let m = 0; m < 60; m += 30) {
-        const slot = new Date();
-        slot.setHours(h, m, 0, 0);
-        if (disabled && minDate && slot <= minDate) continue;
-        if (!disabled && slot < now) continue;
-        slots.push(`${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`);
-      }
-    }
-    return slots;
-  };
-
-  return (
-    <div>
-      <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>{label}</span>
-      <div ref={ref} className="relative">
-
-        <button
-          type="button"
-          onClick={() => setOpen((p) => !p)}
-          className="w-full flex items-center justify-between rounded-[13px] px-3 py-3 transition-all"
-          style={{
-            backgroundColor: open ? '#FFFFFF' : '#FAFAFB',
-            border: `1.5px solid ${error ? '#DC2626' : open ? '#DC2626' : '#E9EBF0'}`,
-          }}
-        >
-          <div className="flex items-center gap-2">
-            <MdAccessTime className="text-[16px]" style={{ color: '#9CA3AF' }} />
-            <span className="text-[13px] font-medium" style={{ color: value ? '#1C1C2E' : '#B0B7C3' }}>
-              {fmtTime(value)}
-            </span>
-          </div>
-          <MdChevronRight
-            className="text-[16px] transition-transform"
-            style={{ color: '#9CA3AF', transform: open ? 'rotate(90deg)' : 'none' }}
-          />
-        </button>
-
-        {open && (
-          <div
-            className="absolute left-0 right-0 mt-1.5 rounded-[14px] overflow-hidden z-20"
-            style={{ backgroundColor: 'white', border: '1.2px solid #E9EBF0', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', maxHeight: 220, overflowY: 'auto' }}
-          >
-            <div className="grid grid-cols-3 gap-1 p-2">
-              {generateSlots().map((t) => {
-                const [hh, mm] = t.split(':').map(Number);
-                const d = value ? new Date(value) : new Date();
-                d.setHours(hh, mm, 0, 0);
-                const isSelected = value && value.getHours() === hh && value.getMinutes() === mm;
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => { onChange(d); setOpen(false); }}
-                    className="rounded-[8px] py-2 text-[12px] font-bold transition-colors"
-                    style={{
-                      backgroundColor: isSelected ? '#DC2626' : 'transparent',
-                      color: isSelected ? 'white' : '#1C1C2E',
-                    }}
-                  >
-                    {t}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-      {error && <p className="text-[11px] mt-1 pl-1" style={{ color: '#DC2626' }}>{error}</p>}
-    </div>
-  );
-}
-
-// ── Main ───────────────────────────────────────────────────────────────────────
+// ─── main ─────────────────────────────────────────────────────────────────────
 
 export default function VehicleDetails() {
   const location = useLocation();
-  const navigate = useNavigate();
-  const [loading, setLoading] = useState(false);
-  const [fetchLoading, setFetchLoading] = useState(true);
-  const [vehicles, setVehicles] = useState<any[]>([]);
-  const [selectedVehicle, setSelectedVehicle] = useState<any>(null);
-  const [manualStartTime, setManualStartTime] = useState<Date | null>(null);
-  const [manualEndTime, setManualEndTime] = useState<Date | null>(null);
-  const [contactNumber, setContactNumber] = useState('');
-  const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [showTerms, setShowTerms] = useState(false);
-  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
-  const [step, setStep] = useState<'select' | 'book'>('select');
+  const navigate  = useNavigate();
 
   const { spaceId, userId, startTime: incomingStart, endTime: incomingEnd, totalAmount: incomingTotal } = location.state || {};
 
+  // ── vehicle list state ────────────────────────────────────────────────────
+  const [fetchLoading, setFetchLoading]   = useState(true);
+  const [vehicles, setVehicles]           = useState<any[]>([]);
+  const [selectedVehicle, setSelectedVehicle] = useState<any>(null);
+  const [step, setStep]                   = useState<'select' | 'book'>('select');
+
+  // ── booking form state ───────────────────────────────────────────────────
+  const [durationType, setDurationType]   = useState<'hourly' | 'day'>('hourly');
+  const [slabIndex, setSlabIndex]         = useState<number | null>(null);
+  const [exactHours, setExactHours]       = useState<number | null>(null);
+  const [dayAmount, setDayAmount]         = useState<number | null>(null);
+
+  const [startDate, setStartDate]         = useState<Date | null>(null);
+  const [startTimeStr, setStartTimeStr]   = useState('');
+  const [endDate, setEndDate]             = useState<Date | null>(null);
+  const [endTimeStr, setEndTimeStr]       = useState('');
+
+  const [contactNumber, setContactNumber] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [showTerms, setShowTerms]         = useState(false);
+  const [formErrors, setFormErrors]       = useState<Record<string, string>>({});
+  const [loading, setLoading]             = useState(false);
+
+  // ── fetch vehicles ────────────────────────────────────────────────────────
   useEffect(() => {
     (async () => {
       try {
-        const token = localStorage.getItem('token');
         const res = await fetch(`${import.meta.env.VITE_BASE_URL}/api/booking/data/vehicles`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
         });
         if (!res.ok) throw new Error();
         setVehicles(await res.json());
-      } catch { /* handled via empty array */ }
+      } catch { /* empty */ }
       finally { setFetchLoading(false); }
     })();
   }, []);
 
+  // ── prefill from incoming state ───────────────────────────────────────────
   useEffect(() => {
-    if (incomingStart) { const d = new Date(incomingStart); if (!isNaN(d.getTime())) setManualStartTime(d); }
-    if (incomingEnd)   { const d = new Date(incomingEnd);   if (!isNaN(d.getTime())) setManualEndTime(d); }
+    if (incomingStart) {
+      const d = new Date(incomingStart);
+      if (!isNaN(d.getTime())) {
+        setStartDate(d);
+        setStartTimeStr(`${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`);
+      }
+    }
+    if (incomingEnd) {
+      const d = new Date(incomingEnd);
+      if (!isNaN(d.getTime())) {
+        setEndDate(d);
+        setEndTimeStr(`${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`);
+      }
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // ── preset helpers ────────────────────────────────────────────────────────
+  const combineDateTime = (date: Date | null, timeStr: string): Date | null => {
+    if (!date || !timeStr) return null;
+    const [h, m] = timeStr.split(':').map(Number);
+    const d = new Date(date);
+    d.setHours(h, m, 0, 0);
+    return d;
+  };
+
+  const applyDuration = (hours: number) => {
+    const now   = new Date();
+    const start = new Date(now.getTime() + 15 * 60 * 1000);
+    const end   = new Date(start.getTime() + hours * 3600 * 1000);
+    setStartDate(new Date(start.getFullYear(), start.getMonth(), start.getDate()));
+    setStartTimeStr(`${start.getHours().toString().padStart(2,'0')}:${start.getMinutes().toString().padStart(2,'0')}`);
+    setEndDate(new Date(end.getFullYear(), end.getMonth(), end.getDate()));
+    setEndTimeStr(`${end.getHours().toString().padStart(2,'0')}:${end.getMinutes().toString().padStart(2,'0')}`);
+  };
+
+  const recalcEnd = (hours: number) => {
+    const s = combineDateTime(startDate, startTimeStr);
+    if (!s) { applyDuration(hours); return; }
+    const end = new Date(s.getTime() + hours * 3600 * 1000);
+    setEndDate(new Date(end.getFullYear(), end.getMonth(), end.getDate()));
+    setEndTimeStr(`${end.getHours().toString().padStart(2,'0')}:${end.getMinutes().toString().padStart(2,'0')}`);
+  };
+
+  const clearPreset = () => {
+    setSlabIndex(null);
+    setExactHours(null);
+    setDayAmount(null);
+  };
+
+  const handleSlabSelect = (i: number) => {
+    setSlabIndex(i);
+    setExactHours(SLAB_APPLY[i]);
+    applyDuration(SLAB_APPLY[i]);
+  };
+
+  const handleExactHourChange = (val: number) => {
+    setExactHours(val);
+    recalcEnd(val);
+  };
+
+  const handleDaySelect = (days: number) => {
+    setDayAmount(days);
+    applyDuration(days * 24);
+  };
+
+  const handleDurationTypeChange = (type: 'hourly' | 'day') => {
+    setDurationType(type);
+    clearPreset();
+    setStartDate(null); setStartTimeStr('');
+    setEndDate(null);   setEndTimeStr('');
+  };
+
+  // ── vehicle actions ───────────────────────────────────────────────────────
   const handleSelectVehicle = (v: any) => {
     setSelectedVehicle(v);
     setContactNumber(v.contactNumber || '');
@@ -290,23 +364,48 @@ export default function VehicleDetails() {
     setStep('book');
   };
 
+  const handleDeleteVehicle = async (vehicleId: string, e: any) => {
+    e.stopPropagation();
+    if (!window.confirm('Delete this vehicle?')) return;
+    try {
+      const res = await fetch(`${import.meta.env.VITE_BASE_URL}/api/booking/data/vehicles/${vehicleId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+      });
+      const data = await res.json();
+      if (!res.ok) { alert(data.message || 'Delete failed'); return; }
+      setVehicles((prev) => prev.filter((v) => v._id !== vehicleId));
+      if (selectedVehicle?._id === vehicleId) setSelectedVehicle(null);
+    } catch { alert('Failed to delete vehicle'); }
+  };
+
+  const handleBack = () => {
+    if (step === 'book') { setStep('select'); setSelectedVehicle(null); setFormErrors({}); setAcceptedTerms(false); }
+    else navigate(-1);
+  };
+
+  // ── computed datetimes ────────────────────────────────────────────────────
+  const startDT = combineDateTime(startDate, startTimeStr);
+  const endDT   = combineDateTime(endDate,   endTimeStr);
+
+  // ── validation & submit ───────────────────────────────────────────────────
   const validateForm = () => {
     const errors: Record<string, string> = {};
     const now = new Date();
-    if (!manualStartTime) errors.startTime = 'Start time is required.';
-    else if (manualStartTime < now) errors.startTime = 'Start time cannot be in the past.';
-    if (!manualEndTime) errors.endTime = 'End time is required.';
-    else if (manualEndTime <= (manualStartTime || now)) errors.endTime = 'End time must be after start time.';
+    if (!startDT) errors.startTime = 'Check-in date & time required.';
+    else if (startDT < now) errors.startTime = 'Check-in cannot be in the past.';
+    if (!endDT) errors.endTime = 'Check-out date & time required.';
+    else if (endDT <= (startDT ?? now)) errors.endTime = 'Check-out must be after check-in.';
     const clean = contactNumber.replace(/\D/g, '');
     if (!clean) errors.phone = 'Contact number is required.';
-    else if (!/^\d{10}$/.test(clean)) errors.phone = 'Enter a valid 10-digit number.';
-    if (!acceptedTerms) errors.terms = 'You must accept the terms and conditions.';
+    else if (!/^\d{10}$/.test(clean)) errors.phone = 'Must be a 10-digit number.';
+    if (!acceptedTerms) errors.terms = 'You must accept the terms.';
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
 
   const handleSubmit = async () => {
-    if (!validateForm()) return;
+    if (!validateForm() || !startDT || !endDT) return;
     setLoading(true);
     try {
       const res = await fetch(`${import.meta.env.VITE_BASE_URL}/api/booking`, {
@@ -315,13 +414,14 @@ export default function VehicleDetails() {
         body: JSON.stringify({
           parkingSpaceId: spaceId,
           userId,
-          startTime: manualStartTime!.toISOString(),
-          endTime: manualEndTime!.toISOString(),
+          startTime: startDT.toISOString(),
+          endTime:   endDT.toISOString(),
           vehicleNumber: selectedVehicle.licensePlate,
-          vehicleType: selectedVehicle.vehicleType ?? selectedVehicle.model,
-          vehicleModel: selectedVehicle.model,
+          vehicleType:   selectedVehicle.vehicleType ?? selectedVehicle.model,
+          vehicleModel:  selectedVehicle.model,
           contactNumber,
           chassisNumber: selectedVehicle.chassisNumber,
+          durationType,
           status: 'confirmed',
         }),
       });
@@ -334,80 +434,17 @@ export default function VehicleDetails() {
     finally { setLoading(false); }
   };
 
-  const handleDeleteVehicle = async (
- vehicleId:string,
- e:any
-)=>{
-e.stopPropagation();
-
-const ok = window.confirm(
- "Delete this vehicle?"
-);
-
-if(!ok) return;
-
-try{
-const res = await fetch(
-`${import.meta.env.VITE_BASE_URL}/api/booking/data/vehicles/${vehicleId}`,
-{
- method:"DELETE",
- headers:{
-   Authorization:`Bearer ${localStorage.getItem("token")}`
- }
-}
-);
-
-const data = await res.json();
-
-if(!res.ok){
- alert(data.message || "Delete failed");
- return;
-}
-
-setVehicles(prev =>
- prev.filter(v=>v._id!==vehicleId)
-);
-
-if(selectedVehicle?._id===vehicleId){
- setSelectedVehicle(null);
-}
-
-}catch(err){
-alert("Failed to delete vehicle");
-}
-};
-//dwddwedwed
-  const handleBack = () => {
-    if (step === 'book') {
-      setStep('select');
-      setSelectedVehicle(null);
-      setFormErrors({});
-      setAcceptedTerms(false);
-    } else {
-      navigate(-1);
-    }
-  };
-
-  const headerSubtitle = step === 'select' ? 'Choose a vehicle to continue' : 'Set parking time & confirm';
-
-  const duration = manualStartTime && manualEndTime
-    ? Math.max(0, (manualEndTime.getTime() - manualStartTime.getTime()) / 3600000)
-    : null;
-
+  // ─────────────────────────────────────────────────────────────────────────
   return (
-    <div
-      className="min-h-screen flex flex-col bg-[#F2F4F8]"
-      style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}
-    >
-      {/* ── Header ──────────────────────────────────────────────────────── */}
-      <div
-        className="relative overflow-hidden flex-shrink-0"
-        style={{ background: 'linear-gradient(135deg, #1f2125 0%, #352121 100%)' }}
-      >
+    <div className="min-h-screen flex flex-col" style={{ backgroundColor: BG, fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}>
+
+      {/* ── Red gradient header ─────────────────────────────────────────── */}
+      <div className="relative overflow-hidden flex-shrink-0"
+           style={{ background: 'linear-gradient(135deg, #1f2125 0%, #352121 100%)' }}>
         <div className="pointer-events-none absolute rounded-full"
-          style={{ top: -35, right: -25, width: 140, height: 140, backgroundColor: 'rgba(255,255,255,0.06)' }} />
+             style={{ top: -35, right: -25, width: 140, height: 140, backgroundColor: 'rgba(255,255,255,0.06)' }} />
         <div className="pointer-events-none absolute rounded-full"
-          style={{ bottom: -20, left: 40, width: 90, height: 90, backgroundColor: 'rgba(255,255,255,0.04)' }} />
+             style={{ bottom: -20, left: 40, width: 90, height: 90, backgroundColor: 'rgba(255,255,255,0.04)' }} />
 
         <div className="relative flex items-center gap-3.5 px-5 pt-14 pb-[22px]">
           <button
@@ -418,12 +455,19 @@ alert("Failed to delete vehicle");
             <MdArrowBackIosNew className="text-white text-[15px]" />
           </button>
 
+          {step === 'book' && (
+            <div className="flex-shrink-0 w-11 h-11 flex items-center justify-center rounded-[14px]"
+                 style={{ backgroundColor: 'rgba(255,255,255,0.18)', border: '1px solid rgba(255,255,255,0.25)' }}>
+              <MdConfirmationNumber className="text-white text-[22px]" />
+            </div>
+          )}
+
           <div className="flex-1 min-w-0">
             <h1 className="text-white font-black text-[22px] leading-tight" style={{ letterSpacing: -0.4 }}>
               {step === 'select' ? 'Select Vehicle' : 'Complete Booking'}
             </h1>
             <p className="text-[12px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,0.72)' }}>
-              {headerSubtitle}
+              {step === 'select' ? 'Choose a vehicle to continue' : 'Review & confirm your reservation'}
             </p>
           </div>
 
@@ -441,176 +485,244 @@ alert("Failed to delete vehicle");
       </div>
 
       {/* ── Body ────────────────────────────────────────────────────────── */}
-      <div className="flex-1 overflow-y-auto px-4 py-5">
+      <div className="flex-1 overflow-y-auto px-4 py-5 pb-8">
 
         {/* ── Step 1: Vehicle selection ── */}
         {step === 'select' && (
-          <>
-            {fetchLoading ? (
-              <div className="grid grid-cols-2 gap-3">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="rounded-[18px] animate-pulse" style={{ height: 210, backgroundColor: '#E5E7EB' }} />
-                ))}
+          fetchLoading ? (
+            <div className="grid grid-cols-2 gap-3">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="rounded-[18px] animate-pulse" style={{ height: 210, backgroundColor: '#E5E7EB' }} />
+              ))}
+            </div>
+          ) : vehicles.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 px-8">
+              <div className="w-24 h-24 rounded-[24px] flex items-center justify-center mb-5"
+                   style={{ backgroundColor: 'white', border: `1.2px solid #F0F0F5`, boxShadow: '0 4px 14px rgba(0,0,0,0.05)' }}>
+                <MdDirectionsCar className="text-[52px]" style={{ color: 'rgba(220,38,38,0.35)' }} />
               </div>
-            ) : vehicles.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-16 px-8">
-                <div className="w-24 h-24 rounded-[24px] flex items-center justify-center mb-5"
-                  style={{ backgroundColor: 'white', border: '1.2px solid #F0F0F5', boxShadow: '0 4px 14px rgba(0,0,0,0.05)' }}>
-                  <MdDirectionsCar className="text-[52px]" style={{ color: 'rgba(220,38,38,0.35)' }} />
-                </div>
-                <h3 className="text-[20px] font-black mb-2" style={{ color: '#1C1C2E' }}>No Vehicles Yet</h3>
-                <p className="text-[13px] text-center font-medium mb-6 leading-relaxed" style={{ color: '#9CA3AF' }}>
-                  Add your first vehicle to start parking.
-                </p>
-                <button
-                  onClick={() => navigate('/add-vehicle')}
-                  className="flex items-center gap-2 px-7 py-3 rounded-[12px] text-white text-[14px] font-extrabold"
-                  style={{ backgroundColor: '#DC2626' }}
-                >
-                  <MdAddCircle className="text-[18px]" />
-                  Add Vehicle
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-3">
-                {vehicles.map((v) => (
-<VehicleSelectCard
- key={v._id}
- vehicle={v}
- selected={selectedVehicle?._id===v._id}
- onSelect={()=>handleSelectVehicle(v)}
- onDelete={(e)=>handleDeleteVehicle(v._id,e)}
-/>
-                ))}
-              </div>
-            )}
-          </>
+              <h3 className="text-[20px] font-black mb-2" style={{ color: DARK }}>No Vehicles Yet</h3>
+              <p className="text-[13px] text-center font-medium mb-6 leading-relaxed" style={{ color: MUTED }}>
+                Add your first vehicle to start parking.
+              </p>
+              <button
+                onClick={() => navigate('/add-vehicle')}
+                className="flex items-center gap-2 px-7 py-3 rounded-[12px] text-white text-[14px] font-extrabold"
+                style={{ backgroundColor: RED }}
+              >
+                <MdAddCircle className="text-[18px]" /> Add Vehicle
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              {vehicles.map((v) => (
+                <VehicleSelectCard
+                  key={v._id}
+                  vehicle={v}
+                  selected={selectedVehicle?._id === v._id}
+                  onSelect={() => handleSelectVehicle(v)}
+                  onDelete={(e) => handleDeleteVehicle(v._id, e)}
+                />
+              ))}
+            </div>
+          )
         )}
 
         {/* ── Step 2: Booking form ── */}
         {step === 'book' && selectedVehicle && (
           <>
-            {/* Selected vehicle summary */}
-            <div
-              className="bg-white rounded-[18px] p-3.5 mb-4 flex items-center gap-3"
-              style={{ border: '1.2px solid #E9EBF0', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}
-            >
+            {/* Vehicle summary */}
+            <div className="bg-white rounded-[18px] p-3.5 mb-5 flex items-center gap-3"
+                 style={{ border: `1.2px solid ${BORDER}`, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
               <div className="w-12 h-12 rounded-[12px] flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#F6F7F9' }}>
                 <VehicleIcon vehicle={selectedVehicle} size={28} />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-[14px] font-black truncate" style={{ color: '#1C1C2E' }}>
-                  {selectedVehicle.make} {selectedVehicle.model}
-                </p>
-                <p className="text-[12px] font-medium" style={{ color: '#9CA3AF' }}>{selectedVehicle.licensePlate}</p>
+                <p className="text-[14px] font-black truncate" style={{ color: DARK }}>{selectedVehicle.make} {selectedVehicle.model}</p>
+                <p className="text-[12px] font-medium" style={{ color: MUTED }}>{selectedVehicle.licensePlate}</p>
               </div>
               <button
                 onClick={() => { setStep('select'); setSelectedVehicle(null); }}
                 className="flex items-center gap-1 rounded-[8px] px-2.5 py-1.5"
-                style={{ backgroundColor: '#F6F7F9', border: '1px solid #E9EBF0' }}
+                style={{ backgroundColor: '#F6F7F9', border: `1px solid ${BORDER}` }}
               >
-                <MdChevronLeft className="text-[14px]" style={{ color: '#9CA3AF' }} />
-                <span className="text-[11px] font-bold" style={{ color: '#9CA3AF' }}>Change</span>
+                <MdChevronLeft className="text-[14px]" style={{ color: MUTED }} />
+                <span className="text-[11px] font-bold" style={{ color: MUTED }}>Change</span>
               </button>
             </div>
 
-            {/* Time selection */}
-            <SectionCard icon={<MdAccessTime />} title="Parking Time">
-              <div className="grid grid-cols-2 gap-3 mb-3">
-                <div>
-                  <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>
-                    Start Date
-                  </span>
-                  <div
-                    className="flex items-center gap-2 rounded-[13px] px-3 py-3"
-                    style={{ backgroundColor: '#FAFAFB', border: `1.5px solid ${formErrors.startTime ? '#DC2626' : '#E9EBF0'}` }}
-                  >
-                    <MdCalendarToday className="text-[14px] flex-shrink-0" style={{ color: '#9CA3AF' }} />
-                    <DatePicker
-                      selected={manualStartTime}
-                      onChange={(d) => { setManualStartTime(d); setFormErrors((p) => ({ ...p, startTime: '' })); }}
-                      minDate={new Date()}
-                      placeholderText="Pick date"
-                      dateFormat="dd MMM yy"
-                      className="bg-transparent text-[12px] font-medium outline-none w-full text-[#1C1C2E]"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>
-                    End Date
-                  </span>
-                  <div
-                    className="flex items-center gap-2 rounded-[13px] px-3 py-3"
-                    style={{ backgroundColor: '#FAFAFB', border: `1.5px solid ${formErrors.endTime ? '#DC2626' : '#E9EBF0'}` }}
-                  >
-                    <MdCalendarToday className="text-[14px] flex-shrink-0" style={{ color: '#9CA3AF' }} />
-                    <DatePicker
-                      selected={manualEndTime}
-                      onChange={(d) => { setManualEndTime(d); setFormErrors((p) => ({ ...p, endTime: '' })); }}
-                      minDate={manualStartTime || new Date()}
-                      placeholderText="Pick date"
-                      dateFormat="dd MMM yy"
-                      className="bg-transparent text-[12px] font-medium outline-none w-full text-[#1C1C2E]"
-                    />
-                  </div>
-                </div>
+            {/* ── Parking Duration section ── */}
+            <div className="mb-5">
+              <SectionHeader icon={<MdAccessTime />} label="Parking Duration" />
+
+              {/* Duration type tabs */}
+              <div className="flex gap-2.5 mb-4">
+                {(['hourly', 'day'] as const).map((type) => {
+                  const selected = durationType === type;
+                  const label = type === 'hourly' ? 'Hourly' : 'Day';
+                  return (
+                    <button
+                      key={type}
+                      onClick={() => handleDurationTypeChange(type)}
+                      className="flex-1 py-3.5 rounded-[14px] text-[13px] font-extrabold transition-all"
+                      style={{
+                        backgroundColor: selected ? '#FFE4E6' : 'white',
+                        border: `${selected ? 1.6 : 1.2}px solid ${selected ? RED : BORDER}`,
+                        color: selected ? RED : '#6B7280',
+                      }}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <TimeDropdown
-                  label="Start Time"
-                  value={manualStartTime}
-                  onChange={(d) => { setManualStartTime(d); setFormErrors((p) => ({ ...p, startTime: '' })); }}
-                  error={formErrors.startTime}
-                />
-                <TimeDropdown
-                  label="End Time"
-                  value={manualEndTime}
-                  onChange={(d) => { setManualEndTime(d); setFormErrors((p) => ({ ...p, endTime: '' })); }}
-                  disabled
-                  minDate={manualStartTime || undefined}
-                  error={formErrors.endTime}
-                />
-              </div>
-
-              {/* Duration / cost summary */}
-              {duration !== null && duration > 0 && (
-                <div className="mt-3 rounded-[12px] px-3 py-2.5" style={{ backgroundColor: 'rgba(220,38,38,0.06)', border: '1px solid rgba(220,38,38,0.15)' }}>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[12px] font-medium" style={{ color: '#B91C1C' }}>Duration</span>
-                    <span className="text-[13px] font-extrabold" style={{ color: '#DC2626' }}>
-                      {duration < 1 ? `${Math.round(duration * 60)} min` : `${duration.toFixed(1)} hrs`}
-                    </span>
+              {/* ── Hourly slabs ── */}
+              {durationType === 'hourly' && (
+                <>
+                  <div className="flex gap-2.5 overflow-x-auto pb-1 mb-3 no-scrollbar">
+                    {SLAB_LABELS.map((lbl, i) => {
+                      const selected = slabIndex !== null && i <= slabIndex;
+                      const exact    = slabIndex === i;
+                      return (
+                        <button
+                          key={lbl}
+                          onClick={() => handleSlabSelect(i)}
+                          className="flex-shrink-0 rounded-[14px] px-3.5 py-2.5 text-[13px] font-extrabold transition-all"
+                          style={{
+                            backgroundColor: selected ? '#16A34A' : 'white',
+                            border: `${exact ? 1.8 : 1.2}px solid ${selected ? '#16A34A' : BORDER}`,
+                            color: selected ? 'white' : DARK,
+                          }}
+                        >
+                          {lbl}
+                        </button>
+                      );
+                    })}
                   </div>
-                  {incomingTotal != null && (
-                    <div className="flex items-center justify-between mt-1">
-                      <span className="text-[12px] font-medium" style={{ color: '#B91C1C' }}>Estimated Total</span>
-                      <span className="text-[14px] font-black" style={{ color: '#DC2626' }}>₹{Number(incomingTotal).toFixed(2)}</span>
+
+                  <InfoNote text="Prices may be reduced if you book for longer hours." />
+
+                  {/* Exact hour selector */}
+                  {slabIndex !== null && exactHours !== null && (
+                    <div className="flex items-center justify-between rounded-[14px] px-4 py-3 mb-3"
+                         style={{ backgroundColor: 'white', border: `1.2px solid ${BORDER}` }}>
+                      <div className="flex items-center gap-2">
+                        <MdAccessTime className="text-[17px]" style={{ color: RED }} />
+                        <span className="text-[14px] font-extrabold" style={{ color: DARK }}>Exact Hours</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => exactHours > SLAB_MIN[slabIndex] && handleExactHourChange(exactHours - 1)}
+                          className="w-8 h-8 rounded-[8px] flex items-center justify-center transition-colors"
+                          style={{ backgroundColor: exactHours > SLAB_MIN[slabIndex] ? '#FFE4E6' : '#F6F7F9' }}
+                        >
+                          <FiMinus className="text-[16px]" style={{ color: exactHours > SLAB_MIN[slabIndex] ? RED : MUTED }} />
+                        </button>
+                        <span className="w-14 text-center text-[15px] font-black" style={{ color: DARK }}>
+                          {exactHours} hr
+                        </span>
+                        <button
+                          onClick={() => exactHours < SLAB_MAX[slabIndex] && handleExactHourChange(exactHours + 1)}
+                          className="w-8 h-8 rounded-[8px] flex items-center justify-center transition-colors"
+                          style={{ backgroundColor: exactHours < SLAB_MAX[slabIndex] ? '#FFE4E6' : '#F6F7F9' }}
+                        >
+                          <FiPlus className="text-[16px]" style={{ color: exactHours < SLAB_MAX[slabIndex] ? RED : MUTED }} />
+                        </button>
+                      </div>
                     </div>
                   )}
+                </>
+              )}
+
+              {/* ── Day chips ── */}
+              {durationType === 'day' && (
+                <>
+                  <div className="flex gap-2.5 overflow-x-auto pb-1 mb-3 no-scrollbar">
+                    {[1, 2, 3, 4, 5, 6].map((d) => {
+                      const sel = dayAmount === d;
+                      return (
+                        <button
+                          key={d}
+                          onClick={() => handleDaySelect(d)}
+                          className="flex-shrink-0 rounded-[14px] px-4 py-3 text-[15px] font-black transition-all"
+                          style={{
+                            backgroundColor: sel ? '#ECFDF5' : 'white',
+                            border: `${sel ? 1.8 : 1.2}px solid ${sel ? '#16A34A' : BORDER}`,
+                            color: sel ? '#16A34A' : DARK,
+                          }}
+                        >
+                          {d}D
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <InfoNote text="You will be charged the full day price whether you book for 1 hour or the entire day." />
+                </>
+              )}
+
+              <OrDivider />
+
+              {/* Date/time pickers */}
+              <DateTimeCard
+                label="Check-In"
+                accentColor={RED}
+                date={startDate}
+                time={startTimeStr}
+                onDateChange={(d) => {
+                  setStartDate(d);
+                  clearPreset();
+                  setFormErrors((p) => ({ ...p, startTime: '' }));
+                }}
+                onTimeChange={(t) => {
+                  setStartTimeStr(t);
+                  if (exactHours) recalcEnd(exactHours);
+                  else if (dayAmount) recalcEnd(dayAmount * 24);
+                  setFormErrors((p) => ({ ...p, startTime: '' }));
+                }}
+                minDate={new Date()}
+                error={formErrors.startTime}
+              />
+
+              <DateTimeCard
+                label="Check-Out"
+                accentColor="#10B981"
+                date={endDate}
+                time={endTimeStr}
+                onDateChange={(d) => { clearPreset(); setEndDate(d); setFormErrors((p) => ({ ...p, endTime: '' })); }}
+                onTimeChange={(t) => { clearPreset(); setEndTimeStr(t); setFormErrors((p) => ({ ...p, endTime: '' })); }}
+                minDate={startDate ?? new Date()}
+                error={formErrors.endTime}
+              />
+
+              {startDT && endDT && <DurationPreview startDT={startDT} endDT={endDT} />}
+
+              {incomingTotal != null && (
+                <div className="flex items-center justify-between rounded-[12px] px-4 py-2.5"
+                     style={{ backgroundColor: 'rgba(220,38,38,0.06)', border: '1px solid rgba(220,38,38,0.15)' }}>
+                  <span className="text-[12px] font-medium" style={{ color: '#B91C1C' }}>Estimated Total</span>
+                  <span className="text-[14px] font-black" style={{ color: RED }}>₹{Number(incomingTotal).toFixed(2)}</span>
                 </div>
               )}
-            </SectionCard>
+            </div>
 
-            {/* Vehicle details */}
-            <SectionCard icon={<MdDirectionsCar />} title="Vehicle Details">
-              <InfoRow label="Make" value={selectedVehicle.make || '—'} />
-              <InfoRow label="Model" value={selectedVehicle.model || '—'} />
+            {/* ── Vehicle Details ── */}
+            <div className="bg-white rounded-[20px] p-4 mb-4"
+                 style={{ border: `1.2px solid #F0F0F5`, boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}>
+              <SectionHeader icon={<MdDirectionsCar />} label="Vehicle Details" />
+              <InfoRow label="Make"          value={selectedVehicle.make || '—'} />
+              <InfoRow label="Model"         value={selectedVehicle.model || '—'} />
               <InfoRow label="License Plate" value={selectedVehicle.licensePlate || '—'} />
-              <InfoRow label="Year" value={selectedVehicle.year?.toString() || '—'} />
-              <InfoRow label="Chassis" value={shortenChassis(selectedVehicle.chassisNumber)} />
+              <InfoRow label="Year"          value={selectedVehicle.year?.toString() || '—'} />
+              <InfoRow label="Chassis"       value={shortenChassis(selectedVehicle.chassisNumber)} />
 
-              {/* Contact number */}
               <div className="mt-3">
-                <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>
-                  Contact Number <span style={{ color: '#DC2626' }}>*</span>
+                <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: MUTED }}>
+                  Contact Number <span style={{ color: RED }}>*</span>
                 </span>
-                <div
-                  className="flex items-center gap-2 rounded-[13px] px-3 py-3"
-                  style={{ backgroundColor: '#FAFAFB', border: `1.5px solid ${formErrors.phone ? '#DC2626' : '#E9EBF0'}` }}
-                >
-                  <MdPhone className="text-[16px] flex-shrink-0" style={{ color: '#9CA3AF' }} />
+                <div className="flex items-center gap-2 rounded-[13px] px-3 py-3"
+                     style={{ backgroundColor: '#FAFAFB', border: `1.5px solid ${formErrors.phone ? RED : BORDER}` }}>
+                  <MdPhone className="text-[16px] flex-shrink-0" style={{ color: MUTED }} />
                   <input
                     type="tel"
                     value={contactNumber}
@@ -618,89 +730,74 @@ alert("Failed to delete vehicle");
                     inputMode="numeric"
                     placeholder="10-digit mobile number"
                     onChange={(e) => {
-                      const v = e.target.value.replace(/\D/g, '').slice(0, 10);
-                      setContactNumber(v);
+                      setContactNumber(e.target.value.replace(/\D/g, '').slice(0, 10));
                       setFormErrors((p) => ({ ...p, phone: '' }));
                     }}
                     className="flex-1 bg-transparent text-[14px] font-medium outline-none placeholder:text-[#B0B7C3]"
-                    style={{ color: '#1C1C2E' }}
+                    style={{ color: DARK }}
                   />
                 </div>
-                {formErrors.phone && <p className="text-[11px] mt-1 pl-1" style={{ color: '#DC2626' }}>{formErrors.phone}</p>}
+                {formErrors.phone && <p className="text-[11px] mt-1 pl-1" style={{ color: RED }}>{formErrors.phone}</p>}
               </div>
-            </SectionCard>
+            </div>
 
-            {/* Terms */}
-            <SectionCard icon={<MdShield />} title="Terms & Conditions">
+            {/* ── Terms ── */}
+            <div className="bg-white rounded-[20px] p-4 mb-5"
+                 style={{ border: `1.2px solid #F0F0F5`, boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}>
+              <SectionHeader icon={<MdShield />} label="Terms & Conditions" />
               <p className="text-[12px] leading-relaxed mb-3" style={{ color: '#6B7280' }}>
-                By confirming, you agree that all vehicle details are accurate and you'll abide by the parking facility rules. Violations may result in penalties.
+                By confirming, you agree that all vehicle details are accurate and you'll abide by the parking facility rules.
               </p>
-              <button
-                type="button"
-                onClick={() => setShowTerms(true)}
-                className="flex items-center gap-1 mb-3"
-              >
-                <span className="text-[12px] font-bold underline" style={{ color: '#DC2626' }}>View full terms</span>
-                <MdChevronRight className="text-[14px]" style={{ color: '#DC2626' }} />
+              <button onClick={() => setShowTerms(true)} className="flex items-center gap-1 mb-3">
+                <span className="text-[12px] font-bold underline" style={{ color: RED }}>View full terms</span>
+                <MdChevronRight className="text-[14px]" style={{ color: RED }} />
               </button>
-
               <div
                 onClick={() => { setAcceptedTerms((p) => !p); setFormErrors((e) => ({ ...e, terms: '' })); }}
                 className="flex items-center gap-2.5 cursor-pointer"
               >
-                <div
-                  className="w-5 h-5 rounded-[5px] flex items-center justify-center flex-shrink-0 transition-colors"
-                  style={{ backgroundColor: acceptedTerms ? '#DC2626' : 'white', border: `2px solid ${acceptedTerms ? '#DC2626' : '#D1D5DB'}` }}
-                >
+                <div className="w-5 h-5 rounded-[5px] flex items-center justify-center flex-shrink-0 transition-colors"
+                     style={{ backgroundColor: acceptedTerms ? RED : 'white', border: `2px solid ${acceptedTerms ? RED : '#D1D5DB'}` }}>
                   {acceptedTerms && (
                     <svg width="11" height="8" viewBox="0 0 11 8" fill="none">
                       <path d="M1 4L4 7L10 1" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   )}
                 </div>
-                <span className="text-[12px] font-medium" style={{ color: '#6B7280' }}>
-                  I agree to the terms and conditions
-                </span>
+                <span className="text-[12px] font-medium" style={{ color: '#6B7280' }}>I agree to the terms and conditions</span>
               </div>
-              {formErrors.terms && <p className="text-[11px] mt-1.5 pl-1" style={{ color: '#DC2626' }}>{formErrors.terms}</p>}
-            </SectionCard>
+              {formErrors.terms && <p className="text-[11px] mt-1.5 pl-1" style={{ color: RED }}>{formErrors.terms}</p>}
+            </div>
 
-            {/* Submit */}
+            {/* ── Confirm button ── */}
             <button
               type="button"
               onClick={handleSubmit}
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 rounded-[16px] text-white text-[15px] font-extrabold mb-8 transition-opacity disabled:opacity-60"
-              style={{ height: 54, backgroundColor: '#DC2626' }}
+              className="w-full flex items-center justify-center gap-2 rounded-[16px] text-white text-[15px] font-extrabold transition-opacity disabled:opacity-60"
+              style={{ height: 54, backgroundColor: 'black' }}
             >
               {loading ? (
                 <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
               ) : (
-                <>
-                  <MdCheckCircle className="text-[20px]" />
-                  Confirm Booking
-                </>
+                <><MdCheckCircle className="text-[20px]" /> Confirm Booking</>
               )}
             </button>
           </>
         )}
       </div>
 
-      {/* ── Terms modal ─────────────────────────────────────────────────── */}
+      {/* ── Terms modal ────────────────────────────────────────────────── */}
       {showTerms && (
-        <div
-          className="fixed inset-0 z-50 flex items-end"
-          style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}
-          onClick={() => setShowTerms(false)}
-        >
-          <div
-            className="w-full rounded-t-[28px] overflow-hidden"
-            style={{ backgroundColor: 'white', maxHeight: '75vh' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-5 pt-5 pb-4" style={{ borderBottom: '1px solid #F0F0F5' }}>
-              <h2 className="text-[17px] font-black" style={{ color: '#1C1C2E' }}>Terms & Conditions</h2>
-              <button onClick={() => setShowTerms(false)} className="text-[22px] font-bold leading-none" style={{ color: '#9CA3AF' }}>×</button>
+        <div className="fixed inset-0 z-50 flex items-end"
+             style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}
+             onClick={() => setShowTerms(false)}>
+          <div className="w-full rounded-t-[28px] overflow-hidden"
+               style={{ backgroundColor: 'white', maxHeight: '75vh' }}
+               onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 pt-5 pb-4" style={{ borderBottom: `1px solid #F0F0F5` }}>
+              <h2 className="text-[17px] font-black" style={{ color: DARK }}>Terms & Conditions</h2>
+              <button onClick={() => setShowTerms(false)} className="text-[22px] font-bold leading-none" style={{ color: MUTED }}>×</button>
             </div>
             <div className="overflow-y-auto p-5" style={{ maxHeight: 'calc(75vh - 72px)' }}>
               {[
@@ -711,7 +808,7 @@ alert("Failed to delete vehicle");
                 ['5. Payment', 'Payment is required at booking. All prices include applicable taxes. Receipts are provided electronically.'],
               ].map(([title, body]) => (
                 <div key={title} className="mb-4">
-                  <p className="text-[13px] font-black mb-1" style={{ color: '#1C1C2E' }}>{title}</p>
+                  <p className="text-[13px] font-black mb-1" style={{ color: DARK }}>{title}</p>
                   <p className="text-[12px] leading-relaxed" style={{ color: '#6B7280' }}>{body}</p>
                 </div>
               ))}
@@ -720,7 +817,7 @@ alert("Failed to delete vehicle");
               <button
                 onClick={() => { setShowTerms(false); setAcceptedTerms(true); }}
                 className="w-full rounded-[14px] text-white text-[14px] font-extrabold"
-                style={{ height: 50, backgroundColor: '#DC2626' }}
+                style={{ height: 50, backgroundColor: RED }}
               >
                 Accept & Close
               </button>

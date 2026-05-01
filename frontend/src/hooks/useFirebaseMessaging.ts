@@ -65,8 +65,6 @@
 
 //   return fcmToken;
 // };
-
-
 import { useEffect, useRef, useState } from "react";
 import { messaging } from "../firebase";
 import { getToken, onMessage } from "firebase/messaging";
@@ -83,10 +81,17 @@ export const useFirebaseMessaging = (user: any) => {
     if (!user || !user._id) return;
 
     let mounted = true;
-    const localKey = `fcm_token`; // stores { token, userId }
+    const localKey = `fcm_token`;
 
     const requestPermissionAndToken = async () => {
       try {
+        // ✅ FIX: get messaging instance
+        const msg = await messaging();
+        if (!msg) {
+          console.log("Messaging not supported");
+          return;
+        }
+
         // Only prompt if not already granted
         if (Notification.permission !== "granted") {
           const permission = await Notification.requestPermission();
@@ -96,50 +101,46 @@ export const useFirebaseMessaging = (user: any) => {
           }
         }
 
-        const token = await getToken(messaging, {
+        // ✅ FIX: use msg instead of messaging
+        const token = await getToken(msg, {
           vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY,
         });
 
         console.log("1.b FCM token:", token);
         if (!token) return;
 
-        // read saved token object { token, userId } from local storage
         let saved: StoredFcm | null = null;
         const savedRaw = localStorage.getItem(localKey);
         if (savedRaw) {
           try {
             saved = JSON.parse(savedRaw) as StoredFcm;
-          } catch (e) {
+          } catch {
             saved = null;
           }
         }
 
-        // Determine whether we need to inform backend:
-        // send if no saved object, token changed, or saved owner is different.
         const needSendToBackend =
           !saved || saved.token !== token || saved.userId !== user._id;
 
-        // Always update local storage to reflect latest token + owner
-        localStorage.setItem(localKey, JSON.stringify({ token, userId: user._id }));
+        localStorage.setItem(
+          localKey,
+          JSON.stringify({ token, userId: user._id })
+        );
 
         if (needSendToBackend) {
           if (mounted) setFcmToken(token);
 
           try {
-            // Ensure your `api` automatically attaches auth headers (Bearer).
             await api.post("/users/save-token", {
               userId: user._id,
               fcmToken: token,
               deviceInfo: navigator.userAgent,
             });
-            console.log("2. Saved FCM token to backend (or reassigned). measn token changed or saved new");
+            console.log("2. Saved FCM token to backend");
           } catch (err) {
-            console.error("2.b Failed to save token to backend:", err);
-            // Optionally remove local entry so next attempt retries:
-            // localStorage.removeItem(localKey);
+            console.error("2.b Failed to save token:", err);
           }
         } else {
-          // nothing to do; reuse saved token
           if (mounted) setFcmToken(saved!.token);
         }
       } catch (err) {
@@ -147,46 +148,60 @@ export const useFirebaseMessaging = (user: any) => {
       }
     };
 
-    // Setup onMessage once and store unsubscribe
-    if (!listenerRef.current.unsub) {
-      const unsub = onMessage(messaging, (payload) => {
-        const notification = {
-          id: Date.now().toString(),
-          title: payload.notification?.title || "Notification",
-          message: payload.notification?.body || "",
-          time: new Date().toISOString(),
-          isRead: false,
-        };
-        try {
-          const stored = JSON.parse(localStorage.getItem("app_notifications") || "[]");
-          stored.unshift(notification);
-          localStorage.setItem("app_notifications", JSON.stringify(stored.slice(0, 50)));
-        } catch { /* ignore */ }
+    // ✅ FIX: setup listener AFTER getting messaging instance
+    const setupListener = async () => {
+      const msg = await messaging();
+      if (!msg) return;
 
-        toast.info(
-          `${payload.notification?.title || "Notification"}: ${payload.notification?.body || ""}`,
-          { position: "top-right", autoClose: 5000 }
-        );
-      });
+      if (!listenerRef.current.unsub) {
+        const unsub = onMessage(msg, (payload) => {
+          const notification = {
+            id: Date.now().toString(),
+            title: payload.notification?.title || "Notification",
+            message: payload.notification?.body || "",
+            time: new Date().toISOString(),
+            isRead: false,
+          };
 
-      // v9 `onMessage` sometimes returns undefined — guard that
-      listenerRef.current.unsub = typeof unsub === "function" ? unsub : undefined;
-    }
+          try {
+            const stored = JSON.parse(
+              localStorage.getItem("app_notifications") || "[]"
+            );
+            stored.unshift(notification);
+            localStorage.setItem(
+              "app_notifications",
+              JSON.stringify(stored.slice(0, 50))
+            );
+          } catch {}
+
+          toast.info(
+            `${payload.notification?.title || "Notification"}: ${
+              payload.notification?.body || ""
+            }`,
+            { position: "top-right", autoClose: 5000 }
+          );
+        });
+
+        listenerRef.current.unsub =
+          typeof unsub === "function" ? unsub : undefined;
+      }
+    };
 
     requestPermissionAndToken();
+    setupListener();
 
-    // Re-check on focus to handle token rotation while app was backgrounded
     const onFocus = () => requestPermissionAndToken();
     window.addEventListener("focus", onFocus);
 
     return () => {
       mounted = false;
       window.removeEventListener("focus", onFocus);
+
       if (listenerRef.current.unsub) {
         try {
           listenerRef.current.unsub();
         } catch (e) {
-          console.warn("Error during FCM onMessage cleanup:", e);
+          console.warn("Cleanup error:", e);
         }
         listenerRef.current.unsub = undefined;
       }

@@ -281,7 +281,7 @@ function AppRoutes() {
           }
         />
 
-        <Route path="/parking-details" element={<ParkingDetails />} />
+        <Route path="/parking-details/:id" element={<ParkingDetails />} />
         <Route path="/find" element={<FindParking />} />
 
         {/* Misc open pages */}

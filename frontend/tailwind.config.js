@@ -40,6 +40,12 @@ export default {
     },
   },
   plugins: [
-    require('@tailwindcss/forms') // optional but recommended for form styles
+    require('@tailwindcss/forms'),
+    function ({ addUtilities }: any) {
+      addUtilities({
+        '.no-scrollbar::-webkit-scrollbar': { display: 'none' },
+        '.no-scrollbar': { '-ms-overflow-style': 'none', 'scrollbar-width': 'none' },
+      });
+    },
   ],
 };

@@ -1,223 +1,625 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { ParkingSpace } from '../types/parking';
+import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { 
-  Car, 
-  Shield, 
-  Camera, 
-  Wifi, 
-  Umbrella, 
+import {
+  Car,
+  Shield,
+  Camera,
+  Wifi,
+  Umbrella,
   Zap,
   MapPin,
-  Clock,
-  User,
   Star,
-  Map
+  User,
+  X,
+  Timer,
+  Droplets,
+  Tag,
+  CalendarDays,
+  Bike,
+  Truck,
+  Clock,
+  ChevronRight,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
-import { FaMoneyCheck } from 'react-icons/fa';
-
-// ✅ import socket hook
 import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import api from '../utils/api';
 
-const amenityIcons: { [key: string]: React.ReactNode } = {
-  'Security': <Shield className="w-4 h-4" />,
-  'CCTV': <Camera className="w-4 h-4" />,
-  'WiFi': <Wifi className="w-4 h-4" />,
-  'Covered': <Umbrella className="w-4 h-4" />,
-  'EV Charging': <Zap className="w-4 h-4" />,
-  'Car Wash': <Car className="w-4 h-4" />
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+interface PricingSlab {
+  _id: string;
+  fromHour: number;
+  toHour: number;
+  price: number;
+  type: 'fixed' | 'per_hour';
+}
+
+interface VehicleHourlyPricing {
+  slabs: PricingSlab[];
+}
+
+interface PricingOverride {
+  _id: string;
+  type: 'day_of_week' | 'date_range';
+  daysOfWeek?: number[];
+  pricing: {
+    day?: { twoWheeler?: number; fourWheeler?: number; heavyWheeler?: number };
+  };
+}
+
+interface ParkingSpace {
+  _id: string;
+  id: string;
+  title: string;
+  description?: string;
+  status: string;
+  isOnline: boolean;
+  isExpired: boolean;
+  totalSpots: number;
+  availableSpots: number;
+  rating: number;
+  pricePerHour: number;
+  priceParking?: number;
+  lateFeePerHour?: number;
+  discount?: number;
+  discountedPrice?: number;
+  amenities: string[];
+  photos: string[];
+  address: {
+    street?: string;
+    city?: string;
+    state?: string;
+    zipCode?: string;
+    country?: string;
+  };
+  vehicleSpots: { twoWheeler: number; fourWheeler: number; heavyWheeler: number };
+  availableVehicleSpots: { twoWheeler: number; fourWheeler: number; heavyWheeler: number };
+  pricing: {
+    hourly: {
+      twoWheeler: VehicleHourlyPricing;
+      fourWheeler: VehicleHourlyPricing;
+      heavyWheeler: VehicleHourlyPricing;
+    };
+    day: { twoWheeler?: number; fourWheeler?: number; heavyWheeler?: number };
+  };
+  pricingOverrides: PricingOverride[];
+  startDateTime?: string;
+  endDateTime?: string;
+  registrationType?: string;
+  owner?: { _id: string; name: string };
+  reviews: any[];
+  createdAt: string;
+  pincodeNumber?: number;
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+const amenityMeta: Record<string, { label: string; icon: React.ReactNode }> = {
+  security:      { label: 'Security',    icon: <Shield   className="w-3.5 h-3.5" /> },
+  cctv:          { label: 'CCTV',        icon: <Camera   className="w-3.5 h-3.5" /> },
+  wifi:          { label: 'WiFi',        icon: <Wifi     className="w-3.5 h-3.5" /> },
+  covered:       { label: 'Covered',     icon: <Umbrella className="w-3.5 h-3.5" /> },
+  charging:      { label: 'EV Charging', icon: <Zap      className="w-3.5 h-3.5" /> },
+  'ev charging': { label: 'EV Charging', icon: <Zap      className="w-3.5 h-3.5" /> },
+  carwash:       { label: 'Car Wash',    icon: <Droplets className="w-3.5 h-3.5" /> },
+  'car wash':    { label: 'Car Wash',    icon: <Droplets className="w-3.5 h-3.5" /> },
 };
 
+function getAmenityMeta(key: string) {
+  return amenityMeta[key.toLowerCase()] ?? { label: key, icon: <Shield className="w-3.5 h-3.5" /> };
+}
+
+function fmt(date?: string) {
+  if (!date) return '—';
+  return new Date(date).toLocaleDateString('en-IN', {
+    day: '2-digit', month: 'short', year: 'numeric',
+  });
+}
+
+// ─── Sub-components ───────────────────────────────────────────────────────────
+
+function SectionLabel({ label }: { label: string }) {
+  return (
+    <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">
+      {label}
+    </p>
+  );
+}
+
+function InfoRow({ label, value, accent }: { label: string; value: React.ReactNode; accent?: boolean }) {
+  return (
+    <div className="flex items-center justify-between py-2.5 border-b border-gray-50 last:border-0">
+      <span className="text-xs text-gray-500">{label}</span>
+      <span className={`text-xs font-semibold ${accent ? 'text-[#E24B4A]' : 'text-gray-800'}`}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function VehicleSpotCard({
+  icon,
+  label,
+  available,
+  total,
+  color,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  available: number;
+  total: number;
+  color: string;
+}) {
+  const pct = total > 0 ? Math.round((available / total) * 100) : 0;
+  return (
+    <div className="flex-1 bg-gray-50 rounded-xl p-3 flex flex-col gap-1.5">
+      <div className="flex items-center justify-between">
+        <span style={{ color }} className="flex items-center gap-1">
+          {icon}
+          <span className="text-xs font-medium text-gray-600">{label}</span>
+        </span>
+      </div>
+      <div className="flex items-end justify-between">
+        <span className="text-sm font-bold text-gray-800">{available}</span>
+        <span className="text-[10px] text-gray-400">/ {total}</span>
+      </div>
+      {/* mini progress bar */}
+      <div className="w-full h-1 rounded-full bg-gray-200 overflow-hidden">
+        <div
+          className="h-full rounded-full transition-all duration-500"
+          style={{ width: `${pct}%`, backgroundColor: color }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function SlabTable({ slabs, vehicleLabel }: { slabs: PricingSlab[]; vehicleLabel: string }) {
+  if (!slabs || slabs.length === 0) return null;
+  return (
+    <div className="mb-3">
+      <p className="text-[11px] font-semibold text-gray-500 mb-1.5">{vehicleLabel}</p>
+      <div className="rounded-xl border border-gray-100 overflow-hidden">
+        {slabs.map((s, i) => (
+          <div
+            key={s._id}
+            className={`flex items-center justify-between px-3 py-2 text-xs ${
+              i < slabs.length - 1 ? 'border-b border-gray-100' : ''
+            }`}
+          >
+            <span className="text-gray-500">
+              {s.fromHour}h – {s.toHour}h
+            </span>
+            <span className="font-semibold text-gray-800">
+              ₹{s.price} {s.type === 'per_hour' ? '/hr' : '(fixed)'}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Main component ───────────────────────────────────────────────────────────
+
 export default function ParkingDetails() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const socket = useSocket(); // ✅ socket instance
+  const navigate  = useNavigate();
+  const socket    = useSocket();
+  const { user }  = useAuth();
+  const { id }    = useParams();
 
-  const { state } = location;
-  const initialSpace: ParkingSpace | undefined = state?.space;
-  const user = state?.user;
+  const [space,     setSpace]     = useState<ParkingSpace | null>(null);
+  const [imgIdx,    setImgIdx]    = useState(0);
+  const [loading,   setLoading]   = useState(true);
 
-  // ✅ use local state so we can update availableSpots on socket events
-  const [space, setSpace] = useState<ParkingSpace | undefined>(initialSpace);
-
+  // ── fetch ──────────────────────────────────────────────────────────────────
   useEffect(() => {
-    setSpace(initialSpace);
-  }, [initialSpace]);
+    if (!id) return;
+    (async () => {
+      try {
+        const res = await api.get(`/parking/${id}`);
+        setSpace(res.data);
+      } catch {
+        toast.error('Failed to load parking details');
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [id]);
 
-  // ✅ listen for parking-updated / parking-released events
+  // ── real-time spot updates ─────────────────────────────────────────────────
   useEffect(() => {
     if (!socket || !space) return;
 
-    const handleParkingUpdate = (data: any) => {
+    const handler = (data: any) => {
       const parkingId = data.parkingId || data._id || data.id;
       const availableSpots =
-        typeof data.availableSpots === 'number'
-          ? data.availableSpots
-          : data.available || data.availableSpots;
+        typeof data.availableSpots === 'number' ? data.availableSpots : data.available;
 
       if (!parkingId || typeof availableSpots !== 'number') return;
-
-      const sid =
-        space._id && typeof space._id === 'object' && space._id.toString
-          ? space._id.toString()
-          : space._id;
-
-      if (String(parkingId) === String(sid)) {
-        setSpace((prev) => (prev ? { ...prev, availableSpots } : prev));
+      if (String(parkingId) === String(space._id || space.id)) {
+        setSpace((prev) => prev ? { ...prev, availableSpots } : prev);
       }
     };
 
-    socket.on('parking-updated', handleParkingUpdate);
-    socket.on('parking-released', handleParkingUpdate);
-
+    socket.on('parking-updated', handler);
+    socket.on('parking-released', handler);
     return () => {
-      socket.off('parking-updated', handleParkingUpdate);
-      socket.off('parking-released', handleParkingUpdate);
+      socket.off('parking-updated', handler);
+      socket.off('parking-released', handler);
     };
   }, [socket, space]);
 
-  if (!space) {
-    return <div>Parking space details not found.</div>;
-  }
-
-  // Safely access address properties
-  const address = space.address || {};
-  const street = address.street || 'No street information';
-  const city = address.city || 'No city information';
-  const stateName = address.state || 'No state information';
-  const country = address.country || 'No country information';
-  const zipCode = address.zipCode || 'No zip code';
-
+  // ── book ───────────────────────────────────────────────────────────────────
   const handleBookNow = () => {
     if (!user) {
       toast.info('Please log in to book the parking space.');
       return;
     }
-
     if (!user.isVerified) {
-      toast.info('Your account is not verified. Please complete your verification to book the parking space.');
+      toast.info('Please complete your verification to book.');
       return;
     }
-
-    // Ensure we pass strings, not Mongoose ObjectIds or nested objects
-    const sid =
-      space._id && typeof space._id === 'object' && space._id.toString
-        ? space._id.toString()
-        : space._id;
-    const uid = user._id ?? user.id ?? userId ?? user?.toString();
-
-    console.log('Navigating to VehicleDetails with:', { sid, uid });
+    const sid = space?._id ?? space?.id;
+    const uid = (user as any)._id ?? (user as any).id;
     navigate('/vehicle-details', { state: { spaceId: sid, userId: uid } });
   };
 
+  // ── loading / empty ────────────────────────────────────────────────────────
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen text-gray-400 text-sm">
+        Loading…
+      </div>
+    );
+  }
+  if (!space) {
+    return (
+      <div className="flex items-center justify-center min-h-screen text-gray-500 text-sm">
+        Parking space not found.
+      </div>
+    );
+  }
+
+  // ── derived values ─────────────────────────────────────────────────────────
+  const photos      = space.photos?.length ? space.photos : ['https://plus.unsplash.com/premium_photo-1673886205989-24c637783c60?q=80&w=1470&auto=format&fit=crop'];
+  const shortAddr   = [space.address?.street, space.address?.city].filter(Boolean).join(', ') || 'No address';
+  const fullAddr    = [space.address?.street, space.address?.city, space.address?.state, space.address?.country].filter(Boolean).join(', ');
+  const hasDiscount = (space.discount ?? 0) > 0;
+
+  const statusColor = space.isOnline && !space.isExpired ? '#1D9E75' : '#E24B4A';
+  const statusLabel = space.isExpired ? 'Expired' : space.isOnline ? 'Online' : 'Offline';
+
+  const hourlySlabs = [
+    { slabs: space.pricing?.hourly?.twoWheeler?.slabs   ?? [], label: '2-Wheeler' },
+    { slabs: space.pricing?.hourly?.fourWheeler?.slabs  ?? [], label: '4-Wheeler' },
+    { slabs: space.pricing?.hourly?.heavyWheeler?.slabs ?? [], label: 'Heavy' },
+  ].filter(v => v.slabs.length > 0);
+
+  const dayPricing = space.pricing?.day;
+
   return (
-    <div className="min-h-screen bg-gray-100">
-      <div className="max-w-xl mx-auto px-4 py-8">
-        <div className="bg-white rounded-lg shadow-md overflow-hidden">
-          {/* Image Section */}
-          <div className="w-full h-48 relative">
-            <img
-              src={
-                space.imageUrl ||
-                "https://plus.unsplash.com/premium_photo-1673886205989-24c637783c60?q=80&w=1470&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D"
-              }
-              alt={space.title}
-              className="w-full h-full object-cover"
-            />
+    <div className="min-h-screen bg-gray-100 flex items-start justify-center py-6 px-4">
+      <div className="w-full max-w-md bg-white rounded-2xl shadow-lg overflow-hidden flex flex-col">
+
+        {/* ── Photo carousel ── */}
+        <div className="relative w-full h-52 shrink-0 bg-gray-200">
+          <img
+            src={photos[imgIdx]}
+            alt={space.title}
+            className="w-full h-full object-cover"
+          />
+
+          {/* discount badge */}
+          {hasDiscount && (
+            <div className="absolute top-3 left-3 flex items-center gap-1 bg-[#E24B4A] text-white text-[11px] font-bold px-2.5 py-1 rounded-full shadow">
+              <Tag className="w-3 h-3" />
+              {space.discount}% OFF
+            </div>
+          )}
+
+          {/* status badge */}
+          <div
+            className="absolute top-3 right-10 flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full shadow"
+            style={{ backgroundColor: statusColor + '22', color: statusColor }}
+          >
+            {space.isOnline && !space.isExpired
+              ? <CheckCircle2 className="w-3 h-3" />
+              : <AlertCircle className="w-3 h-3" />}
+            {statusLabel}
           </div>
 
-          <div className="p-4">
-            {/* Title and Location */}
-            <div className="space-y-1">
-              <h1 className="text-xl font-bold text-gray-800">{space.title}</h1>
-              <div className="flex items-center text-gray-600">
-                <MapPin className="w-4 h-4 mr-1" />
-                <p className="text-sm">
-                  {street}, {city}, {stateName}, {country} - {zipCode}
-                </p>
-              </div>
+          {/* close */}
+          <button
+            onClick={() => navigate(-1)}
+            className="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/80 backdrop-blur flex items-center justify-center hover:bg-white transition-colors shadow"
+          >
+            <X className="w-4 h-4 text-gray-600" />
+          </button>
+
+          {/* dots */}
+          {photos.length > 1 && (
+            <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-1.5">
+              {photos.map((_, i) => (
+                <button
+                  key={i}
+                  onClick={() => setImgIdx(i)}
+                  className={`w-1.5 h-1.5 rounded-full transition-all ${
+                    i === imgIdx ? 'bg-white scale-125' : 'bg-white/50'
+                  }`}
+                />
+              ))}
             </div>
+          )}
+        </div>
 
-            {/* Price and Availability */}
-            <div className="flex items-center justify-between mt-3">
-              <div className="flex items-center text-red-600">
-                <span className="text-lg font-bold">₹{space.pricePerHour}</span>
-                <span className="text-sm ml-1">/hour</span>
-              </div>
+        {/* ── Header ── */}
+        <div className="px-4 pt-4 pb-3">
+          <h1 className="text-base font-bold text-[#1A1A1A] leading-tight">{space.title}</h1>
 
-              <div className="flex items-center text-gray-600 mt-2">
-                <FaMoneyCheck className="w-4 h-4 mr-1 text-red-500" />
-                <span className="text-sm">Extra Price: {space.priceParking} </span>
-              </div>
+          <div className="flex items-start gap-1 mt-1">
+            <MapPin className="w-3 h-3 text-[#E24B4A] shrink-0 mt-0.5" />
+            <p className="text-xs text-gray-500 leading-relaxed">{fullAddr}</p>
+          </div>
 
-              <div className="flex items-center text-red-600">
-                <Clock className="w-4 h-4 mr-1" />
-                <span className="text-sm">
-                  {space.availableSpots} spots available
-                </span>
-              </div>
-            </div>
-
-            {/* Distance */}
-            <div className="flex items-center text-gray-600 mt-2">
-              <Map className="w-4 h-4 mr-1" />
-              <span className="text-sm">
-                {(space.distance ?? 0).toFixed(2)} km away
+          {/* rating + pincode row */}
+          <div className="flex items-center gap-3 mt-2">
+            <div className="flex items-center gap-1">
+              <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+              <span className="text-xs font-semibold text-gray-700">
+                {Number(space.rating).toFixed(1)}
+              </span>
+              <span className="text-xs text-gray-400">
+                ({space.reviews?.length ?? 0} reviews)
               </span>
             </div>
+            {space.pincodeNumber && (
+              <span className="text-xs text-gray-400">PIN: {space.pincodeNumber}</span>
+            )}
+          </div>
+        </div>
 
-            {/* Owner Information */}
-            <div className="flex items-center text-gray-600 mt-2">
-              <User className="w-4 h-4 mr-1" />
-              <span className="text-sm">
-                Owner: {space.owner?.name || 'Unknown'}
+        <div className="h-px bg-gray-100 mx-4" />
+
+        {/* ── Scrollable body ── */}
+        <div className="overflow-y-auto flex-1 px-4 pt-4 pb-6 space-y-5">
+
+          {/* Vehicle availability */}
+          <div>
+            <SectionLabel label="Spot Availability" />
+            <div className="flex gap-2">
+              {space.vehicleSpots.twoWheeler > 0 && (
+                <VehicleSpotCard
+                  icon={<Bike className="w-3.5 h-3.5" />}
+                  label="2-Wheeler"
+                  available={space.availableVehicleSpots.twoWheeler}
+                  total={space.vehicleSpots.twoWheeler}
+                  color="#534AB7"
+                />
+              )}
+              {space.vehicleSpots.fourWheeler > 0 && (
+                <VehicleSpotCard
+                  icon={<Car className="w-3.5 h-3.5" />}
+                  label="4-Wheeler"
+                  available={space.availableVehicleSpots.fourWheeler}
+                  total={space.vehicleSpots.fourWheeler}
+                  color="#1D9E75"
+                />
+              )}
+              {space.vehicleSpots.heavyWheeler > 0 && (
+                <VehicleSpotCard
+                  icon={<Truck className="w-3.5 h-3.5" />}
+                  label="Heavy"
+                  available={space.availableVehicleSpots.heavyWheeler}
+                  total={space.vehicleSpots.heavyWheeler}
+                  color="#BA7517"
+                />
+              )}
+            </div>
+
+            {/* total summary */}
+            <div className="mt-2 flex items-center justify-between bg-gray-50 rounded-xl px-4 py-2.5">
+              <span className="text-xs text-gray-500">Total available</span>
+              <span className="text-sm font-bold text-gray-800">
+                {space.availableSpots}
+                <span className="text-xs font-normal text-gray-400"> / {space.totalSpots}</span>
               </span>
             </div>
+          </div>
 
-            {/* Rating */}
-            <div className="flex items-center text-gray-600 mt-2">
-              <Star className="w-4 h-4 mr-1 text-red-500" />
-              <span className="text-sm">Rating: {space.rating} / 5</span>
+          {/* Description */}
+          {space.description && (
+            <div>
+              <SectionLabel label="About" />
+              <p className="text-xs text-gray-600 leading-relaxed">{space.description}</p>
             </div>
+          )}
 
-            {/* Description */}
-            <p className="text-sm text-gray-600 mt-3">{space.description}</p>
-
-            {/* Amenities */}
-            {space.amenities && space.amenities.length > 0 && (
-              <div className="mt-4">
-                <h4 className="text-sm font-semibold text-gray-700 mb-2">
-                  Amenities
-                </h4>
-                <div className="grid grid-cols-3 gap-2">
-                  {space.amenities.map((amenity) => (
+          {/* Amenities */}
+          {space.amenities?.length > 0 && (
+            <div>
+              <SectionLabel label="Amenities" />
+              <div className="flex flex-wrap gap-2">
+                {space.amenities.map((a) => {
+                  const meta = getAmenityMeta(a);
+                  return (
                     <div
-                      key={amenity}
-                      className="flex items-center space-x-1 bg-gray-50 rounded p-2"
+                      key={a}
+                      className="flex items-center gap-1.5 bg-gray-50 border border-gray-100 rounded-lg px-3 py-1.5"
                     >
-                      <span className="text-red-600">
-                        {amenityIcons[amenity] || (
-                          <Shield className="w-4 h-4" />
-                        )}
-                      </span>
-                      <span className="text-xs text-gray-600">{amenity}</span>
+                      <span className="text-[#E24B4A]">{meta.icon}</span>
+                      <span className="text-xs text-gray-600 font-medium">{meta.label}</span>
                     </div>
-                  ))}
-                </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Pricing */}
+          <div>
+            <SectionLabel label="Pricing" />
+
+            {/* Base / discounted price */}
+            <div className="rounded-xl border border-gray-100 overflow-hidden mb-3">
+              <InfoRow label="Base rate" value={`₹${space.pricePerHour}/hr`} />
+              {hasDiscount && (
+                <InfoRow
+                  label={`After ${space.discount}% discount`}
+                  value={`₹${space.discountedPrice?.toFixed(2)}/hr`}
+                  accent
+                />
+              )}
+              {space.priceParking != null && (
+                <InfoRow label="Extra charge" value={`₹${space.priceParking}`} />
+              )}
+            </div>
+
+            {/* Hourly slabs */}
+            {hourlySlabs.length > 0 && (
+              <div className="mb-3">
+                <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                  Hourly slabs
+                </p>
+                {hourlySlabs.map((v) => (
+                  <SlabTable key={v.label} slabs={v.slabs} vehicleLabel={v.label} />
+                ))}
               </div>
             )}
 
-            {/* Book Now Button */}
-            <button
-              onClick={handleBookNow}
-              className="mt-4 w-full bg-red-600 text-white py-2 px-4 rounded-lg hover:bg-red-700 transition-colors duration-200 flex items-center justify-center space-x-2"
-            >
-              <Car className="w-4 h-4" />
-              <span>Book Now</span>
-            </button>
+            {/* Day pricing */}
+            {dayPricing && (
+              <div className="rounded-xl border border-gray-100 overflow-hidden mb-3">
+                {dayPricing.twoWheeler != null && (
+                  <InfoRow
+                    label="Day rate · 2-Wheeler"
+                    value={`₹${dayPricing.twoWheeler}/day`}
+                  />
+                )}
+                {dayPricing.fourWheeler != null && (
+                  <InfoRow
+                    label="Day rate · 4-Wheeler"
+                    value={`₹${dayPricing.fourWheeler}/day`}
+                  />
+                )}
+              </div>
+            )}
+
+            {/* Pricing overrides */}
+            {space.pricingOverrides?.length > 0 && (
+              <div>
+                <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                  Weekend / special pricing
+                </p>
+                {space.pricingOverrides.map((ov) => (
+                  <div
+                    key={ov._id}
+                    className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2.5 mb-2"
+                  >
+                    {ov.type === 'day_of_week' && ov.daysOfWeek && (
+                      <p className="text-[11px] text-amber-700 font-semibold mb-1">
+                        {ov.daysOfWeek.map((d) => DAY_NAMES[d]).join(', ')}
+                      </p>
+                    )}
+                    {ov.pricing?.day?.twoWheeler != null && (
+                      <p className="text-xs text-amber-800">
+                        2-Wheeler day: ₹{ov.pricing.day.twoWheeler}
+                      </p>
+                    )}
+                    {ov.pricing?.day?.fourWheeler != null && (
+                      <p className="text-xs text-amber-800">
+                        4-Wheeler day: ₹{ov.pricing.day.fourWheeler}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Late fee */}
+            {(space.lateFeePerHour ?? 0) > 0 && (
+              <div className="flex items-center gap-1.5 mt-1">
+                <Timer className="w-3.5 h-3.5 text-[#E24B4A]" />
+                <span className="text-xs text-[#E24B4A] font-medium">
+                  Late fee: ₹{space.lateFeePerHour}/hr
+                </span>
+              </div>
+            )}
           </div>
+
+          {/* Availability window */}
+          {(space.startDateTime || space.endDateTime) && (
+            <div>
+              <SectionLabel label="Availability Window" />
+              <div className="rounded-xl border border-gray-100 overflow-hidden">
+                <InfoRow
+                  label={<span className="flex items-center gap-1"><CalendarDays className="w-3 h-3" />Opens</span> as any}
+                  value={fmt(space.startDateTime)}
+                />
+                <InfoRow
+                  label={<span className="flex items-center gap-1"><CalendarDays className="w-3 h-3" />Closes</span> as any}
+                  value={fmt(space.endDateTime)}
+                />
+                {space.registrationType && (
+                  <InfoRow label="Type" value={space.registrationType} />
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Owner */}
+          {space.owner && (
+            <div>
+              <SectionLabel label="Owner" />
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#EEEDFE]">
+                  <User className="w-4 h-4 text-[#534AB7]" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-[#1A1A1A]">{space.owner.name}</p>
+                  <p className="text-[10px] text-gray-400">Parking owner</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Meta info */}
+          <div>
+            <SectionLabel label="Details" />
+            <div className="rounded-xl border border-gray-100 overflow-hidden">
+              <InfoRow label="Listed on" value={fmt(space.createdAt)} />
+              <InfoRow label="Status" value={space.status} />
+            </div>
+          </div>
+
         </div>
+
+        {/* ── Book Now ── */}
+        <div className="px-4 pb-5 pt-2 shrink-0 border-t border-gray-100">
+          {hasDiscount && (
+            <div className="flex items-center justify-between mb-2 px-1">
+              <span className="text-xs text-gray-400 line-through">₹{space.pricePerHour}/hr</span>
+              <span className="text-sm font-bold text-[#E24B4A]">
+                ₹{space.discountedPrice?.toFixed(2)}/hr after discount
+              </span>
+            </div>
+          )}
+          <button
+            onClick={handleBookNow}
+            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-white font-semibold text-sm transition-opacity hover:opacity-90 active:opacity-80"
+            style={{ backgroundColor: '#E24B4A' }}
+          >
+            <Car className="w-4 h-4" />
+            Book Now
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+
       </div>
     </div>
   );

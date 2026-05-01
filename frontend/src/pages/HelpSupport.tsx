@@ -10,7 +10,7 @@ import {
 
 const SUPPORT_EMAIL = 'support@slogsolutions.com';
 const SUPPORT_PHONE = '1800 123 4567';
-const WEBSITE_URL   = 'https://parking.slogsolutions.com/';
+const WEBSITE_URL   = 'https://www.slogsolutions.com/';
 
 const openEmail = () =>
   window.open(`mailto:${SUPPORT_EMAIL}?subject=App%20Support`, '_blank');
@@ -204,7 +204,7 @@ export default function HelpSupport() {
       {/* ── Header ──────────────────────────────────────────────────────── */}
       <div
         className="relative overflow-hidden flex-shrink-0"
-        style={{ background: 'linear-gradient(135deg, #DC2626 0%, #352121 100%)' }}
+        style={{ background: 'linear-gradient(135deg, #1f2125 0%, #352121 100%)' }}
       >
         <div className="pointer-events-none absolute rounded-full"
           style={{ top: -35, right: -25, width: 140, height: 140, backgroundColor: 'rgba(255,255,255,0.06)' }} />
