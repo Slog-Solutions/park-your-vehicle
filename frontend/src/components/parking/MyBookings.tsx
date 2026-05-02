@@ -82,6 +82,10 @@ const MyBookings: React.FC = () => {
   const [ratingValue, setRatingValue] = useState<number>(5);
   const [ratingComment, setRatingComment] = useState<string>("");
   const [ratingSubmitting, setRatingSubmitting] = useState(false);
+  // Add this state near your other useState hooks:
+const [showPriceBreakdown, setShowPriceBreakdown] = useState<Record<string, boolean>>({});
+// Add this state near your other useState hooks:
+const [showFineBreakdown, setShowFineBreakdown] = useState<Record<string, boolean>>({});
 
 const applyChargesToBooking = async (booking: Booking) => {
   try {
@@ -1093,65 +1097,68 @@ const getFineBreakdown = (booking: Booking) => {
                 <div className="mx-5 border-t border-gray-100" />
 
                 {/* ── Price row ── */}
+
 {/* ── Price Breakdown ── */}
 <div className="px-5 pb-4">
-
-  <div className="rounded-2xl bg-[#F8F9FF] border border-[#EEF2FF] p-4 space-y-3">
-
-    <p className="text-[11px] font-extrabold text-[#6366F1] uppercase tracking-wider">
-      Price Breakdown
-    </p>
-
-    {/* Parking */}
-    <div className="flex justify-between text-[13px] text-[#6B7280]">
-      <span>Parking price</span>
-      <span className="font-semibold text-[#1C1C2E]">
-        ₹{(booking.baseAmount ?? booking.totalPrice ?? 0).toFixed(2)}
+  <button
+    type="button"
+    onClick={() =>
+      setShowPriceBreakdown((prev) => ({
+        ...prev,
+        [booking._id]: !prev[booking._id],
+      }))
+    }
+    className="flex w-full items-center justify-between rounded-2xl bg-[#F8F9FF] border border-[#EEF2FF] px-4 py-3 transition-all"
+  >
+    <div className="flex items-center gap-2">
+      <span className="text-[12px] font-extrabold text-[#6366F1] uppercase tracking-wider">
+        Price Breakdown
       </span>
-    </div>
-
-    {/* Convenience */}
-    <div className="flex justify-between text-[13px] text-[#6B7280]">
-      <span>Convenience fee</span>
-      <span className="font-bold text-green-600">
-        {booking.convenienceFee > 0
-          ? `₹${booking.convenienceFee.toFixed(2)}`
-          : "FREE"}
-      </span>
-    </div>
-
-    {/* Handling */}
-    <div className="flex justify-between text-[13px] text-[#6B7280]">
-      <span>Handling fee</span>
-      <span className="font-bold text-green-600">
-        {booking.handlingFee > 0
-          ? `₹${booking.handlingFee.toFixed(2)}`
-          : "FREE"}
-      </span>
-    </div>
-
-    {/* GST */}
-    <div className="flex justify-between text-[13px] text-[#6B7280]">
-      <span>GST (18%)</span>
-      <span className="font-semibold text-[#1C1C2E]">
-        ₹{(booking.gstAmount ?? 0).toFixed(2)}
-      </span>
-    </div>
-
-    {/* Divider */}
-    <div className="border-t border-dashed border-[#E5E7EB]" />
-
-    {/* Total */}
-    <div className="flex justify-between items-center">
-      <span className="text-[14px] font-extrabold text-[#1C1C2E]">
-        Total Amount
-      </span>
-      <span className="text-[16px] font-black text-[#4F46E5]">
+      <span className="rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-black text-[#4F46E5]">
         ₹{(booking.totalPrice || 0).toFixed(2)}
       </span>
     </div>
+    <span
+      className="text-[#6366F1] text-xs transition-transform duration-200"
+      style={{ display: "inline-block", transform: showPriceBreakdown[booking._id] ? "rotate(180deg)" : "rotate(0deg)" }}
+    >
+      ▼
+    </span>
+  </button>
 
-  </div>
+  {showPriceBreakdown[booking._id] && (
+    <div className="mt-2 rounded-2xl bg-[#F8F9FF] border border-[#EEF2FF] px-4 py-3 space-y-2.5 animate-fadeIn">
+      <div className="flex justify-between text-[13px] text-[#6B7280]">
+        <span>Parking price</span>
+        <span className="font-semibold text-[#1C1C2E]">
+          ₹{(booking.baseAmount ?? booking.totalPrice ?? 0).toFixed(2)}
+        </span>
+      </div>
+      <div className="flex justify-between text-[13px] text-[#6B7280]">
+        <span>Convenience fee</span>
+        <span className="font-bold text-green-600">
+          {booking.convenienceFee > 0 ? `₹${booking.convenienceFee.toFixed(2)}` : "FREE"}
+        </span>
+      </div>
+      <div className="flex justify-between text-[13px] text-[#6B7280]">
+        <span>Handling fee</span>
+        <span className="font-bold text-green-600">
+          {booking.handlingFee > 0 ? `₹${booking.handlingFee.toFixed(2)}` : "FREE"}
+        </span>
+      </div>
+      <div className="flex justify-between text-[13px] text-[#6B7280]">
+        <span>GST (18%)</span>
+        <span className="font-semibold text-[#1C1C2E]">₹{(booking.gstAmount ?? 0).toFixed(2)}</span>
+      </div>
+      <div className="border-t border-dashed border-[#E5E7EB]" />
+      <div className="flex justify-between items-center">
+        <span className="text-[14px] font-extrabold text-[#1C1C2E]">Total Amount</span>
+        <span className="text-[16px] font-black text-[#4F46E5]">
+          ₹{(booking.totalPrice || 0).toFixed(2)}
+        </span>
+      </div>
+    </div>
+  )}
 </div>
 
                 {/* ── Alert banners ── */}
@@ -1268,81 +1275,80 @@ const getFineBreakdown = (booking: Booking) => {
                       Check-out Time Over
                     </button>
                   )}
+{showPayFine && (
+  <>
+    <div className="px-5 pb-2">
+      <button
+        type="button"
+        onClick={() =>
+          setShowFineBreakdown((prev) => ({
+            ...prev,
+            [booking._id]: !prev[booking._id],
+          }))
+        }
+        className="flex w-full items-center justify-between rounded-2xl bg-[#FFF5F5] border border-[#FEE2E2] px-4 py-3 transition-all"
+      >
+        <div className="flex items-center gap-2">
+          <span className="text-[12px] font-extrabold text-red-500 uppercase tracking-wider">
+            Fine Breakdown
+          </span>
+          <span className="rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[11px] font-black text-red-600">
+            ₹{fine.totalFine.toFixed(2)}
+          </span>
+        </div>
+        <span
+          className="text-red-400 text-xs transition-transform duration-200"
+          style={{ display: "inline-block", transform: showFineBreakdown[booking._id] ? "rotate(180deg)" : "rotate(0deg)" }}
+        >
+          ▼
+        </span>
+      </button>
 
-                  {showPayFine && (
-
-<>
-
-<div className="px-5 py-4">
-  <div className="rounded-2xl bg-[#FFF5F5] border border-[#FEE2E2] p-4 space-y-3">
-
-    <p className="text-[12px] font-bold text-red-500 uppercase">
-      Fine Breakdown
-    </p>
-
-    {/* Booking Paid */}
-    <div className="flex justify-between text-[13px] text-gray-400">
-      <div>
-        <p>Booking price</p>
-        <p className="text-[11px]">Already paid</p>
-      </div>
-      <span className="text-green-600 font-bold">
-        PAID
-      </span>
+      {showFineBreakdown[booking._id] && (
+        <div className="mt-2 rounded-2xl bg-[#FFF5F5] border border-[#FEE2E2] px-4 py-3 space-y-2.5">
+          <div className="flex justify-between text-[13px] text-gray-400">
+            <div>
+              <p>Booking price</p>
+              <p className="text-[11px]">Already paid</p>
+            </div>
+            <span className="text-green-600 font-bold">PAID</span>
+          </div>
+          <div className="border-t border-dashed border-gray-300" />
+          <div className="flex justify-between text-[13px]">
+            <div>
+              <p className="text-red-500 font-semibold">Overdue charge</p>
+              <p className="text-[11px] text-gray-500">{fine.hours}h × ₹{fine.perHour}/hr</p>
+            </div>
+            <span className="text-red-600 font-bold">₹{fine.overdueCharge.toFixed(2)}</span>
+          </div>
+          <div className="flex justify-between text-[13px]">
+            <div>
+              <p className="text-red-500 font-semibold">Late penalty</p>
+              <p className="text-[11px] text-gray-500">Fixed penalty for exceeding slot</p>
+            </div>
+            <span className="text-red-600 font-bold">₹{fine.baseFine.toFixed(2)}</span>
+          </div>
+          <div className="border-t border-gray-300" />
+          <div className="flex justify-between items-center">
+            <span className="text-[14px] font-bold text-black">Total Fine</span>
+            <span className="text-[18px] font-black text-red-600">₹{fine.totalFine.toFixed(2)}</span>
+          </div>
+        </div>
+      )}
     </div>
 
-    <div className="border-t border-dashed border-gray-300" />
-
-    {/* Overdue */}
-    <div className="flex justify-between text-[13px]">
-      <div>
-        <p className="text-red-500 font-semibold">Overdue charge</p>
-        <p className="text-[11px] text-gray-500">
-          {fine.hours}h × ₹{fine.perHour}/hr
-        </p>
-      </div>
-      <span className="text-red-600 font-bold">
-        ₹{fine.overdueCharge.toFixed(2)}
-      </span>
+    <div className="px-5 pb-2">
+      <button
+        type="button"
+        onClick={() => handlePayFine(booking)}
+        className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white shadow-md shadow-red-100 active:scale-[0.98] transition-transform"
+        style={{ background: "linear-gradient(135deg, #187fbb, #187fbb)" }}
+      >
+        Pay Fine ₹{(booking.totalPrice || 0).toFixed(2)}
+      </button>
     </div>
-
-    {/* Base Penalty */}
-    <div className="flex justify-between text-[13px]">
-      <div>
-        <p className="text-red-500 font-semibold">Late penalty</p>
-        <p className="text-[11px] text-gray-500">
-          Fixed penalty for exceeding slot
-        </p>
-      </div>
-      <span className="text-red-600 font-bold">
-        ₹{fine.baseFine.toFixed(2)}
-      </span>
-    </div>
-
-    <div className="border-t border-gray-300" />
-
-    {/* Total */}
-    <div className="flex justify-between items-center">
-      <span className="text-[14px] font-bold text-black">
-        Total Fine
-      </span>
-      <span className="text-[18px] font-black text-red-600">
-        ₹{fine.totalFine.toFixed(2)}
-      </span>
-    </div>
-
-  </div>
-</div>
-
-                    <button type="button" onClick={() => handlePayFine(booking)}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white shadow-md shadow-red-100 active:scale-[0.98] transition-transform"
-                      style={{ background: 'linear-gradient(135deg, #187fbb, #187fbb)' }}>
-                      Pay Fine ₹{(booking.totalPrice || 0).toFixed(2)}
-                    </button>
-</>
-                  )
-                  
-                  }
+  </>
+)}
 
                   {['pending','accepted','confirmed'].includes(booking.status ?? '') && canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
                     <button type="button" onClick={() => handleCancelBooking(booking)}
