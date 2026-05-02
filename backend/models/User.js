@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 
 
+
+
 const userSchema = new mongoose.Schema({
   // Existing fields...
 email: {
@@ -241,6 +243,29 @@ kycData: {
       registrationDate: Date,
     },
   ],
+
+  //deleted data
+
+  isDeletedAccount: {
+  type: Boolean,
+  default: false
+},
+
+deletedAt: {
+  type: Date,
+  default: null
+},
+
+deletedReason: {
+  type: String,
+  default: null
+},
+
+deletedSnapshot: {
+  type: Object,
+  default: null
+}
+,
   createdAt: {
     type: Date,
     default: Date.now,
