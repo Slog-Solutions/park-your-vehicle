@@ -17,7 +17,7 @@ import axios from "axios";
 
 
 import Booking from "../models/Booking.js"; // if exists
-import DeletedUser from '../models/DeletedUser.js';
+import DeletedUser from '../models/deletedUser.js';
  // if exists
 
 
