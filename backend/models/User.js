@@ -341,7 +341,7 @@ console.log("NOW > UNTIL:", new Date() > new Date(this.disabledUntil));
 
   return false;
 };
-userSchema.index({ email: 1 });
+// userSchema.index({ email: 1 });
 userSchema.index({ isCaptain: 1 });
 userSchema.index({ kycStatus: 1 });
 userSchema.index({ "kycData.state": 1 });
