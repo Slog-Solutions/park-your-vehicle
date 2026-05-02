@@ -16,6 +16,11 @@ import jwkToPem from "jwk-to-pem";
 import axios from "axios";
 
 
+import Booking from "../models/Booking.js"; // if exists
+import DeletedUser from '../models/DeletedUser.js';
+ // if exists
+
+
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
@@ -241,6 +246,12 @@ export const login = async (req, res) => {
     const { email, password } = req.body;
     const user = await User.findOne({ email });
     console.log("user found", user)
+
+    if (user.isDeletedAccount) {
+  return res.status(403).json({
+    message: "Account has been deleted. Contact support."
+  });
+}
 
     if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({ message: 'Invalid credentials' });
@@ -1149,15 +1160,55 @@ const payload = jwt.verify(identityToken, publicKey, {
   }
 };
 
+
+
 export const deleteAccount = async (req, res) => {
   try {
     const userId = req.user._id;
-    // 🔥 Delete user
-    await User.findByIdAndDelete(userId);
 
-    res.json({
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found"
+      });
+    }
+
+    // ✅ Get related data
+    const bookings = await Booking.find({ user: userId });
+
+
+    // ✅ Create snapshot
+    const snapshot = {
+      user,
+      bookings,
+    };
+
+    // ✅ Save to DeletedUser collection
+    await DeletedUser.create({
+      originalUserId: user._id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      deletedAt: new Date(),
+      reason: "User self deleted",
+      snapshot
+    });
+
+    // ✅ Soft delete instead of hard delete
+    user.isDeletedAccount = true;
+    user.deletedAt = new Date();
+    user.deletedReason = "User self deleted";
+    user.deletedSnapshot = snapshot;
+
+    // Optional security
+    user.isActive = false;
+
+    await user.save();
+
+    return res.json({
       success: true,
-      message: "Account deleted successfully",
+      message: "Account deleted successfully"
     });
 
   } catch (error) {
@@ -1165,7 +1216,7 @@ export const deleteAccount = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Failed to delete account",
-      error: error.message,
+      error: error.message
     });
   }
 };
