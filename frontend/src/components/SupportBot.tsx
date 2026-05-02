@@ -1,10 +1,10 @@
 
 import React, { useState, useRef, useEffect } from "react";
-import { IoChatbubbleEllipsesOutline, IoSend, IoClose, IoSparkles } from "react-icons/io5";
+import { IoChatbubbleEllipsesOutline, IoSend, IoClose } from "react-icons/io5";
 import ChatMessage, { Message } from "./ChatMessage";
 
-// Get the base URL for the backend API
-const API_BASE_URL = `${import.meta.env.VITE_BASE_URL}/api` || "http://localhost:5000/api";
+const API_BASE_URL =
+  `${import.meta.env.VITE_BASE_URL}/api` || "http://localhost:5000/api";
 
 const SupportBot: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -13,20 +13,17 @@ const SupportBot: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Scroll to the bottom of the chat window
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
   useEffect(scrollToBottom, [messages]);
 
-  // Initial welcome message (only once when opened)
   useEffect(() => {
     if (isOpen && messages.length === 0) {
       setMessages([
         {
           sender: "bot",
-          text:
-            "👋 Hello! I'm your CarParking AI Assistant. I'm here to help you with booking questions, registration, KYC verification, and app features. What can I help you with today?",
+          text: "👋 Hello! I'm your CarParking AI Assistant. I'm here to help you with booking questions, registration, KYC verification, and app features. What can I help you with today?",
           timestamp: new Date(),
         },
       ]);
@@ -48,17 +45,23 @@ const SupportBot: React.FC = () => {
     setIsLoading(true);
 
     try {
-      // Prepare history for context (excluding the initial welcome message)
-      const historyForApi = newMessages.slice(1).map((msg) => ({
-        sender: msg.sender,
-        text: msg.text,
-      }));
+const historyForApi = newMessages
+  .slice(1)
+  .filter(
+    (msg) =>
+      msg.text &&
+      msg.text.trim() !== "" &&
+      msg.text !== "⚠️ No response from AI" &&
+      msg.text !== "\"Sorry, no response\"" // 🔥 remove this junk
+  )
+  .map((msg) => ({
+    sender: msg.sender,
+    text: msg.text,
+  }));
 
       const response = await fetch(`${API_BASE_URL}/support/chat`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: userMessage.text,
           history: historyForApi,
@@ -67,20 +70,20 @@ const SupportBot: React.FC = () => {
 
       const data = await response.json();
 
-      const botResponse: Message = {
-        sender: "bot",
-        text: typeof data?.response === "string" ? data.response : JSON.stringify(data?.response ?? "Sorry, no response"),
-        timestamp: new Date(),
-      };
-      setMessages((prev) => [...prev, botResponse]);
-    } catch (error) {
-      console.error("Error sending message to bot:", error);
       setMessages((prev) => [
         ...prev,
         {
           sender: "bot",
-          text:
-            "⚠️ Sorry, I'm having trouble connecting right now. Please try again in a moment or reach our support team at +91-9876543210.",
+text: data?.response?.trim() || "⚠️ No response from AI",
+          timestamp: new Date(),
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          sender: "bot",
+          text: "⚠️ Sorry, I'm having trouble connecting right now. Please try again in a moment or reach our support team at +91-9876543210.",
           timestamp: new Date(),
         },
       ]);
@@ -89,173 +92,417 @@ const SupportBot: React.FC = () => {
     }
   };
 
-  // Use onKeyDown for reliable Enter detection
-  const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSend();
     }
   };
 
-  const formatTime = (date: Date) => {
-    return date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-  };
-
   return (
     <>
-      {/* Chat Button with Pulse Animation */}
+      {/* Floating Button */}
       <button
         onClick={() => setIsOpen((v) => !v)}
-        className="fixed bottom-6 right-6 bg-gradient-to-r from-blue-600 to-blue-700 text-white p-4 rounded-full shadow-2xl hover:shadow-blue-500/50 hover:scale-110 transition-all duration-300 z-50 group"
         aria-label={isOpen ? "Close chat" : "Open chat"}
+        style={{
+          position: "fixed",
+          bottom: 80,
+          right: 16,
+          width: 52,
+          height: 52,
+          borderRadius: "50%",
+          background: "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
+          color: "#fff",
+          border: "none",
+          cursor: "pointer",
+          boxShadow: "0 4px 20px rgba(37,99,235,0.45)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          zIndex: 1000,
+          transition: "transform 0.2s, box-shadow 0.2s",
+        }}
+        onMouseEnter={(e) => {
+          (e.currentTarget as HTMLButtonElement).style.transform = "scale(1.1)";
+        }}
+        onMouseLeave={(e) => {
+          (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
+        }}
       >
-        <div className="absolute inset-0 rounded-full bg-blue-400 animate-ping opacity-20"></div>
-        <div className="relative">
-          {isOpen ? (
-            <IoClose size={28} className="transition-transform duration-300" />
-          ) : (
-            <IoChatbubbleEllipsesOutline size={28} className="group-hover:rotate-12 transition-transform duration-300" />
-          )}
-        </div>
-        {!isOpen && <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-white animate-pulse"></span>}
+        {/* Pulse ring */}
+        {!isOpen && (
+          <span
+            style={{
+              position: "absolute",
+              inset: 0,
+              borderRadius: "50%",
+              border: "2px solid rgba(37,99,235,0.5)",
+              animation: "pulse 2s infinite",
+            }}
+          />
+        )}
+        {/* Unread dot */}
+        {!isOpen && (
+          <span
+            style={{
+              position: "absolute",
+              top: 2,
+              right: 2,
+              width: 10,
+              height: 10,
+              background: "#ef4444",
+              borderRadius: "50%",
+              border: "2px solid #fff",
+            }}
+          />
+        )}
+        {isOpen ? <IoClose size={22} /> : <IoChatbubbleEllipsesOutline size={22} />}
       </button>
 
-      {/* Chat Window with Animation */}
+      {/* Chat Window */}
       {isOpen && (
-        <div className="fixed bottom-24 right-6 w-96 h-[600px] bg-white rounded-2xl shadow-2xl flex flex-col z-50 border border-gray-100 overflow-hidden animate-slideUp">
-          {/* Header with Gradient */}
-          <div className="p-4 bg-gradient-to-r from-blue-600 via-blue-700 to-indigo-700 text-white rounded-t-2xl">
-            <div className="flex justify-between items-center">
-              <div className="flex items-center space-x-3">
-                <div className="relative">
-                  <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm">
-                    <IoSparkles size={20} className="text-yellow-300" />
-                  </div>
-                  <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-400 rounded-full border-2 border-white"></span>
+        <div
+          style={{
+            position: "fixed",
+            /* Full screen on very small viewports, card-style on larger */
+            bottom: 0,
+            right: 0,
+            left: 0,
+            top: 0,
+            zIndex: 999,
+            display: "flex",
+            alignItems: "flex-end",
+            justifyContent: "flex-end",
+            pointerEvents: "none",
+          }}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: 400,
+              /* Clamp height so it never overflows viewport */
+              height: "min(92vh, 620px)",
+              marginRight: 0,
+              marginBottom: 0,
+              background: "#f8fafc",
+              borderRadius: "20px 20px 0 0",
+              boxShadow: "0 -4px 40px rgba(0,0,0,0.13)",
+              display: "flex",
+              flexDirection: "column",
+              overflow: "hidden",
+              pointerEvents: "all",
+              animation: "slideUp 0.28s cubic-bezier(.4,0,.2,1) both",
+              /* On wider screens, show as floating card */
+            }}
+            className="chat-window"
+          >
+            {/* ── Header ── */}
+            <div
+              style={{
+                background: "linear-gradient(135deg, #1e40af 0%, #2563eb 60%, #4f46e5 100%)",
+                padding: "14px 16px",
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                flexShrink: 0,
+              }}
+            >
+              {/* Avatar */}
+              <div
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: "50%",
+                  background: "rgba(255,255,255,0.18)",
+                  backdropFilter: "blur(8px)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: 18,
+                  flexShrink: 0,
+                  position: "relative",
+                }}
+              >
+                ✦
+                <span
+                  style={{
+                    position: "absolute",
+                    bottom: 1,
+                    right: 1,
+                    width: 10,
+                    height: 10,
+                    background: "#4ade80",
+                    borderRadius: "50%",
+                    border: "2px solid #2563eb",
+                  }}
+                />
+              </div>
+
+              {/* Title */}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div
+                  style={{
+                    color: "#fff",
+                    fontWeight: 700,
+                    fontSize: 15,
+                    fontFamily: "'DM Sans', system-ui, sans-serif",
+                    letterSpacing: "-0.01em",
+                  }}
+                >
+                  CarParking AI
                 </div>
-                <div>
-                  {/* force bold with inline style to avoid any build/purge anomalies */}
-                  <h3 className="text-lg tracking-tight" style={{ fontWeight: 700 }}>
-                    CarParking AI
-                  </h3>
-                  <p className="text-xs text-blue-100 flex items-center">
-                    <span className="w-2 h-2 bg-green-400 rounded-full mr-1.5 animate-pulse"></span>
-                    Always here to help
-                  </p>
+                <div
+                  style={{
+                    color: "rgba(255,255,255,0.75)",
+                    fontSize: 11,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 5,
+                    fontFamily: "'DM Sans', system-ui, sans-serif",
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 6,
+                      height: 6,
+                      background: "#4ade80",
+                      borderRadius: "50%",
+                      display: "inline-block",
+                      animation: "blink 1.5s infinite",
+                    }}
+                  />
+                  Online · Instant responses
                 </div>
               </div>
-              <button onClick={() => setIsOpen(false)} className="text-white hover:bg-white/20 p-2 rounded-lg transition-all duration-200 hover:rotate-90">
-                <IoClose size={24} />
+
+              {/* Close */}
+              <button
+                onClick={() => setIsOpen(false)}
+                style={{
+                  background: "rgba(255,255,255,0.15)",
+                  border: "none",
+                  color: "#fff",
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                  transition: "background 0.15s",
+                }}
+                onMouseEnter={(e) =>
+                  ((e.currentTarget as HTMLButtonElement).style.background =
+                    "rgba(255,255,255,0.28)")
+                }
+                onMouseLeave={(e) =>
+                  ((e.currentTarget as HTMLButtonElement).style.background =
+                    "rgba(255,255,255,0.15)")
+                }
+              >
+                <IoClose size={18} />
               </button>
             </div>
-          </div>
 
-          {/* Messages Area with Custom Scrollbar */}
-          <div className="flex-1 p-4 overflow-y-auto space-y-4 bg-gradient-to-b from-gray-50 to-white custom-scrollbar">
-            {messages.map((msg, index) => (
-              // use ChatMessage component to ensure consistent rendering & sanitization
-              <ChatMessage key={index} msg={msg} />
-            ))}
+            {/* ── Messages ── */}
+            <div
+              style={{
+                flex: 1,
+                overflowY: "auto",
+                padding: "16px 14px",
+                display: "flex",
+                flexDirection: "column",
+                gap: 10,
+                background: "#f8fafc",
+              }}
+              className="msgs-scroll"
+            >
+              {messages.map((msg, i) => (
+                <ChatMessage key={i} msg={msg} />
+              ))}
 
-            {/* Typing Indicator */}
-            {isLoading && (
-              <div className="flex justify-start animate-fadeIn">
-                <div className="flex flex-col items-start max-w-[85%]">
-                  <div className="p-3.5 rounded-2xl rounded-tl-md bg-white shadow-sm border border-gray-100">
-                    <div className="flex items-center space-x-2">
-                      <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: "0ms" }}></div>
-                      <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: "150ms" }}></div>
-                      <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: "300ms" }}></div>
-                    </div>
+              {/* Typing indicator */}
+              {isLoading && (
+                <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+                  <div
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: "50%",
+                      background: "linear-gradient(135deg, #2563eb, #4f46e5)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: 12,
+                      color: "#fff",
+                      flexShrink: 0,
+                    }}
+                  >
+                    ✦
                   </div>
-                  <span className="text-xs text-gray-400 mt-1">AI is thinking...</span>
+                  <div
+                    style={{
+                      background: "#fff",
+                      borderRadius: "18px 18px 18px 4px",
+                      padding: "10px 14px",
+                      boxShadow: "0 1px 4px rgba(0,0,0,0.08)",
+                      border: "1px solid #f1f5f9",
+                      display: "flex",
+                      gap: 4,
+                      alignItems: "center",
+                    }}
+                  >
+                    {[0, 150, 300].map((delay) => (
+                      <span
+                        key={delay}
+                        style={{
+                          width: 7,
+                          height: 7,
+                          background: "#2563eb",
+                          borderRadius: "50%",
+                          display: "inline-block",
+                          animation: `bounce 0.9s ${delay}ms infinite`,
+                        }}
+                      />
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-            <div ref={messagesEndRef} />
-          </div>
+              )}
+              <div ref={messagesEndRef} />
+            </div>
 
-          {/* Input Area with Enhanced Styling */}
-          <div className="p-4 border-t border-gray-100 bg-white">
-            <div className="flex items-center space-x-2">
-              <div className="flex-1 relative">
+            {/* ── Input ── */}
+            <div
+              style={{
+                padding: "10px 12px 12px",
+                background: "#fff",
+                borderTop: "1px solid #e2e8f0",
+                flexShrink: 0,
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  gap: 8,
+                  alignItems: "center",
+                  background: "#f1f5f9",
+                  borderRadius: 14,
+                  padding: "4px 4px 4px 14px",
+                  border: "1.5px solid #e2e8f0",
+                  transition: "border-color 0.15s",
+                }}
+                onFocusCapture={(e) =>
+                  ((e.currentTarget as HTMLDivElement).style.borderColor = "")
+                }
+                onBlurCapture={(e) =>
+                  ((e.currentTarget as HTMLDivElement).style.borderColor = "#e2e8f0")
+                }
+              >
                 <input
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={handleKeyPress}
-                  placeholder="Type your message..."
-                  className="w-full p-3.5 pr-12 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm bg-gray-50 focus:bg-white transition-all duration-200 placeholder-gray-400"
-                  style={{
-                    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-                  }}
+                  onKeyDown={handleKeyDown}
+                  placeholder="Type a message…"
                   disabled={isLoading}
+                  style={{
+                    flex: 1,
+                    border: "none",
+                    background: "transparent",
+                    outline: "none",
+                    boxShadow: "none",
+                    fontSize: 14,
+                    color: "#1e293b",
+                    fontFamily: "'DM Sans', system-ui, sans-serif",
+                    padding: "8px 0",
+                    minWidth: 0,
+                  }}
                 />
+                <button
+                  onClick={handleSend}
+                  disabled={isLoading || !input.trim()}
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 10,
+                    border: "none",
+                    cursor: isLoading || !input.trim() ? "not-allowed" : "pointer",
+                    background:
+                      isLoading || !input.trim()
+                        ? "#cbd5e1"
+                        : "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
+                    color: "#fff",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                    transition: "background 0.2s, transform 0.15s",
+                    boxShadow:
+                      isLoading || !input.trim()
+                        ? "none"
+                        : "0 2px 10px rgba(37,99,235,0.35)",
+                  }}
+                >
+                  <IoSend size={16} />
+                </button>
               </div>
-              <button
-                onClick={handleSend}
-                className={`p-3.5 rounded-xl transition-all duration-200 ${
-                  isLoading || !input.trim()
-                    ? "bg-gray-200 text-gray-400 cursor-not-allowed"
-                    : "bg-gradient-to-r from-blue-600 to-blue-700 text-white hover:shadow-lg hover:shadow-blue-500/50 hover:scale-105 active:scale-95"
-                }`}
-                disabled={isLoading || !input.trim()}
+              <p
+                style={{
+                  textAlign: "center",
+                  fontSize: 10,
+                  color: "#94a3b8",
+                  marginTop: 6,
+                  fontFamily: "'DM Sans', system-ui, sans-serif",
+                  letterSpacing: "0.03em",
+                }}
               >
-                <IoSend size={20} />
-              </button>
+                Powered by AI · Always here to help
+              </p>
             </div>
-            <p className="text-xs text-gray-400 mt-2 text-center">Powered by AI • Instant responses</p>
           </div>
         </div>
       )}
 
       <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
+
         @keyframes slideUp {
-          from {
-            opacity: 0;
-            transform: translateY(20px);
+          from { opacity: 0; transform: translateY(24px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes msgIn {
+          from { opacity: 0; transform: translateY(8px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes pulse {
+          0%   { transform: scale(1); opacity: 0.6; }
+          70%  { transform: scale(1.55); opacity: 0; }
+          100% { transform: scale(1.55); opacity: 0; }
+        }
+        @keyframes blink {
+          0%, 100% { opacity: 1; }
+          50%       { opacity: 0.4; }
+        }
+        @keyframes bounce {
+          0%, 80%, 100% { transform: translateY(0); }
+          40%            { transform: translateY(-5px); }
+        }
+
+        .msgs-scroll::-webkit-scrollbar { width: 4px; }
+        .msgs-scroll::-webkit-scrollbar-track { background: transparent; }
+        .msgs-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+
+        /* On screens wider than 480px, render as a floating card */
+        @media (min-width: 480px) {
+          .chat-window {
+            border-radius: 20px !important;
+            margin-right: 16px !important;
+            margin-bottom: 80px !important;
+            height: min(88vh, 580px) !important;
+            box-shadow: 0 8px 48px rgba(0,0,0,0.18) !important;
           }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        @keyframes fadeIn {
-          from {
-            opacity: 0;
-            transform: translateY(10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        .animate-slideUp {
-          animation: slideUp 0.3s ease-out;
-        }
-
-        .animate-fadeIn {
-          animation: fadeIn 0.4s ease-out forwards;
-          opacity: 0;
-        }
-
-        .custom-scrollbar::-webkit-scrollbar {
-          width: 6px;
-        }
-
-        .custom-scrollbar::-webkit-scrollbar-track {
-          background: transparent;
-        }
-
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: #cbd5e1;
-          border-radius: 10px;
-        }
-
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: #94a3b8;
         }
       `}</style>
     </>
