@@ -5,6 +5,9 @@ import { toast } from 'react-toastify';
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import { auth } from "../firebase";
 import { LockKeyhole, Eye, EyeOff } from 'lucide-react';
+import { FcGoogle } from "react-icons/fc";
+
+
 
 export default function Login() {
   const [formData, setFormData] = useState({
@@ -227,11 +230,9 @@ const handleGoogleLogin = async () => {
 <button
   type="button"
   onClick={handleGoogleLogin}
-  className="w-full flex items-center justify-center gap-3 py-2.5 px-4 border border-gray-300 rounded-lg shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-all duration-200"
+  className="w-full flex items-center justify-center gap-3 py-2.5 px-4 border border-gray-300 rounded-lg shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
 >
-  <svg className="h-5 w-5" viewBox="0 0 24 24">
-    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92..." />
-  </svg>
+  <FcGoogle className="h-5 w-5" />
   Sign in with Google
 </button>
             </div>
