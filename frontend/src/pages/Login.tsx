@@ -54,15 +54,14 @@ useEffect(() => {
 
       toast.success('Login successful!');
       navigate('/', { replace: true });
-    } catch (error: any) {
-      const message =
-        error?.code === 'auth/invalid-credential' ||
-        error?.code === 'auth/wrong-password' ||
-        error?.code === 'auth/user-not-found'
-          ? 'Invalid email or password. Please try again.'
-          : error?.message || 'Login failed. Please check your details.';
-      toast.error(message);
-    } finally {
+    }catch (error: any) {
+  const message =
+    error?.response?.data?.message || // axios case
+    error?.message ||                // fetch / thrown error
+    "Something went wrong";
+
+  toast.error(message);
+} finally {
       setLoading(false);
     }
   };

@@ -614,7 +614,7 @@ export default function Navbar() {
         </nav>
 
         {/* Spacer so content isn't hidden behind nav */}
-        <div className="h-28" />
+        <div className="h-0" />
         <LogoutModal
           open={showLogout}
           onCancel={() => setShowLogout(false)}
