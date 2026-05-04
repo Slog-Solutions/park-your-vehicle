@@ -41,9 +41,9 @@ name: {
 },
   password: {
     type: String,
-    required: function() {
-      return !this.firebaseUid && !this.phone;
-    },
+required: function() {
+  return !this.firebaseUid && !this.phone && !this.appleUid && !this.googleId;
+}
   },
   otp: String,
 otpExpire: Date,
