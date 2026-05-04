@@ -224,7 +224,7 @@ const handleDeleteAccount = async () => {
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F0F2F8] p-6">
+      <div className="min-h-screen flex items-center justify-center bg-[#F0F2F8] p-6 ">
         <div className="text-center max-w-sm">
           <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-4">
             <MdErrorOutline className="text-3xl text-red-400" />
@@ -247,10 +247,10 @@ const handleDeleteAccount = async () => {
     { icon: <MdStar className="text-[18px]" style={{ color: "#FDE68A" }} />, value: ratingsGiven, label: "Ratings", color: "#FDE68A" },
   ];
 
-  return (
-    <div className="min-h-screen bg-[#F0F2F8]">
+return (
+    <div className="min-h-screen bg-[#F0F2F8]  md:pb-0 pb-28">
 
-      {/* Header — matches MyBookings gradient */}
+      {/* Header */}
       <div className="relative overflow-hidden" style={{ background: "linear-gradient(135deg, #1f2125 0%, #352121 100%)" }}>
         <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/[0.07]" />
         <div className="pointer-events-none absolute -bottom-8 left-20 h-28 w-28 rounded-full bg-white/[0.05]" />
@@ -271,7 +271,7 @@ const handleDeleteAccount = async () => {
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-[13px] font-semibold text-white active:scale-95 transition-all"
               style={{ background: "rgba(255,255,255,0.15)", border: "1px solid rgba(255,255,255,0.2)" }}
             >
-              <MdEdit className=" text-emerald-300" /> Edit
+              <MdEdit className="text-emerald-300" /> Edit
             </button>
           </div>
         </div>
@@ -299,7 +299,7 @@ const handleDeleteAccount = async () => {
           </div>
         </div>
 
-        {/* Stats — frosted tiles matching MyBookings */}
+        {/* Stats */}
         <div className="relative grid grid-cols-3 gap-2 px-5 pb-6">
           {stats.map((s) => (
             <div
@@ -315,8 +315,8 @@ const handleDeleteAccount = async () => {
         </div>
       </div>
 
-      {/* Body card */}
-      <div className="mx-3 -mt-3 rounded-3xl bg-white shadow-[0_2px_16px_rgba(0,0,0,0.07)] overflow-hidden mb-6">
+      {/* Body card — delete button now lives INSIDE this card */}
+      <div className=" my-8 mx-3  rounded-3xl bg-white shadow-[0_2px_16px_rgba(0,0,0,0.07)] overflow-hidden ">
 
         {/* Personal Information */}
         <div className="px-7 pt-6 pb-2">
@@ -358,7 +358,7 @@ const handleDeleteAccount = async () => {
         <div className="h-px bg-gray-100 mx-7 my-6" />
 
         {/* Account & Settings */}
-        <div className="px-7 pb-6">
+        <div className="px-7 pb-4">
           <p className="text-[11px] font-extrabold uppercase tracking-widest text-gray-400 mb-2">Account & Settings</p>
           {!isVerified && (
             <InfoTile
@@ -404,84 +404,68 @@ const handleDeleteAccount = async () => {
               value={formatAadhar(profile?.adharNumber)}
             />
           )}
+        </div>
 
-<div className="px-7 pb-6">
-  <button
-    onClick={() => setShowDeleteModal(true)}
-    className="w-full py-3 rounded-xl text-red-600 font-semibold border border-red-200 bg-red-50 active:scale-95"
-  >
-    Delete Account
-  </button>
-</div>
-
+        {/* Delete button — inside the card, separated by a divider */}
+        <div className="h-px bg-gray-100 mx-7" />
+        <div className="px-7 py-5">
+          <button
+            onClick={() => setShowDeleteModal(true)}
+            className="w-full py-3 rounded-xl text-red-600 font-semibold border border-red-200 bg-red-50 active:scale-95 transition-transform"
+          >
+            Delete Account
+          </button>
         </div>
 
       </div>
+
+      {/* Delete Modal — unchanged */}
       {showDeleteModal && (
-  <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-    <div className="bg-white rounded-2xl p-6 w-[90%] max-w-sm text-center">
-
-      {confirmStep === 1 ? (
-        <>
-          <h3 className="text-lg font-bold text-gray-800 mb-2">
-            Delete Account?
-          </h3>
-          <p className="text-sm text-gray-500 mb-4">
-            This action cannot be undone.
-          </p>
-
-          <div className="flex gap-3">
-            <button
-              onClick={() => setShowDeleteModal(false)}
-              className="flex-1 py-2 rounded-xl bg-gray-100"
-            >
-              Cancel
-            </button>
-
-            <button
-              onClick={() => setConfirmStep(2)}
-              className="flex-1 py-2 rounded-xl bg-red-500 text-white"
-            >
-              Continue
-            </button>
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-2xl p-6 w-[90%] max-w-sm text-center">
+            {confirmStep === 1 ? (
+              <>
+                <h3 className="text-lg font-bold text-gray-800 mb-2">Delete Account?</h3>
+                <p className="text-sm text-gray-500 mb-4">This action cannot be undone.</p>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setShowDeleteModal(false)}
+                    className="flex-1 py-2 rounded-xl bg-gray-100"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => setConfirmStep(2)}
+                    className="flex-1 py-2 rounded-xl bg-red-500 text-white"
+                  >
+                    Continue
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 className="text-lg font-bold text-red-600 mb-2">Final Confirmation ⚠️</h3>
+                <p className="text-sm text-gray-500 mb-4">Are you absolutely sure? Your account & data will be deleted.</p>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => { setConfirmStep(1); setShowDeleteModal(false); }}
+                    className="flex-1 py-2 rounded-xl bg-gray-100"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleDeleteAccount}
+                    disabled={loadingDelete}
+                    className="flex-1 py-2 rounded-xl bg-red-600 text-white"
+                  >
+                    {loadingDelete ? "Deleting..." : "Delete Permanently"}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
-        </>
-      ) : (
-        <>
-          <h3 className="text-lg font-bold text-red-600 mb-2">
-            Final Confirmation ⚠️
-          </h3>
-          <p className="text-sm text-gray-500 mb-4">
-            Are you absolutely sure? Your account & data will be deleted.
-          </p>
-
-          <div className="flex gap-3">
-            <button
-              onClick={() => {
-                setConfirmStep(1);
-                setShowDeleteModal(false);
-              }}
-              className="flex-1 py-2 rounded-xl bg-gray-100"
-            >
-              Cancel
-            </button>
-
-            <button
-              onClick={handleDeleteAccount}
-              disabled={loadingDelete}
-              className="flex-1 py-2 rounded-xl bg-red-600 text-white"
-            >
-              {loadingDelete ? "Deleting..." : "Delete Permanently"}
-            </button>
-          </div>
-        </>
+        </div>
       )}
-
     </div>
-  </div>
-)}
-    </div>
-
-    
   );
 }
