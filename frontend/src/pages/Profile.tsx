@@ -126,6 +126,37 @@ export default function Profile() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [notifications, setNotifications] = useState(true);
 
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+const [confirmStep, setConfirmStep] = useState(1);
+const [loadingDelete, setLoadingDelete] = useState(false);
+
+const handleDeleteAccount = async () => {
+  try {
+    setLoadingDelete(true);
+    const token = localStorage.getItem("token");
+
+    const res = await fetch(`${API_BASE}/api/auth/delete-account`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) throw new Error(data.message);
+
+    // logout after delete
+    localStorage.removeItem("token");
+    navigate("/login");
+
+  } catch (err: any) {
+    alert(err.message || "Failed to delete account");
+  } finally {
+    setLoadingDelete(false);
+  }
+};
+
   useEffect(() => {
     let mounted = true;
     async function load() {
@@ -373,9 +404,84 @@ export default function Profile() {
               value={formatAadhar(profile?.adharNumber)}
             />
           )}
+
+<div className="px-7 pb-6">
+  <button
+    onClick={() => setShowDeleteModal(true)}
+    className="w-full py-3 rounded-xl text-red-600 font-semibold border border-red-200 bg-red-50 active:scale-95"
+  >
+    Delete Account
+  </button>
+</div>
+
         </div>
 
       </div>
+      {showDeleteModal && (
+  <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+    <div className="bg-white rounded-2xl p-6 w-[90%] max-w-sm text-center">
+
+      {confirmStep === 1 ? (
+        <>
+          <h3 className="text-lg font-bold text-gray-800 mb-2">
+            Delete Account?
+          </h3>
+          <p className="text-sm text-gray-500 mb-4">
+            This action cannot be undone.
+          </p>
+
+          <div className="flex gap-3">
+            <button
+              onClick={() => setShowDeleteModal(false)}
+              className="flex-1 py-2 rounded-xl bg-gray-100"
+            >
+              Cancel
+            </button>
+
+            <button
+              onClick={() => setConfirmStep(2)}
+              className="flex-1 py-2 rounded-xl bg-red-500 text-white"
+            >
+              Continue
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <h3 className="text-lg font-bold text-red-600 mb-2">
+            Final Confirmation ⚠️
+          </h3>
+          <p className="text-sm text-gray-500 mb-4">
+            Are you absolutely sure? Your account & data will be deleted.
+          </p>
+
+          <div className="flex gap-3">
+            <button
+              onClick={() => {
+                setConfirmStep(1);
+                setShowDeleteModal(false);
+              }}
+              className="flex-1 py-2 rounded-xl bg-gray-100"
+            >
+              Cancel
+            </button>
+
+            <button
+              onClick={handleDeleteAccount}
+              disabled={loadingDelete}
+              className="flex-1 py-2 rounded-xl bg-red-600 text-white"
+            >
+              {loadingDelete ? "Deleting..." : "Delete Permanently"}
+            </button>
+          </div>
+        </>
+      )}
+
     </div>
+  </div>
+)}
+    </div>
+
+    
   );
 }

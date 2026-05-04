@@ -1180,8 +1180,8 @@ export const deleteAccount = async (req, res) => {
 
     // ✅ Create snapshot
     const snapshot = {
-      user,
-      bookings,
+  user: user.toObject(),           // ✅ FIX
+  bookings: bookings.map(b => b.toObject()) // ✅ FIX
     };
 
     // ✅ Save to DeletedUser collection
