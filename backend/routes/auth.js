@@ -69,6 +69,8 @@ import {
 } from '../controllers/auth.js';
 import { protect } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
+import { saveDeviceToken } from '../service/NotificationService.js';
+import OneSignalService from '../service/OneSignalService.js';
 
 const router = express.Router();
 
@@ -116,4 +118,30 @@ router.post("/accepet-term",protect,acceptTerms)
 router.post("/apple-login", appleLogin);
 router.delete("/delete-account", protect, deleteAccount);
 
+
+// ✅ Save device info (FCM + OneSignal)
+router.post("/save-device", protect, saveDeviceToken);
+
+router.get("/test-onesignal", async (req, res) => {
+  try {
+    const playerId = "a6b580e3-575b-4228-932e-5494efeb4a63";
+
+    const result = await OneSignalService.sendToUsers(
+      [playerId],
+      "Local Test 🚀",
+      "Notification from backend working!"
+    );
+
+    return res.json({
+      success: true,
+      result
+    });
+
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 export default router;
+

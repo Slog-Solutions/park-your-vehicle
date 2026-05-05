@@ -19,7 +19,7 @@ const STEPS = ['Aadhaar', 'OTP', 'Details'] as const;
 function ProgressStrip({ currentStep }: { currentStep: number }) {
   return (
     <div
-      className="bg-white rounded-[18px] px-4 py-3.5 mb-5"
+      className="bg-white rounded-[18px] px-4 py-3.5  mb-5"
       style={{ border: '1.2px solid #F0F0F5', boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}
     >
       <div className="flex items-center">
@@ -252,7 +252,7 @@ export default function KYC() {
 
   return (
     <div
-      className="min-h-screen flex flex-col bg-[#F2F4F8]"
+      className="min-h-screen flex flex-col bg-[#F2F4F8] md:pb-0 pb-11"
       style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}
     >
       {/* ── Header ──────────────────────────────────────────────────────── */}

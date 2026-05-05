@@ -107,7 +107,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
         aria-label={isOpen ? "Close chat" : "Open chat"}
         style={{
           position: "fixed",
-          bottom: 80,
+          bottom: 105,
           right: 16,
           width: 52,
           height: 52,
