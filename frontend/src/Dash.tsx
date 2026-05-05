@@ -6,6 +6,8 @@ import { io } from 'socket.io-client';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { Sidebar } from './components/layout/Sidebar';
 import { BottomNav } from './components/layout/BottomNav';
+import { MobileDrawer } from './components/layout/MobileDrawer';
+import { Menu } from 'lucide-react';
 import Requests from './pages/Requests';
 import LoadingScreen from './pages/LoadingScreen';
 import { Provider, Booking } from './types';
@@ -27,6 +29,7 @@ function Dash() {
   const [loading, setLoading] = useState(true);
   const [provider, setProvider] = useState<Provider | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('darkMode') || 'false');
@@ -104,7 +107,18 @@ function Dash() {
       />
 
       {/* Main area: make this fill remaining space and also min-h-screen */}
-<main className="flex-1 overflow-y-auto pb-16 md:pb-0 bg-transparent">
+<main className="flex-1 overflow-y-auto pb-28 md:pb-0 bg-transparent">
+          {/* Mobile top bar — hamburger to open drawer */}
+          <div className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 py-3 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
+            <span className="text-base font-bold text-gray-900 dark:text-white">ParkYourVehicles</span>
+            <button
+              onClick={() => setDrawerOpen(true)}
+              className="p-2 rounded-lg text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+              aria-label="Open menu"
+            >
+              <Menu className="h-6 w-6" />
+            </button>
+          </div>
   {currentPage === 'dashboard' && provider && (
     <Dashboard provider={provider} bookings={bookings} />
   )}
@@ -166,7 +180,20 @@ function Dash() {
 
         {/* BottomNav usually only for mobile; it can overlap on top of main content.
             The outer container has no white background so overlapping won't show white gaps. */}
-        <BottomNav currentPage={currentPage} onNavigate={setCurrentPage} />
+        <BottomNav
+          currentPage={currentPage}
+          onNavigate={setCurrentPage}
+          onOpenDrawer={() => setDrawerOpen(true)}
+        />
+
+        <MobileDrawer
+          isOpen={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          currentPage={currentPage}
+          onNavigate={setCurrentPage}
+          darkMode={darkMode}
+          onToggleDarkMode={handleToggleDarkMode}
+        />
       </div>
 
   );

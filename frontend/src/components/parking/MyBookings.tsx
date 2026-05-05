@@ -888,7 +888,7 @@ const getFineBreakdown = (booking: Booking) => {
 
   // ---------------- render ----------------
   return (
-    <div className="min-h-screen bg-[#F0F2F8]">
+    <div className="min-h-screen bg-[#F0F2F8] md:pb-0 pb-24">
 
       {/* ── Header with embedded stats ── */}
       <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #1f2125 0%, #352121 100%)' }}>

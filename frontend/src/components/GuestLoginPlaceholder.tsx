@@ -19,7 +19,7 @@ export default function GuestLoginPlaceholder({
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-screen bg-[#F2F4F8] flex flex-col">
+    <div className="min-h-screen bg-[#F2F4F8] flex flex-col md:pb-0 pb-24">
       <div className="flex-1 overflow-y-auto px-6 py-8">
         <div className="max-w-sm mx-auto flex flex-col">
 

@@ -230,7 +230,7 @@ export default function VehicleList() {
 
   return (
     <div
-      className="min-h-screen flex flex-col bg-[#F2F4F8]"
+      className="min-h-screen flex flex-col bg-[#F2F4F8] md:pb-0 pb-28"
       style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}
     >
       {/* ── Header ──────────────────────────────────────────────────────── */}

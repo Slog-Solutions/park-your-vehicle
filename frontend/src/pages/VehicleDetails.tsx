@@ -436,7 +436,7 @@ export default function VehicleDetails() {
 
   // ─────────────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: BG, fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}>
+    <div className="md:pb-0 mb-24 min-h-screen flex flex-col" style={{ backgroundColor: BG, fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}>
 
       {/* ── Red gradient header ─────────────────────────────────────────── */}
       <div className="relative overflow-hidden flex-shrink-0"

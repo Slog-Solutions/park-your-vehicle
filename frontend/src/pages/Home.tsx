@@ -1613,7 +1613,7 @@ export default function Home() {
       {/* ── Parking Panel — right-side vertical scrollable ─ */}
       {filteredSpaces.length > 0 && !showParkingList && (
         <div
-          className="absolute inset-x-3 bottom-3 z-30 flex max-h-[52vh] flex-col overflow-hidden rounded-[1.35rem] border border-white/70 bg-white/92 shadow-[0_22px_80px_rgba(0,0,0,0.22)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#171717]/92 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-[7.6rem] sm:max-h-none sm:w-[min(440px,calc(100vw-2rem))]"
+          className="absolute inset-x-3 md:bottom-3 bottom-12 z-30 flex max-h-[52vh] flex-col overflow-hidden rounded-[1.35rem] border border-white/70 bg-white/92 shadow-[0_22px_80px_rgba(0,0,0,0.22)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#171717]/92 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-[7.6rem] sm:max-h-none sm:w-[min(440px,calc(100vw-2rem))]"
         >
           {/* Panel header */}
           <div
