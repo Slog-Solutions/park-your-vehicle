@@ -675,7 +675,7 @@ export default function AddVehicle() {
   /* ---------------- UI ---------------- */
 
   return (
-    <div className="min-h-screen bg-[#F2F4F8] md:pb-0 pb-24">
+    <div className=" min-h-screen bg-[#F2F4F8] md:pb-0 pb-24">
 
       {/* HEADER */}
       <div className="bg-red-600 text-white p-4 flex items-center gap-3">
