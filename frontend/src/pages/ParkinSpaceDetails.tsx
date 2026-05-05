@@ -304,7 +304,7 @@ export default function ParkingDetails() {
   const dayPricing = space.pricing?.day;
 
   return (
-    <div className=" min-h-screen bg-gray-100 flex items-start justify-center pt-6 md:pb-6 pb-28 px-4">
+    <div className="  min-h-screen bg-gray-100 flex items-start justify-center pt-6 md:pb-6 pb-28 px-4">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-lg overflow-hidden flex flex-col">
 
         {/* ── Photo carousel ── */}
