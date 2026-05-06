@@ -546,7 +546,7 @@ export default function Front({ onProceed }: Props) {
               <div className="mt-10 flex flex-wrap items-center gap-4">
                 {/* Google Play */}
                 <a
-                  href="https://play.google.com/store"
+                  href="https://play.google.com/store/apps/details?id=com.slog.parkyourvehicle"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="group flex items-center gap-3 rounded-xl bg-white/[0.07] px-5 py-3.5 ring-1 ring-white/10 transition hover:bg-white/[0.13]"
@@ -565,7 +565,7 @@ export default function Front({ onProceed }: Props) {
 
                 {/* App Store */}
                 <a
-                  href="https://apps.apple.com"
+                  href="https://apps.apple.com/in/app/parkyourvehicle-seller/id6765592999"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="group flex items-center gap-3 rounded-xl bg-white/[0.07] px-5 py-3.5 ring-1 ring-white/10 transition hover:bg-white/[0.13]"
