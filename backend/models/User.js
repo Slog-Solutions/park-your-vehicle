@@ -264,8 +264,50 @@ deletedReason: {
 deletedSnapshot: {
   type: Object,
   default: null
-}
-,
+},
+
+// support system references
+
+tickets: [
+  {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Ticket"
+  }
+],
+
+activeTicket: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "Ticket",
+  default: null
+},
+
+lastSupportMessageAt: {
+  type: Date,
+  default: null
+},
+
+supportStats: {
+  totalTickets: {
+    type: Number,
+    default: 0
+  },
+
+  openTickets: {
+    type: Number,
+    default: 0
+  },
+
+  resolvedTickets: {
+    type: Number,
+    default: 0
+  },
+
+  totalCalls: {
+    type: Number,
+    default: 0
+  }
+},
+
   createdAt: {
     type: Date,
     default: Date.now,
@@ -341,6 +383,15 @@ console.log("NOW > UNTIL:", new Date() > new Date(this.disabledUntil));
 
   return false;
 };
+
+userSchema.virtual("supportTickets", {
+  ref: "Ticket",
+  localField: "_id",
+  foreignField: "userId"
+});
+
+
+
 // userSchema.index({ email: 1 });
 userSchema.index({ isCaptain: 1 });
 userSchema.index({ kycStatus: 1 });
