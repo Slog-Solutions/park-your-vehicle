@@ -1448,6 +1448,7 @@
 
 // export default MyBookings;
 
+
 // frontend/src/components/parking/MyBookings.tsx
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
@@ -1636,8 +1637,10 @@ const MyBookings: React.FC = () => {
 
         console.log("🔥 UPDATED STATUS:", updated.status);
 
-        setBookings((prev) =>
-          prev.map((b) =>
+        let existingBooking: Booking | undefined;
+        setBookings((prev) => {
+          existingBooking = prev.find((b) => b._id === updated._id);
+          return prev.map((b) =>
             b._id === updated._id
               ? {
                   ...b,
@@ -1649,8 +1652,24 @@ const MyBookings: React.FC = () => {
                   lateFee: b.lateFee,
                 }
               : b
-          )
-        );
+          );
+        });
+
+        // Auto-open rating popup when booking transitions to completed
+        if (updated.status === "completed") {
+          setTimeout(() => {
+            setBookings((prev) => {
+              const booking = prev.find((b) => b._id === updated._id);
+              if (booking && !booking.buyerRatedSeller) {
+                setRatingBooking(booking);
+                setRatingValue(5);
+                setRatingComment("");
+                setRatingModalOpen(true);
+              }
+              return prev;
+            });
+          }, 700);
+        }
 
         // ── NEW: If this booking had a QR open and payment is now paid, mark as paid ──
         if (updated.paymentStatus === "paid") {
@@ -1670,13 +1689,43 @@ const MyBookings: React.FC = () => {
         setBookings((prev) => prev.map((b) => (b._id === id ? { ...b, status: "overdue" } : b)));
       });
 
-      socketRef.current.on("booking-completed", (payload: any) => {
-        const id = payload?.bookingId;
-        if (!id) return;
-        setBookings((prev) =>
-          prev.map((b) => (b._id === id ? { ...b, status: "completed" } : b))
-        );
-      });
+socketRef.current.on("booking-completed", (payload: any) => {
+  const id = payload?.bookingId;
+
+  if (!id) return;
+
+  setBookings((prev) => {
+    const completedBooking = prev.find((b) => b._id === id);
+
+    // AUTO OPEN RATING POPUP
+    if (
+      completedBooking &&
+      !completedBooking.buyerRatedSeller
+    ) {
+      setTimeout(() => {
+        setRatingBooking({
+          ...completedBooking,
+          status: "completed",
+        });
+
+        setRatingValue(5);
+        setRatingComment("");
+        setRatingModalOpen(true);
+      }, 700);
+    }
+
+    return prev.map((b) =>
+      b._id === id
+        ? {
+            ...b,
+            status: "completed",
+            secondOtp: null,
+            secondOtpExpires: null,
+          }
+        : b
+    );
+  });
+});
     } catch (e) {
       console.warn("socket init failed", e);
     }
@@ -1819,7 +1868,7 @@ const MyBookings: React.FC = () => {
       const token = localStorage.getItem("token");
       // Backend expects: bookingId → /api/payment/create-qr (type: "normal")
       const { data } = await api.post(
-        '/payment/create-qr',
+        'api/payment/create-qr',
         { bookingId: booking._id },
         
       );
