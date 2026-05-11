@@ -5,14 +5,24 @@ const messageSchema = new mongoose.Schema(
     ticketId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Ticket",
-      required: true,
+      required: false,
+      default: null,
+      index: true
+    },
+
+    sessionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "SupportSession",
+      required: false,
+      default: null,
       index: true
     },
 
     senderId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "ParkFinderSecondUser",
-      required: true
+      required: false,
+      default: null
     },
 
     senderRole: {
@@ -57,5 +67,13 @@ const messageSchema = new mongoose.Schema(
 );
 
 messageSchema.index({ ticketId: 1, createdAt: 1 });
+messageSchema.index({ sessionId: 1, createdAt: 1 });
+
+messageSchema.pre("validate", function (next) {
+  if (!this.ticketId && !this.sessionId) {
+    return next(new Error("Either ticketId or sessionId is required"));
+  }
+  next();
+});
 
 export const Message = mongoose.model("Message", messageSchema);

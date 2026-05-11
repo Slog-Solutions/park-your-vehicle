@@ -1,5 +1,16 @@
 import { StatePricing } from "../models/statePricing.model.js";
+import { getRedisClient } from "../config/redis.js";
 
+const clearStatePricingCache = async (state) => {
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      await redis.del('cache:/api/statepricing');
+      await redis.del('cache:/api/statepricing/');
+      if (state) await redis.del(`cache:/api/statepricing/${state}`);
+    } catch (err) {}
+  }
+};
 
  const calculateFee = (fee, baseAmount) => {
   if (!fee) return 0;
@@ -81,6 +92,9 @@ export const upsertStatePricing = async (req, res) => {
       }
     );
 
+    // Clear cache so new pricing takes effect immediately
+    await clearStatePricingCache(state);
+
     res.status(200).json({
       success: true,
       message: "State pricing saved",
@@ -147,6 +161,9 @@ export const deleteStatePricing = async (req, res) => {
         message: "State pricing not found",
       });
     }
+
+    // Clear cache
+    await clearStatePricingCache(deleted.state);
 
     res.status(200).json({
       success: true,

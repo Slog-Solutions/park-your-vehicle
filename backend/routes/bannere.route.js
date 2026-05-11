@@ -8,10 +8,11 @@ import {
 } from "../controllers/banner.controller.js";
 import { protect,  adminOnly } from "../middleware/auth.js";
 import {upload}  from '../middleware/upload.js'
+import { cacheMiddleware } from '../middleware/cache.js';
 
 const router = express.Router();
 // USER
-router.get("/", getBanners);
+router.get("/", cacheMiddleware(3600), getBanners);
 
 // ADMIN
 router.post("/create-banner", protect,  adminOnly, upload.single("image"), createBanner);

@@ -1,6 +1,18 @@
 import { Banner } from "../models/banner.model.js";
 import cloudinary from "../config/cloudinary.js";
 import streamifier from "streamifier";
+import { getRedisClient } from "../config/redis.js";
+
+// Helper to clear banner cache
+const clearBannerCache = async () => {
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      await redis.del('cache:/api/banner');
+      await redis.del('cache:/api/banner/');
+    } catch (err) {}
+  }
+};
 
 //
 // 🔥 UPLOAD HELPER (same as parking)
@@ -51,6 +63,9 @@ export const createBanner = async (req, res) => {
       image: result.secure_url,
       order: order || 0,
     });
+
+    // Clear cache so the new banner appears immediately
+    await clearBannerCache();
 
     return res.status(201).json({
       success: true,
@@ -106,6 +121,9 @@ export const toggleBanner = async (req, res) => {
     banner.isActive = !banner.isActive;
     await banner.save();
 
+    // Clear cache so changes appear immediately
+    await clearBannerCache();
+
     return res.status(200).json({
       success: true,
       message: `Banner ${banner.isActive ? "activated" : "deactivated"}`,
@@ -126,6 +144,9 @@ export const deleteBanner = async (req, res) => {
     const { id } = req.params;
 
     await Banner.findByIdAndDelete(id);
+
+    // Clear cache so changes appear immediately
+    await clearBannerCache();
 
     return res.status(200).json({
       success: true,
