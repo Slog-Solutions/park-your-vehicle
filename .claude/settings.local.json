@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(Get-ChildItem -Path \"c:\\\\Users\\\\SLOG 8\\\\Desktop\\\\shubham\\\\test_park\\\\backend\\\\chatsupport\\\\\" -File -Force)"
+    ]
+  }
+}

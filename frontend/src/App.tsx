@@ -41,22 +41,21 @@ import CaptainDashboard from "./pages/CaptainDashboard";
 import RequireAuth from "./components/RequireAuth";
 
 import SuperAdminDashboard from "./pages/SuperAdminDashboard";
-// In carsix/test_park/frontend/src/App.tsx
-
-// ... near line 42
-
-import SupportBot from "./components/SupportBot"; // <-- ADD THIS LINE
+import SupportBot from "./components/SupportBot";
+import SupportWidget from "./chatsupport/SupportWidget";
 import DeleteAccount from "./pages/DeleteAccount";
 import NotificationsScreen from "./pages/NotificationsScreen";
 import { SocketProvider } from "./context/SocketContext";
 import GuestLoginPlaceholder from "./components/GuestLoginPlaceholder";
 import TermsAndConditions from "./pages/TermsAndConditions";
 import ProfileCompletionSheet from "./components/ProfileCompletionSheet";
-import HelpSupport from "./pages/HelpSupport";
+import { SupportProvider } from "./chatsupport/context/SupportContext";
+import SupportPage from "./chatsupport/SupportPage";
 
 export default function App() {
   return (
     <AuthProvider>
+      <SupportProvider  >
       <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
         <RoleProvider>
           <MapProvider>
@@ -69,6 +68,8 @@ export default function App() {
           </MapProvider>
         </RoleProvider>
       </GoogleOAuthProvider>
+      </SupportProvider>
+
     </AuthProvider>
   );
 }
@@ -286,7 +287,7 @@ function AppRoutes() {
 
         {/* Misc open pages */}
         <Route path="/favorite" element={<Favorites />} />
-        <Route path="/help" element={<HelpSupport />} />
+        <Route path="/help" element={<SupportPage />} />
         <Route path="/profileuser" element={<Profile />} />
 
         {/* Dynamic role-based route groups */}
@@ -306,6 +307,7 @@ function AppRoutes() {
       )}
 
        <SupportBot />
+       <SupportWidget />
     </div>
   );
 }

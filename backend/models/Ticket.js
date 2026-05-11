@@ -1,4 +1,3 @@
-
 import mongoose from 'mongoose'
 
 const ticketSchema = new mongoose.Schema(
@@ -8,8 +7,8 @@ const ticketSchema = new mongoose.Schema(
   ref: "ParkFinderSecondUser",
   required: true
 },
-    userRole: { type: String, enum: ["buyer", "seller"], required: true },
-    userName: { type: String, required: true },
+    userRole: { type: String, enum: ["buyer", "seller"], default: "buyer" },
+    userName: { type: String, default: "User" },
     userPhone: { type: String },
     subject: { type: String, required: true, trim: true },
     category: {
@@ -31,6 +30,7 @@ const ticketSchema = new mongoose.Schema(
   default: null
 },
       agentName: { type: String, default: null },
+      agentPhone: { type: String, default: null },
       assignedAt: { type: Date, default: null },
     },
     resolvedAt: { type: Date, default: null },
@@ -55,4 +55,4 @@ ticketSchema.virtual("calls", {
 ticketSchema.index({ userId: 1, status: 1 });
 ticketSchema.index({ createdAt: -1 });
 
-export default Ticket= mongoose.model("Ticket", ticketSchema);
+export  const Ticket= mongoose.model("Ticket", ticketSchema);

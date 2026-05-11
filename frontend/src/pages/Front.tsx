@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
+import { useSupport } from '../chatsupport/context/SupportContext';
 import { GeocodingResult } from '../utils/geocoding';
 import { useMapContext } from '../context/MapContext';
 import { SearchOverlay } from './SearchOverlayProps';
@@ -123,6 +124,7 @@ interface Props {
 export default function Front({ onProceed }: Props) {
   const { viewport, setViewport } = useMapContext();
   const navigate = useNavigate();
+  const { openWidget } = useSupport();
   const reduceMotion = useReducedMotion();
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -707,7 +709,7 @@ export default function Front({ onProceed }: Props) {
 
       <div className="mt-5 space-y-3 text-sm">
         <button
-          onClick={() => navigate('/help')}
+          onClick={openWidget}
           className="block text-black/60 hover:text-black transition"
         >
           Help & Support

@@ -14,8 +14,10 @@ import { v4 as uuidv4 } from 'uuid';
 
 // App internals
 import connectDB from './config/db.js';
+import { connectRedis } from './config/redis.js';
 import { startBookingReminderCron } from './cronjob.js';
 import { protect } from './middleware/auth.js';
+
 
 // Route modules
 import authRoutes from './routes/auth.js';
@@ -39,10 +41,18 @@ import supportRoutes from './routes/support.js';
 // Swagger
 import swaggerUi from 'swagger-ui-express';
 import { swaggerSpec } from './swagger.js';
-import Api from 'twilio/lib/rest/Api.js';
 
 //coupon
-import couponRoutes from './routes/coupon.routes.js'
+import couponRoutes from './routes/coupon.routes.js';
+
+// Chat Support
+import ticketRoutes from './chatsupport/ticket/ticket.routes.js';
+import chatRoutes from './chatsupport/chat/chat.routes.js';
+import voiceRoutes from './chatsupport/voice/voice.routes.js';
+import aiRoutes from './chatsupport/ai/ai.routes.js';
+import exotelWebhook from './chatsupport/voice/voice.webhook.js';
+import { handleIncomingMessage } from './chatsupport/chat/chat.service.js';
+import { Message } from './models/Message.js';
 
 // ------------------------------
 // Environment
@@ -60,18 +70,20 @@ if (!hasMongo) {
 // ------------------------------
 // Database
 try {
-  // connectDB should read process.env.MONGODB_URI internally
   connectDB();
 } catch (err) {
   console.error('connectDB() threw an error:', err);
 }
+
+// Redis — optional, won't crash server if unavailable
+connectRedis().catch(() => {});
 
 // ------------------------------
 // Allowed CORS origins
 const AllowedOrigin = [
   process.env.FRONTEND_URL,
   process.env.FRONTEND_DEV_URL,
-  'http://localhost:5173',
+  'http://localhost:5174',
   'http://localhost:3000',
   'https://apark-phi.vercel.app',
   '*',
@@ -162,6 +174,12 @@ app.use('/api/seller-rating', sellerToBuyerRatingRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/partner/v1', partnerRoutes);
 
+app.use('/api/tickets', protect, ticketRoutes);
+app.use('/api/chat', protect, chatRoutes);
+app.use('/api/voice', protect, voiceRoutes);
+app.use('/api/ai', aiRoutes);
+app.use('/webhooks/exotel', exotelWebhook);
+
 //hire captain
 import hireCaptain from './routes/captain.routes.js'
 app.use('/api',hireCaptain)
@@ -183,6 +201,8 @@ import userTerms from './routes/userTerm.js'
 app.use("/api/user-term",userTerms)
 import sellerTerms from './routes/sellerTerm.js'
 app.use("/api/seller-term",sellerTerms)
+
+
 
 // ------------------------------
 // Multer (initialize ONLY if/when needed for multipart endpoints)
@@ -295,6 +315,58 @@ socket.on("join-provider-bookings", (providerId) => {
 
   console.log(`User joined room: ${room}`);
 });
+
+  // ── Support Chat Socket Handlers ─────────────────────────────────────────
+  const socketUserId = socket.handshake.auth?.userId;
+  const socketUserName = socket.handshake.auth?.name || "User";
+  const socketUserRole = socket.handshake.auth?.role || "buyer";
+
+  socket.on('join_ticket', async ({ ticketId }) => {
+    if (!ticketId) return;
+    socket.join(`ticket_${ticketId}`);
+    try {
+      const messages = await Message.find({ ticketId })
+        .sort({ createdAt: 1 }).limit(50).lean();
+      socket.emit('joined', { messages });
+    } catch (e) {
+      socket.emit('joined', { messages: [] });
+    }
+  });
+
+  socket.on('send_message', async ({ ticketId, message }) => {
+    if (!ticketId || !message?.trim()) return;
+    try {
+      const { userMsg, aiMsg } = await handleIncomingMessage({
+        ticketId,
+        senderId: socketUserId,
+        senderRole: socketUserRole,
+        senderName: socketUserName,
+        message,
+      });
+      io.to(`ticket_${ticketId}`).emit('new_message', { message: userMsg });
+      if (aiMsg) {
+        setTimeout(() => {
+          io.to(`ticket_${ticketId}`).emit('new_message', { message: aiMsg });
+        }, 800);
+      }
+    } catch (e) {
+      console.error('[Support Socket] send_message error:', e.message);
+    }
+  });
+
+  socket.on('leave_ticket', ({ ticketId }) => {
+    if (ticketId) socket.leave(`ticket_${ticketId}`);
+  });
+
+  socket.on('typing', ({ ticketId, isTyping }) => {
+    if (!ticketId) return;
+    socket.to(`ticket_${ticketId}`).emit('typing', {
+      userId: socketUserId,
+      name: socketUserName,
+      isTyping,
+    });
+  });
+  // ── End Support Chat ──────────────────────────────────────────────────────
 
   socket.on('disconnect', () => {
     try {

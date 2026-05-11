@@ -1,0 +1,39 @@
+import { Queue } from "bullmq";
+import { getRedisClient } from "../../config/redis.js";
+
+let notificationQueue = null;
+
+const getQueue = () => {
+  if (!notificationQueue) {
+    const client = getRedisClient();
+    if (!client) return null;
+    notificationQueue = new Queue("notifications", {
+      connection: client,
+      defaultJobOptions: {
+        attempts: 3,
+        backoff: { type: "exponential", delay: 1000 },
+        removeOnComplete: 100,
+        removeOnFail: 200,
+      },
+    });
+  }
+  return notificationQueue;
+};
+
+// Silently skip if Redis is not configured — never blocks the main request
+export default {
+  add: async (name, data) => {
+    try {
+      const q = getQueue();
+      if (!q) return; // Redis not running, skip gracefully
+      await Promise.race([
+        q.add(name, data),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("queue timeout")), 2000)
+        ),
+      ]);
+    } catch (err) {
+      console.warn("[QUEUE] Skipped job:", name, "-", err.message);
+    }
+  },
+};
