@@ -83,6 +83,7 @@ export const SupportProvider: React.FC<
 > = ({ children }) => {
   // Get logged-in user from AuthContext
   const { user, isAuthenticated } = useAuth();
+  const resolvedUserId = user?.id || user?._id;
 
   const [tickets, setTickets] = useState<Ticket[]>(
     []
@@ -160,25 +161,18 @@ export const SupportProvider: React.FC<
   // ── Socket Init ─────────────────────────────────────────────────────────
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id) return;
+    if (!isAuthenticated || !resolvedUserId) return;
 
-    const s = getSocket(user);
-
+    const s = getSocket({ ...user, id: resolvedUserId });
     setSocket(s);
-
     loadTickets();
 
-    return () => {
-      try {
-        s?.disconnect?.();
-      } catch (error) {
-        console.error(
-          "Socket cleanup failed",
-          error
-        );
-      }
-    };
-  }, [user?.id, isAuthenticated, loadTickets]);
+    // Do NOT disconnect on cleanup — disconnecting removes the socket from all
+    // ticket rooms, so any message sent by a captain/seller while the effect
+    // re-runs (e.g. React StrictMode) would be missed.
+    // The socket is cleaned up only on explicit logout / page unload.
+    return () => { /* intentionally empty — keep socket alive */ };
+  }, [resolvedUserId, isAuthenticated, loadTickets]);
 
   // ── Context Value ───────────────────────────────────────────────────────
 

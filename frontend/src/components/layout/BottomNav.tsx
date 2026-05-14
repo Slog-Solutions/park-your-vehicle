@@ -3,7 +3,6 @@ import {
   LucideHome,
   LucideParkingMeter,
   BellRing,
-  UserCircle,
   Menu,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -12,13 +11,13 @@ interface BottomNavProps {
   currentPage: string;
   onNavigate: (page: string) => void;
   onOpenDrawer: () => void;
+  ticketCount?: number;
 }
 
 const navItems = [
-  { icon: LayoutDashboard, label: 'Dashboard', id: 'dashboard' },
-  { icon: LucideParkingMeter, label: 'Spaces', id: 'spaces' },
-  { icon: BellRing, label: 'Requests', id: 'requests' },
-  { icon: UserCircle, label: 'Profile', id: 'Profile' },
+  { icon: LayoutDashboard,    label: 'Dashboard',  id: 'dashboard' },
+  { icon: LucideParkingMeter, label: 'Spaces',     id: 'spaces' },
+  { icon: BellRing,           label: 'Requests',   id: 'requests' },
 ];
 
 export function BottomNav({ currentPage, onNavigate, onOpenDrawer }: BottomNavProps) {
@@ -36,22 +35,23 @@ export function BottomNav({ currentPage, onNavigate, onOpenDrawer }: BottomNavPr
           <span className="text-xs mt-1 font-medium">Home</span>
         </button>
 
-        {navItems.map(({ icon: Icon, label, id }) => (
-          <button
-            key={id}
-            onClick={() => onNavigate(id)}
-            className={`flex flex-col items-center py-3 flex-1 transition-colors duration-200 ${
-              currentPage === id
-                ? 'text-primary-500'
-                : 'text-gray-600 dark:text-gray-400'
-            }`}
-          >
-            <Icon className="h-6 w-6" />
-            <span className="text-xs mt-1 font-medium">{label}</span>
-          </button>
-        ))}
+        {navItems.map(({ icon: Icon, label, id }) => {
+          const isActive = currentPage === id;
+          return (
+            <button
+              key={id}
+              onClick={() => onNavigate(id)}
+              className={`flex flex-col items-center py-3 flex-1 transition-colors duration-200 ${
+                isActive ? 'text-primary-500' : 'text-gray-600 dark:text-gray-400'
+              }`}
+            >
+              <Icon className="h-6 w-6" />
+              <span className="text-xs mt-1 font-medium">{label}</span>
+            </button>
+          );
+        })}
 
-        {/* Menu (opens drawer) */}
+        {/* More drawer */}
         <button
           onClick={onOpenDrawer}
           className="flex flex-col items-center py-3 flex-1 text-gray-600 dark:text-gray-400 transition-colors duration-200"

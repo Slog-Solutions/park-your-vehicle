@@ -120,7 +120,9 @@ if (existingUser) {
 
 export const getCaptainParkingSpaces = async (req, res) => {
   try {
-    console.log("id : ",req.user.id,)
+    console.log("REQ USER =>", req.user);
+console.log("REQ USER ID =>", req.user.id);
+console.log("REQ USER _ID =>", req.user._id);
 const captain = await HiredCaptain.findOne({
   user: req.user.id,
 });
@@ -144,15 +146,13 @@ if (!captain) {
 
     // 🔥 get parking within range
 const parkings = await ParkingSpace.find({
-  $expr: {
-    $and: [
-      { $gte: [{ $toInt: "$address.zipCode" }, from] },
-      { $lte: [{ $toInt: "$address.zipCode" }, to] }
-    ]
-  }
+  pincodeNumber: {
+    $gte: Number(from),
+    $lte: Number(to),
+  },
 })
-    .populate("owner", "name email") // optional
-    .sort({ createdAt: -1 });
+  .populate("owner", "name email")
+  .sort({ createdAt: -1 });
 
     return res.status(200).json({
       success: true,

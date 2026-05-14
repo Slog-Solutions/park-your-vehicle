@@ -1868,7 +1868,7 @@ socketRef.current.on("booking-completed", (payload: any) => {
       const token = localStorage.getItem("token");
       // Backend expects: bookingId → /api/payment/create-qr (type: "normal")
       const { data } = await api.post(
-        'api/payment/create-qr',
+        '/payment/create-qr',
         { bookingId: booking._id },
         
       );

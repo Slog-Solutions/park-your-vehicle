@@ -27,7 +27,7 @@ const messageSchema = new mongoose.Schema(
 
     senderRole: {
       type: String,
-      enum: ["buyer", "seller", "agent", "ai", "system"],
+      enum: ["buyer", "seller", "agent", "captain", "ai", "system"],
       required: true
     },
 

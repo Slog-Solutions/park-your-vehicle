@@ -13,11 +13,6 @@ export const listParkingSpacesForCaptain = async (req, res) => {
       filter.status = 'pending';
     }
 
-    // Optionally: if you want captains to only see spaces in their city/area:
-    // if (req.user.captainAreas && req.user.captainAreas.length) {
-    //   filter['address.city'] = { $in: req.user.captainAreas };
-    // }
-
     const spaces = await ParkingSpace.find(filter)
       .populate('owner', 'name email')
       .sort({ createdAt: -1 })
