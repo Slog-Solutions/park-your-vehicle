@@ -30,7 +30,7 @@ function AdminRequest() {
   // Fetch data from backend
   const fetchAdminData = async () => {
     try {
-      const res = await api.get("/get-requested-data");
+      const res = await api.get("/api/get-requested-data");
       setData(res.data.data || []);
     } catch (err) {
       console.error(err);

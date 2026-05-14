@@ -22,12 +22,12 @@ interface MobileDrawerProps {
 }
 
 const menuItems = [
-  { icon: PlusSquare, label: 'Register Space', id: 'register' },
-  { icon: LucideParkingMeter, label: 'Spaces', id: 'spaces' },
-  { icon: BellRing, label: 'Requests', id: 'requests' },
-  { icon: CalendarDays, label: 'Walk-in Booking', id: 'walkin-booking' },
-  { icon: LayoutDashboard, label: 'Walk-in List', id: 'walkin-list' },
-  { icon: WalletCards, label: 'Your Pass', id: 'your-pass' },
+  { icon: PlusSquare,         label: 'Register Space',   id: 'register' },
+  { icon: LucideParkingMeter, label: 'Spaces',           id: 'spaces' },
+  { icon: BellRing,           label: 'Requests',         id: 'requests' },
+  { icon: CalendarDays,       label: 'Walk-in Booking',  id: 'walkin-booking' },
+  { icon: LayoutDashboard,    label: 'Walk-in List',     id: 'walkin-list' },
+  { icon: WalletCards,        label: 'Your Pass',        id: 'your-pass' },
 ];
 
 export function MobileDrawer({
@@ -38,13 +38,8 @@ export function MobileDrawer({
   darkMode,
   onToggleDarkMode,
 }: MobileDrawerProps) {
-  // Lock body scroll when drawer is open
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
+    document.body.style.overflow = isOpen ? 'hidden' : '';
     return () => { document.body.style.overflow = ''; };
   }, [isOpen]);
 
@@ -83,30 +78,31 @@ export function MobileDrawer({
           </button>
         </div>
 
-        {/* Menu items */}
+        {/* Menu */}
         <nav className="flex-1 overflow-y-auto px-4 py-4">
           <ul className="space-y-1">
-            {menuItems.map(({ icon: Icon, label, id }) => (
-              <li key={id}>
-                <button
-                  onClick={() => handleNavigate(id)}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 ${
-                    currentPage === id
-                      ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400'
-                      : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
-                  }`}
-                >
-                  <Icon className={`h-5 w-5 flex-shrink-0 ${
-                    currentPage === id ? 'text-primary-500' : 'text-gray-500 dark:text-gray-400'
-                  }`} />
-                  <span className="font-medium text-sm">{label}</span>
-                </button>
-              </li>
-            ))}
+            {menuItems.map(({ icon: Icon, label, id }) => {
+              const isActive = currentPage === id;
+              return (
+                <li key={id}>
+                  <button
+                    onClick={() => handleNavigate(id)}
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 ${
+                      isActive
+                        ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400'
+                        : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
+                    }`}
+                  >
+                    <Icon className={`h-5 w-5 flex-shrink-0 ${isActive ? 'text-primary-500' : 'text-gray-500 dark:text-gray-400'}`} />
+                    <span className="font-medium text-sm flex-1 text-left">{label}</span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </nav>
 
-        {/* Theme toggle at bottom */}
+        {/* Theme toggle */}
         <div className="px-4 py-4 border-t border-gray-200 dark:border-gray-800">
           <div className="flex items-center justify-between px-4 py-3 rounded-lg bg-gray-50 dark:bg-gray-800">
             <span className="font-medium text-sm text-gray-600 dark:text-gray-400">Theme</span>
@@ -114,7 +110,7 @@ export function MobileDrawer({
               role="switch"
               aria-checked={darkMode}
               tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleDarkMode(); } }}
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleDarkMode(); } }}
               onClick={onToggleDarkMode}
               title={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
               className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 cursor-pointer ${
@@ -127,11 +123,7 @@ export function MobileDrawer({
               <div className="pointer-events-none absolute right-1.5">
                 {!darkMode ? <Sun className="h-4 w-4 text-primary-500" /> : null}
               </div>
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                  darkMode ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
+              <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${darkMode ? 'translate-x-6' : 'translate-x-1'}`} />
             </div>
           </div>
         </div>

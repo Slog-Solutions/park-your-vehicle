@@ -175,11 +175,15 @@ app.use('/api/seller-rating', sellerToBuyerRatingRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/partner/v1', partnerRoutes);
 
+//support
 app.use('/api/tickets', protect, ticketRoutes);
 app.use('/api/chat', protect, chatRoutes);
 app.use('/api/voice', protect, voiceRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/webhooks/exotel', exotelWebhook);
+import supportContextRoutes from "./chatsupport/supportContext.routes.js";
+
+app.use("/api/support/context", supportContextRoutes);
 
 //hire captain
 import hireCaptain from './routes/captain.routes.js'
@@ -310,12 +314,26 @@ socket.on("join-provider-bookings", (providerId) => {
 
   socket.on("join-user", (userId) => {
   if (!userId) return;
-
   const room = `user-${userId}`;
   socket.join(room);
-
   console.log(`User joined room: ${room}`);
 });
+
+  // Seller joins their own notification room (receives new_buyer_ticket events)
+  socket.on("join-seller", (sellerId) => {
+    if (!sellerId) return;
+    const room = `seller-${sellerId}`;
+    socket.join(room);
+    console.log(`Seller joined room: ${room}`);
+  });
+
+  // Captain joins their own notification room (receives new_user_ticket events)
+  socket.on("join-captain", (captainUserId) => {
+    if (!captainUserId) return;
+    const room = `captain-${captainUserId}`;
+    socket.join(room);
+    console.log(`Captain joined room: ${room}`);
+  });
 
   // ── Support Chat Socket Handlers ─────────────────────────────────────────
   const socketUserId = socket.handshake.auth?.userId;

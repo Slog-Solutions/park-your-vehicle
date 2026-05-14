@@ -18,7 +18,7 @@ export interface Ticket {
 
 export interface Message {
   _id: string;
-  senderRole: "user" | "ai" | "agent" | "system";
+  senderRole: "buyer" | "seller" | "ai" | "agent" | "system";
   message: string;
   createdAt?: string;
 }
@@ -89,6 +89,14 @@ export const ticketApi = {
 
   agentQueue: (params?: Record<string, string | number>): Promise<TicketListResponse> =>
     supportApi.get("/tickets/agent/queue", { params }),
+
+  // Seller-specific: tickets raised by buyers who booked their parking space
+  sellerQueue: (params?: Record<string, string | number>): Promise<TicketListResponse> =>
+    supportApi.get("/tickets/seller/my-tickets", { params }),
+
+  // Captain-specific: tickets routed to a captain by their pincode area
+  captainQueue: (params?: Record<string, string | number>): Promise<TicketListResponse> =>
+    supportApi.get("/tickets/captain/my-tickets", { params }),
 };
 
 export const supportSessionApi = {
@@ -100,6 +108,10 @@ export const supportSessionApi = {
 
   sendMessage: (sessionId: string, message: string): Promise<SupportSessionChatResponse> =>
     supportApi.post(`/support/sessions/${sessionId}/messages`, { message }),
+
+  // Backend controller ignores the :type param and always returns all three sections
+  getSupportContext: () =>
+    supportApi.get(`/support/context/booking`),
 };
 
 // ── Chat ──────────────────────────────────────────────────────────────────────

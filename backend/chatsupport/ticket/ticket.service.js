@@ -89,3 +89,34 @@ export const getOpenTickets = async ({ page, limit }) => {
   ]);
   return { tickets, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
 };
+
+// Tickets raised by buyers who booked a parking space owned by this seller
+export const getSellerTickets = async (sellerId, { status, page, limit }) => {
+  const filter = { "metadata.sellerId": sellerId };
+  if (status) filter.status = status;
+  const skip = (page - 1) * limit;
+  const [tickets, total] = await Promise.all([
+    Ticket.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Ticket.countDocuments(filter),
+  ]);
+  return { tickets, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
+};
+
+// Tickets routed to a captain based on their pincode area.
+// captainIds can be a string or array (User._id and/or HiredCaptain._id).
+export const getCaptainTickets = async (captainIds, { status, page, limit }) => {
+  const ids = Array.isArray(captainIds) ? captainIds : [captainIds];
+  const filter = {
+    $or: [
+      { "metadata.captainId":     { $in: ids } },
+      { "metadata.captainHiredId": { $in: ids } },
+    ],
+  };
+  if (status) filter.status = status;
+  const skip = (page - 1) * limit;
+  const [tickets, total] = await Promise.all([
+    Ticket.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Ticket.countDocuments(filter),
+  ]);
+  return { tickets, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
+};

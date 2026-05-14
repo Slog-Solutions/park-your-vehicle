@@ -103,6 +103,7 @@ const SupportPage: React.FC = () => {
             )}
           </div>
 
+          {/* + New button — always visible for authenticated users on list view */}
           {view === "list" && isAuthenticated && (
             <button
               onClick={() => setView("create")}

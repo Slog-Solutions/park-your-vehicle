@@ -6,8 +6,6 @@ import { motion, AnimatePresence } from "framer-motion";
 type SpaceStatus = "pending" | "approved" | "rejected";
 type FilterStatus = SpaceStatus | "all";
 
-
-
 interface ParkingSpace {
   _id: string;
   title: string;
@@ -18,7 +16,7 @@ interface ParkingSpace {
     state?: string;
   };
   priceParking: number;
-  status: SpaceStatus | "submitted"; // allow backend raw value during fetch
+  status: SpaceStatus | "submitted";
   createdAt?: string;
   images?: string[];
 }
@@ -50,7 +48,6 @@ export default function CaptainDashboard() {
 
       setSpaces(mappedSpaces);
 
-      // Stats from mapped statuses
       setStats({
         total: mappedSpaces.length,
         pending: mappedSpaces.filter((s) => s.status === "pending").length,
@@ -75,7 +72,6 @@ export default function CaptainDashboard() {
 
   const updateStatus = async (spaceId: string, status: "approved" | "rejected") => {
     try {
-      // Map frontend approved -> backend submitted
       const backendStatus = status === "approved" ? "submitted" : status;
       await api.patch(`/captain/parkingspaces/${spaceId}/status`, { status: backendStatus });
       await fetchSpaces();
@@ -100,14 +96,10 @@ export default function CaptainDashboard() {
 
   const getStatusIcon = (status: SpaceStatus) => {
     switch (status) {
-      case "approved":
-        return "✅";
-      case "rejected":
-        return "❌";
-      case "pending":
-        return "⏳";
-      default:
-        return "📦";
+      case "approved": return "✅";
+      case "rejected": return "❌";
+      case "pending":  return "⏳";
+      default:         return "📦";
     }
   };
 
@@ -217,12 +209,10 @@ export default function CaptainDashboard() {
                 <label className="text-sm font-semibold text-gray-500">Title</label>
                 <p className="text-lg font-semibold text-gray-800">{space.title}</p>
               </div>
-
               <div>
                 <label className="text-sm font-semibold text-gray-500">Description</label>
                 <p className="text-gray-700">{space.description}</p>
               </div>
-
               <div>
                 <label className="text-sm font-semibold text-gray-500">Location</label>
                 <p className="text-gray-700">
@@ -237,14 +227,12 @@ export default function CaptainDashboard() {
                 <label className="text-sm font-semibold text-gray-500">Price</label>
                 <p className="text-2xl font-bold text-green-600">₹{space.priceParking}/hour</p>
               </div>
-
               <div>
                 <label className="text-sm font-semibold text-gray-500">Current Status</label>
                 <span className={`inline-block px-3 py-1 rounded-full text-sm font-semibold text-white ${getStatusColor(space.status as SpaceStatus)}`}>
                   {currentStatusLabel}
                 </span>
               </div>
-
               {space.createdAt && (
                 <div>
                   <label className="text-sm font-semibold text-gray-500">Submitted</label>
@@ -263,22 +251,12 @@ export default function CaptainDashboard() {
           <div className="flex gap-3">
             {space.status === "pending" ? (
               <>
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={() => handleStatusUpdate("approved")}
-                  disabled={updating}
-                  className="flex-1 bg-gradient-to-r from-green-500 to-emerald-600 text-white py-4 rounded-xl font-bold text-lg hover:shadow-lg transition-all duration-300 disabled:opacity-50"
-                >
+                <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => handleStatusUpdate("approved")} disabled={updating}
+                  className="flex-1 bg-gradient-to-r from-green-500 to-emerald-600 text-white py-4 rounded-xl font-bold text-lg hover:shadow-lg transition-all duration-300 disabled:opacity-50">
                   {updating ? "Approving..." : "✅ Approve Space"}
                 </motion.button>
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={() => handleStatusUpdate("rejected")}
-                  disabled={updating}
-                  className="flex-1 bg-gradient-to-r from-red-500 to-rose-600 text-white py-4 rounded-xl font-bold text-lg hover:shadow-lg transition-all duration-300 disabled:opacity-50"
-                >
+                <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => handleStatusUpdate("rejected")} disabled={updating}
+                  className="flex-1 bg-gradient-to-r from-red-500 to-rose-600 text-white py-4 rounded-xl font-bold text-lg hover:shadow-lg transition-all duration-300 disabled:opacity-50">
                   {updating ? "Rejecting..." : "❌ Reject Space"}
                 </motion.button>
               </>
@@ -306,16 +284,16 @@ export default function CaptainDashboard() {
 
         {/* Stats */}
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          <StatsCard title="Total Spaces" value={stats.total} color="bg-gradient-to-r from-blue-500 to-cyan-500" icon="📊" />
-          <StatsCard title="Pending Review" value={stats.pending} color="bg-gradient-to-r from-yellow-500 to-amber-500" icon="⏳" />
-          <StatsCard title="Approved" value={stats.approved} color="bg-gradient-to-r from-green-500 to-emerald-500" icon="✅" />
-          <StatsCard title="Rejected" value={stats.rejected} color="bg-gradient-to-r from-red-500 to-rose-500" icon="❌" />
+          <StatsCard title="Total Spaces" value={stats.total}    color="bg-gradient-to-r from-blue-500 to-cyan-500"    icon="📊" />
+          <StatsCard title="Pending Review" value={stats.pending}  color="bg-gradient-to-r from-yellow-500 to-amber-500"  icon="⏳" />
+          <StatsCard title="Approved"     value={stats.approved} color="bg-gradient-to-r from-green-500 to-emerald-500" icon="✅" />
+          <StatsCard title="Rejected"     value={stats.rejected} color="bg-gradient-to-r from-red-500 to-rose-500"      icon="❌" />
         </motion.div>
 
         {/* Filters */}
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="flex flex-wrap gap-3 mb-8 justify-center">
-          <FilterButton status="all" count={stats.total} isActive={activeFilter === "all"} />
-          <FilterButton status="pending" count={stats.pending} isActive={activeFilter === "pending"} />
+          <FilterButton status="all"      count={stats.total}    isActive={activeFilter === "all"} />
+          <FilterButton status="pending"  count={stats.pending}  isActive={activeFilter === "pending"} />
           <FilterButton status="approved" count={stats.approved} isActive={activeFilter === "approved"} />
           <FilterButton status="rejected" count={stats.rejected} isActive={activeFilter === "rejected"} />
         </motion.div>
@@ -332,15 +310,7 @@ export default function CaptainDashboard() {
           <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
             <AnimatePresence mode="popLayout">
               {filteredSpaces.map((space) => (
-                <motion.div
-                  key={space._id}
-                  layout
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, height: 0, margin: 0 }}
-                  transition={{ duration: 0.2 }}
-                  className="overflow-hidden"
-                >
+                <motion.div key={space._id} layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0, margin: 0 }} transition={{ duration: 0.2 }} className="overflow-hidden">
                   <SpaceCard space={space} />
                 </motion.div>
               ))}
@@ -356,9 +326,7 @@ export default function CaptainDashboard() {
               {activeFilter === "all" ? "No Spaces Found" : `No ${activeFilter} Spaces`}
             </h3>
             <p className="text-gray-500">
-              {activeFilter === "all"
-                ? "There are no parking spaces to display."
-                : `There are no ${activeFilter} parking spaces at the moment.`}
+              {activeFilter === "all" ? "There are no parking spaces to display." : `There are no ${activeFilter} parking spaces at the moment.`}
             </p>
           </motion.div>
         )}

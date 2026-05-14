@@ -1,17 +1,29 @@
 import { handleIncomingMessage, getMessages as fetchMessages, markMessagesRead } from "./chat.service.js";
 import { Ticket } from "../../models/Ticket.js";
 
-const VALID_ROLES = ["buyer", "seller", "agent", "ai", "system"];
+const VALID_ROLES = ["buyer", "seller", "agent", "captain", "ai", "system"];
 
 const resolveRole = (user) => {
+  // Captain users have isCaptain:true on the User model, not necessarily role:"captain"
+  if (user?.isCaptain || user?.isCaptainHired) return "captain";
   const r = user?.role;
   return VALID_ROLES.includes(r) ? r : "buyer";
 };
 
-const isAllowed = (ticket, user) => {
-  const owner = ticket.userId?.toString() === (user?._id || user?.id)?.toString();
-  const staff = user?.role === "agent" || user?.role === "admin" || user?.isAdmin;
-  return owner || staff;
+const isAllowed = async (ticket, user) => {
+  const uid = (user?._id || user?.id)?.toString();
+  if (!uid) return false;
+
+  const owner        = ticket.userId?.toString() === uid;
+  const staff        = user?.role === "agent" || user?.role === "admin" || user?.isAdmin;
+  const linkedSeller = ticket?.metadata?.sellerId?.toString() === uid;
+
+  // Captains (isCaptain:true on the User model) are area support workers.
+  // Area-level filtering is already enforced by getCaptainQueue when fetching
+  // tickets, so any authenticated captain may read/write tickets they can see.
+  const isCaptainUser = user?.isCaptain || user?.isCaptainHired;
+
+  return owner || staff || linkedSeller || isCaptainUser;
 };
 
 // GET /chat/:ticketId/messages
@@ -21,13 +33,13 @@ export const getMessages = async (req, res) => {
 
   const ticket = await Ticket.findById(ticketId).lean();
   if (!ticket) return res.status(404).json({ error: "Ticket not found" });
-  if (!isAllowed(ticket, req.user)) return res.status(403).json({ error: "Forbidden" });
+  if (!await isAllowed(ticket, req.user)) return res.status(403).json({ error: "Forbidden" });
 
   const result = await fetchMessages(ticketId, { page: +page, limit: +limit });
   res.json({ success: true, ...result });
 };
 
-// POST /chat/:ticketId/messages — saves user msg, triggers AI reply, returns both
+// POST /chat/:ticketId/messages
 export const sendMessage = async (req, res) => {
   const { ticketId } = req.params;
   const { message } = req.body;
@@ -35,7 +47,7 @@ export const sendMessage = async (req, res) => {
 
   const ticket = await Ticket.findById(ticketId).lean();
   if (!ticket) return res.status(404).json({ error: "Ticket not found" });
-  if (!isAllowed(ticket, req.user)) return res.status(403).json({ error: "Forbidden" });
+  if (!await isAllowed(ticket, req.user)) return res.status(403).json({ error: "Forbidden" });
 
   const { userMsg, aiMsg } = await handleIncomingMessage({
     ticketId,
@@ -45,12 +57,19 @@ export const sendMessage = async (req, res) => {
     message,
   });
 
-  // Return both messages so the client can display them immediately
-  res.status(201).json({
-    success: true,
-    message: userMsg,
-    aiMessage: aiMsg || null,
-  });
+  // Broadcast to socket room so buyer+seller both receive in real-time
+  // even when the sender used this REST endpoint instead of the socket path.
+  const io = req.app.get("io");
+  if (io) {
+    io.to(`ticket_${ticketId}`).emit("new_message", { message: userMsg });
+    if (aiMsg) {
+      setTimeout(() => {
+        io.to(`ticket_${ticketId}`).emit("new_message", { message: aiMsg });
+      }, 800);
+    }
+  }
+
+  res.status(201).json({ success: true, message: userMsg, aiMessage: aiMsg || null });
 };
 
 // PATCH /chat/:ticketId/read

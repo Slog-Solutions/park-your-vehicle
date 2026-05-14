@@ -4,7 +4,7 @@ import { format } from "date-fns";
 interface Message {
   _id?: string;
   senderId?: string;
-  senderRole: "user" | "ai" | "agent" | "system";
+  senderRole: "buyer" | "seller" | "ai" | "agent" | "captain" | "system";
   senderName?: string;
   message: string;
   createdAt?: string | Date;
@@ -75,6 +75,31 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, currentUserId })
     );
   }
 
+  // ── Seller (parking host) — shown from the left side like an agent ──────────
+  if (role === "seller" && !isOwn) {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4, marginBottom: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 4 }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: "#059669", background: "#d1fae5", padding: "2px 8px", borderRadius: 10 }}>
+            🏪 Host
+          </span>
+          {message.senderName && (
+            <span style={{ fontSize: 11, color: "#64748b" }}>{message.senderName}</span>
+          )}
+        </div>
+        <div style={{
+          maxWidth: "88%", background: "#f0fdf4",
+          border: "1px solid #bbf7d0", borderRadius: "18px 18px 18px 4px",
+          padding: "10px 14px", fontSize: 13, color: "#1e293b", lineHeight: 1.55,
+          boxShadow: "0 1px 4px rgba(0,0,0,0.06)",
+        }}>
+          {parseText(message.message)}
+        </div>
+        <span style={{ fontSize: 11, color: "#94a3b8", paddingLeft: 4 }}>{time(message.createdAt)}</span>
+      </div>
+    );
+  }
+
   // ── Agent ──────────────────────────────────────────────────────────────────
   if (role === "agent" && !isOwn) {
     return (
@@ -91,6 +116,32 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, currentUserId })
         <div style={{
           maxWidth: "88%", background: "#fff",
           border: "1px solid #e2e8f0", borderRadius: "18px 18px 18px 4px",
+          padding: "10px 14px", fontSize: 13, color: "#1e293b", lineHeight: 1.55,
+          boxShadow: "0 1px 4px rgba(0,0,0,0.06)",
+        }}>
+          {parseText(message.message)}
+        </div>
+        <span style={{ fontSize: 11, color: "#94a3b8", paddingLeft: 4 }}>{time(message.createdAt)}</span>
+      </div>
+    );
+  }
+
+  // ── Captain ────────────────────────────────────────────────────────────────
+  if (role === "captain" && !isOwn) {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4, marginBottom: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 4 }}>
+          <span style={{
+            fontSize: 11, fontWeight: 700, color: "#0f766e",
+            background: "#ccfbf1", padding: "2px 8px", borderRadius: 10,
+          }}>🛡️ Captain</span>
+          {message.senderName && (
+            <span style={{ fontSize: 11, color: "#64748b" }}>{message.senderName}</span>
+          )}
+        </div>
+        <div style={{
+          maxWidth: "88%", background: "#f0fdf4",
+          border: "1px solid #99f6e4", borderRadius: "18px 18px 18px 4px",
           padding: "10px 14px", fontSize: 13, color: "#1e293b", lineHeight: 1.55,
           boxShadow: "0 1px 4px rgba(0,0,0,0.06)",
         }}>

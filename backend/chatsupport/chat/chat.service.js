@@ -47,14 +47,19 @@ export const markMessagesRead = async (ticketId, userId) => {
 export const handleIncomingMessage = async ({ ticketId, senderId, senderRole, senderName, message }) => {
   const userMsg = await saveMessage({ ticketId, senderId, senderRole, senderName, message });
 
-  if (senderRole === "agent" || senderRole === "ai" || senderRole === "system") {
+  // Non-buyer senders never trigger the AI bot
+  if (senderRole === "agent" || senderRole === "seller" || senderRole === "captain" || senderRole === "ai" || senderRole === "system") {
     return { userMsg, aiMsg: null, escalated: false };
   }
 
   const ticket = await Ticket.findById(ticketId).lean();
-  const agentAlreadyAssigned = ticket?.assignedAgent?.agentId;
 
-  if (agentAlreadyAssigned) {
+  // Skip AI if a human (support agent, linked seller, or linked captain) is already handling this ticket
+  const agentAlreadyAssigned = ticket?.assignedAgent?.agentId;
+  const sellerLinked  = ticket?.metadata?.sellerId;
+  const captainLinked = ticket?.metadata?.captainId || ticket?.metadata?.captainHiredId;
+
+  if (agentAlreadyAssigned || sellerLinked || captainLinked) {
     return { userMsg, aiMsg: null, escalated: false };
   }
 

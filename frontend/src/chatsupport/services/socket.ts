@@ -4,6 +4,7 @@ let socket: Socket | null = null;
 
 interface SocketUser {
   id?: string;
+  _id?: string;
   role?: string;
   name?: string;
   phone?: string;
@@ -19,20 +20,22 @@ const SOCKET_URL =
 
 export const getSocket = (user?: SocketUser): Socket => {
   if (socket?.connected) return socket;
+  const resolvedUserId = user?.id || user?._id;
 
   socket = io(SOCKET_URL, {
     transports: ["websocket", "polling"],
     withCredentials: true,
     auth: {
-      userId: user?.id,
+      userId: resolvedUserId,
       role: user?.role || "buyer",
       name: user?.name || "User",
       phone: user?.phone || "",
       token: user?.token || localStorage.getItem("token") || "",
     },
-    // Limit retries — don't spam the console when backend is unreachable
-    reconnectionAttempts: 3,
-    reconnectionDelay: 2000,
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 5000,
   });
 
   socket.on("connect", () =>

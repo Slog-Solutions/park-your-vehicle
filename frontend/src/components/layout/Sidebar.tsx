@@ -1,24 +1,14 @@
 import React from 'react';
-import { 
-  Home, 
-  Bell, 
-  Wallet, 
-  User, 
-  Settings, 
-  LayoutDashboard,
-  CalendarDays,
+import {
   BellRing,
+  CalendarDays,
+  LayoutDashboard,
   WalletCards,
-  UserCircle,
-  Settings2,
   PowerOff,
   Sun,
   Moon,
   LucideParkingMeter,
   PlusSquare,
-    Ticket,        
-  List,         
-  CalendarPlus  
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -30,35 +20,27 @@ interface SidebarProps {
   onToggleDarkMode: () => void;
   onLogout: () => void;
   className?: string;
+  ticketCount?: number;
 }
 
 export function Sidebar({
   currentPage,
   onNavigate,
-  onlineStatus,
-  onToggleOnline,
   darkMode,
   onToggleDarkMode,
-  onLogout,
   className = '',
 }: SidebarProps) {
-  // Only the requested menu items — ids match what Dash.tsx expects
   const menuItems = [
-    { icon: PlusSquare, label: 'Register Space', id: 'register' },
-    { icon: LucideParkingMeter, label: 'Spaces', id: 'spaces' },
-    { icon: BellRing, label: 'Requests', id: 'requests' },
-
-      { icon: CalendarDays, label: 'Walk-in Booking', id: 'walkin-booking' },
-  { icon: LayoutDashboard, label: 'Walk-in List', id: 'walkin-list' },
-  { icon: WalletCards, label: 'Your Pass', id: 'your-pass' },
+    { icon: PlusSquare,          label: 'Register Space',    id: 'register' },
+    { icon: LucideParkingMeter,  label: 'Spaces',            id: 'spaces' },
+    { icon: BellRing,            label: 'Requests',          id: 'requests' },
+    { icon: CalendarDays,        label: 'Walk-in Booking',   id: 'walkin-booking' },
+    { icon: LayoutDashboard,     label: 'Walk-in List',      id: 'walkin-list' },
+    { icon: WalletCards,         label: 'Your Pass',         id: 'your-pass' },
   ];
 
-  // accessible keyboard handler for toggles (Enter / Space)
   const handleKeyToggle = (handler: () => void) => (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      handler();
-    }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handler(); }
   };
 
   return (
@@ -70,33 +52,33 @@ export function Sidebar({
         </h1>
       </div>
 
-      {/* Box around menu + theme (closed border) */}
+      {/* Nav box */}
       <div className="mx-4 my-4 p-4 border border-gray-200 dark:border-gray-800 rounded-lg">
-        <nav className="px-0 py-0"> 
+        <nav>
           <ul className="space-y-2">
-            {menuItems.map(({ icon: Icon, label, id }) => (
-              <li key={id}>
-                <button
-                  onClick={() => onNavigate(id)}
-                  className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-all duration-200 ${
-                    currentPage === id
-                      ? 'bg-primary-50 dark:bg-primary-900/20 text-white dark:text-primary-400'
-                      : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
-                  }`}
-                >
-                  <Icon className={`h-5 w-5 ${
-                    currentPage === id ? 'text-white' : 'text-gray-500 dark:text-gray-400'
-                  }`} />
-                  <span className="font-medium">{label}</span>
-                </button>
-              </li>
-            ))}
+            {menuItems.map(({ icon: Icon, label, id }) => {
+              const isActive = currentPage === id;
+              return (
+                <li key={id}>
+                  <button
+                    onClick={() => onNavigate(id)}
+                    className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-all duration-200 ${
+                      isActive
+                        ? 'bg-primary-50 dark:bg-primary-900/20 text-white dark:text-primary-400'
+                        : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
+                    }`}
+                  >
+                    <Icon className={`h-5 w-5 flex-shrink-0 ${isActive ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`} />
+                    <span className="font-medium flex-1 text-left">{label}</span>
+                  </button>
+                </li>
+              );
+            })}
 
-            {/* START: Theme Toggle */}
-            <li className="mt-4 pt-4">
+            {/* Theme toggle */}
+            <li className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-800">
               <div className="flex items-center justify-between px-4 py-2">
                 <span className="font-medium text-gray-600 dark:text-gray-400">Theme</span>
-
                 <div
                   role="switch"
                   aria-checked={darkMode}
@@ -114,22 +96,16 @@ export function Sidebar({
                   <div className="pointer-events-none absolute right-1.5">
                     {!darkMode ? <Sun className="h-4 w-4 text-primary-500" /> : null}
                   </div>
-
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                      darkMode ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${darkMode ? 'translate-x-6' : 'translate-x-1'}`} />
                 </div>
               </div>
             </li>
-            {/* END: Theme Toggle */}
           </ul>
         </nav>
       </div>
-      
-      {/* Spacer to maintain full height background */}
-      <div className="flex-1"></div> 
-    </div> 
+
+      <div className="flex-1" />
+
+    </div>
   );
 }
