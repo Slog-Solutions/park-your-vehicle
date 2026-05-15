@@ -40,11 +40,24 @@ const SearchIcon = () => (
     <circle cx="11" cy="11" r="8" /><path strokeLinecap="round" d="M21 21l-4.35-4.35" />
   </svg>
 );
-const TickIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="#53bdeb">
-    <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
-  </svg>
-);
+// state: "sending" | "sent" | "seen"
+// sending = optimistic (single gray)  sent = saved (double gray)  seen = read (double blue)
+const MsgTick = ({ state = "sent" }) => {
+  const c = state === "seen" ? "#53bdeb" : "#8696a0";
+  if (state === "sending") {
+    return (
+      <svg width="12" height="9" viewBox="0 0 12 9" fill="none">
+        <path d="M1 4.5L4 7.5L11 1" stroke={c} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="18" height="9" viewBox="0 0 18 9" fill="none">
+      <path d="M1 4.5L4 7.5L11 1"    stroke={c} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M7 4.5L10 7.5L17 1"   stroke={c} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+};
 const PersonIcon = () => (
   <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
     <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -63,9 +76,30 @@ const BookingIcon = () => (
 
 // ─── Message Bubble (WhatsApp style) ─────────────────────────────────────────
 
-function Bubble({ msg, captainId }) {
+// userId = ticket.userId (the user/buyer on the other side of the chat)
+function Bubble({ msg, captainId, userId }) {
   const isFromCaptain = msg.senderRole === "captain" || msg.senderRole === "agent" || msg.senderId === captainId;
-  const isSystem = msg.senderRole === "system" || msg.senderRole === "ai";
+  const isSystem      = msg.senderRole === "system" || msg.senderRole === "ai";
+
+  // Tick state for captain's own messages:
+  // "sending" = optimistic (opt- id), "sent" = saved but user hasn't read, "seen" = user has read
+  const tickState = (() => {
+    if (!isFromCaptain) return null;
+    if (String(msg._id).startsWith("opt-")) return "sending";
+    const readBy = msg.readBy || [];
+    const seenByUser = readBy.some(id => String(id) === String(userId));
+    return seenByUser ? "seen" : "sent";
+  })();
+
+  // Tick state for incoming user messages (user's own messages from user's perspective)
+  // Show tick on incoming messages to indicate captain has read them
+  const userTickState = (() => {
+    if (isFromCaptain || isSystem) return null;
+    if (String(msg._id).startsWith("opt-")) return "sending";
+    const readBy = msg.readBy || [];
+    const seenByCaptain = readBy.some(id => String(id) === String(captainId));
+    return seenByCaptain ? "seen" : "sent";
+  })();
 
   if (isSystem) {
     return (
@@ -84,7 +118,7 @@ function Bubble({ msg, captainId }) {
           <p style={{ margin: 0, fontSize: 14, color: "#111b21", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{msg.message}</p>
           <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 4, marginTop: 2 }}>
             <span style={{ fontSize: 10, color: "#667781" }}>{fmtTime(msg.createdAt)}</span>
-            <TickIcon />
+            <MsgTick state={tickState} />
           </div>
         </div>
       </div>
@@ -96,8 +130,9 @@ function Bubble({ msg, captainId }) {
       <div style={{ background: "#fff", borderRadius: "2px 12px 12px 12px", padding: "7px 10px 5px", maxWidth: "75%", boxShadow: "0 1px 2px rgba(0,0,0,0.13)" }}>
         <p style={{ margin: "0 0 2px", fontSize: 12, fontWeight: 700, color: "#00a884" }}>{msg.senderName || "User"}</p>
         <p style={{ margin: 0, fontSize: 14, color: "#111b21", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{msg.message}</p>
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 2 }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 4, marginTop: 2 }}>
           <span style={{ fontSize: 10, color: "#667781" }}>{fmtTime(msg.createdAt)}</span>
+          {userTickState && <MsgTick state={userTickState} />}
         </div>
       </div>
     </div>
@@ -293,13 +328,32 @@ export default function ChatSupport() {
   const endRef          = useRef(null);
   const activeTicketRef = useRef(null);
   const typingTimer     = useRef(null);
+  // Keeps a live copy of tickets so socket handlers don't capture stale state
+  const ticketsRef      = useRef([]);
+
+  // Keep ticketsRef in sync so socket handlers always see the latest list
+  useEffect(() => {
+    ticketsRef.current = tickets;
+  }, [tickets]);
 
   // ── Load tickets ─────────────────────────────────────────────────────────────
   const loadTickets = useCallback(async () => {
     try {
       setLoadingTickets(true);
       const res = await api.get("/api/tickets/captain/my-tickets");
-      setTickets(res.data?.tickets ?? []);
+      const list = res.data?.tickets ?? [];
+      setTickets(list);
+
+      // Join every open ticket room so new messages trigger the unread counter
+      // even for tickets the captain hasn't clicked on yet.
+      const sock = getSocket();
+      if (sock?.connected) {
+        list.forEach(t => {
+          if (t.status !== "closed" && t._id !== activeTicketRef.current) {
+            sock.emit("join_ticket", { ticketId: t._id });
+          }
+        });
+      }
     } catch { setTickets([]); }
     finally { setLoadingTickets(false); }
   }, []);
@@ -312,6 +366,8 @@ export default function ChatSupport() {
 
     const onConnect = () => {
       setSocketConnected(true);
+
+      // Re-join active ticket room and reload messages
       if (activeTicketRef.current) {
         sock.emit("join_ticket", { ticketId: activeTicketRef.current });
         api.get(`/api/chat/${activeTicketRef.current}/messages`, { params: { page: 1, limit: 50 } })
@@ -325,6 +381,15 @@ export default function ChatSupport() {
             });
           }).catch(() => {});
       }
+
+      // Re-join all other open ticket rooms so we keep receiving new messages
+      // for unread counter — backend sends no messages payload for rooms we
+      // were already in, so this is lightweight.
+      ticketsRef.current.forEach(t => {
+        if (t.status !== "closed" && t._id !== activeTicketRef.current) {
+          sock.emit("join_ticket", { ticketId: t._id });
+        }
+      });
     };
 
     const onDisconnect   = () => setSocketConnected(false);
@@ -411,6 +476,8 @@ export default function ChatSupport() {
     try {
       const res = await api.get(`/api/chat/${ticket._id}/messages`, { params: { page: 1, limit: 50 } });
       setMessages(res.data?.messages ?? []);
+      // Mark all messages as read by captain so user's ticks turn green
+      api.patch(`/api/chat/${ticket._id}/read`).catch(() => {});
     } catch { setMessages([]); }
     finally { setLoadingMsgs(false); }
   }, []);
@@ -657,7 +724,7 @@ export default function ChatSupport() {
                             </span>
                           </div>
                         )}
-                        <Bubble msg={msg} captainId={captainId} />
+                        <Bubble msg={msg} captainId={captainId} userId={selectedTicket?.userId} />
                       </React.Fragment>
                     );
                   })}

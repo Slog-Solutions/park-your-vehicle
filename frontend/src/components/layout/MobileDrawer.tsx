@@ -7,6 +7,7 @@ import {
   CalendarDays,
   LayoutDashboard,
   WalletCards,
+  MessageCircle,
   Sun,
   Moon,
   PowerOff,
@@ -19,15 +20,17 @@ interface MobileDrawerProps {
   onNavigate: (page: string) => void;
   darkMode: boolean;
   onToggleDarkMode: () => void;
+  ticketCount?: number;
 }
 
 const menuItems = [
-  { icon: PlusSquare,         label: 'Register Space',   id: 'register' },
-  { icon: LucideParkingMeter, label: 'Spaces',           id: 'spaces' },
-  { icon: BellRing,           label: 'Requests',         id: 'requests' },
-  { icon: CalendarDays,       label: 'Walk-in Booking',  id: 'walkin-booking' },
-  { icon: LayoutDashboard,    label: 'Walk-in List',     id: 'walkin-list' },
-  { icon: WalletCards,        label: 'Your Pass',        id: 'your-pass' },
+  { icon: PlusSquare,         label: 'Register Space',   id: 'register',        badge: false },
+  { icon: LucideParkingMeter, label: 'Spaces',           id: 'spaces',          badge: false },
+  { icon: BellRing,           label: 'Requests',         id: 'requests',        badge: false },
+  { icon: CalendarDays,       label: 'Walk-in Booking',  id: 'walkin-booking',  badge: false },
+  { icon: LayoutDashboard,    label: 'Walk-in List',     id: 'walkin-list',     badge: false },
+  { icon: WalletCards,        label: 'Your Pass',        id: 'your-pass',       badge: false },
+  { icon: MessageCircle,      label: 'Support',          id: 'support',         badge: true  },
 ];
 
 export function MobileDrawer({
@@ -37,6 +40,7 @@ export function MobileDrawer({
   onNavigate,
   darkMode,
   onToggleDarkMode,
+  ticketCount = 0,
 }: MobileDrawerProps) {
   useEffect(() => {
     document.body.style.overflow = isOpen ? 'hidden' : '';
@@ -81,8 +85,9 @@ export function MobileDrawer({
         {/* Menu */}
         <nav className="flex-1 overflow-y-auto px-4 py-4">
           <ul className="space-y-1">
-            {menuItems.map(({ icon: Icon, label, id }) => {
-              const isActive = currentPage === id;
+            {menuItems.map(({ icon: Icon, label, id, badge }) => {
+              const isActive  = currentPage === id;
+              const showBadge = badge && ticketCount > 0;
               return (
                 <li key={id}>
                   <button
@@ -95,6 +100,12 @@ export function MobileDrawer({
                   >
                     <Icon className={`h-5 w-5 flex-shrink-0 ${isActive ? 'text-primary-500' : 'text-gray-500 dark:text-gray-400'}`} />
                     <span className="font-medium text-sm flex-1 text-left">{label}</span>
+                    {showBadge && (
+                      <span className="inline-flex items-center justify-center rounded-full bg-red-500 text-white font-bold"
+                        style={{ minWidth: 18, height: 18, fontSize: 10, padding: '0 4px' }}>
+                        {ticketCount > 99 ? '99+' : ticketCount}
+                      </span>
+                    )}
                   </button>
                 </li>
               );
