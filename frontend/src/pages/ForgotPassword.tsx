@@ -3,6 +3,7 @@ import { toast } from 'react-toastify';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { KeyRound, Mail, ArrowLeft } from 'lucide-react';
+import SEO from '../components/SEO';
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');
@@ -25,6 +26,14 @@ export default function ForgotPassword() {
   };
 
   return (
+    <>
+      <SEO
+        title="Forgot Password – ParkYourVehicles"
+        description="Reset your ParkYourVehicles account password. Enter your email to receive a secure password reset link."
+        keywords="forgot password, reset password, ParkYourVehicles account"
+        url="https://parking.slogsolutions.com/forgot-password"
+        noIndex={true}
+      />
     <div className="min-h-screen bg-gradient-to-b from-red-50 to-red-100 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
@@ -111,6 +120,7 @@ export default function ForgotPassword() {
           )}
         </div>
       </div>
-    </div>
-  );
+    </div>
+    </>
+  );
 }

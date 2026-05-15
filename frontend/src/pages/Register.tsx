@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'react-toastify';
+import SEO from '../components/SEO';
 import { GoogleLogin } from '@react-oauth/google';
 import { UserPlus } from 'lucide-react';
 
@@ -65,6 +66,14 @@ export default function Register() {
   };
 
   return (
+    <>
+      <SEO
+        title="Create Account – ParkYourVehicles"
+        description="Register for free on ParkYourVehicles. Book parking, manage your vehicles and enjoy hassle-free parking across India."
+        keywords="register parking app, create account, sign up ParkYourVehicles, new user registration"
+        url="https://parking.slogsolutions.com/register"
+        noIndex={true}
+      />
     <div className="min-h-screen  flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
@@ -220,5 +229,6 @@ export default function Register() {
         </div>
       </div>
     </div>
+    </>
   );
 }

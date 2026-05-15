@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import SEO from '../components/SEO';
+import { BreadcrumbSchema } from '../components/SchemaMarkup';
 import {
   ArrowRight,
   BatteryCharging,
@@ -189,6 +191,16 @@ export default function Front({ onProceed }: Props) {
   const activeArea = popularAreas[activeSlide % popularAreas.length];
 
   return (
+    <>
+      <SEO
+        title="ParkYourVehicles – Find & Book Parking Near You"
+        description="Discover affordable parking spaces near you in seconds. ParkYourVehicles offers instant booking, secure payments and real-time slot availability across India."
+        keywords="find parking near me, book parking online, parking space, car parking, two wheeler parking, India parking app, instant parking booking"
+        url="https://parking.slogsolutions.com/"
+      />
+      <BreadcrumbSchema
+        items={[{ name: 'Home', url: 'https://parking.slogsolutions.com/' }]}
+      />
     <div
       className="min-h-screen overflow-x-hidden bg-[#f5f3ee] text-[#171717]"
       style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" }}
@@ -782,5 +794,6 @@ export default function Front({ onProceed }: Props) {
       <SearchOverlay isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
       <PassesOverlay isOpen={isPassesOpen} onClose={() => setIsPassesOpen(false)} />
     </div>
+    </>
   );
 }

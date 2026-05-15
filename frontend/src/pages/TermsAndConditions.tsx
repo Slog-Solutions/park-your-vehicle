@@ -4,6 +4,7 @@ import { FileText, Info, ChevronDown } from 'lucide-react';
 import api from '../utils/api';
 import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
+import SEO from '../components/SEO';
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
@@ -157,6 +158,12 @@ export default function TermsAndConditions() {
 
   return (
     <div className="h-screen flex flex-col bg-[#F2F4F8] overflow-hidden">
+      <SEO
+        title="Terms & Conditions – ParkYourVehicles"
+        description="Read ParkYourVehicles terms and conditions. Learn about your rights, obligations and our policies when using our parking platform."
+        keywords="terms conditions, parking terms, ParkYourVehicles policy, parking agreement"
+        url="https://parking.slogsolutions.com/terms"
+      />
 
       {/* ── Header ────────────────────────────────────────────────────────── */}
       <div className="bg-gradient-to-br from-[#332b2b] to-[#332b2b] pt-16 flex-shrink-0">
