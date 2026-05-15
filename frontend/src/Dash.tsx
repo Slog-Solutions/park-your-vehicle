@@ -23,6 +23,7 @@ import WalkInSlotBooking from './components/dashboard/WalkInSlotBooking';
 import WalkInList from './components/dashboard/WalkInList';
 import Pass from './components/dashboard/Pass';
 import SellerChatSupport from './components/dashboard/SellerChatSupport';
+import { ticketApi } from './chatsupport/services/api';
 
 function Dash() {
   const navigate = useNavigate();
@@ -31,6 +32,7 @@ function Dash() {
   const [provider, setProvider]       = useState<Provider | null>(null);
   const [bookings, setBookings]       = useState<Booking[]>([]);
   const [drawerOpen, setDrawerOpen]   = useState(false);
+  const [ticketCount, setTicketCount] = useState(0);
   const [darkMode, setDarkMode] = useState(() => {
     try { return JSON.parse(localStorage.getItem('darkMode') || 'false'); }
     catch { return false; }
@@ -38,6 +40,13 @@ function Dash() {
 
   const API_BASE_URL = import.meta.env.VITE_BASE_URL;
   const socketRef    = useRef<Socket | null>(null);
+
+  const refreshTicketCount = async () => {
+    try {
+      const res: any = await ticketApi.sellerQueue({ status: 'open', limit: 1 });
+      setTicketCount(res?.pagination?.total ?? res?.tickets?.length ?? 0);
+    } catch { /* non-fatal */ }
+  };
 
   useEffect(() => {
     const sock = io(import.meta.env.VITE_SOCKET_URL || API_BASE_URL || 'http://localhost:5000');
@@ -57,6 +66,9 @@ function Dash() {
 
         const sellerId = fetchedProvider._id || fetchedProvider.id;
         sock.emit('register-provider', { userId: sellerId });
+        sock.emit('join-seller', sellerId);
+
+        await refreshTicketCount();
       } catch (error) {
         console.error('Error fetching data:', error);
       } finally {
@@ -64,9 +76,19 @@ function Dash() {
       }
     };
 
+    sock.on('new_buyer_ticket', () => refreshTicketCount());
+
     fetchData();
     return () => { sock.disconnect(); socketRef.current = null; };
   }, []);
+
+  // Clear badge when seller navigates to support page
+  useEffect(() => {
+    if (currentPage === 'support') {
+      const t = setTimeout(refreshTicketCount, 1500);
+      return () => clearTimeout(t);
+    }
+  }, [currentPage]);
 
   useEffect(() => {
     if (darkMode) document.documentElement.classList.add('dark');
@@ -95,6 +117,7 @@ function Dash() {
         darkMode={darkMode}
         onToggleDarkMode={handleToggleDarkMode}
         className="hidden md:flex"
+        ticketCount={ticketCount}
         onLogout={() => { localStorage.removeItem('token'); navigate('/login'); }}
       />
 
@@ -157,8 +180,8 @@ function Dash() {
           </div>
         )}
 
-        {/* ── Chat Support for Sellers ── */}
-        {currentPage === 'chat-support' && (
+        {/* ── Seller Support (WhatsApp-style) ── */}
+        {currentPage === 'support' && (
           <SellerChatSupport provider={provider as any} darkMode={darkMode} />
         )}
 
@@ -171,6 +194,7 @@ function Dash() {
         currentPage={currentPage}
         onNavigate={setCurrentPage}
         onOpenDrawer={() => setDrawerOpen(true)}
+        ticketCount={ticketCount}
       />
 
       <MobileDrawer
@@ -180,6 +204,7 @@ function Dash() {
         onNavigate={setCurrentPage}
         darkMode={darkMode}
         onToggleDarkMode={handleToggleDarkMode}
+        ticketCount={ticketCount}
       />
     </div>
   );

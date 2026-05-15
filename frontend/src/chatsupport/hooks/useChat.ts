@@ -9,10 +9,12 @@ interface Ticket { _id: string }
 export interface Message {
   _id: string | number;
   ticketId?: string;
+  senderId?: string;
   type?: string;
   senderRole: "buyer" | "seller" | "ai" | "agent" | "captain" | "system";
   message: string;
   createdAt?: string | Date;
+  readBy?: string[];
 }
 
 interface TypingUser { id: string; name: string }
@@ -63,12 +65,13 @@ export const useChat = (
         const res = await chatApi.getMessages(ticketId, { page: 1, limit: 50 });
         if (!cancelled) {
           setMessages(res?.messages || []);
-          // Mark connected so the input is enabled even without socket
           setIsConnected(true);
+          // Mark all messages as read by this user so the other party's ticks turn green
+          chatApi.markRead(ticketId).catch(() => {});
         }
       } catch (err) {
         console.error("[useChat] Failed to load messages:", err);
-        if (!cancelled) setIsConnected(true); // still enable input
+        if (!cancelled) setIsConnected(true);
       } finally {
         if (!cancelled) setLoading(false);
       }

@@ -7,6 +7,10 @@ import MessageBubble from "./MessageBubble";
 interface Ticket {
   _id: string;
   status?: string;
+  subject?: string;
+  createdAt?: string;
+  userName?: string;
+  userId?: string;
   assignedAgent?: { agentId?: string; agentName?: string };
   metadata?: { sellerId?: string; sellerName?: string; [key: string]: any };
 }
@@ -137,14 +141,17 @@ const ChatWindow: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
           ? { bg: "#fffbeb", border: "#fde68a", text: "#92400e", dot: "#f59e0b" }
           : { bg: "#f0f9ff", border: "#bae6fd", text: "#0369a1", dot: "#0ea5e9" };
 
-  // Auto-greeting shown as a real bubble when the conversation is brand new
-  const firstName = (user as any)?.name?.split(" ")[0] || "there";
-  const greetingMsg = !loading && messages.length === 0 && !isClosed
+  // Show the ticket subject as the user's first message bubble instead of
+  // a hardcoded AI greeting — the subject IS the user's issue description.
+  const currentUserId = (user as any)?.id || (user as any)?._id;
+  const subjectMsg = !loading && ticket.subject
     ? {
-        _id: "auto-greeting",
-        senderRole: "ai" as const,
-        message: `Hi ${firstName}! 👋 I'm here to assist you. Please describe your issue and I'll help you right away.`,
-        createdAt: new Date().toISOString(),
+        _id: `subject-${ticket._id}`,
+        senderRole: "buyer" as const,
+        senderId: currentUserId,
+        senderName: ticket.userName || (user as any)?.name || "You",
+        message: ticket.subject,
+        createdAt: ticket.createdAt || new Date().toISOString(),
       }
     : null;
 
@@ -201,16 +208,16 @@ const ChatWindow: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
       {/* Messages */}
       <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px" }}>
 
-        {/* Auto-greeting bubble — shown only on brand-new empty tickets */}
-        {greetingMsg && (
+        {/* Ticket subject shown as user's first message — replaces the hardcoded AI greeting */}
+        {subjectMsg && (
           <MessageBubble
-            message={greetingMsg}
-            currentUserId={(user as any)?.id || (user as any)?._id}
+            message={subjectMsg}
+            currentUserId={currentUserId}
           />
         )}
 
         {messages.map((msg: any) => (
-          <MessageBubble key={msg._id} message={msg} currentUserId={(user as any)?.id || (user as any)?._id} />
+          <MessageBubble key={msg._id} message={msg} currentUserId={currentUserId} />
         ))}
 
         {/* Booking card */}

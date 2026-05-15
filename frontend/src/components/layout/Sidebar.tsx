@@ -9,6 +9,7 @@ import {
   Moon,
   LucideParkingMeter,
   PlusSquare,
+  MessageCircle,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -29,6 +30,7 @@ export function Sidebar({
   darkMode,
   onToggleDarkMode,
   className = '',
+  ticketCount = 0,
 }: SidebarProps) {
   const menuItems = [
     { icon: PlusSquare,          label: 'Register Space',    id: 'register' },
@@ -37,6 +39,7 @@ export function Sidebar({
     { icon: CalendarDays,        label: 'Walk-in Booking',   id: 'walkin-booking' },
     { icon: LayoutDashboard,     label: 'Walk-in List',      id: 'walkin-list' },
     { icon: WalletCards,         label: 'Your Pass',         id: 'your-pass' },
+    { icon: MessageCircle,       label: 'Support',           id: 'support',        badge: true },
   ];
 
   const handleKeyToggle = (handler: () => void) => (e: React.KeyboardEvent) => {
@@ -56,8 +59,9 @@ export function Sidebar({
       <div className="mx-4 my-4 p-4 border border-gray-200 dark:border-gray-800 rounded-lg">
         <nav>
           <ul className="space-y-2">
-            {menuItems.map(({ icon: Icon, label, id }) => {
-              const isActive = currentPage === id;
+            {menuItems.map(({ icon: Icon, label, id, badge }) => {
+              const isActive   = currentPage === id;
+              const showBadge  = badge && ticketCount > 0;
               return (
                 <li key={id}>
                   <button
@@ -70,6 +74,12 @@ export function Sidebar({
                   >
                     <Icon className={`h-5 w-5 flex-shrink-0 ${isActive ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`} />
                     <span className="font-medium flex-1 text-left">{label}</span>
+                    {showBadge && (
+                      <span className="inline-flex items-center justify-center rounded-full bg-red-500 text-white font-bold"
+                        style={{ minWidth: 18, height: 18, fontSize: 10, padding: '0 4px' }}>
+                        {ticketCount > 99 ? '99+' : ticketCount}
+                      </span>
+                    )}
                   </button>
                 </li>
               );

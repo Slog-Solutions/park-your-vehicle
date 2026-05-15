@@ -3,6 +3,7 @@ import {
   LucideHome,
   LucideParkingMeter,
   BellRing,
+  MessageCircle,
   Menu,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -15,12 +16,13 @@ interface BottomNavProps {
 }
 
 const navItems = [
-  { icon: LayoutDashboard,    label: 'Dashboard',  id: 'dashboard' },
-  { icon: LucideParkingMeter, label: 'Spaces',     id: 'spaces' },
-  { icon: BellRing,           label: 'Requests',   id: 'requests' },
+  { icon: LayoutDashboard,    label: 'Dashboard',  id: 'dashboard',  badge: false },
+  { icon: LucideParkingMeter, label: 'Spaces',     id: 'spaces',     badge: false },
+  { icon: BellRing,           label: 'Requests',   id: 'requests',   badge: false },
+  { icon: MessageCircle,      label: 'Support',    id: 'support',    badge: true  },
 ];
 
-export function BottomNav({ currentPage, onNavigate, onOpenDrawer }: BottomNavProps) {
+export function BottomNav({ currentPage, onNavigate, onOpenDrawer, ticketCount = 0 }: BottomNavProps) {
   const navigate = useNavigate();
 
   return (
@@ -35,17 +37,26 @@ export function BottomNav({ currentPage, onNavigate, onOpenDrawer }: BottomNavPr
           <span className="text-xs mt-1 font-medium">Home</span>
         </button>
 
-        {navItems.map(({ icon: Icon, label, id }) => {
-          const isActive = currentPage === id;
+        {navItems.map(({ icon: Icon, label, id, badge }) => {
+          const isActive  = currentPage === id;
+          const showBadge = badge && ticketCount > 0;
           return (
             <button
               key={id}
               onClick={() => onNavigate(id)}
-              className={`flex flex-col items-center py-3 flex-1 transition-colors duration-200 ${
+              className={`flex flex-col items-center py-3 flex-1 transition-colors duration-200 relative ${
                 isActive ? 'text-primary-500' : 'text-gray-600 dark:text-gray-400'
               }`}
             >
-              <Icon className="h-6 w-6" />
+              <div className="relative">
+                <Icon className="h-6 w-6" />
+                {showBadge && (
+                  <span className="absolute -top-1 -right-2 inline-flex items-center justify-center rounded-full bg-red-500 text-white font-bold"
+                    style={{ minWidth: 16, height: 16, fontSize: 9, padding: '0 3px' }}>
+                    {ticketCount > 9 ? '9+' : ticketCount}
+                  </span>
+                )}
+              </div>
               <span className="text-xs mt-1 font-medium">{label}</span>
             </button>
           );

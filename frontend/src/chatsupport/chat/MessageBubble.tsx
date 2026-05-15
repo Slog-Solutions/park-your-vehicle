@@ -8,7 +8,26 @@ interface Message {
   senderName?: string;
   message: string;
   createdAt?: string | Date;
+  readBy?: string[];   // populated by backend — IDs of users who have read this message
 }
+
+// state: "sending" | "sent" | "seen"
+const MsgTick = ({ state = "sent" }: { state?: string }) => {
+  const c = state === "seen" ? "#53bdeb" : "#8696a0";
+  if (state === "sending") {
+    return (
+      <svg width="12" height="9" viewBox="0 0 12 9" fill="none" style={{ flexShrink: 0 }}>
+        <path d="M1 4.5L4 7.5L11 1" stroke={c} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="18" height="9" viewBox="0 0 18 9" fill="none" style={{ flexShrink: 0 }}>
+      <path d="M1 4.5L4 7.5L11 1"  stroke={c} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M7 4.5L10 7.5L17 1" stroke={c} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+};
 
 interface MessageBubbleProps {
   message: Message;
@@ -152,19 +171,28 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, currentUserId })
     );
   }
 
-  // ── Own (user) ─────────────────────────────────────────────────────────────
+  // ── Own (user/buyer) — right-aligned dark bubble with tick ────────────────
+  const isOpt   = String(message._id || "").startsWith("opt-");
+  const readBy  = message.readBy || [];
+  // "seen" if anyone other than the sender has read it (captain/agent)
+  const seenByOther = !isOpt && readBy.some(id => String(id) !== String(message.senderId) && String(id) !== currentUserId);
+  const tickState   = isOpt ? "sending" : (seenByOther ? "seen" : "sent");
+
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, marginBottom: 12 }}>
       <div style={{
         maxWidth: "80%",
         background: "linear-gradient(135deg,#1a1a2e,#0f3460)",
         borderRadius: "18px 18px 4px 18px",
-        padding: "10px 14px", fontSize: 13, color: "#fff", lineHeight: 1.55,
+        padding: "10px 14px 8px", fontSize: 13, color: "#fff", lineHeight: 1.55,
         boxShadow: "0 2px 8px rgba(15,52,96,0.25)",
       }}>
         {parseText(message.message)}
+        <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 4, marginTop: 3 }}>
+          <span style={{ fontSize: 10, color: "rgba(255,255,255,0.6)" }}>{time(message.createdAt)}</span>
+          <MsgTick state={tickState} />
+        </div>
       </div>
-      <span style={{ fontSize: 11, color: "#94a3b8", paddingRight: 4 }}>{time(message.createdAt)}</span>
     </div>
   );
 };
