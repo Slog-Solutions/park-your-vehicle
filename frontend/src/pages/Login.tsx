@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'react-toastify';
+import SEO from '../components/SEO';
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import { auth } from "../firebase";
 import { LockKeyhole, Eye, EyeOff } from 'lucide-react';
@@ -98,6 +99,14 @@ const handleGoogleLogin = async () => {
 };
 
   return (
+    <>
+      <SEO
+        title="Login – ParkYourVehicles"
+        description="Sign in to your ParkYourVehicles account to book and manage parking spaces quickly and securely."
+        keywords="parking login, sign in parking app, ParkYourVehicles login"
+        url="https://parking.slogsolutions.com/login"
+        noIndex={true}
+      />
     <div className=" min-h-screen flex flex-col justify-center py-12 sm:px-6 lg:px-8  ">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
@@ -250,5 +259,6 @@ const handleGoogleLogin = async () => {
         </div>
       </div>
     </div>
+    </>
   );
 }

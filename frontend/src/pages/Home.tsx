@@ -1,5 +1,6 @@
 // src/pages/Home.tsx
 import React, { useEffect, useState, useCallback, useRef } from 'react';
+import SEO from '../components/SEO';
 import Map, { Source, Layer } from 'react-map-gl';
 import { toast } from 'react-toastify';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -1084,6 +1085,13 @@ export default function Home() {
 
   // ----- Render -----
   return (
+    <>
+      <SEO
+        title="Find Parking Near You – ParkYourVehicles"
+        description="Search and book nearby parking spots on the map. View real-time availability, pricing and directions. ParkYourVehicles makes parking easy."
+        keywords="find parking near me, parking map, available parking, real-time parking, book parking space, parking location"
+        url="https://parking.slogsolutions.com/find"
+      />
     <div
       className="relative h-[calc(100vh-64px)] overflow-hidden bg-[#f6f3ee] text-[#171717] dark:bg-[#0f1012] dark:text-white"
       style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" }}
@@ -2088,6 +2096,7 @@ export default function Home() {
         }
       `}</style>
     </div>
+    </>
   );
 }
 

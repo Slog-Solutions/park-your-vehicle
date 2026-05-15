@@ -1,0 +1,21 @@
+User-agent: *
+Allow: /
+
+# Private / auth pages — no crawl needed
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password/
+Disallow: /verify-email/
+Disallow: /kyc
+Disallow: /dashboard
+Disallow: /admin
+Disallow: /super-admin
+Disallow: /captain
+Disallow: /delete-account
+Disallow: /edit-profile
+Disallow: /notifications
+Disallow: /provider-bookings
+Disallow: /bookings
+
+Sitemap: https://parking.slogsolutions.com/sitemap.xml

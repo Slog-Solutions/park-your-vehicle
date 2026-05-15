@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { parkingService } from "../services/parking.service";
 import ParkingSpaceList from "../components/parking/ParkingSpaceList";
+import SEO from '../components/SEO';
 
 export default function FilterParkingPage() {
   const navigate = useNavigate();
@@ -43,6 +44,12 @@ export default function FilterParkingPage() {
 
   return (
     <div className="p-4">
+      <SEO
+        title="Filter Parking Spaces – ParkYourVehicles"
+        description="Search and filter parking spaces by location, price and amenities. Find available parking near you instantly on ParkYourVehicles."
+        keywords="filter parking, search parking, available parking spaces, cheap parking, parking finder"
+        url="https://parking.slogsolutions.com/filter-parking"
+      />
       <button
         onClick={() => navigate(-1)}
         className="bg-blue-600 text-white px-4 py-2 rounded mb-4"

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { OrganizationSchema } from "./components/SchemaMarkup";
 import { RoleProvider, useRole } from "./context/RoleContext";
 import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
@@ -308,6 +309,8 @@ function AppRoutes() {
 
        <SupportBot />
        <SupportWidget />
+       {/* Global JSON-LD schema — rendered once for all pages */}
+       <OrganizationSchema />
     </div>
   );
 }

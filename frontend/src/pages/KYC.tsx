@@ -7,6 +7,7 @@ import AddressForm from '../components/kyc/AddressForm';
 import IdentificationForm from '../components/kyc/IdentificationForm';
 import { KYCFormData } from '../types/kyc';
 import LoadingScreen from './LoadingScreen';
+import SEO from '../components/SEO';
 import {
   MdArrowBackIosNew, MdVerifiedUser, MdInfoOutline,
   MdBadge, MdCheckCircle, MdArrowForward, MdPerson, MdLocationOn,
@@ -251,6 +252,14 @@ export default function KYC() {
   const header = STEP_HEADERS[stepIdx];
 
   return (
+    <>
+      <SEO
+        title="KYC Verification – ParkYourVehicles"
+        description="Complete your identity verification on ParkYourVehicles. Quick KYC process for secure parking bookings."
+        keywords="KYC verification, identity verification, parking KYC, aadhaar verification"
+        url="https://parking.slogsolutions.com/kyc"
+        noIndex={true}
+      />
     <div
       className="min-h-screen flex flex-col bg-[#F2F4F8] md:pb-0 pb-11"
       style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}
@@ -385,5 +394,6 @@ export default function KYC() {
         </div>
       )}
     </div>
+    </>
   );
 }

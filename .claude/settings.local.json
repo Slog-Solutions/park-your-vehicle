@@ -1,7 +1,17 @@
 {
   "permissions": {
     "allow": [
-      "Bash(Get-ChildItem -Path \"c:\\\\Users\\\\SLOG 8\\\\Desktop\\\\shubham\\\\test_park\\\\backend\\\\chatsupport\\\\\" -File -Force)"
+      "Bash(Get-ChildItem -Path \"c:\\\\Users\\\\SLOG 8\\\\Desktop\\\\shubham\\\\test_park\\\\backend\\\\chatsupport\\\\\" -File -Force)",
+      "Bash(Get-ChildItem -Path \"c:\\\\Users\\\\SLOG 8\\\\Desktop\\\\shubham\\\\test_park\\\\frontend\" -Force)",
+      "Bash(npm install *)",
+      "Bash(python3 -c ' *)",
+      "Bash(node -e \"const fs=require\\('fs'\\);const c=fs.readFileSync\\('c:/Users/SLOG 8/Desktop/shubham/test_park/frontend/src/pages/ForgotPassword.tsx','utf8'\\);const old='    </div>\\\\\\\\r\\\\\\\\n  \\);\\\\\\\\r\\\\\\\\n}';const rep='    </div>\\\\\\\\r\\\\\\\\n    </>\\\\\\\\r\\\\\\\\n  \\);\\\\\\\\r\\\\\\\\n}';fs.writeFileSync\\('c:/Users/SLOG 8/Desktop/shubham/test_park/frontend/src/pages/ForgotPassword.tsx',c.replace\\(old,rep\\)\\);console.log\\('done'\\)\")",
+      "Bash(node -e ' *)",
+      "Bash(awk 'NR>=153' \"c:\\\\Users\\\\SLOG 8\\\\Desktop\\\\shubham\\\\test_park\\\\frontend\\\\src\\\\pages\\\\KYC.tsx\")",
+      "Bash(npm run *)",
+      "Bash(node -e \"const fs=require\\('fs'\\);const c=fs.readFileSync\\('c:/Users/SLOG 8/Desktop/shubham/test_park/frontend/src/pages/ForgotPassword.tsx','utf8'\\).replace\\(/\\\\r\\\\n/g,'\\\\n'\\);const ls=c.split\\('\\\\n'\\);ls.slice\\(-20\\).forEach\\(\\(l,i\\)=>console.log\\(ls.length-20+i+1,JSON.stringify\\(l\\)\\)\\)\")",
+      "Bash(node -e \"const fs=require\\('fs'\\);const c=fs.readFileSync\\('c:/Users/SLOG 8/Desktop/shubham/test_park/frontend/src/pages/ForgotPassword.tsx','utf8'\\).replace\\(/\\\\r\\\\n/g,'\\\\n'\\);const ls=c.split\\('\\\\n'\\);ls.slice\\(26,45\\).forEach\\(\\(l,i\\)=>console.log\\(26+i+1,JSON.stringify\\(l\\)\\)\\)\")",
+      "Bash(node)"
     ]
   }
 }

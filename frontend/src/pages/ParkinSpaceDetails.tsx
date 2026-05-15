@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import SEO from '../components/SEO';
+import { ParkingFacilitySchema, BreadcrumbSchema } from '../components/SchemaMarkup';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
@@ -304,6 +306,42 @@ export default function ParkingDetails() {
   const dayPricing = space.pricing?.day;
 
   return (
+    <>
+      <SEO
+        title={space ? `${space.title} – Book Parking in ${space.address?.city || 'India'} | ParkYourVehicles` : 'Parking Details – ParkYourVehicles'}
+        description={space ? `Book parking at ${space.title} in ${space.address?.city || 'India'}. ₹${space.pricePerHour}/hr. ${space.description || 'Secure and affordable parking space.'}` : 'View parking space details and book online.'}
+        keywords={space ? `${space.title}, parking ${space.address?.city}, book parking ${space.address?.city}, parking space near ${space.address?.city}` : 'parking details, book parking'}
+        image={space?.photos?.[0] || undefined}
+        url={`https://parking.slogsolutions.com/parking-details/${space?._id || ''}`}
+        type="place"
+      />
+      {space && (
+        <ParkingFacilitySchema
+          name={space.title}
+          description={space.description}
+          address={{
+            street: space.address?.street,
+            city: space.address?.city,
+            state: space.address?.state,
+            zipCode: space.address?.zipCode,
+            country: 'IN',
+          }}
+          latitude={space.location?.coordinates?.[1]}
+          longitude={space.location?.coordinates?.[0]}
+          pricePerHour={space.pricePerHour}
+          image={space.photos?.[0]}
+          url={`https://parking.slogsolutions.com/parking-details/${space._id}`}
+        />
+      )}
+      {space && (
+        <BreadcrumbSchema
+          items={[
+            { name: 'Home', url: 'https://parking.slogsolutions.com/' },
+            { name: 'Find Parking', url: 'https://parking.slogsolutions.com/find' },
+            { name: space.title, url: `https://parking.slogsolutions.com/parking-details/${space._id}` },
+          ]}
+        />
+      )}
     <div className="  min-h-screen bg-gray-100 flex items-start justify-center pt-6 md:pb-6 pb-32 px-4">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-lg overflow-hidden flex flex-col">
 
@@ -622,5 +660,6 @@ export default function ParkingDetails() {
 
       </div>
     </div>
+    </>
   );
 }
