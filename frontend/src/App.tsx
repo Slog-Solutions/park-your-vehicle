@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import { OrganizationSchema } from "./components/SchemaMarkup";
 import { RoleProvider, useRole } from "./context/RoleContext";
 import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation } from "react-router-dom";
@@ -8,69 +8,74 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { MapProvider } from "./context/MapContext";
 import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
-import Home from "./pages/Home";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import KYC from "./pages/KYC";
-import ForgotPassword from "./pages/ForgotPassword";
-import ResetPassword from "./pages/ResetPassword";
-import VerifyEmail from "./pages/VerifyEmail";
-import RegisterParking from "./pages/RegisterParking";
+import RequireAuth from "./components/RequireAuth";
 import { env } from "./config/env";
 import "react-toastify/dist/ReactToastify.css";
-import "mapbox-gl/dist/mapbox-gl.css";
-import AdminPanel from "./pages/Admin";
-import VehicleDetails from "./pages/VehicleDetails";
-import MyBookings from "./components/parking/MyBookings";
-import ProviderBookings from "./pages/ProivderBookings";
-import AddVehicle from "./pages/AddVechicle";
-import VehicleList from "./pages/VehicleList";
-import TrackNowPage from "./components/parking/TrackNowPage";
-import FilterParkingPage from "./pages/FilterParkingPage";
-import ParkingDetails from "./pages/ParkinSpaceDetails";
-import Dash from "./Dash";
-import Front from "./pages/Front";
-import Favorites from "./pages/Favorite";
-import FindParking from "./components/search/FindParking";
-import Profile from "./pages/Profile";
-import { buyerRoutes } from "./routes/BuyerRoutes";
-import { sellerRoutes } from "./routes/SellerRoutes";
 import { useFirebaseMessaging } from "./hooks/useFirebaseMessaging";
-import EditProfile from "./pages/EditProfile";
-
-import CaptainDashboard from "./pages/CaptainDashboard";
-import RequireAuth from "./components/RequireAuth";
-
-import SuperAdminDashboard from "./pages/SuperAdminDashboard";
+import { SocketProvider } from "./context/SocketContext";
+import { SupportProvider } from "./chatsupport/context/SupportContext";
 import SupportBot from "./components/SupportBot";
 import SupportWidget from "./chatsupport/SupportWidget";
-import DeleteAccount from "./pages/DeleteAccount";
-import NotificationsScreen from "./pages/NotificationsScreen";
-import { SocketProvider } from "./context/SocketContext";
-import GuestLoginPlaceholder from "./components/GuestLoginPlaceholder";
-import TermsAndConditions from "./pages/TermsAndConditions";
 import ProfileCompletionSheet from "./components/ProfileCompletionSheet";
-import { SupportProvider } from "./chatsupport/context/SupportContext";
-import SupportPage from "./chatsupport/SupportPage";
+
+// Front page loads eagerly — it is the LCP path for all unauthenticated visitors
+import Front from "./pages/Front";
+
+// All other pages are lazy-loaded — they are only needed after user interaction
+const Home = React.lazy(() => import("./pages/Home"));
+const Login = React.lazy(() => import("./pages/Login"));
+const Register = React.lazy(() => import("./pages/Register"));
+const KYC = React.lazy(() => import("./pages/KYC"));
+const ForgotPassword = React.lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = React.lazy(() => import("./pages/ResetPassword"));
+const VerifyEmail = React.lazy(() => import("./pages/VerifyEmail"));
+const RegisterParking = React.lazy(() => import("./pages/RegisterParking"));
+const AdminPanel = React.lazy(() => import("./pages/Admin"));
+const VehicleDetails = React.lazy(() => import("./pages/VehicleDetails"));
+const MyBookings = React.lazy(() => import("./components/parking/MyBookings"));
+const ProviderBookings = React.lazy(() => import("./pages/ProivderBookings"));
+const AddVehicle = React.lazy(() => import("./pages/AddVechicle"));
+const VehicleList = React.lazy(() => import("./pages/VehicleList"));
+const TrackNowPage = React.lazy(() => import("./components/parking/TrackNowPage"));
+const FilterParkingPage = React.lazy(() => import("./pages/FilterParkingPage"));
+const ParkingDetails = React.lazy(() => import("./pages/ParkinSpaceDetails"));
+const Dash = React.lazy(() => import("./Dash"));
+const Favorites = React.lazy(() => import("./pages/Favorite"));
+const FindParking = React.lazy(() => import("./components/search/FindParking"));
+const Profile = React.lazy(() => import("./pages/Profile"));
+const EditProfile = React.lazy(() => import("./pages/EditProfile"));
+const CaptainDashboard = React.lazy(() => import("./pages/CaptainDashboard"));
+const SuperAdminDashboard = React.lazy(() => import("./pages/SuperAdminDashboard"));
+const NotificationsScreen = React.lazy(() => import("./pages/NotificationsScreen"));
+const DeleteAccount = React.lazy(() => import("./pages/DeleteAccount"));
+const GuestLoginPlaceholder = React.lazy(() => import("./components/GuestLoginPlaceholder"));
+const TermsAndConditions = React.lazy(() => import("./pages/TermsAndConditions"));
+const SupportPage = React.lazy(() => import("./chatsupport/SupportPage"));
+
+function PageLoader() {
+  return (
+    <div className="flex items-center justify-center min-h-[60vh]">
+      <div className="w-8 h-8 border-4 border-[#d9342b] border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+}
 
 export default function App() {
   return (
     <AuthProvider>
-      <SupportProvider  >
-      <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
-        <RoleProvider>
-          <MapProvider>
-            <SocketProvider >
-                          <Router>
-              <AppRoutes />
-            </Router>
-            </SocketProvider>
-
-          </MapProvider>
-        </RoleProvider>
-      </GoogleOAuthProvider>
+      <SupportProvider>
+        <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
+          <RoleProvider>
+            <MapProvider>
+              <SocketProvider>
+                <Router>
+                  <AppRoutes />
+                </Router>
+              </SocketProvider>
+            </MapProvider>
+          </RoleProvider>
+        </GoogleOAuthProvider>
       </SupportProvider>
-
     </AuthProvider>
   );
 }
@@ -88,7 +93,13 @@ function HomeOrFront() {
   }, [location.state]);
 
   try {
-    if (showHome) return <Home />;
+    if (showHome) {
+      return (
+        <Suspense fallback={<PageLoader />}>
+          <Home />
+        </Suspense>
+      );
+    }
     return <Front onProceed={() => setShowHome(true)} />;
   } catch (err) {
     console.error("Error rendering HomeOrFront:", err);
@@ -129,7 +140,6 @@ function AppRoutes() {
     const missingAddress = (user as any).userAddressStatus === false;
     if (missingAadhar || missingAddress) {
       profileSheetShown.current = true;
-      // Small delay so the home page renders first
       setTimeout(() => setShowProfileSheet(true), 600);
     }
   }, [user]);
@@ -141,165 +151,76 @@ function AppRoutes() {
     <div className="min-h-screen bg-gray-50">
       <Navbar />
 
-      <Routes>
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
 
-      {/* for super admin */}
+          {/* Super admin */}
+          <Route
+            path="/super-admin"
+            element={
+              <RequireAuth role="superadmin">
+                <SuperAdminDashboard />
+              </RequireAuth>
+            }
+          />
 
-<Route
-  path="/super-admin"
-  element={
-    <RequireAuth role="superadmin">
-      <SuperAdminDashboard />
-    </RequireAuth>
-  }
-/>
+          {/* Public / landing */}
+          <Route path="/" element={<HomeOrFront />} />
+          <Route path="/guest" element={<GuestLoginPlaceholder />} />
+          <Route path="/terms" element={<ProtectedRoute><TermsAndConditions /></ProtectedRoute>} />
+          <Route path="/delete-account" element={<DeleteAccount />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password/:token" element={<ResetPassword />} />
+          <Route path="/verify-email/:token" element={<VerifyEmail />} />
 
-        {/* Public / landing */}
-        <Route path="/" element={<HomeOrFront />} />
-        <Route path="/guest" element={<GuestLoginPlaceholder />} />
-        <Route path="/terms" element={<ProtectedRoute><TermsAndConditions /></ProtectedRoute>} />
-        <Route path="/delete-account" element={<DeleteAccount />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/reset-password/:token" element={<ResetPassword />} />
-        <Route path="/verify-email/:token" element={<VerifyEmail />} />
+          {/* Generic protected */}
+          <Route path="/bookings" element={<ProtectedRoute><MyBookings /></ProtectedRoute>} />
+          <Route path="/vehicle-details" element={<ProtectedRoute><VehicleDetails /></ProtectedRoute>} />
+          <Route path="/add-vehicle" element={<ProtectedRoute><AddVehicle /></ProtectedRoute>} />
+          <Route path="/track" element={<ProtectedRoute><TrackNowPage /></ProtectedRoute>} />
+          <Route path="/filter-parking" element={<ProtectedRoute><FilterParkingPage /></ProtectedRoute>} />
+          <Route path="/check-vehicle" element={<ProtectedRoute><VehicleList /></ProtectedRoute>} />
+          <Route path="/kyc" element={<ProtectedRoute><KYC /></ProtectedRoute>} />
+          <Route path="/register-parking" element={<ProtectedRoute><RegisterParking /></ProtectedRoute>} />
+          <Route path="/dashboard" element={<ProtectedRoute><Dash /></ProtectedRoute>} />
+          <Route path="/edit-profile" element={<ProtectedRoute><EditProfile /></ProtectedRoute>} />
+          <Route path="/notifications" element={<ProtectedRoute><NotificationsScreen /></ProtectedRoute>} />
 
-        {/* Generic protected */}
-        <Route
-          path="/bookings"
-          element={
-            <ProtectedRoute>
-              <MyBookings />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/vehicle-details"
-          element={
-            <ProtectedRoute>
-              <VehicleDetails />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/add-vehicle"
-          element={
-            <ProtectedRoute>
-              <AddVehicle />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/track"
-          element={
-            <ProtectedRoute>
-              <TrackNowPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/filter-parking"
-          element={
-            <ProtectedRoute>
-              <FilterParkingPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/check-vehicle"
-          element={
-            <ProtectedRoute>
-              <VehicleList />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/kyc"
-          element={
-            <ProtectedRoute>
-              <KYC />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/register-parking"
-          element={
-            <ProtectedRoute>
-              <RegisterParking />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <Dash />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/edit-profile"
-          element={
-            <ProtectedRoute>
-              <EditProfile />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/notifications"
-          element={
-            <ProtectedRoute>
-              <NotificationsScreen />
-            </ProtectedRoute>
-          }
-        />
+          {/* Role-protected */}
+          <Route path="/captain" element={<RequireAuth role="captain"><CaptainDashboard /></RequireAuth>} />
+          <Route path="/admin" element={<RequireAuth role="admin"><AdminPanel /></RequireAuth>} />
 
-        {/* Role-protected */}
-        <Route
-          path="/captain"
-          element={
-            <RequireAuth role="captain">
-              <CaptainDashboard />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <RequireAuth role="admin">
-              <AdminPanel />
-            </RequireAuth>
-          }
-        />
+          {/* Seller ops */}
+          <Route path="/provider-bookings" element={<ProtectedRoute><ProviderBookings /></ProtectedRoute>} />
+          <Route path="/parkingprovider" element={<ProtectedRoute><ProviderBookings /></ProtectedRoute>} />
 
-        {/* Seller ops */}
-        <Route
-          path="/provider-bookings"
-          element={
-            <ProtectedRoute>
-              <ProviderBookings />
-            </ProtectedRoute>
-          }
-        />
+          {/* Open pages */}
+          <Route path="/parking-details/:id" element={<ParkingDetails />} />
+          <Route path="/find" element={<FindParking />} />
+          <Route path="/favorite" element={<Favorites />} />
+          <Route path="/help" element={<SupportPage />} />
+          <Route path="/profileuser" element={<Profile />} />
 
-        <Route path="/parking-details/:id" element={<ParkingDetails />} />
-        <Route path="/find" element={<FindParking />} />
-
-        {/* Misc open pages */}
-        <Route path="/favorite" element={<Favorites />} />
-        <Route path="/help" element={<SupportPage />} />
-        <Route path="/profileuser" element={<Profile />} />
-
-        {/* Dynamic role-based route groups */}
-        {user && role === "buyer" && buyerRoutes}
-        {user && role === "seller" && sellerRoutes}
-      </Routes>
-
+          {/* Dynamic role-based route groups */}
+          {user && role === "buyer" && [
+            <Route key="buyer-bookings" path="/bookings" element={<ProtectedRoute guestPlaceholder><MyBookings /></ProtectedRoute>} />,
+            <Route key="buyer-profile" path="/profileuser" element={<Profile />} />,
+            <Route key="buyer-kyc" path="/kyc" element={<ProtectedRoute guestPlaceholder><KYC /></ProtectedRoute>} />,
+          ]}
+          {user && role === "seller" && [
+            <Route key="seller-provider" path="/parkingprovider" element={<ProtectedRoute><ProviderBookings /></ProtectedRoute>} />,
+            <Route key="seller-register" path="/register-parking" element={<ProtectedRoute><RegisterParking /></ProtectedRoute>} />,
+            <Route key="seller-dashboard" path="/dashboard" element={<ProtectedRoute><Dash /></ProtectedRoute>} />,
+            <Route key="seller-profile" path="/profileuser" element={<Profile />} />,
+            <Route key="seller-kyc" path="/kyc" element={<ProtectedRoute><KYC /></ProtectedRoute>} />,
+          ]}
+        </Routes>
+      </Suspense>
 
       <ToastContainer position="top-right" />
 
-      {/* Profile completion sheet — shown once per session for incomplete profiles */}
       {showProfileSheet && (
         <ProfileCompletionSheet
           user={user}
@@ -307,10 +228,9 @@ function AppRoutes() {
         />
       )}
 
-       <SupportBot />
-       <SupportWidget />
-       {/* Global JSON-LD schema — rendered once for all pages */}
-       <OrganizationSchema />
+      <SupportBot />
+      <SupportWidget />
+      <OrganizationSchema />
     </div>
   );
 }

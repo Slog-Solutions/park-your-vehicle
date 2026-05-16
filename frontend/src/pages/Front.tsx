@@ -41,8 +41,6 @@ import parkingSpot from '../assest/parking-spot.jpg';
 import realTime from '../assest/real-time.jpg';
 import securePark from '../assest/secure-parking.jpg';
 import feature1 from '../assest/feature1.jpg';
-import feature2 from '../assest/feature2.jpg';
-import feature3 from '../assest/feature3.jpg';
 import feature4 from '../assest/feature4.jpg';
 import feature5 from '../assest/feature5.jpg';
 

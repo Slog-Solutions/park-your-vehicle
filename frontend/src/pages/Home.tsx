@@ -1,5 +1,6 @@
 // src/pages/Home.tsx
 import React, { useEffect, useState, useCallback, useRef } from 'react';
+import 'mapbox-gl/dist/mapbox-gl.css';
 import SEO from '../components/SEO';
 import Map, { Source, Layer } from 'react-map-gl';
 import { toast } from 'react-toastify';

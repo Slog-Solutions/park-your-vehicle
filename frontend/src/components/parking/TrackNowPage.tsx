@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
-
+import 'mapbox-gl/dist/mapbox-gl.css';
 import Map, { Source, Layer, Marker } from "react-map-gl";
 import { toast } from "react-toastify";
 import { useLocation, useNavigate } from "react-router-dom";
