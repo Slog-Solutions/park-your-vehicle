@@ -46,8 +46,8 @@ import feature3 from '../assest/feature3.jpg';
 import feature4 from '../assest/feature4.jpg';
 import feature5 from '../assest/feature5.jpg';
 
-import offerBanner1 from '../assest/offer_banner.png';
-import offerBanner2 from '../assest/offer_banner2.png';
+import offerBanner1 from '../assest/offer_banner.webp';
+import offerBanner2 from '../assest/offer_banner2.webp';
 
 import icoBookParking from '../assest/book_parking.png';
 import icoKyc from '../assest/kyc.png';
