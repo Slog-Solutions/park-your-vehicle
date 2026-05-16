@@ -212,6 +212,8 @@ export default function Front({ onProceed }: Props) {
             src={heroSlides[activeSlide].url}
             alt=""
             className="absolute inset-0 h-full w-full object-cover"
+            fetchPriority={activeSlide === 0 ? 'high' : 'auto'}
+            loading="eager"
             initial={{ opacity: 0, scale: reduceMotion ? 1 : 1.05 }}
             animate={{ opacity: 0.66, scale: 1 }}
             exit={{ opacity: 0 }}
@@ -295,7 +297,7 @@ export default function Front({ onProceed }: Props) {
                 </button>
               </div>
               <div className="mt-4 overflow-hidden rounded-lg bg-black">
-                <img src={activeArea.imageUrl} alt={activeArea.title} className="h-[300px] w-full object-cover" />
+                <img src={activeArea.imageUrl} alt={activeArea.title} className="h-[300px] w-full object-cover" loading="lazy" decoding="async" />
               </div>
               <p className="mt-4 text-sm leading-6 text-white/70">{activeArea.description}</p>
               <div className="mt-5 grid grid-cols-3 gap-3">
@@ -371,7 +373,7 @@ export default function Front({ onProceed }: Props) {
                 className="flex min-h-[96px] flex-col items-center justify-center gap-3 rounded-lg bg-white p-4 text-center shadow-sm ring-1 ring-black/5 transition hover:shadow-xl hover:shadow-black/[0.07]"
               >
                 <span className="grid h-11 w-11 place-items-center rounded-lg bg-[#f5f3ee]">
-                  <img src={item.icon} alt="" className="h-7 w-7 object-contain" />
+                  <img src={item.icon} alt="" className="h-7 w-7 object-contain" loading="lazy" decoding="async" />
                 </span>
                 <span className="text-sm font-bold text-black/78">{item.label}</span>
               </motion.button>
@@ -445,7 +447,7 @@ export default function Front({ onProceed }: Props) {
                   className="group overflow-hidden rounded-lg bg-white/[0.06] text-left ring-1 ring-white/10 transition hover:-translate-y-1 hover:bg-white/[0.1]"
                 >
                   <div className="relative h-48 overflow-hidden">
-                    <img src={imageUrl} alt={title} className="h-full w-full object-cover opacity-80 transition duration-700 group-hover:scale-105 group-hover:opacity-95" />
+                    <img src={imageUrl} alt={title} className="h-full w-full object-cover opacity-80 transition duration-700 group-hover:scale-105 group-hover:opacity-95" loading="lazy" decoding="async" />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#171717] to-transparent" />
                     <span className="absolute left-4 top-4 grid h-11 w-11 place-items-center rounded-lg bg-white text-black">
                       <Icon size={21} />
@@ -474,6 +476,8 @@ export default function Front({ onProceed }: Props) {
                 src={offerBanners[activeBanner]}
                 alt=""
                 className="absolute inset-0 h-full w-full object-cover"
+                loading="lazy"
+                decoding="async"
                 initial={{ opacity: 0, scale: reduceMotion ? 1 : 1.04 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0 }}
@@ -637,7 +641,7 @@ export default function Front({ onProceed }: Props) {
 
                       {/* App logo */}
                       <div className="mb-2 flex items-center gap-2">
-                        <img src={appLogo} alt="logo" className="h-7 w-7 rounded-lg object-contain" />
+                        <img src={appLogo} alt="logo" className="h-7 w-7 rounded-lg object-contain" loading="lazy" decoding="async" />
                         <span className="text-[11px] font-black text-white">ParkYourVehicle</span>
                       </div>
 
@@ -673,7 +677,7 @@ export default function Front({ onProceed }: Props) {
                         {[icoBookParking, icoMyVehicles, icoTicket, icoProfile].map((src, i) => (
                           <div key={i} className="flex flex-col items-center gap-1">
                             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gray-100">
-                              <img src={src} alt="" className="h-5 w-5 object-contain" />
+                              <img src={src} alt="" className="h-5 w-5 object-contain" loading="lazy" decoding="async" />
                             </div>
                           </div>
                         ))}
@@ -702,6 +706,8 @@ export default function Front({ onProceed }: Props) {
           src={appLogo}
           alt="ParkYourVehicle"
           className="h-11 w-11 rounded-xl object-contain shadow-sm"
+          loading="lazy"
+          decoding="async"
         />
         <span className="text-xl font-semibold tracking-tight text-black">
           ParkYourVehicle

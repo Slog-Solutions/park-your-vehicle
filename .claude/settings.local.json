@@ -11,7 +11,9 @@
       "Bash(npm run *)",
       "Bash(node -e \"const fs=require\\('fs'\\);const c=fs.readFileSync\\('c:/Users/SLOG 8/Desktop/shubham/test_park/frontend/src/pages/ForgotPassword.tsx','utf8'\\).replace\\(/\\\\r\\\\n/g,'\\\\n'\\);const ls=c.split\\('\\\\n'\\);ls.slice\\(-20\\).forEach\\(\\(l,i\\)=>console.log\\(ls.length-20+i+1,JSON.stringify\\(l\\)\\)\\)\")",
       "Bash(node -e \"const fs=require\\('fs'\\);const c=fs.readFileSync\\('c:/Users/SLOG 8/Desktop/shubham/test_park/frontend/src/pages/ForgotPassword.tsx','utf8'\\).replace\\(/\\\\r\\\\n/g,'\\\\n'\\);const ls=c.split\\('\\\\n'\\);ls.slice\\(26,45\\).forEach\\(\\(l,i\\)=>console.log\\(26+i+1,JSON.stringify\\(l\\)\\)\\)\")",
-      "Bash(node)"
+      "Bash(node)",
+      "PowerShell(Get-ChildItem -Path \"c:\\\\Users\\\\SLOG 8\\\\Desktop\\\\shubham\\\\test_park\\\\frontend\\\\dist\\\\assets\" -File 2>$null | Where-Object {$_.Name -match '\\\\.\\(jpg|jpeg|png|gif|webp|svg\\)$'} | Select-Object Name, @{n='SizeMB';e={[math]::Round\\($_.Length/1MB, 2\\)}} | Format-Table -AutoSize)",
+      "PowerShell(Get-ChildItem -Path \"c:\\\\Users\\\\SLOG 8\\\\Desktop\\\\shubham\\\\test_park\\\\frontend\\\\src\\\\assest\" -File | Select-Object Name, @{n='SizeMB';e={[math]::Round\\($_.Length/1MB, 2\\)}}, @{n='Extension';e={$_.Extension}} | Sort-Object Name | Format-Table -AutoSize)"
     ]
   }
 }
