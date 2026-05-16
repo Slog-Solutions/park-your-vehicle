@@ -1,6 +1,7 @@
 // src/components/search/FindParking.tsx
 import { useState, useEffect } from 'react';
 import { io } from 'socket.io-client';
+import 'mapbox-gl/dist/mapbox-gl.css';
 import { Map, Source, Layer } from 'react-map-gl';
 import { parkingService } from '../../services/parking.service';
 import Loader from '../../pages/LoadingScreen';
