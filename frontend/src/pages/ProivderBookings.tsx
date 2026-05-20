@@ -420,7 +420,7 @@ const ProviderBookings = () => {
                     </div>
 
                     {/* Actions */}
-                    {booking.paymentStatus === 'paid' && (
+                    {booking.paymentStatus === 'paid' && !['completed', 'cancelled'].includes(String(booking.status || '')) && (
                       <div className="mt-4">
                         <button
                           type="button"

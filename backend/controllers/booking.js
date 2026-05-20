@@ -9,6 +9,7 @@ import BookedSlot from '../models/BookedSlot.js';
 import { sendNotificationToUser } from '../cronjob.js';
 import axios from 'axios';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
+import { deleteBookingChatForBooking } from '../bookingchat/bookingChat.service.js';
 
 const bookingTimers = new Map();
 
@@ -889,6 +890,7 @@ const autoCancelUnpaidBookings = async () => {
       booking.cancelledAt = new Date();
 
       await booking.save();
+      await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
 
       console.log(`Auto cancelled unpaid booking ${booking._id}`);
 
@@ -1015,7 +1017,15 @@ export const updateBookingStatus = async (req, res) => {
       }
     }
 
+    if (status === 'cancelled') {
+      booking.cancelledAt = new Date();
+      booking.cancelledBy = req.user._id;
+    }
+
     await booking.save();
+    if (['completed', 'cancelled'].includes(status)) {
+      await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
+    }
 
     // Emit via Socket.IO if needed
     try {
@@ -1277,6 +1287,7 @@ export const deleteById = async (req, res) => {
     }
 
     await booking.save();
+    await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
 
     // 🔔 notification
     try {
@@ -1644,6 +1655,7 @@ if (booking.secondOtp.toString().trim() !== otp) {
     booking.otpVerified = true;
 
     await booking.save();
+    await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
     await sendNotificationToUser(
   booking,
   "Check-out Successful",

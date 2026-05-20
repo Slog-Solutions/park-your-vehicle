@@ -2198,7 +2198,7 @@ const ProviderBookings = () => {
                 {/* ── Actions ── */}
                 <div className="p-5 flex flex-col gap-3 flex-grow">
 
-                  {booking.paymentStatus === 'paid' && (
+                  {booking.paymentStatus === 'paid' && !['completed', 'cancelled'].includes(String(booking.status || '')) && (
                     <button
                       type="button"
                       onClick={() => openBookingChat(booking)}
