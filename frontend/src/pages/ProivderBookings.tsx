@@ -12,7 +12,11 @@ import { motion } from 'framer-motion';
 import LoadingScreen from './LoadingScreen';
 import { useSocket } from '../context/SocketContext';
 import axios from 'axios';
-import { FaStar } from 'react-icons/fa';
+import { FaComments, FaStar } from 'react-icons/fa';
+import { useAuth } from '../context/AuthContext';
+import BookingChatModal from '../bookingchat/components/BookingChatModal';
+import { fetchBookingChatUnreadSummary } from '../bookingchat/services/api';
+import { getBookingChatSocket, onBookingChatUnread } from '../bookingchat/services/socket';
 
 interface Booking {
   id?: string;
@@ -25,6 +29,7 @@ interface Booking {
   price?: number;
   totalPrice?: number;
   status?: 'pending' | 'accepted' | 'rejected' | string;
+  paymentStatus?: string;
   parkingSpace?: any;
   // rating flags
   sellerRatedBuyer?: boolean;
@@ -32,6 +37,8 @@ interface Booking {
 }
 
 const ProviderBookings = () => {
+  const { user } = useAuth();
+  const authUserId = user?.id || user?._id || '';
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -50,6 +57,8 @@ const ProviderBookings = () => {
   const [ratingValueP, setRatingValueP] = useState<number>(5);
   const [ratingCommentP, setRatingCommentP] = useState<string>('');
   const [ratingSubmittingP, setRatingSubmittingP] = useState(false);
+  const [chatModalBooking, setChatModalBooking] = useState<Booking | null>(null);
+  const [chatUnreadByBooking, setChatUnreadByBooking] = useState<Record<string, number>>({});
 
   const fetchBookings = async () => {
     try {
@@ -63,7 +72,7 @@ const ProviderBookings = () => {
       if (!response.ok) throw new Error('Failed to fetch bookings');
 
       const data = await response.json();
-      setBookings(data);
+      setBookings(Array.isArray(data) ? data : data?.bookings || []);
     } catch (error) {
       console.error(error);
     } finally {
@@ -147,6 +156,44 @@ const ProviderBookings = () => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socket]);
+
+  useEffect(() => {
+    if (!authUserId) return;
+
+    getBookingChatSocket({
+      id: authUserId,
+      name: user.name,
+      role: 'seller',
+      token: localStorage.getItem('token'),
+    });
+
+    const cleanupUnread = onBookingChatUnread(({ bookingId, unreadCount, role }) => {
+      if (role !== 'seller') return;
+      setChatUnreadByBooking((prev) => ({ ...prev, [bookingId]: unreadCount }));
+    });
+
+    return () => {
+      cleanupUnread?.();
+    };
+  }, [authUserId, user?.name]);
+
+  useEffect(() => {
+    if (!authUserId) return;
+
+    const paidBookingIds = bookings
+      .filter((booking) => booking.paymentStatus === 'paid')
+      .map((booking) => String(booking._id ?? booking.id ?? ''))
+      .filter(Boolean);
+
+    if (!paidBookingIds.length) {
+      setChatUnreadByBooking({});
+      return;
+    }
+
+    fetchBookingChatUnreadSummary(paidBookingIds)
+      .then((summary) => setChatUnreadByBooking(summary))
+      .catch((err) => console.warn('provider booking chat unread summary error', err));
+  }, [bookings, authUserId]);
 
   const onRejectBooking = async (bookingId: string, reason: string) => {
     try {
@@ -298,6 +345,12 @@ const ProviderBookings = () => {
     }
   };
 
+  const openBookingChat = (booking: Booking) => {
+    // Keep booking chat separate from support tickets so sellers can share the
+    // same booking-linked conversation in web and Flutter.
+    setChatModalBooking(booking);
+  };
+
   return (
     <div className="bg-white dark:bg-gray-900  mx-auto">
       <div className="max-w-fit  mx-auto p-4 sm:p-6 lg:p-8">
@@ -367,6 +420,24 @@ const ProviderBookings = () => {
                     </div>
 
                     {/* Actions */}
+                    {booking.paymentStatus === 'paid' && (
+                      <div className="mt-4">
+                        <button
+                          type="button"
+                          onClick={() => openBookingChat(booking)}
+                          className="relative flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                        >
+                          <FaComments className="text-sm" />
+                          Chat With Buyer
+                          {Number(chatUnreadByBooking[String(booking._id ?? booking.id ?? '')] || 0) > 0 && (
+                            <span className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-black text-white">
+                              {chatUnreadByBooking[String(booking._id ?? booking.id ?? '')]}
+                            </span>
+                          )}
+                        </button>
+                      </div>
+                    )}
+
                     {booking.status === 'pending' && (
                       <div className="mt-4 flex space-x-3">
                         {selectedBooking === booking.id ? (
@@ -407,6 +478,26 @@ const ProviderBookings = () => {
       </div>
 
       {/* Rating Modal for Provider -> Buyer */}
+      <BookingChatModal
+        isOpen={!!chatModalBooking}
+        bookingId={String(chatModalBooking?._id ?? chatModalBooking?.id ?? '') || null}
+        bookingTitle={chatModalBooking?.parkingSpace?.title || chatModalBooking?.serviceName || 'Parking Booking'}
+        currentUser={
+          authUserId
+            ? {
+                id: authUserId,
+                name: user.name,
+                role: 'seller',
+                token: localStorage.getItem('token'),
+              }
+            : null
+        }
+        onClose={() => setChatModalBooking(null)}
+        onUnreadCountChange={(bookingId, unreadCount) =>
+          setChatUnreadByBooking((prev) => ({ ...prev, [bookingId]: unreadCount }))
+        }
+      />
+
       {ratingModalOpenP && ratingBookingP && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="bg-white rounded-lg p-6 w-full max-w-md shadow-xl">

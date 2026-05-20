@@ -202,6 +202,10 @@ export default function Navbar() {
             </>
           ) : (
             <>
+              <Link to="/blogs" className={`flex flex-col items-center ${getNavItemClass("/blogs")}`}>
+                <span className="text-xl font-bold">✍</span>
+                <span className="text-xs mt-1 font-medium">Blog</span>
+              </Link>
               <Link to="/guest" className={`flex flex-col items-center ${getNavItemClass("/guest")}`}>
                 <UserIcon className="h-6 w-6" />
                 <span className="text-xs">Login</span>
@@ -232,6 +236,14 @@ export default function Navbar() {
           </div>
 
           <div className="hidden lg:flex items-center space-x-6">
+            {/* Blog link — always visible to all users */}
+            <Link
+              to="/blogs"
+              className={`flex items-center space-x-1 text-sm font-medium ${getNavItemClass("/blogs")}`}
+            >
+              <span>Blog</span>
+            </Link>
+
             {isAuthenticated ? (
               <>
                 {/* Home (leave ungated so landing stays reachable) */}

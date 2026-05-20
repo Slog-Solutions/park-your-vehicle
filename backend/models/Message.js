@@ -18,6 +18,15 @@ const messageSchema = new mongoose.Schema(
       index: true
     },
 
+    // Separate thread id for direct booking chats between buyer and seller.
+    bookingChatId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "BookingChat",
+      required: false,
+      default: null,
+      index: true
+    },
+
     senderId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "ParkFinderSecondUser",
@@ -68,10 +77,11 @@ const messageSchema = new mongoose.Schema(
 
 messageSchema.index({ ticketId: 1, createdAt: 1 });
 messageSchema.index({ sessionId: 1, createdAt: 1 });
+messageSchema.index({ bookingChatId: 1, createdAt: 1 });
 
 messageSchema.pre("validate", function (next) {
-  if (!this.ticketId && !this.sessionId) {
-    return next(new Error("Either ticketId or sessionId is required"));
+  if (!this.ticketId && !this.sessionId && !this.bookingChatId) {
+    return next(new Error("Either ticketId, sessionId, or bookingChatId is required"));
   }
   next();
 });

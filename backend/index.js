@@ -53,6 +53,14 @@ import aiRoutes from './chatsupport/ai/ai.routes.js';
 import exotelWebhook from './chatsupport/voice/voice.webhook.js';
 import { handleIncomingMessage } from './chatsupport/chat/chat.service.js';
 import { Message } from './models/Message.js';
+import bookingChatRoutes from './bookingchat/bookingChat.routes.js';
+import {
+  buildBookingChatRoom,
+  createBookingChatMessage,
+  ensureBookingChat,
+  markBookingChatRead,
+  resolveBookingChatAccess,
+} from './bookingchat/bookingChat.service.js';
 
 // ------------------------------
 // Environment
@@ -178,6 +186,7 @@ app.use('/api/partner/v1', partnerRoutes);
 //support
 app.use('/api/tickets', protect, ticketRoutes);
 app.use('/api/chat', protect, chatRoutes);
+app.use('/api/booking-chat', protect, bookingChatRoutes);
 app.use('/api/voice', protect, voiceRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/webhooks/exotel', exotelWebhook);
@@ -386,6 +395,98 @@ socket.on("join-provider-bookings", (providerId) => {
     });
   });
   // ── End Support Chat ──────────────────────────────────────────────────────
+
+  // Booking chat events for buyer <-> seller conversation after payment.
+  // Flutter can use the same names directly:
+  // join_booking_chat, leave_booking_chat, send_booking_chat_message,
+  // booking_chat_message, booking_chat_unread_count, mark_booking_chat_read
+  socket.on('join_booking_chat', async ({ bookingId }) => {
+    if (!bookingId || !socketUserId) return;
+
+    try {
+      const access = await resolveBookingChatAccess({
+        bookingId,
+        userId: socketUserId,
+      });
+
+      if (!access.ok) {
+        socket.emit('booking_chat_error', { bookingId, message: access.message });
+        return;
+      }
+
+      const chat = await ensureBookingChat(access);
+      socket.join(buildBookingChatRoom(bookingId));
+
+      await markBookingChatRead({
+        chat,
+        userId: socketUserId,
+        role: access.role,
+        io,
+      });
+    } catch (error) {
+      console.error('[Booking Chat] join error:', error.message);
+    }
+  });
+
+  socket.on('leave_booking_chat', ({ bookingId }) => {
+    if (!bookingId) return;
+    socket.leave(buildBookingChatRoom(bookingId));
+  });
+
+  socket.on('mark_booking_chat_read', async ({ bookingId }) => {
+    if (!bookingId || !socketUserId) return;
+
+    try {
+      const access = await resolveBookingChatAccess({
+        bookingId,
+        userId: socketUserId,
+      });
+      if (!access.ok) return;
+
+      const chat = await ensureBookingChat(access);
+      await markBookingChatRead({
+        chat,
+        userId: socketUserId,
+        role: access.role,
+        io,
+      });
+    } catch (error) {
+      console.error('[Booking Chat] mark read error:', error.message);
+    }
+  });
+
+  socket.on('send_booking_chat_message', async ({ bookingId, message }) => {
+    if (!bookingId || !socketUserId) return;
+
+    try {
+      const access = await resolveBookingChatAccess({
+        bookingId,
+        userId: socketUserId,
+      });
+
+      if (!access.ok) {
+        socket.emit('booking_chat_error', { bookingId, message: access.message });
+        return;
+      }
+
+      const chat = await ensureBookingChat(access);
+      const result = await createBookingChatMessage({
+        bookingId,
+        chat,
+        senderId: socketUserId,
+        senderRole: access.role,
+        senderName: socketUserName,
+        message,
+        io,
+      });
+
+      if (!result.ok) {
+        socket.emit('booking_chat_error', { bookingId, message: result.message });
+      }
+    } catch (error) {
+      console.error('[Booking Chat] send error:', error.message);
+    }
+  });
 
   socket.on('disconnect', () => {
     try {

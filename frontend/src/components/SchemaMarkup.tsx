@@ -167,6 +167,62 @@ export function BreadcrumbSchema({ items }: { items: BreadcrumbItem[] }) {
   );
 }
 
+// ── Article Schema (blog posts) ───────────────────────────────────────────────
+
+interface ArticleSchemaProps {
+  title: string;
+  description: string;
+  url: string;
+  image?: string;
+  datePublished: string;
+  dateModified?: string;
+  authorName?: string;
+}
+
+export function ArticleSchema({
+  title,
+  description,
+  url,
+  image,
+  datePublished,
+  dateModified,
+  authorName = 'ParkYourVehicles Editorial Team',
+}: ArticleSchemaProps) {
+  const fullUrl = url.startsWith('http') ? url : `${BASE_URL}${url}`;
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: title,
+    description,
+    url: fullUrl,
+    image: image || `${BASE_URL}/Park_your_Vehicle_log.png`,
+    datePublished,
+    dateModified: dateModified || datePublished,
+    author: {
+      '@type': 'Person',
+      name: authorName,
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: 'ParkYourVehicles',
+      logo: {
+        '@type': 'ImageObject',
+        url: `${BASE_URL}/Park_your_Vehicle_log.png`,
+      },
+    },
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': fullUrl,
+    },
+  };
+
+  return (
+    <Helmet>
+      <script type="application/ld+json">{JSON.stringify(schema)}</script>
+    </Helmet>
+  );
+}
+
 // ── FAQ Schema ─────────────────────────────────────────────────────────────────
 
 interface FAQItem {

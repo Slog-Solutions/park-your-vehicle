@@ -52,6 +52,17 @@ const GuestLoginPlaceholder = React.lazy(() => import("./components/GuestLoginPl
 const TermsAndConditions = React.lazy(() => import("./pages/TermsAndConditions"));
 const SupportPage = React.lazy(() => import("./chatsupport/SupportPage"));
 
+// Blog
+const BlogList = React.lazy(() => import("./pages/blog/BlogList"));
+const BlogDetail = React.lazy(() => import("./pages/blog/BlogDetail"));
+
+// SEO landing pages
+const ParkingInDehradun = React.lazy(() => import("./pages/seo/ParkingInDehradun"));
+const MonthlyParkingDehradun = React.lazy(() => import("./pages/seo/MonthlyParkingDehradun"));
+const ParkingInDelhi = React.lazy(() => import("./pages/seo/ParkingInDelhi"));
+const ParkingInNoida = React.lazy(() => import("./pages/seo/ParkingInNoida"));
+const ParkingNearIGIAirport = React.lazy(() => import("./pages/seo/ParkingNearIGIAirport"));
+
 function PageLoader() {
   return (
     <div className="flex items-center justify-center min-h-[60vh]">
@@ -202,6 +213,17 @@ function AppRoutes() {
           <Route path="/favorite" element={<Favorites />} />
           <Route path="/help" element={<SupportPage />} />
           <Route path="/profileuser" element={<Profile />} />
+
+          {/* Blog */}
+          <Route path="/blogs" element={<BlogList />} />
+          <Route path="/blog/:slug" element={<BlogDetail />} />
+
+          {/* SEO landing pages */}
+          <Route path="/parking-in-dehradun" element={<ParkingInDehradun />} />
+          <Route path="/monthly-parking-dehradun" element={<MonthlyParkingDehradun />} />
+          <Route path="/parking-in-delhi" element={<ParkingInDelhi />} />
+          <Route path="/parking-in-noida" element={<ParkingInNoida />} />
+          <Route path="/parking-near-igi-airport" element={<ParkingNearIGIAirport />} />
 
           {/* Dynamic role-based route groups */}
           {user && role === "buyer" && [

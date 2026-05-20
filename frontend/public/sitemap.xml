@@ -4,50 +4,132 @@
         xsi:schemaLocation="http://www.sitemaps.org/schemas/sitemap/0.9
           http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">
 
-  <!-- Landing / Home -->
+  <!-- ── Core pages ───────────────────────────────────────── -->
   <url>
     <loc>https://parking.slogsolutions.com/</loc>
-    <lastmod>2025-01-01</lastmod>
+    <lastmod>2025-05-16</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
 
-  <!-- Map / Find Parking -->
   <url>
     <loc>https://parking.slogsolutions.com/find</loc>
-    <lastmod>2025-01-01</lastmod>
+    <lastmod>2025-05-16</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
 
-  <!-- Filter / Search Parking -->
   <url>
     <loc>https://parking.slogsolutions.com/filter-parking</loc>
-    <lastmod>2025-01-01</lastmod>
+    <lastmod>2025-05-16</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
 
-  <!-- Help / Support -->
+  <!-- ── Blog ─────────────────────────────────────────────── -->
+  <url>
+    <loc>https://parking.slogsolutions.com/blogs</loc>
+    <lastmod>2025-05-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+
+  <url>
+    <loc>https://parking.slogsolutions.com/blog/parking-in-dehradun-guide</loc>
+    <lastmod>2025-05-10</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+
+  <url>
+    <loc>https://parking.slogsolutions.com/blog/parking-near-dehradun-railway-station</loc>
+    <lastmod>2025-05-12</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://parking.slogsolutions.com/blog/monthly-vs-hourly-parking</loc>
+    <lastmod>2025-05-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://parking.slogsolutions.com/blog/how-online-parking-booking-works</loc>
+    <lastmod>2025-05-06</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://parking.slogsolutions.com/blog/smart-parking-solutions-india</loc>
+    <lastmod>2025-05-04</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.75</priority>
+  </url>
+
+  <url>
+    <loc>https://parking.slogsolutions.com/blog/best-parking-near-igi-airport-delhi</loc>
+    <lastmod>2025-05-02</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <!-- ── SEO City / Location Pages ────────────────────────── -->
+  <url>
+    <loc>https://parking.slogsolutions.com/parking-in-dehradun</loc>
+    <lastmod>2025-05-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+
+  <url>
+    <loc>https://parking.slogsolutions.com/monthly-parking-dehradun</loc>
+    <lastmod>2025-05-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+
+  <url>
+    <loc>https://parking.slogsolutions.com/parking-in-delhi</loc>
+    <lastmod>2025-05-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+
+  <url>
+    <loc>https://parking.slogsolutions.com/parking-in-noida</loc>
+    <lastmod>2025-05-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://parking.slogsolutions.com/parking-near-igi-airport</loc>
+    <lastmod>2025-05-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+
+  <!-- ── Support pages ─────────────────────────────────────── -->
   <url>
     <loc>https://parking.slogsolutions.com/help</loc>
-    <lastmod>2025-01-01</lastmod>
+    <lastmod>2025-05-16</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
 
-  <!-- Terms and Conditions -->
   <url>
     <loc>https://parking.slogsolutions.com/terms</loc>
-    <lastmod>2025-01-01</lastmod>
+    <lastmod>2025-05-16</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>
   </url>
 
-  <!-- Favorites -->
   <url>
     <loc>https://parking.slogsolutions.com/favorite</loc>
-    <lastmod>2025-01-01</lastmod>
+    <lastmod>2025-05-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.5</priority>
   </url>
