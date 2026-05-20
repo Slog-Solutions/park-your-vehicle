@@ -725,6 +725,12 @@ export default function Front({ onProceed }: Props) {
 
       <div className="mt-5 space-y-3 text-sm">
         <button
+          onClick={() => navigate('/blogs')}
+          className="block text-black/60 hover:text-black transition"
+        >
+          Blog & Guides
+        </button>
+        <button
           onClick={openWidget}
           className="block text-black/60 hover:text-black transition"
         >

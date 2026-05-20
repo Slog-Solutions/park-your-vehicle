@@ -1328,10 +1328,14 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import LoadingScreen from './LoadingScreen';
+import { useAuth } from '../context/AuthContext';
+import BookingChatModal from '../bookingchat/components/BookingChatModal';
+import { fetchBookingChatUnreadSummary } from '../bookingchat/services/api';
+import { getBookingChatSocket, onBookingChatUnread } from '../bookingchat/services/socket';
 
 // ⭐ rating service + star icon
 import { sellerToBuyerRating } from '../services/sellerToBuyerRating.service';
-import { FaStar } from 'react-icons/fa';
+import { FaComments, FaStar } from 'react-icons/fa';
 
 type StatusT =
   | 'pending'
@@ -1392,6 +1396,8 @@ type ParkingComment = {
 };
 
 const ProviderBookings = () => {
+  const { user } = useAuth();
+  const authUserId = user?.id || user?._id || '';
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -1427,6 +1433,8 @@ const ProviderBookings = () => {
   const [commentsError, setCommentsError] = useState<string | null>(null);
   const [comments, setComments] = useState<ParkingComment[]>([]);
   const [commentsForTitle, setCommentsForTitle] = useState<string>('');
+  const [chatModalBooking, setChatModalBooking] = useState<Booking | null>(null);
+  const [chatUnreadByBooking, setChatUnreadByBooking] = useState<Record<string, number>>({});
 
   // Helpers
   const getParkingTitle = (b: Booking): string => {
@@ -1508,6 +1516,44 @@ const ProviderBookings = () => {
 
     fetchBookings();
   }, []);
+
+  useEffect(() => {
+    if (!authUserId) return;
+
+    getBookingChatSocket({
+      id: authUserId,
+      name: user?.name,
+      role: 'seller',
+      token: localStorage.getItem('token'),
+    });
+
+    const cleanupUnread = onBookingChatUnread(({ bookingId, unreadCount, role }) => {
+      if (role !== 'seller') return;
+      setChatUnreadByBooking((prev) => ({ ...prev, [bookingId]: unreadCount }));
+    });
+
+    return () => {
+      cleanupUnread?.();
+    };
+  }, [authUserId, user?.name]);
+
+  useEffect(() => {
+    if (!authUserId) return;
+
+    const paidBookingIds = bookings
+      .filter((booking) => booking.paymentStatus === 'paid')
+      .map((booking) => String(booking._id ?? booking.id ?? ''))
+      .filter(Boolean);
+
+    if (!paidBookingIds.length) {
+      setChatUnreadByBooking({});
+      return;
+    }
+
+    fetchBookingChatUnreadSummary(paidBookingIds)
+      .then((summary) => setChatUnreadByBooking(summary))
+      .catch((err) => console.warn('requests booking chat unread summary error', err));
+  }, [bookings, authUserId]);
 
   const parkingOptions = useMemo(() => {
     const set = new Set<string>();
@@ -1820,6 +1866,12 @@ const ProviderBookings = () => {
     } finally {
       setCommentsLoading(false);
     }
+  };
+
+  const openBookingChat = (booking: Booking) => {
+    // Requests is the seller-facing bookings screen in this dashboard, so the
+    // booking chat entry lives here as well.
+    setChatModalBooking(booking);
   };
 
   if (loading) {
@@ -2146,6 +2198,22 @@ const ProviderBookings = () => {
                 {/* ── Actions ── */}
                 <div className="p-5 flex flex-col gap-3 flex-grow">
 
+                  {booking.paymentStatus === 'paid' && (
+                    <button
+                      type="button"
+                      onClick={() => openBookingChat(booking)}
+                      className="relative w-full rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm font-bold text-emerald-700 shadow-sm transition hover:bg-emerald-100 flex items-center justify-center gap-2"
+                    >
+                      <FaComments className="text-sm" />
+                      Chat With Buyer
+                      {Number(chatUnreadByBooking[stableId] || 0) > 0 && (
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-black text-white">
+                          {chatUnreadByBooking[stableId]}
+                        </span>
+                      )}
+                    </button>
+                  )}
+
                   {/* Rate Buyer */}
                   {booking.status === 'completed' && !booking.sellerRatedBuyer && (
                     <button
@@ -2325,6 +2393,26 @@ const ProviderBookings = () => {
       </div>
 
       {/* ── Rating Modal (unchanged logic) ── */}
+      <BookingChatModal
+        isOpen={!!chatModalBooking}
+        bookingId={String(chatModalBooking?._id ?? chatModalBooking?.id ?? '') || null}
+        bookingTitle={getParkingTitle(chatModalBooking || {})}
+        currentUser={
+          authUserId
+            ? {
+                id: authUserId,
+                name: user?.name,
+                role: 'seller',
+                token: localStorage.getItem('token'),
+              }
+            : null
+        }
+        onClose={() => setChatModalBooking(null)}
+        onUnreadCountChange={(bookingId, unreadCount) =>
+          setChatUnreadByBooking((prev) => ({ ...prev, [bookingId]: unreadCount }))
+        }
+      />
+
       {ratingModalOpen && ratingBooking && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[9999]">
           <div className="bg-white dark:bg-gray-800 p-6 rounded-xl w-full max-w-md border border-gray-200 dark:border-gray-700">

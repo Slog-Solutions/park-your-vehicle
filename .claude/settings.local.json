@@ -20,7 +20,9 @@
       "PowerShell(Get-ChildItem -Path \"c:\\\\Users\\\\SLOG 8\\\\Desktop\\\\shubham\\\\test_park\\\\frontend\\\\src\\\\pages\" -File | Select-Object Name | ForEach-Object { $_.Name })",
       "PowerShell(Get-ChildItem -Path \"c:\\\\Users\\\\SLOG 8\\\\Desktop\\\\shubham\\\\test_park\\\\frontend\\\\src\\\\components\" -File | Select-Object Name | ForEach-Object { $_.Name })",
       "PowerShell(Get-ChildItem -Path \"c:\\\\Users\\\\SLOG 8\\\\Desktop\\\\shubham\\\\test_park\\\\frontend\\\\src\\\\components\" -Directory | ForEach-Object { \"📁 \" + $_.Name })",
-      "PowerShell(Get-ChildItem -Path \"c:\\\\Users\\\\SLOG 8\\\\Desktop\\\\shubham\\\\test_park\\\\frontend\\\\src\\\\pages\" -Directory | ForEach-Object { \"📁 \" + $_.Name })"
+      "PowerShell(Get-ChildItem -Path \"c:\\\\Users\\\\SLOG 8\\\\Desktop\\\\shubham\\\\test_park\\\\frontend\\\\src\\\\pages\" -Directory | ForEach-Object { \"📁 \" + $_.Name })",
+      "Bash(npx tsc *)",
+      "Bash(npx vite *)"
     ]
   }
 }
