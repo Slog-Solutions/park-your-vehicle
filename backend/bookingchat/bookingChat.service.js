@@ -119,6 +119,14 @@ export const resolveBookingChatAccess = async ({ bookingId, userId }) => {
     };
   }
 
+  if (["completed", "cancelled"].includes(String(booking.status || ""))) {
+    return {
+      ok: false,
+      status: 400,
+      message: "Booking chat is closed for completed or cancelled bookings",
+    };
+  }
+
   return {
     ok: true,
     booking,
@@ -273,3 +281,35 @@ export const getBookingChatEventReference = () => ({
   unreadEvent: CHAT_SOCKET_EVENTS.unread,
   readEvent: CHAT_SOCKET_EVENTS.read,
 });
+
+// Booking chat is only valid while the booking is still actionable. Once a
+// booking is completed/cancelled we remove the thread so web + Flutter stay in sync.
+export const deleteBookingChatForBooking = async ({ bookingId, io } = {}) => {
+  if (!bookingId || !mongoose.Types.ObjectId.isValid(String(bookingId))) return;
+
+  const chat = await BookingChat.findOne({ bookingId });
+  if (!chat) return;
+
+  await Message.deleteMany({ bookingChatId: chat._id });
+  await BookingChat.deleteOne({ _id: chat._id });
+
+  if (io) {
+    io.to(`user-${chat.buyerId}`).emit(CHAT_SOCKET_EVENTS.unread, {
+      bookingId: String(bookingId),
+      unreadCount: 0,
+      role: "buyer",
+    });
+
+    io.to(`provider-${chat.sellerId}`).emit(CHAT_SOCKET_EVENTS.unread, {
+      bookingId: String(bookingId),
+      unreadCount: 0,
+      role: "seller",
+    });
+
+    io.to(`seller-${chat.sellerId}`).emit(CHAT_SOCKET_EVENTS.unread, {
+      bookingId: String(bookingId),
+      unreadCount: 0,
+      role: "seller",
+    });
+  }
+};

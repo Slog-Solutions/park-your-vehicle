@@ -2936,7 +2936,7 @@ socketRef.current.on("booking-completed", (payload: any) => {
                     </button>
                   )}
 
-                  {booking.paymentStatus === 'paid' && (
+                  {booking.paymentStatus === 'paid' && !['completed', 'cancelled'].includes(String(booking.status || '')) && (
                     <button
                       type="button"
                       onClick={() => openBookingChat(booking)}
