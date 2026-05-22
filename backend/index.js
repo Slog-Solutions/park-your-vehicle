@@ -32,6 +32,8 @@ import ratingRoutes from './routes/ratings.js';
 import dashboardRoutes from './routes/dashboard.js';
 import sellerToBuyerRatingRoutes from './routes/sellerToBuyerRatingRoutes.js';
 import partnerRoutes from './routes/partner.js';
+// NEW: Separate Kwik BBPS QR routes. Existing payment routes remain unchanged.
+import kwikBbpsRoutes from './routes/kwikBbps.js';
 
 // Models used by socket handlers
 import ParkfindersecondParkingSpace from './models/ParkingSpace.js';
@@ -135,6 +137,8 @@ app.use(
 );
 
 app.use("/api/payment/webhook", express.raw({ type: "application/json" }));
+// NEW: keep recharge webhook separate, but verify Razorpay signature using raw body.
+app.use("/api/kwik-bbps/webhook", express.raw({ type: "application/json" }));
 // Body parsers
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
@@ -173,6 +177,7 @@ app.use('/api/booking', bookingRoutes);
 app.use('/api/bookings', bookingRoutes);
 
 app.use('/api/payment', paymentRoutes);
+app.use('/api/kwik-bbps', kwikBbpsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/captain', captainRoutes);
 app.use('/api/dashboard', dashboardRoutes);
@@ -342,6 +347,20 @@ socket.on("join-provider-bookings", (providerId) => {
     const room = `captain-${captainUserId}`;
     socket.join(room);
     console.log(`Captain joined room: ${room}`);
+  });
+
+  // NEW: Dedicated room for Kwik BBPS QR order updates.
+  // App can listen for payment completion per orderId without affecting old sockets.
+  socket.on('join-kwik-bbps-order', (orderId) => {
+    if (!orderId) return;
+    const room = `kwik-bbps-order:${orderId}`;
+    socket.join(room);
+    console.log(`Socket joined Kwik BBPS room: ${room}`);
+  });
+
+  socket.on('leave-kwik-bbps-order', (orderId) => {
+    if (!orderId) return;
+    socket.leave(`kwik-bbps-order:${orderId}`);
   });
 
   // ── Support Chat Socket Handlers ─────────────────────────────────────────
