@@ -49,6 +49,7 @@ export default function FilterParkingPage() {
         description="Search and filter parking spaces by location, price and amenities. Find available parking near you instantly on ParkYourVehicles."
         keywords="filter parking, search parking, available parking spaces, cheap parking, parking finder"
         url="https://parking.slogsolutions.com/filter-parking"
+        noIndex={true}
       />
       <button
         onClick={() => navigate(-1)}
