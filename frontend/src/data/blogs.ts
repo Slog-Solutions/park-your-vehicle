@@ -44,7 +44,7 @@ export const blogs: BlogPost[] = [
     description:
       'Looking for parking in Dehradun in 2026? Discover the best areas near Clock Tower, Rajpur Road, ISBT, and Dehradun Railway Station, plus typical rates and booking tips.',
     keywords:
-      'parking in Dehradun 2026, Dehradun parking guide, parking near clock tower Dehradun, parking spots Dehradun, vehicle parking Dehradun, online parking Dehradun',
+      'parking in Dehradun 2026, Dehradun parking guide, parking near clock tower Dehradun, parking spots Dehradun, vehicle parking Dehradun, online parking Dehradun, parking near isbt in Dehradun',
     featuredImage: FREE_IMAGES.dehradun,
     imageCreditLabel: UNSPLASH_CREDIT_LABEL,
     imageCreditUrl: UNSPLASH_CREDIT_URL,
