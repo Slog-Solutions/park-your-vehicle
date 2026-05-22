@@ -163,6 +163,7 @@ export default function TermsAndConditions() {
         description="Read ParkYourVehicles terms and conditions. Learn about your rights, obligations and our policies when using our parking platform."
         keywords="terms conditions, parking terms, ParkYourVehicles policy, parking agreement"
         url="https://parking.slogsolutions.com/terms"
+        noIndex={true}
       />
 
       {/* ── Header ────────────────────────────────────────────────────────── */}

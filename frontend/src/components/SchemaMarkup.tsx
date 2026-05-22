@@ -1,13 +1,11 @@
 /**
- * JSON-LD Schema Markup component — SEO only, no UI rendered.
+ * JSON-LD Schema Markup component - SEO only, no UI rendered.
  * Inject structured data understood by Google, Bing, etc.
  */
 
 import { Helmet } from 'react-helmet-async';
 
 const BASE_URL = 'https://parking.slogsolutions.com';
-
-// ── Organisation + Website (site-wide) ────────────────────────────────────────
 
 export function OrganizationSchema() {
   const schema = {
@@ -25,7 +23,7 @@ export function OrganizationSchema() {
           height: 200,
         },
         description:
-          'ParkYourVehicles is an online platform to discover, book and manage parking spaces across India.',
+          'ParkYourVehicles is an online platform to discover, book, and manage parking spaces across India.',
         contactPoint: {
           '@type': 'ContactPoint',
           contactType: 'customer service',
@@ -59,8 +57,6 @@ export function OrganizationSchema() {
     </Helmet>
   );
 }
-
-// ── Parking Facility (detail page) ────────────────────────────────────────────
 
 interface ParkingFacilitySchemaProps {
   name: string;
@@ -97,7 +93,7 @@ export function ParkingFacilitySchema({
     '@context': 'https://schema.org',
     '@type': 'ParkingFacility',
     name,
-    description: description || `${name} – Book parking online at ParkYourVehicles.`,
+    description: description || `${name} - Book parking online at ParkYourVehicles.`,
     url: url || BASE_URL,
     image: image || `${BASE_URL}/Park_your_Vehicle_log.png`,
     openingHours,
@@ -105,7 +101,7 @@ export function ParkingFacilitySchema({
   };
 
   if (address) {
-    schema['address'] = {
+    schema.address = {
       '@type': 'PostalAddress',
       streetAddress: address.street || '',
       addressLocality: address.city || '',
@@ -116,7 +112,7 @@ export function ParkingFacilitySchema({
   }
 
   if (latitude && longitude) {
-    schema['geo'] = {
+    schema.geo = {
       '@type': 'GeoCoordinates',
       latitude,
       longitude,
@@ -124,8 +120,8 @@ export function ParkingFacilitySchema({
   }
 
   if (pricePerHour) {
-    schema['priceRange'] = `₹${pricePerHour}/hr`;
-    schema['offers'] = {
+    schema.priceRange = `INR ${pricePerHour}/hr`;
+    schema.offers = {
       '@type': 'Offer',
       price: pricePerHour,
       priceCurrency: 'INR',
@@ -140,8 +136,6 @@ export function ParkingFacilitySchema({
     </Helmet>
   );
 }
-
-// ── BreadcrumbList ─────────────────────────────────────────────────────────────
 
 interface BreadcrumbItem {
   name: string;
@@ -166,8 +160,6 @@ export function BreadcrumbSchema({ items }: { items: BreadcrumbItem[] }) {
     </Helmet>
   );
 }
-
-// ── Article Schema (blog posts) ───────────────────────────────────────────────
 
 interface ArticleSchemaProps {
   title: string;
@@ -222,8 +214,6 @@ export function ArticleSchema({
     </Helmet>
   );
 }
-
-// ── FAQ Schema ─────────────────────────────────────────────────────────────────
 
 interface FAQItem {
   question: string;

@@ -1,7 +1,7 @@
 User-agent: *
 Allow: /
 
-# Private / auth pages — no crawl needed
+# Private and utility pages
 Disallow: /login
 Disallow: /register
 Disallow: /forgot-password
@@ -17,5 +17,9 @@ Disallow: /edit-profile
 Disallow: /notifications
 Disallow: /provider-bookings
 Disallow: /bookings
+Disallow: /profileuser
+Disallow: /favorite
+Disallow: /terms
+Disallow: /filter-parking
 
 Sitemap: https://parking.slogsolutions.com/sitemap.xml
