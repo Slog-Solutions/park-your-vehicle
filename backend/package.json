@@ -34,6 +34,7 @@
     "nodemailer": "^6.10.1",
     "openai": "^6.9.1",
     "pdfkit": "^0.18.0",
+    "qrcode": "^1.5.4",
     "razorpay": "^2.9.6",
     "redis": "^5.12.1",
     "socket.io": "^4.8.1",
