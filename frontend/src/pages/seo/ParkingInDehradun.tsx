@@ -25,10 +25,12 @@ export default function ParkingInDehradun() {
   return (
     <>
       <SEO
-        title="Parking in Dehradun — Find & Book Verified Spots Online"
-        description="Find affordable and secure parking in Dehradun near Clock Tower, Rajpur Road, ISBT, and Railway Station. Compare hourly and monthly plans. Book online in seconds."
-        keywords="parking in Dehradun, Dehradun parking, book parking Dehradun, parking near clock tower Dehradun, monthly parking Dehradun, vehicle parking Dehradun, parking spots Dehradun Uttarakhand"
+        title="Parking in Dehradun — Verified Parking Near Clock Tower, ISBT & Railway Station"
+        description="Find local parking in Dehradun. Book verified spaces near Clock Tower, Rajpur Road, ISBT, Pacific Mall and Dehradun Railway Station with transparent pricing."
+        keywords="parking in Dehradun, isbt parking dehradun, mall of dehradun parking charges, parking near railway station dehradun, monthly parking dehradun, parking near clock tower dehradun"
         url={`${BASE_URL}/parking-in-dehradun`}
+        image="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80"
+        imageAlt="Parking near Clock Tower Dehradun"
         type="place"
       />
       <BreadcrumbSchema
@@ -39,37 +41,43 @@ export default function ParkingInDehradun() {
       />
       <FAQSchema items={faqs} />
 
-      {/* ── Hero ── */}
       <section className="bg-[#171717] px-4 py-20 text-white sm:px-6 lg:px-10">
-        <div className="mx-auto max-w-[1220px]">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#ff3232]">
-            Uttarakhand · Dehradun
-          </p>
-          <h1 className="mt-3 text-[clamp(2.4rem,6vw,5rem)] font-semibold leading-none tracking-tight">
-            Parking in Dehradun
-          </h1>
-          <p className="mt-5 max-w-2xl text-lg leading-8 text-white/65">
-            Verified parking spaces near Clock Tower, Rajpur Road, ISBT, and Dehradun Railway
-            Station. Book in advance — pay online — park without searching.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-4">
-            <Link
-              to="/find"
-              className="rounded-lg bg-[#d9342b] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#b72b24]"
-            >
-              Find Parking in Dehradun
-            </Link>
-            <Link
-              to="/monthly-parking-dehradun"
-              className="rounded-lg border border-white/20 px-6 py-3 text-sm font-semibold text-white/80 transition hover:bg-white/10"
-            >
-              View Monthly Plans →
-            </Link>
+        <div className="mx-auto max-w-[1220px] lg:grid lg:grid-cols-[1fr_460px] lg:items-center lg:gap-14">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#ff3232]">
+              Uttarakhand · Dehradun
+            </p>
+            <h1 className="mt-3 text-[clamp(2.4rem,6vw,5rem)] font-semibold leading-none tracking-tight">
+              Parking in Dehradun
+            </h1>
+            <p className="mt-5 max-w-2xl text-lg leading-8 text-white/70">
+              Discover local parking near Clock Tower, Rajpur Road, ISBT, Railway Station and Pacific Mall. Book verified spots with transparent pricing and secure your vehicle before you arrive.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-4">
+              <Link
+                to="/find"
+                className="rounded-lg bg-[#d9342b] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#b72b24]"
+              >
+                Find Dehradun Parking
+              </Link>
+              <Link
+                to="/monthly-parking-dehradun"
+                className="rounded-lg border border-white/20 px-6 py-3 text-sm font-semibold text-white/80 transition hover:bg-white/10"
+              >
+                Monthly Parking Plans →
+              </Link>
+            </div>
+          </div>
+          <div className="mt-10 lg:mt-0">
+            <img
+              src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=900&q=80"
+              alt="Parking near Clock Tower Dehradun"
+              className="h-[300px] w-full rounded-[2rem] object-cover shadow-2xl"
+            />
           </div>
         </div>
       </section>
 
-      {/* ── Areas ── */}
       <section className="px-4 py-16 sm:px-6 lg:px-10">
         <div className="mx-auto max-w-[1220px]">
           <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-[#d9342b]">Where we operate</p>
@@ -91,27 +99,24 @@ export default function ParkingInDehradun() {
         </div>
       </section>
 
-      {/* ── Why ParkYourVehicles ── */}
       <section className="bg-[#f5f3ee] px-4 py-16 sm:px-6 lg:px-10">
         <div className="mx-auto max-w-[1220px] lg:grid lg:grid-cols-2 lg:gap-16 lg:items-center">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#d9342b]">Why choose us</p>
             <h2 className="mt-3 text-[clamp(1.8rem,4vw,3rem)] font-semibold leading-tight text-[#171717]">
-              Parking in Dehradun, the smarter way
+              Smart parking for Dehradun drivers and visitors
             </h2>
-            <p className="mt-5 text-base leading-7 text-black/65">
-              Dehradun's roads are getting busier every year. Between tourist season, office hours,
-              and ISBT traffic, finding parking without a plan is stressful and time-consuming.
-              ParkYourVehicles changes that — verified spaces, transparent pricing, digital booking.
+            <p className="mt-5 text-base leading-7 text-black/75">
+              Dehradun is growing rapidly, and local parking demand rises with every tourist season and office day. ParkYourVehicles helps you reserve the best nearby spot with verified provider details, clear pricing, and arrival guidance.
             </p>
           </div>
           <ul className="mt-10 space-y-4 lg:mt-0">
             {[
-              ['Verified providers', 'Every parking space on our platform is checked before listing.'],
-              ['Transparent pricing', 'See hourly and monthly rates before you commit.'],
-              ['Instant confirmation', 'Book and receive confirmation in under 60 seconds.'],
-              ['Navigate to entry', 'Get guided to the correct gate, not just the general area.'],
-              ['Secure payments', 'Pay online via UPI, card, or net banking — no cash needed.'],
+              ['Verified local lots', 'Parking listings are checked before they go live.'],
+              ['Clear pricing', 'Hourly and monthly rates shown up front.'],
+              ['Fast booking', 'Reserve a spot before you arrive.'],
+              ['Local guidance', 'Choose lots near ISBT, Railway Station, or Clock Tower.'],
+              ['Trusted security', 'Prefer CCTV and gated entry facilities.'],
             ].map(([title, desc]) => (
               <li key={title as string} className="flex items-start gap-3">
                 <span className="mt-1 h-5 w-5 shrink-0 rounded-full bg-[#d9342b] text-white flex items-center justify-center text-[10px] font-bold">✓</span>
@@ -125,14 +130,56 @@ export default function ParkingInDehradun() {
         </div>
       </section>
 
-      {/* ── Rates ── */}
+      <section className="px-4 py-16 sm:px-6 lg:px-10">
+        <div className="mx-auto max-w-[1220px] lg:grid lg:grid-cols-[1.2fr_0.8fr] lg:gap-16 lg:items-start">
+          <div>
+            <h2 className="mb-6 text-[clamp(1.8rem,4vw,3rem)] font-semibold text-[#171717]">Parking guidance for Dehradun visitors</h2>
+            <p className="text-black/75 leading-7">
+              Local travel in Dehradun is easier with the right parking plan. If you are visiting Clock Tower, choose central lots near the market. For office trips, select spaces near Rajpur Road or Saharanpur Road. For station connections, use parking close to Dehradun Railway Station or ISBT.
+            </p>
+            <ul className="mt-6 space-y-3 text-black/65">
+              <li>• Tourists should book parking near Clock Tower for easy market access and city sightseeing.</li>
+              <li>• Commuters should reserve monthly parking near Rajpur Road or Saharanpur Road.</li>
+              <li>• Train and bus travelers should select station-side lots with secure entry.</li>
+            </ul>
+          </div>
+          <div className="rounded-3xl border border-black/8 bg-white p-8 shadow-sm">
+            <h3 className="font-semibold text-[#171717]">Top Dehradun parking links</h3>
+            <div className="mt-5 space-y-3 text-black/65">
+              <Link to="/parking-near-isbt-dehradun" className="block font-semibold text-[#d9342b]">Parking near ISBT Dehradun</Link>
+              <Link to="/parking-near-dehradun-railway-station" className="block font-semibold text-[#d9342b]">Parking near Dehradun Railway Station</Link>
+              <Link to="/parking-near-clock-tower-dehradun" className="block font-semibold text-[#d9342b]">Parking near Clock Tower Dehradun</Link>
+              <Link to="/mall-of-dehradun-parking" className="block font-semibold text-[#d9342b]">Mall of Dehradun parking</Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="bg-[#171717] px-4 py-16 text-white sm:px-6 lg:px-10">
+        <div className="mx-auto max-w-[1220px]">
+          <h2 className="mb-6 text-[clamp(1.8rem,4vw,3rem)] font-semibold text-white">Parking features for commuters and tourists</h2>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              'Verified provider ratings',
+              'Confirmed entry and exit pathways',
+              'Monthly and hourly options',
+              'Parking close to top landmarks',
+            ].map((feature) => (
+              <div key={feature} className="rounded-3xl bg-[#1f1f1f] p-6 shadow-lg">
+                <p className="font-semibold text-white">{feature}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <section className="px-4 py-16 sm:px-6 lg:px-10">
         <div className="mx-auto max-w-[1220px]">
-          <h2 className="mb-8 text-2xl font-bold text-[#171717]">Typical parking rates in Dehradun</h2>
+          <h2 className="mb-6 text-2xl font-bold text-[#171717]">Typical parking rates in Dehradun</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
               { label: 'Two-wheeler hourly', rate: '₹10 – ₹25' },
-              { label: 'Car/four-wheeler hourly', rate: '₹30 – ₹80' },
+              { label: 'Car hourly', rate: '₹30 – ₹80' },
               { label: 'Two-wheeler monthly', rate: '₹400 – ₹800' },
               { label: 'Car monthly', rate: '₹1,500 – ₹3,500' },
             ].map(({ label, rate }) => (
@@ -142,14 +189,35 @@ export default function ParkingInDehradun() {
               </div>
             ))}
           </div>
-          <p className="mt-4 text-xs text-black/40">Rates vary by provider and area. Compare actual listings for exact pricing.</p>
+          <p className="mt-4 text-xs text-black/40">Rates vary by provider and location. Compare actual listings for exact pricing.</p>
         </div>
       </section>
 
-      {/* ── FAQ ── */}
       <section className="bg-[#f5f3ee] px-4 py-16 sm:px-6 lg:px-10">
-        <div className="mx-auto max-w-[860px]">
-          <h2 className="mb-8 text-2xl font-bold text-[#171717]">Frequently asked questions</h2>
+        <div className="mx-auto max-w-[1220px] lg:grid lg:grid-cols-2 lg:gap-16 lg:items-start">
+          <div>
+            <h2 className="mb-6 text-[clamp(1.8rem,4vw,3rem)] font-semibold text-[#171717]">Parking during weekends and festivals</h2>
+            <p className="text-black/75 leading-7">
+              Dehradun sees large crowds on weekends and during festivals. Booking in advance is the best way to avoid slow searches around Clock Tower, Pacific Mall, and Rajpur Road.
+            </p>
+            <ul className="mt-6 space-y-3 text-black/65">
+              <li>• Plan ahead for weekend shopping near Pacific Mall and Clock Tower.</li>
+              <li>• Use secure covered parking when visiting during the monsoon season.</li>
+              <li>• Keep your confirmation handy so you can access the right gate quickly.</li>
+            </ul>
+          </div>
+          <div className="rounded-3xl border border-black/8 bg-white p-8 shadow-sm">
+            <h3 className="font-semibold text-[#171717]">Local area shortcuts</h3>
+            <p className="mt-4 text-black/65 leading-7">
+              If your route includes ISBT or Railway Station, choose a parking lot that minimizes time on busy Himalayan Expressway and Rajpur Road approaches.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="px-4 py-16 sm:px-6 lg:px-10">
+        <div className="mx-auto max-w-[1220px]">
+          <h2 className="mb-6 text-[clamp(1.8rem,4vw,3rem)] font-semibold text-[#171717]">Frequently asked questions</h2>
           <div className="space-y-4">
             {faqs.map((faq, i) => (
               <details key={i} className="group rounded-xl border border-black/8 bg-white p-5">
@@ -163,7 +231,6 @@ export default function ParkingInDehradun() {
         </div>
       </section>
 
-      {/* ── Related blogs ── */}
       <section className="px-4 py-14 sm:px-6 lg:px-10">
         <div className="mx-auto max-w-[1220px]">
           <h2 className="mb-6 text-xl font-bold text-[#171717]">Helpful guides for Dehradun drivers</h2>
@@ -182,7 +249,6 @@ export default function ParkingInDehradun() {
         </div>
       </section>
 
-      {/* ── Bottom CTA ── */}
       <section className="bg-[#171717] px-4 py-16 text-white sm:px-6 lg:px-10">
         <div className="mx-auto flex max-w-[1220px] flex-col items-start gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
