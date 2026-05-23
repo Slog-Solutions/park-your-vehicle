@@ -62,6 +62,10 @@ const MonthlyParkingDehradun = React.lazy(() => import("./pages/seo/MonthlyParki
 const ParkingInDelhi = React.lazy(() => import("./pages/seo/ParkingInDelhi"));
 const ParkingInNoida = React.lazy(() => import("./pages/seo/ParkingInNoida"));
 const ParkingNearIGIAirport = React.lazy(() => import("./pages/seo/ParkingNearIGIAirport"));
+const ParkingNearISBTDehradun = React.lazy(() => import("./pages/seo/ParkingNearISBTDehradun"));
+const MallOfDehradunParking = React.lazy(() => import("./pages/seo/MallOfDehradunParking"));
+const ParkingNearDehradunRailwayStation = React.lazy(() => import("./pages/seo/ParkingNearDehradunRailwayStation"));
+const ParkingNearClockTowerDehradun = React.lazy(() => import("./pages/seo/ParkingNearClockTowerDehradun"));
 
 function PageLoader() {
   return (
@@ -224,6 +228,10 @@ function AppRoutes() {
           <Route path="/parking-in-delhi" element={<ParkingInDelhi />} />
           <Route path="/parking-in-noida" element={<ParkingInNoida />} />
           <Route path="/parking-near-igi-airport" element={<ParkingNearIGIAirport />} />
+          <Route path="/parking-near-isbt-dehradun" element={<ParkingNearISBTDehradun />} />
+          <Route path="/mall-of-dehradun-parking" element={<MallOfDehradunParking />} />
+          <Route path="/parking-near-dehradun-railway-station" element={<ParkingNearDehradunRailwayStation />} />
+          <Route path="/parking-near-clock-tower-dehradun" element={<ParkingNearClockTowerDehradun />} />
 
           {/* Dynamic role-based route groups */}
           {user && role === "buyer" && [
