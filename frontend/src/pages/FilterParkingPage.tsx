@@ -17,6 +17,7 @@ export default function FilterParkingPage() {
     fetchFilteredParkingSpaces(filters);
   }, [filters]);
 
+  
   const fetchFilteredParkingSpaces = async (filters: any) => {
     try {
       setLoading(true);
