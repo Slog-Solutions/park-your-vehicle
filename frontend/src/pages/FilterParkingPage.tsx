@@ -17,6 +17,7 @@ export default function FilterParkingPage() {
     fetchFilteredParkingSpaces(filters);
   }, [filters]);
 
+  
   const fetchFilteredParkingSpaces = async (filters: any) => {
     try {
       setLoading(true);
@@ -47,7 +48,7 @@ export default function FilterParkingPage() {
       <SEO
         title="Filter Parking Spaces – ParkYourVehicles"
         description="Search and filter parking spaces by location, price and amenities. Find available parking near you instantly on ParkYourVehicles."
-        keywords="filter parking, search parking, available parking spaces, cheap parking, parking finder"
+        keywords="filter parking, search parking, available parking spaces, cheap parking, parking finder comfort parking"
         url="https://parking.slogsolutions.com/filter-parking"
         noIndex={true}
       />
