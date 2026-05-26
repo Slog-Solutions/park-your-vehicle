@@ -9,6 +9,7 @@ import BookedSlot from '../models/BookedSlot.js';
 import { sendNotificationToUser } from '../cronjob.js';
 import axios from 'axios';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
+import Rating from '../models/Rating.js';
 import { deleteBookingChatForBooking } from '../bookingchat/bookingChat.service.js';
 
 const bookingTimers = new Map();
@@ -957,18 +958,128 @@ export const getProviderBookings = async (req, res) => {
       .lean();
 
     // Shape to add flat fields for the frontend
-    const shaped = bookings.map((b) => {
-      const addr = b?.parkingSpace?.address || {};
-      const parkingSpaceAddress = [addr.street, addr.city, addr.state, addr.zipCode, addr.country]
-        .filter(Boolean)
-        .join(', ');
+    // const shaped = bookings.map((b) => {
+    //   const addr = b?.parkingSpace?.address || {};
+    //   const parkingSpaceAddress = [addr.street, addr.city, addr.state, addr.zipCode, addr.country]
+    //     .filter(Boolean)
+    //     .join(', ');
 
-      return {
-        ...b,
-        parkingSpaceTitle: b?.parkingSpace?.title || null,
-        parkingSpaceAddress: parkingSpaceAddress || null,
-      };
+    //   return {
+    //     ...b,
+    //     parkingSpaceTitle: b?.parkingSpace?.title || null,
+    //     parkingSpaceAddress: parkingSpaceAddress || null,
+    //   };
+    // });
+
+    const shaped = await Promise.all(
+  bookings.map(async (b) => {
+
+    const addr = b?.parkingSpace?.address || {};
+
+    const parkingSpaceAddress = [
+      addr.street,
+      addr.city,
+      addr.state,
+      addr.zipCode,
+      addr.country,
+    ]
+      .filter(Boolean)
+      .join(', ');
+
+    // =========================
+    // USER BOOKING COUNT
+    // =========================
+    const totalBookingsForThisParking =
+      await Booking.countDocuments({
+        user: b.user?._id,
+        parkingSpace: b.parkingSpace?._id,
+        paymentStatus: 'paid',
+      });
+
+    // =========================
+    // LAST BOOKING
+    // =========================
+    const lastBooking = await Booking.findOne({
+      user: b.user?._id,
+      parkingSpace: b.parkingSpace?._id,
+      paymentStatus: 'paid',
+    })
+      .sort('-createdAt')
+      .select('createdAt');
+
+    // =========================
+    // USER RATING
+    // =========================
+    const ratings = await Rating.find({
+      user: b.user?._id,
+      parkingSpace: b.parkingSpace?._id,
     });
+
+    const averageRating =
+      ratings.length > 0
+        ? Number(
+            (
+              ratings.reduce(
+                (sum, r) => sum + (r.score || 0),
+                0
+              ) / ratings.length
+            ).toFixed(1)
+          )
+        : 0;
+
+    // =========================
+    // TEXT
+    // =========================
+const userName = b?.user?.name || 'This customer';
+const parkingName =
+  b?.parkingSpace?.title || 'this parking';
+
+const text =
+  totalBookingsForThisParking > 0
+    ? `${userName} has booked ${parkingName} ${totalBookingsForThisParking} time${
+        totalBookingsForThisParking > 1 ? 's' : ''
+      }. The most recent booking was on ${
+        lastBooking?.createdAt
+          ? new Date(
+              lastBooking.createdAt
+            ).toLocaleString('en-IN', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : 'N/A'
+      }.${
+        averageRating > 0
+          ? ` ${userName} rated the experience ${averageRating} ⭐.`
+          : ` ${userName} has not provided a rating yet.`
+      }`
+    : `No previous booking history available for ${userName}.`;
+
+    return {
+      ...b,
+
+      parkingSpaceTitle:
+        b?.parkingSpace?.title || null,
+
+      parkingSpaceAddress:
+        parkingSpaceAddress || null,
+
+      userParkingInsights: {
+        totalBookingsForThisParking,
+
+        lastBookingTime:
+          lastBooking?.createdAt || null,
+
+        averageRating,
+
+        text,
+      },
+    };
+  })
+);
+
     if (global.io) {
       global.io.to(`provider-${providerId}`).emit("provider-bookings", {
         bookings: shaped
