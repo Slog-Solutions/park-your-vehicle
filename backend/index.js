@@ -46,6 +46,7 @@ import { swaggerSpec } from './swagger.js';
 
 //coupon
 import couponRoutes from './routes/coupon.routes.js';
+import recommendationsRoutes from './routes/recommendations.js';
 
 // Chat Support
 import ticketRoutes from './chatsupport/ticket/ticket.routes.js';
@@ -175,6 +176,7 @@ app.use('/api/parking', parkingRoutes);
 // Booking routes (keep both singular/plural for older clients)
 app.use('/api/booking', bookingRoutes);
 app.use('/api/bookings', bookingRoutes);
+app.use('/api/recommendations', recommendationsRoutes);
 
 app.use('/api/payment', paymentRoutes);
 app.use('/api/kwik-bbps', kwikBbpsRoutes);

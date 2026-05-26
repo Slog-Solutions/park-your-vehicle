@@ -29,7 +29,6 @@ import {
   MdDirections,
   MdArrowBack,
   MdEditLocation,
-  MdInfo,
   MdZoomOutMap,
   MdChevronLeft,
   MdChevronRight,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import SEO from '../components/SEO';
 import { BreadcrumbSchema } from '../components/SchemaMarkup';
 import {
@@ -23,6 +23,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useSupport } from '../chatsupport/context/SupportContext';
 import { GeocodingResult } from '../utils/geocoding';
+import api from '../utils/api';
+import { useAuth } from '../context/AuthContext';
 import { useMapContext } from '../context/MapContext';
 import { SearchOverlay } from './SearchOverlayProps';
 import PassesOverlay from './PassesOverlay';
@@ -123,6 +125,7 @@ interface Props {
 
 export default function Front({ onProceed }: Props) {
   const { viewport, setViewport } = useMapContext();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const { openWidget } = useSupport();
   const reduceMotion = useReducedMotion();
@@ -187,6 +190,64 @@ export default function Front({ onProceed }: Props) {
   };
 
   const activeArea = popularAreas[activeSlide % popularAreas.length];
+
+  type Recommendation = {
+    parkingSpaceId: string;
+    title: string;
+    address: string | null;
+    count: number;
+    lastBookedAt: string;
+    lastBookingId: string;
+    recommendationText: string;
+    rating: number | null;
+    lastPricePaid: number | null;
+  };
+
+  const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
+  const [showRecommendationModal, setShowRecommendationModal] = useState(false);
+  const recommendationsDismissed = useRef(false);
+
+  useEffect(() => {
+    if (!user) {
+      setRecommendations([]);
+      return;
+    }
+
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const lat = viewport?.latitude;
+        const lng = viewport?.longitude;
+        const query = typeof lat === 'number' && typeof lng === 'number' ? `?lat=${lat}&lng=${lng}` : '';
+        const { data } = await api.get(`/recommendations${query}`);
+        if (cancelled) return;
+
+        const defaultRecommendations = Array.isArray(data.recommendations) ? data.recommendations : [];
+        const locationRecommendations = Array.isArray(data.locationRecommendations) ? data.locationRecommendations : [];
+
+        const chosen = locationRecommendations.length ? locationRecommendations : defaultRecommendations;
+        setRecommendations(chosen);
+
+        // Show modal when recommendations arrive (only until dismissed)
+        if (!recommendationsDismissed.current && chosen && chosen.length > 0) {
+          setShowRecommendationModal(true);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        console.error('Failed to load recommendations (front):', err);
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, viewport?.latitude, viewport?.longitude]);
+
+  const handleBookNow = (parkingSpaceId: string) => {
+    navigate(`/parking-details/${parkingSpaceId}`);
+  };
 
   return (
     <>
@@ -280,33 +341,35 @@ export default function Front({ onProceed }: Props) {
               transition={{ duration: 0.8, delay: 0.16, ease: EASE }}
               className="hidden rounded-2xl border border-white/14 bg-black/28 p-4 backdrop-blur-xl lg:block"
             >
-              <div className="flex items-center justify-between border-b border-white/12 pb-4">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#ff3232]">Recommended</p>
-                  <h2 className="mt-1 text-2xl font-semibold">{activeArea.title}</h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={openSearch}
-                  className="grid h-11 w-11 place-items-center rounded-lg bg-white text-black transition hover:bg-[#ff3232]"
-                  aria-label="Open recommended parking"
-                >
-                  <Navigation2 size={18} />
-                </button>
-              </div>
-              <div className="mt-4 overflow-hidden rounded-lg bg-black">
-                <img src={activeArea.imageUrl} alt={activeArea.title} className="h-[300px] w-full object-cover" loading="lazy" decoding="async" />
-              </div>
-              <p className="mt-4 text-sm leading-6 text-white/70">{activeArea.description}</p>
-              <div className="mt-5 grid grid-cols-3 gap-3">
-                {trustSignals.map(({ Icon, value, label }) => (
-                  <div key={label} className="border border-white/10 bg-white/8 p-3">
-                    <Icon size={17} className="text-[#ff3232]" />
-                    <p className="mt-3 text-lg font-bold">{value}</p>
-                    <p className="mt-1 text-[11px] leading-4 text-white/54">{label}</p>
+              <>
+                <div className="flex items-center justify-between border-b border-white/12 pb-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#ff3232]">Recommended</p>
+                    <h2 className="mt-1 text-2xl font-semibold">{activeArea.title}</h2>
                   </div>
-                ))}
-              </div>
+                  <button
+                    type="button"
+                    onClick={openSearch}
+                    className="grid h-11 w-11 place-items-center rounded-lg bg-white text-black transition hover:bg-[#ff3232]"
+                    aria-label="Open recommended parking"
+                  >
+                    <Navigation2 size={18} />
+                  </button>
+                </div>
+                <div className="mt-4 overflow-hidden rounded-lg bg-black">
+                  <img src={activeArea.imageUrl} alt={activeArea.title} className="h-[300px] w-full object-cover" loading="lazy" decoding="async" />
+                </div>
+                <p className="mt-4 text-sm leading-6 text-white/70">{activeArea.description}</p>
+                <div className="mt-5 grid grid-cols-3 gap-3">
+                  {trustSignals.map(({ Icon, value, label }) => (
+                    <div key={label} className="border border-white/10 bg-white/8 p-3">
+                      <Icon size={17} className="text-[#ff3232]" />
+                      <p className="mt-3 text-lg font-bold">{value}</p>
+                      <p className="mt-1 text-[11px] leading-4 text-white/54">{label}</p>
+                    </div>
+                  ))}
+                </div>
+              </>
             </motion.aside>
           </div>
 
@@ -803,6 +866,44 @@ export default function Front({ onProceed }: Props) {
 
       <SearchOverlay isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
       <PassesOverlay isOpen={isPassesOpen} onClose={() => setIsPassesOpen(false)} />
+      {showRecommendationModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/60" onClick={() => { recommendationsDismissed.current = true; setShowRecommendationModal(false); }} />
+          <div className="relative z-60 w-[min(720px,96%)] rounded-2xl bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between">
+              <div>
+                <h3 className="text-lg font-bold">Recommended for you</h3>
+                <p className="text-sm text-gray-600">Book again at your recent parking</p>
+              </div>
+              <button
+                onClick={() => { recommendationsDismissed.current = true; setShowRecommendationModal(false); }}
+                className="ml-4 rounded-full bg-gray-100 p-2 text-gray-700 hover:bg-gray-200"
+                aria-label="Close recommendations"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 max-h-[60vh] overflow-auto">
+              {recommendations.slice(0, 5).map((rec) => (
+                <div key={rec.parkingSpaceId} className="flex items-center justify-between gap-4 rounded-lg border p-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-gray-900 truncate">{rec.title}</div>
+                    <div className="mt-1 text-xs text-gray-600 truncate">{rec.address ?? 'Recent parking location'}</div>
+                    <div className="mt-2 flex items-center gap-3">
+                      {rec.rating ? <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700">⭐ {Number(rec.rating).toFixed(1)}</span> : null}
+                      {rec.lastPricePaid ? <span className="text-xs font-semibold text-red-600">₹{Math.round(rec.lastPricePaid)} paid</span> : null}
+                    </div>
+                  </div>
+                  <div className="flex-shrink-0">
+                    <button onClick={() => handleBookNow(rec.parkingSpaceId)} className="rounded-md bg-[#ff3b30] px-4 py-2 text-xs font-bold text-black">Book</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
     </>
   );
