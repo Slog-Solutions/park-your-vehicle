@@ -1010,6 +1010,7 @@ export const getProviderBookings = async (req, res) => {
     // =========================
     // USER RATING
     // =========================
+    
     const ratings = await Rating.find({
       user: b.user?._id,
       parkingSpace: b.parkingSpace?._id,
