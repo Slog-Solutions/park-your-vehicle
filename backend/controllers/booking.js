@@ -941,6 +941,7 @@ autoCancelUnpaidBookings();
 export const getProviderBookings = async (req, res) => {
   try {
     const providerId = req.user._id;
+    const bookingType = req.query.bookingType;
     const page = parseInt(req.query.page, 10) || 1;
     const limit =  15
     const skip = (page - 1) * limit
@@ -953,15 +954,27 @@ export const getProviderBookings = async (req, res) => {
 
     const spaceIds = spaces.map((s) => s._id);
 
+    const bookingFilter = {
+  parkingSpace: {
+    $in: spaceIds,
+  },
+};
+
+// ✅ bookingType filter
+if (
+  bookingType &&
+  ['buyer', 'walkin'].includes(bookingType)
+) {
+  bookingFilter.bookingType = bookingType;
+}
+
           const totalBookings =
-  await Booking.countDocuments({
-    parkingSpace: {
-      $in: spaceIds,
-    },
-  });
+await Booking.countDocuments(
+  bookingFilter
+);;
 
     // populate the *title* from ParkingSpace (schema uses 'title')
-    const bookings = await Booking.find({ parkingSpace: { $in: spaceIds } })
+    const bookings = await Booking.find(bookingFilter)
       .populate('user', 'name email contactNumber')
       .populate('parkingSpace', 'title address') // << title (NOT name)
       .sort('-startTime')

@@ -305,6 +305,12 @@ export const getProviderStats = async (req, res) => {
       bookings: item.bookings || 0,
     }));
 
+    const spaces = await ParkingSpace.find({ owner: providerId, isDeleted: false }).select('title').lean();
+    const spaceOptions = spaces.map((space) => ({
+      parkingSpaceId: space._id.toString(),
+      title: space.title || 'Unnamed space',
+    }));
+
     res.status(200).json({
       totalEarnings,
       totalSpaces,
@@ -324,9 +330,94 @@ export const getProviderStats = async (req, res) => {
       revenueLastMonth,
       revenueMoM,
       topSpaces,
+      spaces: spaceOptions,
     });
   } catch (error) {
     console.error('Error fetching provider stats:', error);
     res.status(500).json({ message: 'Server error fetching dashboard statistics', error: error.message });
+  }
+};
+
+export const getProviderSpaceStats = async (req, res) => {
+  try {
+    const providerId = new mongoose.Types.ObjectId(req.user._id);
+    const spaceId = new mongoose.Types.ObjectId(req.params.spaceId);
+    const now = new Date();
+
+    const space = await ParkingSpace.findOne({ _id: spaceId, owner: providerId, isDeleted: false }).lean();
+    if (!space) {
+      return res.status(404).json({ message: 'Parking space not found' });
+    }
+
+    const [totalBookings, activeCount, overdueCountSpace, cancelledCount] = await Promise.all([
+      Booking.countDocuments({ providerId, parkingSpace: spaceId }),
+      Booking.countDocuments({ providerId, parkingSpace: spaceId, status: 'active' }),
+      Booking.countDocuments({ providerId, parkingSpace: spaceId, status: 'overdue' }),
+      Booking.countDocuments({ providerId, parkingSpace: spaceId, status: 'cancelled' }),
+    ]);
+
+    const cancellationRateSpace = totalBookings > 0 ? Number(((cancelledCount / totalBookings) * 100).toFixed(1)) : 0;
+
+    const [completedCount, pendingCount, earningsResult, avgSessionResult] = await Promise.all([
+      Booking.countDocuments({ providerId, parkingSpace: spaceId, status: 'completed' }),
+      Booking.countDocuments({ providerId, parkingSpace: spaceId, status: 'pending' }),
+      Booking.aggregate([
+        { $match: { providerId, parkingSpace: spaceId, status: 'completed', paymentStatus: 'paid' } },
+        { $group: { _id: null, total: { $sum: '$totalPrice' } } }
+      ]),
+      Booking.aggregate([
+        { $match: { providerId, parkingSpace: spaceId, status: 'completed', startedAt: { $ne: null }, sessionEndAt: { $ne: null } } },
+        { $project: { durationMinutes: { $divide: [{ $subtract: ['$sessionEndAt', '$startedAt'] }, 1000 * 60] } } },
+        { $group: { _id: null, avgDuration: { $avg: '$durationMinutes' } } }
+      ])
+    ]);
+
+    const revenue = (earningsResult && earningsResult.length > 0) ? earningsResult[0].total : 0;
+    const avgSessionMinutesSpace = (avgSessionResult && avgSessionResult.length > 0) ? Math.round(avgSessionResult[0].avgDuration || 0) : 0;
+
+    const thirtyDaysAgo = new Date(now);
+    thirtyDaysAgo.setDate(now.getDate() - 29);
+    thirtyDaysAgo.setHours(0, 0, 0, 0);
+
+    const recentBookingsForSpace = await Booking.find({
+      providerId,
+      parkingSpace: spaceId,
+      status: { $in: ['completed', 'active', 'overdue'] },
+      endTime: { $gte: thirtyDaysAgo }
+    }).select('startTime endTime').lean();
+
+    const totalBookedMsSpace = recentBookingsForSpace.reduce((sum, booking) => {
+      const start = booking.startTime instanceof Date ? booking.startTime : new Date(booking.startTime);
+      const end = booking.endTime instanceof Date ? booking.endTime : new Date(booking.endTime);
+      const windowStart = start > thirtyDaysAgo ? start : thirtyDaysAgo;
+      const windowEnd = end < now ? end : now;
+      if (windowStart < windowEnd) return sum + (windowEnd - windowStart);
+      return sum;
+    }, 0);
+
+    const capacityHoursSpace = (space.totalSpots || 1) * 24 * 30;
+    const utilizationSpace = capacityHoursSpace > 0
+      ? Number(((totalBookedMsSpace / 1000 / 60 / 60) / capacityHoursSpace * 100).toFixed(1))
+      : 0;
+
+    res.status(200).json({
+      parkingSpaceId: spaceId.toString(),
+      title: space.title || 'Unnamed space',
+      address: space.address || null,
+      totalSpots: space.totalSpots || 1,
+      revenue,
+      bookings: totalBookings,
+      active: activeCount,
+      overdue: overdueCountSpace,
+      cancelled: cancelledCount,
+      cancellationRate: cancellationRateSpace,
+      utilization: utilizationSpace,
+      completedBookings: completedCount,
+      pendingRequests: pendingCount,
+      avgSessionMinutes: avgSessionMinutesSpace,
+    });
+  } catch (error) {
+    console.error('Error fetching provider space stats:', error);
+    res.status(500).json({ message: 'Server error fetching space statistics', error: error.message });
   }
 };
