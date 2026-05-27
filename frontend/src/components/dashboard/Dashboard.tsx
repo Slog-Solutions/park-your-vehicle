@@ -1,10 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
-  UserCheck,
-  BarChart2,
-  HandCoins,
-  ParkingSquare,
   Clock,
   CheckCircle,
   XCircle,
@@ -13,11 +9,19 @@ import {
   DollarSign,
   MapPin,
   Calendar,
+  ArrowUpRight,
+  ArrowDownRight,
+  Activity,
+  ShieldCheck,
+  Percent,
+  Sparkles,
 } from 'lucide-react';
 import { Booking, Provider, ProviderStats, MonthlyEarning } from '../../types';
 import {
   BarChart,
   Bar,
+  LineChart,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -47,6 +51,24 @@ const formatSpaceStats = (stats: ProviderStats['spaceStats']) => {
     { name: 'Pending Spaces', value: stats.pending, color: '#f59e0b' },
     { name: 'Inactive Spaces', value: stats.inactive, color: '#ef4444' },
   ].filter((item) => item.value > 0);
+};
+
+const buildBookingTrend = (stats: ProviderStats['bookingsLast7Days']) => {
+  const today = new Date();
+  return Array.from({ length: 7 }).map((_, index) => {
+    const date = new Date(today);
+    date.setDate(today.getDate() - (6 - index));
+    const entry = stats?.find(
+      (item) =>
+        item.year === date.getFullYear() &&
+        item.month === date.getMonth() + 1 &&
+        item.day === date.getDate()
+    );
+    return {
+      name: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      count: entry?.count || 0,
+    };
+  });
 };
 
 // Card component for key metrics
@@ -95,6 +117,20 @@ const BarChartTooltip = ({ active, payload, label }: any) => {
   return null;
 };
 
+const LineChartTooltip = ({ active, payload, label }: any) => {
+  if (active && payload && payload.length) {
+    return (
+      <div className="bg-gray-900 dark:bg-gray-700 p-3 rounded-lg shadow-lg border border-gray-700">
+        <p className="text-white font-semibold">{label}</p>
+        <p className="text-sky-400">
+          Bookings: <span className="font-bold">{payload[0].value}</span>
+        </p>
+      </div>
+    );
+  }
+  return null;
+};
+
 // Custom tooltip for pie charts
 const PieChartTooltip = ({ active, payload }: any) => {
   if (active && payload && payload.length) {
@@ -117,9 +153,7 @@ const PieChartTooltip = ({ active, payload }: any) => {
 };
 
 // Custom label for pie chart - REMOVED PERCENTAGE LABELS
-const RenderCustomizedLabel = ({
-  cx, cy, midAngle, innerRadius, outerRadius, percent, value, name
-}: any) => {
+const RenderCustomizedLabel = (_props: any) => {
   // Return null to remove all percentage labels from pie charts
   return null;
 };
@@ -133,7 +167,6 @@ export function Dashboard({ provider }: DashboardProps) {
   const [stats, setStats] = useState<ProviderStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null);
   const API_BASE_URL = import.meta.env.VITE_BASE_URL as string;
 
   useEffect(() => {
@@ -202,10 +235,13 @@ export function Dashboard({ provider }: DashboardProps) {
     { name: 'Cancelled', value: stats.bookingStats.cancelled, color: '#ef4444' },
   ].filter((item) => item.value > 0);
 
-  // Calculate growth percentages
-  const earningsGrowth = "12.5%";
-  const spacesGrowth = "8.2%";
-  const bookingsGrowth = "15.3%";
+  const bookingsTrendData = buildBookingTrend(stats.bookingsLast7Days || []);
+  const revenueTrendLabel = stats.revenueMoM === null ? 'No Change' : `${stats.revenueMoM >= 0 ? '+' : ''}${stats.revenueMoM.toFixed(1)}%`;
+  const revenueTrendPositive = stats.revenueMoM !== null ? stats.revenueMoM >= 0 : true;
+  const utilizationLabel = stats.utilization ? `${stats.utilization.toFixed(1)}%` : '0%';
+  const cancellationLabel = `${stats.cancellationRate.toFixed(1)}%`;
+  const avgSessionLabel = `${stats.avgSessionMinutes.toFixed(0)} mins`;
+  const topSpaces = stats.topSpaces || [];
 
   return (
     <div className="p-6 space-y-8 bg-gray-50 dark:bg-gray-900 min-h-screen">
@@ -213,7 +249,7 @@ export function Dashboard({ provider }: DashboardProps) {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Provider Dashboard</h1>
-          <p className="text-gray-600 dark:text-gray-400">Welcome back! Here's your business overview</p>
+          <p className="text-gray-600 dark:text-gray-400">Welcome back{provider?.name ? `, ${provider.name}` : ''}! Here's your business overview.</p>
         </div>
         <div className="mt-4 sm:mt-0">
           <div className="bg-white dark:bg-gray-800 rounded-lg px-4 py-2 shadow-sm border border-gray-200 dark:border-gray-700">
@@ -230,21 +266,18 @@ export function Dashboard({ provider }: DashboardProps) {
           value={`$${stats.totalEarnings.toFixed(2)}`}
           icon={<DollarSign className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />}
           color="text-emerald-600 bg-emerald-50 dark:bg-emerald-900/20"
-          trend={earningsGrowth}
         />
         <StatCard
           title="Total Spaces"
           value={stats.totalSpaces}
           icon={<MapPin className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />}
           color="text-indigo-600 bg-indigo-50 dark:bg-indigo-900/20"
-          trend={spacesGrowth}
         />
         <StatCard
           title="Completed Bookings"
           value={stats.bookingStats.completed}
           icon={<CheckCircle className="w-6 h-6 text-green-600 dark:text-green-400" />}
           color="text-green-600 bg-green-50 dark:bg-green-900/20"
-          trend={bookingsGrowth}
         />
         <StatCard
           title="Pending Requests"
@@ -254,190 +287,227 @@ export function Dashboard({ provider }: DashboardProps) {
         />
       </div>
 
-      {/* Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Monthly Earnings Bar Chart */}
-        <div className="lg:col-span-2 bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700">
+      {/* Advanced Metrics */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+        <StatCard
+          title="Active Bookings"
+          value={stats.activeBookings}
+          icon={<Activity className="w-6 h-6 text-sky-600 dark:text-sky-400" />}
+          color="text-sky-600 bg-sky-50 dark:bg-sky-900/20"
+        />
+        <StatCard
+          title="Overdue Bookings"
+          value={stats.overdueCount}
+          icon={<XCircle className="w-6 h-6 text-red-600 dark:text-red-400" />}
+          color="text-red-600 bg-red-50 dark:bg-red-900/20"
+        />
+        <StatCard
+          title="Cancellation Rate"
+          value={cancellationLabel}
+          icon={<Percent className="w-6 h-6 text-orange-600 dark:text-orange-400" />}
+          color="text-orange-600 bg-orange-50 dark:bg-orange-900/20"
+        />
+        <StatCard
+          title="Avg Session Time"
+          value={avgSessionLabel}
+          icon={<Clock className="w-6 h-6 text-violet-600 dark:text-violet-400" />}
+          color="text-violet-600 bg-violet-50 dark:bg-violet-900/20"
+        />
+      </div>
+
+      {/* Responsive performance and trend charts */}
+      <div className="grid grid-cols-1 xl:grid-cols-8 gap-6">
+        {/* Monthly Earnings */}
+        <div className="xl:col-span-5 bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700">
           <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Monthly Earnings</h2>
+            <div>
+              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Monthly Earnings</h2>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Revenue performance over the last 6 months</p>
+            </div>
             <div className="flex items-center space-x-2 text-emerald-600 dark:text-emerald-400">
               <TrendingUp size={18} />
               <span className="text-sm font-medium">Revenue Trend</span>
             </div>
           </div>
-          <ResponsiveContainer width="100%" height={300}>
+          <ResponsiveContainer width="100%" height={320}>
             <BarChart 
               data={monthlyChartData} 
-              margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
-              barSize={32}
+              margin={{ top: 20, right: 24, left: -12, bottom: 5 }}
+              barSize={30}
             >
               <defs>
                 <linearGradient id="earningsGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#10b981" stopOpacity={0.9}/>
-                  <stop offset="100%" stopColor="#10b981" stopOpacity={0.6}/>
+                  <stop offset="0%" stopColor="#10b981" stopOpacity={0.95}/>
+                  <stop offset="100%" stopColor="#10b981" stopOpacity={0.55}/>
                 </linearGradient>
               </defs>
-              <CartesianGrid 
-                strokeDasharray="3 3" 
-                stroke="#e5e7eb" 
-                vertical={false}
-                strokeOpacity={0.5}
-              />
-              <XAxis 
-                dataKey="name" 
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: '#6b7280', fontSize: 12 }}
-              />
-              <YAxis 
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: '#6b7280', fontSize: 12 }}
-                tickFormatter={(value) => `$${value}`}
-              />
-              <Tooltip content={<BarChartTooltip />} cursor={{ fill: '#101827', fillOpacity: 0.0 }} />
-
-              <Bar 
-                dataKey="Earnings" 
-                fill="url(#earningsGradient)"
-                radius={[6, 6, 0, 0]}
-                className="hover:opacity-80 transition-opacity duration-200 cursor-pointer"
-              />
+              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} strokeOpacity={0.5} />
+              <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} />
+              <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} tickFormatter={(value) => `$${value}`} />
+              <Tooltip content={<BarChartTooltip />} cursor={{ fill: '#101827', fillOpacity: 0.05 }} />
+              <Bar dataKey="Earnings" fill="url(#earningsGradient)" radius={[10, 10, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
 
-        {/* Space Status Pie Chart */}
-        <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700">
-          <h2 className="text-xl font-semibold mb-6 text-gray-900 dark:text-white">Space Status</h2>
-          <ResponsiveContainer width="100%" height={300}>
-            <PieChart>
-              <Pie
-                data={spacePieData}
-                dataKey="value"
-                nameKey="name"
-                cx="50%"
-                cy="50%"
-                innerRadius={70}
-                outerRadius={100}
-                paddingAngle={2}
-                label={RenderCustomizedLabel} // No labels shown
-                labelLine={false}
-              >
-                {spacePieData.map((entry, index) => (
-                  <Cell 
-                    key={`cell-${index}`} 
-                    fill={entry.color}
-                    stroke="transparent"
-                    strokeWidth={2}
-                    className="hover:opacity-80 transition-opacity duration-200 cursor-pointer"
-                  />
-                ))}
-              </Pie>
-              <Tooltip content={<PieChartTooltip />} />
-              <Legend 
-                layout="vertical" 
-                verticalAlign="middle" 
-                align="right"
-                formatter={(value, entry: any) => (
-                  <span className="text-sm text-gray-600 dark:text-gray-300">
-                    {value}: {entry.payload.value}
-                  </span>
-                )}
-                wrapperStyle={{
-                  paddingLeft: '20px'
-                }}
-              />
-            </PieChart>
-          </ResponsiveContainer>
+        <div className="xl:col-span-3 space-y-6">
+          <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 text-white p-6 rounded-2xl shadow-xl border border-slate-700">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-sm uppercase tracking-[0.2em] text-slate-400">Revenue Snapshot</p>
+                <h3 className="mt-3 text-3xl font-semibold">${stats.revenueThisMonth.toFixed(2)}</h3>
+                <p className="text-sm text-slate-400 mt-1">This month vs ${stats.revenueLastMonth.toFixed(2)} last month</p>
+              </div>
+              <div className={`inline-flex items-center rounded-full px-3 py-2 text-sm font-medium ${revenueTrendPositive ? 'bg-emerald-500/15 text-emerald-200' : 'bg-red-500/15 text-red-200'}`}>
+                {revenueTrendPositive ? <ArrowUpRight className="w-4 h-4 mr-2" /> : <ArrowDownRight className="w-4 h-4 mr-2" />}
+                {revenueTrendLabel}
+              </div>
+            </div>
+            <p className="text-sm text-slate-400 mt-4 leading-6">Revenue momentum provides a quick view of how your business is trending month-over-month, with strong focus on cash flow and bookings.</p>
+          </div>
+
+          <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700">
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Top Spaces</h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400">Top 5 spaces by revenue</p>
+              </div>
+              <Sparkles className="w-5 h-5 text-amber-500" />
+            </div>
+            <div className="space-y-4">
+              {topSpaces.length > 0 ? (
+                topSpaces.slice(0, 5).map((space) => (
+                  <div key={space.parkingSpaceId} className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="text-sm font-semibold text-gray-900 dark:text-white">{space.title}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{space.address || 'No address provided'}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm text-slate-500 dark:text-slate-400">Bookings</p>
+                        <p className="font-semibold text-gray-900 dark:text-white">{space.bookings}</p>
+                      </div>
+                    </div>
+                    <div className="mt-4 flex items-center justify-between text-sm text-gray-500 dark:text-gray-400">
+                      <span>Revenue</span>
+                      <span className="font-semibold text-gray-900 dark:text-white">${space.revenue.toFixed(2)}</span>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="rounded-2xl border border-dashed border-gray-300 dark:border-gray-700 p-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                  No top spaces available yet. Add more parking spaces to build a stronger revenue profile.
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Second Row - Booking Status and Recent Activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Booking Status Distribution */}
-        <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700">
-          <h2 className="text-xl font-semibold mb-6 text-gray-900 dark:text-white">Booking Status</h2>
-          <ResponsiveContainer width="100%" height={300}>
-            <PieChart>
-              <Pie
-                data={bookingPieData}
-                dataKey="value"
-                nameKey="name"
-                cx="50%"
-                cy="50%"
-                innerRadius={70}
-                outerRadius={100}
-                paddingAngle={2}
-                label={RenderCustomizedLabel} // No labels shown
-                labelLine={false}
-              >
-                {bookingPieData.map((entry, index) => (
-                  <Cell 
-                    key={`cell-b-${index}`} 
-                    fill={entry.color}
-                    stroke="transparent"
-                    strokeWidth={2}
-                    className="hover:opacity-80 transition-opacity duration-200 cursor-pointer"
-                  />
-                ))}
-              </Pie>
-              <Tooltip content={<PieChartTooltip />} />
-              <Legend 
-                layout="vertical" 
-                verticalAlign="middle" 
-                align="right"
-                formatter={(value, entry: any) => (
-                  <span className="text-sm text-gray-600 dark:text-gray-300">
-                    {value}: {entry.payload.value}
-                  </span>
-                )}
-                wrapperStyle={{
-                  paddingLeft: '20px'
-                }}
-              />
-            </PieChart>
+      <div className="grid grid-cols-1 xl:grid-cols-8 gap-6">
+        <div className="xl:col-span-5 bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Bookings Last 7 Days</h2>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Weekly booking momentum</p>
+            </div>
+            <div className="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-700 px-3 py-1 text-sm text-slate-700 dark:text-slate-200">
+              <Activity className="w-4 h-4 mr-2" />
+              {stats.bookingStats.total} total
+            </div>
+          </div>
+          <ResponsiveContainer width="100%" height={280}>
+            <LineChart data={bookingsTrendData} margin={{ top: 10, right: 18, left: -10, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} strokeOpacity={0.45} />
+              <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} />
+              <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} allowDecimals={false} />
+              <Tooltip content={<LineChartTooltip />} />
+              <Line type="monotone" dataKey="count" stroke="#3b82f6" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
+            </LineChart>
           </ResponsiveContainer>
         </div>
 
-        {/* Recent Activity */}
-        <div className="lg:col-span-2 bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Recent Activity</h2>
-            <span className="px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-full text-sm font-medium">
-              Coming Soon
-            </span>
-          </div>
-          <div className="space-y-4">
-            <div className="flex items-center p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200 dark:border-gray-600">
-              <div className="w-3 h-3 bg-emerald-500 rounded-full mr-4"></div>
-              <div className="flex-1">
-                <p className="font-medium text-gray-900 dark:text-white">Booking Completed</p>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Space #123 was booked for 5 hours</p>
+        <div className="xl:col-span-3 space-y-6">
+          <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700">
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Utilization</h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Space occupancy rate over the past 30 days</p>
               </div>
-              <span className="text-sm text-gray-400">2 hours ago</span>
+              <ShieldCheck className="w-5 h-5 text-emerald-500" />
             </div>
-            <div className="flex items-center p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200 dark:border-gray-600">
-              <div className="w-3 h-3 bg-amber-500 rounded-full mr-4"></div>
-              <div className="flex-1">
-                <p className="font-medium text-gray-900 dark:text-white">New Space Pending</p>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Your space is awaiting approval</p>
+            <div className="space-y-4">
+              <div className="rounded-full bg-slate-100 dark:bg-slate-700 h-3 overflow-hidden">
+                <div className="h-3 rounded-full bg-emerald-500" style={{ width: utilizationLabel }} />
               </div>
-              <span className="text-sm text-gray-400">1 day ago</span>
-            </div>
-            <div className="flex items-center p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200 dark:border-gray-600">
-              <div className="w-3 h-3 bg-blue-500 rounded-full mr-4"></div>
-              <div className="flex-1">
-                <p className="font-medium text-gray-900 dark:text-white">Payment Received</p>
-                <p className="text-sm text-gray-500 dark:text-gray-400">$45.00 payment processed</p>
+              <div className="flex items-center justify-between text-sm text-gray-500 dark:text-gray-400">
+                <span>Utilization</span>
+                <span>{utilizationLabel}</span>
               </div>
-              <span className="text-sm text-gray-400">2 days ago</span>
+              <div className="rounded-full bg-slate-100 dark:bg-slate-700 h-3 overflow-hidden">
+                <div className="h-3 rounded-full bg-orange-500" style={{ width: cancellationLabel }} />
+              </div>
+              <div className="flex items-center justify-between text-sm text-gray-500 dark:text-gray-400">
+                <span>Cancellation Rate</span>
+                <span>{cancellationLabel}</span>
+              </div>
             </div>
           </div>
-          <div className="mt-6 pt-4 border-t border-gray-200 dark:border-gray-600">
-            <p className="text-center text-gray-500 dark:text-gray-400 text-sm">
-              This area will display real-time updates and notifications about your business activities.
-            </p>
+
+          <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700">
+            <h2 className="text-xl font-semibold mb-6 text-gray-900 dark:text-white">Space Status</h2>
+            <ResponsiveContainer width="100%" height={260}>
+              <PieChart>
+                <Pie
+                  data={spacePieData}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={70}
+                  outerRadius={100}
+                  paddingAngle={2}
+                  label={RenderCustomizedLabel}
+                  labelLine={false}
+                >
+                  {spacePieData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.color} stroke="transparent" strokeWidth={2} />
+                  ))}
+                </Pie>
+                <Tooltip content={<PieChartTooltip />} />
+                <Legend layout="vertical" verticalAlign="middle" align="right" wrapperStyle={{ paddingLeft: '20px' }} formatter={(value, entry: any) => (
+                  <span className="text-sm text-gray-600 dark:text-gray-300">{value}: {entry.payload.value}</span>
+                )} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700">
+            <h2 className="text-xl font-semibold mb-6 text-gray-900 dark:text-white">Booking Status</h2>
+            <ResponsiveContainer width="100%" height={260}>
+              <PieChart>
+                <Pie
+                  data={bookingPieData}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={70}
+                  outerRadius={100}
+                  paddingAngle={2}
+                  label={RenderCustomizedLabel}
+                  labelLine={false}
+                >
+                  {bookingPieData.map((entry, index) => (
+                    <Cell key={`cell-b-${index}`} fill={entry.color} stroke="transparent" strokeWidth={2} />
+                  ))}
+                </Pie>
+                <Tooltip content={<PieChartTooltip />} />
+                <Legend layout="vertical" verticalAlign="middle" align="right" wrapperStyle={{ paddingLeft: '20px' }} formatter={(value, entry: any) => (
+                  <span className="text-sm text-gray-600 dark:text-gray-300">{value}: {entry.payload.value}</span>
+                )} />
+              </PieChart>
+            </ResponsiveContainer>
           </div>
         </div>
       </div>

@@ -231,6 +231,10 @@ checkoutReminderSent: {
     ref: 'ParkFinderSecondUser',
     default: null,
   },
+  cancelReason: {
+    type: String,
+    default: null,
+  },
   refund: {
     type: refundSchema,
     default: () => ({}),

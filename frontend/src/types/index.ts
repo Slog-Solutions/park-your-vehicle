@@ -57,10 +57,35 @@ export interface SpaceStats {
   total: number;
 }
 
+export interface SpaceRevenue {
+  parkingSpaceId: string;
+  title: string;
+  address?: string;
+  revenue: number;
+  bookings: number;
+}
+
+export interface BookingTrendPoint {
+  year: number;
+  month: number;
+  day: number;
+  count: number;
+}
+
 export interface ProviderStats {
   totalEarnings: number;
   totalSpaces: number;
   bookingStats: BookingStats;
   monthlyEarnings: MonthlyEarning[];
   spaceStats: SpaceStats;
+  activeBookings: number;
+  overdueCount: number;
+  cancellationRate: number;
+  avgSessionMinutes: number;
+  utilization: number;
+  topSpaces: SpaceRevenue[];
+  bookingsLast7Days: BookingTrendPoint[];
+  revenueThisMonth: number;
+  revenueLastMonth: number;
+  revenueMoM: number | null;
 }

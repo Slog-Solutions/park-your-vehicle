@@ -20,6 +20,7 @@ import ProfileCompletionSheet from "./components/ProfileCompletionSheet";
 
 // Front page loads eagerly — it is the LCP path for all unauthenticated visitors
 import Front from "./pages/Front";
+import ScrollToTop from "./components/ScrollToTop";
 
 // All other pages are lazy-loaded — they are only needed after user interaction
 const Home = React.lazy(() => import("./pages/Home"));
@@ -165,6 +166,7 @@ function AppRoutes() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Navbar />
+      <ScrollToTop />
 
       <Suspense fallback={<PageLoader />}>
         <Routes>
