@@ -173,7 +173,7 @@ const [pagination, setPagination] = useState({
       try {
         const token = localStorage.getItem('token');
         const response = await fetch(
-          `${import.meta.env.VITE_BASE_URL}/api/booking/provider-bookings?page=${page}`,
+          `${import.meta.env.VITE_BASE_URL}/api/booking/provider-bookings?page=${page}&bookingType=buyer`,
           { method: 'GET', headers: { Authorization: `Bearer ${token}` } }
         );
 
