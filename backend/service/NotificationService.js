@@ -5,78 +5,184 @@ import OneSignalService from "./OneSignalService.js";
 
 const messaging = getMessaging(firebaseApp);
 
+// class NotificationService {
+//   static async sendToDevice(token, title, body, data = {}) {
+//     const message = {
+//       notification: { title, body },
+//       data,
+//       token,
+//     };
+//       try {
+//     // ✅ Send FCM (existing)
+//     const res = await messaging.send(message);
+
+//     // ✅ NEW: send OneSignal (without breaking anything)
+//     const user = await UserToken.findOne({ token }).select("playerId");
+
+//     if (user?.playerId) {
+//       await OneSignalService.sendToUsers(
+//         [user.playerId],
+//         title,
+//         body,
+//         data
+//       );
+//     }
+
+//     return res;
+//   } catch (err) {
+//     console.error("sendToDevice error:", err);
+//   }
+
+//     return await messaging.send(message);
+//   }
+
+//   static async sendToMultiple(tokens, title, body, data = {}) {
+//     if (!tokens || tokens.length === 0) {
+//       return { successCount: 0, failureCount: 0, responses: [] };
+//     }
+
+//     const message = {
+//       notification: { title, body },
+//       data,
+//       tokens,
+//     };
+
+//   try {
+//     console.log("enter inside the scheduleBookingEndReminders");
+
+//     // ✅ FCM send (existing)
+//     const fcmRes = await messaging.sendEachForMulticast(message);
+
+//     // ✅ NEW: get playerIds
+//     const users = await UserToken.find({
+//       token: { $in: tokens },
+//     }).select("playerId");
+
+//     const playerIds = users.map(u => u.playerId).filter(Boolean);
+
+//     // ✅ Send OneSignal
+//     if (playerIds.length) {
+//       await OneSignalService.sendToUsers(
+//         playerIds,
+//         title,
+//         body,
+//         data
+//       );
+//     }
+
+//     return fcmRes;
+//   } catch (err) {
+//     console.error("sendToMultiple error:", err);
+//   }
+
+//       console.log("enter inside the scheduleBookingEndReminders ")
+//     return await messaging.sendEachForMulticast(message);
+//   }
+// }
+
+
 class NotificationService {
-  static async sendToDevice(token, title, body, data = {}) {
+
+  static async sendToDevice(
+    token,
+    title,
+    body,
+    data = {},
+    bodyMessage = null
+  ) {
+
+    const finalBody = bodyMessage || body;
+
     const message = {
-      notification: { title, body },
+      notification: {
+        title,
+        body: finalBody,
+      },
       data,
       token,
     };
-      try {
-    // ✅ Send FCM (existing)
-    const res = await messaging.send(message);
 
-    // ✅ NEW: send OneSignal (without breaking anything)
-    const user = await UserToken.findOne({ token }).select("playerId");
+    try {
 
-    if (user?.playerId) {
-      await OneSignalService.sendToUsers(
-        [user.playerId],
-        title,
-        body,
-        data
-      );
+      // ✅ FCM
+      const res = await messaging.send(message);
+
+      // ✅ OneSignal
+      const user = await UserToken.findOne({ token })
+        .select("playerId");
+
+      if (user?.playerId) {
+        await OneSignalService.sendToUsers(
+          [user.playerId],
+          title,
+          finalBody,
+          data
+        );
+      }
+
+      return res;
+
+    } catch (err) {
+      console.error("sendToDevice error:", err);
     }
-
-    return res;
-  } catch (err) {
-    console.error("sendToDevice error:", err);
   }
 
-    return await messaging.send(message);
-  }
+  static async sendToMultiple(
+    tokens,
+    title,
+    body,
+    data = {},
+    bodyMessage = null
+  ) {
 
-  static async sendToMultiple(tokens, title, body, data = {}) {
     if (!tokens || tokens.length === 0) {
-      return { successCount: 0, failureCount: 0, responses: [] };
+      return {
+        successCount: 0,
+        failureCount: 0,
+        responses: []
+      };
     }
+
+    const finalBody = bodyMessage || body;
 
     const message = {
-      notification: { title, body },
+      notification: {
+        title,
+        body: finalBody,
+      },
       data,
       tokens,
     };
 
-  try {
-    console.log("enter inside the scheduleBookingEndReminders");
+    try {
 
-    // ✅ FCM send (existing)
-    const fcmRes = await messaging.sendEachForMulticast(message);
+      // ✅ FCM
+      const fcmRes =
+        await messaging.sendEachForMulticast(message);
 
-    // ✅ NEW: get playerIds
-    const users = await UserToken.find({
-      token: { $in: tokens },
-    }).select("playerId");
+      // ✅ OneSignal
+      const users = await UserToken.find({
+        token: { $in: tokens },
+      }).select("playerId");
 
-    const playerIds = users.map(u => u.playerId).filter(Boolean);
+      const playerIds = users
+        .map(u => u.playerId)
+        .filter(Boolean);
 
-    // ✅ Send OneSignal
-    if (playerIds.length) {
-      await OneSignalService.sendToUsers(
-        playerIds,
-        title,
-        body,
-        data
-      );
+      if (playerIds.length) {
+        await OneSignalService.sendToUsers(
+          playerIds,
+          title,
+          finalBody,
+          data
+        );
+      }
+
+      return fcmRes;
+
+    } catch (err) {
+      console.error("sendToMultiple error:", err);
     }
-
-    return fcmRes;
-  } catch (err) {
-    console.error("sendToMultiple error:", err);
-  }
-
-      console.log("enter inside the scheduleBookingEndReminders ")
-    return await messaging.sendEachForMulticast(message);
   }
 }
 

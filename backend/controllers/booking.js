@@ -941,6 +941,9 @@ autoCancelUnpaidBookings();
 export const getProviderBookings = async (req, res) => {
   try {
     const providerId = req.user._id;
+    const page = parseInt(req.query.page, 10) || 1;
+    const limit =  15
+    const skip = (page - 1) * limit
 
     // find this provider's spaces
     const spaces = await ParkingSpace.find({ owner: providerId }).select('_id');
@@ -950,27 +953,25 @@ export const getProviderBookings = async (req, res) => {
 
     const spaceIds = spaces.map((s) => s._id);
 
+          const totalBookings =
+  await Booking.countDocuments({
+    parkingSpace: {
+      $in: spaceIds,
+    },
+  });
+
     // populate the *title* from ParkingSpace (schema uses 'title')
     const bookings = await Booking.find({ parkingSpace: { $in: spaceIds } })
       .populate('user', 'name email contactNumber')
       .populate('parkingSpace', 'title address') // << title (NOT name)
       .sort('-startTime')
+      .skip(skip)
+      .limit(limit)
       .lean();
 
+
+
     // Shape to add flat fields for the frontend
-    // const shaped = bookings.map((b) => {
-    //   const addr = b?.parkingSpace?.address || {};
-    //   const parkingSpaceAddress = [addr.street, addr.city, addr.state, addr.zipCode, addr.country]
-    //     .filter(Boolean)
-    //     .join(', ');
-
-    //   return {
-    //     ...b,
-    //     parkingSpaceTitle: b?.parkingSpace?.title || null,
-    //     parkingSpaceAddress: parkingSpaceAddress || null,
-    //   };
-    // });
-
     const shaped = await Promise.all(
   bookings.map(async (b) => {
 
@@ -1087,7 +1088,29 @@ const text =
         bookings: shaped
       });
     }
-    return res.status(200).json({ bookings: shaped });
+    return res.status(200).json({ 
+      bookings: shaped,
+      pagination: {
+  currentPage: page,
+
+  totalPages: Math.ceil(
+    totalBookings / limit
+  ),
+
+  totalBookings,
+
+  limit,
+
+  hasNextPage:
+    page <
+    Math.ceil(
+      totalBookings / limit
+    ),
+
+  hasPrevPage: page > 1,
+},
+
+    });
   } catch (err) {
     console.error('getProviderBookings error', err);
     res.status(500).json({ message: 'Failed to fetch provider bookings', error: err.message });
@@ -1133,6 +1156,10 @@ export const updateBookingStatus = async (req, res) => {
     if (status === 'cancelled') {
       booking.cancelledAt = new Date();
       booking.cancelledBy = req.user._id;
+      // Save cancel reason if provided
+      if (req.body?.cancelReason) {
+        booking.cancelReason = req.body.cancelReason;
+      }
     }
 
     await booking.save();
@@ -1159,7 +1186,7 @@ export const updateBookingStatus = async (req, res) => {
       console.warn('[updateBookingStatus] emit error', emitErr);
     }
 
-    // ✅ Send FCM Notification
+    // ✅ Send FCM Notification (allow custom message from caller)
     try {
       const userId = booking.user?._id;
       if (userId) {
@@ -1167,13 +1194,36 @@ export const updateBookingStatus = async (req, res) => {
         const tokens = userTokens.map((t) => t.token);
 
         if (tokens.length > 0) {
-          const title = `Booking ${status}`;
-          const body = `Your booking has been ${status}.`;
+          let title = '';
+         const body = `Your booking has been ${status}.`;
+
+          let bodyMessage = '';
+
+          // Custom title & message based on status
+          if (status === 'cancelled') {
+            title = 'Booking Cancelled';
+              // ✅ MANUAL OWNER CANCEL
+  if (req.body?.notifyMessage) {
+    bodyMessage = req.body.notifyMessage;
+
+    // optional append reason
+    if (req.body?.cancelReason) {
+      bodyMessage += ` Reason: ${req.body.cancelReason}`;
+    }
+  }
+          }
+           else if (status === 'completed') {
+            title = 'Parking Session Completed';
+            bodyMessage = req.body?.notifyMessage || 'Your parking session has been completed.';
+          } else {
+            title = `Booking ${status.charAt(0).toUpperCase() + status.slice(1)}`;
+            bodyMessage = req.body?.notifyMessage || `Your booking has been ${status}.`;
+          }
 
           if (tokens.length === 1) {
-            await NotificationService.sendToDevice(tokens[0], title, body);
+            await NotificationService.sendToDevice(tokens[0], title,body,{}, bodyMessage,);
           } else {
-            await NotificationService.sendToMultiple(tokens, title, body);
+            await NotificationService.sendToMultiple(tokens, title,body,{}, bodyMessage,);
           }
 
           console.log(`[FCM] Sent '${status}' notification to user ${userId}`);
