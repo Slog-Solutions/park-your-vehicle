@@ -149,6 +149,25 @@ const minutesAfterEnd = Math.floor(
               "You did not check-in on time."
             );
 
+            // ✅ Emit socket events so apps update realtime
+            try {
+              const freshPopulated = await Booking.findById(booking._id)
+                .populate('parkingSpace')
+                .populate('user', 'name email');
+
+              if (global.io) {
+                global.io.emit('booking-updated', { booking: freshPopulated });
+                if (freshPopulated.providerId) {
+                  global.io.to(`provider-${freshPopulated.providerId}`).emit('provider-bookings', {
+                    booking: freshPopulated,
+                    type: 'updated',
+                  });
+                }
+              }
+            } catch (emitErr) {
+              console.warn('[Cron auto-cancel] emit failed', emitErr);
+            }
+
             continue;
           }
         }
@@ -197,6 +216,25 @@ if (minutesAfterEnd >= GRACE_MINUTES) {
       "Overdue Started",
       "Your parking session exceeded grace time. Please pay fine."
     );
+
+    // ✅ Emit socket events for realtime update
+    try {
+      const freshPopulated = await Booking.findById(fresh._id)
+        .populate('parkingSpace')
+        .populate('user', 'name email');
+
+      if (global.io) {
+        global.io.emit('booking-updated', { booking: freshPopulated });
+        if (freshPopulated.providerId) {
+          global.io.to(`provider-${freshPopulated.providerId}`).emit('provider-bookings', {
+            booking: freshPopulated,
+            type: 'updated',
+          });
+        }
+      }
+    } catch (emitErr) {
+      console.warn('[Cron overdue mark] emit failed', emitErr);
+    }
   }
 }
         // =========================

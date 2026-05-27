@@ -194,22 +194,22 @@ export default function Front({ onProceed }: Props) {
   type Recommendation = {
     parkingSpaceId: string;
     title: string;
-    address: string | null;
-    count: number;
-    lastBookedAt: string;
-    lastBookingId: string;
-    recommendationText: string;
-    rating: number | null;
-    lastPricePaid: number | null;
+    address?: string | null;
+    count?: number;
+    lastBookedAt?: string;
+    lastBookingId?: string;
+    recommendationText?: string;
+    rating?: number | null;
+    lastPricePaid?: number | null;
   };
 
-  const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
+  const [recommendation, setRecommendation] = useState<Recommendation | null>(null);
   const [showRecommendationModal, setShowRecommendationModal] = useState(false);
   const recommendationsDismissed = useRef(false);
 
   useEffect(() => {
     if (!user) {
-      setRecommendations([]);
+      setRecommendation(null);
       return;
     }
 
@@ -219,18 +219,14 @@ export default function Front({ onProceed }: Props) {
       try {
         const lat = viewport?.latitude;
         const lng = viewport?.longitude;
-        const query = typeof lat === 'number' && typeof lng === 'number' ? `?lat=${lat}&lng=${lng}` : '';
+        const query = typeof lat === 'number' && typeof lng === 'number' ? `?lat=${lat}&lng=${lng}&radius=6000` : '';
         const { data } = await api.get(`/recommendations${query}`);
         if (cancelled) return;
 
-        const defaultRecommendations = Array.isArray(data.recommendations) ? data.recommendations : [];
-        const locationRecommendations = Array.isArray(data.locationRecommendations) ? data.locationRecommendations : [];
+        const currentRecommendation = data?.recommendation ?? null;
+        setRecommendation(currentRecommendation);
 
-        const chosen = locationRecommendations.length ? locationRecommendations : defaultRecommendations;
-        setRecommendations(chosen);
-
-        // Show modal when recommendations arrive (only until dismissed)
-        if (!recommendationsDismissed.current && chosen && chosen.length > 0) {
+        if (!recommendationsDismissed.current && currentRecommendation) {
           setShowRecommendationModal(true);
         }
       } catch (err) {
@@ -885,21 +881,32 @@ export default function Front({ onProceed }: Props) {
             </div>
 
             <div className="mt-4 space-y-3 max-h-[60vh] overflow-auto">
-              {recommendations.slice(0, 5).map((rec) => (
-                <div key={rec.parkingSpaceId} className="flex items-center justify-between gap-4 rounded-lg border p-3">
+              {recommendation ? (
+                <div className="flex flex-col gap-4 rounded-lg border p-4">
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-gray-900 truncate">{rec.title}</div>
-                    <div className="mt-1 text-xs text-gray-600 truncate">{rec.address ?? 'Recent parking location'}</div>
-                    <div className="mt-2 flex items-center gap-3">
-                      {rec.rating ? <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700">⭐ {Number(rec.rating).toFixed(1)}</span> : null}
-                      {rec.lastPricePaid ? <span className="text-xs font-semibold text-red-600">₹{Math.round(rec.lastPricePaid)} paid</span> : null}
+                    <div className="text-sm font-semibold text-gray-900 truncate">{recommendation.title}</div>
+                    <div className="mt-1 text-xs text-gray-600 truncate">{recommendation.address ?? 'Recent parking location'}</div>
+                    {recommendation.recommendationText ? (
+                      <p className="mt-2 text-sm text-gray-700">{recommendation.recommendationText}</p>
+                    ) : null}
+                    <div className="mt-2 flex flex-wrap items-center gap-3">
+                      {typeof recommendation.rating === 'number' && recommendation.rating > 0 ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700">⭐ {Number(recommendation.rating).toFixed(1)}</span>
+                      ) : null}
+                      {recommendation.lastPricePaid ? (
+                        <span className="text-xs font-semibold text-red-600">₹{Math.round(recommendation.lastPricePaid)} paid</span>
+                      ) : null}
                     </div>
                   </div>
-                  <div className="flex-shrink-0">
-                    <button onClick={() => handleBookNow(rec.parkingSpaceId)} className="rounded-md bg-[#ff3b30] px-4 py-2 text-xs font-bold text-black">Book</button>
+                  <div className="flex-shrink-0 self-start">
+                    <button onClick={() => handleBookNow(recommendation.parkingSpaceId)} className="rounded-md bg-[#ff3b30] px-4 py-2 text-xs font-bold text-black">Book</button>
                   </div>
                 </div>
-              ))}
+              ) : (
+                <div className="rounded-lg border border-dashed border-gray-200 p-4 text-sm text-gray-500">
+                  No recommendation available right now.
+                </div>
+              )}
             </div>
           </div>
         </div>
