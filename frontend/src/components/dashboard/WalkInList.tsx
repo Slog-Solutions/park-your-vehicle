@@ -22,7 +22,7 @@ const STATUS_FILTERS = [
 type StatusFilter = (typeof STATUS_FILTERS)[number];
 type SortKey = "checkin" | "checkout" | "created";
 
-type ModalType = "none" | "fine-breakdown" | "fine-qr" | "otp";
+type ModalType = "none" | "fine-breakdown" | "fine-qr" | "otp" | "collect";
 interface ActiveModal {
   type: ModalType;
   bookingId: string;
@@ -81,6 +81,30 @@ const defaultOtp = (): OtpState => ({
   resending: false,
 });
 
+interface CollectState {
+  loading: boolean;
+  chargeData?: any;
+  qrImage?: string;
+  qrId?: string;
+  expiresAt?: number;
+  qrCountdown: number;
+  loadingQr: boolean;
+  error?: string;
+  endTime?: string;
+}
+
+const defaultCollect = (): CollectState => ({
+  loading: false,
+  chargeData: undefined,
+  qrImage: undefined,
+  qrId: undefined,
+  expiresAt: undefined,
+  qrCountdown: 0,
+  loadingQr: false,
+  error: undefined,
+  endTime: undefined,
+});
+
 /* ═══════════════════════════════════════════════════ */
 const WalkInList = () => {
   const [bookings, setBookings] = useState<any[]>([]);
@@ -90,6 +114,7 @@ const WalkInList = () => {
   const [modal, setModal] = useState<ActiveModal>({ type: "none", bookingId: "" });
   const [fineMap, setFineMap] = useState<Record<string, FineState>>({});
   const [otpMap, setOtpMap] = useState<Record<string, OtpState>>({});
+  const [collectMap, setCollectMap] = useState<Record<string, CollectState>>({});
   const qrTimers = useRef<Record<string, ReturnType<typeof setInterval>>>({});
   const otpInputRef = useRef<HTMLInputElement>(null);
   const socket = useSocket();
@@ -184,6 +209,60 @@ setOtpMap(prev=>({
     }
   };
 
+  const patchCollect = (id: string, patch: Partial<CollectState>) =>
+    setCollectMap((prev) => ({ ...prev, [id]: { ...(prev[id] ?? defaultCollect()), ...patch } }));
+
+  const openCollect = async (b: any) => {
+    const id = b._id;
+    const nowIso = new Date().toISOString();
+    patchCollect(id, { loading: true, error: undefined, endTime: nowIso });
+    setModal({ type: "collect", bookingId: id });
+    try {
+      const cr = await api.post("/payment/charge-fee", {
+        bookingId: id,
+        parkingSpaceId: b.parkingSpace?._id ?? b.parkingSpace,
+        endTime: nowIso,
+      });
+      patchCollect(id, { loading: false, chargeData: cr.data.data });
+    } catch (err: any) {
+      patchCollect(id, { loading: false, error: err?.response?.data?.message ?? "Failed to calculate charges." });
+    }
+  };
+
+  const generateCollectQr = async (id: string) => {
+    patchCollect(id, { loadingQr: true, error: undefined });
+    try {
+      const payload: any = { bookingId: id };
+      const endTime = collectMap[id]?.endTime;
+      if (endTime) payload.endTime = endTime;
+      const res = await api.post('/payment/create-qr', payload);
+      const expiresAt: number = res.data.expiresAt * 1000;
+      if (qrTimers.current[id]) clearInterval(qrTimers.current[id]);
+      const tick = () => {
+        const rem = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
+        patchCollect(id, { qrCountdown: rem });
+        if (rem <= 0 && qrTimers.current[id]) clearInterval(qrTimers.current[id]);
+      };
+      tick();
+      qrTimers.current[id] = setInterval(tick, 1000);
+      patchCollect(id, { loadingQr: false, qrImage: res.data.qrImage, qrId: res.data.qrId ?? "", expiresAt });
+    } catch (err: any) {
+      patchCollect(id, { loadingQr: false, error: err?.response?.data?.message ?? "QR generation failed." });
+    }
+  };
+
+  const recordCashPayment = async (id: string) => {
+    try {
+      const endTime = collectMap[id]?.endTime;
+      if (endTime) await api.post(`/payment/cash-payment/${id}`, { endTime });
+      else await api.post(`/payment/cash-payment/${id}`);
+      closeModal();
+      fetchBookings();
+    } catch (err: any) {
+      patchCollect(id, { error: err?.response?.data?.message ?? 'Failed to record cash payment.' });
+    }
+  };
+
   const generateFineQr = async (id: string) => {
     const fs = fineMap[id];
     if (!fs || fs.totalFineAmount <= 0) return;
@@ -255,6 +334,16 @@ setOtpMap(prev=>({
   const fmtSecs = (s: number) =>
     `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
+  const formatForDateTimeLocal = (iso?: string) => {
+    const d = iso ? new Date(iso) : new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+  };
+
   const statusCls = (s: string) =>
     ({ active: "pill-active", accepted: "pill-accepted", cancelled: "pill-cancelled", completed: "pill-completed", overdue: "pill-overdue" }[s] ?? "pill-pending");
 
@@ -281,6 +370,7 @@ setOtpMap(prev=>({
   const modalBooking = bookings.find((b) => b._id === modal.bookingId);
   const modalFine = fineMap[modal.bookingId] ?? defaultFine();
   const modalOtp = otpMap[modal.bookingId] ?? defaultOtp();
+  const modalCollect = collectMap[modal.bookingId] ?? defaultCollect();
 const modalOtpType: "checkout" = "checkout";
   const closeModal = () => setModal({ type: "none", bookingId: "" });
 
@@ -496,7 +586,8 @@ const modalOtpType: "checkout" = "checkout";
             const otpDone = otpMap[b._id]?.verified ?? false;
             const pay = payInfo(b.paymentMethod, b.paymentStatus);
             const showCollectFine = isOverdue && !finePaid;
-            const showOtp = !isTerminal && (!isOverdue || finePaid) && !otpDone;
+            // Do not require OTP for walk-in bookings when provider collects payment at checkout
+            const showOtp = !isTerminal && (!isOverdue || finePaid) && !otpDone && b.bookingType !== 'walkin';
             const isCheckout = isActive || (isOverdue && finePaid);
 
             return (
@@ -535,12 +626,19 @@ const modalOtpType: "checkout" = "checkout";
                       <button className="wl-act-btn wl-act-btn-red" onClick={() => openFineBreakdown(b)}>Collect Fine</button>
                     </>
                   )}
+                  {b.bookingType === 'walkin' && b.paymentStatus !== 'paid' && !isTerminal && (
+                    <>
+                      <button className="wl-act-btn wl-act-btn-green" onClick={() => openCollect(b)}>
+                        Collect Payment
+                      </button>
+                    </>
+                  )}
 {showOtp && (
 <>
 {!otpMap[b._id]?.sent ? (
 <button
  className="wl-act-btn wl-act-btn-green"
- onClick={()=>sendOtp(b._id)}
+ onClick={()=>sendOtp(b._id, 'checkout')}
 >
 Send Checkout OTP
 </button>
@@ -559,7 +657,7 @@ Send Checkout OTP
 <button
 className="wl-act-btn wl-act-btn-green"
 style={{width:"auto",padding:"8px 14px"}}
-onClick={()=>verifyOtp(b._id)}
+onClick={()=>verifyOtp(b._id, 'checkout')}
 >
 Verify
 </button>
@@ -697,6 +795,117 @@ Verify
                       🔄 New QR
                     </button>
                   )}
+                </div>
+              </>
+            )}
+
+            {/* ── COLLECT PAYMENT ── */}
+            {modal.type === "collect" && (
+              <>
+                <div className="wl-modal-header">
+                  <p className="wl-modal-title">Collect Payment</p>
+                  <button className="wl-modal-close" onClick={closeModal}>✕</button>
+                </div>
+                <div className="wl-modal-body">
+                  {modalBooking.paymentMode === 'pay_out' && (
+                    <div style={{marginBottom:12}}>
+                      <label style={{display:'block',fontWeight:700,marginBottom:6}}>Checkout time</label>
+                      <input
+                        type="datetime-local"
+                        value={formatForDateTimeLocal(modalCollect.endTime)}
+                        onChange={(e) => {
+                          const iso = new Date(e.target.value).toISOString();
+                          patchCollect(modal.bookingId, { endTime: iso, loading: true });
+                          api.post('/payment/charge-fee', { bookingId: modal.bookingId, parkingSpaceId: modalBooking.parkingSpace?._id ?? modalBooking.parkingSpace, endTime: iso })
+                            .then(r => patchCollect(modal.bookingId, { loading: false, chargeData: r.data.data }))
+                            .catch(err => patchCollect(modal.bookingId, { loading: false, error: err?.response?.data?.message ?? 'Failed to calculate charges.' }));
+                        }}
+                        className="wib-input"
+                      />
+                    </div>
+                  )}
+                  {modalCollect.loading ? (
+                    <div className="fine-loading"><div className="wl-spinner" /> Calculating amount…</div>
+                  ) : modalCollect.error ? (
+                    <div className="fine-err-box">⚠ {modalCollect.error}</div>
+                  ) : (
+                    <>
+                      {modalCollect.chargeData ? (
+                        <div className="qr-top">
+                          <div className="qr-amount-lbl">Amount to collect</div>
+                          <div className="qr-amount">₹{(modalCollect.chargeData.summary?.finalAmount ?? 0).toFixed(2)}</div>
+                          <div className="qr-sub">Session will start now and amount is calculated up to configured end.</div>
+                          <div style={{ marginTop: 12 }}>
+                            <table className="fine-table" style={{ width: '100%', marginTop: 8 }}>
+                              <tbody>
+                                <tr>
+                                  <td>Base Price</td>
+                                  <td>₹{(modalCollect.chargeData.baseAmount ?? 0).toFixed(2)}</td>
+                                </tr>
+                                {modalCollect.chargeData.fees?.convenienceFee?.finalAmount > 0 && (
+                                  <tr>
+                                    <td>Convenience Fee</td>
+                                    <td>₹{modalCollect.chargeData.fees.convenienceFee.finalAmount.toFixed(2)}</td>
+                                  </tr>
+                                )}
+                                {modalCollect.chargeData.fees?.handlingFee?.finalAmount > 0 && (
+                                  <tr>
+                                    <td>Handling Fee</td>
+                                    <td>₹{modalCollect.chargeData.fees.handlingFee.finalAmount.toFixed(2)}</td>
+                                  </tr>
+                                )}
+                                {modalCollect.chargeData.fees?.lateFee?.finalAmount > 0 && (
+                                  <tr>
+                                    <td>Late Fee</td>
+                                    <td>₹{modalCollect.chargeData.fees.lateFee.finalAmount.toFixed(2)}</td>
+                                  </tr>
+                                )}
+                                {modalCollect.chargeData.summary?.gstAmount > 0 && (
+                                  <tr>
+                                    <td>GST ({modalCollect.chargeData.summary.gstPercent}%)</td>
+                                    <td>₹{modalCollect.chargeData.summary.gstAmount.toFixed(2)}</td>
+                                  </tr>
+                                )}
+                                <tr className="fine-total-row">
+                                  <td><strong>Total Payable</strong></td>
+                                  <td><strong>₹{(modalCollect.chargeData.summary?.finalAmount ?? 0).toFixed(2)}</strong></td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="qr-top">
+                          <div className="qr-amount-lbl">Amount to collect</div>
+                          <div className="qr-amount">₹0.00</div>
+                          <div className="qr-sub">Session will start now and amount is calculated up to configured end.</div>
+                        </div>
+                      )}
+                      {modalCollect.qrCountdown && modalCollect.qrCountdown > 0 ? (
+                        <>
+                          <img src={modalCollect.qrImage} alt="Collect QR" className="qr-img" />
+                          <div className="qr-timer-wrap">
+                            <div className={`qr-countdown ${modalCollect.qrCountdown <= 60 ? "urgent" : ""}`}>
+                              ⏱ {fmtSecs(modalCollect.qrCountdown)}
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="qr-info-box">You can generate a QR or mark cash collected.</div>
+                      )}
+                    </>
+                  )}
+                </div>
+                <div className="wl-modal-footer">
+                  <button className="wl-mf-btn wl-mf-outline" onClick={closeModal}>Cancel</button>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button className="wl-mf-btn" onClick={() => generateCollectQr(modal.bookingId)} disabled={modalCollect.loading || modalCollect.loadingQr}>
+                      Generate QR
+                    </button>
+                    <button className="wl-mf-btn wl-mf-red" onClick={() => recordCashPayment(modal.bookingId)} disabled={modalCollect.loading}>
+                      Mark Cash Collected
+                    </button>
+                  </div>
                 </div>
               </>
             )}

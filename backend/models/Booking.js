@@ -119,6 +119,11 @@ chargesApplied: { type: Boolean, default: false },
     enum: ['pending', 'paid', 'refunded', 'failed'],
     default: 'pending',
   },
+  paymentMode: {
+    type: String,
+    enum: ['pay_in', 'pay_out'],
+    default: 'pay_in',
+  },
   paymentMethod:{
     type:String,
     enum:['razorpay','cash'],

@@ -24,11 +24,9 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [vehicleType, setVehicleType] = useState("twoWheeler");
   const [pricingType, setPricingType] = useState("hourly");
-  const [customerName, setCustomerName] = useState("");
+  const [paymentMode, setPaymentMode] = useState<"pay_in" | "pay_out">("pay_in");
   const [contactNumber, setContactNumber] = useState("");
   const [vehicleNumber, setVehicleNumber] = useState("");
-  const [vehicleModel, setVehicleModel] = useState("");
-  const [chassisNumber, setChassisNumber] = useState("");
   const [duration, setDuration] = useState(1);
 
   /* ── flow ── */
@@ -102,8 +100,13 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
   const getStartEndTime = () => {
     const start = new Date(Date.now() + 10 * 60 * 1000);
     const end = new Date(start);
-    if (pricingType === "hourly") end.setHours(start.getHours() + Number(duration));
-    else end.setDate(start.getDate() + Number(duration));
+    // For pay-out (collect at checkout) we only ask for start time; set end equal to start
+    if (paymentMode === 'pay_out') {
+      // end remains equal to start (charges will be recalculated at collection time)
+    } else {
+      if (pricingType === "hourly") end.setHours(start.getHours() + Number(duration));
+      else end.setDate(start.getDate() + Number(duration));
+    }
     return { startTime: start.toISOString(), endTime: end.toISOString() };
   };
 
@@ -114,8 +117,7 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
   const handleBooking = async () => {
     setErrorMsg("");
     if (selectedSlot === null) return setErrorMsg("Please select a slot.");
-    if (!customerName.trim()) return setErrorMsg("Customer name is required.");
-    if (!contactNumber.trim()) return setErrorMsg("Contact number is required.");
+    if (!contactNumber.trim()) return setErrorMsg("Mobile number is required.");
     if (!vehicleNumber.trim()) return setErrorMsg("Vehicle number is required.");
     if (duration < 1) return setErrorMsg("Duration must be at least 1.");
     if (!availablePricingTypes.includes(pricingType))
@@ -124,29 +126,39 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
     const { startTime, endTime } = getStartEndTime();
     setSubmitting(true);
     try {
-      const res = await api.post("/booking/seller/walk-in", {
+      const payload: any = {
         parkingSpaceId: id,
-        customerName: customerName.trim(),
         mobileNumber: contactNumber.trim(),
-        startTime, endTime,
         vehicleNumber: vehicleNumber.trim(),
         vehicleType,
         durationType: pricingType,
-        vehicleModel: vehicleModel.trim() || undefined,
-        chassisNumber: chassisNumber.trim() || undefined,
-      });
+        paymentMode,
+      };
+      // For pay_out bookings we only send startTime (check-in); do not send hourly duration/endTime
+      if (paymentMode === 'pay_out') payload.startTime = startTime;
+      else { payload.startTime = startTime; payload.endTime = endTime; }
+
+      const res = await api.post("/booking/seller/walk-in", payload);
       setBookingData(res.data);
-      setLoadingCharges(true);
-      setStep("charges");
-      try {
-        const cr = await api.post("/payment/charge-fee", {
-          bookingId: res.data.booking._id,
-          parkingSpaceId: id,
-        });
-        setChargeData(cr.data.data);
-      } catch (ce: any) {
-        setErrorMsg(ce?.response?.data?.message || "Failed to calculate charges.");
-      } finally { setLoadingCharges(false); }
+      // For pay_in bookings calculate charges now; for pay_out defer calculation to provider collect flow
+      if (paymentMode === 'pay_in') {
+        setLoadingCharges(true);
+        setStep("charges");
+        try {
+          const cr = await api.post("/payment/charge-fee", {
+            bookingId: res.data.booking._id,
+            parkingSpaceId: id,
+          });
+          setChargeData(cr.data.data);
+        } catch (ce: any) {
+          setErrorMsg(ce?.response?.data?.message || "Failed to calculate charges.");
+        } finally { setLoadingCharges(false); }
+      } else {
+        // pay_out: reserved now, calculation happens at collection
+        setChargeData(null);
+        setLoadingCharges(false);
+        setStep("charges");
+      }
     } catch (err: any) {
       setErrorMsg(err?.response?.data?.message || "Booking failed. Try again.");
     } finally { setSubmitting(false); }
@@ -244,8 +256,8 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
     setStep("form"); setBookingData(null); setChargeData(null); setQrData(null);
     setOtpSent(false); setOtpSending(false); setOtpResending(false);
     setOtpInput(""); setOtpError(""); setErrorMsg("");
-    setSelectedSlot(null); setCustomerName(""); setContactNumber("");
-    setVehicleNumber(""); setVehicleModel(""); setChassisNumber(""); setDuration(1);
+    setSelectedSlot(null); setContactNumber("");
+    setVehicleNumber(""); setPaymentMode("pay_in"); setDuration(1);
     fetchSpace();
   };
 
@@ -274,7 +286,7 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
   if (!space) return <div className="wib-err-page">Parking space not found.</div>;
 
   const totalPayable = chargeData?.summary?.finalAmount ?? bookingData?.booking?.totalPrice;
-  const bookingName = bookingData?.booking?.customerName || customerName;
+  const bookingName = bookingData?.booking?.customerName || "Walk-in Customer";
   const bookingPhone = bookingData?.booking?.contactNumber || contactNumber;
 
   /* ════════════════════════════════════════════════════════ */
@@ -476,8 +488,12 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
       {step === "done" && (
         <div className="wib-done">
           <div className="wib-done-icon">🎉</div>
-          <div className="wib-done-title">Check-in Complete!</div>
-          <div className="wib-done-sub">Booking is now active. Customer is successfully checked in.</div>
+          <div className="wib-done-title">{bookingData?.booking?.paymentMode === 'pay_out' ? 'Booking Confirmed' : 'Check-in Complete!'}</div>
+          <div className="wib-done-sub">
+            {bookingData?.booking?.paymentMode === 'pay_out'
+              ? 'Parking slot reserved. Collect payment when the customer checks out.'
+              : 'Booking is now active. Customer is successfully checked in.'}
+          </div>
           <button className="wib-btn wib-btn-indigo" style={{ maxWidth: 260, margin: "0 auto" }} onClick={resetAll}>
             + New Walk-in Booking
           </button>
@@ -543,24 +559,25 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
             {space.discount > 0 && ` · ${space.discount}% discount`}
           </div>
 
-          <p className="wib-section-title">{pricingType === "hourly" ? "Duration (Hours)" : "Duration (Days)"}</p>
-          <div className="wib-duration">
-            <button className="wib-dur-btn" onClick={() => setDuration(Math.max(1, duration - 1))}>−</button>
-            <span className="wib-dur-val">{duration}</span>
-            <button className="wib-dur-btn" onClick={() => setDuration(duration + 1)}>+</button>
-            <span className="wib-dur-unit">{pricingType === "hourly" ? "hr" : "day"}{duration > 1 ? "s" : ""}</span>
-          </div>
+          {paymentMode === 'pay_in' && (
+            <>
+              <p className="wib-section-title">{pricingType === "hourly" ? "Duration (Hours)" : "Duration (Days)"}</p>
+              <div className="wib-duration">
+                <button className="wib-dur-btn" onClick={() => setDuration(Math.max(1, duration - 1))}>−</button>
+                <span className="wib-dur-val">{duration}</span>
+                <button className="wib-dur-btn" onClick={() => setDuration(duration + 1)}>+</button>
+                <span className="wib-dur-unit">{pricingType === "hourly" ? "hr" : "day"}{duration > 1 ? "s" : ""}</span>
+              </div>
+            </>
+          )}
 
           <hr className="wib-divider" />
 
           <p className="wib-section-title">Customer Details</p>
           <div className="wib-form">
             {[
-              { label: "Customer Name *", ph: "e.g. Rahul Sharma", val: customerName, set: setCustomerName },
               { label: "Mobile Number *", ph: "e.g. 9876543210", val: contactNumber, set: setContactNumber },
               { label: "Vehicle Number *", ph: "e.g. UK07AB1234", val: vehicleNumber, set: setVehicleNumber },
-              { label: "Vehicle Model", ph: "e.g. Honda Activa", val: vehicleModel, set: setVehicleModel },
-              { label: "Chassis Number", ph: "Optional", val: chassisNumber, set: setChassisNumber },
             ].map(({ label, ph, val, set }) => (
               <div className="wib-field" key={label}>
                 <label className="wib-label">{label}</label>
@@ -569,11 +586,28 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
             ))}
           </div>
 
+          <p className="wib-section-title">Payment Mode</p>
+          <div className="wib-pills" style={{ marginBottom: 20 }}>
+            <button type="button" onClick={() => setPaymentMode("pay_in")}
+              className={`wib-pill ${paymentMode === "pay_in" ? "active" : ""}`}>
+              💳 Pay in now
+            </button>
+            <button type="button" onClick={() => setPaymentMode("pay_out")}
+              className={`wib-pill ${paymentMode === "pay_out" ? "active" : ""}`}>
+              💵 Pay at checkout
+            </button>
+          </div>
+          <div className="wib-info">
+            {paymentMode === "pay_in"
+              ? "Collect payment now using QR or cash before allowing the customer entry."
+              : "Reserve the parking slot now and collect payment when the customer checks out."}
+          </div>
+
           {errorMsg && <div className="wib-err">⚠ {errorMsg}</div>}
 
           <button className="wib-btn wib-btn-indigo" onClick={handleBooking}
             disabled={submitting || totalSlots === 0 || availablePricingTypes.length === 0}>
-            {submitting ? "Creating Booking…" : "Continue to Charges →"}
+            {submitting ? "Creating Booking…" : paymentMode === "pay_in" ? "Continue to Charges →" : "Reserve slot and finish →"}
           </button>
         </>
       )}
@@ -611,10 +645,20 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
             <div className="wib-err">Could not load charges. {errorMsg}</div>
           )}
           {errorMsg && chargeData && <div className="wib-err">⚠ {errorMsg}</div>}
-          <button className="wib-btn wib-btn-indigo" style={{ marginBottom: 10 }}
-            disabled={!chargeData} onClick={() => setStep("payment")}>
-            Choose Payment Method →
-          </button>
+          {paymentMode === "pay_out" ? (
+            <>
+              <div className="wib-info">This booking is reserved now and payment will be collected at checkout.</div>
+              <button className="wib-btn wib-btn-indigo" style={{ marginBottom: 10 }}
+                disabled={!chargeData} onClick={() => setStep("done")}>
+                Finish Booking →
+              </button>
+            </>
+          ) : (
+            <button className="wib-btn wib-btn-indigo" style={{ marginBottom: 10 }}
+              disabled={!chargeData} onClick={() => setStep("payment")}>
+              Choose Payment Method →
+            </button>
+          )}
           <button className="wib-btn wib-btn-outline" onClick={() => setStep("form")}>← Back</button>
         </>
       )}
