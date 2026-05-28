@@ -198,7 +198,7 @@ export const parkingService = {
   // Seller dashboard: create walk-in booking for an on-site customer
   async createSellerWalkInBooking(payload: {
     parkingSpaceId: string;
-    customerName: string;
+    customerName?: string;
     mobileNumber: string;
     startTime: string;
     endTime: string;
@@ -206,6 +206,7 @@ export const parkingService = {
     vehicleType?: string;
     vehicleModel?: string;
     chassisNumber?: string;
+    paymentMode?: 'pay_in' | 'pay_out';
     autoGenerateOtp?: boolean;
   }) {
     const response = await api.post('/booking/seller/walk-in', payload);
