@@ -306,7 +306,7 @@ if (event.event === "refund.processed" || event.event === "refund.failed") {
 router.post("/create-qr", protect, async (req, res) => {
   try {
 
-    const { bookingId } = req.body;
+    const { bookingId, endTime } = req.body;
     console.log("booking id : ",bookingId)
 
     const booking = await Booking.findById(bookingId);
@@ -323,6 +323,40 @@ router.post("/create-qr", protect, async (req, res) => {
         success: false,
         message: "Booking already paid"
       });
+    }
+
+    // If caller provided endTime, recalc booking.totalPrice for this temporary QR
+    if (endTime) {
+      try {
+        const state = (booking.parkingSpace?.address?.state || booking.parkingSpaceAddress?.state || '').toLowerCase().trim();
+        const config = await StatePricing.findOne({ state });
+        if (config) {
+          const baseAmount = calculatePrice({
+            parking,
+            vehicleType: booking.vehicleType,
+            durationType: booking.durationType || 'hourly',
+            startTime: booking.startTime,
+            endTime,
+            passType: booking.passType,
+          });
+
+          const convenience = calculateFee(config.convenienceFee);
+          const handling = calculateFee(config.handlingFee);
+          const late = booking.status === 'overdue' ? calculateFee(config.lateFee) : { originalAmount:0, discountType:'flat', discountValue:0, discountAmount:0, finalAmount:0 };
+          const gstPercent = config.gstPercent || 0;
+          const gstAmount = (baseAmount * gstPercent) / 100;
+          const finalAmount = baseAmount + convenience.finalAmount + handling.finalAmount + late.finalAmount + Number(gstAmount.toFixed(2));
+
+          booking.convenienceFee = convenience.finalAmount;
+          booking.handlingFee = handling.finalAmount;
+          booking.lateFee = late.finalAmount;
+          booking.totalPrice = Number(finalAmount.toFixed(2));
+          booking.chargesApplied = true;
+          await booking.save();
+        }
+      } catch (err) {
+        console.warn('create-qr: failed to recalc with endTime', err);
+      }
     }
 
     const amountPaise = Math.round(Number(booking.totalPrice) * 100);
@@ -553,27 +587,13 @@ if (overlappingCount >= parking.totalSpots) {
     // booking.status = 'accepted';
  let generatedOtp = null;
     if (booking.bookingType === "walkin") {
-   booking.status = "active"; // start immediately
-   booking.startedAt = new Date();
-
-   // generate checkout otp immediately
-   if(!booking.secondOtp){
-      booking.secondOtp = Math.floor(
-        100000 + Math.random()*900000
-      ).toString();
-
-      booking.secondOtpExpires = null;
-   }
-    await sendBulkSms(
-   booking.contactNumber,
-   booking.secondOtp
- );
-
- generatedOtp=booking.secondOtp;
-
-} else {
-   booking.status = "accepted";
-}
+      // Start session immediately on successful payment for walk-in
+      booking.status = "active";
+      booking.startedAt = new Date();
+      // Do not generate/send checkout OTP for provider-collected walk-in payments
+    } else {
+      booking.status = "accepted";
+    }
 
    
 
@@ -732,144 +752,11 @@ await sendNotificationToUser(
 
 
 
-router.post('/cash-payment/:bookingId', protect, async (req,res)=>{
-try{
-
-const { bookingId } = req.params;
-
-const booking = await Booking.findById(bookingId);
-
-if(!booking){
- return res.status(404).json({
-  success:false,
-  message:"Booking not found"
- });
-}
-
-if(booking.paymentStatus==="paid"){
- return res.status(400).json({
-  success:false,
-  message:"Booking already paid"
- });
-}
-
-booking.paymentStatus="paid";
-booking.paymentMethod="cash";
-
-if(booking.bookingType==="walkin"){
-
- booking.status="active";
- booking.startedAt=new Date();
-
- if(!booking.secondOtp){
-   booking.secondOtp=
-   Math.floor(
-    100000+Math.random()*900000
-   ).toString();
- }
-
- await sendBulkSms(
-  booking.contactNumber,
-  booking.secondOtp
- );
-
-}else{
- booking.status="accepted";
-}
-
-booking.paymentId="cash";
-booking.orderId=null;
-booking.cashCollectedBy=req.user._id;
-
-await booking.save();
-
-if(
- !booking.invoiceGenerated &&
- booking.bookingType !== "walkin"
-){
-
- booking.invoiceNumber=
-`INV-${Date.now()}-${String(booking._id).slice(-5)}`;
-
-const invoiceUrl=
-await generateInvoicePdf(booking);
-
-booking.invoiceUrl=invoiceUrl;
-booking.invoiceGenerated=true;
-
-await booking.save();
-}
-
-const populated = await Booking.findById(
- booking._id
-)
-.populate("parkingSpace")
-.populate("user","name email")
-.populate("cashCollectedBy","name email");
-
-if(
- booking.invoiceGenerated &&
- populated?.user?.email
-){
- await sendInvoiceEmail({
-   email: populated.user.email,
-   name: populated.user.name,
-   booking: populated,
-   invoiceUrl: booking.invoiceUrl
- });
-}
-
-const parking=
-await ParkingSpace.findOneAndUpdate(
-{
- _id:booking.parkingSpace,
- availableSpots:{ $gt:0 }
-},
-{
- $inc:{ availableSpots:-1 }
-},
-{new:true}
-);
-
-if(!parking){
- return res.status(400).json({
- success:false,
- message:"Parking full"
-});
-}
-
-if(global.io){
-global.io.emit("parking-updated",{
- parkingId:parking._id.toString(),
- availableSpots:parking.availableSpots
-});
-}
-
-return res.status(200).json({
-success:true,
-message:"Cash payment recorded successfully",
-booking: populated,
-availableSpots: parking.availableSpots
-});
-
-}catch(err){
-
-console.error(err);
-
-return res.status(500).json({
-success:false,
-message:"Cash payment failed",
-error:err.message
-});
-
-}
-});
-
-
 router.post('/cash-payment/:bookingId', protect, async (req, res) => {
   try {
 
     const { bookingId } = req.params;
+    const { endTime } = req.body || {};
 
     const booking = await Booking.findById(bookingId);
 
@@ -891,83 +778,122 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
       });
     }
 
+    const skipDecrement = booking.bookingType === 'walkin' && booking.paymentMode === 'pay_out';
+
+    const targetParking = await ParkingSpace.findById(booking.parkingSpace);
+
+    // If endTime provided (provider-collected), recalc charges before marking paid
+    if (endTime) {
+      try {
+        if (!targetParking) throw new Error('Parking space not found');
+        const state = targetParking.address?.state?.toLowerCase().trim();
+        const config = await StatePricing.findOne({ state });
+        if (config) {
+          const baseAmount = calculatePrice({
+            parking: targetParking,
+            vehicleType: booking.vehicleType,
+            durationType: booking.durationType || 'hourly',
+            startTime: booking.startTime,
+            endTime,
+            passType: booking.passType,
+          });
+
+          const convenience = calculateFee(config.convenienceFee);
+          const handling = calculateFee(config.handlingFee);
+          const late = booking.status === 'overdue' ? calculateFee(config.lateFee) : { originalAmount:0, discountType:'flat', discountValue:0, discountAmount:0, finalAmount:0 };
+          const gstPercent = config.gstPercent || 0;
+          const gstAmount = (baseAmount * gstPercent) / 100;
+          const finalAmount = baseAmount + convenience.finalAmount + handling.finalAmount + late.finalAmount + Number(gstAmount.toFixed(2));
+
+          booking.convenienceFee = convenience.finalAmount;
+          booking.handlingFee = handling.finalAmount;
+          booking.lateFee = late.finalAmount;
+          booking.totalPrice = Number(finalAmount.toFixed(2));
+          booking.chargesApplied = true;
+        }
+      } catch (err) {
+        console.warn('cash-payment: failed to recalc with endTime', err);
+      }
+    }
+
     // mark payment as cash
     booking.paymentStatus = "paid";
     booking.paymentMethod = "cash";
     // booking.status = "accepted";
 
-    if(booking.bookingType==="walkin"){
-   booking.status="active";
-   booking.startedAt = new Date();
-
-   if(!booking.secondOtp){
-      booking.secondOtp =
-       Math.floor(100000+Math.random()*900000).toString();
-   }
-
-   // send checkout otp sms
-await sendBulkSms(
- booking.contactNumber,
- booking.secondOtp
-);
-
-} else {
-   booking.status="accepted";
-}
+    if (booking.bookingType === "walkin") {
+      booking.status = "active";
+      booking.startedAt = new Date();
+      // Do not generate or send checkout OTP for provider-collected walk-in payments
+    } else {
+      booking.status = "accepted";
+    }
     booking.paymentId = "cash";
     booking.orderId = null;
     booking.cashCollectedBy = req.user._id;
 
     await booking.save();
-    if(!booking.invoiceGenerated){
 
- booking.invoiceNumber=
- `INV-${Date.now()}-${String(booking._id).slice(-5)}`;
-
- // generate pdf here
- const invoiceUrl=await generateInvoicePdf(
-   booking
- );
-
- booking.invoiceUrl=invoiceUrl;
- booking.invoiceGenerated=true;
-
- await booking.save();
-
-     const populated = await Booking.findById(booking._id)
+    let populated = await Booking.findById(booking._id)
       .populate("parkingSpace")
       .populate("user", "name email")
       .populate("cashCollectedBy", "name email");
 
-await sendInvoiceEmail({
- email: populated.user.email,
- name: populated.user.name,
- booking,
- invoiceUrl
-});
-}
+    if (!booking.invoiceGenerated) {
+      booking.invoiceNumber = `INV-${Date.now()}-${String(booking._id).slice(-5)}`;
 
-    // 🔽 decrease available parking slot
-    const parking = await ParkingSpace.findOneAndUpdate(
-      {
-        _id: booking.parkingSpace,
-        availableSpots: { $gt: 0 }
-      },
-      {
-        $inc: { availableSpots: -1 }
-      },
-      { new: true }
-    );
+      // generate pdf here
+      const invoiceUrl = await generateInvoicePdf(booking);
 
-    if (!parking) {
-      return res.status(400).json({
-        success: false,
-        message: "Parking full"
+      booking.invoiceUrl = invoiceUrl;
+      booking.invoiceGenerated = true;
+
+      await booking.save();
+
+      populated = await Booking.findById(booking._id)
+        .populate("parkingSpace")
+        .populate("user", "name email")
+        .populate("cashCollectedBy", "name email");
+
+      await sendInvoiceEmail({
+        email: populated.user.email,
+        name: populated.user.name,
+        booking,
+        invoiceUrl,
       });
     }
 
-    // 🔽 emit real-time update
-    if (global.io) {
+    let parking;
+
+    if (!skipDecrement) {
+      parking = await ParkingSpace.findOneAndUpdate(
+        {
+          _id: booking.parkingSpace,
+          availableSpots: { $gt: 0 }
+        },
+        {
+          $inc: { availableSpots: -1 }
+        },
+        { new: true }
+      );
+
+      if (!parking) {
+        return res.status(400).json({
+          success: false,
+          message: "Parking full"
+        });
+      }
+    } else {
+      parking = await ParkingSpace.findById(booking.parkingSpace);
+      if (!parking) {
+        return res.status(404).json({
+          success: false,
+          message: "Parking space not found"
+        });
+      }
+    }
+
+    if (!skipDecrement && global.io) {
       try {
         global.io.emit("parking-updated", {
           parkingId: parking._id.toString(),
@@ -1344,7 +1270,7 @@ router.post("/create-fine-qr", protect, async (req, res) => {
 
 router.post("/charge-fee", protect, async (req, res) => {
   try {
-    const { bookingId,  parkingSpaceId } = req.body;
+    const { bookingId, parkingSpaceId, endTime } = req.body;
 
     if (!bookingId || !parkingSpaceId) {
       return res.status(400).json({
@@ -1371,7 +1297,26 @@ router.post("/charge-fee", protect, async (req, res) => {
 
     const state = parking.address?.state?.toLowerCase().trim();
 
-    const baseAmount = Number(booking.priceAfterDiscount || booking.basePrice);
+    let baseAmount = Number(booking.priceAfterDiscount || booking.basePrice);
+
+    // If caller provided an explicit endTime (used for provider-collected pay-out),
+    // recalculate baseAmount using booking.startTime -> endTime and pricing rules.
+    if (endTime) {
+      try {
+        const durationType = booking.durationType || 'hourly';
+        const passType = booking.passType || undefined;
+        baseAmount = calculatePrice({
+          parking,
+          vehicleType: booking.vehicleType,
+          durationType,
+          startTime: booking.startTime,
+          endTime,
+          passType,
+        });
+      } catch (err) {
+        console.warn('charge-fee: failed to recalc with endTime', err);
+      }
+    }
 
 if (booking.chargesApplied) {
   const config = await StatePricing.findOne({ state });
