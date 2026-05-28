@@ -584,13 +584,12 @@ const priceAfterDiscount = totalPrice - discountAmount;
       chassisNumber,
       providerId: parkingSpace.owner,
       paymentMode,
-      // Booking is created and reserved; session (startedAt) begins only when payment is collected at checkout
-      status: 'accepted',
+      status: paymentMode === 'pay_out' ? 'active' : 'accepted',
       paymentStatus: 'pending',
       bookingType: 'walkin',
       overdueFinePaid: false,
       sessionEndAt: parsedEnd,
-      startedAt: null,
+      startedAt: paymentMode === 'pay_out' ? parsedStart : null,
     });
 
     let generatedOtp = null;
@@ -932,6 +931,7 @@ const autoCancelUnpaidBookings = async () => {
 
     for (const booking of bookings) {
         if (booking.status === "cancelled") continue;
+        if (shouldReserveSpot(booking)) continue;
       booking.status = "cancelled";
       booking.cancelledAt = new Date();
 
