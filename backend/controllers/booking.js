@@ -402,23 +402,6 @@ const ensureWalkInCustomer = async ({ customerName, mobileNumber }) => {
   return user;
 };
 
-const shouldReserveSpot = (booking) => {
-  return booking?.bookingType === 'walkin' && booking?.paymentMode === 'pay_out';
-};
-
-const incrementAvailableSpot = async (parkingSpaceId) => {
-  if (!parkingSpaceId) return null;
-  const parking = await ParkingSpace.findById(parkingSpaceId);
-  if (!parking) return null;
-
-  parking.availableSpots = Math.min(
-    (parking.availableSpots || 0) + 1,
-    parking.totalSpots || Infinity
-  );
-  await parking.save();
-  return parking;
-};
-
 export const createSellerWalkInBooking = async (req, res) => {
   try {
     const {
@@ -427,18 +410,24 @@ export const createSellerWalkInBooking = async (req, res) => {
       mobileNumber,
       startTime,
       endTime,
+      paymentMode = 'pay_in',
       vehicleNumber,
       vehicleType,
       durationType,
       passType,
       vehicleModel,
       chassisNumber,
-      paymentMode = 'pay_in',
       autoGenerateOtp = false,
     } = req.body;
 
-    if (!parkingSpaceId || !mobileNumber || !startTime) {
-      return res.status(400).json({ message: 'parkingSpaceId, mobileNumber and startTime are required' });
+    const isPayOut = paymentMode === 'pay_out';
+    const requiresEndTime = !isPayOut;
+    if (!parkingSpaceId || !mobileNumber || (!isPayOut && !startTime) || !vehicleType || !durationType || (requiresEndTime && !endTime)) {
+      return res.status(400).json({
+        message: requiresEndTime
+          ? 'parkingSpaceId, mobileNumber, startTime, vehicleType, durationType and endTime are required'
+          : 'parkingSpaceId, mobileNumber, vehicleType and durationType are required for pay_out walk-in bookings',
+      });
     }
 
     // ❌ block pass booking in walk-in
@@ -463,48 +452,37 @@ if (durationType === "pass") {
       return res.status(400).json({ message: 'Parking price is not configured for this space' });
     }
 
-    const parsedStart = new Date(startTime);
-    let parsedEnd = endTime ? new Date(endTime) : null;
+    const parsedStart = isPayOut ? new Date() : new Date(startTime);
+    const parsedEnd = isPayOut ? null : new Date(endTime);
 
-    if (isNaN(parsedStart)) {
-      return res.status(400).json({ message: 'Invalid startTime' });
+    if (isNaN(parsedStart) || (!isPayOut && isNaN(parsedEnd))) {
+      return res.status(400).json({ message: isPayOut ? 'Invalid current time' : 'Invalid startTime or endTime' });
     }
-
-    // For pay_out bookings endTime is optional (we'll calculate charges at checkout);
-    // when missing, set parsedEnd = parsedStart for safe defaults.
-    if (!parsedEnd) parsedEnd = new Date(parsedStart);
-
-    if (isNaN(parsedEnd)) {
-      return res.status(400).json({ message: 'Invalid endTime' });
-    }
-
-    if (parsedEnd.getTime() < parsedStart.getTime()) {
-      return res.status(400).json({ message: 'endTime must be after or equal to startTime' });
+    if (!isPayOut && parsedEnd.getTime() <= parsedStart.getTime()) {
+      return res.status(400).json({ message: 'endTime must be after startTime' });
     }
 
     const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active', 'overdue'];
-    const overlappingCount = await Booking.countDocuments({
-      parkingSpace: parkingSpace._id,
-      vehicleType: vehicleType,
-      status: { $in: overlappingStatuses },
+    const overlappingCount = isPayOut
+      ? 0
+      : await Booking.countDocuments({
+          parkingSpace: parkingSpace._id,
+          vehicleType: vehicleType,
+          // startTime: { $lt: parsedEnd },
+          // endTime: { $gt: parsedStart },
+          status: { $in: overlappingStatuses },
+          paymentStatus: "paid",
+
       $or: [
-        { paymentStatus: "paid" },
-        { status: "active" },
-      ],
-      $and: [
         {
-          $or: [
-            {
-              startTime: { $lt: parsedEnd },
-              sessionEndAt: { $gt: parsedStart }
-            },
-            {
-              status: "overdue"
-            }
-          ]
+          startTime: { $lt: parsedEnd },
+          sessionEndAt: { $gt: parsedStart }
+        },
+        {
+          status: "overdue"
         }
       ]
-    });
+        });
 
     // const totalSpots = Number(parkingSpace.totalSpots ?? 1);
     let totalSpots;
@@ -546,29 +524,32 @@ if (durationType === "day") {
   }
 }
 
-const totalPrice = calculatePrice({
-  parking: parkingSpace,
-  vehicleType,
-  durationType,
-  startTime: parsedStart,
-  endTime: parsedEnd,
-  passType
-});
+let totalPrice = 0;
+let discountPercent = 0;
+let discountAmount = 0;
+let priceAfterDiscount = 0;
 
-const discountPercent = Number(parkingSpace.discount || 0);
+if (!isPayOut) {
+  totalPrice = calculatePrice({
+    parking: parkingSpace,
+    vehicleType,
+    durationType,
+    startTime: parsedStart,
+    endTime: parsedEnd,
+    passType,
+  });
 
-const discountAmount = Math.round(
-  (totalPrice * discountPercent) / 100
-);
-
-const priceAfterDiscount = totalPrice - discountAmount;
+  discountPercent = Number(parkingSpace.discount || 0);
+  discountAmount = Math.round((totalPrice * discountPercent) / 100);
+  priceAfterDiscount = totalPrice - discountAmount;
+}
 
 
     const booking = new Booking({
       user: customer._id,
       parkingSpace: parkingSpace._id,
       startTime: parsedStart,
-      endTime: parsedEnd,
+      endTime: isPayOut ? null : parsedEnd,
       basePrice: totalPrice,
       discountPercent,
       discountAmount,
@@ -583,13 +564,14 @@ const priceAfterDiscount = totalPrice - discountAmount;
       contactNumber: String(mobileNumber).trim(),
       chassisNumber,
       providerId: parkingSpace.owner,
-      paymentMode,
-      status: paymentMode === 'pay_out' ? 'active' : 'accepted',
+      status: isPayOut ? 'active' : 'pending',
       paymentStatus: 'pending',
+      paymentMode,
+      durationType,
       bookingType: 'walkin',
       overdueFinePaid: false,
-      sessionEndAt: parsedEnd,
-      startedAt: paymentMode === 'pay_out' ? parsedStart : null,
+      startedAt: isPayOut ? parsedStart : null,
+      sessionEndAt: isPayOut ? null : parsedEnd,
     });
 
     let generatedOtp = null;
@@ -605,19 +587,6 @@ const priceAfterDiscount = totalPrice - discountAmount;
     }
 
     await booking.save();
-
-    if (paymentMode === 'pay_out') {
-      const updatedParking = await ParkingSpace.findOneAndUpdate(
-        { _id: parkingSpace._id, availableSpots: { $gt: 0 } },
-        { $inc: { availableSpots: -1 } },
-        { new: true }
-      );
-
-      if (!updatedParking) {
-        await Booking.findByIdAndDelete(booking._id);
-        return res.status(500).json({ message: 'Failed to reserve slot for pay-out booking' });
-      }
-    }
 
     if (generatedOtp) {
       try {
@@ -640,13 +609,15 @@ const priceAfterDiscount = totalPrice - discountAmount;
     }
 
     try {
-      await BookedSlot.create({
-        user: customer._id,
-        parkingSpace: parkingSpace._id,
-        booking: booking._id,
-        startTime: parsedStart,
-        endTime: parsedEnd,
-      });
+      if (!isPayOut) {
+        await BookedSlot.create({
+          user: customer._id,
+          parkingSpace: parkingSpace._id,
+          booking: booking._id,
+          startTime: parsedStart,
+          endTime: parsedEnd,
+        });
+      }
     } catch (errBs) {
       console.warn('[createSellerWalkInBooking] failed to create BookedSlot', errBs);
     }
@@ -672,15 +643,16 @@ const priceAfterDiscount = totalPrice - discountAmount;
     return res.status(201).json({
       message: 'Walk-in booking created successfully',
       booking: populated,
-    basePrice: booking.basePrice,
-    discountPercent: booking.discountPercent,
-    discountAmount: booking.discountAmount,
-    priceAfterDiscount: booking.priceAfterDiscount,
-    totalPrice: booking.totalPrice,
+      basePrice: booking.basePrice,
+      discountPercent: booking.discountPercent,
+      discountAmount: booking.discountAmount,
+      priceAfterDiscount: booking.priceAfterDiscount,
+      totalPrice: booking.totalPrice,
       paymentRequired: true,
-      nextStep: 'Complete payment to auto-start session',
-      checkinOtp: generatedOtp
-        && smsDelivery?.channel !== 'verify'
+      nextStep: paymentMode === 'pay_out'
+        ? 'Collect payment at checkout to complete the walk-in session'
+        : 'Complete payment to auto-start session',
+      checkinOtp: generatedOtp && smsDelivery?.channel !== 'verify'
         ? {
             otp: generatedOtp,
             expiresAt: booking.otpExpires,
@@ -926,23 +898,16 @@ const autoCancelUnpaidBookings = async () => {
     const bookings = await Booking.find({
       startTime: { $lt: now },
       paymentStatus: { $ne: "paid" },
-      status: { $in: ["pending", "accepted", "confirmed"] }
+      status: { $in: ["pending", "accepted", "confirmed"] },
+      paymentMode: { $ne: "pay_out" },
     });
 
     for (const booking of bookings) {
         if (booking.status === "cancelled") continue;
-        if (shouldReserveSpot(booking)) continue;
       booking.status = "cancelled";
       booking.cancelledAt = new Date();
 
       await booking.save();
-      if (shouldReserveSpot(booking)) {
-        try {
-          await incrementAvailableSpot(booking.parkingSpace);
-        } catch (err) {
-          console.warn('[autoCancelUnpaidBookings] failed to release reserved spot', err);
-        }
-      }
       await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
 
       console.log(`Auto cancelled unpaid booking ${booking._id}`);
@@ -993,10 +958,6 @@ autoCancelUnpaidBookings();
 export const getProviderBookings = async (req, res) => {
   try {
     const providerId = req.user._id;
-    const bookingType = req.query.bookingType;
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit =  15
-    const skip = (page - 1) * limit
 
     // find this provider's spaces
     const spaces = await ParkingSpace.find({ owner: providerId }).select('_id');
@@ -1006,37 +967,27 @@ export const getProviderBookings = async (req, res) => {
 
     const spaceIds = spaces.map((s) => s._id);
 
-    const bookingFilter = {
-  parkingSpace: {
-    $in: spaceIds,
-  },
-};
-
-// ✅ bookingType filter
-if (
-  bookingType &&
-  ['buyer', 'walkin'].includes(bookingType)
-) {
-  bookingFilter.bookingType = bookingType;
-}
-
-          const totalBookings =
-await Booking.countDocuments(
-  bookingFilter
-);;
-
     // populate the *title* from ParkingSpace (schema uses 'title')
-    const bookings = await Booking.find(bookingFilter)
+    const bookings = await Booking.find({ parkingSpace: { $in: spaceIds } })
       .populate('user', 'name email contactNumber')
       .populate('parkingSpace', 'title address') // << title (NOT name)
       .sort('-startTime')
-      .skip(skip)
-      .limit(limit)
       .lean();
 
-
-
     // Shape to add flat fields for the frontend
+    // const shaped = bookings.map((b) => {
+    //   const addr = b?.parkingSpace?.address || {};
+    //   const parkingSpaceAddress = [addr.street, addr.city, addr.state, addr.zipCode, addr.country]
+    //     .filter(Boolean)
+    //     .join(', ');
+
+    //   return {
+    //     ...b,
+    //     parkingSpaceTitle: b?.parkingSpace?.title || null,
+    //     parkingSpaceAddress: parkingSpaceAddress || null,
+    //   };
+    // });
+
     const shaped = await Promise.all(
   bookings.map(async (b) => {
 
@@ -1153,29 +1104,7 @@ const text =
         bookings: shaped
       });
     }
-    return res.status(200).json({ 
-      bookings: shaped,
-      pagination: {
-  currentPage: page,
-
-  totalPages: Math.ceil(
-    totalBookings / limit
-  ),
-
-  totalBookings,
-
-  limit,
-
-  hasNextPage:
-    page <
-    Math.ceil(
-      totalBookings / limit
-    ),
-
-  hasPrevPage: page > 1,
-},
-
-    });
+    return res.status(200).json({ bookings: shaped });
   } catch (err) {
     console.error('getProviderBookings error', err);
     res.status(500).json({ message: 'Failed to fetch provider bookings', error: err.message });
@@ -1221,22 +1150,9 @@ export const updateBookingStatus = async (req, res) => {
     if (status === 'cancelled') {
       booking.cancelledAt = new Date();
       booking.cancelledBy = req.user._id;
-      // Save cancel reason if provided
-      if (req.body?.cancelReason) {
-        booking.cancelReason = req.body.cancelReason;
-      }
     }
 
     await booking.save();
-
-    if (['completed', 'cancelled'].includes(status) && shouldReserveSpot(booking)) {
-      try {
-        await incrementAvailableSpot(booking.parkingSpace);
-      } catch (err) {
-        console.warn('[updateBookingStatus] failed to release reserved spot', err);
-      }
-    }
-
     if (['completed', 'cancelled'].includes(status)) {
       await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
     }
@@ -1260,7 +1176,7 @@ export const updateBookingStatus = async (req, res) => {
       console.warn('[updateBookingStatus] emit error', emitErr);
     }
 
-    // ✅ Send FCM Notification (allow custom message from caller)
+    // ✅ Send FCM Notification
     try {
       const userId = booking.user?._id;
       if (userId) {
@@ -1268,36 +1184,13 @@ export const updateBookingStatus = async (req, res) => {
         const tokens = userTokens.map((t) => t.token);
 
         if (tokens.length > 0) {
-          let title = '';
-         const body = `Your booking has been ${status}.`;
-
-          let bodyMessage = '';
-
-          // Custom title & message based on status
-          if (status === 'cancelled') {
-            title = 'Booking Cancelled';
-              // ✅ MANUAL OWNER CANCEL
-  if (req.body?.notifyMessage) {
-    bodyMessage = req.body.notifyMessage;
-
-    // optional append reason
-    if (req.body?.cancelReason) {
-      bodyMessage += ` Reason: ${req.body.cancelReason}`;
-    }
-  }
-          }
-           else if (status === 'completed') {
-            title = 'Parking Session Completed';
-            bodyMessage = req.body?.notifyMessage || 'Your parking session has been completed.';
-          } else {
-            title = `Booking ${status.charAt(0).toUpperCase() + status.slice(1)}`;
-            bodyMessage = req.body?.notifyMessage || `Your booking has been ${status}.`;
-          }
+          const title = `Booking ${status}`;
+          const body = `Your booking has been ${status}.`;
 
           if (tokens.length === 1) {
-            await NotificationService.sendToDevice(tokens[0], title,body,{}, bodyMessage,);
+            await NotificationService.sendToDevice(tokens[0], title, body);
           } else {
-            await NotificationService.sendToMultiple(tokens, title,body,{}, bodyMessage,);
+            await NotificationService.sendToMultiple(tokens, title, body);
           }
 
           console.log(`[FCM] Sent '${status}' notification to user ${userId}`);
@@ -1481,14 +1374,6 @@ export const deleteById = async (req, res) => {
     booking.status = "cancelled";
     booking.cancelledAt = new Date();
     booking.cancelledBy = requesterId;
-
-    if (shouldReserveSpot(booking)) {
-      try {
-        await incrementAvailableSpot(booking.parkingSpace);
-      } catch (err) {
-        console.warn('[deleteById] failed to release reserved spot', err);
-      }
-    }
 
     booking.refund = {
       percent: refundPercent,
