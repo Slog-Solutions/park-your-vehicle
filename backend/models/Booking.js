@@ -83,7 +83,7 @@ lateFee: { type: Number, default: 0 },
   },
   endTime: {
     type: Date,
-    required: true,
+    default: null,
   },
   basePrice: {
   type: Number,
@@ -123,6 +123,11 @@ chargesApplied: { type: Boolean, default: false },
     type: String,
     enum: ['pay_in', 'pay_out'],
     default: 'pay_in',
+  },
+  durationType: {
+    type: String,
+    enum: ['hourly', 'day', 'pass'],
+    default: 'hourly',
   },
   paymentMethod:{
     type:String,
