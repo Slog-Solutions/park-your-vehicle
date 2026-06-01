@@ -60,6 +60,27 @@ function getApplicableSpots(parking, date) {
   return parking.totalSpots;
 }
 
+const getActiveSlotAvailability = async (parkingSpace, vehicleType = null, totalSpotsOverride = null) => {
+  if (!parkingSpace?._id) return 0;
+  const allowedVehicleTypes = ['twoWheeler', 'fourWheeler', 'heavyWheeler'];
+  const normalizedVehicleType = allowedVehicleTypes.includes(vehicleType) ? vehicleType : null;
+
+  const baseAvailable =
+    normalizedVehicleType && parkingSpace.availableVehicleSpots?.[normalizedVehicleType] !== undefined
+      ? Number(parkingSpace.availableVehicleSpots[normalizedVehicleType])
+      : Number(parkingSpace.availableSpots ?? totalSpotsOverride ?? parkingSpace.totalSpots ?? 0);
+
+  const activePayOutCount = await Booking.countDocuments({
+    parkingSpace: parkingSpace._id,
+    ...(normalizedVehicleType ? { vehicleType: normalizedVehicleType } : {}),
+    bookingType: 'walkin',
+    paymentMode: 'pay_out',
+    status: 'active',
+  });
+
+  return Math.max(0, baseAvailable - activePayOutCount);
+};
+
 /**
  * Helper to make accessible photo URL from multer file object or stored filename.
  */
@@ -866,16 +887,20 @@ if (parsedStart && parsedEnd) {
 
 const overlappingCount = await Booking.countDocuments({
   parkingSpace: p._id,
-  paymentStatus: "paid",
-  status: { $in: overlappingStatuses },
-
   $or: [
     {
-      startTime: { $lt: parsedEnd },
-      sessionEndAt: { $gt: parsedStart }
+      status: 'overdue'
     },
     {
-      status: "overdue"
+      bookingType: 'walkin',
+      paymentMode: 'pay_out',
+      status: 'active'
+    },
+    {
+      paymentStatus: "paid",
+      status: { $in: overlappingStatuses },
+      startTime: { $lt: parsedEnd },
+      sessionEndAt: { $gt: parsedStart }
     }
   ]
 });
@@ -897,12 +922,19 @@ for (const type of vehicleTypes) {
   const booked = await Booking.countDocuments({
     parkingSpace: p._id,
     vehicleType: type,
-    paymentStatus: "paid",
-    status: { $in: ['pending','accepted','confirmed','active','overdue'] },
-
     $or: [
-      { startTime: { $lt: parsedEnd }, sessionEndAt: { $gt: parsedStart } },
-      { status: "overdue" }
+      { status: 'overdue' },
+      {
+        bookingType: 'walkin',
+        paymentMode: 'pay_out',
+        status: 'active',
+      },
+      {
+        paymentStatus: "paid",
+        status: { $in: ['pending','accepted','confirmed','active','overdue'] },
+        startTime: { $lt: parsedEnd },
+        sessionEndAt: { $gt: parsedStart },
+      },
     ]
   });
 
@@ -936,12 +968,19 @@ if (vehicleType && p.vehicleSpots && p.vehicleSpots[vehicleType]) {
   const bookedCount = await Booking.countDocuments({
     parkingSpace: p._id,
     vehicleType: vehicleType,
-    status: { $in: ['pending','accepted','confirmed','active','overdue'] },
-    paymentStatus: "paid",
-
     $or: [
-      { startTime: { $lt: parsedEnd }, sessionEndAt: { $gt: parsedStart } },
-      { status: "overdue" }
+      { status: 'overdue' },
+      {
+        bookingType: 'walkin',
+        paymentMode: 'pay_out',
+        status: 'active',
+      },
+      {
+        status: { $in: ['pending','accepted','confirmed','active','overdue'] },
+        paymentStatus: "paid",
+        startTime: { $lt: parsedEnd },
+        sessionEndAt: { $gt: parsedStart },
+      },
     ]
   });
 
@@ -980,7 +1019,7 @@ if (vehicleType && p.vehicleSpots && p.vehicleSpots[vehicleType]) {
 }
 
 } else {
-  out.availableSpots = Number(p.availableSpots ?? totalSpots);
+  out.availableSpots = await getActiveSlotAvailability(p, null, totalSpots);
 }
         if (Array.isArray(out.photos)) {
           out.photos = out.photos.map(ph =>
@@ -1263,17 +1302,21 @@ if (vehicleType && ps.vehicleSpots && ps.vehicleSpots[vehicleType]) {
           const bookedCount = await Booking.countDocuments({
             parkingSpace: ps._id,
             vehicleType: vehicleType, // ✅ vehicle-based filtering
-            status: { $in: ["accepted", "confirmed", "active", "overdue", "pending"] },
-            paymentStatus: "paid",
-
             $or: [
               {
+                status: 'overdue'
+              },
+              {
+                bookingType: 'walkin',
+                paymentMode: 'pay_out',
+                status: 'active'
+              },
+              {
+                status: { $in: ["accepted", "confirmed", "active", "overdue", "pending"] },
+                paymentStatus: "paid",
                 startTime: { $lt: parsedEnd },
                 sessionEndAt: { $gt: parsedStart }
               },
-              {
-                status: "overdue"
-              }
             ]
           });
 
@@ -1281,7 +1324,7 @@ if (vehicleType && ps.vehicleSpots && ps.vehicleSpots[vehicleType]) {
 
         } else {
           // ✅ fallback old logic
-          obj.availableSpots = Number(ps.availableSpots ?? ps.totalSpots);
+          obj.availableSpots = await getActiveSlotAvailability(ps, vehicleType || null, totalSpots);
         }
 
         // ✅ extra info for frontend

@@ -55,6 +55,31 @@ const razorpay = new Razorpay({
   key_secret: RAZORPAY_KEY_SECRET,
 });
 
+const getActiveSlotAvailability = async (parkingSpaceId, vehicleType = null) => {
+  const parking = await ParkingSpace.findById(parkingSpaceId);
+  if (!parking) return null;
+  const allowedVehicleTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
+  const normalizedVehicleType = allowedVehicleTypes.includes(vehicleType) ? vehicleType : null;
+
+  const baseAvailable =
+    normalizedVehicleType && parking.availableVehicleSpots?.[normalizedVehicleType] !== undefined
+      ? Number(parking.availableVehicleSpots[normalizedVehicleType])
+      : Number(parking.availableSpots ?? parking.totalSpots ?? 0);
+
+  const activePayOutCount = await Booking.countDocuments({
+    parkingSpace: parking._id,
+    ...(normalizedVehicleType ? { vehicleType: normalizedVehicleType } : {}),
+    bookingType: "walkin",
+    paymentMode: "pay_out",
+    status: "active",
+  });
+
+  return {
+    parking,
+    availableSpots: Math.max(0, baseAvailable - activePayOutCount),
+  };
+};
+
 function normalizeToPaise(amount, opts = { isPaise: undefined }) {
   const parsed = Number(amount);
   if (Number.isNaN(parsed) || parsed <= 0) return null;
@@ -289,6 +314,16 @@ if (global.io) {
       global.io
         .to(booking.user.toString())
         .emit("booking-updated", { booking: populated });
+    }
+
+    if (isPayOutWalkInWebhook) {
+      const slotInfo = await getActiveSlotAvailability(booking.parkingSpace, booking.vehicleType);
+      if (slotInfo) {
+        global.io.emit("parking-updated", {
+          parkingId: slotInfo.parking._id.toString(),
+          availableSpots: slotInfo.availableSpots,
+        });
+      }
     }
 
   } catch (err) {
@@ -817,6 +852,15 @@ await sendNotificationToUser(
       if (global.io) {
         global.io.emit('booking-updated', { booking: populated });
         if (booking.user) global.io.to(booking.user.toString()).emit('booking-updated', { booking: populated });
+        if (isPayOutWalkIn) {
+          const slotInfo = await getActiveSlotAvailability(booking.parkingSpace, booking.vehicleType);
+          if (slotInfo) {
+            global.io.emit("parking-updated", {
+              parkingId: slotInfo.parking._id.toString(),
+              availableSpots: slotInfo.availableSpots,
+            });
+          }
+        }
       }
     } catch (emitErr) {
       console.warn('[verify-payment] socket emit error', emitErr);
@@ -956,12 +1000,24 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
       .populate("cashCollectedBy", "name email");
 
     if (skipDecrement) {
-      const parking = await ParkingSpace.findById(booking.parkingSpace);
-      if (!parking) {
+      const slotInfo = await getActiveSlotAvailability(booking.parkingSpace, booking.vehicleType);
+      if (!slotInfo?.parking) {
         return res.status(404).json({
           success: false,
           message: "Parking space not found"
         });
+      }
+      const { parking, availableSpots } = slotInfo;
+
+      if (global.io) {
+        try {
+          global.io.emit("parking-updated", {
+            parkingId: parking._id.toString(),
+            availableSpots,
+          });
+        } catch (socketErr) {
+          console.warn("Socket emit error:", socketErr);
+        }
       }
 
       const shouldGenerateInvoice = !booking.invoiceGenerated;
@@ -999,7 +1055,7 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
         success: true,
         message: "Cash payment recorded successfully",
         booking: populated,
-        availableSpots: parking.availableSpots,
+        availableSpots,
         invoicePending: shouldGenerateInvoice
       });
     }

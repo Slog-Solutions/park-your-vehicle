@@ -4,6 +4,7 @@ import {
   CalendarDays,
   LayoutDashboard,
   WalletCards,
+  Banknote,
   PowerOff,
   Sun,
   Moon,
@@ -40,6 +41,7 @@ export function Sidebar({
     { icon: LayoutDashboard,     label: 'Walk-in List',      id: 'walkin-list' },
     { icon: WalletCards,         label: 'Your Pass',         id: 'your-pass' },
     { icon: MessageCircle,       label: 'Support',           id: 'support',        badge: true },
+    { icon: Banknote,            label: 'Pay-Out',           id: 'pay-out' },
   ];
 
   const handleKeyToggle = (handler: () => void) => (e: React.KeyboardEvent) => {

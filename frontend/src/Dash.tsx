@@ -23,6 +23,7 @@ import WalkInSlotBooking from './components/dashboard/WalkInSlotBooking';
 import WalkInList from './components/dashboard/WalkInList';
 import Pass from './components/dashboard/Pass';
 import SellerChatSupport from './components/dashboard/SellerChatSupport';
+import SellerPayoutPanel from './components/dashboard/SellerPayoutPanel';
 import { ticketApi } from './chatsupport/services/api';
 
 function Dash() {
@@ -183,6 +184,10 @@ function Dash() {
         {/* ── Seller Support (WhatsApp-style) ── */}
         {currentPage === 'support' && (
           <SellerChatSupport provider={provider as any} darkMode={darkMode} />
+        )}
+
+        {currentPage === 'pay-out' && (
+          <SellerPayoutPanel />
         )}
 
         {currentPage === 'ProviderDash' && <ProviderDashboard />}
