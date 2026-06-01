@@ -43,4 +43,14 @@ const ratingSchema = new mongoose.Schema({
 // create an index to speed up queries by parking space and createdAt
 ratingSchema.index({ parkingSpace: 1, createdAt: -1 });
 
+ratingSchema.index({
+  user: 1,
+  parkingSpace: 1,
+});
+
+ratingSchema.index({
+  toUser: 1,
+  parkingSpace: 1,
+});
+
 export default mongoose.models.Rating || mongoose.model('Rating', ratingSchema);

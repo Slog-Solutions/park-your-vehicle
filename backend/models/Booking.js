@@ -293,6 +293,43 @@ invoiceGenerated:{
   },
 });
 
+bookingSchema.index({
+  user: 1,
+  parkingSpace: 1,
+  paymentStatus: 1,
+});
+
+bookingSchema.index({
+  user: 1,
+  parkingSpace: 1,
+  paymentStatus: 1,
+  createdAt: -1,
+});
+
+bookingSchema.index({
+  parkingSpace: 1,
+  startTime: -1,
+});
+
+bookingSchema.index({
+  parkingSpace: 1,
+  bookingType: 1,
+  startTime: -1,
+});
+
+bookingSchema.index({
+  createdAt: -1,
+});
+
+bookingSchema.index({
+  providerId: 1,
+});
+
+bookingSchema.index({
+  providerId: 1,
+  startTime: -1,
+});
+
 // keep existing model name if already registered
 export default mongoose.models.parkfindersecondBooking ||
   mongoose.model('parkfindersecondBooking', bookingSchema);

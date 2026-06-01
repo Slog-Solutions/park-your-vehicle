@@ -32,6 +32,7 @@ import ratingRoutes from './routes/ratings.js';
 import dashboardRoutes from './routes/dashboard.js';
 import sellerToBuyerRatingRoutes from './routes/sellerToBuyerRatingRoutes.js';
 import partnerRoutes from './routes/partner.js';
+import payoutRoutes from './routes/payout.routes.js';
 // NEW: Separate Kwik BBPS QR routes. Existing payment routes remain unchanged.
 import kwikBbpsRoutes from './routes/kwikBbps.js';
 
@@ -183,6 +184,7 @@ app.use('/api/kwik-bbps', kwikBbpsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/captain', captainRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/payouts', payoutRoutes);
 
 // Ratings
 app.use('/api/ratings', ratingRoutes);
