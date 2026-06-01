@@ -259,7 +259,15 @@ if (type === "fine") {
         booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
       }
 
-      await sendBulkSms(booking.contactNumber, booking.secondOtp);
+      console.log("[payment-webhook] sending walkin checkout otp", {
+        bookingId: booking._id.toString(),
+        hasContactNumber: Boolean(booking.contactNumber),
+      });
+      const smsSent = await sendBulkSms(booking.contactNumber, booking.secondOtp);
+      console.log("[payment-webhook] walkin checkout otp sms result", {
+        bookingId: booking._id.toString(),
+        sent: Boolean(smsSent),
+      });
     }
 
   } else {
@@ -711,6 +719,18 @@ if (overlappingCount >= parking.totalSpots) {
         // Start session immediately on successful payment for walk-in
         booking.status = "active";
         booking.startedAt = new Date();
+        if (!booking.secondOtp) {
+          booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
+        }
+        console.log("[verify-payment] sending walkin checkout otp", {
+          bookingId: booking._id.toString(),
+          hasContactNumber: Boolean(booking.contactNumber),
+        });
+        const smsSent = await sendBulkSms(booking.contactNumber, booking.secondOtp);
+        console.log("[verify-payment] walkin checkout otp sms result", {
+          bookingId: booking._id.toString(),
+          sent: Boolean(smsSent),
+        });
       }
       // Do not generate/send checkout OTP for provider-collected walk-in payments
     } else {
@@ -983,6 +1003,18 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
         booking.completedAt = new Date();
       } else {
         booking.status = "active";
+        if (!booking.secondOtp) {
+          booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
+        }
+        console.log("[cash-payment] sending walkin checkout otp", {
+          bookingId: booking._id.toString(),
+          hasContactNumber: Boolean(booking.contactNumber),
+        });
+        const smsSent = await sendBulkSms(booking.contactNumber, booking.secondOtp);
+        console.log("[cash-payment] walkin checkout otp sms result", {
+          bookingId: booking._id.toString(),
+          sent: Boolean(smsSent),
+        });
       }
       booking.startedAt = booking.startedAt || new Date();
     } else {

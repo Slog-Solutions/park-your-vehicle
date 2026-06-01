@@ -1,7 +1,24 @@
 import axios from "axios";
 
+const normalizeSmsNumber = (phone) => {
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length === 12 && digits.startsWith("91")) return digits;
+  return digits;
+};
+
 export const sendBulkSms = async (phone, otp) => {
   try {
+const smsNumber = normalizeSmsNumber(phone);
+if (!smsNumber) {
+  throw new Error("Invalid phone number");
+}
+console.log("Bulk SMS Request:", {
+  number: smsNumber,
+  otpLength: String(otp || "").length,
+});
+
 const message = `Your OTP for PARKV is ${otp}. This code is valid for ${ 60 } seconds. Please do not share this OTP with anyone for security reasons. Regards ParkyourVehicles`;
     const url = `http://bulksms.saakshisoftware.com/api/mt/SendSMS`;
 
@@ -12,7 +29,7 @@ const message = `Your OTP for PARKV is ${otp}. This code is valid for ${ 60 } se
       channel: "Trans",
       DCS: 0,
       flashsms: 0,
-      number: phone,
+      number: smsNumber,
       text: message,
       route: "04",
       DLTTemplateId: "1207177485300497806",
@@ -25,7 +42,10 @@ const message = `Your OTP for PARKV is ${otp}. This code is valid for ${ 60 } se
     return true;
 
   } catch (error) {
-    console.error("Bulk SMS Error:", error.message);
+    console.error("Bulk SMS Error:", {
+      message: error.message,
+      response: error.response?.data,
+    });
     return false;
   }
 };
