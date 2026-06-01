@@ -135,7 +135,7 @@ const initialOtpState:any = {};
 walkins.forEach((b:any)=>{
  if(
    b.bookingType==="walkin" &&
-   b.paymentMethod==="cash" &&
+   b.paymentMode !== "pay_out" &&
    b.status==="active"
  ){
    initialOtpState[b._id]={
@@ -168,6 +168,9 @@ setOtpMap(prev=>({
       const updated = data?.booking;
       if (!updated || updated.bookingType !== "walkin") return;
       setBookings((prev) => prev.map((b) => (b._id === updated._id ? updated : b)));
+      if (updated.paymentMode !== "pay_out" && updated.status === "active") {
+        patchOtp(updated._id, { sent: true });
+      }
       if (updated.overdueFinePaid === true && updated.status === "active") {
         setFineMap((prev) => ({
           ...prev,
@@ -460,6 +463,9 @@ const modalOtpType: "checkout" = "checkout";
         /* otp inline (inside card) */
         .otp-inline{flex:1;padding:9px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:17px;font-weight:800;letter-spacing:6px;text-align:center;outline:none;font-family:monospace;transition:border .15s;background:#fff;color:#111827;}
         .otp-inline:focus{border-color:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.08);}
+        .otp-inline-wrap{display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;min-width:0;}
+        .otp-inline-wrap .otp-inline{min-width:150px;}
+        .otp-inline-action{width:auto!important;min-width:82px;padding:8px 12px!important;flex:0 0 auto;}
 
         /* ═══ MODAL ═══ */
         .wl-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(2px);}
@@ -586,9 +592,13 @@ const modalOtpType: "checkout" = "checkout";
             const otpDone = otpMap[b._id]?.verified ?? false;
             const pay = payInfo(b.paymentMethod, b.paymentStatus);
             const showCollectFine = isOverdue && !finePaid;
-            // Do not require OTP for walk-in bookings when provider collects payment at checkout
-            const showOtp = !isTerminal && (!isOverdue || finePaid) && !otpDone && b.bookingType !== 'walkin';
             const isCheckout = isActive || (isOverdue && finePaid);
+            const isPayInWalkin = b.bookingType === 'walkin' && b.paymentMode !== 'pay_out';
+            const showOtp =
+              !isTerminal &&
+              (!isOverdue || finePaid) &&
+              !otpDone &&
+              (b.bookingType !== 'walkin' || (isPayInWalkin && isCheckout));
 
             return (
               <div key={b._id} className={`wl-card card-s-${b.status}${isOverdue && !finePaid ? " card-overdue" : ""}`}>
@@ -643,23 +653,30 @@ const modalOtpType: "checkout" = "checkout";
 Send Checkout OTP
 </button>
 ) : (
-<div style={{display:"flex",gap:"8px"}}>
+<div className="otp-inline-wrap">
 <input
  value={otpMap[b._id]?.otp || ""}
  onChange={(e)=>
-   patchOtp(b._id,{otp:e.target.value})
+   patchOtp(b._id,{otp:e.target.value.replace(/\D/g, "").slice(0, 6)})
  }
  placeholder="Enter OTP"
  maxLength={6}
- className="otp-inline"
+className="otp-inline"
 />
 
 <button
-className="wl-act-btn wl-act-btn-green"
-style={{width:"auto",padding:"8px 14px"}}
+className="wl-act-btn wl-act-btn-green otp-inline-action"
 onClick={()=>verifyOtp(b._id, 'checkout')}
 >
 Verify
+</button>
+<button
+className="wl-act-btn otp-inline-action"
+style={{background:"#6b7280",color:"#fff"}}
+disabled={otpMap[b._id]?.resending}
+onClick={()=>sendOtp(b._id, 'checkout', true)}
+>
+{otpMap[b._id]?.resending ? "Sending..." : "Resend"}
 </button>
 </div>
 )}
