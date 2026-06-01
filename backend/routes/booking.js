@@ -52,6 +52,13 @@ const router = express.Router();
 // Booking CRUD & listing
 router.post('/', protect, createBooking);
 router.post('/seller/walk-in', protect, createSellerWalkInBooking);
+router.post('/seller/:id/otp/send', protect, (req, res, next) => {
+  console.log('[booking-route] legacy seller otp/send hit', {
+    bookingId: req.params.id,
+    userId: req.user?._id?.toString?.(),
+  });
+  return sendSellerCheckoutOtp(req, res, next);
+});
 router.post('/seller/:id/checkin-otp/send', protect, sendSellerCheckinOtp);
 router.post('/seller/:id/checkin-otp/verify', protect, verifyOTP);
 router.get('/seller/:id/checkout-readiness', protect, getSellerCheckoutReadiness);
