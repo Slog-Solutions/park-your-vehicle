@@ -8,6 +8,7 @@ import Admins from "./superadmin/Admin";
 import Action from "./superadmin/Action";
 import CouponPage from "./superadmin/Coupon";
 import PaymentDetail from "./superadmin/PaymentDetail";
+import PayIn from "./superadmin/PayIn";
 import StatePricing from "./superadmin/StatePricing";
 import MakeCaptain from "./superadmin/MakeCaptain";
 // import DisableRequests from "./sections/DisableRequests";
@@ -29,8 +30,10 @@ export default function SuperAdminDashboard() {
         return <Action />;
       case "coupon":
         return <CouponPage />;
-        case "paymendetail" :
+      case "paymendetail" :
         return <PaymentDetail />;
+      case "payin":
+        return <PayIn />;
       case "statepricing":
         return <StatePricing />
       case "makecaptain":

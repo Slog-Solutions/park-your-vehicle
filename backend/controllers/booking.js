@@ -13,6 +13,28 @@ import Rating from '../models/Rating.js';
 import { deleteBookingChatForBooking } from '../bookingchat/bookingChat.service.js';
 
 const bookingTimers = new Map();
+const activeOccupancyStatuses = ['active', 'overdue'];
+
+const getActiveSlotAvailability = async (parkingSpace, vehicleType) => {
+  if (!parkingSpace?._id) return null;
+  const allowedVehicleTypes = ['twoWheeler', 'fourWheeler', 'heavyWheeler'];
+  const normalizedVehicleType = allowedVehicleTypes.includes(vehicleType) ? vehicleType : null;
+
+  const baseAvailable =
+    normalizedVehicleType && parkingSpace.availableVehicleSpots?.[normalizedVehicleType] !== undefined
+      ? Number(parkingSpace.availableVehicleSpots[normalizedVehicleType])
+      : Number(parkingSpace.availableSpots ?? parkingSpace.totalSpots ?? 1);
+
+  const activePayOutCount = await Booking.countDocuments({
+    parkingSpace: parkingSpace._id,
+    ...(normalizedVehicleType ? { vehicleType: normalizedVehicleType } : {}),
+    bookingType: 'walkin',
+    paymentMode: 'pay_out',
+    status: 'active',
+  });
+
+  return Math.max(0, baseAvailable - activePayOutCount);
+};
 
 const calculatePrice = ({
   parking,
@@ -128,20 +150,22 @@ export const createBooking = async (req, res) => {
     const overlapQuery = {
       parkingSpace: parkingSpace._id,
       vehicleType: vehicleType,
-      // startTime: { $lt: parsedEnd },
-      // endTime: { $gt: parsedStart },
-      status: { $in: overlappingStatuses },
-      paymentStatus: "paid",
-
-  $or: [
-    {
-      startTime: { $lt: parsedEnd },
-      sessionEndAt: { $gt: parsedStart }
-    },
-    {
-      status: "overdue"
-    }
-  ]
+      $or: [
+        {
+          status: 'overdue',
+        },
+        {
+          bookingType: 'walkin',
+          paymentMode: 'pay_out',
+          status: 'active',
+        },
+        {
+          status: { $in: overlappingStatuses },
+          paymentStatus: "paid",
+          startTime: { $lt: parsedEnd },
+          sessionEndAt: { $gt: parsedStart },
+        },
+      ],
     };
 
     const overlappingCount = await Booking.countDocuments(overlapQuery);
@@ -464,24 +488,30 @@ if (durationType === "pass") {
 
     const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active', 'overdue'];
     const overlappingCount = isPayOut
-      ? 0
+      ? await Booking.countDocuments({
+          parkingSpace: parkingSpace._id,
+          vehicleType: vehicleType,
+          status: { $in: activeOccupancyStatuses },
+        })
       : await Booking.countDocuments({
           parkingSpace: parkingSpace._id,
           vehicleType: vehicleType,
-          // startTime: { $lt: parsedEnd },
-          // endTime: { $gt: parsedStart },
-          status: { $in: overlappingStatuses },
-          paymentStatus: "paid",
-
-      $or: [
-        {
-          startTime: { $lt: parsedEnd },
-          sessionEndAt: { $gt: parsedStart }
-        },
-        {
-          status: "overdue"
-        }
-      ]
+          $or: [
+            {
+              status: 'overdue',
+            },
+            {
+              bookingType: 'walkin',
+              paymentMode: 'pay_out',
+              status: 'active',
+            },
+            {
+              status: { $in: overlappingStatuses },
+              paymentStatus: "paid",
+              startTime: { $lt: parsedEnd },
+              sessionEndAt: { $gt: parsedStart },
+            },
+          ],
         });
 
     // const totalSpots = Number(parkingSpace.totalSpots ?? 1);
@@ -626,6 +656,13 @@ if (!isPayOut) {
       if (global.io) {
         const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
         global.io.emit('booking-created', { booking: populated });
+        if (isPayOut) {
+          const availableSpots = await getActiveSlotAvailability(parkingSpace, vehicleType);
+          global.io.emit('parking-updated', {
+            parkingId: parkingSpace._id.toString(),
+            availableSpots,
+          });
+        }
 
           if (booking.providerId) {
     global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
@@ -958,39 +995,126 @@ autoCancelUnpaidBookings();
 export const getProviderBookings = async (req, res) => {
   try {
     const providerId = req.user._id;
+    const { bookingType } = req.query;
+    const page = Number.parseInt(req.query.page, 10);
+    const requestedLimit = Number.parseInt(req.query.limit, 10) || 15;
+    const limit = Math.min(Math.max(requestedLimit, 1), 100);
+    const shouldPaginate = Number.isInteger(page) && page > 0;
+    const skip = shouldPaginate ? (page - 1) * limit : 0;
 
     // find this provider's spaces
     const spaces = await ParkingSpace.find({ owner: providerId }).select('_id');
     if (!spaces.length) {
-      return res.status(200).json({ bookings: [] });
+      return res.status(200).json({
+        bookings: [],
+        ...(shouldPaginate
+          ? {
+              pagination: {
+                currentPage: page,
+                totalPages: 1,
+                totalBookings: 0,
+                limit,
+                hasNextPage: false,
+                hasPrevPage: false,
+              },
+            }
+          : {}),
+      });
     }
 
     const spaceIds = spaces.map((s) => s._id);
+    const bookingQuery = { parkingSpace: { $in: spaceIds } };
+    if (['buyer', 'walkin'].includes(bookingType)) {
+      bookingQuery.bookingType = bookingType;
+    }
 
     // populate the *title* from ParkingSpace (schema uses 'title')
-    const bookings = await Booking.find({ parkingSpace: { $in: spaceIds } })
+    const bookingFind = Booking.find(bookingQuery)
       .populate('user', 'name email contactNumber')
       .populate('parkingSpace', 'title address') // << title (NOT name)
       .sort('-startTime')
       .lean();
 
+    if (shouldPaginate) {
+      bookingFind.skip(skip).limit(limit);
+    }
+
+    const [bookings, totalBookings] = await Promise.all([
+      bookingFind,
+      shouldPaginate ? Booking.countDocuments(bookingQuery) : Promise.resolve(null),
+    ]);
+
+    const pairKeys = new Set();
+    const userIds = [];
+    const bookedSpaceIds = [];
+
+    for (const b of bookings) {
+      const userId = b?.user?._id;
+      const parkingSpaceId = b?.parkingSpace?._id;
+      if (!userId || !parkingSpaceId) continue;
+
+      const userIdString = String(userId);
+      const parkingSpaceIdString = String(parkingSpaceId);
+      const key = `${userIdString}:${parkingSpaceIdString}`;
+
+      if (!pairKeys.has(key)) {
+        pairKeys.add(key);
+        userIds.push(userId);
+        bookedSpaceIds.push(parkingSpaceId);
+      }
+    }
+
+    const [bookingInsightRows, ratingInsightRows] = bookings.length
+      ? await Promise.all([
+          Booking.aggregate([
+            {
+              $match: {
+                user: { $in: userIds },
+                parkingSpace: { $in: bookedSpaceIds },
+                paymentStatus: 'paid',
+              },
+            },
+            { $sort: { createdAt: -1 } },
+            {
+              $group: {
+                _id: { user: '$user', parkingSpace: '$parkingSpace' },
+                totalBookingsForThisParking: { $sum: 1 },
+                lastBookingTime: { $first: '$createdAt' },
+              },
+            },
+          ]),
+          Rating.aggregate([
+            {
+              $match: {
+                toUser: { $in: userIds },
+                parkingSpace: { $in: bookedSpaceIds },
+              },
+            },
+            {
+              $group: {
+                _id: { user: '$toUser', parkingSpace: '$parkingSpace' },
+                averageRating: { $avg: '$score' },
+              },
+            },
+          ]),
+        ])
+      : [[], []];
+
+    const bookingInsightMap = new Map(
+      bookingInsightRows.map((row) => [
+        `${String(row._id.user)}:${String(row._id.parkingSpace)}`,
+        row,
+      ])
+    );
+    const ratingInsightMap = new Map(
+      ratingInsightRows.map((row) => [
+        `${String(row._id.user)}:${String(row._id.parkingSpace)}`,
+        row,
+      ])
+    );
+
     // Shape to add flat fields for the frontend
-    // const shaped = bookings.map((b) => {
-    //   const addr = b?.parkingSpace?.address || {};
-    //   const parkingSpaceAddress = [addr.street, addr.city, addr.state, addr.zipCode, addr.country]
-    //     .filter(Boolean)
-    //     .join(', ');
-
-    //   return {
-    //     ...b,
-    //     parkingSpaceTitle: b?.parkingSpace?.title || null,
-    //     parkingSpaceAddress: parkingSpaceAddress || null,
-    //   };
-    // });
-
-    const shaped = await Promise.all(
-  bookings.map(async (b) => {
-
+    const shaped = bookings.map((b) => {
     const addr = b?.parkingSpace?.address || {};
 
     const parkingSpaceAddress = [
@@ -1003,47 +1127,18 @@ export const getProviderBookings = async (req, res) => {
       .filter(Boolean)
       .join(', ');
 
-    // =========================
-    // USER BOOKING COUNT
-    // =========================
+    const insightKey =
+      b?.user?._id && b?.parkingSpace?._id
+        ? `${String(b.user._id)}:${String(b.parkingSpace._id)}`
+        : null;
+    const bookingInsight = insightKey ? bookingInsightMap.get(insightKey) : null;
+    const ratingInsight = insightKey ? ratingInsightMap.get(insightKey) : null;
     const totalBookingsForThisParking =
-      await Booking.countDocuments({
-        user: b.user?._id,
-        parkingSpace: b.parkingSpace?._id,
-        paymentStatus: 'paid',
-      });
-
-    // =========================
-    // LAST BOOKING
-    // =========================
-    const lastBooking = await Booking.findOne({
-      user: b.user?._id,
-      parkingSpace: b.parkingSpace?._id,
-      paymentStatus: 'paid',
-    })
-      .sort('-createdAt')
-      .select('createdAt');
-
-    // =========================
-    // USER RATING
-    // =========================
-
-    
-    const ratings = await Rating.find({
-      user: b.user?._id,
-      parkingSpace: b.parkingSpace?._id,
-    });
-
+      bookingInsight?.totalBookingsForThisParking || 0;
+    const lastBookingTime = bookingInsight?.lastBookingTime || null;
     const averageRating =
-      ratings.length > 0
-        ? Number(
-            (
-              ratings.reduce(
-                (sum, r) => sum + (r.score || 0),
-                0
-              ) / ratings.length
-            ).toFixed(1)
-          )
+      typeof ratingInsight?.averageRating === 'number'
+        ? Number(ratingInsight.averageRating.toFixed(1))
         : 0;
 
     // =========================
@@ -1058,9 +1153,9 @@ const text =
     ? `${userName} has booked ${parkingName} ${totalBookingsForThisParking} time${
         totalBookingsForThisParking > 1 ? 's' : ''
       }. The most recent booking was on ${
-        lastBooking?.createdAt
+        lastBookingTime
           ? new Date(
-              lastBooking.createdAt
+              lastBookingTime
             ).toLocaleString('en-IN', {
               day: '2-digit',
               month: 'short',
@@ -1089,22 +1184,35 @@ const text =
         totalBookingsForThisParking,
 
         lastBookingTime:
-          lastBooking?.createdAt || null,
+          lastBookingTime,
 
         averageRating,
 
         text,
       },
     };
-  })
-);
+  });
 
     if (global.io) {
       global.io.to(`provider-${providerId}`).emit("provider-bookings", {
         bookings: shaped
       });
     }
-    return res.status(200).json({ bookings: shaped });
+    return res.status(200).json({
+      bookings: shaped,
+      ...(shouldPaginate
+        ? {
+            pagination: {
+              currentPage: page,
+              totalPages: Math.max(1, Math.ceil(totalBookings / limit)),
+              totalBookings,
+              limit,
+              hasNextPage: page < Math.ceil(totalBookings / limit),
+              hasPrevPage: page > 1,
+            },
+          }
+        : {}),
+    });
   } catch (err) {
     console.error('getProviderBookings error', err);
     res.status(500).json({ message: 'Failed to fetch provider bookings', error: err.message });

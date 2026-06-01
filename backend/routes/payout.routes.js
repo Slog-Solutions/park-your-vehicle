@@ -1,0 +1,34 @@
+import express from 'express';
+import { protect, superAdminOnly } from '../middleware/auth.js';
+import {
+  getSellerPayoutPanel,
+  getSuperAdminPayInPanel,
+  getSuperAdminSellerPayInDetails,
+  previewWeeklySellerPayouts,
+  recordSellerPayout,
+  recordWeeklySellerPayouts,
+} from '../controllers/payout.controller.js';
+
+const router = express.Router();
+
+// Seller pay-out panel: revenue generated from the seller's registered parking spaces,
+// weekly received amount, total received amount, and pending amount.
+router.get('/seller/panel', protect, getSellerPayoutPanel);
+
+// Super admin pay-in panel: all sellers, their registered parking counts,
+// generated revenue, paid-out amounts, and outstanding payable amounts.
+router.get('/super-admin/panel', protect, superAdminOnly, getSuperAdminPayInPanel);
+
+// Super admin detail view for one seller's pay-in/payout accounting.
+router.get('/super-admin/sellers/:sellerId', protect, superAdminOnly, getSuperAdminSellerPayInDetails);
+
+// Super admin records a weekly payout made to a seller.
+router.post('/super-admin/payments', protect, superAdminOnly, recordSellerPayout);
+
+// Super admin previews seller-wise weekly payout after holding commission.
+router.get('/super-admin/weekly-preview', protect, superAdminOnly, previewWeeklySellerPayouts);
+
+// Super admin records weekly payouts for all payable sellers in one action.
+router.post('/super-admin/weekly-payouts', protect, superAdminOnly, recordWeeklySellerPayouts);
+
+export default router;
