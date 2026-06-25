@@ -15,7 +15,7 @@ import { v4 as uuidv4 } from 'uuid';
 // App internals
 import connectDB from './config/db.js';
 import { connectRedis } from './config/redis.js';
-import { startBookingReminderCron } from './cronjob.js';
+import { startBookingReminderCron, startBbpsSyncCron, startRechargeSyncCron } from './cronjob.js';
 import { protect } from './middleware/auth.js';
 
 
@@ -35,6 +35,9 @@ import partnerRoutes from './routes/partner.js';
 import payoutRoutes from './routes/payout.routes.js';
 // NEW: Separate Kwik BBPS QR routes. Existing payment routes remain unchanged.
 import kwikBbpsRoutes from './routes/kwikBbps.js';
+// BBPS Bill Payment routes
+import bbpsRoutes from './routes/bbps.routes.js';
+// import rechargeRoutes from './routes/recharge.routes.js';
 
 // Models used by socket handlers
 import ParkfindersecondParkingSpace from './models/ParkingSpace.js';
@@ -65,6 +68,7 @@ import {
   markBookingChatRead,
   resolveBookingChatAccess,
 } from './bookingchat/bookingChat.service.js';
+import rechargeRoutes from '../backend/routes/recharge.routes.js';
 
 // ------------------------------
 // Environment
@@ -141,12 +145,14 @@ app.use(
 app.use("/api/payment/webhook", express.raw({ type: "application/json" }));
 // NEW: keep recharge webhook separate, but verify Razorpay signature using raw body.
 app.use("/api/kwik-bbps/webhook", express.raw({ type: "application/json" }));
+// BBPS bill payment webhook — raw body needed for signature verification
+app.use("/api/bbps/webhook", express.raw({ type: "application/json" }));
 // Body parsers
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // (Keep a second json parser for compatibility with older code)
 app.use(express.json());
-
+app.use('/api/recharge', rechargeRoutes);
 // Static uploads 
 const uploadsPath = path.join(process.cwd(), 'uploads');
 app.use('/uploads', express.static(uploadsPath));
@@ -181,6 +187,9 @@ app.use('/api/recommendations', recommendationsRoutes);
 
 app.use('/api/payment', paymentRoutes);
 app.use('/api/kwik-bbps', kwikBbpsRoutes);
+// BBPS Bill Payment (categories, billers, fetch-bill, pay, transactions)
+app.use('/api/bbps', bbpsRoutes);
+app.use('/api/recharge', rechargeRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/captain', captainRoutes);
 app.use('/api/dashboard', dashboardRoutes);
@@ -564,4 +573,18 @@ try {
   startBookingReminderCron();
 } catch (e) {
   console.error('Failed to start cron job:', e);
+}
+
+// Recharge weekly sync cron
+try {
+  startRechargeSyncCron();
+} catch (e) {
+  console.error('Failed to start Recharge sync cron:', e);
+}
+
+// BBPS weekly sync cron
+try {
+  startBbpsSyncCron();
+} catch (e) {
+  console.error('Failed to start BBPS sync cron:', e);
 }

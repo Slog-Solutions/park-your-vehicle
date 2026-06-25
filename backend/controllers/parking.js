@@ -174,6 +174,7 @@ export const registerParkingSpace = async (req, res) => {
       availability,
       totalSpots,
       amenities,
+      pinkParking, //user side , parking search suggestion for women (filter type), seller side my spaces also add
       discount,
       registrationType,
   startDateTime,
@@ -454,7 +455,8 @@ slotOverrides: normalizedSlotOverrides,
   registrationType:registrationType,
 startDateTime: registrationType === "duration" ? startDateTime : null,
 endDateTime: registrationType === "duration" ? endDateTime : null,
-lateFeePerHour: Number(lateFeePerHour) || 0
+lateFeePerHour: Number(lateFeePerHour) || 0,
+  pinkParking: pinkParking === true || pinkParking === 'true' || pinkParking === 1
 });
 
     await parkingSpace.save();
@@ -757,7 +759,7 @@ export const deleteParkingSpace = async (req, res) => {
 // Get All Parking Spaces (with optional geo + time filter)
 export const getParkingSpaces = async (req, res) => {
   try {
-    const { lat, lng, radius, startTime, endTime, onlyAvailable,   rating,  amenities, minPrice, maxPrice, minDiscount,hasOffer  } = req.query;
+    const { lat, lng, radius, startTime, endTime, onlyAvailable, rating, amenities, minPrice, maxPrice, minDiscount, hasOffer, pinkParkingOnly } = req.query;
 let vehicleType = req.query.vehicleType;
     const query = { isDeleted: { $ne: true }, isOnline: true };
 
@@ -783,6 +785,19 @@ if (minDiscount) {
 // 🎯 Offer Filter (ANY discount > 0)
 if (hasOffer === "true") {
   query.discount = { $gt: 0 };
+}
+
+// Pink Parking filter
+// pinkParkingOnly=true -> show only pink spaces
+// female user -> show all (pink + normal)
+// male/unknown -> hide pink spaces
+if (pinkParkingOnly === 'true') {
+  query.pinkParking = true;
+} else {
+  const userGender = req.user?.profile?.gender || req.user?.gender;
+  if (userGender !== 'female') {
+    query.pinkParking = { $ne: true };
+  }
 }
 
     if (lat && lng) {
