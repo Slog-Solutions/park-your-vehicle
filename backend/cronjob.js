@@ -295,3 +295,80 @@ if (
   });
 
 };
+
+
+// ─── BBPS SYNC CRON ───────────────────────────────────────────────────────────
+// Runs every Sunday at 2:00 AM to refresh all biller data from KwikAPI.
+// Biller details are fetched in batches (15/run) to stay within rate limits.
+// Full biller-details sync may take several runs over the week if there are many billers.
+
+export const startBbpsSyncCron = () => {
+  console.log('[BBPS Cron] Weekly sync cron registered (Sun 2:00 AM).');
+
+  // Step 1 & 2: Sync categories + biller list — every Sunday 2:00 AM
+  cron.schedule('0 2 * * 0', async () => {
+    console.log('[BBPS Cron] Starting weekly category + biller list sync...');
+    try {
+      const { syncServiceCategories, syncBillerList } = await import('./services/bbps.service.js');
+      await syncServiceCategories();
+      await syncBillerList();
+      console.log('[BBPS Cron] Category + biller list sync complete.');
+    } catch (err) {
+      console.error('[BBPS Cron] Sync error:', err.message);
+    }
+  });
+
+  // Step 3: Fetch biller details in batches — every day at 3:00 AM
+  // Will process 15 pending billers per run until all are fetched.
+  // Once all fetched, does nothing (details_fetched = true skips them).
+  cron.schedule('0 3 * * *', async () => {
+    console.log('[BBPS Cron] Running biller details batch sync...');
+    try {
+      const { syncBillerDetails } = await import('./services/bbps.service.js');
+      const result = await syncBillerDetails(15);
+      console.log('[BBPS Cron] Biller details batch result:', result);
+    } catch (err) {
+      console.error('[BBPS Cron] Biller details sync error:', err.message);
+    }
+  });
+};
+// ─── RECHARGE SYNC CRON ───────────────────────────────────────────────────────
+export const startRechargeSyncCron = () => {
+  console.log('[Recharge Cron] Weekly operator + plan sync cron registered.');
+
+  // Sync Prepaid + DTH operator list every Sunday 3:00 AM
+  cron.schedule('0 3 * * 0', async () => {
+    console.log('[Recharge Cron] Syncing operators...');
+    try {
+      const { syncRechargeOperators } = await import('./services/recharge.service.js');
+      const result = await syncRechargeOperators();
+      console.log('[Recharge Cron] Operators sync done:', result);
+    } catch (err) {
+      console.error('[Recharge Cron] Operator sync error:', err.message);
+    }
+  });
+
+  // Sync mobile plans in batch — daily 4:00 AM (10 combos per run)
+  cron.schedule('0 4 * * *', async () => {
+    console.log('[Recharge Cron] Syncing mobile plans batch...');
+    try {
+      const { syncAllMobilePlansBatch } = await import('./services/recharge.service.js');
+      const result = await syncAllMobilePlansBatch(10);
+      console.log('[Recharge Cron] Mobile plans sync done:', result);
+    } catch (err) {
+      console.error('[Recharge Cron] Mobile plans sync error:', err.message);
+    }
+  });
+
+  // Sync DTH plans in batch — daily 4:30 AM (15 operators per run)
+  cron.schedule('30 4 * * *', async () => {
+    console.log('[Recharge Cron] Syncing DTH plans batch...');
+    try {
+      const { syncAllDthPlansBatch } = await import('./services/recharge.service.js');
+      const result = await syncAllDthPlansBatch(15);
+      console.log('[Recharge Cron] DTH plans sync done:', result);
+    } catch (err) {
+      console.error('[Recharge Cron] DTH plans sync error:', err.message);
+    }
+  });
+};
