@@ -196,6 +196,15 @@ pricingOverrides: [
     min: 0,
     max: 100,
   },
+
+  // Pink Parking — exclusively for women
+  // Seller sets true when listing a women-only parking space.
+  // In search: hidden from male users. In seller dashboard: always visible with pink badge.
+  pinkParking: {
+    type: Boolean,
+    default: false,
+    index: true,
+  },
   availability: [
     {
       date: Date,
