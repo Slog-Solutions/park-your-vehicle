@@ -793,12 +793,13 @@ if (hasOffer === "true") {
 // male/unknown -> hide pink spaces
 if (pinkParkingOnly === 'true') {
   query.pinkParking = true;
-} else {
-  const userGender = req.user?.profile?.gender || req.user?.gender;
-  if (userGender !== 'female') {
-    query.pinkParking = { $ne: true };
-  }
 }
+// } else {
+//   const userGender = req.user?.profile?.gender || req.user?.gender;
+//   if (userGender !== 'female') {
+//     query.pinkParking = { $ne: true };
+//   }
+// }
 
     if (lat && lng) {
       const maxDistance = radius ? parseInt(radius, 10) : 5000;
