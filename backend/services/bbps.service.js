@@ -14,8 +14,8 @@ import axios from 'axios';
 import BbpsCategory from '../models/BbpsCategory.js';
 import BbpsBiller from '../models/BbpsBiller.js';
 
-const KWIK_BASE = process.env.KWIK_BASE
-const KWIK_API_KEY = process.env.KWIK_API_KEY
+const KWIK_BASE = 'https://uat.kwikapi.com/api/v2';
+const KWIK_API_KEY = process.env.KWIK_API_KEY || '752597-923973-42d523-010a18-78b8ee';
 
 // The 14 allowed service types (must match KwikAPI's exact service_name values)
 export const ALLOWED_SERVICES = [
@@ -222,6 +222,59 @@ export async function syncBillerDetails(batchSize = 15) {
 
   console.log(`[BBPS Sync] Biller details fetched: ${fetched}/${pending.length}`);
   return { fetched, remaining: pending.length - fetched };
+}
+
+/**
+ * fetchAndCacheBillerDetails (on-demand)
+ * ---------------------------------------
+ * Called when user hits GET /bbps/biller/:opid and details_fetched = false.
+ * Fetches live from KwikAPI, saves to DB in background, returns updated biller.
+ * Next user hitting same opid gets it from DB instantly - no KwikAPI call.
+ */
+export async function fetchAndCacheBillerDetails(opid) {
+  try {
+    const formData = new URLSearchParams({
+      api_key: KWIK_API_KEY,
+      opid: String(opid),
+    });
+
+    const { data } = await axios.post(`${KWIK_BASE}/operatorFetch.php`, formData, {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    });
+
+    if (data?.STATUS === 'SUCCESS' || data?.success === true) {
+      const updated = await BbpsBiller.findOneAndUpdate(
+        { opid: String(opid) },
+        {
+          $set: {
+            bill_fetch: data.bill_fetch || 'NO',
+            bill_fetch_supported: data.bill_fetch === 'YES',
+            bbps_enabled: data.bbps_enabled || 'NO',
+            status: data.status || '1',
+            biller_status: data.biller_status || 'on',
+            amount_minimum: data.amount_minimum || '1',
+            amount_maximum: data.amount_maximum || '100000',
+            parameters: data.parameters || [],
+            payment_modes: data.biller_payment_modes || [],
+            payment_channels: data.payment_channel_info || [],
+            raw_details: data,
+            details_fetched: true,
+            last_synced_at: new Date(),
+          },
+        },
+        { new: true }
+      ).lean();
+
+      console.log(`[BBPS] On-demand details cached for opid: ${opid}`);
+      return updated;
+    }
+
+    console.warn(`[BBPS] On-demand fetch failed for opid: ${opid}`, data?.message);
+    return null;
+  } catch (err) {
+    console.error(`[BBPS] fetchAndCacheBillerDetails error for opid ${opid}:`, err.message);
+    return null;
+  }
 }
 
 // ─── PHASE 2: LIVE TRANSACTIONS ───────────────────────────────────────────────

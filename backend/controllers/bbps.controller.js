@@ -26,6 +26,7 @@ import {
   syncServiceCategories,
   syncBillerList,
   syncBillerDetails,
+  fetchAndCacheBillerDetails,
   fetchBill,
   payBill,
   fetchTransactionStatus,
@@ -71,8 +72,18 @@ export async function getBillersByService(req, res) {
 
 export async function getBillerById(req, res) {
   try {
-    const biller = await BbpsBiller.findOne({ opid: req.params.opid, is_active: true }).lean();
+    let biller = await BbpsBiller.findOne({ opid: req.params.opid, is_active: true }).lean();
     if (!biller) return res.status(404).json({ success: false, message: 'Biller not found' });
+
+    // On-demand sync: details not fetched yet or parameters empty
+    // Fetch live from KwikAPI + cache in DB
+    // Next user hitting same opid gets from DB instantly
+    if (!biller.details_fetched || !biller.parameters?.length) {
+      console.log(`[BBPS] On-demand fetch for opid ${req.params.opid}`);
+      const updated = await fetchAndCacheBillerDetails(req.params.opid);
+      if (updated) biller = updated;
+    }
+
     return res.json({ success: true, biller });
   } catch (err) {
     console.error('[BBPS] getBillerById error:', err);
