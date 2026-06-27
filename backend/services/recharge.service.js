@@ -14,8 +14,8 @@ import axios from 'axios';
 import RechargeOperator from '../models/RechargeOperator.js';
 import RechargePlan from '../models/RechargePlan.js';
 
-const KWIK_BASE = 'https://uat.kwikapi.com/api/v2';
-const KWIK_API_KEY = process.env.KWIK_API_KEY || '752597-923973-42d523-010a18-78b8ee';
+const KWIK_BASE = process.env.KWIK_BASE
+const KWIK_API_KEY = process.env.KWIK_API_KEY
 
 // Helper
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
