@@ -599,7 +599,7 @@ if (!isPayOut) {
       priceAfterDiscount,
       totalPrice: priceAfterDiscount,
       chargesApplied: false,
-      pricePerHour,
+      // pricePerHour,
       vehicleNumber,
       customerName: String(customerName || 'Walk-in Customer').trim(),
       vehicleType,
