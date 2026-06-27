@@ -482,12 +482,12 @@ if (durationType === "pass") {
     }
 
     // const pricePerHour = parkingSpace.priceParking ?? parkingSpace.pricePerHour;
-    const pricePerHour = Number(
-  parkingSpace.pricePerHour ?? parkingSpace.priceParking
-);
-    if (!pricePerHour) {
-      return res.status(400).json({ message: 'Parking price is not configured for this space' });
-    }
+//     const pricePerHour = Number(
+//   parkingSpace.pricePerHour ?? parkingSpace.priceParking
+// );
+//     if (!pricePerHour) {
+//       return res.status(400).json({ message: 'Parking price is not configured for this space' });
+//     }
 
     const parsedStart = isPayOut ? new Date() : new Date(startTime);
     const parsedEnd = isPayOut ? null : new Date(endTime);
@@ -1234,9 +1234,9 @@ const text =
 
 export const updateBookingStatus = async (req, res) => {
   try {
-    const { status } = req.body;
+    const { status, cancelReason, notifyMessage } = req.body;
     const bookingId = req.params.id;
-
+console.log(status)
     const allowed = [
       'pending',
       'accepted',
@@ -1271,6 +1271,38 @@ export const updateBookingStatus = async (req, res) => {
     if (status === 'cancelled') {
       booking.cancelledAt = new Date();
       booking.cancelledBy = req.user._id;
+      if (cancelReason) {
+        booking.cancelReason = cancelReason;
+      }
+
+      // 🔁 free parking slot
+      try {
+        if (booking.parkingSpace && booking.startTime && booking.endTime) {
+          const startDateMidnight = new Date(booking.startTime);
+          startDateMidnight.setHours(0, 0, 0, 0);
+
+          await ParkingSpace.findByIdAndUpdate(
+            booking.parkingSpace,
+            {
+              $set: {
+                "availability.$[dateElem].slots.$[slotElem].isBooked": false,
+              },
+            },
+            {
+              arrayFilters: [
+                { "dateElem.date": { $eq: startDateMidnight } },
+                {
+                  "slotElem.startTime": new Date(booking.startTime),
+                  "slotElem.endTime": new Date(booking.endTime),
+                },
+              ],
+            }
+          );
+          console.log('[updateBookingStatus] slot freed successfully');
+        }
+      } catch (err) {
+        console.warn("Slot update warning on cancellation:", err);
+      }
     }
 
     await booking.save();
@@ -1306,7 +1338,7 @@ export const updateBookingStatus = async (req, res) => {
 
         if (tokens.length > 0) {
           const title = `Booking ${status}`;
-          const body = `Your booking has been ${status}.`;
+          const body = notifyMessage || `Your booking has been ${status}.`;
 
           if (tokens.length === 1) {
             await NotificationService.sendToDevice(tokens[0], title, body);
