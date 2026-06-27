@@ -175,6 +175,7 @@ export const registerParkingSpace = async (req, res) => {
       totalSpots,
       amenities,
       pinkParking, //user side , parking search suggestion for women (filter type), seller side my spaces also add
+      parkingType,  // "government" | "private" - default: private
       discount,
       registrationType,
   startDateTime,
@@ -456,7 +457,8 @@ slotOverrides: normalizedSlotOverrides,
 startDateTime: registrationType === "duration" ? startDateTime : null,
 endDateTime: registrationType === "duration" ? endDateTime : null,
 lateFeePerHour: Number(lateFeePerHour) || 0,
-  pinkParking: pinkParking === true || pinkParking === 'true' || pinkParking === 1
+  pinkParking: pinkParking === true || pinkParking === 'true' || pinkParking === 1,
+  parkingType: ['government', 'private'].includes(parkingType) ? parkingType : 'private'
 });
 
     await parkingSpace.save();
@@ -759,7 +761,7 @@ export const deleteParkingSpace = async (req, res) => {
 // Get All Parking Spaces (with optional geo + time filter)
 export const getParkingSpaces = async (req, res) => {
   try {
-    const { lat, lng, radius, startTime, endTime, onlyAvailable, rating, amenities, minPrice, maxPrice, minDiscount, hasOffer, pinkParkingOnly } = req.query;
+    const { lat, lng, radius, startTime, endTime, onlyAvailable, rating, amenities, minPrice, maxPrice, minDiscount, hasOffer, pinkParkingOnly, parkingType } = req.query;
 let vehicleType = req.query.vehicleType;
     const query = { isDeleted: { $ne: true }, isOnline: true };
 
@@ -793,12 +795,18 @@ if (hasOffer === "true") {
 // male/unknown -> hide pink spaces
 if (pinkParkingOnly === 'true') {
   query.pinkParking = true;
-} else {
-  const userGender = req.user?.profile?.gender || req.user?.gender;
-  if (userGender !== 'female') {
-    query.pinkParking = { $ne: true };
-  }
 }
+
+// Parking Type filter: parkingType=government | parkingType=private
+if (parkingType && ['government', 'private'].includes(parkingType)) {
+  query.parkingType = parkingType;
+}
+// } else {
+//   const userGender = req.user?.profile?.gender || req.user?.gender;
+//   if (userGender !== 'female') {
+//     query.pinkParking = { $ne: true };
+//   }
+// }
 
     if (lat && lng) {
       const maxDistance = radius ? parseInt(radius, 10) : 5000;
