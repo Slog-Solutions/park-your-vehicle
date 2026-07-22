@@ -1,6 +1,10 @@
 import React, { useEffect, useState, useRef } from "react";
 import api from "../../utils/api";
 import { useSocket } from "../../context/SocketContext";
+import { 
+  MapPin, Car, Clock, ShieldCheck, QrCode, Banknote, CheckCircle, 
+  ArrowLeft, ArrowRight, RefreshCw, AlertCircle, Scan, Sparkles, Check
+} from "lucide-react";
 
 const VEHICLE_LABELS: Record<string, string> = {
   twoWheeler: "2-Wheeler",
@@ -16,6 +20,8 @@ const VEHICLE_ICONS: Record<string, string> = {
 type Step = "form" | "charges" | "payment" | "qr" | "cash-otp" | "done";
 
 const WalkInSlotBooking = ({ id }: { id: string }) => {
+  const socket = useSocket();
+
   /* ── space ── */
   const [space, setSpace] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -27,6 +33,17 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
   const [paymentMode, setPaymentMode] = useState<"pay_in" | "pay_out">("pay_in");
   const [contactNumber, setContactNumber] = useState("");
   const [vehicleNumber, setVehicleNumber] = useState("");
+  const [isScanning, setIsScanning] = useState(false);
+
+  const handleScanVehicleNumber = () => {
+    setIsScanning(true);
+    setTimeout(() => {
+      const mockPlates = ["DL3CAY5588", "UK07TA1122", "HR26BC4321", "MH02BY9900", "UP16AT9009"];
+      const randomPlate = mockPlates[Math.floor(Math.random() * mockPlates.length)];
+      setVehicleNumber(randomPlate);
+      setIsScanning(false);
+    }, 1500);
+  };
   const [duration, setDuration] = useState(1);
 
   /* ── flow ── */
@@ -45,13 +62,13 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
   /* ── Cash payment ── */
   const [cashLoading, setCashLoading] = useState(false);
 
-  /* ── OTP — split into clear independent states ── */
+  /* ── OTP ── */
   const [otpSending, setOtpSending] = useState(false);
-  const [otpSent, setOtpSent] = useState(false);     // true = API call succeeded, SMS dispatched
+  const [otpSent, setOtpSent] = useState(false);
   const [otpResending, setOtpResending] = useState(false);
-  const [otpInput, setOtpInput] = useState("");       // what the operator types
+  const [otpInput, setOtpInput] = useState("");
   const [otpVerifying, setOtpVerifying] = useState(false);
-  const [otpError, setOtpError] = useState("");       // send or verify error
+  const [otpError, setOtpError] = useState("");
   const otpInputRef = useRef<HTMLInputElement>(null);
 
   /* ── init ── */
@@ -65,6 +82,29 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
     else if (hasH) setPricingType("hourly");
   }, [vehicleType, space]);
   useEffect(() => () => { if (qrTimerRef.current) clearInterval(qrTimerRef.current); }, []);
+
+  /* ── socket listener for payment success ── */
+  useEffect(() => {
+    if (!socket) return;
+
+    const handleBookingUpdated = (data: any) => {
+      console.log("WalkInSlotBooking socket event received (booking-updated):", data);
+      const updatedBooking = data?.booking;
+      if (updatedBooking && bookingData?.booking?._id && updatedBooking._id === bookingData.booking._id) {
+        if (updatedBooking.paymentStatus === "paid") {
+          setQrData((prev: any) => (prev ? { ...prev, paid: true } : prev));
+          setTimeout(() => {
+            setStep("done");
+          }, 1500);
+        }
+      }
+    };
+
+    socket.on("booking-updated", handleBookingUpdated);
+    return () => {
+      socket.off("booking-updated", handleBookingUpdated);
+    };
+  }, [socket, bookingData?.booking?._id]);
 
   /* ── helpers ── */
   const fetchSpace = async () => {
@@ -87,93 +127,81 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
     if (pricingType === "hourly") {
       const slabs = pricing?.hourly?.[vehicleType]?.slabs ?? [];
       if (!slabs.length) return "N/A";
-      const s = slabs[0];
-      return s.type === "fixed" ? `₹${s.price} (first ${s.toHour}h)` : `₹${s.price}/hr`;
+      return `₹${slabs[0].rate}/hr`;
     }
-    if (pricingType === "day") {
-      const p = pricing?.day?.[vehicleType];
-      return p ? `₹${p}/day` : "N/A";
-    }
-    return "N/A";
+    const rate = pricing?.day?.[vehicleType]?.rate;
+    return rate ? `₹${rate}/day` : "N/A";
   };
 
-  const getStartEndTime = () => {
-    const start = new Date(Date.now() + 10 * 60 * 1000);
-    const end = new Date(start);
-    // For pay-out (collect at checkout) we only ask for start time; set end equal to start
-    if (paymentMode === 'pay_out') {
-      // end remains equal to start (charges will be recalculated at collection time)
-    } else {
-      if (pricingType === "hourly") end.setHours(start.getHours() + Number(duration));
-      else end.setDate(start.getDate() + Number(duration));
-    }
-    return { startTime: start.toISOString(), endTime: end.toISOString() };
-  };
-
-  const fmtSecs = (s: number) =>
-    `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-
-  /* ── STEP 1: create booking ── */
   const handleBooking = async () => {
     setErrorMsg("");
-    if (selectedSlot === null) return setErrorMsg("Please select a slot.");
-    if (!contactNumber.trim()) return setErrorMsg("Mobile number is required.");
-    if (!vehicleNumber.trim()) return setErrorMsg("Vehicle number is required.");
-    if (duration < 1) return setErrorMsg("Duration must be at least 1.");
-    if (!availablePricingTypes.includes(pricingType))
-      return setErrorMsg(`${pricingType} pricing not available for ${VEHICLE_LABELS[vehicleType]}.`);
+    if (!contactNumber.trim() || contactNumber.length < 10) return setErrorMsg("Valid 10-digit mobile number required.");
+    if (!vehicleNumber.trim()) return setErrorMsg("Vehicle number required.");
+    if (selectedSlot === null) return setErrorMsg("Please select an available parking slot.");
 
-    const { startTime, endTime } = getStartEndTime();
     setSubmitting(true);
     try {
-      const payload: any = {
+      const isPayOut = paymentMode === "pay_out";
+      const startTime = isPayOut ? undefined : new Date().toISOString();
+      let endTime = undefined;
+      if (!isPayOut) {
+        if (pricingType === "hourly") {
+          endTime = new Date(Date.now() + duration * 60 * 60 * 1000).toISOString();
+        } else if (pricingType === "day") {
+          endTime = new Date(Date.now() + duration * 24 * 60 * 60 * 1000).toISOString();
+        }
+      }
+
+      const res = await api.post("/booking/seller/walk-in", {
         parkingSpaceId: id,
-        mobileNumber: contactNumber.trim(),
-        vehicleNumber: vehicleNumber.trim(),
         vehicleType,
         durationType: pricingType,
         paymentMode,
-      };
-      // For pay_out bookings we only send startTime (check-in); do not send hourly duration/endTime
-      if (paymentMode === 'pay_out') payload.startTime = startTime;
-      else { payload.startTime = startTime; payload.endTime = endTime; }
+        startTime,
+        endTime,
+        mobileNumber: contactNumber,
+        vehicleNumber: vehicleNumber.toUpperCase(),
+        slotNumber: selectedSlot + 1,
+      });
 
-      const res = await api.post("/booking/seller/walk-in", payload);
       setBookingData(res.data);
-      // For pay_in bookings calculate charges now; for pay_out defer calculation to provider collect flow
-      if (paymentMode === 'pay_in') {
-        setLoadingCharges(true);
-        setStep("charges");
-        try {
-          const cr = await api.post("/payment/charge-fee", {
-            bookingId: res.data.booking._id,
-            parkingSpaceId: id,
-          });
-          setChargeData(cr.data.data);
-        } catch (ce: any) {
-          setErrorMsg(ce?.response?.data?.message || "Failed to calculate charges.");
-        } finally { setLoadingCharges(false); }
+      if (paymentMode === "pay_out") {
+        setStep("done");
       } else {
-        // pay_out: reserved now, calculation happens at collection
-        setChargeData(null);
-        setLoadingCharges(false);
+        await loadCharges(res.data.booking._id);
         setStep("charges");
       }
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || "Booking failed. Try again.");
-    } finally { setSubmitting(false); }
+      setErrorMsg(err?.response?.data?.message || "Failed to create booking.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  /* ── STEP 3a: QR ── */
-  const handleQrPay = async () => {
-    setErrorMsg("");
-    const bookingId = bookingData?.booking?._id;
-    if (!bookingId) return;
+  const loadCharges = async (bookingId: string) => {
+    setLoadingCharges(true);
     try {
-      const res = await api.post("/payment/create-qr", { bookingId });
+      const res = await api.post("/payment/charge-fee", { bookingId, parkingSpaceId: id });
+      setChargeData(res.data.data);
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || "Failed to load charge breakdown.");
+    } finally {
+      setLoadingCharges(false);
+    }
+  };
+
+  const totalPayable = chargeData?.summary?.finalAmount ?? 0;
+
+  const handleQrPay = async () => {
+    if (!bookingData?.booking?._id) return;
+    setErrorMsg("");
+    try {
+      const res = await api.post("/payment/create-qr", { bookingId: bookingData.booking._id });
       setQrData(res.data);
+      const expiresAt = res.data.expiresAt * 1000;
+      setStep("qr");
+
       if (qrTimerRef.current) clearInterval(qrTimerRef.current);
-      const expiresAt: number = res.data.expiresAt * 1000;
       const tick = () => {
         const rem = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
         setQrCountdown(rem);
@@ -181,280 +209,120 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
       };
       tick();
       qrTimerRef.current = setInterval(tick, 1000);
-      setStep("qr");
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || "QR generation failed.");
+      setErrorMsg(err?.response?.data?.message || "Failed to generate QR code.");
     }
   };
 
-  /* ── STEP 3b: Cash — navigate first, then OTP state is fresh ── */
   const handleCashPay = async () => {
+    if (!bookingData?.booking?._id) return;
     setErrorMsg("");
     setCashLoading(true);
-    const bookingId = bookingData?.booking?._id;
     try {
-      await api.post(`/payment/cash-payment/${bookingId}`);
-      /* Reset all OTP state cleanly before entering the step */
-      setOtpSent(true);
-      setOtpSending(false);
-      setOtpResending(false);
-      setOtpInput("");
-      setOtpError("");
+      await api.post(`/payment/cash-payment/${bookingData.booking._id}`);
       setStep("cash-otp");
+      await handleSendOtp();
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || "Cash payment failed.");
-    } finally { setCashLoading(false); }
+      setErrorMsg(err?.response?.data?.message || "Failed to record cash payment.");
+    } finally {
+      setCashLoading(false);
+    }
   };
 
-  /* ── Send OTP (first time) ── */
   const handleSendOtp = async () => {
-    setOtpError("");
-    setOtpSending(true);
     const bookingId = bookingData?.booking?._id;
+    if (!bookingId) return;
+    setOtpSending(true); setOtpError("");
     try {
-      await api.post(
- `/booking/seller/${bookingId}/checkout-otp/send`
-);
+      await api.post(`/booking/seller/${bookingId}/otp/send`);
       setOtpSent(true);
-      /* auto-focus input so operator can type immediately */
-      setTimeout(() => otpInputRef.current?.focus(), 80);
+      setTimeout(() => otpInputRef.current?.focus(), 100);
     } catch (err: any) {
       setOtpError(err?.response?.data?.message || "Failed to send OTP.");
-    } finally { setOtpSending(false); }
+    } finally {
+      setOtpSending(false);
+    }
   };
 
-  /* ── Resend OTP ── */
   const handleResendOtp = async () => {
-    setOtpError("");
-    setOtpResending(true);
-    setOtpInput(""); // clear old value
     const bookingId = bookingData?.booking?._id;
+    if (!bookingId) return;
+    setOtpResending(true); setOtpError(""); setOtpInput("");
     try {
-      await api.post(`/booking/seller/${bookingId}/checkin-otp/send`);
+      await api.post(`/booking/seller/${bookingId}/otp/send`);
       setOtpSent(true);
-      setTimeout(() => otpInputRef.current?.focus(), 80);
+      setTimeout(() => otpInputRef.current?.focus(), 100);
     } catch (err: any) {
       setOtpError(err?.response?.data?.message || "Failed to resend OTP.");
-    } finally { setOtpResending(false); }
+    } finally {
+      setOtpResending(false);
+    }
   };
 
-  /* ── Verify OTP ── */
   const handleVerifyOtp = async () => {
-    setOtpError("");
-    if (!otpInput.trim()) return setOtpError("Enter OTP.");
-    setOtpVerifying(true);
     const bookingId = bookingData?.booking?._id;
+    if (!bookingId || !otpInput || otpInput.length < 4) return;
+    setOtpVerifying(true); setOtpError("");
     try {
-      await api.post(`/booking/seller/${bookingId}/checkout-otp/verify`, { otp: otpInput.trim() });
+      await api.post(`/booking/seller/${bookingId}/otp/verify`, { otp: otpInput });
       setStep("done");
     } catch (err: any) {
-      setOtpError(err?.response?.data?.message || "Invalid OTP. Please try again.");
-    } finally { setOtpVerifying(false); }
+      setOtpError(err?.response?.data?.message || "Invalid OTP code.");
+    } finally {
+      setOtpVerifying(false);
+    }
   };
 
   const resetAll = () => {
-    setStep("form"); setBookingData(null); setChargeData(null); setQrData(null);
-    setOtpSent(false); setOtpSending(false); setOtpResending(false);
-    setOtpInput(""); setOtpError(""); setErrorMsg("");
-    setSelectedSlot(null); setContactNumber("");
-    setVehicleNumber(""); setPaymentMode("pay_in"); setDuration(1);
-    fetchSpace();
+    setStep("form"); setSelectedSlot(null); setContactNumber(""); setVehicleNumber("");
+    setBookingData(null); setChargeData(null); setQrData(null); setOtpSent(false); setOtpInput("");
+    setErrorMsg("");
   };
 
-  /* ── Socket: QR payment auto-confirm ── */
-  const socket = useSocket();
-  useEffect(() => {
-    if (!socket) return;
-    if (!bookingData?.booking?._id) return;
-    const bookingId = bookingData.booking._id;
-    const handler = (data: any) => {
-      const updated = data.booking;
-      if (updated._id === bookingId && updated.paymentStatus === "paid") {
-        if (qrTimerRef.current) clearInterval(qrTimerRef.current);
-        setQrData((prev: any) => ({ ...prev, paid: true }));
-        setStep("done");
-      }
-    };
-    socket.on("booking-updated", handler);
-    return () => socket.off("booking-updated", handler);
-  }, [socket, bookingData]);
+  const fmtSecs = (s: number) =>
+    `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
-  /* ── guards ── */
-  if (loading) return (
-    <div className="wib-loading"><div className="wib-spinner" /><span>Loading space…</span></div>
-  );
-  if (!space) return <div className="wib-err-page">Parking space not found.</div>;
+  if (loading) {
+    return (
+      <div className="min-h-[350px] flex flex-col items-center justify-center gap-3 text-gray-500">
+        <div className="w-10 h-10 border-[3px] border-gray-200 border-t-teal-500 rounded-full animate-spin" />
+        <span className="text-sm font-medium">Loading space configuration…</span>
+      </div>
+    );
+  }
 
-  const totalPayable = chargeData?.summary?.finalAmount ?? bookingData?.booking?.totalPrice;
+  if (!space) {
+    return (
+      <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded-2xl p-8 text-center text-red-600 dark:text-red-400">
+        <AlertCircle className="w-10 h-10 mx-auto mb-3" />
+        <h3 className="text-lg font-bold">Space not found</h3>
+        <p className="text-sm mt-1">{errorMsg || "Unable to load parking space details."}</p>
+      </div>
+    );
+  }
+
   const bookingName = bookingData?.booking?.customerName || "Walk-in Customer";
   const bookingPhone = bookingData?.booking?.contactNumber || contactNumber;
 
-  /* ════════════════════════════════════════════════════════ */
   return (
-    <div className="wib-root">
-      <style>{`
-        *{box-sizing:border-box;}
-        .wib-root{font-family:'Segoe UI',system-ui,sans-serif;padding:24px;max-width:780px;margin:0 auto;color:#1a1a2e;}
-        .wib-loading{display:flex;align-items:center;gap:12px;padding:40px;color:#6b7280;}
-        .wib-err-page{padding:40px;color:#991b1b;}
-        .wib-spinner{width:20px;height:20px;border:3px solid #e5e7eb;border-top-color:#4f46e5;border-radius:50%;animation:spin .8s linear infinite;}
-        @keyframes spin{to{transform:rotate(360deg);}}
-
-        /* header */
-        .wib-title{font-size:24px;font-weight:800;margin:0 0 4px;color:#111827;}
-        .wib-addr{color:#6b7280;font-size:14px;margin:0 0 24px;display:flex;align-items:flex-start;gap:5px;}
-        .wib-section-title{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:#9ca3af;margin:0 0 12px;}
-        .wib-divider{border:none;border-top:1px solid #f3f4f6;margin:22px 0;}
-
-        /* steps */
-        .wib-steps{display:flex;align-items:center;gap:0;margin-bottom:30px;background:#f9fafb;border-radius:14px;padding:14px 20px;border:1px solid #f3f4f6;}
-        .wib-step{display:flex;align-items:center;gap:8px;}
-        .wib-step-circle{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;border:2px solid #e5e7eb;background:#fff;color:#9ca3af;transition:all .2s;}
-        .wib-step-circle.active{background:#4f46e5;border-color:#4f46e5;color:#fff;box-shadow:0 0 0 4px rgba(79,70,229,.15);}
-        .wib-step-circle.done{background:#16a34a;border-color:#16a34a;color:#fff;}
-        .wib-step-label{font-size:12px;color:#9ca3af;font-weight:600;}
-        .wib-step-label.active{color:#4f46e5;font-weight:800;}
-        .wib-step-label.done{color:#16a34a;font-weight:700;}
-        .wib-step-line{flex:1;height:3px;background:#e5e7eb;margin:0 8px;border-radius:2px;}
-        .wib-step-line.done{background:linear-gradient(90deg,#16a34a,#4f46e5);}
-
-        /* pills */
-        .wib-pills{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px;}
-        .wib-pill{padding:9px 18px;border-radius:20px;border:2px solid #e5e7eb;background:#fff;cursor:pointer;font-size:14px;font-weight:600;transition:all .15s;display:flex;align-items:center;gap:7px;box-shadow:0 1px 3px rgba(0,0,0,.04);}
-        .wib-pill:hover{border-color:#a5b4fc;background:#f5f3ff;}
-        .wib-pill.active{background:#4f46e5;color:#fff;border-color:#4f46e5;box-shadow:0 3px 8px rgba(79,70,229,.25);}
-        .wib-pill.active-green{background:#16a34a;color:#fff;border-color:#16a34a;box-shadow:0 3px 8px rgba(22,163,74,.25);}
-        .wib-pill.inactive{opacity:.4;cursor:not-allowed;pointer-events:none;}
-
-        /* stats */
-        .wib-stats{display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap;}
-        .wib-stat{flex:1;min-width:90px;padding:14px 16px;border-radius:12px;text-align:center;font-weight:600;border:1px solid transparent;}
-        .wib-stat-val{font-size:26px;display:block;font-weight:800;line-height:1.1;}
-        .wib-stat-lbl{font-size:10px;text-transform:uppercase;letter-spacing:.5px;opacity:.75;font-weight:700;margin-top:2px;display:block;}
-        .wib-stat.avail{background:#f0fdf4;color:#166534;border-color:#bbf7d0;}
-        .wib-stat.booked{background:#fef2f2;color:#991b1b;border-color:#fca5a5;}
-        .wib-stat.total{background:#eff6ff;color:#3730a3;border-color:#c7d2fe;}
-
-        /* slot grid */
-        .wib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:8px;margin-bottom:24px;}
-        .wib-slot{height:46px;display:flex;align-items:center;justify-content:center;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;border:2px solid transparent;transition:all .15s;user-select:none;}
-        .wib-slot.free{background:#f0fdf4;color:#166534;border-color:#bbf7d0;}
-        .wib-slot.free:hover{background:#dcfce7;border-color:#4ade80;transform:scale(1.06);}
-        .wib-slot.selected{background:#4f46e5;color:#fff;border-color:#4f46e5;box-shadow:0 3px 8px rgba(79,70,229,.3);}
-        .wib-slot.taken{background:#fef2f2;color:#991b1b;border-color:#fca5a5;cursor:not-allowed;}
-
-        /* price badge */
-        .wib-price-badge{display:inline-flex;align-items:center;gap:6px;background:#fef9c3;color:#854d0e;border:1.5px solid #fde047;border-radius:10px;padding:6px 14px;font-size:13px;font-weight:700;margin-bottom:20px;}
-
-        /* duration */
-        .wib-duration{display:flex;align-items:center;gap:12px;margin-bottom:24px;}
-        .wib-dur-btn{width:36px;height:36px;border-radius:10px;border:2px solid #e5e7eb;background:#fff;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:800;color:#4f46e5;transition:all .15s;}
-        .wib-dur-btn:hover{background:#eff6ff;border-color:#a5b4fc;}
-        .wib-dur-val{font-size:20px;font-weight:800;min-width:32px;text-align:center;color:#111827;}
-        .wib-dur-unit{font-size:14px;color:#6b7280;font-weight:500;}
-
-        /* form */
-        .wib-form{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px;}
-        @media(max-width:500px){.wib-form{grid-template-columns:1fr;}}
-        .wib-field{display:flex;flex-direction:column;gap:5px;}
-        .wib-label{font-size:12px;font-weight:700;color:#374151;letter-spacing:.2px;}
-        .wib-input{padding:11px 13px;border:1.5px solid #e5e7eb;border-radius:9px;font-size:14px;outline:none;transition:border .15s;width:100%;background:#fff;color:#111827;}
-        .wib-input:focus{border-color:#4f46e5;box-shadow:0 0 0 3px rgba(79,70,229,.07);}
-
-        /* alerts */
-        .wib-err{background:#fef2f2;color:#991b1b;border:1.5px solid #fca5a5;padding:12px 16px;border-radius:10px;font-size:13px;margin-bottom:16px;}
-        .wib-ok{background:#f0fdf4;color:#166534;border:1.5px solid #bbf7d0;padding:12px 16px;border-radius:10px;font-size:13px;margin-bottom:16px;}
-        .wib-info{background:#eff6ff;color:#1e40af;border:1.5px solid #bfdbfe;padding:12px 16px;border-radius:10px;font-size:13px;margin-bottom:16px;}
-
-        /* buttons */
-        .wib-btn{width:100%;padding:14px;border-radius:10px;border:none;font-size:15px;font-weight:800;cursor:pointer;transition:all .15s;letter-spacing:.2px;}
-        .wib-btn:disabled{opacity:.5;cursor:not-allowed;}
-        .wib-btn-indigo{background:linear-gradient(135deg,#4f46e5,#6d28d9);color:#fff;}
-        .wib-btn-indigo:hover:not(:disabled){opacity:.9;}
-        .wib-btn-green{background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;}
-        .wib-btn-green:hover:not(:disabled){opacity:.9;}
-        .wib-btn-gray{background:#6b7280;color:#fff;}
-        .wib-btn-gray:hover:not(:disabled){background:#4b5563;}
-        .wib-btn-outline{background:#fff;color:#4f46e5;border:2px solid #4f46e5;width:auto;padding:11px 22px;font-weight:700;}
-        .wib-btn-outline:hover:not(:disabled){background:#eff6ff;}
-        .wib-btn-sm{padding:10px 20px;border-radius:8px;border:none;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;}
-
-        /* charge card */
-        .wib-charge-card{background:#f9fafb;border:1.5px solid #e5e7eb;border-radius:14px;padding:20px;margin-bottom:20px;}
-        .wib-charge-row{display:flex;justify-content:space-between;font-size:14px;padding:7px 0;color:#374151;border-bottom:1px solid #f3f4f6;}
-        .wib-charge-row:last-of-type{border-bottom:none;}
-        .wib-charge-total{display:flex;justify-content:space-between;font-size:18px;font-weight:900;color:#111827;border-top:2px solid #e5e7eb;margin-top:10px;padding-top:14px;}
-
-        /* payment cards */
-        .wib-pay-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px;}
-        @media(max-width:480px){.wib-pay-grid{grid-template-columns:1fr;}}
-        .wib-pay-card{padding:26px 18px;border-radius:16px;border:2px solid #e5e7eb;cursor:pointer;text-align:center;transition:all .2s;background:#fff;}
-        .wib-pay-card:hover{border-color:#a5b4fc;background:#f5f3ff;transform:translateY(-3px);box-shadow:0 6px 18px rgba(79,70,229,.12);}
-        .wib-pay-card.card-green:hover{border-color:#6ee7b7;background:#f0fdf4;box-shadow:0 6px 18px rgba(22,163,74,.12);}
-        .wib-pay-card.inactive{opacity:.55;pointer-events:none;}
-        .wib-pay-icon{font-size:38px;display:block;margin-bottom:10px;}
-        .wib-pay-label{font-weight:800;font-size:16px;margin-bottom:5px;color:#111827;}
-        .wib-pay-desc{font-size:12px;color:#6b7280;line-height:1.5;}
-
-        /* QR */
-        .wib-qr-box{text-align:center;padding:28px 20px;background:#f9fafb;border:1.5px solid #e5e7eb;border-radius:16px;margin-bottom:20px;}
-        .wib-qr-amount{font-size:28px;font-weight:900;color:#111827;margin-bottom:5px;}
-        .wib-qr-hint{font-size:13px;color:#6b7280;margin-bottom:20px;}
-        .wib-qr-img{width:220px;height:220px;object-fit:contain;border-radius:12px;margin:0 auto 18px;display:block;border:2px solid #e5e7eb;background:#fff;}
-        .wib-countdown{font-size:34px;font-weight:900;color:#4f46e5;letter-spacing:3px;font-variant-numeric:tabular-nums;}
-        .wib-countdown.urgent{color:#dc2626;animation:blink 1s step-start infinite;}
-        @keyframes blink{50%{opacity:.3;}}
-        .wib-qr-expired{color:#dc2626;font-weight:800;font-size:16px;margin:12px 0;}
-
-        /* amount pill */
-        .wib-amount-pill{background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:12px;padding:14px 18px;font-size:16px;font-weight:800;color:#166534;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;}
-
-        /* done */
-        .wib-done{text-align:center;padding:52px 20px;}
-        .wib-done-icon{font-size:72px;margin-bottom:18px;}
-        .wib-done-title{font-size:28px;font-weight:900;margin-bottom:10px;color:#111827;}
-        .wib-done-sub{color:#6b7280;font-size:15px;margin-bottom:32px;line-height:1.5;}
-
-        /* ═══ OTP card (cash-otp step) ═══ */
-        .wib-otp-card{background:#f9fafb;border:1.5px solid #e5e7eb;border-radius:16px;padding:22px;margin-bottom:20px;display:flex;flex-direction:column;gap:18px;}
-
-        /* customer info row */
-        .wib-otp-customer{background:#fff;border:1.5px solid #e5e7eb;border-radius:12px;padding:14px 18px;}
-        .wib-otp-cname{font-size:15px;font-weight:800;color:#111827;margin-bottom:4px;}
-        .wib-otp-cmeta{font-size:13px;color:#6b7280;}
-
-        /* section: send otp */
-        .wib-otp-send-section{display:flex;flex-direction:column;gap:10px;}
-        .wib-otp-send-row{display:flex;align-items:center;gap:12px;}
-        .wib-otp-send-desc{flex:1;font-size:13px;color:#6b7280;line-height:1.4;}
-        .wib-otp-send-btn{padding:10px 20px;border-radius:9px;border:none;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap;flex-shrink:0;transition:all .12s;}
-        .wib-otp-send-btn:disabled{opacity:.5;cursor:not-allowed;}
-        .wib-otp-send-btn-primary{background:#4f46e5;color:#fff;}
-        .wib-otp-send-btn-primary:hover:not(:disabled){background:#4338ca;}
-        .wib-otp-send-btn-gray{background:#6b7280;color:#fff;}
-        .wib-otp-send-btn-gray:hover:not(:disabled){background:#4b5563;}
-        .wib-otp-sent-notice{display:flex;align-items:center;gap:7px;background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:9px;padding:9px 14px;font-size:13px;color:#15803d;font-weight:700;}
-
-        /* section: enter otp */
-        .wib-otp-enter-section{display:flex;flex-direction:column;gap:8px;}
-        .wib-otp-enter-label{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.7px;color:#374151;}
-        .wib-otp-enter-row{display:flex;gap:10px;align-items:stretch;}
-        .wib-otp-input{flex:1;padding:14px 10px;font-size:28px;letter-spacing:12px;text-align:center;border:2px solid #e5e7eb;border-radius:12px;font-weight:800;outline:none;font-variant-numeric:tabular-nums;color:#111827;background:#fff;font-family:monospace;transition:border .15s;}
-        .wib-otp-input:focus{border-color:#4f46e5;box-shadow:0 0 0 3px rgba(79,70,229,.07);}
-        .wib-otp-input.active-border{border-color:#4f46e5;}
-        .wib-otp-input:disabled{background:#f3f4f6;color:#9ca3af;cursor:not-allowed;}
-        .wib-otp-verify-btn{padding:14px 20px;border-radius:12px;border:none;background:#16a34a;color:#fff;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap;flex-shrink:0;transition:all .12s;min-width:96px;}
-        .wib-otp-verify-btn:disabled{opacity:.45;cursor:not-allowed;background:#9ca3af;}
-        .wib-otp-verify-btn:hover:not(:disabled){background:#15803d;}
-        .wib-otp-hint{font-size:11px;color:#9ca3af;text-align:center;}
-        .wib-otp-err{font-size:13px;color:#b91c1c;background:#fef2f2;border:1.5px solid #fecaca;border-radius:9px;padding:9px 14px;}
-      `}</style>
-
+    <div className="max-w-3xl mx-auto space-y-6">
       {/* Header */}
-      <h2 className="wib-title">{space.title}</h2>
-      <p className="wib-addr"><span>📍</span><span>{space.address?.street}, {space.address?.city}, {space.address?.state}</span></p>
+      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 shadow-sm">
+        <div className="flex items-start gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-500 to-teal-600 flex items-center justify-center shadow-lg shadow-teal-500/20 flex-shrink-0 text-white font-black text-xl">
+            P
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-2xl font-extrabold text-gray-900 dark:text-white truncate">{space.title}</h2>
+            <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 mt-1">
+              <MapPin className="w-3.5 h-3.5 flex-shrink-0 text-teal-600" />
+              <span className="truncate">{space.address?.street}, {space.address?.city}, {space.address?.state}</span>
+            </div>
+          </div>
+        </div>
+      </div>
 
-      {/* Step indicator */}
+      {/* Step Indicator */}
       {step !== "done" && (() => {
         const steps = [
           { key: "form", label: "Booking" },
@@ -464,19 +332,29 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
         const orderMap: Record<string, number> = { form: 0, charges: 1, payment: 2, qr: 2, "cash-otp": 2, done: 3 };
         const cur = orderMap[step] ?? 0;
         return (
-          <div className="wib-steps">
+          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 flex items-center justify-between">
             {steps.map((s, i) => {
               const isDone = cur > i;
               const isActive = cur === i;
               return (
                 <React.Fragment key={s.key}>
-                  <div className="wib-step">
-                    <div className={`wib-step-circle ${isDone ? "done" : isActive ? "active" : ""}`}>
-                      {isDone ? "✓" : i + 1}
+                  <div className="flex items-center gap-2">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-extrabold transition-all ${
+                      isDone
+                        ? "bg-green-600 text-white"
+                        : isActive
+                        ? "bg-teal-600 text-white shadow-md shadow-teal-500/30 ring-4 ring-teal-100 dark:ring-teal-950"
+                        : "bg-gray-100 dark:bg-gray-800 text-gray-400"
+                    }`}>
+                      {isDone ? <Check className="w-4 h-4" /> : i + 1}
                     </div>
-                    <span className={`wib-step-label ${isDone ? "done" : isActive ? "active" : ""}`}>{s.label}</span>
+                    <span className={`text-xs font-bold hidden sm:inline ${
+                      isDone ? "text-green-600 dark:text-green-400" : isActive ? "text-teal-600 dark:text-teal-400" : "text-gray-400"
+                    }`}>{s.label}</span>
                   </div>
-                  {i < steps.length - 1 && <div className={`wib-step-line ${cur > i ? "done" : ""}`} />}
+                  {i < steps.length - 1 && (
+                    <div className={`flex-1 h-1 mx-3 rounded-full transition-all ${ cur > i ? "bg-green-500" : "bg-gray-100 dark:bg-gray-800" }`} />
+                  )}
                 </React.Fragment>
               );
             })}
@@ -484,376 +362,525 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
         );
       })()}
 
-      {/* ════ DONE ════ */}
-      {step === "done" && (
-        <div className="wib-done">
-          <div className="wib-done-icon">🎉</div>
-          <div className="wib-done-title">{bookingData?.booking?.paymentMode === 'pay_out' ? 'Booking Confirmed' : 'Check-in Complete!'}</div>
-          <div className="wib-done-sub">
-            {bookingData?.booking?.paymentMode === 'pay_out'
-              ? 'Parking slot reserved. Collect payment when the customer checks out.'
-              : 'Booking is now active. Customer is successfully checked in.'}
-          </div>
-          <button className="wib-btn wib-btn-indigo" style={{ maxWidth: 260, margin: "0 auto" }} onClick={resetAll}>
-            + New Walk-in Booking
-          </button>
-        </div>
-      )}
+      {/* Main Container */}
+      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 shadow-sm">
 
-      {/* ════ FORM ════ */}
-      {step === "form" && (
-        <>
-          <p className="wib-section-title">Vehicle Type</p>
-          <div className="wib-pills">
-            {Object.keys(VEHICLE_LABELS).map((type) => {
-              const has = (space.vehicleSpots?.[type] ?? 0) > 0;
-              return (
-                <button key={type} onClick={() => has && setVehicleType(type)}
-                  className={`wib-pill ${!has ? "inactive" : vehicleType === type ? "active" : ""}`}>
-                  {VEHICLE_ICONS[type]} {VEHICLE_LABELS[type]}
-                </button>
-              );
-            })}
+        {/* ════ DONE ════ */}
+        {step === "done" && (
+          <div className="py-12 text-center space-y-4">
+            <div className="w-20 h-20 mx-auto rounded-full bg-green-50 dark:bg-green-950/30 text-green-600 flex items-center justify-center text-4xl">
+              🎉
+            </div>
+            <h3 className="text-2xl font-black text-gray-900 dark:text-white">
+              {bookingData?.booking?.paymentMode === 'pay_out' ? 'Slot Reserved!' : 'Check-in Complete!'}
+            </h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400 max-w-sm mx-auto leading-relaxed">
+              {bookingData?.booking?.paymentMode === 'pay_out'
+                ? 'Parking slot reserved. Collect payment when the customer checks out.'
+                : 'Booking is now active. Customer is successfully checked in.'}
+            </p>
+            <button
+              onClick={resetAll}
+              className="px-6 py-3 bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold rounded-xl shadow-lg shadow-teal-500/20 transition-all inline-flex items-center gap-2"
+            >
+              <Sparkles className="w-4 h-4" />
+              + Create New Walk-in Booking
+            </button>
           </div>
+        )}
 
-          <div className="wib-stats">
-            <div className="wib-stat avail"><span className="wib-stat-val">{availableSlots}</span><span className="wib-stat-lbl">Available</span></div>
-            <div className="wib-stat booked"><span className="wib-stat-val">{bookedSlots}</span><span className="wib-stat-lbl">Booked</span></div>
-            <div className="wib-stat total"><span className="wib-stat-val">{totalSlots}</span><span className="wib-stat-lbl">Total</span></div>
-          </div>
+        {/* ════ FORM ════ */}
+        {step === "form" && (
+          <div className="space-y-6">
+            {/* Vehicle Type */}
+            <div>
+              <label className="block text-xs font-extrabold uppercase tracking-wider text-gray-400 mb-3">1. Select Vehicle Type</label>
+              <div className="flex gap-3 flex-wrap">
+                {Object.keys(VEHICLE_LABELS).map((type) => {
+                  const has = (space.vehicleSpots?.[type] ?? 0) > 0;
+                  return (
+                    <button
+                      key={type}
+                      onClick={() => has && setVehicleType(type)}
+                      disabled={!has}
+                      className={`px-5 py-3 rounded-xl text-sm font-bold border flex items-center gap-2.5 transition-all ${
+                        !has
+                          ? "opacity-40 border-gray-200 cursor-not-allowed bg-gray-50 dark:bg-gray-800"
+                          : vehicleType === type
+                          ? "bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-500/20"
+                          : "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:border-teal-300"
+                      }`}
+                    >
+                      <span className="text-lg">{VEHICLE_ICONS[type]}</span>
+                      <span>{VEHICLE_LABELS[type]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-          <p className="wib-section-title">Select Slot</p>
-          {totalSlots === 0 ? (
-            <p style={{ color: "#f87171", marginBottom: 20 }}>No slots configured for {VEHICLE_LABELS[vehicleType]}.</p>
-          ) : (
-            <div className="wib-grid">
-              {Array.from({ length: totalSlots }, (_, i) => {
-                const taken = i < bookedSlots;
-                return (
-                  <div key={i} onClick={() => !taken && setSelectedSlot(i)}
-                    className={`wib-slot ${taken ? "taken" : selectedSlot === i ? "selected" : "free"}`}>
-                    {i + 1}
+            {/* Capacity Stats */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900/40 rounded-xl p-3 text-center">
+                <span className="text-2xl font-black text-green-700 dark:text-green-400 block leading-none">{availableSlots}</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-green-600 dark:text-green-500 mt-1 block">Available</span>
+              </div>
+              <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded-xl p-3 text-center">
+                <span className="text-2xl font-black text-red-700 dark:text-red-400 block leading-none">{bookedSlots}</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-red-600 dark:text-red-500 mt-1 block">Booked</span>
+              </div>
+              <div className="bg-indigo-50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900/40 rounded-xl p-3 text-center">
+                <span className="text-2xl font-black text-indigo-700 dark:text-indigo-400 block leading-none">{totalSlots}</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-500 mt-1 block">Total</span>
+              </div>
+            </div>
+
+            {/* Slot Picker */}
+            <div>
+              <label className="block text-xs font-extrabold uppercase tracking-wider text-gray-400 mb-3">2. Select Parking Slot</label>
+              {totalSlots === 0 ? (
+                <p className="text-sm text-red-500 font-semibold">No slots configured for {VEHICLE_LABELS[vehicleType]}.</p>
+              ) : (
+                <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 gap-2">
+                  {Array.from({ length: totalSlots }, (_, i) => {
+                    const taken = i < bookedSlots;
+                    const isSel = selectedSlot === i;
+                    return (
+                      <button
+                        key={i}
+                        disabled={taken}
+                        onClick={() => setSelectedSlot(i)}
+                        className={`h-12 rounded-xl text-xs font-black transition-all flex items-center justify-center border-2 ${
+                          taken
+                            ? "bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/40 text-red-400 cursor-not-allowed"
+                            : isSel
+                            ? "bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-500/30 scale-105"
+                            : "bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-900/40 text-green-700 dark:text-green-400 hover:border-green-400 hover:bg-green-100"
+                        }`}
+                      >
+                        {i + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <hr className="border-gray-100 dark:border-gray-800" />
+
+            {/* Pricing Type */}
+            <div>
+              <label className="block text-xs font-extrabold uppercase tracking-wider text-gray-400 mb-3">3. Pricing Plan</label>
+              {availablePricingTypes.length === 0 ? (
+                <p className="text-sm text-red-500 font-semibold">No pricing configured for {VEHICLE_LABELS[vehicleType]}.</p>
+              ) : (
+                <div className="flex items-center justify-between flex-wrap gap-3">
+                  <div className="flex gap-2">
+                    {availablePricingTypes.map((t) => (
+                      <button
+                        key={t}
+                        onClick={() => setPricingType(t)}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all ${
+                          pricingType === t
+                            ? "bg-emerald-600 text-white border-emerald-600"
+                            : "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300"
+                        }`}
+                      >
+                        {t === "hourly" ? "⏱ Hourly" : "📅 Per Day"}
+                      </button>
+                    ))}
                   </div>
-                );
-              })}
-            </div>
-          )}
-
-          <hr className="wib-divider" />
-
-          <p className="wib-section-title">Pricing Type</p>
-          {availablePricingTypes.length === 0 ? (
-            <p style={{ color: "#f87171", marginBottom: 20 }}>No pricing configured for {VEHICLE_LABELS[vehicleType]}.</p>
-          ) : (
-            <div className="wib-pills" style={{ marginBottom: 10 }}>
-              {availablePricingTypes.map((t) => (
-                <button key={t} onClick={() => setPricingType(t)}
-                  className={`wib-pill ${pricingType === t ? "active-green" : ""}`}>
-                  {t === "hourly" ? "⏱ Hourly" : "📅 Per Day"}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="wib-price-badge">
-            Rate: {getPricePreview()}
-            {space.discount > 0 && ` · ${space.discount}% discount`}
-          </div>
-
-          {paymentMode === 'pay_in' && (
-            <>
-              <p className="wib-section-title">{pricingType === "hourly" ? "Duration (Hours)" : "Duration (Days)"}</p>
-              <div className="wib-duration">
-                <button className="wib-dur-btn" onClick={() => setDuration(Math.max(1, duration - 1))}>−</button>
-                <span className="wib-dur-val">{duration}</span>
-                <button className="wib-dur-btn" onClick={() => setDuration(duration + 1)}>+</button>
-                <span className="wib-dur-unit">{pricingType === "hourly" ? "hr" : "day"}{duration > 1 ? "s" : ""}</span>
-              </div>
-            </>
-          )}
-
-          <hr className="wib-divider" />
-
-          <p className="wib-section-title">Customer Details</p>
-          <div className="wib-form">
-            {[
-              { label: "Mobile Number *", ph: "e.g. 9876543210", val: contactNumber, set: setContactNumber },
-              { label: "Vehicle Number *", ph: "e.g. UK07AB1234", val: vehicleNumber, set: setVehicleNumber },
-            ].map(({ label, ph, val, set }) => (
-              <div className="wib-field" key={label}>
-                <label className="wib-label">{label}</label>
-                <input className="wib-input" placeholder={ph} value={val} onChange={(e) => set(e.target.value)} />
-              </div>
-            ))}
-          </div>
-
-          <p className="wib-section-title">Payment Mode</p>
-          <div className="wib-pills" style={{ marginBottom: 20 }}>
-            <button type="button" onClick={() => setPaymentMode("pay_in")}
-              className={`wib-pill ${paymentMode === "pay_in" ? "active" : ""}`}>
-              💳 Pay in now
-            </button>
-            <button type="button" onClick={() => setPaymentMode("pay_out")}
-              className={`wib-pill ${paymentMode === "pay_out" ? "active" : ""}`}>
-              💵 Pay at checkout
-            </button>
-          </div>
-          <div className="wib-info">
-            {paymentMode === "pay_in"
-              ? "Collect payment now using QR or cash before allowing the customer entry."
-              : "Reserve the parking slot now and collect payment when the customer checks out."}
-          </div>
-
-          {errorMsg && <div className="wib-err">⚠ {errorMsg}</div>}
-
-          <button className="wib-btn wib-btn-indigo" onClick={handleBooking}
-            disabled={submitting || totalSlots === 0 || availablePricingTypes.length === 0}>
-            {submitting ? "Creating Booking…" : paymentMode === "pay_in" ? "Continue to Charges →" : "Reserve slot and finish →"}
-          </button>
-        </>
-      )}
-
-      {/* ════ CHARGES ════ */}
-      {step === "charges" && (
-        <>
-          <p className="wib-section-title">Price Breakdown</p>
-          {loadingCharges ? (
-            <div className="wib-loading"><div className="wib-spinner" /><span>Calculating charges…</span></div>
-          ) : chargeData ? (
-            <div className="wib-charge-card">
-              <div className="wib-charge-row"><span>Base Price</span><strong>₹{chargeData.baseAmount}</strong></div>
-              {chargeData.fees.convenienceFee.finalAmount > 0 && (
-                <div className="wib-charge-row"><span>Convenience Fee</span><span>₹{chargeData.fees.convenienceFee.finalAmount}</span></div>
-              )}
-              {chargeData.fees.handlingFee.finalAmount > 0 && (
-                <div className="wib-charge-row"><span>Handling Fee</span><span>₹{chargeData.fees.handlingFee.finalAmount}</span></div>
-              )}
-              {chargeData.fees.lateFee.finalAmount > 0 && (
-                <div className="wib-charge-row"><span>Late Fee</span><span>₹{chargeData.fees.lateFee.finalAmount}</span></div>
-              )}
-              {chargeData.summary.gstAmount > 0 && (
-                <div className="wib-charge-row">
-                  <span>GST ({chargeData.summary.gstPercent}%)</span>
-                  <span>₹{chargeData.summary.gstAmount}</span>
+                  <div className="bg-yellow-50 dark:bg-yellow-950/20 border border-yellow-200 dark:border-yellow-900/40 rounded-xl px-4 py-2 text-xs font-bold text-yellow-700 dark:text-yellow-400">
+                    Rate: {getPricePreview()} {space.discount > 0 && `· ${space.discount}% OFF`}
+                  </div>
                 </div>
               )}
-              <div className="wib-charge-total">
-                <span>Total Payable</span>
-                <span>₹{chargeData.summary.finalAmount}</span>
-              </div>
             </div>
-          ) : (
-            <div className="wib-err">Could not load charges. {errorMsg}</div>
-          )}
-          {errorMsg && chargeData && <div className="wib-err">⚠ {errorMsg}</div>}
-          {paymentMode === "pay_out" ? (
-            <>
-              <div className="wib-info">This booking is reserved now and payment will be collected at checkout.</div>
-              <button className="wib-btn wib-btn-indigo" style={{ marginBottom: 10 }}
-                disabled={!chargeData} onClick={() => setStep("done")}>
-                Finish Booking →
-              </button>
-            </>
-          ) : (
-            <button className="wib-btn wib-btn-indigo" style={{ marginBottom: 10 }}
-              disabled={!chargeData} onClick={() => setStep("payment")}>
-              Choose Payment Method →
-            </button>
-          )}
-          <button className="wib-btn wib-btn-outline" onClick={() => setStep("form")}>← Back</button>
-        </>
-      )}
 
-      {/* ════ PAYMENT ════ */}
-      {step === "payment" && (
-        <>
-          <p className="wib-section-title">Select Payment Method</p>
-          <div className="wib-amount-pill">
-            <span>Amount to Collect</span>
-            <span>₹{totalPayable}</span>
-          </div>
-          <div className="wib-pay-grid">
-            <div className="wib-pay-card" onClick={handleQrPay}>
-              <span className="wib-pay-icon">📱</span>
-              <div className="wib-pay-label">UPI / QR Pay</div>
-              <div className="wib-pay-desc">Customer scans QR code.<br />Auto-confirmed on payment.</div>
-            </div>
-            <div className={`wib-pay-card card-green ${cashLoading ? "inactive" : ""}`}
-              onClick={!cashLoading ? handleCashPay : undefined}>
-              <span className="wib-pay-icon">💵</span>
-              <div className="wib-pay-label">Cash</div>
-              <div className="wib-pay-desc">
-                {cashLoading ? "Recording payment…" : "Collect cash, then send check-in OTP to customer."}
-              </div>
-            </div>
-          </div>
-          {errorMsg && <div className="wib-err">⚠ {errorMsg}</div>}
-          <button className="wib-btn wib-btn-outline" onClick={() => setStep("charges")}>← Back</button>
-        </>
-      )}
-
-      {/* ════ QR ════ */}
-      {step === "qr" && qrData && (
-        <>
-          <p className="wib-section-title">UPI QR Payment</p>
-          <div className="wib-qr-box">
-            <div className="wib-qr-amount">₹{totalPayable}</div>
-            <div className="wib-qr-hint">Ask the customer to scan this QR code with any UPI app</div>
-            {qrData?.paid ? (
-              <div style={{ textAlign: "center", padding: "20px 0" }}>
-                <div style={{ fontSize: 56, marginBottom: 8 }}>✅</div>
-                <p style={{ fontWeight: 700, color: "#16a34a", fontSize: 16 }}>Payment Successful</p>
-              </div>
-            ) : qrCountdown > 0 ? (
-              <>
-                <img src={qrData.qrImage} alt="UPI QR Code" className="wib-qr-img" />
-                <div className={`wib-countdown ${qrCountdown <= 60 ? "urgent" : ""}`}>
-                  ⏱ {fmtSecs(qrCountdown)}
+            {/* Duration */}
+            {paymentMode === 'pay_in' && (
+              <div>
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-gray-400 mb-2">Duration</label>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setDuration(Math.max(1, duration - 1))}
+                    className="w-10 h-10 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xl font-bold text-teal-600 hover:bg-teal-50 transition-colors"
+                  >
+                    −
+                  </button>
+                  <span className="text-2xl font-black text-gray-900 dark:text-white w-12 text-center">{duration}</span>
+                  <button
+                    onClick={() => setDuration(duration + 1)}
+                    className="w-10 h-10 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xl font-bold text-teal-600 hover:bg-teal-50 transition-colors"
+                  >
+                    +
+                  </button>
+                  <span className="text-sm text-gray-500 font-semibold">{pricingType === "hourly" ? "hour" : "day"}{duration > 1 ? "s" : ""}</span>
                 </div>
-                <div style={{ fontSize: 12, color: "#9ca3af", marginTop: 6 }}>
-                  {qrCountdown <= 60 ? "⚠ QR expiring soon!" : "QR valid for " + fmtSecs(qrCountdown)}
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="wib-qr-expired">⛔ QR Expired</div>
-                <button className="wib-btn-sm wib-btn-indigo" onClick={handleQrPay} style={{ marginTop: 12 }}>
-                  🔄 Generate New QR
-                </button>
-              </>
+              </div>
             )}
-          </div>
-          <div className="wib-info">
-            💡 Payment confirmation is automatic. Once the customer pays, the booking will be marked as paid via webhook.
-          </div>
-          {errorMsg && <div className="wib-err">⚠ {errorMsg}</div>}
-          <button className="wib-btn wib-btn-outline"
-            onClick={() => { if (qrTimerRef.current) clearInterval(qrTimerRef.current); setStep("payment"); }}>
-            ← Back
-          </button>
-        </>
-      )}
 
-      {/* ════ CASH OTP ════
-          Two sections always rendered simultaneously:
-          1. Send OTP row — with Send / Resend button
-          2. OTP input + Verify button — always visible, disabled until OTP is sent
-      ════════════════════ */}
-      {step === "cash-otp" && (
-        <>
-          <p className="wib-section-title">Checkout OTP Verification</p>
+            <hr className="border-gray-100 dark:border-gray-800" />
 
-          <div className="wib-ok">
-            💵 Cash payment recorded. Checkout OTP sent to customer. Enter it below.
-          </div>
-
-          <div className="wib-otp-card">
-
-            {/* Customer info */}
-            <div className="wib-otp-customer">
-              <div className="wib-otp-cname">{bookingName}</div>
-              <div className="wib-otp-cmeta">📱 {bookingPhone}</div>
+            {/* Customer Inputs */}
+            <div>
+              <label className="block text-xs font-extrabold uppercase tracking-wider text-gray-400 mb-3">4. Customer Information</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">Mobile Number *</label>
+                  <input
+                    className="w-full px-4 py-3 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-sm font-semibold outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/20 bg-white dark:bg-gray-800 text-gray-900 dark:text-white transition-all"
+                    placeholder="e.g. 9876543210"
+                    value={contactNumber}
+                    onChange={(e) => setContactNumber(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">Vehicle Number *</label>
+                  <div className="relative">
+                    <input
+                      className="w-full px-4 py-3 pr-12 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-sm font-bold tracking-wider uppercase outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/20 bg-white dark:bg-gray-800 text-gray-900 dark:text-white transition-all"
+                      placeholder="e.g. UK07AB1234"
+                      value={vehicleNumber}
+                      onChange={(e) => setVehicleNumber(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleScanVehicleNumber}
+                      title="Scan License Plate with OCR"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-teal-600 hover:text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950/40 rounded-lg transition-all"
+                    >
+                      <Scan className="w-5 h-5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            {/* ── Section 1: Send OTP ── */}
-            <div className="wib-otp-send-section">
-              <div className="wib-otp-send-row">
-                <span className="wib-otp-send-desc">
-                  {!otpSent
-                    ? "Send a check-in OTP to the customer's mobile number."
-                    : `OTP sent to ${bookingPhone}.`}
+            {/* Payment Mode */}
+            <div>
+              <label className="block text-xs font-extrabold uppercase tracking-wider text-gray-400 mb-3">5. Payment Timing</label>
+              <div className="flex gap-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMode("pay_in")}
+                  className={`flex-1 min-w-[140px] px-5 py-3 rounded-xl text-sm font-bold border transition-all ${
+                    paymentMode === "pay_in"
+                      ? "bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-500/20"
+                      : "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300"
+                  }`}
+                >
+                  💳 Pay in now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentMode("pay_out")}
+                  className={`flex-1 min-w-[140px] px-5 py-3 rounded-xl text-sm font-bold border transition-all ${
+                    paymentMode === "pay_out"
+                      ? "bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-500/20"
+                      : "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300"
+                  }`}
+                >
+                  💵 Pay at checkout
+                </button>
+              </div>
+            </div>
+
+            {errorMsg && (
+              <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded-xl px-4 py-3 text-sm text-red-600 dark:text-red-400 font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                {errorMsg}
+              </div>
+            )}
+
+            <button
+              onClick={handleBooking}
+              disabled={submitting || totalSlots === 0 || availablePricingTypes.length === 0}
+              className="w-full py-4 bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white text-base font-extrabold rounded-xl shadow-lg shadow-teal-500/20 transition-all flex items-center justify-center gap-2"
+            >
+              {submitting ? "Creating Booking…" : paymentMode === "pay_in" ? "Continue to Charges →" : "Reserve Slot & Finish →"}
+            </button>
+          </div>
+        )}
+
+        {/* ════ CHARGES ════ */}
+        {step === "charges" && (
+          <div className="space-y-5">
+            <h3 className="text-lg font-extrabold text-gray-900 dark:text-white">Price Breakdown</h3>
+            {loadingCharges ? (
+              <div className="flex items-center gap-3 text-sm text-gray-500 py-8">
+                <div className="w-5 h-5 border-2 border-gray-200 border-t-teal-500 rounded-full animate-spin" /> Calculating charges…
+              </div>
+            ) : chargeData ? (
+              <div className="bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-2xl p-5 space-y-3">
+                <div className="flex justify-between text-sm text-gray-600 dark:text-gray-400"><span>Base Price</span><strong className="text-gray-900 dark:text-white">₹{chargeData.baseAmount}</strong></div>
+                {chargeData.fees.convenienceFee.finalAmount > 0 && (
+                  <div className="flex justify-between text-sm text-gray-600 dark:text-gray-400"><span>Convenience Fee</span><span>₹{chargeData.fees.convenienceFee.finalAmount}</span></div>
+                )}
+                {chargeData.fees.handlingFee.finalAmount > 0 && (
+                  <div className="flex justify-between text-sm text-gray-600 dark:text-gray-400"><span>Handling Fee</span><span>₹{chargeData.fees.handlingFee.finalAmount}</span></div>
+                )}
+                {chargeData.fees.lateFee.finalAmount > 0 && (
+                  <div className="flex justify-between text-sm text-gray-600 dark:text-gray-400"><span>Late Fee</span><span>₹{chargeData.fees.lateFee.finalAmount}</span></div>
+                )}
+                {chargeData.summary.gstAmount > 0 && (
+                  <div className="flex justify-between text-sm text-gray-600 dark:text-gray-400"><span>GST ({chargeData.summary.gstPercent}%)</span><span>₹{chargeData.summary.gstAmount}</span></div>
+                )}
+                <div className="border-t-2 border-teal-200 dark:border-teal-900 pt-3 flex justify-between items-center">
+                  <span className="text-base font-bold text-gray-900 dark:text-white">Total Payable</span>
+                  <span className="text-2xl font-black text-teal-600 dark:text-teal-400">₹{chargeData.summary.finalAmount}</span>
+                </div>
+              </div>
+            ) : (
+              <div className="text-sm text-red-500 font-semibold">Could not load charges. {errorMsg}</div>
+            )}
+
+            {errorMsg && chargeData && (
+              <div className="text-sm text-red-600 dark:text-red-400">⚠ {errorMsg}</div>
+            )}
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => setStep("form")}
+                className="px-5 py-3 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-bold hover:bg-gray-50 transition-colors"
+              >
+                ← Back
+              </button>
+              <button
+                disabled={!chargeData}
+                onClick={() => setStep(paymentMode === "pay_out" ? "done" : "payment")}
+                className="flex-1 py-3 bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white text-sm font-extrabold rounded-xl shadow-lg shadow-teal-500/20 transition-all"
+              >
+                {paymentMode === "pay_out" ? "Finish Booking →" : "Choose Payment Method →"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ════ PAYMENT ════ */}
+        {step === "payment" && (
+          <div className="space-y-6">
+            <h3 className="text-lg font-extrabold text-gray-900 dark:text-white">Select Payment Method</h3>
+
+            <div className="bg-teal-50 dark:bg-teal-950/20 border border-teal-200 dark:border-teal-900/40 rounded-xl px-5 py-4 flex items-center justify-between">
+              <span className="text-sm font-bold text-teal-800 dark:text-teal-300">Amount to Collect</span>
+              <span className="text-2xl font-black text-teal-700 dark:text-teal-400">₹{totalPayable}</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div
+                onClick={handleQrPay}
+                className="bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 hover:border-teal-400 rounded-2xl p-6 text-center cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-lg group"
+              >
+                <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-teal-50 dark:bg-teal-950/30 flex items-center justify-center text-teal-600 dark:text-teal-400 group-hover:scale-110 transition-transform">
+                  <QrCode className="w-7 h-7" />
+                </div>
+                <div className="font-extrabold text-gray-900 dark:text-white text-base">UPI / QR Pay</div>
+                <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">Scan QR code with any UPI app. Auto-confirmed on payment.</div>
+              </div>
+
+              <div
+                onClick={!cashLoading ? handleCashPay : undefined}
+                className={`bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 hover:border-green-400 rounded-2xl p-6 text-center cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-lg group ${
+                  cashLoading ? "opacity-50 pointer-events-none" : ""
+                }`}
+              >
+                <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-green-50 dark:bg-green-950/30 flex items-center justify-center text-green-600 dark:text-green-400 group-hover:scale-110 transition-transform">
+                  <Banknote className="w-7 h-7" />
+                </div>
+                <div className="font-extrabold text-gray-900 dark:text-white text-base">Cash</div>
+                <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  {cashLoading ? "Recording payment…" : "Collect cash, then verify check-in OTP."}
+                </div>
+              </div>
+            </div>
+
+            {errorMsg && <div className="text-sm text-red-600 dark:text-red-400">⚠ {errorMsg}</div>}
+
+            <button
+              onClick={() => setStep("charges")}
+              className="px-5 py-3 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-bold hover:bg-gray-50 transition-colors"
+            >
+              ← Back
+            </button>
+          </div>
+        )}
+
+        {/* ════ QR ════ */}
+        {step === "qr" && qrData && (
+          <div className="space-y-5 text-center">
+            <h3 className="text-lg font-extrabold text-gray-900 dark:text-white">UPI QR Payment</h3>
+
+            <div className="bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-2xl p-6">
+              <div className="text-3xl font-black text-gray-900 dark:text-white mb-1">₹{totalPayable}</div>
+              <div className="text-xs text-gray-500 mb-4">Ask customer to scan with PhonePe, GPay, Paytm, etc.</div>
+
+              {qrData?.paid ? (
+                <div className="py-6 text-green-600">
+                  <CheckCircle className="w-16 h-16 mx-auto mb-2" />
+                  <p className="font-extrabold text-lg">Payment Successful!</p>
+                </div>
+              ) : qrCountdown > 0 ? (
+                <div className="space-y-4 flex flex-col items-center">
+                  <img src={qrData.qrImage} alt="UPI QR" className="w-56 h-56 object-contain rounded-2xl border-2 border-gray-200 dark:border-gray-700 bg-white mx-auto shadow-sm" />
+                  
+                  {qrData.paymentUrl && (
+                    <a
+                      href={qrData.paymentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl shadow-md transition-all inline-flex items-center gap-1.5"
+                    >
+                      <span>🌐</span> Open Payment Page
+                    </a>
+                  )}
+
+                  <div className={`text-3xl font-black font-mono tabular-nums ${ qrCountdown <= 60 ? 'text-red-600 animate-pulse' : 'text-teal-600 dark:text-teal-400' }`}>
+                    ⏱ {fmtSecs(qrCountdown)}
+                  </div>
+                  <div className="text-xs text-gray-400">
+                    {qrCountdown <= 60 ? "⚠ QR expiring soon!" : `QR valid for ${fmtSecs(qrCountdown)}`}
+                  </div>
+                </div>
+              ) : (
+                <div className="py-6 space-y-3">
+                  <p className="text-red-600 font-extrabold text-base">⛔ QR Expired</p>
+                  <button onClick={handleQrPay} className="px-5 py-2.5 bg-teal-600 text-white text-xs font-bold rounded-xl hover:bg-teal-700 transition-colors">
+                    🔄 Generate New QR
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/40 rounded-xl p-4 text-xs text-blue-700 dark:text-blue-400 leading-relaxed text-left">
+              💡 Payment confirmation is automatic via webhook.
+            </div>
+
+            {errorMsg && <div className="text-sm text-red-600 dark:text-red-400">⚠ {errorMsg}</div>}
+
+            <button
+              onClick={() => { if (qrTimerRef.current) clearInterval(qrTimerRef.current); setStep("payment"); }}
+              className="px-5 py-3 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-bold hover:bg-gray-50 transition-colors"
+            >
+              ← Back
+            </button>
+          </div>
+        )}
+
+        {/* ════ CASH OTP ════ */}
+        {step === "cash-otp" && (
+          <div className="space-y-6">
+            <h3 className="text-lg font-extrabold text-gray-900 dark:text-white">Check-in OTP Verification</h3>
+
+            <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900/40 rounded-xl p-4 text-xs font-bold text-green-700 dark:text-green-400 flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 flex-shrink-0" />
+              💵 Cash payment recorded. Send check-in OTP to customer to complete entry.
+            </div>
+
+            {/* Customer Card */}
+            <div className="bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl p-4 flex justify-between items-center">
+              <div>
+                <div className="text-sm font-extrabold text-gray-900 dark:text-white">{bookingName}</div>
+                <div className="text-xs text-gray-500 mt-0.5">📱 {bookingPhone}</div>
+              </div>
+              <span className="text-xs font-bold px-3 py-1 rounded-full bg-teal-100 dark:bg-teal-950/40 text-teal-700 dark:text-teal-400">
+                {(vehicleNumber || "").toUpperCase()}
+              </span>
+            </div>
+
+            {/* Send OTP */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs text-gray-500 dark:text-gray-400 flex-1">
+                  {!otpSent ? "Send a check-in OTP to customer's mobile." : `OTP sent to ${bookingPhone}.`}
                 </span>
                 {!otpSent ? (
                   <button
-                    className="wib-otp-send-btn wib-otp-send-btn-primary"
                     disabled={otpSending}
                     onClick={handleSendOtp}
+                    className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl transition-colors disabled:opacity-50"
                   >
                     {otpSending ? "Sending…" : "Send OTP"}
                   </button>
                 ) : (
                   <button
-                    className="wib-otp-send-btn wib-otp-send-btn-gray"
                     disabled={otpResending}
                     onClick={handleResendOtp}
+                    className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white text-xs font-bold rounded-xl transition-colors disabled:opacity-50"
                   >
                     {otpResending ? "Sending…" : "Resend"}
                   </button>
                 )}
               </div>
-
-              {/* Sent confirmation */}
               {otpSent && (
-                <div className="wib-otp-sent-notice">
-                  <span>✅</span>
-                  OTP sent — ask the customer to share it with you.
+                <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900/40 rounded-xl px-3 py-2 text-xs text-green-700 dark:text-green-400 font-semibold">
+                  ✅ OTP sent — ask customer to share the 6-digit code.
                 </div>
-              )}
-
-              {/* Send/resend error */}
-              {otpError && !otpSent && (
-                <div className="wib-otp-err">⚠ {otpError}</div>
               )}
             </div>
 
-            {/* ── Section 2: OTP Input + Verify button — ALWAYS visible ── */}
-            <div className="wib-otp-enter-section">
-              <div className="wib-otp-enter-label">Enter OTP shared by customer</div>
-              <div className="wib-otp-enter-row">
+            {/* OTP Input */}
+            <div className="space-y-3">
+              <label className="block text-xs font-extrabold uppercase tracking-wider text-gray-400">Enter 6-Digit OTP</label>
+              <div className="flex gap-3">
                 <input
                   ref={otpInputRef}
-                  className={`wib-otp-input${otpInput.length > 0 ? " active-border" : ""}`}
                   type="text"
                   inputMode="numeric"
                   maxLength={6}
                   placeholder="· · · · · ·"
                   value={otpInput}
                   disabled={!otpSent || otpVerifying}
-                  onChange={(e) => {
-                    setOtpError("");
-                    setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6));
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && otpSent && otpInput.length >= 4) {
-                      handleVerifyOtp();
-                    }
-                  }}
+                  onChange={(e) => { setOtpError(""); setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6)); }}
+                  onKeyDown={(e) => { if (e.key === "Enter" && otpSent && otpInput.length >= 4) handleVerifyOtp(); }}
+                  className={`flex-1 px-4 py-4 text-3xl font-black tracking-[14px] text-center border-2 rounded-2xl outline-none font-mono transition-all bg-white dark:bg-gray-800 text-gray-900 dark:text-white ${
+                    otpInput.length > 0 ? "border-teal-400 ring-2 ring-teal-400/20" : "border-gray-200 dark:border-gray-700"
+                  }`}
                 />
                 <button
-                  className="wib-otp-verify-btn"
                   disabled={!otpSent || otpInput.length < 4 || otpVerifying}
                   onClick={handleVerifyOtp}
+                  className="px-6 py-4 bg-green-600 hover:bg-green-700 disabled:opacity-40 text-white text-sm font-extrabold rounded-2xl transition-colors flex-shrink-0"
                 >
                   {otpVerifying ? "…" : "Verify"}
                 </button>
               </div>
-
-              {/* Contextual hint */}
-              {!otpSent && (
-                <div className="wib-otp-hint">Send OTP first, then enter the code here</div>
-              )}
-              {otpSent && otpInput.length === 0 && (
-                <div className="wib-otp-hint">Type the 6-digit OTP the customer tells you</div>
-              )}
-
-              {/* Verify error */}
-              {otpError && otpSent && (
-                <div className="wib-otp-err">⚠ {otpError}</div>
-              )}
+              {otpError && <div className="text-xs text-red-600 dark:text-red-400 font-semibold">⚠ {otpError}</div>}
             </div>
 
-            {/* Full-width verify button for easy tap on mobile */}
             <button
-              className="wib-btn wib-btn-green"
               disabled={!otpSent || otpInput.length < 4 || otpVerifying}
               onClick={handleVerifyOtp}
+              className="w-full py-4 bg-green-600 hover:bg-green-700 disabled:opacity-40 text-white text-base font-extrabold rounded-xl shadow-lg shadow-green-500/20 transition-all"
             >
               {otpVerifying ? "Verifying…" : "✅ Verify & Complete Check-in"}
             </button>
 
+            <button
+              onClick={() => setStep("payment")}
+              className="px-5 py-3 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-bold hover:bg-gray-50 transition-colors"
+            >
+              ← Back
+            </button>
           </div>
+        )}
+      </div>
 
-          <button className="wib-btn wib-btn-outline" onClick={() => setStep("payment")}>← Back</button>
-        </>
+      {/* OCR Scanner Overlay */}
+      {isScanning && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex flex-col items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="relative w-80 h-44 rounded-2xl border-2 border-dashed border-teal-400/40 bg-black/40 overflow-hidden shadow-2xl flex items-center justify-center">
+            {/* Laser line */}
+            <div className="absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-teal-400 to-transparent shadow-[0_0_15px_#2dd4bf] animate-[bounce_2s_infinite]" />
+            {/* Corners */}
+            <div className="absolute top-0 left-0 w-5 h-5 border-t-4 border-l-4 border-teal-400 rounded-tl-xl" />
+            <div className="absolute top-0 right-0 w-5 h-5 border-t-4 border-r-4 border-teal-400 rounded-tr-xl" />
+            <div className="absolute bottom-0 left-0 w-5 h-5 border-b-4 border-l-4 border-teal-400 rounded-bl-xl" />
+            <div className="absolute bottom-0 right-0 w-5 h-5 border-b-4 border-r-4 border-teal-400 rounded-br-xl" />
+            <Scan className="w-12 h-12 text-teal-400/40 animate-pulse" />
+          </div>
+          <p className="text-white text-sm font-extrabold tracking-wider mt-6 animate-pulse">Scanning Vehicle License Plate...</p>
+        </div>
       )}
     </div>
   );

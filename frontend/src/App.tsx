@@ -17,6 +17,7 @@ import { SupportProvider } from "./chatsupport/context/SupportContext";
 import SupportBot from "./components/SupportBot";
 import SupportWidget from "./chatsupport/SupportWidget";
 import ProfileCompletionSheet from "./components/ProfileCompletionSheet";
+import RoleSelectionOverlay from "./components/RoleSelectionOverlay";
 
 // Front page loads eagerly — it is the LCP path for all unauthenticated visitors
 import Front from "./pages/Front";
@@ -52,6 +53,8 @@ const DeleteAccount = React.lazy(() => import("./pages/DeleteAccount"));
 const GuestLoginPlaceholder = React.lazy(() => import("./components/GuestLoginPlaceholder"));
 const TermsAndConditions = React.lazy(() => import("./pages/TermsAndConditions"));
 const SupportPage = React.lazy(() => import("./chatsupport/SupportPage"));
+const SellerFront = React.lazy(() => import("./pages/SellerFront"));
+const RechargeBills = React.lazy(() => import("./pages/RechargeBills"));
 
 // Blog
 const BlogList = React.lazy(() => import("./pages/blog/BlogList"));
@@ -99,6 +102,7 @@ export default function App() {
 function HomeOrFront() {
   const [showHome, setShowHome] = useState(false);
   const location = useLocation();
+  const { role } = useRole();
 
   useEffect(() => {
     if (location.state?.showFront) {
@@ -109,6 +113,13 @@ function HomeOrFront() {
   }, [location.state]);
 
   try {
+    if (role === 'seller') {
+      return (
+        <Suspense fallback={<PageLoader />}>
+          <SellerFront />
+        </Suspense>
+      );
+    }
     if (showHome) {
       return (
         <Suspense fallback={<PageLoader />}>
@@ -204,6 +215,7 @@ function AppRoutes() {
           <Route path="/dashboard" element={<ProtectedRoute><Dash /></ProtectedRoute>} />
           <Route path="/edit-profile" element={<ProtectedRoute><EditProfile /></ProtectedRoute>} />
           <Route path="/notifications" element={<ProtectedRoute><NotificationsScreen /></ProtectedRoute>} />
+          <Route path="/recharge-bills" element={<RequireAuth role="buyer"><RechargeBills /></RequireAuth>} />
 
           {/* Role-protected */}
           <Route path="/captain" element={<RequireAuth role="captain"><CaptainDashboard /></RequireAuth>} />
@@ -258,6 +270,10 @@ function AppRoutes() {
           user={user}
           onClose={() => setShowProfileSheet(false)}
         />
+      )}
+
+      {user && (user as any).role === "none" && (
+        <RoleSelectionOverlay user={user} />
       )}
 
       <SupportBot />

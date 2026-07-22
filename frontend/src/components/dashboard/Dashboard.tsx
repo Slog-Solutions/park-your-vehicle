@@ -169,7 +169,7 @@
 //   if (active && payload && payload.length) {
 //     const total = payload.reduce((sum: number, item: any) => sum + item.value, 0);
 //     const percentage = ((payload[0].value / total) * 100).toFixed(1);
-    
+
 //     return (
 //       <div className="bg-gray-900 dark:bg-gray-700 p-3 rounded-lg shadow-lg border border-gray-700">
 //         <p className="text-white font-semibold">{payload[0].name}</p>
@@ -706,6 +706,7 @@ import {
   Percent,
   Sparkles,
   AlertCircle,
+  IndianRupee,
 } from 'lucide-react';
 import { Booking, Provider, ProviderStats, MonthlyEarning, PerSpaceStats, SpaceOption } from '../../types';
 import {
@@ -726,7 +727,7 @@ import {
 // ─── Formatters ──────────────────────────────────────────────────────────────
 
 const formatMonthlyEarnings = (data: MonthlyEarning[]) => {
-  const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return data.map((item) => ({
     name: `${monthNames[item._id.month - 1]} ${String(item._id.year).slice(2)}`,
     Earnings: item.total,
@@ -736,7 +737,7 @@ const formatMonthlyEarnings = (data: MonthlyEarning[]) => {
 const formatSpaceStats = (stats: ProviderStats['spaceStats']) =>
   [
     { name: 'Approved', value: stats.approved, color: '#10b981' },
-    { name: 'Pending',  value: stats.pending,  color: '#f59e0b' },
+    { name: 'Pending', value: stats.pending, color: '#f59e0b' },
     { name: 'Inactive', value: stats.inactive, color: '#ef4444' },
   ].filter((i) => i.value > 0);
 
@@ -747,9 +748,9 @@ const buildBookingTrend = (stats: ProviderStats['bookingsLast7Days']) => {
     date.setDate(today.getDate() - (6 - idx));
     const entry = stats?.find(
       (i) =>
-        i.year  === date.getFullYear() &&
+        i.year === date.getFullYear() &&
         i.month === date.getMonth() + 1 &&
-        i.day   === date.getDate()
+        i.day === date.getDate()
     );
     return {
       name: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
@@ -905,12 +906,12 @@ interface DashboardProps {
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 
 export function Dashboard({ provider }: DashboardProps) {
-  const [stats, setStats]                 = useState<ProviderStats | null>(null);
-  const [spaceOptions, setSpaceOptions]   = useState<SpaceOption[]>([]);
+  const [stats, setStats] = useState<ProviderStats | null>(null);
+  const [spaceOptions, setSpaceOptions] = useState<SpaceOption[]>([]);
   const [selectedSpace, setSelectedSpace] = useState<PerSpaceStats | null>(null);
-  const [loading, setLoading]             = useState(true);
-  const [spaceLoading, setSpaceLoading]   = useState(false);
-  const [error, setError]                 = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [spaceLoading, setSpaceLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [selectedSpaceId, setSelectedSpaceId] = useState<string>('all');
 
   const API_BASE_URL = import.meta.env.VITE_BASE_URL as string;
@@ -1000,47 +1001,47 @@ export function Dashboard({ provider }: DashboardProps) {
 
   // ── Derived data ───────────────────────────────────────────────────────────
 
-  const topSpaces       = stats.topSpaces ?? [];
-  const monthlyChart    = formatMonthlyEarnings(stats.monthlyEarnings ?? []);
-  const spacePie        = formatSpaceStats(stats.spaceStats);
-  const bookingPie      = [
+  const topSpaces = stats.topSpaces ?? [];
+  const monthlyChart = formatMonthlyEarnings(stats.monthlyEarnings ?? []);
+  const spacePie = formatSpaceStats(stats.spaceStats);
+  const bookingPie = [
     { name: 'Completed', value: stats.bookingStats.completed, color: '#10b981' },
-    { name: 'Pending',   value: stats.bookingStats.pending,   color: '#f59e0b' },
-    { name: 'Accepted',  value: stats.bookingStats.accepted,  color: '#3b82f6' },
+    { name: 'Pending', value: stats.bookingStats.pending, color: '#f59e0b' },
+    { name: 'Accepted', value: stats.bookingStats.accepted, color: '#3b82f6' },
     { name: 'Cancelled', value: stats.bookingStats.cancelled, color: '#ef4444' },
   ].filter((i) => i.value > 0);
-  const trendData       = buildBookingTrend(stats.bookingsLast7Days ?? []);
+  const trendData = buildBookingTrend(stats.bookingsLast7Days ?? []);
 
-  const revNum          = stats.revenueMoM === null ? null : toNumberSafe(stats.revenueMoM, 0);
-  const revLabel        = revNum === null ? 'No change' : `${revNum >= 0 ? '+' : ''}${revNum.toFixed(1)}%`;
-  const revPositive     = revNum === null ? true : revNum >= 0;
+  const revNum = stats.revenueMoM === null ? null : toNumberSafe(stats.revenueMoM, 0);
+  const revLabel = revNum === null ? 'No change' : `${revNum >= 0 ? '+' : ''}${revNum.toFixed(1)}%`;
+  const revPositive = revNum === null ? true : revNum >= 0;
 
   // ── Chip-selected space or total ───────────────────────────────────────────
 
   // Aggregated values for the "Total" view
   const view = selectedSpace
     ? {
-        earnings:         toNumberSafe(selectedSpace.revenue),
-        totalBookings:    toNumberSafe(selectedSpace.bookings),
-        completed:        selectedSpace.completedBookings ?? 0,
-        pending:          selectedSpace.pendingRequests ?? 0,
-        active:           selectedSpace.active ?? 0,
-        overdue:          selectedSpace.overdue ?? 0,
-        cancellationRate: toNumberSafe(selectedSpace.cancellationRate),
-        avgSession:       toNumberSafe(selectedSpace.avgSessionMinutes),
-        utilization:      toNumberSafe(selectedSpace.utilization),
-      }
+      earnings: toNumberSafe(selectedSpace.revenue),
+      totalBookings: toNumberSafe(selectedSpace.bookings),
+      completed: selectedSpace.completedBookings ?? 0,
+      pending: selectedSpace.pendingRequests ?? 0,
+      active: selectedSpace.active ?? 0,
+      overdue: selectedSpace.overdue ?? 0,
+      cancellationRate: toNumberSafe(selectedSpace.cancellationRate),
+      avgSession: toNumberSafe(selectedSpace.avgSessionMinutes),
+      utilization: toNumberSafe(selectedSpace.utilization),
+    }
     : {
-        earnings:         stats.totalEarnings,
-        totalBookings:    stats.bookingStats.total,
-        completed:        stats.bookingStats.completed,
-        pending:          stats.bookingStats.pending,
-        active:           stats.activeBookings,
-        overdue:          stats.overdueCount,
-        cancellationRate: toNumberSafe(stats.cancellationRate),
-        avgSession:       toNumberSafe(stats.avgSessionMinutes),
-        utilization:      toNumberSafe(stats.utilization),
-      };
+      earnings: stats.totalEarnings,
+      totalBookings: stats.bookingStats.total,
+      completed: stats.bookingStats.completed,
+      pending: stats.bookingStats.pending,
+      active: stats.activeBookings,
+      overdue: stats.overdueCount,
+      cancellationRate: toNumberSafe(stats.cancellationRate),
+      avgSession: toNumberSafe(stats.avgSessionMinutes),
+      utilization: toNumberSafe(stats.utilization),
+    };
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
@@ -1059,7 +1060,7 @@ export function Dashboard({ provider }: DashboardProps) {
         <div className="flex items-center gap-3">
           <div className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl px-5 py-3 text-right shadow-sm">
             <p className="text-[10px] uppercase tracking-widest text-gray-400 mb-0.5">Total Balance</p>
-            <p className="text-xl font-bold text-gray-900 dark:text-white">${stats.totalEarnings.toFixed(2)}</p>
+            <p className="text-xl font-bold text-gray-900 dark:text-white">₹{stats.totalEarnings.toFixed(2)}</p>
           </div>
         </div>
       </div>
@@ -1074,11 +1075,10 @@ export function Dashboard({ provider }: DashboardProps) {
                 key={chip.id}
                 onClick={() => handleSpaceSelection(chip.id)}
                 disabled={spaceLoading && !active}
-                className={`px-4 py-1.5 rounded-full text-sm font-medium border transition-all duration-150 ${
-                  active
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                    : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-indigo-400 hover:text-indigo-600'
-                } ${spaceLoading && !active ? 'opacity-60 cursor-not-allowed' : ''}`}
+                className={`px-4 py-1.5 rounded-full text-sm font-medium border transition-all duration-150 ${active
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                  : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-indigo-400 hover:text-indigo-600'
+                  } ${spaceLoading && !active ? 'opacity-60 cursor-not-allowed' : ''}`}
               >
                 {chip.label}
               </button>
@@ -1091,8 +1091,8 @@ export function Dashboard({ provider }: DashboardProps) {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           title="Earnings"
-          value={`$${view.earnings.toFixed(2)}`}
-          icon={<DollarSign size={18} />}
+          value={`₹${view.earnings.toFixed(2)}`}
+          icon={<IndianRupee size={18} />}
           accent="bg-emerald-50 dark:bg-emerald-900/20"
           iconColor="text-emerald-600 dark:text-emerald-400"
           subtext={selectedSpace ? selectedSpace.title : 'All spaces combined'}
@@ -1177,7 +1177,7 @@ export function Dashboard({ provider }: DashboardProps) {
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} strokeOpacity={0.5} />
               <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 11 }} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 11 }} tickFormatter={(v) => `$${v}`} />
+              <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 11 }} tickFormatter={(v) => `₹${v}`} />
               <Tooltip content={<BarTip />} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
               <Bar dataKey="Earnings" fill="url(#eg)" radius={[8, 8, 0, 0]} />
             </BarChart>
@@ -1193,8 +1193,8 @@ export function Dashboard({ provider }: DashboardProps) {
               <p className="text-[10px] uppercase tracking-widest text-gray-500 mb-3">Revenue Snapshot</p>
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-2xl font-bold">${stats.revenueThisMonth.toFixed(2)}</p>
-                  <p className="text-xs text-gray-500 mt-1">vs ${stats.revenueLastMonth.toFixed(2)} last month</p>
+                  <p className="text-2xl font-bold">₹{stats.revenueThisMonth.toFixed(2)}</p>
+                  <p className="text-xs text-gray-500 mt-1">vs ₹{stats.revenueLastMonth.toFixed(2)} last month</p>
                 </div>
                 <span className={`flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full ${revPositive ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
                   {revPositive ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
@@ -1213,14 +1213,14 @@ export function Dashboard({ provider }: DashboardProps) {
                 sub={toStringSafe(selectedSpace.address) || 'No address'}
               />
               <div className="grid grid-cols-2 gap-3">
-                <MiniKpi label="Revenue"          value={`$${toNumberSafe(selectedSpace.revenue).toFixed(2)}`} />
-                <MiniKpi label="Bookings"         value={selectedSpace.bookings} />
-                <MiniKpi label="Completed"        value={selectedSpace.completedBookings ?? 0} />
-                <MiniKpi label="Pending"          value={selectedSpace.pendingRequests ?? 0} />
-                <MiniKpi label="Active"           value={selectedSpace.active} />
-                <MiniKpi label="Overdue"          value={selectedSpace.overdue} />
-                <MiniKpi label="Cancellation"     value={`${toNumberSafe(selectedSpace.cancellationRate).toFixed(1)}%`} />
-                <MiniKpi label="Avg Session"      value={`${toNumberSafe(selectedSpace.avgSessionMinutes).toFixed(0)} min`} />
+                <MiniKpi label="Revenue" value={`$${toNumberSafe(selectedSpace.revenue).toFixed(2)}`} />
+                <MiniKpi label="Bookings" value={selectedSpace.bookings} />
+                <MiniKpi label="Completed" value={selectedSpace.completedBookings ?? 0} />
+                <MiniKpi label="Pending" value={selectedSpace.pendingRequests ?? 0} />
+                <MiniKpi label="Active" value={selectedSpace.active} />
+                <MiniKpi label="Overdue" value={selectedSpace.overdue} />
+                <MiniKpi label="Cancellation" value={`${toNumberSafe(selectedSpace.cancellationRate).toFixed(1)}%`} />
+                <MiniKpi label="Avg Session" value={`${toNumberSafe(selectedSpace.avgSessionMinutes).toFixed(0)} min`} />
                 <MiniKpi label="Utilization (30d)" value={`${toNumberSafe(selectedSpace.utilization).toFixed(1)}%`} span />
               </div>
             </div>
@@ -1248,7 +1248,7 @@ export function Dashboard({ provider }: DashboardProps) {
                         <p className="text-xs text-gray-400 truncate">{toStringSafe(space.address)}</p>
                       </div>
                       <div className="text-right flex-shrink-0">
-                        <p className="text-sm font-semibold text-gray-900 dark:text-white">${toNumberSafe(space.revenue).toFixed(2)}</p>
+                        <p className="text-sm font-semibold text-gray-900 dark:text-white">₹{toNumberSafe(space.revenue).toFixed(2)}</p>
                         <p className="text-[10px] text-gray-400">{space.bookings} bookings</p>
                       </div>
                     </div>
@@ -1304,8 +1304,8 @@ export function Dashboard({ provider }: DashboardProps) {
               right={<ShieldCheck size={16} className="text-emerald-500" />}
             />
             <div className="flex flex-col gap-4">
-              <ProgressBar label="Utilization"       value={view.utilization}      color="bg-emerald-500" />
-              <ProgressBar label="Cancellation Rate" value={view.cancellationRate} color="bg-orange-400"  />
+              <ProgressBar label="Utilization" value={view.utilization} color="bg-emerald-500" />
+              <ProgressBar label="Cancellation Rate" value={view.cancellationRate} color="bg-orange-400" />
             </div>
           </div>
 

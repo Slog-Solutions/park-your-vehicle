@@ -1,33 +1,45 @@
-// src/context/RoleContext.tsx
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { useAuth } from "./AuthContext";
 
-type Role = "buyer" | "seller";
+type Role = "buyer" | "seller" | "none";
 interface RoleContextType {
   role: Role;
-  toggleRole: () => void;
+  setRole: (role: Role) => void;
+  toggleRole?: () => void; // kept optional for intermediate compilation compatibility
 }
 
 const RoleContext = createContext<RoleContextType | undefined>(undefined);
 
 export function RoleProvider({ children }: { children: React.ReactNode }) {
-  const [role, setRole] = useState<Role>(() => {
-    try {
-      const saved = localStorage.getItem("role");
-      return saved === "seller" ? "seller" : "buyer";
-    } catch {
-      return "buyer";
-    }
-  });
+  const { user } = useAuth();
+  const [role, setRoleState] = useState<Role>("buyer");
 
   useEffect(() => {
-    try {
-      localStorage.setItem("role", role);
-    } catch {}
-  }, [role]);
+    if (user) {
+      const uRole = (user as any).role;
+      if (uRole === "buyer" || uRole === "seller" || uRole === "none") {
+        setRoleState(uRole);
+      } else {
+        setRoleState("none");
+      }
+    } else {
+      setRoleState("buyer");
+    }
+  }, [user]);
 
-  const toggleRole = () => setRole((p) => (p === "buyer" ? "seller" : "buyer"));
+  const setRole = (newRole: Role) => {
+    setRoleState(newRole);
+  };
 
-  return <RoleContext.Provider value={{ role, toggleRole }}>{children}</RoleContext.Provider>;
+  const toggleRole = () => {
+    console.warn("toggleRole is deprecated and disabled because roles are now permanent.");
+  };
+
+  return (
+    <RoleContext.Provider value={{ role, setRole, toggleRole }}>
+      {children}
+    </RoleContext.Provider>
+  );
 }
 
 export function useRole() {

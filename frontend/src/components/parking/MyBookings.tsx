@@ -1518,6 +1518,17 @@ type Booking = {
   buyerRatedSeller?: boolean;
   sellerRatedBuyer?: boolean;
   finePaid?: boolean;
+
+  customerName?: string;
+  contactNumber?: string;
+  vehicleNumber?: string;
+  vehicleType?: string;
+  vehicleModel?: string;
+  chassisNumber?: string;
+  bookingType?: string;
+  paymentMethod?: string;
+  invoiceNumber?: string;
+  invoiceUrl?: string;
 };
 
 // ── NEW: QR payment data shape ──
@@ -1554,6 +1565,7 @@ const MyBookings: React.FC = () => {
 
   const [showPriceBreakdown, setShowPriceBreakdown] = useState<Record<string, boolean>>({});
   const [showFineBreakdown, setShowFineBreakdown] = useState<Record<string, boolean>>({});
+  const [showBookingDetails, setShowBookingDetails] = useState<Record<string, boolean>>({});
 
   // ── NEW: Payment method modal state ──
   const [payMethodModal, setPayMethodModal] = useState<{ open: boolean; booking: Booking | null }>({
@@ -2338,6 +2350,14 @@ socketRef.current.on("booking-completed", (payload: any) => {
     return `${hrs}h ${mins}m`;
   };
 
+  const formatVehicleType = (vt?: string) => {
+    if (!vt) return '—';
+    if (vt === 'twoWheeler') return 'Two Wheeler';
+    if (vt === 'fourWheeler') return 'Four Wheeler';
+    if (vt === 'heavyWheeler') return 'Heavy Wheeler';
+    return vt.charAt(0).toUpperCase() + vt.slice(1);
+  };
+
   const FILTERS = [
     { id: 'all',       label: 'All' },
     { id: 'upcoming',  label: 'Upcoming' },
@@ -2729,6 +2749,78 @@ socketRef.current.on("booking-completed", (payload: any) => {
                   )}
                 </div>
 
+                {/* ── Booking Details Button & Panel ── */}
+                <div className="px-5 pb-4">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setShowBookingDetails((prev) => ({
+                        ...prev,
+                        [booking._id]: !prev[booking._id],
+                      }))
+                    }
+                    className="flex w-full items-center justify-between rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3 transition-all hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="text-[12px] font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                        Booking Details
+                      </span>
+                    </div>
+                    <span
+                      className="text-slate-500 text-xs transition-transform duration-200"
+                      style={{ display: "inline-block", transform: showBookingDetails[booking._id] ? "rotate(180deg)" : "rotate(0deg)" }}
+                    >
+                      ▼
+                    </span>
+                  </button>
+
+                  {showBookingDetails[booking._id] && (
+                    <div className="mt-2 rounded-2xl bg-slate-50/50 border border-slate-200 px-4 py-3.5 space-y-2.5 animate-fadeIn dark:bg-slate-800/30 dark:border-slate-700">
+                      <div className="grid grid-cols-2 gap-y-2.5 gap-x-4 text-[12px] text-left">
+                        <div>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Customer Name</p>
+                          <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.customerName || (booking as any).user?.name || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Contact Number</p>
+                          <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.contactNumber || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Vehicle Number</p>
+                          <p className="font-extrabold text-slate-800 dark:text-slate-200 uppercase">{booking.vehicleNumber || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Vehicle Model / Type</p>
+                          <p className="font-extrabold text-slate-800 dark:text-slate-200 capitalize">
+                            {booking.vehicleModel ? `${booking.vehicleModel} · ` : ''}
+                            {booking.vehicleType ? formatVehicleType(booking.vehicleType) : '—'}
+                          </p>
+                        </div>
+                        {booking.chassisNumber && (
+                          <div>
+                            <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Chassis Number</p>
+                            <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.chassisNumber}</p>
+                          </div>
+                        )}
+                        <div>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Booking Mode</p>
+                          <p className="font-extrabold text-slate-800 dark:text-slate-200 capitalize">{booking.bookingType || 'Buyer'}</p>
+                        </div>
+                        <div>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Payment Mode</p>
+                          <p className="font-extrabold text-slate-800 dark:text-slate-200 capitalize">{booking.paymentMethod || 'Razorpay'}</p>
+                        </div>
+                        {booking.invoiceNumber && (
+                          <div>
+                            <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Invoice Number</p>
+                            <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.invoiceNumber}</p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 {/* ── Alert banners ── */}
                 <div className="px-5 space-y-2 pb-2">
                   {isBookingActive && !isNaN(endTs) && now < endTs && (
@@ -2814,17 +2906,6 @@ socketRef.current.on("booking-completed", (payload: any) => {
                         </button>
                       </div>
 
-                      {booking.paymentStatus === "paid" && (
-                        <button
-                          type="button"
-                          onClick={() => handleDownloadInvoice(booking._id)}
-                          className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white active:scale-[0.98] transition-transform"
-                          style={{ background: 'linear-gradient(135deg,#0f766e,#14b8a6)' }}
-                        >
-                          <FaFileInvoice />
-                          Download Invoice PDF
-                        </button>
-                      )}
                       <button type="button" onClick={() => handleExtendAndPay(booking)}
                         className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-[13px] font-extrabold text-white active:scale-[0.98] transition-transform"
                         style={{ background: 'linear-gradient(135deg, #7C3AED, #A855F7)' }}>
@@ -2964,6 +3045,18 @@ socketRef.current.on("booking-completed", (payload: any) => {
                     <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-50 border border-emerald-100 py-3 text-[12px] font-bold text-emerald-600">
                       <FaCheckCircle className="text-xs" /> You rated this provider
                     </div>
+                  )}
+
+                  {booking.paymentStatus === "paid" && (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadInvoice(booking._id)}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white active:scale-[0.98] transition-transform"
+                      style={{ background: 'linear-gradient(135deg,#0f766e,#14b8a6)' }}
+                    >
+                      <FaFileInvoice />
+                      Download Invoice PDF
+                    </button>
                   )}
                 </div>
 

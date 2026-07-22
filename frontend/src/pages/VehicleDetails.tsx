@@ -8,6 +8,7 @@ import {
 } from 'react-icons/md';
 import { FiMinus, FiPlus, FiInfo } from 'react-icons/fi';
 import DatePicker from 'react-datepicker';
+const ReactDatePicker = (DatePicker as any).default || DatePicker;
 import 'react-datepicker/dist/react-datepicker.css';
 
 // ─── constants ────────────────────────────────────────────────────────────────
@@ -183,7 +184,7 @@ function DateTimeCard({
         {/* Date */}
         <div className="flex items-center gap-2 px-3 py-3">
           <MdCalendarToday className="text-[14px] flex-shrink-0" style={{ color: MUTED }} />
-          <DatePicker
+          <ReactDatePicker
             selected={date}
             onChange={onDateChange}
             minDate={minDate ?? new Date()}
@@ -267,6 +268,9 @@ export default function VehicleDetails() {
   const [formErrors, setFormErrors]       = useState<Record<string, string>>({});
   const [loading, setLoading]             = useState(false);
 
+  const [space, setSpace]                 = useState<any>(null);
+  const [spaceLoading, setSpaceLoading]   = useState(true);
+
   // ── fetch vehicles ────────────────────────────────────────────────────────
   useEffect(() => {
     (async () => {
@@ -280,6 +284,106 @@ export default function VehicleDetails() {
       finally { setFetchLoading(false); }
     })();
   }, []);
+
+  // ── fetch parking space details ────────────────────────────────────────────
+  useEffect(() => {
+    if (!spaceId) {
+      setSpaceLoading(false);
+      return;
+    }
+    (async () => {
+      try {
+        const res = await fetch(`${import.meta.env.VITE_BASE_URL}/api/parking/${spaceId}`, {
+          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setSpace(data);
+        }
+      } catch (err) {
+        console.error("Error fetching parking space:", err);
+      } finally {
+        setSpaceLoading(false);
+      }
+    })();
+  }, [spaceId]);
+
+  // Selected vehicle normalized key
+  const vehicleKey = (() => {
+    if (!selectedVehicle) return 'fourWheeler';
+    const vType = getVehicleType(selectedVehicle);
+    return vType === 'two' ? 'twoWheeler' : vType === 'heavy' ? 'heavyWheeler' : 'fourWheeler';
+  })();
+
+  const isHourlySupported = (() => {
+    if (spaceLoading) return true;
+    if (!space || !selectedVehicle) return true;
+    const slabs = space.pricing?.hourly?.[vehicleKey]?.slabs;
+    return Array.isArray(slabs) && slabs.length > 0;
+  })();
+
+  const isDaySupported = (() => {
+    if (spaceLoading) return true;
+    if (!space || !selectedVehicle) return true;
+    const dayPrice = space.pricing?.day?.[vehicleKey];
+    return typeof dayPrice === 'number' && dayPrice > 0;
+  })();
+
+  const hasAnyPricingConfigured = isHourlySupported || isDaySupported;
+  const showHourlyTab = !hasAnyPricingConfigured || isHourlySupported;
+  const showDayTab = !hasAnyPricingConfigured || isDaySupported;
+
+  const dynamicSlabs = (() => {
+    if (!space || !space.pricing?.hourly?.[vehicleKey]?.slabs || space.pricing.hourly[vehicleKey].slabs.length === 0) {
+      return [
+        { label: '0–2 hr', apply: 2, min: 2, max: 2 },
+        { label: '2–5 hr', apply: 5, min: 3, max: 5 },
+        { label: '5–12 hr', apply: 12, min: 6, max: 12 },
+        { label: '12–24 hr', apply: 24, min: 13, max: 24 },
+        { label: '> 24 hr', apply: 25, min: 25, max: 720 },
+      ];
+    }
+
+    const dbSlabs = space.pricing.hourly[vehicleKey].slabs;
+    const sorted = [...dbSlabs].sort((a: any, b: any) => a.fromHour - b.fromHour);
+
+    return sorted.map((slab: any) => {
+      const from = slab.fromHour;
+      const to = slab.toHour;
+      
+      let label = '';
+      let apply = to;
+      let min = from === 0 ? to : from + 1;
+      let max = to;
+
+      if (to >= 720 || to === 999 || to === 1000) {
+        label = `> ${from} hr`;
+        apply = from + 1;
+        min = from + 1;
+        max = 720;
+      } else {
+        label = `${from}–${to} hr`;
+      }
+
+      return { label, apply, min, max };
+    });
+  })();
+
+  // ── Auto-adjust durationType based on supported pricing ──────────────────
+  useEffect(() => {
+    if (!selectedVehicle || !space) return;
+    const slabs = space.pricing?.hourly?.[vehicleKey]?.slabs;
+    const hasHourly = Array.isArray(slabs) && slabs.length > 0;
+    
+    const dayPrice = space.pricing?.day?.[vehicleKey];
+    const hasDay = typeof dayPrice === 'number' && dayPrice > 0;
+    
+    if (hasHourly && !hasDay) {
+      setDurationType('hourly');
+    } else if (!hasHourly && hasDay) {
+      setDurationType('day');
+    }
+  }, [selectedVehicle, space, vehicleKey]);
 
   // ── prefill from incoming state ───────────────────────────────────────────
   useEffect(() => {
@@ -335,8 +439,9 @@ export default function VehicleDetails() {
 
   const handleSlabSelect = (i: number) => {
     setSlabIndex(i);
-    setExactHours(SLAB_APPLY[i]);
-    applyDuration(SLAB_APPLY[i]);
+    const applyVal = dynamicSlabs[i]?.apply ?? 2;
+    setExactHours(applyVal);
+    applyDuration(applyVal);
   };
 
   const handleExactHourChange = (val: number) => {
@@ -417,7 +522,7 @@ export default function VehicleDetails() {
           startTime: startDT.toISOString(),
           endTime:   endDT.toISOString(),
           vehicleNumber: selectedVehicle.licensePlate,
-          vehicleType:   selectedVehicle.vehicleType ?? selectedVehicle.model,
+          vehicleType:   vehicleKey,
           vehicleModel:  selectedVehicle.model,
           contactNumber,
           chassisNumber: selectedVehicle.chassisNumber,
@@ -557,36 +662,42 @@ export default function VehicleDetails() {
 
               {/* Duration type tabs */}
               <div className="flex gap-2.5 mb-4">
-                {(['hourly', 'day'] as const).map((type) => {
-                  const selected = durationType === type;
-                  const label = type === 'hourly' ? 'Hourly' : 'Day';
-                  return (
-                    <button
-                      key={type}
-                      onClick={() => handleDurationTypeChange(type)}
-                      className="flex-1 py-3.5 rounded-[14px] text-[13px] font-extrabold transition-all"
-                      style={{
-                        backgroundColor: selected ? '#FFE4E6' : 'white',
-                        border: `${selected ? 1.6 : 1.2}px solid ${selected ? RED : BORDER}`,
-                        color: selected ? RED : '#6B7280',
-                      }}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
+                {(['hourly', 'day'] as const)
+                  .filter((type) => {
+                    if (type === 'hourly') return showHourlyTab;
+                    if (type === 'day') return showDayTab;
+                    return true;
+                  })
+                  .map((type) => {
+                    const selected = durationType === type;
+                    const label = type === 'hourly' ? 'Hourly' : 'Day';
+                    return (
+                      <button
+                        key={type}
+                        onClick={() => handleDurationTypeChange(type)}
+                        className="flex-1 py-3.5 rounded-[14px] text-[13px] font-extrabold transition-all"
+                        style={{
+                          backgroundColor: selected ? '#FFE4E6' : 'white',
+                          border: `${selected ? 1.6 : 1.2}px solid ${selected ? RED : BORDER}`,
+                          color: selected ? RED : '#6B7280',
+                        }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
               </div>
 
               {/* ── Hourly slabs ── */}
               {durationType === 'hourly' && (
                 <>
                   <div className="flex gap-2.5 overflow-x-auto pb-1 mb-3 no-scrollbar">
-                    {SLAB_LABELS.map((lbl, i) => {
+                    {dynamicSlabs.map((slab, i) => {
                       const selected = slabIndex !== null && i <= slabIndex;
                       const exact    = slabIndex === i;
                       return (
                         <button
-                          key={lbl}
+                          key={slab.label}
                           onClick={() => handleSlabSelect(i)}
                           className="flex-shrink-0 rounded-[14px] px-3.5 py-2.5 text-[13px] font-extrabold transition-all"
                           style={{
@@ -595,7 +706,7 @@ export default function VehicleDetails() {
                             color: selected ? 'white' : DARK,
                           }}
                         >
-                          {lbl}
+                          {slab.label}
                         </button>
                       );
                     })}
@@ -613,21 +724,27 @@ export default function VehicleDetails() {
                       </div>
                       <div className="flex items-center gap-3">
                         <button
-                          onClick={() => exactHours > SLAB_MIN[slabIndex] && handleExactHourChange(exactHours - 1)}
+                          onClick={() => {
+                            const minVal = dynamicSlabs[slabIndex]?.min ?? 1;
+                            if (exactHours > minVal) handleExactHourChange(exactHours - 1);
+                          }}
                           className="w-8 h-8 rounded-[8px] flex items-center justify-center transition-colors"
-                          style={{ backgroundColor: exactHours > SLAB_MIN[slabIndex] ? '#FFE4E6' : '#F6F7F9' }}
+                          style={{ backgroundColor: exactHours > (dynamicSlabs[slabIndex]?.min ?? 1) ? '#FFE4E6' : '#F6F7F9' }}
                         >
-                          <FiMinus className="text-[16px]" style={{ color: exactHours > SLAB_MIN[slabIndex] ? RED : MUTED }} />
+                          <FiMinus className="text-[16px]" style={{ color: exactHours > (dynamicSlabs[slabIndex]?.min ?? 1) ? RED : MUTED }} />
                         </button>
                         <span className="w-14 text-center text-[15px] font-black" style={{ color: DARK }}>
                           {exactHours} hr
                         </span>
                         <button
-                          onClick={() => exactHours < SLAB_MAX[slabIndex] && handleExactHourChange(exactHours + 1)}
+                          onClick={() => {
+                            const maxVal = dynamicSlabs[slabIndex]?.max ?? 24;
+                            if (exactHours < maxVal) handleExactHourChange(exactHours + 1);
+                          }}
                           className="w-8 h-8 rounded-[8px] flex items-center justify-center transition-colors"
-                          style={{ backgroundColor: exactHours < SLAB_MAX[slabIndex] ? '#FFE4E6' : '#F6F7F9' }}
+                          style={{ backgroundColor: exactHours < (dynamicSlabs[slabIndex]?.max ?? 24) ? '#FFE4E6' : '#F6F7F9' }}
                         >
-                          <FiPlus className="text-[16px]" style={{ color: exactHours < SLAB_MAX[slabIndex] ? RED : MUTED }} />
+                          <FiPlus className="text-[16px]" style={{ color: exactHours < (dynamicSlabs[slabIndex]?.max ?? 24) ? RED : MUTED }} />
                         </button>
                       </div>
                     </div>

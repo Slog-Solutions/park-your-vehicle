@@ -19,7 +19,7 @@ const logoUrl = "/Park_your_Vehicle_log.png";
 export default function Navbar() {
   // NOTE: we request refreshUser so Navbar always shows up-to-date kycStatus
   const { isAuthenticated, logout, user, refreshUser } = useAuth();
-  const { role, toggleRole } = useRole();
+  const { role } = useRole();
 
   // SSR-safe window usage for initial state
   const [isMobile, setIsMobile] = useState<boolean>(
@@ -36,9 +36,6 @@ export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate(); // ✅ NEW
 
-  const guardNav = (path: string) => (_e: React.MouseEvent) => {
-    navigate(path);
-  };
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -135,7 +132,6 @@ export default function Navbar() {
               {!shouldShowKYC && role === "seller" && (
                 <Link
                   to="/register-parking"
-                  onClick={guardNav("/register-parking")}
                   className={`flex flex-col items-center ${getNavItemClass("/register-parking")}`}
                 >
                   <MdMap className="h-6 w-6" />
@@ -147,7 +143,6 @@ export default function Navbar() {
               {role === "buyer" && (
                 <Link
                   to="/bookings"
-                  onClick={guardNav("/bookings")}
                   className={`flex flex-col items-center ${getNavItemClass("/bookings")}`}
                 >
                   <Calendar className="h-6 w-6" />
@@ -157,38 +152,25 @@ export default function Navbar() {
 
               {/* Dashboard (seller) — gated */}
               {role === "seller" && (
-                <Link
-                  to="/dashboard"
-                  onClick={guardNav("/dashboard")}
+                <button
+                  onClick={() => navigate('/dashboard?page=dashboard')}
                   className={`flex flex-col items-center ${getNavItemClass("/dashboard")}`}
                 >
                   <LayoutDashboard className="h-6 w-6" />
                   <span className="text-xs mt-1 font-medium">Dashboard</span>
-                </Link>
+                </button>
               )}
 
               {/* Profile — gated */}
               <Link
                 to="/profileuser"
-                onClick={guardNav("/profileuser")}
                 className={`flex flex-col items-center ${getNavItemClass("/profileuser")}`}
               >
                 <UserIcon className="h-6 w-6" />
                 <span className="text-xs mt-1 font-medium">{(user as any)?.name || "Profile"}</span>
               </Link>
 
-              {/* Role Toggle - Mobile */}
-              <button
-                onClick={toggleRole}
-                className={`flex flex-col items-center px-2 py-1 rounded-lg border-2 ${
-                  role === "seller"
-                    ? "border-red-500 bg-red-50 text-red-600"
-                    : "border-green-500 bg-green-50 text-green-600"
-                }`}
-                title={`Switch to ${role === "buyer" ? "seller" : "buyer"}`}
-              >
-                <span className="text-xs font-medium capitalize">{role}</span>
-              </button>
+
 
               <button
                 onClick={() => setShowLogoutDialog(true)}
@@ -228,11 +210,20 @@ export default function Navbar() {
     <nav className="bg-white shadow-lg z-50 relative dark:bg-gray-900 dark:border-b dark:border-gray-800">
       <div className="w-full px-4 sm:px-6 lg:px-10">
         <div className="flex justify-between h-16 items-center">
-          <div className="flex items-center">
+          <div className="flex items-center space-x-3">
             <Link to="/" className="flex items-center space-x-2">
               <img className="h-6 w-6" src={logoUrl} alt="ParkYourVehicles" />
               <span className="font-bold text-xl text-gray-900 dark:text-gray-100">ParkYourVehicles</span>
             </Link>
+            {isAuthenticated && (
+              <span className={`text-xs uppercase font-extrabold px-2.5 py-0.5 rounded-full border transition-all ${
+                role === 'seller'
+                  ? 'bg-red-50 text-red-600 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
+                  : 'bg-green-50 text-green-600 border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-900/50'
+              }`}>
+                {role}
+              </span>
+            )}
           </div>
 
           <div className="hidden lg:flex items-center space-x-6">
@@ -256,7 +247,6 @@ export default function Navbar() {
                 {!shouldShowKYC && role === "seller" && (
                   <Link
                     to="/register-parking"
-                    onClick={guardNav("/register-parking")}
                     className={`flex items-center space-x-1 ${getNavItemClass("/register-parking")}`}
                   >
                     <MdMap className="h-5 w-5" />
@@ -268,7 +258,6 @@ export default function Navbar() {
                 {role === "buyer" && (
                   <Link
                     to="/bookings"
-                    onClick={guardNav("/bookings")}
                     className={`flex items-center space-x-1 ${getNavItemClass("/bookings")}`}
                   >
                     <MdCalendarMonth className="h-5 w-5" />
@@ -278,51 +267,25 @@ export default function Navbar() {
 
                 {/* Dashboard (seller) — gated */}
                 {role === "seller" && (
-                  <Link
-                    to="/dashboard"
-                    onClick={guardNav("/dashboard")}
+                  <button
+                    onClick={() => navigate('/dashboard?page=dashboard')}
                     className={`flex items-center space-x-1 ${getNavItemClass("/dashboard")}`}
                   >
                     <MdDashboard className="h-6 w-6" />
                     <span>Dashboard</span>
-                  </Link>
+                  </button>
                 )}
 
                 {/* Profile — gated */}
                 <Link
                   to="/profileuser"
-                  onClick={guardNav("/profileuser")}
                   className={`flex items-center space-x-1 ${getNavItemClass("/profileuser")}`}
                 >
                   <MdPerson className="h-5 w-5" />
                   <span>{(user as any)?.name || "Profile"}</span>
                 </Link>
 
-                {/* Role Toggle */}
-                <button
-                  onClick={toggleRole}
-                  className={`flex items-center space-x-2 px-3 py-1.5 rounded-full border-2 transition-all ${
-                    role === "seller"
-                      ? "border-red-500 bg-red-50 text-red-600"
-                      : "border-green-500 bg-green-50 text-green-600"
-                  }`}
-                  title={`Switch to ${role === "buyer" ? "seller" : "buyer"}`}
-                >
-                  <span className="text-sm font-medium capitalize">{role}</span>
-                  <svg
-                    className="w-4 h-4"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"
-                    />
-                  </svg>
-                </button>
+
 
                 <button
                             type="button"

@@ -45,7 +45,7 @@ export function BottomNav({ currentPage, onNavigate, onOpenDrawer, ticketCount =
               key={id}
               onClick={() => onNavigate(id)}
               className={`flex flex-col items-center py-3 flex-1 transition-colors duration-200 relative ${
-                isActive ? 'text-primary-500' : 'text-gray-600 dark:text-gray-400'
+                isActive ? 'text-teal-600' : 'text-gray-600 dark:text-gray-400'
               }`}
             >
               <div className="relative">

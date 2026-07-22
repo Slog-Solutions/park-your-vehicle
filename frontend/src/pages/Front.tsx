@@ -15,9 +15,11 @@ import {
   Navigation2,
   Search,
   ShieldCheck,
+  ShieldAlert,
   Sparkles,
   Star,
   TimerReset,
+  Receipt,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -134,6 +136,20 @@ export default function Front({ onProceed }: Props) {
   const [isPassesOpen, setIsPassesOpen] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
   const [activeBanner, setActiveBanner] = useState(0);
+  const [showKycPrompt, setShowKycPrompt] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      const kycRaw = (user.kycStatus || '').toLowerCase();
+      const isKycVerified = ['approved', 'verified', 'done'].includes(kycRaw);
+      const isKycSubmitted = kycRaw === 'submitted';
+      const promptShown = localStorage.getItem('kyc_prompt_shown');
+      if (!isKycVerified && !isKycSubmitted && !promptShown) {
+        setShowKycPrompt(true);
+        localStorage.setItem('kyc_prompt_shown', 'true');
+      }
+    }
+  }, [user]);
 
   useEffect(() => {
     if (reduceMotion) return;
@@ -164,9 +180,15 @@ export default function Front({ onProceed }: Props) {
   }, []);
 
   const openSearch = useCallback(() => {
-    setIsSearchOpen(true);
+    navigate('/', {
+      replace: true,
+      state: {
+        showHome: true,
+        showEasyParkingPopup: true
+      }
+    });
     onProceed?.();
-  }, [onProceed]);
+  }, [navigate, onProceed]);
 
   const quickActions = useMemo(
     () => [
@@ -176,6 +198,7 @@ export default function Front({ onProceed }: Props) {
       { icon: icoOffers, label: 'Offers', action: openSearch },
       { icon: icoMyVehicles, label: 'Vehicles', action: () => navigate('/check-vehicle') },
       { icon: icoTicket, label: 'Passes', action: () => setIsPassesOpen(true) },
+      { icon: Receipt, label: 'Recharge', action: () => navigate('/recharge-bills') },
       { icon: icoRate, label: 'Ratings', action: openSearch },
       { icon: icoProfile, label: 'Profile', action: () => navigate('/profileuser') },
     ],
@@ -267,7 +290,7 @@ export default function Front({ onProceed }: Props) {
             src={heroSlides[activeSlide].url}
             alt=""
             className="absolute inset-0 h-full w-full object-cover"
-            fetchPriority={activeSlide === 0 ? 'high' : 'auto'}
+            fetchpriority={activeSlide === 0 ? 'high' : 'auto'}
             loading="eager"
             initial={{ opacity: 0, scale: reduceMotion ? 1 : 1.05 }}
             animate={{ opacity: 0.66, scale: 1 }}
@@ -415,7 +438,7 @@ export default function Front({ onProceed }: Props) {
             </span>
           </motion.button>
 
-          <motion.div {...reveal} className="mx-auto mt-4 grid max-w-[1220px] gap-3 sm:grid-cols-4 lg:grid-cols-8">
+          <motion.div {...reveal} className="mx-auto mt-4 grid max-w-[1220px] gap-3 sm:grid-cols-4 lg:grid-cols-9">
             {quickActions.map((item, index) => (
               <motion.button
                 key={item.label}
@@ -430,7 +453,11 @@ export default function Front({ onProceed }: Props) {
                 className="flex min-h-[96px] flex-col items-center justify-center gap-3 rounded-lg bg-white p-4 text-center shadow-sm ring-1 ring-black/5 transition hover:shadow-xl hover:shadow-black/[0.07]"
               >
                 <span className="grid h-11 w-11 place-items-center rounded-lg bg-[#f5f3ee]">
-                  <img src={item.icon} alt="" className="h-7 w-7 object-contain" loading="lazy" decoding="async" />
+                  {typeof item.icon === 'string' ? (
+                    <img src={item.icon} alt="" className="h-7 w-7 object-contain" loading="lazy" decoding="async" />
+                  ) : (
+                    <item.icon className="h-6 w-6 text-emerald-650" />
+                  )}
                 </span>
                 <span className="text-sm font-bold text-black/78">{item.label}</span>
               </motion.button>
@@ -907,6 +934,47 @@ export default function Front({ onProceed }: Props) {
                   No recommendation available right now.
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showKycPrompt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center animate-fadeIn">
+          {/* Overlay backdrop */}
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowKycPrompt(false)} />
+          {/* Modal Container */}
+          <div className="relative z-[60] w-[min(420px,92%)] rounded-3xl bg-white p-6 shadow-2xl border border-slate-100 text-left">
+            <div className="flex flex-col items-center text-center">
+              {/* Shield Icon */}
+              <div className="w-16 h-16 rounded-[20px] bg-amber-50 border border-amber-100 flex items-center justify-center mb-4">
+                <ShieldAlert className="text-amber-500 text-3xl" />
+              </div>
+              
+              <h3 className="text-[18px] font-black text-slate-800 tracking-tight">Identity Verification Required</h3>
+              <p className="mt-2 text-xs leading-relaxed text-slate-500 font-semibold max-w-sm">
+                Verify your identity using your government authorized Driving License or DigiLocker account to ensure hassle-free bookings.
+              </p>
+            </div>
+
+            <div className="mt-6 flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowKycPrompt(false);
+                  navigate('/kyc');
+                }}
+                className="w-full h-11 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition active:scale-[0.98]"
+              >
+                Verify KYC Now
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowKycPrompt(false)}
+                className="w-full h-11 bg-slate-50 hover:bg-slate-100 text-slate-600 font-extrabold text-xs rounded-xl flex items-center justify-center transition active:scale-[0.98] border border-slate-200"
+              >
+                Remind Me Later
+              </button>
             </div>
           </div>
         </div>

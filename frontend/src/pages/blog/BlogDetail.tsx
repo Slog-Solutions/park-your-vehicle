@@ -47,7 +47,7 @@ export default function BlogDetail() {
           src={blog.featuredImage}
           alt={blog.title}
           loading="eager"
-          fetchPriority="high"
+          fetchpriority="high"
           className="h-full w-full object-cover opacity-55"
         />
         <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.18),rgba(0,0,0,0.32),rgba(0,0,0,0.85))]" />

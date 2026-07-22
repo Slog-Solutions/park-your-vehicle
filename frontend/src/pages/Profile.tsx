@@ -11,7 +11,6 @@ import {
 } from "react-icons/md";
 
 // helpers
-
 function getInitials(name?: string) {
   const parts = (name || "").trim().split(" ").filter(Boolean);
   if (!parts.length) return "U";
@@ -25,7 +24,6 @@ function formatAadhar(num?: string) {
 }
 
 // InfoTile
-
 function InfoTile({
   iconBg, icon, label, value,
   isFirst = false, showArrow = false, onClick,
@@ -50,17 +48,16 @@ function InfoTile({
           {icon}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-[14px] font-semibold leading-tight text-gray-800">{label}</p>
-          <p className="text-[12px] mt-0.5 truncate text-gray-400">{value}</p>
+          <p className="text-[14px] font-semibold leading-tight text-gray-800 dark:text-gray-200">{label}</p>
+          <p className="text-[12px] mt-0.5 truncate text-gray-400 dark:text-gray-500">{value}</p>
         </div>
-        {showArrow && <MdChevronRight className="flex-shrink-0 text-xl text-gray-300" />}
+        {showArrow && <MdChevronRight className="flex-shrink-0 text-xl text-gray-300 dark:text-gray-600" />}
       </div>
     </div>
   );
 }
 
 // ToggleTile
-
 function ToggleTile({
   iconBg, icon, label, value, isFirst = false, toggled, onToggle,
 }: {
@@ -78,13 +75,13 @@ function ToggleTile({
           {icon}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-[14px] font-semibold leading-tight text-gray-800">{label}</p>
-          <p className="text-[12px] mt-0.5 text-gray-400">{value}</p>
+          <p className="text-[14px] font-semibold leading-tight text-gray-800 dark:text-gray-200">{label}</p>
+          <p className="text-[12px] mt-0.5 text-gray-400 dark:text-gray-500">{value}</p>
         </div>
         <button
           type="button"
           onClick={() => onToggle(!toggled)}
-          className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${toggled ? "bg-indigo-600" : "bg-gray-300"}`}
+          className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${toggled ? "bg-[#1B7C63]" : "bg-gray-300 dark:bg-gray-600"}`}
         >
           <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${toggled ? "translate-x-6" : "translate-x-1"}`} />
         </button>
@@ -94,16 +91,15 @@ function ToggleTile({
 }
 
 // Field box helper
-
 function Field({ label, value, colored }: { label: string; value: React.ReactNode; colored?: string }) {
   return (
     <div>
-      <p className="text-[12px] font-semibold text-gray-400 mb-2">{label}</p>
-      <div className="rounded-xl border border-gray-100 bg-gray-50 px-4 py-3 text-[14px] truncate">
+      <p className="text-[12px] font-semibold text-gray-400 dark:text-gray-500 mb-2">{label}</p>
+      <div className="rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 px-4 py-3 text-[14px] truncate">
         {colored ? (
           <span className={colored}>{value}</span>
         ) : (
-          <span className="text-gray-700">{value || <span className="text-gray-300">-</span>}</span>
+          <span className="text-gray-700 dark:text-gray-300">{value || <span className="text-gray-300 dark:text-gray-600">-</span>}</span>
         )}
       </div>
     </div>
@@ -111,7 +107,6 @@ function Field({ label, value, colored }: { label: string; value: React.ReactNod
 }
 
 // Main component
-
 export default function Profile() {
   const API_BASE = import.meta.env.VITE_BASE_URL || "";
   const navigate = useNavigate();
@@ -127,35 +122,34 @@ export default function Profile() {
   const [notifications, setNotifications] = useState(true);
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-const [confirmStep, setConfirmStep] = useState(1);
-const [loadingDelete, setLoadingDelete] = useState(false);
+  const [confirmStep, setConfirmStep] = useState(1);
+  const [loadingDelete, setLoadingDelete] = useState(false);
 
-const handleDeleteAccount = async () => {
-  try {
-    setLoadingDelete(true);
-    const token = localStorage.getItem("token");
+  const handleDeleteAccount = async () => {
+    try {
+      setLoadingDelete(true);
+      const token = localStorage.getItem("token");
 
-    const res = await fetch(`${API_BASE}/api/auth/delete-account`, {
-      method: "DELETE",
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
+      const res = await fetch(`${API_BASE}/api/auth/delete-account`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
-    const data = await res.json();
+      const data = await res.json();
 
-    if (!res.ok) throw new Error(data.message);
+      if (!res.ok) throw new Error(data.message);
 
-    // logout after delete
-    localStorage.removeItem("token");
-    navigate("/login");
+      localStorage.removeItem("token");
+      navigate("/login");
 
-  } catch (err: any) {
-    alert(err.message || "Failed to delete account");
-  } finally {
-    setLoadingDelete(false);
-  }
-};
+    } catch (err: any) {
+      alert(err.message || "Failed to delete account");
+    } finally {
+      setLoadingDelete(false);
+    }
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -173,13 +167,19 @@ const handleDeleteAccount = async () => {
         if (mounted) setProfile(data);
         const headers = { Authorization: `Bearer ${token}` };
         const userId = data?._id || data?.id;
+        const role = data?.role || "buyer";
+        
+        // Fetch based on role
+        const bookingRoute = role === "seller" ? "provider-bookings" : "my-bookings";
+
         const [bRes, sRes, rRes] = await Promise.allSettled([
-          fetch(`${API_BASE}/api/booking/my-bookings`, { headers }),
+          fetch(`${API_BASE}/api/booking/${bookingRoute}`, { headers }),
           fetch(`${API_BASE}/api/parking/my-spaces`, { headers }),
           userId
             ? fetch(`${API_BASE}/api/ratings/user/${userId}`, { headers })
             : Promise.reject("no id"),
         ]);
+        
         if (mounted) {
           if (bRes.status === "fulfilled" && bRes.value.ok) {
             const d = await bRes.value.json();
@@ -207,6 +207,7 @@ const handleDeleteAccount = async () => {
   const kycRaw = (profile?.kycStatus || "").toLowerCase();
   const isVerified = ["approved", "verified", "done"].includes(kycRaw);
   const city = profile?.kycData?.city || profile?.userAddress?.city || profile?.city || "";
+  const role = profile?.role || "buyer";
 
   const memberSince = (() => {
     const d = profile?.createdAt || profile?.updatedAt;
@@ -216,7 +217,7 @@ const handleDeleteAccount = async () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F0F2F8]">
+      <div className="min-h-screen flex items-center justify-center bg-[#F4F6F9] dark:bg-gray-900">
         <LoadingScreen />
       </div>
     );
@@ -224,7 +225,7 @@ const handleDeleteAccount = async () => {
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F0F2F8] p-6 ">
+      <div className="min-h-screen flex items-center justify-center bg-[#F4F6F9] dark:bg-gray-900 p-6 ">
         <div className="text-center max-w-sm">
           <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-4">
             <MdErrorOutline className="text-3xl text-red-400" />
@@ -232,7 +233,7 @@ const handleDeleteAccount = async () => {
           <p className="text-[14px] text-gray-500 mb-4">{error}</p>
           <button
             onClick={() => setRefreshKey((k) => k + 1)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 text-white text-[13px] font-semibold"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1B7C63] text-white text-[13px] font-semibold"
           >
             <MdRefresh /> Retry
           </button>
@@ -242,16 +243,19 @@ const handleDeleteAccount = async () => {
   }
 
   const stats = [
-    { icon: <MdLocalParking className="text-[18px]" style={{ color: "#A5B4FC" }} />, value: bookingsCount, label: "Bookings", color: "#A5B4FC" },
-    { icon: <MdDashboard className="text-[18px]" style={{ color: "#6EE7B7" }} />, value: spacesCount, label: "Spaces", color: "#6EE7B7" },
-    { icon: <MdStar className="text-[18px]" style={{ color: "#FDE68A" }} />, value: ratingsGiven, label: "Ratings", color: "#FDE68A" },
+    { icon: <MdLocalParking className="text-[18px]" style={{ color: "#E8F5F1" }} />, value: bookingsCount, label: "Bookings", color: "#E8F5F1" },
+    { icon: <MdStar className="text-[18px]" style={{ color: "#A3D3C6" }} />, value: ratingsGiven, label: "Ratings", color: "#A3D3C6" },
   ];
 
-return (
-    <div className="min-h-screen bg-[#F0F2F8]  md:pb-0 pb-28">
+  if (role === "seller") {
+    stats.splice(1, 0, { icon: <MdDashboard className="text-[18px]" style={{ color: "#ffffff" }} />, value: spacesCount, label: "Spaces", color: "#ffffff" });
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F4F6F9] dark:bg-gray-900 md:pb-0 pb-28">
 
       {/* Header */}
-      <div className="relative overflow-hidden" style={{ background: "linear-gradient(135deg, #1f2125 0%, #352121 100%)" }}>
+      <div className="relative overflow-hidden bg-[#1B7C63]">
         <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/[0.07]" />
         <div className="pointer-events-none absolute -bottom-8 left-20 h-28 w-28 rounded-full bg-white/[0.05]" />
 
@@ -271,7 +275,7 @@ return (
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-[13px] font-semibold text-white active:scale-95 transition-all"
               style={{ background: "rgba(255,255,255,0.15)", border: "1px solid rgba(255,255,255,0.2)" }}
             >
-              <MdEdit className="text-emerald-300" /> Edit
+              <MdEdit className="text-white" /> Edit
             </button>
           </div>
         </div>
@@ -279,20 +283,19 @@ return (
         {/* Avatar + name */}
         <div className="relative px-5 pb-6 flex items-center gap-4">
           <div
-            className="w-[72px] h-[72px] rounded-full flex items-center justify-center flex-shrink-0"
-            style={{ background: "linear-gradient(135deg, #818CF8, #4F46E5)", border: "3px solid rgba(255,255,255,0.6)", boxShadow: "0 6px 20px rgba(0,0,0,0.25)" }}
+            className="w-[72px] h-[72px] rounded-full flex items-center justify-center flex-shrink-0 border-2 border-white shadow-lg bg-white text-[#1B7C63]"
           >
-            <span className="text-white font-black text-[26px] leading-none">{getInitials(profile?.name)}</span>
+            <span className="font-black text-[26px] leading-none">{getInitials(profile?.name)}</span>
           </div>
           <div>
             <h2 className="text-[19px] font-black text-white leading-tight capitalize">{profile?.name || "User"}</h2>
-            <p className="text-[12px] mt-0.5" style={{ color: "rgba(255,255,255,0.6)" }}>{profile?.email || ""}</p>
+            <p className="text-[12px] mt-0.5 text-[#A3D3C6]">{profile?.email || ""}</p>
             {isVerified ? (
-              <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-emerald-300">
+              <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-white bg-white/20 px-2 py-0.5 rounded-full">
                 <MdVerifiedUser className="text-[13px]" /> Verified
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-amber-300">
+              <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-amber-200 bg-amber-500/30 px-2 py-0.5 rounded-full">
                 <MdErrorOutline className="text-[13px]" /> Unverified
               </span>
             )}
@@ -300,27 +303,28 @@ return (
         </div>
 
         {/* Stats */}
-        <div className="relative grid grid-cols-3 gap-2 px-5 pb-6">
+        <div className={`relative grid ${stats.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-2 px-5 pb-6`}>
           {stats.map((s) => (
             <div
               key={s.label}
-              className="flex flex-col items-center gap-1 rounded-2xl py-3 px-2"
-              style={{ background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.18)" }}
+              className="flex flex-col items-center gap-1 rounded-2xl py-3 px-2 bg-white/10 border border-white/20 backdrop-blur-sm"
             >
               {s.icon}
               <span className="text-[18px] font-black leading-none" style={{ color: s.color }}>{s.value}</span>
-              <span className="text-[9px] font-bold" style={{ color: "rgba(255,255,255,0.5)" }}>{s.label}</span>
+              <span className="text-[10px] font-bold text-white/80">{s.label}</span>
             </div>
           ))}
         </div>
       </div>
 
-      {/* Body card — delete button now lives INSIDE this card */}
-      <div className=" my-8 mx-3  rounded-3xl bg-white shadow-[0_2px_16px_rgba(0,0,0,0.07)] overflow-hidden ">
-
+      {/* Body card */}
+      <div className="my-8 mx-3 rounded-3xl bg-white dark:bg-gray-800 shadow-sm overflow-hidden">
         {/* Personal Information */}
         <div className="px-7 pt-6 pb-2">
-          <p className="text-[11px] font-extrabold uppercase tracking-widest text-gray-400 mb-5">Personal Information</p>
+          <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#1B7C63] mb-5 flex items-center gap-2">
+            <div className="w-1.5 h-1.5 rounded-full bg-[#1B7C63]"></div>
+            Personal Information
+          </p>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-5">
             <Field label="Full Name" value={profile?.name} />
             <Field label="Email" value={profile?.email} />
@@ -330,7 +334,7 @@ return (
             <Field
               label="KYC Status"
               value={isVerified ? "Verified" : "Pending"}
-              colored={isVerified ? "text-green-600 font-semibold" : "text-amber-500 font-semibold"}
+              colored={isVerified ? "text-[#1B7C63] font-semibold" : "text-amber-500 font-semibold"}
             />
             <Field label="Member Since" value={memberSince} />
             {profile?.isAdharNumberGiven && (
@@ -339,28 +343,34 @@ return (
           </div>
         </div>
 
-        <div className="h-px bg-gray-100 mx-7 my-6" />
+        <div className="h-px bg-gray-100 dark:bg-gray-700 mx-7 my-6" />
 
         {/* Email section */}
         <div className="px-7 pb-2">
-          <p className="text-[11px] font-extrabold uppercase tracking-widest text-gray-400 mb-4">My Email Address</p>
-          <div className="flex items-center gap-4 py-3.5 px-4 rounded-xl border border-gray-100 bg-gray-50">
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-indigo-50">
-              <MdEmail className="text-[20px] text-red-500" />
+          <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#1B7C63] mb-4 flex items-center gap-2">
+            <div className="w-1.5 h-1.5 rounded-full bg-[#1B7C63]"></div>
+            My Email Address
+          </p>
+          <div className="flex items-center gap-4 py-3.5 px-4 rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-[#E8F5F1] dark:bg-green-900/30">
+              <MdEmail className="text-[20px] text-[#1B7C63] dark:text-[#A3D3C6]" />
             </div>
             <div className="min-w-0">
-              <p className="text-[14px] font-semibold text-gray-700 truncate">{profile?.email || "-"}</p>
-              <p className="text-[12px] text-gray-400 mt-0.5">Member since {memberSince}</p>
+              <p className="text-[14px] font-semibold text-gray-700 dark:text-gray-200 truncate">{profile?.email || "-"}</p>
+              <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-0.5">Member since {memberSince}</p>
             </div>
           </div>
         </div>
 
-        <div className="h-px bg-gray-100 mx-7 my-6" />
+        <div className="h-px bg-gray-100 dark:bg-gray-700 mx-7 my-6" />
 
         {/* Account & Settings */}
         <div className="px-7 pb-4">
-          <p className="text-[11px] font-extrabold uppercase tracking-widest text-gray-400 mb-2">Account & Settings</p>
-          {!isVerified && (
+          <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#1B7C63] mb-2 flex items-center gap-2">
+            <div className="w-1.5 h-1.5 rounded-full bg-[#1B7C63]"></div>
+            Account & Settings
+          </p>
+          {!isVerified ? (
             <InfoTile
               isFirst
               iconBg="rgba(245,158,11,0.10)"
@@ -370,27 +380,37 @@ return (
               showArrow
               onClick={() => navigate("/kyc")}
             />
+          ) : (
+            <InfoTile
+              isFirst
+              iconBg="rgba(27,124,99,0.10)"
+              icon={<MdBadge className="text-[20px]" style={{ color: "#1B7C63" }} />}
+              label="Update KYC"
+              value="Update your verified DL or DigiLocker info"
+              showArrow
+              onClick={() => navigate("/kyc?update=true")}
+            />
           )}
           <ToggleTile
             isFirst={isVerified}
-            iconBg="rgba(99,102,241,0.10)"
-            icon={<MdNotificationsNone className="text-[20px]" style={{ color: "#6366F1" }} />}
+            iconBg="rgba(27,124,99,0.10)"
+            icon={<MdNotificationsNone className="text-[20px]" style={{ color: "#1B7C63" }} />}
             label="Notifications"
             value="Manage push and email alerts"
             toggled={notifications}
             onToggle={setNotifications}
           />
           <InfoTile
-            iconBg="rgba(14,165,233,0.10)"
-            icon={<MdSecurity className="text-[20px]" style={{ color: "#0EA5E9" }} />}
+            iconBg="rgba(27,124,99,0.10)"
+            icon={<MdSecurity className="text-[20px]" style={{ color: "#1B7C63" }} />}
             label="Terms & Conditions"
             value="Read user platform terms"
             showArrow
             onClick={() => navigate("/terms")}
           />
           <InfoTile
-            iconBg="rgba(20,184,166,0.10)"
-            icon={<MdHelp className="text-[20px]" style={{ color: "#14B8A6" }} />}
+            iconBg="rgba(27,124,99,0.10)"
+            icon={<MdHelp className="text-[20px]" style={{ color: "#1B7C63" }} />}
             label="Help & Support"
             value="FAQs and contact support"
             showArrow
@@ -398,45 +418,44 @@ return (
           />
           {profile?.isAdharNumberGiven && (
             <InfoTile
-              iconBg="rgba(124,58,237,0.10)"
-              icon={<MdCreditCard className="text-[20px]" style={{ color: "#7C3AED" }} />}
+              iconBg="rgba(27,124,99,0.10)"
+              icon={<MdCreditCard className="text-[20px]" style={{ color: "#1B7C63" }} />}
               label="Aadhar Linked"
               value={formatAadhar(profile?.adharNumber)}
             />
           )}
         </div>
 
-        {/* Delete button — inside the card, separated by a divider */}
-        <div className="h-px bg-gray-100 mx-7" />
+        {/* Delete button */}
+        <div className="h-px bg-gray-100 dark:bg-gray-700 mx-7" />
         <div className="px-7 py-5">
           <button
             onClick={() => setShowDeleteModal(true)}
-            className="w-full py-3 rounded-xl text-red-600 font-semibold border border-red-200 bg-red-50 active:scale-95 transition-transform"
+            className="w-full py-3 rounded-xl text-red-600 font-semibold border border-red-200 bg-red-50 hover:bg-red-100 active:scale-95 transition-transform"
           >
             Delete Account
           </button>
         </div>
-
       </div>
 
-      {/* Delete Modal — unchanged */}
+      {/* Delete Modal */}
       {showDeleteModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl p-6 w-[90%] max-w-sm text-center">
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm text-center shadow-xl">
             {confirmStep === 1 ? (
               <>
                 <h3 className="text-lg font-bold text-gray-800 mb-2">Delete Account?</h3>
-                <p className="text-sm text-gray-500 mb-4">This action cannot be undone.</p>
+                <p className="text-sm text-gray-500 mb-6">This action cannot be undone.</p>
                 <div className="flex gap-3">
                   <button
                     onClick={() => setShowDeleteModal(false)}
-                    className="flex-1 py-2 rounded-xl bg-gray-100"
+                    className="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-semibold hover:bg-gray-200 transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     onClick={() => setConfirmStep(2)}
-                    className="flex-1 py-2 rounded-xl bg-red-500 text-white"
+                    className="flex-1 py-2.5 rounded-xl bg-red-500 text-white font-semibold hover:bg-red-600 transition-colors"
                   >
                     Continue
                   </button>
@@ -445,18 +464,18 @@ return (
             ) : (
               <>
                 <h3 className="text-lg font-bold text-red-600 mb-2">Final Confirmation ⚠️</h3>
-                <p className="text-sm text-gray-500 mb-4">Are you absolutely sure? Your account & data will be deleted.</p>
+                <p className="text-sm text-gray-500 mb-6">Are you absolutely sure? Your account & data will be permanently deleted.</p>
                 <div className="flex gap-3">
                   <button
                     onClick={() => { setConfirmStep(1); setShowDeleteModal(false); }}
-                    className="flex-1 py-2 rounded-xl bg-gray-100"
+                    className="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-semibold hover:bg-gray-200 transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     onClick={handleDeleteAccount}
                     disabled={loadingDelete}
-                    className="flex-1 py-2 rounded-xl bg-red-600 text-white"
+                    className="flex-1 py-2.5 rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700 transition-colors disabled:opacity-50"
                   >
                     {loadingDelete ? "Deleting..." : "Delete Permanently"}
                   </button>
@@ -469,3 +488,4 @@ return (
     </div>
   );
 }
+

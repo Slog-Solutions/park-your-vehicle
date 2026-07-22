@@ -26,6 +26,7 @@
 import express from 'express';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
+import QRCode from 'qrcode';
 import { protect, superAdminOnly } from '../middleware/auth.js';
 import Booking from '../models/Booking.js';
 import { scheduleBookingEndReminders } from '../utils/notificationScheduler.js';
@@ -42,8 +43,8 @@ import { generateInvoicePdf } from '../utils/generateInvovicePdf.js';
 
 const router = express.Router();
 
-const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID ;
-const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET ;
+const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID;
+const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
 
 // const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
 // if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
@@ -179,206 +180,206 @@ router.post("/webhook", async (req, res) => {
     }
 
     const event = JSON.parse(req.body.toString());
-    
+
     if (event.event === "payment.captured") {
 
-  const payment = event.payload.payment.entity;
+      const payment = event.payload.payment.entity;
 
-  const bookingId = payment.notes?.bookingId;
-  const type = payment.notes?.type || "normal";
+      const bookingId = payment.notes?.bookingId;
+      const type = payment.notes?.type || "normal";
 
-  if (!bookingId) return res.status(200).json({ received: true });
+      if (!bookingId) return res.status(200).json({ received: true });
 
-  const booking = await Booking.findById(bookingId);
+      const booking = await Booking.findById(bookingId);
 
-  if (!booking) return res.status(200).json({ received: true });
+      if (!booking) return res.status(200).json({ received: true });
 
-  if (booking.paymentStatus === "paid" && type !== "fine") {
-    return res.status(200).json({ received: true });
-  }
-
-
-  // 🔥 CHECK BEFORE MARKING PAID
-const parking = await ParkingSpace.findById(booking.parkingSpace);
-
-if (!parking) {
-  return res.status(404).json({ received: true });
-}
-
-const isPayOutWalkInWebhook = booking.bookingType === "walkin" && booking.paymentMode === "pay_out";
-const overlappingCount = isPayOutWalkInWebhook
-  ? 0
-  : await Booking.countDocuments({
-      parkingSpace: booking.parkingSpace,
-      startTime: { $lt: booking.endTime },
-      endTime: { $gt: booking.startTime },
-      status: "accepted",
-      paymentStatus: "paid"
-    });
-
-if (overlappingCount >= parking.totalSpots) {
-  console.warn("⚠️ Parking full during webhook");
-  return res.status(200).json({ received: true });
-}
-booking.paymentStatus = "paid";
-  booking.paymentMethod = "razorpay";
-  // booking.status = "accepted";
-  booking.paymentId = payment.id;
-  const paidAmount = payment.amount / 100;
-booking.totalPrice = paidAmount;
-
-// 🔥 HANDLE DIFFERENT TYPES SAFELY
-if (type === "fine") {
-  booking.overdueFinePaid = true;
-
-  // ✅ Only update if currently overdue
-  if (booking.status === "overdue") {
-    booking.status = "active";
-  }
-
-} else if (type === "buyer") {
-  // buyer QR flow
-  if (!["active", "overdue"].includes(booking.status)) {
-    booking.status = "accepted";
-  }
-
-} else {
-
-  if (booking.bookingType === "walkin") {
-    if (booking.paymentMode === "pay_out") {
-      booking.status = "completed";
-      booking.completedAt = new Date();
-      booking.sessionEndAt = new Date();
-      booking.endTime = booking.sessionEndAt;
-      booking.startedAt = booking.startedAt || new Date();
-    } else {
-      booking.status = "active";
-      booking.startedAt = new Date();
-
-      if (!booking.secondOtp) {
-        booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
+      if (booking.paymentStatus === "paid" && type !== "fine") {
+        return res.status(200).json({ received: true });
       }
 
-      console.log("[payment-webhook] sending walkin checkout otp", {
-        bookingId: booking._id.toString(),
-        hasContactNumber: Boolean(booking.contactNumber),
-      });
-      const smsSent = await sendBulkSms(booking.contactNumber, booking.secondOtp);
-      console.log("[payment-webhook] walkin checkout otp sms result", {
-        bookingId: booking._id.toString(),
-        sent: Boolean(smsSent),
-      });
-    }
 
-  } else {
+      // 🔥 CHECK BEFORE MARKING PAID
+      const parking = await ParkingSpace.findById(booking.parkingSpace);
 
-    if (!["active", "overdue"].includes(booking.status)) {
-      booking.status = "accepted";
-    }
+      if (!parking) {
+        return res.status(404).json({ received: true });
+      }
 
-  }
-
-}
-
-  // ✅ COUPON HANDLING (IMPORTANT)
-if (booking.coupon?.couponId) {
-  const coupon = await Coupon.findById(booking.coupon.couponId);
-
-  if (!coupon) {
-    console.warn("Coupon not found in webhook");
-  } else {
-    const vehicleNumber = booking.coupon.vehicleNumber;
-
-    // 🚫 prevent reuse
-    if (coupon.isUsedByVehicle(vehicleNumber)) {
-      console.warn("Coupon already used for vehicle:", vehicleNumber);
-    } else {
-      // ✅ mark used
-      await markCouponUsed(
-        booking.user,
-        coupon._id,
-        vehicleNumber
-      );
-
-      console.log("✅ Coupon marked used via QR:", coupon.code);
-    }
-  }
-}
-
-
-  await booking.save();
-
-  const populated = await Booking.findById(booking._id)
-  .populate("parkingSpace")
-  .populate("user", "name email");
-
-if (global.io) {
-  try {
-    global.io.emit("booking-updated", {
-      booking: populated
-    });
-
-    if (booking.user) {
-      global.io
-        .to(booking.user.toString())
-        .emit("booking-updated", { booking: populated });
-    }
-
-    if (isPayOutWalkInWebhook) {
-      const slotInfo = await getActiveSlotAvailability(booking.parkingSpace, booking.vehicleType);
-      if (slotInfo) {
-        global.io.emit("parking-updated", {
-          parkingId: slotInfo.parking._id.toString(),
-          availableSpots: slotInfo.availableSpots,
+      const isPayOutWalkInWebhook = booking.bookingType === "walkin" && booking.paymentMode === "pay_out";
+      const overlappingCount = isPayOutWalkInWebhook
+        ? 0
+        : await Booking.countDocuments({
+          parkingSpace: booking.parkingSpace,
+          startTime: { $lt: booking.endTime },
+          endTime: { $gt: booking.startTime },
+          status: "accepted",
+          paymentStatus: "paid"
         });
+
+      if (overlappingCount >= parking.totalSpots) {
+        console.warn("⚠️ Parking full during webhook");
+        return res.status(200).json({ received: true });
+      }
+      booking.paymentStatus = "paid";
+      booking.paymentMethod = "razorpay";
+      // booking.status = "accepted";
+      booking.paymentId = payment.id;
+      const paidAmount = payment.amount / 100;
+      booking.totalPrice = paidAmount;
+
+      // 🔥 HANDLE DIFFERENT TYPES SAFELY
+      if (type === "fine") {
+        booking.overdueFinePaid = true;
+
+        // ✅ Only update if currently overdue
+        if (booking.status === "overdue") {
+          booking.status = "active";
+        }
+
+      } else if (type === "buyer") {
+        // buyer QR flow
+        if (!["active", "overdue"].includes(booking.status)) {
+          booking.status = "accepted";
+        }
+
+      } else {
+
+        if (booking.bookingType === "walkin") {
+          if (booking.paymentMode === "pay_out") {
+            booking.status = "completed";
+            booking.completedAt = new Date();
+            booking.sessionEndAt = new Date();
+            booking.endTime = booking.sessionEndAt;
+            booking.startedAt = booking.startedAt || new Date();
+          } else {
+            booking.status = "active";
+            booking.startedAt = new Date();
+
+            if (!booking.secondOtp) {
+              booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
+            }
+
+            console.log("[payment-webhook] sending walkin checkout otp", {
+              bookingId: booking._id.toString(),
+              hasContactNumber: Boolean(booking.contactNumber),
+            });
+            const smsSent = await sendBulkSms(booking.contactNumber, booking.secondOtp);
+            console.log("[payment-webhook] walkin checkout otp sms result", {
+              bookingId: booking._id.toString(),
+              sent: Boolean(smsSent),
+            });
+          }
+
+        } else {
+
+          if (!["active", "overdue"].includes(booking.status)) {
+            booking.status = "accepted";
+          }
+
+        }
+
+      }
+
+      // ✅ COUPON HANDLING (IMPORTANT)
+      if (booking.coupon?.couponId) {
+        const coupon = await Coupon.findById(booking.coupon.couponId);
+
+        if (!coupon) {
+          console.warn("Coupon not found in webhook");
+        } else {
+          const vehicleNumber = booking.coupon.vehicleNumber;
+
+          // 🚫 prevent reuse
+          if (coupon.isUsedByVehicle(vehicleNumber)) {
+            console.warn("Coupon already used for vehicle:", vehicleNumber);
+          } else {
+            // ✅ mark used
+            await markCouponUsed(
+              booking.user,
+              coupon._id,
+              vehicleNumber
+            );
+
+            console.log("✅ Coupon marked used via QR:", coupon.code);
+          }
+        }
+      }
+
+
+      await booking.save();
+
+      const populated = await Booking.findById(booking._id)
+        .populate("parkingSpace")
+        .populate("user", "name email");
+
+      if (global.io) {
+        try {
+          global.io.emit("booking-updated", {
+            booking: populated
+          });
+
+          if (booking.user) {
+            global.io
+              .to(booking.user.toString())
+              .emit("booking-updated", { booking: populated });
+          }
+
+          if (isPayOutWalkInWebhook) {
+            const slotInfo = await getActiveSlotAvailability(booking.parkingSpace, booking.vehicleType);
+            if (slotInfo) {
+              global.io.emit("parking-updated", {
+                parkingId: slotInfo.parking._id.toString(),
+                availableSpots: slotInfo.availableSpots,
+              });
+            }
+          }
+
+        } catch (err) {
+          console.warn("Socket emit error:", err);
+        }
       }
     }
 
-  } catch (err) {
-    console.warn("Socket emit error:", err);
-  }
-}
-}
+    // 🔥 HANDLE REFUND EVENTS
+    if (event.event === "refund.processed" || event.event === "refund.failed") {
 
-// 🔥 HANDLE REFUND EVENTS
-if (event.event === "refund.processed" || event.event === "refund.failed") {
+      const refund = event.payload.refund.entity;
 
-  const refund = event.payload.refund.entity;
+      const paymentId = refund.payment_id;
+      const refundId = refund.id;
+      const status = refund.status; // processed / failed
 
-  const paymentId = refund.payment_id;
-  const refundId = refund.id;
-  const status = refund.status; // processed / failed
+      console.log("🔔 Refund webhook received:", {
+        paymentId,
+        refundId,
+        status
+      });
 
-  console.log("🔔 Refund webhook received:", {
-    paymentId,
-    refundId,
-    status
-  });
+      const booking = await Booking.findOne({ paymentId });
 
-  const booking = await Booking.findOne({ paymentId });
+      if (!booking) {
+        console.log("⚠️ Booking not found for refund");
+        return res.status(200).json({ received: true });
+      }
 
-  if (!booking) {
-    console.log("⚠️ Booking not found for refund");
-    return res.status(200).json({ received: true });
-  }
+      // ✅ update refund info
+      booking.refund = {
+        ...booking.refund,
+        razorpayRefundId: refundId,
+        status: status,
+        processedAt: new Date(),
+      };
 
-  // ✅ update refund info
-  booking.refund = {
-    ...booking.refund,
-    razorpayRefundId: refundId,
-    status: status,
-    processedAt: new Date(),
-  };
+      // ✅ update payment status ONLY if processed
+      if (status === "processed") {
+        booking.paymentStatus = "refunded";
+      }
 
-  // ✅ update payment status ONLY if processed
-  if (status === "processed") {
-    booking.paymentStatus = "refunded";
-  }
+      await booking.save();
 
-  await booking.save();
-
-  console.log("✅ Refund status updated in DB:", booking._id);
-}
+      console.log("✅ Refund status updated in DB:", booking._id);
+    }
 
     res.status(200).json({ received: true });
 
@@ -396,7 +397,7 @@ router.post("/create-qr", protect, async (req, res) => {
   try {
 
     const { bookingId, endTime } = req.body;
-    console.log("booking id : ",bookingId)
+    console.log("booking id : ", bookingId)
 
     const booking = await Booking.findById(bookingId);
 
@@ -450,7 +451,7 @@ router.post("/create-qr", protect, async (req, res) => {
         if (config) {
           const convenience = calculateFee(config.convenienceFee);
           const handling = calculateFee(config.handlingFee);
-          const late = booking.status === 'overdue' ? calculateFee(config.lateFee) : { originalAmount:0, discountType:'flat', discountValue:0, discountAmount:0, finalAmount:0 };
+          const late = booking.status === 'overdue' ? calculateFee(config.lateFee) : { originalAmount: 0, discountType: 'flat', discountValue: 0, discountAmount: 0, finalAmount: 0 };
           const gstPercent = config.gstPercent || 0;
           const gstAmount = (priceAfterDiscount * gstPercent) / 100;
           finalAmount = priceAfterDiscount + convenience.finalAmount + handling.finalAmount + late.finalAmount + Number(gstAmount.toFixed(2));
@@ -476,31 +477,72 @@ router.post("/create-qr", protect, async (req, res) => {
 
     const closeBy = Math.floor(Date.now() / 1000) + 10 * 60;
 
-    const qr = await razorpay.qrCode.create({
-
-      type: "upi_qr",
-      name: `booking_${booking._id.toString().slice(-6)}`,
-      usage: "single_use",
-      fixed_amount: true,
-      payment_amount: amountPaise,
-      description: `Parking booking ${booking._id}`,
-      close_by: closeBy,
-
-      notes: {
-        bookingId: booking._id.toString(),
-        type:"normal"
+    let qrId;
+    let qrImage;
+    let paymentUrl = null;
+    try {
+      const qr = await razorpay.qrCode.create({
+        type: "upi_qr",
+        name: `booking_${booking._id.toString().slice(-6)}`,
+        usage: "single_use",
+        fixed_amount: true,
+        payment_amount: amountPaise,
+        description: `Parking booking ${booking._id}`,
+        close_by: closeBy,
+        notes: {
+          bookingId: booking._id.toString(),
+          type: "normal"
+        }
+      });
+      qrId = qr.id;
+      qrImage = qr.image_url;
+      paymentUrl = qr.image_url;
+    } catch (razorpayErr) {
+      console.warn("Razorpay UPI QR Code API failed/not-enabled, trying Razorpay Payment Link fallback:", razorpayErr.message);
+      try {
+        const paymentLink = await razorpay.paymentLink.create({
+          amount: amountPaise,
+          currency: "INR",
+          accept_partial: false,
+          description: `Parking booking ${booking._id}`,
+          customer: {
+            name: booking.customerName || "Customer",
+            contact: booking.contactNumber || "+919999999999",
+            email: "customer@example.com"
+          },
+          notify: {
+            sms: false,
+            email: false
+          },
+          reminder_enable: false,
+          notes: {
+            bookingId: booking._id.toString(),
+            type: "normal"
+          },
+          callback_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-success`,
+          callback_method: "get"
+        });
+        qrId = paymentLink.id;
+        qrImage = await QRCode.toDataURL(paymentLink.short_url);
+        paymentUrl = paymentLink.short_url;
+        console.log("Successfully generated QR Code from Razorpay Payment Link:", paymentLink.short_url);
+      } catch (linkErr) {
+        console.error("Razorpay Payment Link creation also failed (likely invalid credentials):", linkErr.message);
+        const upiUrl = `upi://pay?pa=slogsolutions@okaxis&pn=SLOG%2520SOLUTIONS&am=${booking.totalPrice}&cu=INR&tn=ParkingBooking_${booking._id.toString().slice(-6)}`;
+        qrId = `local_${booking._id.toString().slice(-6)}`;
+        qrImage = await QRCode.toDataURL(upiUrl);
+        paymentUrl = upiUrl;
       }
+    }
 
-    });
-
-    booking.qrCodeId = qr.id;
-
+    booking.qrCodeId = qrId;
     await booking.save();
 
     res.json({
       success: true,
-      qrId: qr.id,
-      qrImage: qr.image_url,
+      qrId: qrId,
+      qrImage: qrImage,
+      paymentUrl: paymentUrl,
       amount: booking.totalPrice,
       expiresAt: closeBy
     });
@@ -512,7 +554,7 @@ router.post("/create-qr", protect, async (req, res) => {
     res.status(500).json({
       success: false,
       message: "QR creation failed",
-      error:err
+      error: err
     });
 
   }
@@ -547,47 +589,47 @@ router.post('/initiate-payment', protect, async (req, res) => {
       payment_capture: 1,
     };
 
-//     const parking = await ParkingSpace.findById(booking.parkingSpace);
+    //     const parking = await ParkingSpace.findById(booking.parkingSpace);
 
-// if (!parking || parking.availableSpots <= 0) {
-//   return res.status(400).json({
-//     success: false,
-//     message: "No slots available"
-//   });
-// }
+    // if (!parking || parking.availableSpots <= 0) {
+    //   return res.status(400).json({
+    //     success: false,
+    //     message: "No slots available"
+    //   });
+    // }
 
-const parking = await ParkingSpace.findById(booking.parkingSpace);
+    const parking = await ParkingSpace.findById(booking.parkingSpace);
 
-if (!parking) {
-  return res.status(404).json({
-    success: false,
-    message: "Parking not found"
-  });
-}
+    if (!parking) {
+      return res.status(404).json({
+        success: false,
+        message: "Parking not found"
+      });
+    }
 
-// 🔥 TIME-BASED CHECK
-const overlappingCount = await Booking.countDocuments({
-  parkingSpace: booking.parkingSpace,
- 
-  startTime: { $lt: booking.endTime },
-  endTime: { $gt: booking.startTime },
-  status: "accepted",
-   paymentStatus: "paid",
-});
+    // 🔥 TIME-BASED CHECK
+    const overlappingCount = await Booking.countDocuments({
+      parkingSpace: booking.parkingSpace,
 
-if (overlappingCount >= parking.totalSpots) {
-  return res.status(400).json({
-    success: false,
-    message: "No slots available"
-  });
-}
+      startTime: { $lt: booking.endTime },
+      endTime: { $gt: booking.startTime },
+      status: "accepted",
+      paymentStatus: "paid",
+    });
+
+    if (overlappingCount >= parking.totalSpots) {
+      return res.status(400).json({
+        success: false,
+        message: "No slots available"
+      });
+    }
 
     const order = await razorpay.orders.create(options);
 
     return res.status(200).json({
       success: true,
       orderId: order.id,
-      amount: order.amount/100,
+      amount: order.amount / 100,
       currency: order.currency,
       receipt: order.receipt,
       bookingId,
@@ -657,57 +699,57 @@ router.post('/verify-payment', protect, async (req, res) => {
     booking.paymentStatus = 'paid';
 
     // 🔥 LOCK SLOT AT PAYMENT TIME
-// const parking = await ParkingSpace.findOneAndUpdate(
-//   {
-//     _id: booking.parkingSpace,
-//     availableSpots: { $gt: 0 }
-//   },
-//   {
-//     $inc: { availableSpots: -1 }
-//   },
-//   { new: true }
-// );
+    // const parking = await ParkingSpace.findOneAndUpdate(
+    //   {
+    //     _id: booking.parkingSpace,
+    //     availableSpots: { $gt: 0 }
+    //   },
+    //   {
+    //     $inc: { availableSpots: -1 }
+    //   },
+    //   { new: true }
+    // );
 
-// if (!parking) {
-//   return res.status(400).json({
-//     success: false,
-//     message: "Parking full — payment cannot be accepted"
-//   });
-// }
+    // if (!parking) {
+    //   return res.status(400).json({
+    //     success: false,
+    //     message: "Parking full — payment cannot be accepted"
+    //   });
+    // }
 
-const parking = await ParkingSpace.findById(booking.parkingSpace);
+    const parking = await ParkingSpace.findById(booking.parkingSpace);
 
-if (!parking) {
-  return res.status(404).json({
-    success: false,
-    message: "Parking not found"
-  });
-}
+    if (!parking) {
+      return res.status(404).json({
+        success: false,
+        message: "Parking not found"
+      });
+    }
 
-// 🔥 AGAIN CHECK (important for race condition)
-const overlappingCount = isPayOutWalkIn
-  ? 0
-  : await Booking.countDocuments({
-      parkingSpace: booking.parkingSpace,
+    // 🔥 AGAIN CHECK (important for race condition)
+    const overlappingCount = isPayOutWalkIn
+      ? 0
+      : await Booking.countDocuments({
+        parkingSpace: booking.parkingSpace,
 
-      startTime: { $lt: booking.endTime },
-      endTime: { $gt: booking.startTime },
-      status: "accepted",
-      paymentStatus: "paid",
-      
-    });
+        startTime: { $lt: booking.endTime },
+        endTime: { $gt: booking.startTime },
+        status: "accepted",
+        paymentStatus: "paid",
 
-if (overlappingCount >= parking.totalSpots) {
-  return res.status(400).json({
-    success: false,
-    message: "Parking full — cannot accept payment"
-  });
-}
+      });
 
-    booking.paymentMethod='razorpay'
+    if (overlappingCount >= parking.totalSpots) {
+      return res.status(400).json({
+        success: false,
+        message: "Parking full — cannot accept payment"
+      });
+    }
+
+    booking.paymentMethod = 'razorpay'
     booking.paymentId = razorpay_payment_id;
     // booking.status = 'accepted';
- let generatedOtp = null;
+    let generatedOtp = null;
     if (booking.bookingType === "walkin") {
       if (booking.paymentMode === "pay_out") {
         booking.status = "completed";
@@ -737,7 +779,7 @@ if (overlappingCount >= parking.totalSpots) {
       booking.status = "accepted";
     }
 
-   
+
 
     // If this payment is an extension (extend === true), extend endTime by 1 hour
     if (extend === true || extend === 'true' || extend === 1) {
@@ -753,17 +795,17 @@ if (overlappingCount >= parking.totalSpots) {
       // We only generate secondOtp (checkout OTP) and keep booking.status as-is (likely 'overdue').
 
 
-  booking.overdueFinePaid = true;
-  booking.status = 'active';
+      booking.overdueFinePaid = true;
+      booking.status = 'active';
 
       // booking.overdueFinePaid = true;
-if (!booking.secondOtp) {
-  generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
-  booking.secondOtp = generatedOtp;
-  booking.secondOtpExpires = null;
-} else {
-  generatedOtp = booking.secondOtp;
-}
+      if (!booking.secondOtp) {
+        generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+        booking.secondOtp = generatedOtp;
+        booking.secondOtpExpires = null;
+      } else {
+        generatedOtp = booking.secondOtp;
+      }
       // booking.secondOtpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
       // booking.secondOtpExpires = null;
       // booking.status = "active"
@@ -771,101 +813,100 @@ if (!booking.secondOtp) {
 
     let coupon = null;
 
-if (couponId) {
-  coupon = await Coupon.findById(couponId);
+    if (couponId) {
+      coupon = await Coupon.findById(couponId);
 
-  if (!coupon) {
-    return res.status(400).json({ success: false, message: "Invalid coupon" });
-  }
+      if (!coupon) {
+        return res.status(400).json({ success: false, message: "Invalid coupon" });
+      }
 
-  // security validation
- if (coupon.isUsedByVehicle(booking.vehicleNumber)) {
-    return res.status(400).json({ success: false, message: "Coupon already used" });
-  }
+      // security validation
+      if (coupon.isUsedByVehicle(booking.vehicleNumber)) {
+        return res.status(400).json({ success: false, message: "Coupon already used" });
+      }
 
-  if (!coupon.isValidNow()) {
-    return res.status(400).json({ success: false, message: "Coupon expired" });
-  }
+      if (!coupon.isValidNow()) {
+        return res.status(400).json({ success: false, message: "Coupon expired" });
+      }
 
-booking.coupon = {
-  code: coupon.code,
-  discountAmount: discount,
-  couponId: coupon._id,
-  vehicleNumber:booking.vehicleNumber
-  
-};
-}
+      booking.coupon = {
+        code: coupon.code,
+        discountAmount: discount,
+        couponId: coupon._id,
+        vehicleNumber: booking.vehicleNumber
 
-await booking.save();
+      };
+    }
 
-// create populated BEFORE email use
-const populated = await Booking.findById(booking._id)
- .populate("parkingSpace")
- .populate("user","name email phone");
+    await booking.save();
 
-if (!booking.invoiceGenerated) {
+    // create populated BEFORE email use
+    const populated = await Booking.findById(booking._id)
+      .populate("parkingSpace")
+      .populate("user", "name email phone");
 
- booking.invoiceNumber =
- `INV-${Date.now().toString().slice(-5)}-${
- String(booking._id)
- .slice(-3)
- .toUpperCase()
- }`;
+    if (!booking.invoiceGenerated) {
 
- // save invoice no first
- await booking.save();
+      booking.invoiceNumber =
+        `INV-${Date.now().toString().slice(-5)}-${String(booking._id)
+          .slice(-3)
+          .toUpperCase()
+        }`;
 
- // refresh populated so invoiceNumber exists in populated
- await populated.populate("parkingSpace");
- await populated.populate("user","name email phone");
- await populated.reload?.(); // safe if supported
+      // save invoice no first
+      await booking.save();
 
- // safest refetch into same variable
- const freshBooking =
- await Booking.findById(booking._id)
-  .populate("parkingSpace")
-  .populate("user","name email phone");
+      // refresh populated so invoiceNumber exists in populated
+      await populated.populate("parkingSpace");
+      await populated.populate("user", "name email phone");
+      await populated.reload?.(); // safe if supported
 
- Object.assign(
-   populated,
-   freshBooking.toObject()
- );
+      // safest refetch into same variable
+      const freshBooking =
+        await Booking.findById(booking._id)
+          .populate("parkingSpace")
+          .populate("user", "name email phone");
 
- const invoiceUrl=
- await generateInvoicePdf(
-   populated
- );
+      Object.assign(
+        populated,
+        freshBooking.toObject()
+      );
 
- booking.invoiceUrl=invoiceUrl;
- booking.invoiceGenerated=true;
+      const invoiceUrl =
+        await generateInvoicePdf(
+          populated
+        );
 
- await booking.save();
+      booking.invoiceUrl = invoiceUrl;
+      booking.invoiceGenerated = true;
 
- await sendInvoiceEmail({
-   email: populated?.user?.email,
-   name: populated?.user?.name,
-   booking,
-   invoiceUrl
- });
-}
+      await booking.save();
 
-if (coupon) {
-  await markCouponUsed(
-  req.user._id,
-  coupon._id,
-  booking.vehicleNumber
-);
-}
+      await sendInvoiceEmail({
+        email: populated?.user?.email,
+        name: populated?.user?.name,
+        booking,
+        invoiceUrl
+      });
+    }
+
+    if (coupon) {
+      await markCouponUsed(
+        req.user._id,
+        coupon._id,
+        booking.vehicleNumber
+      );
+    }
 
     //send notification after paid
-if (booking.paymentStatus === 'paid') {
-  scheduleBookingEndReminders(booking);
-}
-await sendNotificationToUser(
-  booking,
-  "Payment Successful",
-  "Your slot is confirmed. You can check-in at scheduled time."
-);
+    if (booking.paymentStatus === 'paid') {
+      scheduleBookingEndReminders(booking);
+    }
+    await sendNotificationToUser(
+      booking,
+      "Payment Successful",
+      "Your slot is confirmed. You can check-in at scheduled time."
+    );
 
     // Load populated booking for return and emit via socket
     try {
@@ -891,7 +932,7 @@ await sendNotificationToUser(
       message: 'Payment verified and booking updated',
       booking: populated,
       paidAmount: paidRupees,
-      
+
       newTotal: booking.totalPrice,
       otp: generatedOtp ? { otp: generatedOtp, expiresAt: booking.secondOtpExpires } : null,
     });
@@ -967,7 +1008,7 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
         if (config) {
           const convenience = calculateFee(config.convenienceFee);
           const handling = calculateFee(config.handlingFee);
-          const late = booking.status === 'overdue' ? calculateFee(config.lateFee) : { originalAmount:0, discountType:'flat', discountValue:0, discountAmount:0, finalAmount:0 };
+          const late = booking.status === 'overdue' ? calculateFee(config.lateFee) : { originalAmount: 0, discountType: 'flat', discountValue: 0, discountAmount: 0, finalAmount: 0 };
           const gstPercent = config.gstPercent || 0;
           const gstAmount = (priceAfterDiscount * gstPercent) / 100;
           finalAmount = priceAfterDiscount + convenience.finalAmount + handling.finalAmount + late.finalAmount + Number(gstAmount.toFixed(2));
@@ -1345,7 +1386,7 @@ router.post("/create-buyer-qr", protect, async (req, res) => {
   try {
 
     const { bookingId, totalAmout } = req.body;
-    console.log("booking id : ",bookingId)
+    console.log("booking id : ", bookingId)
 
     const booking = await Booking.findById(bookingId);
 
@@ -1367,31 +1408,71 @@ router.post("/create-buyer-qr", protect, async (req, res) => {
 
     const closeBy = Math.floor(Date.now() / 1000) + 10 * 60;
 
-    const qr = await razorpay.qrCode.create({
-
-      type: "upi_qr",
-      name: `booking_${booking._id.toString().slice(-6)}`,
-      usage: "single_use",
-      fixed_amount: true,
-      payment_amount: amountPaise,
-      description: `Parking booking ${booking._id}`,
-      close_by: closeBy,
-
-      notes: {
-        bookingId: booking._id.toString(),
-        type:"buyer"
+    let qrId;
+    let qrImage;
+    let paymentUrl = null;
+    try {
+      const qr = await razorpay.qrCode.create({
+        type: "upi_qr",
+        name: `booking_${booking._id.toString().slice(-6)}`,
+        usage: "single_use",
+        fixed_amount: true,
+        payment_amount: amountPaise,
+        description: `Parking booking ${booking._id}`,
+        close_by: closeBy,
+        notes: {
+          bookingId: booking._id.toString(),
+          type: "buyer"
+        }
+      });
+      qrId = qr.id;
+      qrImage = qr.image_url;
+      paymentUrl = qr.image_url;
+    } catch (razorpayErr) {
+      console.warn("Razorpay UPI QR Code API failed/not-enabled, trying Razorpay Payment Link fallback (buyer):", razorpayErr.message);
+      try {
+        const paymentLink = await razorpay.paymentLink.create({
+          amount: amountPaise,
+          currency: "INR",
+          accept_partial: false,
+          description: `Parking booking ${booking._id}`,
+          customer: {
+            name: booking.customerName || "Customer",
+            contact: booking.contactNumber || "+919999999999",
+            email: "customer@example.com"
+          },
+          notify: {
+            sms: false,
+            email: false
+          },
+          reminder_enable: false,
+          notes: {
+            bookingId: booking._id.toString(),
+            type: "buyer"
+          },
+          callback_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-success`,
+          callback_method: "get"
+        });
+        qrId = paymentLink.id;
+        qrImage = await QRCode.toDataURL(paymentLink.short_url);
+        paymentUrl = paymentLink.short_url;
+      } catch (linkErr) {
+        console.error("Razorpay Payment Link creation failed (buyer):", linkErr.message);
+        const upiUrl = `upi://pay?pa=slogsolutions@okaxis&pn=SLOG%2520SOLUTIONS&am=${(amountPaise / 100).toFixed(2)}&cu=INR&tn=ParkingBooking_${booking._id.toString().slice(-6)}`;
+        qrId = `local_${booking._id.toString().slice(-6)}`;
+        qrImage = await QRCode.toDataURL(upiUrl);
+        paymentUrl = upiUrl;
       }
+    }
 
-    });
-
-    booking.qrCodeId = qr.id;
-
+    booking.qrCodeId = qrId;
     await booking.save();
 
     res.json({
       success: true,
-      qrId: qr.id,
-      qrImage: qr.image_url,
+      qrId: qrId,
+      qrImage: qrImage,
+      paymentUrl: paymentUrl,
       amount: amountPaise,
       expiresAt: closeBy
     });
@@ -1403,7 +1484,7 @@ router.post("/create-buyer-qr", protect, async (req, res) => {
     res.status(500).json({
       success: false,
       message: "QR creation failed",
-      error:err
+      error: err
     });
 
   }
@@ -1474,36 +1555,76 @@ router.post("/create-fine-qr", protect, async (req, res) => {
 
     const closeBy = Math.floor(Date.now() / 1000) + 10 * 60;
 
-    console.log("📌 Creating Razorpay QR...");
-
     // ✅ Create QR
-    const qr = await razorpay.qrCode.create({
-      type: "upi_qr",
-      name: `fine_${booking._id.toString().slice(-6)}`,
-      usage: "single_use",
-      fixed_amount: true,
-      payment_amount: amountPaise,
-      description:` Overdue fine for booking ${booking._id}`,
-      close_by: closeBy,
-      notes: {
-        bookingId: booking._id.toString(),
-        type: "fine"
+    let qrId;
+    let qrImage;
+    let paymentUrl = null;
+    try {
+      const qr = await razorpay.qrCode.create({
+        type: "upi_qr",
+        name: `fine_${booking._id.toString().slice(-6)}`,
+        usage: "single_use",
+        fixed_amount: true,
+        payment_amount: amountPaise,
+        description: ` Overdue fine for booking ${booking._id}`,
+        close_by: closeBy,
+        notes: {
+          bookingId: booking._id.toString(),
+          type: "fine"
+        }
+      });
+      console.log("✅ QR created:", qr.id);
+      qrId = qr.id;
+      qrImage = qr.image_url;
+      paymentUrl = qr.image_url;
+      booking.fineQrId = qr.id;
+      await booking.save();
+    } catch (razorpayErr) {
+      console.warn("Razorpay fine QR Code API failed/not-enabled, trying Razorpay Payment Link fallback:", razorpayErr.message);
+      try {
+        const paymentLink = await razorpay.paymentLink.create({
+          amount: amountPaise,
+          currency: "INR",
+          accept_partial: false,
+          description: `Overdue fine for booking ${booking._id}`,
+          customer: {
+            name: booking.customerName || "Customer",
+            contact: booking.contactNumber || "+919999999999",
+            email: "customer@example.com"
+          },
+          notify: {
+            sms: false,
+            email: false
+          },
+          reminder_enable: false,
+          notes: {
+            bookingId: booking._id.toString(),
+            type: "fine"
+          },
+          callback_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-success`,
+          callback_method: "get"
+        });
+        qrId = paymentLink.id;
+        qrImage = await QRCode.toDataURL(paymentLink.short_url);
+        paymentUrl = paymentLink.short_url;
+        booking.fineQrId = qrId;
+        await booking.save();
+      } catch (linkErr) {
+        console.error("Razorpay fine Payment Link creation failed (likely invalid credentials):", linkErr.message);
+        const upiUrl = `upi://pay?pa=slogsolutions@okaxis&pn=SLOG%2520SOLUTIONS&am=${amount}&cu=INR&tn=ParkingFine_${booking._id.toString().slice(-6)}`;
+        qrId = `local_fine_${booking._id.toString().slice(-6)}`;
+        qrImage = await QRCode.toDataURL(upiUrl);
+        paymentUrl = upiUrl;
+        booking.fineQrId = qrId;
+        await booking.save();
       }
-    });
+    }
 
-    console.log("✅ QR created:", qr.id);
-
-
-    console.log("qr",qr)
-
-    // ✅ Save QR ID
-    booking.fineQrId = qr.id;
-    await booking.save();
-
-    return res.json({
+    res.json({
       success: true,
-      qrId: qr.id,
-      qrImage: qr.image_url,
+      qrId: qrId,
+      qrImage: qrImage,
+      paymentUrl: paymentUrl,
       amount: amount,
       expiresAt: closeBy
     });
@@ -1571,86 +1692,97 @@ router.post("/charge-fee", protect, async (req, res) => {
       }
     }
 
-if (booking.chargesApplied) {
-  const config = await StatePricing.findOne({ state });
-  if (!config) {
-    return res.status(404).json({
-      success: false,
-      message: "State pricing not found",
-    });
-  }
-
-  const baseAmount = Number(booking.priceAfterDiscount || booking.basePrice)
-
-  // 🔁 rebuild breakdown (NO price change)
-  const convenience = calculateFee(config.convenienceFee);
-  const handling = calculateFee(config.handlingFee);
-
-  const late =
-    booking.status === "overdue"
-      ? calculateFee(config.lateFee)
-      : {
-          originalAmount: 0,
-          discountType: "flat",
-          discountValue: 0,
-          discountAmount: 0,
-          finalAmount: 0,
+    if (booking.chargesApplied) {
+      let config = await StatePricing.findOne({ state });
+      if (!config) {
+        config = await StatePricing.findOne();
+      }
+      if (!config) {
+        config = {
+          convenienceFee: { amount: 0, discountType: "flat", discountValue: 0 },
+          handlingFee: { amount: 0, discountType: "flat", discountValue: 0 },
+          lateFee: { amount: 0, discountType: "flat", discountValue: 0 },
+          gstPercent: 0
         };
+      }
 
-  const totalFees =
-    booking.convenienceFee +
-    booking.handlingFee +
-    booking.lateFee;
+      const baseAmount = Number(booking.priceAfterDiscount || booking.basePrice)
 
-  const gstPercent = config.gstPercent || 0;
+      // 🔁 rebuild breakdown (NO price change)
+      const convenience = calculateFee(config.convenienceFee);
+      const handling = calculateFee(config.handlingFee);
 
-  // 🔥 IMPORTANT: GST derived from stored values (NOT recalculated)
-  const gstAmount =
-    booking.totalPrice -
-    baseAmount -
-    totalFees;
+      const late =
+        booking.status === "overdue"
+          ? calculateFee(config.lateFee)
+          : {
+            originalAmount: 0,
+            discountType: "flat",
+            discountValue: 0,
+            discountAmount: 0,
+            finalAmount: 0,
+          };
 
-  return res.status(200).json({
-    success: true,
-    message: "Charges already calculated",
+      const totalFees =
+        booking.convenienceFee +
+        booking.handlingFee +
+        booking.lateFee;
 
-    data: {
-      baseAmount: Number(baseAmount.toFixed(2)),
+      const gstPercent = booking.bookingType === 'walkin' ? 0 : (config.gstPercent || 0);
 
-      fees: {
-        convenienceFee: {
-          ...convenience,
-          finalAmount: booking.convenienceFee
+      // 🔥 IMPORTANT: GST derived from stored values (NOT recalculated)
+      const gstAmount = booking.bookingType === 'walkin' ? 0 : (
+        booking.totalPrice -
+        baseAmount -
+        totalFees
+      );
+
+      return res.status(200).json({
+        success: true,
+        message: "Charges already calculated",
+
+        data: {
+          baseAmount: Number(baseAmount.toFixed(2)),
+
+          fees: {
+            convenienceFee: {
+              ...convenience,
+              finalAmount: booking.convenienceFee
+            },
+            handlingFee: {
+              ...handling,
+              finalAmount: booking.handlingFee
+            },
+            lateFee: {
+              ...late,
+              finalAmount: booking.lateFee
+            },
+          },
+
+          summary: {
+            totalFees: Number(totalFees.toFixed(2)),
+            gstPercent,
+            gstAmount: Number(gstAmount.toFixed(2)),
+            finalAmount: Number(booking.totalPrice.toFixed(2)),
+          },
         },
-        handlingFee: {
-          ...handling,
-          finalAmount: booking.handlingFee
-        },
-        lateFee: {
-          ...late,
-          finalAmount: booking.lateFee
-        },
-      },
-
-      summary: {
-        totalFees: Number(totalFees.toFixed(2)),
-        gstPercent,
-        gstAmount: Number(gstAmount.toFixed(2)),
-        finalAmount: Number(booking.totalPrice.toFixed(2)),
-      },
-    },
-  });
-}
+      });
+    }
 
 
     // ✅ get state pricing
-    const config = await StatePricing.findOne({ state });
+    let config = await StatePricing.findOne({ state });
 
     if (!config) {
-      return res.status(404).json({
-        success: false,
-        message: "State pricing not found",
-      });
+      config = await StatePricing.findOne();
+    }
+    if (!config) {
+      config = {
+        convenienceFee: { amount: 0, discountType: "flat", discountValue: 0 },
+        handlingFee: { amount: 0, discountType: "flat", discountValue: 0 },
+        lateFee: { amount: 0, discountType: "flat", discountValue: 0 },
+        gstPercent: 0
+      };
     }
 
     // ✅ calculate each fee
@@ -1661,12 +1793,12 @@ if (booking.chargesApplied) {
       booking.status === "overdue"
         ? calculateFee(config.lateFee)
         : {
-            originalAmount: 0,
-            discountType: "flat",
-            discountValue: 0,
-            discountAmount: 0,
-            finalAmount: 0,
-          };
+          originalAmount: 0,
+          discountType: "flat",
+          discountValue: 0,
+          discountAmount: 0,
+          finalAmount: 0,
+        };
 
     const totalFees =
       convenience.finalAmount +
@@ -1674,7 +1806,7 @@ if (booking.chargesApplied) {
       late.finalAmount;
 
     // ✅ GST on BASE (as you asked)
-    const gstPercent = config.gstPercent || 0;
+    const gstPercent = booking.bookingType === 'walkin' ? 0 : (config.gstPercent || 0);
     const gstAmount = (baseAmount * gstPercent) / 100;
 
     const finalAmount =
@@ -1687,7 +1819,7 @@ if (booking.chargesApplied) {
     booking.handlingFee = handling.finalAmount;
     booking.lateFee = late.finalAmount;
     booking.totalPrice = Number(finalAmount.toFixed(2));
-booking.chargesApplied = true;
+    booking.chargesApplied = true;
     await booking.save();
 
     // ✅ RESPONSE (detailed)
@@ -1842,16 +1974,16 @@ router.get("/admin/payments", protect, superAdminOnly, async (req, res) => {
             _id:
               type === "daily"
                 ? {
-                    day: { $dayOfMonth: "$createdAt" },
-                    month: { $month: "$createdAt" },
-                    year: { $year: "$createdAt" }
-                  }
+                  day: { $dayOfMonth: "$createdAt" },
+                  month: { $month: "$createdAt" },
+                  year: { $year: "$createdAt" }
+                }
                 : type === "weekly"
-                ? {
+                  ? {
                     week: { $week: "$createdAt" },
                     year: { $year: "$createdAt" }
                   }
-                : {
+                  : {
                     month: { $month: "$createdAt" },
                     year: { $year: "$createdAt" }
                   },
@@ -1866,70 +1998,70 @@ router.get("/admin/payments", protect, superAdminOnly, async (req, res) => {
       // 5️⃣ Captain Summary
       captainId
         ? Booking.aggregate([
-            {
-              $match: {
-                parkingSpace: { $in: captainSpaceIds }
-              }
-            },
-            {
-              $group: {
-                _id: null,
-                totalPaid: {
-                  $sum: {
-                    $cond: [
-                      { $eq: ["$paymentStatus", "paid"] },
-                      "$totalPrice",
-                      0
-                    ]
-                  }
-                },
-                totalPending: {
-                  $sum: {
-                    $cond: [
-                      { $ne: ["$paymentStatus", "paid"] },
-                      "$totalPrice",
-                      0
-                    ]
-                  }
-                },
-                totalTransactions: { $sum: 1 }
-              }
+          {
+            $match: {
+              parkingSpace: { $in: captainSpaceIds }
             }
-          ])
+          },
+          {
+            $group: {
+              _id: null,
+              totalPaid: {
+                $sum: {
+                  $cond: [
+                    { $eq: ["$paymentStatus", "paid"] },
+                    "$totalPrice",
+                    0
+                  ]
+                }
+              },
+              totalPending: {
+                $sum: {
+                  $cond: [
+                    { $ne: ["$paymentStatus", "paid"] },
+                    "$totalPrice",
+                    0
+                  ]
+                }
+              },
+              totalTransactions: { $sum: 1 }
+            }
+          }
+        ])
         : Promise.resolve([]),
 
       // 6️⃣ Captain Graph
-      captainId? Booking.aggregate([
-            {
-              $match: {
-                paymentStatus: "paid",
-                parkingSpace: { $in: captainSpaceIds }
-              }
-            },
-            {
-              $group: {
-                _id:
-                  type === "daily"
-                    ? {
-                        day: { $dayOfMonth: "$createdAt" },
-                        month: { $month: "$createdAt" },
-                        year: { $year: "$createdAt" }
-                      }
-                    : {
-                        month: { $month: "$createdAt" },
-                        year: { $year: "$createdAt" }
-                      },
-                total: { $sum: "$totalPrice" }
-              }
-            },
-            { 
-  $sort: { 
-    "_id.year": 1,
-    "_id.month": 1,
-    "_id.day": 1
-  } 
-}
-          ])
+      captainId ? Booking.aggregate([
+        {
+          $match: {
+            paymentStatus: "paid",
+            parkingSpace: { $in: captainSpaceIds }
+          }
+        },
+        {
+          $group: {
+            _id:
+              type === "daily"
+                ? {
+                  day: { $dayOfMonth: "$createdAt" },
+                  month: { $month: "$createdAt" },
+                  year: { $year: "$createdAt" }
+                }
+                : {
+                  month: { $month: "$createdAt" },
+                  year: { $year: "$createdAt" }
+                },
+            total: { $sum: "$totalPrice" }
+          }
+        },
+        {
+          $sort: {
+            "_id.year": 1,
+            "_id.month": 1,
+            "_id.day": 1
+          }
+        }
+      ])
         : Promise.resolve([])
     ]);
 
@@ -2017,69 +2149,69 @@ router.get("/admin/captains", protect, superAdminOnly, async (req, res) => {
 
 
 router.get(
-"/invoice/:bookingId",
-protect,
-async(req,res)=>{
-try{
+  "/invoice/:bookingId",
+  protect,
+  async (req, res) => {
+    try {
 
-const { bookingId } = req.params;
+      const { bookingId } = req.params;
 
-const booking = await Booking.findById(bookingId)
-.populate("user","name email")
-.populate("parkingSpace");
+      const booking = await Booking.findById(bookingId)
+        .populate("user", "name email")
+        .populate("parkingSpace");
 
-if(!booking){
- return res.status(404).json({
-  success:false,
-  message:"Booking not found"
- });
-}
+      if (!booking) {
+        return res.status(404).json({
+          success: false,
+          message: "Booking not found"
+        });
+      }
 
-if(booking.paymentStatus!=="paid"){
- return res.status(400).json({
-  success:false,
-  message:"Invoice available only for paid bookings"
- });
-}
+      if (booking.paymentStatus !== "paid") {
+        return res.status(400).json({
+          success: false,
+          message: "Invoice available only for paid bookings"
+        });
+      }
 
-/*
- if invoice missing generate again
-*/
-if(!booking.invoiceUrl){
+      /*
+       if invoice missing generate again
+      */
+      if (!booking.invoiceUrl) {
 
- if(!booking.invoiceNumber){
-   booking.invoiceNumber=
-   `INV-${Date.now()}-${String(
-      booking._id
-   ).slice(-5)}`;
- }
+        if (!booking.invoiceNumber) {
+          booking.invoiceNumber =
+            `INV-${Date.now()}-${String(
+              booking._id
+            ).slice(-5)}`;
+        }
 
- const invoiceUrl=
- await generateInvoicePdf(booking);
+        const invoiceUrl =
+          await generateInvoicePdf(booking);
 
- booking.invoiceUrl=invoiceUrl;
- booking.invoiceGenerated=true;
+        booking.invoiceUrl = invoiceUrl;
+        booking.invoiceGenerated = true;
 
- await booking.save();
-}
+        await booking.save();
+      }
 
-return res.json({
- success:true,
- invoiceNumber:booking.invoiceNumber,
- invoiceUrl:booking.invoiceUrl,
- bookingId:booking._id
-});
+      return res.json({
+        success: true,
+        invoiceNumber: booking.invoiceNumber,
+        invoiceUrl: booking.invoiceUrl,
+        bookingId: booking._id
+      });
 
-}catch(err){
+    } catch (err) {
 
-console.error("invoice fetch error",err);
+      console.error("invoice fetch error", err);
 
-return res.status(500).json({
- success:false,
- message:"Failed to fetch invoice"
-});
+      return res.status(500).json({
+        success: false,
+        message: "Failed to fetch invoice"
+      });
 
-}
-}
+    }
+  }
 );
 export default router;

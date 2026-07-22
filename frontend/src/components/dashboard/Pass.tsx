@@ -1,113 +1,62 @@
 import React, { useEffect, useState } from "react";
 import api from "../../utils/api";
+import { RefreshCw, X, Clock, Car, Calendar, ChevronRight, History, CheckCircle, XCircle, AlertTriangle, Ticket, ArrowRight } from "lucide-react";
 
 /* ─── types ─────────────────────────────────────────── */
-interface PassEntry {
-  checkIn: string | null;
-  checkOut: string | null;
-  durationMinutes: number | null;
-}
-
+interface PassEntry { checkIn: string | null; checkOut: string | null; durationMinutes: number | null; }
 interface Pass {
-  bookingId: string;
-  name: string;
-  email: string;
-  vehicleNumber: string;
-  vehicleType: string;
-  status: string;
-  paymentStatus: string;
-  isCurrentlyParked: boolean;
-  action: "checkin" | "checkout";
-  passCode: string;
-  passType: string;
-  validFrom: string;
-  validTill: string;
-  totalEntries: number;
-  lastEntry: { checkInTime?: string; checkOutTime?: string } | null;
+  bookingId: string; name: string; email: string; vehicleNumber: string; vehicleType: string;
+  status: string; paymentStatus: string; isCurrentlyParked: boolean; action: "checkin" | "checkout";
+  passCode: string; passType: string; validFrom: string; validTill: string;
+  totalEntries: number; lastEntry: { checkInTime?: string; checkOutTime?: string } | null;
 }
-
-interface HistoryState {
-  open: boolean;
-  bookingId: string | null;
-  loading: boolean;
-  data: PassEntry[];
-  total: number;
-}
+interface HistoryState { open: boolean; bookingId: string | null; loading: boolean; data: PassEntry[]; total: number; }
 
 /* ─── helpers ─────────────────────────────────────────── */
 const fmt = (iso: string | null | undefined) => {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString("en-IN", {
-    day: "2-digit", month: "short", year: "numeric",
-    hour: "2-digit", minute: "2-digit",
-  });
+  return new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 };
-
 const fmtDur = (mins: number | null) => {
   if (mins === null || mins === undefined) return "—";
-  const h = Math.floor(mins / 60);
-  const m = Math.round(mins % 60);
+  const h = Math.floor(mins / 60), m = Math.round(mins % 60);
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 };
 
-const VEHICLE_ICON: Record<string, string> = {
-  twoWheeler: "🛵",
-  fourWheeler: "🚗",
-  heavyWheeler: "🚛",
+const VEHICLE_ICON: Record<string, string> = { twoWheeler: "🛵", fourWheeler: "🚗", heavyWheeler: "🚛" };
+const PASS_LABEL: Record<string, string> = { weekly: "Weekly Pass", monthly: "Monthly Pass" };
+
+const statusConfig: Record<string, { bg: string; text: string; label: string }> = {
+  accepted:  { bg: "bg-blue-50 dark:bg-blue-950/30",   text: "text-blue-700 dark:text-blue-400",   label: "Accepted" },
+  active:    { bg: "bg-green-50 dark:bg-green-950/30", text: "text-green-700 dark:text-green-400", label: "Active" },
+  completed: { bg: "bg-gray-100 dark:bg-gray-800",     text: "text-gray-600 dark:text-gray-400",   label: "Completed" },
+  cancelled: { bg: "bg-red-50 dark:bg-red-950/30",     text: "text-red-700 dark:text-red-400",     label: "Cancelled" },
+  pending:   { bg: "bg-yellow-50 dark:bg-yellow-950/30", text: "text-yellow-700 dark:text-yellow-400", label: "Pending" },
+  overdue:   { bg: "bg-orange-50 dark:bg-orange-950/30", text: "text-orange-700 dark:text-orange-400", label: "Overdue" },
 };
 
-const STATUS_PILL: Record<string, string> = {
-  accepted: "pill-blue",
-  active: "pill-green",
-  completed: "pill-gray",
-  cancelled: "pill-red",
-  pending: "pill-yellow",
-  overdue: "pill-orange",
-};
-
-const PASS_TYPE_LABEL: Record<string, string> = {
-  weekly: "Weekly Pass",
-  monthly: "Monthly Pass",
-};
-
-/* ═══════════════════════════════════════════════════════
-   COMPONENT
-═══════════════════════════════════════════════════════ */
-const Pass: React.FC = () => {
+/* ═══════════════════════════════════════════════════════ COMPONENT ═══ */
+const PassComponent: React.FC = () => {
   const [passes, setPasses] = useState<Pass[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState("");
-
-  /* per-pass OTP input & action states */
   const [otpMap, setOtpMap] = useState<Record<string, string>>({});
   const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
   const [actionMsg, setActionMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
-
-  /* history drawer */
-  const [history, setHistory] = useState<HistoryState>({
-    open: false, bookingId: null, loading: false, data: [], total: 0,
-  });
-
-  /* filter */
+  const [history, setHistory] = useState<HistoryState>({ open: false, bookingId: null, loading: false, data: [], total: 0 });
   const [filter, setFilter] = useState<"all" | "parked" | "away">("all");
 
-  /* ── fetch passes ── */
   const fetchPasses = async () => {
-    setLoading(true);
-    setFetchError("");
+    setLoading(true); setFetchError("");
     try {
       const res = await api.get("/booking/seller/pass-booking-data");
       setPasses(res.data.bookings || []);
     } catch (err: any) {
       setFetchError(err?.response?.data?.message || "Failed to load passes.");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   };
-
   useEffect(() => { fetchPasses(); }, []);
 
-  /* ── checkin ── */
   const handleCheckin = async (bookingId: string) => {
     const passCode = otpMap[bookingId]?.trim();
     if (!passCode) return setMsg(bookingId, false, "Enter the pass code.");
@@ -117,14 +66,10 @@ const Pass: React.FC = () => {
       setMsg(bookingId, true, res.data.message || "Check-in successful!");
       setOtpMap(p => ({ ...p, [bookingId]: "" }));
       fetchPasses();
-    } catch (err: any) {
-      setMsg(bookingId, false, err?.response?.data?.message || "Check-in failed.");
-    } finally {
-      setActionLoading(p => ({ ...p, [bookingId]: false }));
-    }
+    } catch (err: any) { setMsg(bookingId, false, err?.response?.data?.message || "Check-in failed."); }
+    finally { setActionLoading(p => ({ ...p, [bookingId]: false })); }
   };
 
-  /* ── checkout ── */
   const handleCheckout = async (bookingId: string) => {
     const passCode = otpMap[bookingId]?.trim();
     if (!passCode) return setMsg(bookingId, false, "Enter the pass code.");
@@ -134,367 +79,333 @@ const Pass: React.FC = () => {
       setMsg(bookingId, true, res.data.message || "Check-out successful!");
       setOtpMap(p => ({ ...p, [bookingId]: "" }));
       fetchPasses();
-    } catch (err: any) {
-      setMsg(bookingId, false, err?.response?.data?.message || "Check-out failed.");
-    } finally {
-      setActionLoading(p => ({ ...p, [bookingId]: false }));
-    }
+    } catch (err: any) { setMsg(bookingId, false, err?.response?.data?.message || "Check-out failed."); }
+    finally { setActionLoading(p => ({ ...p, [bookingId]: false })); }
   };
 
-  const setMsg = (id: string, ok: boolean, text: string) =>
-    setActionMsg(p => ({ ...p, [id]: { ok, text } }));
+  const setMsg = (id: string, ok: boolean, text: string) => setActionMsg(p => ({ ...p, [id]: { ok, text } }));
 
-  /* ── history ── */
   const openHistory = async (bookingId: string) => {
     setHistory({ open: true, bookingId, loading: true, data: [], total: 0 });
     try {
       const res = await api.get(`/booking/seller/pass-history/${bookingId}`);
-      setHistory(h => ({
-        ...h,
-        loading: false,
-        data: res.data.history || [],
-        total: res.data.totalEntries || 0,
-      }));
-    } catch {
-      setHistory(h => ({ ...h, loading: false }));
-    }
+      setHistory(h => ({ ...h, loading: false, data: res.data.history || [], total: res.data.totalEntries || 0 }));
+    } catch { setHistory(h => ({ ...h, loading: false })); }
   };
+  const closeHistory = () => setHistory({ open: false, bookingId: null, loading: false, data: [], total: 0 });
 
-  const closeHistory = () =>
-    setHistory({ open: false, bookingId: null, loading: false, data: [], total: 0 });
-
-  /* ── filtered ── */
   const filtered = passes.filter(p => {
     if (filter === "parked") return p.isCurrentlyParked;
     if (filter === "away") return !p.isCurrentlyParked;
     return true;
   });
 
-  /* ══════════════════════════════════════════════════════
-     RENDER
-  ══════════════════════════════════════════════════════ */
+  /* ── loading ── */
+  if (loading) return (
+    <div className="min-h-[300px] flex flex-col items-center justify-center gap-3 text-gray-500">
+      <div className="w-10 h-10 border-[3px] border-gray-200 border-t-violet-500 rounded-full animate-spin" />
+      <span className="text-sm font-medium">Loading passes…</span>
+    </div>
+  );
+
   return (
-    <div className="pass-root">
-      <style>{`
-        *{box-sizing:border-box;}
-        .pass-root{font-family:'Segoe UI',system-ui,sans-serif;padding:24px;max-width:900px;margin:0 auto;color:#1a1a2e;min-height:100vh;}
-
-        /* header */
-        .pass-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:10px;}
-        .pass-title{font-size:24px;font-weight:800;margin:0;}
-        .pass-sub{color:#6b7280;font-size:14px;margin:0 0 20px;}
-        .pass-refresh{padding:8px 16px;border-radius:8px;border:1.5px solid #e5e7eb;background:#fff;cursor:pointer;font-size:13px;font-weight:600;color:#4f46e5;transition:all .15s;}
-        .pass-refresh:hover{background:#eef2ff;border-color:#a5b4fc;}
-
-        /* filters */
-        .pass-filters{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;}
-        .pass-filter-btn{padding:7px 16px;border-radius:20px;border:2px solid #e5e7eb;background:#fff;cursor:pointer;font-size:13px;font-weight:600;transition:all .15s;color:#374151;}
-        .pass-filter-btn:hover{border-color:#a5b4fc;}
-        .pass-filter-btn.active{background:#4f46e5;color:#fff;border-color:#4f46e5;}
-        .pass-filter-btn.active-green{background:#16a34a;color:#fff;border-color:#16a34a;}
-        .pass-filter-btn.active-gray{background:#374151;color:#fff;border-color:#374151;}
-
-        /* empty / loading */
-        .pass-empty{text-align:center;padding:60px 20px;color:#9ca3af;}
-        .pass-empty-icon{font-size:48px;margin-bottom:12px;}
-        .pass-loading{display:flex;align-items:center;gap:10px;padding:40px;color:#555;}
-        .pass-spinner{width:20px;height:20px;border:3px solid #ddd;border-top-color:#4f46e5;border-radius:50%;animation:spin .8s linear infinite;}
-        @keyframes spin{to{transform:rotate(360deg);}}
-        .pass-err{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;padding:12px 16px;border-radius:10px;font-size:14px;margin-bottom:16px;}
-
-        /* grid */
-        .pass-grid{display:grid;gap:16px;}
-
-        /* card */
-        .pass-card{background:#fff;border:1.5px solid #e5e7eb;border-radius:16px;overflow:hidden;transition:box-shadow .2s;}
-        .pass-card:hover{box-shadow:0 4px 20px rgba(0,0,0,.07);}
-        .pass-card.parked{border-color:#86efac;}
-        .pass-card-top{padding:16px 20px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;}
-        .pass-card-left{flex:1;min-width:0;}
-        .pass-name{font-size:16px;font-weight:700;margin:0 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-        .pass-meta{font-size:13px;color:#6b7280;margin:0 0 6px;}
-        .pass-vehicle{font-size:14px;font-weight:600;display:flex;align-items:center;gap:5px;}
-        .pass-card-right{text-align:right;flex-shrink:0;}
-        .pass-type-badge{display:inline-block;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:700;background:#ede9fe;color:#5b21b6;margin-bottom:6px;}
-        .pass-status-row{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;}
-
-        /* pills */
-        .pill{display:inline-block;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;}
-        .pill-blue{background:#dbeafe;color:#1e40af;}
-        .pill-green{background:#dcfce7;color:#166534;}
-        .pill-gray{background:#f3f4f6;color:#374151;}
-        .pill-red{background:#fee2e2;color:#991b1b;}
-        .pill-yellow{background:#fef9c3;color:#854d0e;}
-        .pill-orange{background:#ffedd5;color:#9a3412;}
-        .pill-parked{background:#bbf7d0;color:#14532d;}
-        .pill-away{background:#f3f4f6;color:#374151;}
-
-        /* info strip */
-        .pass-info-strip{background:#f9fafb;border-top:1px solid #f3f4f6;padding:10px 20px;display:flex;gap:20px;flex-wrap:wrap;}
-        .pass-info-item{font-size:12px;color:#6b7280;}
-        .pass-info-item strong{color:#111827;display:block;font-size:13px;}
-
-        /* action area */
-        .pass-action{padding:14px 20px;border-top:1px dashed #e5e7eb;background:#fafafa;}
-        .pass-action-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:8px;}
-        .pass-action-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
-        .pass-code-input{padding:10px 14px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:15px;font-weight:700;letter-spacing:4px;outline:none;width:160px;text-transform:uppercase;transition:border .15s;}
-        .pass-code-input:focus{border-color:#4f46e5;}
-        .pass-code-input.checkout-mode:focus{border-color:#16a34a;}
-        .pass-act-btn{padding:10px 20px;border-radius:8px;border:none;font-size:14px;font-weight:700;cursor:pointer;transition:all .15s;white-space:nowrap;}
-        .pass-act-btn:disabled{opacity:.55;cursor:not-allowed;}
-        .btn-checkin{background:#4f46e5;color:#fff;}
-        .btn-checkin:hover:not(:disabled){background:#4338ca;}
-        .btn-checkout{background:#16a34a;color:#fff;}
-        .btn-checkout:hover:not(:disabled){background:#15803d;}
-        .pass-action-feedback{font-size:13px;margin-top:8px;padding:6px 12px;border-radius:7px;}
-        .feedback-ok{background:#dcfce7;color:#166534;}
-        .feedback-err{background:#fee2e2;color:#991b1b;}
-
-        /* history link */
-        .pass-history-btn{font-size:12px;color:#4f46e5;cursor:pointer;background:none;border:none;padding:0;font-weight:600;text-decoration:underline;white-space:nowrap;}
-        .pass-history-btn:hover{color:#4338ca;}
-
-        /* divider */
-        .pass-card-bottom{padding:10px 20px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #f3f4f6;background:#fff;}
-        .pass-entries{font-size:12px;color:#6b7280;}
-        .pass-entries strong{color:#374151;}
-
-        /* ─── HISTORY DRAWER ─── */
-        .history-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;justify-content:flex-end;}
-        .history-drawer{width:100%;max-width:460px;background:#fff;height:100vh;overflow-y:auto;display:flex;flex-direction:column;animation:slideIn .25s ease;}
-        @keyframes slideIn{from{transform:translateX(100%);}to{transform:translateX(0);}}
-        .history-header{padding:20px 24px;border-bottom:1px solid #f3f4f6;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:#fff;z-index:1;}
-        .history-title{font-size:18px;font-weight:800;margin:0;}
-        .history-close{width:32px;height:32px;border-radius:50%;border:1.5px solid #e5e7eb;background:#fff;cursor:pointer;font-size:18px;display:flex;align-items:center;justify-content:center;}
-        .history-body{padding:20px 24px;flex:1;}
-        .history-empty{text-align:center;padding:40px;color:#9ca3af;}
-        .history-entry{background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;margin-bottom:12px;}
-        .history-entry-num{font-size:11px;font-weight:700;text-transform:uppercase;color:#9ca3af;margin-bottom:6px;}
-        .history-row{display:flex;justify-content:space-between;font-size:13px;padding:3px 0;color:#374151;}
-        .history-row span:first-child{color:#6b7280;}
-        .history-dur{margin-top:6px;font-size:12px;font-weight:700;color:#4f46e5;background:#eef2ff;padding:3px 8px;border-radius:6px;display:inline-block;}
-
-        /* responsive */
-        @media(max-width:520px){
-          .pass-card-top{flex-direction:column;}
-          .pass-card-right{text-align:left;}
-          .pass-status-row{justify-content:flex-start;}
-          .pass-action-row{flex-direction:column;align-items:flex-start;}
-          .pass-code-input{width:100%;}
-          .pass-act-btn{width:100%;}
-        }
-      `}</style>
-
-      {/* ── Header ── */}
-      <div className="pass-header">
-        <div>
-          <h1 className="pass-title">🎫 Pass Bookings</h1>
+    <div className="max-w-4xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-500 to-violet-600 flex items-center justify-center shadow-lg shadow-violet-500/20 flex-shrink-0">
+            <Ticket className="w-6 h-6 text-white" />
+          </div>
+          <div>
+            <h2 className="text-2xl font-extrabold text-gray-900 dark:text-white">Pass Bookings</h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Manage check-ins and check-outs for monthly/weekly pass holders</p>
+          </div>
         </div>
-        <button className="pass-refresh" onClick={fetchPasses}>⟳ Refresh</button>
+        <button
+          onClick={fetchPasses}
+          className="flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors shadow-sm"
+        >
+          <RefreshCw className="w-4 h-4" /> Refresh
+        </button>
       </div>
-      <p className="pass-sub">Manage check-ins and check-outs for monthly/weekly pass holders.</p>
 
-      {/* ── Filters ── */}
-      <div className="pass-filters">
+      {/* Error */}
+      {fetchError && (
+        <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 rounded-xl p-4 flex items-center gap-3 text-red-600 dark:text-red-400">
+          <XCircle className="w-5 h-5 flex-shrink-0" />
+          <span className="text-sm font-medium">{fetchError}</span>
+        </div>
+      )}
+
+      {/* Summary stats */}
+      {passes.length > 0 && (
+        <div className="grid grid-cols-3 gap-3">
+          {[
+            { label: "Total Passes", value: passes.length, cls: "bg-violet-50 dark:bg-violet-950/20 text-violet-700 dark:text-violet-400 border border-violet-100 dark:border-violet-900/40" },
+            { label: "Currently Parked", value: passes.filter(p => p.isCurrentlyParked).length, cls: "bg-green-50 dark:bg-green-950/20 text-green-700 dark:text-green-400 border border-green-100 dark:border-green-900/40" },
+            { label: "Away", value: passes.filter(p => !p.isCurrentlyParked).length, cls: "bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-700" },
+          ].map(({ label, value, cls }) => (
+            <div key={label} className={`${cls} rounded-2xl p-4 text-center shadow-sm`}>
+              <div className="text-2xl font-black">{value}</div>
+              <div className="text-xs font-semibold mt-0.5 opacity-75">{label}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Filter tabs */}
+      <div className="flex gap-2 flex-wrap">
         {[
-          { key: "all", label: `All (${passes.length})`, cls: "active" },
-          { key: "parked", label: `🟢 Currently Parked (${passes.filter(p => p.isCurrentlyParked).length})`, cls: "active-green" },
-          { key: "away", label: `⚫ Away (${passes.filter(p => !p.isCurrentlyParked).length})`, cls: "active-gray" },
+          { key: "all", label: `All (${passes.length})` },
+          { key: "parked", label: `🟢 Parked (${passes.filter(p => p.isCurrentlyParked).length})` },
+          { key: "away", label: `⚫ Away (${passes.filter(p => !p.isCurrentlyParked).length})` },
         ].map(f => (
-          <button key={f.key}
-            className={`pass-filter-btn ${filter === f.key ? f.cls : ""}`}
-            onClick={() => setFilter(f.key as any)}>
+          <button
+            key={f.key}
+            onClick={() => setFilter(f.key as any)}
+            className={`px-4 py-2.5 rounded-full text-xs font-bold border transition-all ${
+              filter === f.key
+                ? "bg-violet-600 text-white border-violet-600 shadow-md shadow-violet-500/20"
+                : "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-violet-300 dark:hover:border-violet-700"
+            }`}
+          >
             {f.label}
           </button>
         ))}
       </div>
 
-      {/* ── States ── */}
-      {loading && <div className="pass-loading"><div className="pass-spinner" /><span>Loading passes…</span></div>}
-      {fetchError && <div className="pass-err">⚠ {fetchError}</div>}
-
-      {!loading && !fetchError && filtered.length === 0 && (
-        <div className="pass-empty">
-          <div className="pass-empty-icon">🎫</div>
-          <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>No passes found</div>
-          <div style={{ fontSize: 13 }}>
-            {filter !== "all" ? "Try switching the filter." : "No pass bookings yet."}
+      {/* Empty */}
+      {!fetchError && filtered.length === 0 && (
+        <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-16 text-center">
+          <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-violet-50 dark:bg-violet-950/20 flex items-center justify-center">
+            <Ticket className="w-7 h-7 text-violet-400" />
           </div>
+          <h3 className="text-lg font-bold text-gray-750 dark:text-gray-250">No passes found</h3>
+          <p className="text-sm text-gray-400 mt-1">{filter !== "all" ? "Try switching the filter." : "No pass bookings yet."}</p>
         </div>
       )}
 
-      {/* ── Pass Cards ── */}
-      {!loading && (
-        <div className="pass-grid">
-          {filtered.map((pass) => {
-            const isParked = pass.isCurrentlyParked;
-            const isAction = actionLoading[pass.bookingId];
-            const msg = actionMsg[pass.bookingId];
-            const code = otpMap[pass.bookingId] || "";
-            const isExpired = new Date() > new Date(pass.validTill);
-            const isPaid = pass.paymentStatus === "paid";
+      {/* Pass Cards */}
+      <div className="grid gap-4">
+        {filtered.map((pass) => {
+          const isParked = pass.isCurrentlyParked;
+          const isAction = actionLoading[pass.bookingId];
+          const msg = actionMsg[pass.bookingId];
+          const code = otpMap[pass.bookingId] || "";
+          const isExpired = new Date() > new Date(pass.validTill);
+          const isPaid = pass.paymentStatus === "paid";
+          const sc = statusConfig[pass.status] || statusConfig.completed;
 
-            return (
-              <div key={pass.bookingId} className={`pass-card ${isParked ? "parked" : ""}`}>
+          return (
+            <div
+              key={pass.bookingId}
+              className={`bg-white dark:bg-gray-900 border-2 rounded-2xl overflow-hidden shadow-sm transition-all duration-200 ${
+                isParked ? "border-green-400 dark:border-green-600 shadow-md shadow-green-500/5" : "border-gray-200 dark:border-gray-800"
+              }`}
+            >
+              {/* Parked indicator strip */}
+              {isParked && (
+                <div className="bg-gradient-to-r from-green-500 to-emerald-500 px-5 py-1.5 flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                  <span className="text-white text-[10px] font-extrabold tracking-wider uppercase">Currently Parked</span>
+                </div>
+              )}
 
-                {/* ── Top ── */}
-                <div className="pass-card-top">
-                  <div className="pass-card-left">
-                    <div className="pass-name">{pass.name || "Walk-in Customer"}</div>
-                    <div className="pass-meta">{pass.email || "—"}</div>
-                    <div className="pass-vehicle">
-                      {VEHICLE_ICON[pass.vehicleType] || "🚘"} {pass.vehicleNumber}
-                      <span style={{ fontWeight: 400, color: "#9ca3af", fontSize: 12, marginLeft: 4 }}>
-                        ({pass.vehicleType})
-                      </span>
-                    </div>
+              {/* Top section */}
+              <div className="p-5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-xl">{VEHICLE_ICON[pass.vehicleType] || "🚘"}</span>
+                    <h3 className="text-base font-extrabold text-gray-900 dark:text-white truncate">{pass.name || "Walk-in Customer"}</h3>
                   </div>
-                  <div className="pass-card-right">
-                    <div className="pass-type-badge">
-                      {PASS_TYPE_LABEL[pass.passType] || pass.passType}
-                    </div>
-                    <div className="pass-status-row">
-                      <span className={`pill ${STATUS_PILL[pass.status] || "pill-gray"}`}>
-                        {pass.status}
-                      </span>
-                      <span className={`pill ${isPaid ? "pill-green" : "pill-yellow"}`}>
-                        {pass.paymentStatus}
-                      </span>
-                      <span className={`pill ${isParked ? "pill-parked" : "pill-away"}`}>
-                        {isParked ? "🟢 Parked" : "⚫ Away"}
-                      </span>
-                    </div>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">{pass.email || "—"}</p>
+                  <div className="flex items-center gap-1.5 bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700/50 rounded-xl px-3.5 py-1.5 w-fit">
+                    <Car className="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
+                    <span className="text-sm font-black text-gray-800 dark:text-gray-200 tracking-wider">{pass.vehicleNumber}</span>
+                    <span className="text-xs text-gray-400">({pass.vehicleType})</span>
                   </div>
                 </div>
 
-                {/* ── Info strip ── */}
-                <div className="pass-info-strip">
-                  <div className="pass-info-item">
-                    <strong>{fmt(pass.validFrom)}</strong>
-                    Valid From
+                <div className="flex flex-col items-start sm:items-end gap-2 flex-shrink-0">
+                  <span className="bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300 text-xs font-bold px-3 py-1 rounded-full">
+                    {PASS_LABEL[pass.passType] || pass.passType}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <span className={`${sc.bg} ${sc.text} text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wide`}>{sc.label}</span>
+                    <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wide ${
+                      isPaid ? "bg-green-50 dark:bg-green-950/20 text-green-700 dark:text-green-400" : "bg-yellow-50 dark:bg-yellow-950/20 text-yellow-700 dark:text-yellow-400"
+                    }`}>
+                      {pass.paymentStatus}
+                    </span>
                   </div>
-                  <div className="pass-info-item">
-                    <strong style={{ color: isExpired ? "#dc2626" : undefined }}>
-                      {fmt(pass.validTill)}
-                    </strong>
-                    Valid Till {isExpired && <span style={{ color: "#dc2626", fontSize: 11 }}>(Expired)</span>}
-                  </div>
-                  {pass.lastEntry && (
-                    <div className="pass-info-item">
-                      <strong>{fmt(pass.lastEntry.checkInTime)}</strong>
-                      Last Check-in
-                    </div>
-                  )}
                 </div>
+              </div>
 
-                {/* ── Action area ── */}
+              {/* Info strip */}
+              <div className="border-t border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/40 px-5 py-3 flex flex-wrap gap-4 md:gap-8">
+                <div>
+                  <div className="text-[10px] text-gray-400 dark:text-gray-500 uppercase tracking-wider font-semibold mb-0.5">Valid From</div>
+                  <div className="text-xs font-semibold text-gray-700 dark:text-gray-200">{fmt(pass.validFrom)}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-gray-400 dark:text-gray-500 uppercase tracking-wider font-semibold mb-0.5">Valid Till</div>
+                  <div className={`text-xs font-semibold ${isExpired ? "text-red-600 dark:text-red-400" : "text-gray-700 dark:text-gray-200"}`}>
+                    {fmt(pass.validTill)} {isExpired && <span className="bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 px-1.5 py-0.5 rounded text-[9px] font-extrabold ml-1">EXPIRED</span>}
+                  </div>
+                </div>
+                {pass.lastEntry && (
+                  <div>
+                    <div className="text-[10px] text-gray-400 dark:text-gray-500 uppercase tracking-wider font-semibold mb-0.5">Last Check-in</div>
+                    <div className="text-xs font-semibold text-gray-700 dark:text-gray-200">{fmt(pass.lastEntry.checkInTime)}</div>
+                  </div>
+                )}
+              </div>
+
+              {/* Action area */}
+              <div className="px-5 py-4 bg-white dark:bg-gray-900">
                 {!isPaid ? (
-                  <div className="pass-action">
-                    <div className="pass-action-label">⚠ Payment pending — actions locked</div>
+                  <div className="flex items-center gap-2 bg-yellow-50 dark:bg-yellow-950/20 border border-yellow-200 dark:border-yellow-900/40 rounded-xl px-4 py-3">
+                    <AlertTriangle className="w-4 h-4 text-yellow-600 dark:text-yellow-500 flex-shrink-0" />
+                    <span className="text-sm font-semibold text-yellow-700 dark:text-yellow-400">Payment pending — actions locked</span>
                   </div>
                 ) : isExpired ? (
-                  <div className="pass-action">
-                    <div className="pass-action-label" style={{ color: "#dc2626" }}>
-                      ⛔ Pass expired — no actions allowed
-                    </div>
+                  <div className="flex items-center gap-2 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 rounded-xl px-4 py-3">
+                    <XCircle className="w-4 h-4 text-red-600 dark:text-red-500 flex-shrink-0" />
+                    <span className="text-sm font-bold text-red-700 dark:text-red-400">PASS EXPIRED — NO ACTIONS ALLOWED</span>
                   </div>
                 ) : (
-                  <div className="pass-action">
-                    <div className="pass-action-label">
+                  <div className="space-y-3">
+                    <div className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       {isParked ? "🔴 Check-out customer — enter pass code" : "🟢 Check-in customer — enter pass code"}
                     </div>
-                    <div className="pass-action-row">
+                    <div className="flex gap-3 flex-wrap">
                       <input
-                        className={`pass-code-input ${isParked ? "checkout-mode" : ""}`}
+                        className={`flex-1 min-w-[140px] px-4 py-3 border-2 rounded-xl text-lg font-black tracking-[6px] text-center uppercase outline-none transition-all bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white ${
+                          isParked
+                            ? "border-gray-200 dark:border-gray-700 focus:border-green-400 dark:focus:border-green-500"
+                            : "border-gray-200 dark:border-gray-700 focus:border-violet-400 dark:focus:border-violet-500"
+                        } focus:ring-2 ${isParked ? "focus:ring-green-500/10" : "focus:ring-violet-500/10"}`}
                         placeholder="PASS CODE"
                         value={code}
                         maxLength={10}
-                        onChange={(e) =>
-                          setOtpMap(p => ({ ...p, [pass.bookingId]: e.target.value.toUpperCase() }))
-                        }
+                        onChange={(e) => setOtpMap(p => ({ ...p, [pass.bookingId]: e.target.value.toUpperCase() }))}
                       />
                       {!isParked ? (
                         <button
-                          className="pass-act-btn btn-checkin"
                           disabled={isAction || !code}
-                          onClick={() => handleCheckin(pass.bookingId)}>
-                          {isAction ? "Processing…" : "✅ Check In"}
+                          onClick={() => handleCheckin(pass.bookingId)}
+                          className="flex items-center gap-2 px-5 py-3 bg-violet-600 hover:bg-violet-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-bold rounded-xl transition-all shadow-md shadow-violet-600/10"
+                        >
+                          <CheckCircle className="w-4 h-4" />
+                          {isAction ? "Processing…" : "Check In"}
                         </button>
                       ) : (
                         <button
-                          className="pass-act-btn btn-checkout"
                           disabled={isAction || !code}
-                          onClick={() => handleCheckout(pass.bookingId)}>
-                          {isAction ? "Processing…" : "🚪 Check Out"}
+                          onClick={() => handleCheckout(pass.bookingId)}
+                          className="flex items-center gap-2 px-5 py-3 bg-green-600 hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-bold rounded-xl transition-all shadow-md shadow-green-600/10"
+                        >
+                          <ArrowRight className="w-4 h-4" />
+                          {isAction ? "Processing…" : "Check Out"}
                         </button>
                       )}
                     </div>
                     {msg && (
-                      <div className={`pass-action-feedback ${msg.ok ? "feedback-ok" : "feedback-err"}`}>
-                        {msg.ok ? "✅" : "⚠"} {msg.text}
+                      <div className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold ${
+                        msg.ok ? "bg-green-50 dark:bg-green-950/20 text-green-700 dark:text-green-400" : "bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400"
+                      }`}>
+                        {msg.ok ? <CheckCircle className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
+                        {msg.text}
                       </div>
                     )}
                   </div>
                 )}
+              </div>
 
-                {/* ── Bottom bar ── */}
-                <div className="pass-card-bottom">
-                  <div className="pass-entries">
-                    Total entries: <strong>{pass.totalEntries}</strong>
-                  </div>
-                  <button className="pass-history-btn" onClick={() => openHistory(pass.bookingId)}>
-                    📋 View History
-                  </button>
+              {/* Bottom bar */}
+              <div className="px-5 py-3.5 bg-gray-50 dark:bg-gray-800/40 border-t border-gray-150 dark:border-gray-800 flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-450">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Total entries: <strong className="text-gray-700 dark:text-gray-200">{pass.totalEntries}</strong></span>
+                </div>
+                <button
+                  onClick={() => openHistory(pass.bookingId)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-violet-600 dark:text-violet-400 hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors shadow-sm"
+                >
+                  <History className="w-3.5 h-3.5" />
+                  View History
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* History Drawer */}
+      {history.open && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm" onClick={closeHistory}>
+          <div
+            className="w-full max-w-md bg-white dark:bg-gray-900 h-full overflow-y-auto shadow-2xl flex flex-col border-l border-gray-200 dark:border-gray-800"
+            style={{ animation: "slideIn 0.25s ease" }}
+            onClick={e => e.stopPropagation()}
+          >
+            <style>{`@keyframes slideIn{from{transform:translateX(100%)}to{transform:translateX(0)}}`}</style>
+            {/* Drawer header */}
+            <div className="sticky top-0 bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800 px-6 py-4 flex items-center justify-between z-10">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-violet-100 dark:bg-violet-950/30 flex items-center justify-center">
+                  <History className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-extrabold text-gray-900 dark:text-white">Entry History</h2>
+                  <p className="text-xs text-gray-400 mt-0.5">{history.total} entries</p>
                 </div>
               </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ══════════════════ HISTORY DRAWER ══════════════════ */}
-      {history.open && (
-        <div className="history-overlay" onClick={closeHistory}>
-          <div className="history-drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="history-header">
-              <h2 className="history-title">📋 Entry History</h2>
-              <button className="history-close" onClick={closeHistory}>✕</button>
+              <button
+                onClick={closeHistory}
+                className="w-9 h-9 rounded-full border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 flex items-center justify-center hover:bg-red-50 dark:hover:bg-red-950/20 hover:border-red-300 dark:hover:border-red-900/50 hover:text-red-500 transition-colors text-gray-500 dark:text-gray-400"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <div className="history-body">
+
+            <div className="flex-1 p-6">
               {history.loading ? (
-                <div className="pass-loading"><div className="pass-spinner" /><span>Loading history…</span></div>
+                <div className="flex flex-col items-center justify-center gap-3 py-16 text-gray-400">
+                  <div className="w-8 h-8 border-2 border-gray-200 border-t-violet-500 rounded-full animate-spin" />
+                  <span className="text-sm">Loading history…</span>
+                </div>
               ) : history.data.length === 0 ? (
-                <div className="history-empty">
-                  <div style={{ fontSize: 40, marginBottom: 10 }}>📭</div>
-                  <div style={{ fontWeight: 600 }}>No entries yet</div>
+                <div className="text-center py-16">
+                  <div className="text-5xl mb-4">📭</div>
+                  <p className="font-semibold text-gray-500">No entries yet</p>
                 </div>
               ) : (
-                <>
-                  <div style={{ fontWeight: 600, fontSize: 13, color: "#6b7280", marginBottom: 16 }}>
-                    {history.total} total {history.total === 1 ? "entry" : "entries"} recorded
-                  </div>
+                <div className="space-y-3">
                   {[...history.data].reverse().map((entry, i) => (
-                    <div key={i} className="history-entry">
-                      <div className="history-entry-num">Entry #{history.data.length - i}</div>
-                      <div className="history-row">
-                        <span>Check-in</span>
-                        <span style={{ fontWeight: 600 }}>{fmt(entry.checkIn)}</span>
-                      </div>
-                      <div className="history-row">
-                        <span>Check-out</span>
-                        <span style={{ fontWeight: 600, color: entry.checkOut ? undefined : "#9ca3af" }}>
-                          {entry.checkOut ? fmt(entry.checkOut) : "Still parked"}
-                        </span>
-                      </div>
-                      {entry.durationMinutes !== null && (
-                        <div style={{ marginTop: 6 }}>
-                          <span className="history-dur">⏱ {fmtDur(entry.durationMinutes)}</span>
+                    <div key={i} className="bg-gray-50 dark:bg-gray-800/50 border border-gray-150 dark:border-gray-800 rounded-2xl p-4 shadow-sm">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-3">Entry #{history.data.length - i}</div>
+                      <div className="space-y-2">
+                        <div className="flex justify-between items-center text-sm">
+                          <span className="text-gray-500 dark:text-gray-405">Check-in</span>
+                          <span className="font-semibold text-gray-800 dark:text-gray-200">{fmt(entry.checkIn)}</span>
                         </div>
-                      )}
+                        <div className="flex justify-between items-center text-sm">
+                          <span className="text-gray-500 dark:text-gray-405">Check-out</span>
+                          <span className={`font-semibold ${entry.checkOut ? "text-gray-800 dark:text-gray-200" : "text-gray-400"}`}>
+                            {entry.checkOut ? fmt(entry.checkOut) : "Still parked"}
+                          </span>
+                        </div>
+                        {entry.durationMinutes !== null && (
+                          <div className="mt-2 inline-flex items-center gap-1.5 bg-violet-50 dark:bg-violet-950/20 text-violet-750 dark:text-violet-400 text-xs font-bold px-2.5 py-1 rounded-lg">
+                            <Clock className="w-3 h-3" />
+                            {fmtDur(entry.durationMinutes)}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   ))}
-                </>
+                </div>
               )}
             </div>
           </div>
@@ -504,4 +415,4 @@ const Pass: React.FC = () => {
   );
 };
 
-export default Pass;
+export default PassComponent;

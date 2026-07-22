@@ -34,14 +34,14 @@ export function Sidebar({
   ticketCount = 0,
 }: SidebarProps) {
   const menuItems = [
-    { icon: PlusSquare,          label: 'Register Space',    id: 'register' },
-    { icon: LucideParkingMeter,  label: 'Spaces',            id: 'spaces' },
-    { icon: BellRing,            label: 'Requests',          id: 'requests' },
-    { icon: CalendarDays,        label: 'Walk-in Booking',   id: 'walkin-booking' },
-    { icon: LayoutDashboard,     label: 'Walk-in List',      id: 'walkin-list' },
-    { icon: WalletCards,         label: 'Your Pass',         id: 'your-pass' },
-    { icon: MessageCircle,       label: 'Support',           id: 'support',        badge: true },
-    { icon: Banknote,            label: 'Pay-Out',           id: 'pay-out' },
+
+    { icon: LucideParkingMeter, label: 'Spaces', id: 'spaces' },
+    { icon: BellRing, label: 'Requests', id: 'requests' },
+    { icon: CalendarDays, label: 'Walk-in Booking', id: 'walkin-booking' },
+    { icon: LayoutDashboard, label: 'Walk-in List', id: 'walkin-list' },
+    { icon: WalletCards, label: 'Your Pass', id: 'your-pass' },
+    { icon: MessageCircle, label: 'Support', id: 'support', badge: true },
+    { icon: Banknote, label: 'Pay-Out', id: 'pay-out' },
   ];
 
   const handleKeyToggle = (handler: () => void) => (e: React.KeyboardEvent) => {
@@ -52,7 +52,7 @@ export function Sidebar({
     <div className={`h-screen w-64 bg-white dark:bg-gray-900 flex flex-col ${className}`}>
       <div className="p-6 border-b border-gray-200 dark:border-gray-800">
         <h1 className="text-xl font-bold text-gray-900 dark:text-white flex items-center">
-          <PowerOff className="h-6 w-6 text-primary-500 mr-2" />
+          <PowerOff className="h-6 w-6 text-teal-600 dark:text-teal-400 mr-2" />
           Provider Dashboard
         </h1>
       </div>
@@ -62,17 +62,16 @@ export function Sidebar({
         <nav>
           <ul className="space-y-2">
             {menuItems.map(({ icon: Icon, label, id, badge }) => {
-              const isActive   = currentPage === id;
-              const showBadge  = badge && ticketCount > 0;
+              const isActive = currentPage === id;
+              const showBadge = badge && ticketCount > 0;
               return (
                 <li key={id}>
                   <button
                     onClick={() => onNavigate(id)}
-                    className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-all duration-200 ${
-                      isActive
-                        ? 'bg-primary-50 dark:bg-primary-900/20 text-white dark:text-primary-400'
+                    className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-all duration-200 ${isActive
+                        ? 'bg-teal-600 dark:bg-teal-900/40 text-white dark:text-teal-400'
                         : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
-                    }`}
+                      }`}
                   >
                     <Icon className={`h-5 w-5 flex-shrink-0 ${isActive ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`} />
                     <span className="font-medium flex-1 text-left">{label}</span>
@@ -97,16 +96,15 @@ export function Sidebar({
                   tabIndex={0}
                   onKeyDown={handleKeyToggle(onToggleDarkMode)}
                   title={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 cursor-pointer ${
-                    darkMode ? 'bg-primary-500' : 'bg-gray-200 dark:bg-gray-700'
-                  }`}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 cursor-pointer ${darkMode ? 'bg-teal-600' : 'bg-gray-200 dark:bg-gray-700'
+                    }`}
                   onClick={onToggleDarkMode}
                 >
                   <div className="pointer-events-none absolute left-1.5">
                     {darkMode ? <Moon className="h-4 w-4 text-white" /> : null}
                   </div>
                   <div className="pointer-events-none absolute right-1.5">
-                    {!darkMode ? <Sun className="h-4 w-4 text-primary-500" /> : null}
+                    {!darkMode ? <Sun className="h-4 w-4 text-teal-500" /> : null}
                   </div>
                   <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${darkMode ? 'translate-x-6' : 'translate-x-1'}`} />
                 </div>

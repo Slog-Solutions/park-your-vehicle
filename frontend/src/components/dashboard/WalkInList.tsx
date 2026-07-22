@@ -37,6 +37,7 @@ interface FineState {
   totalFineAmount: number;
   qrImage: string;
   qrId: string;
+  paymentUrl?: string;
   expiresAt: number;
   qrCountdown: number;
   loadingBreakdown: boolean;
@@ -54,6 +55,7 @@ const defaultFine = (): FineState => ({
   totalFineAmount: 0,
   qrImage: "",
   qrId: "",
+  paymentUrl: "",
   expiresAt: 0,
   qrCountdown: 0,
   loadingBreakdown: false,
@@ -86,6 +88,7 @@ interface CollectState {
   chargeData?: any;
   qrImage?: string;
   qrId?: string;
+  paymentUrl?: string;
   expiresAt?: number;
   qrCountdown: number;
   loadingQr: boolean;
@@ -98,6 +101,7 @@ const defaultCollect = (): CollectState => ({
   chargeData: undefined,
   qrImage: undefined,
   qrId: undefined,
+  paymentUrl: undefined,
   expiresAt: undefined,
   qrCountdown: 0,
   loadingQr: false,
@@ -111,6 +115,31 @@ const WalkInList = () => {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [sortKey, setSortKey] = useState<SortKey>("checkin");
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+
+  const calendarDays = React.useMemo(() => {
+    const days = [];
+    const base = new Date(selectedDate);
+    // Center a 31-day window on selectedDate (15 days before and 15 days after)
+    for (let i = -15; i <= 15; i++) {
+      const d = new Date(base);
+      d.setDate(base.getDate() + i);
+      days.push(d);
+    }
+    return days;
+  }, [selectedDate]);
+
+  const activeDayRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Scroll active day into center of scroll container smoothly
+    activeDayRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+      inline: "center",
+    });
+  }, [selectedDate]);
+
   const [modal, setModal] = useState<ActiveModal>({ type: "none", bookingId: "" });
   const [fineMap, setFineMap] = useState<Record<string, FineState>>({});
   const [otpMap, setOtpMap] = useState<Record<string, OtpState>>({});
@@ -122,33 +151,33 @@ const WalkInList = () => {
   /* ── fetch ── */
   const fetchBookings = useCallback(async () => {
     try {
-      const res = await api.get("/booking//provider-bookings");
+      const res = await api.get("/booking/provider-bookings");
       const walkins = (res.data.bookings ?? []).filter(
         (b: any) => b.bookingType === "walkin"
       );
       // setBookings(walkins);
       setBookings(walkins);
 
-// auto show input for walkin cash active bookings
-const initialOtpState:any = {};
+      // auto show input for walkin cash active bookings
+      const initialOtpState: any = {};
 
-walkins.forEach((b:any)=>{
- if(
-   b.bookingType==="walkin" &&
-   b.paymentMode !== "pay_out" &&
-   b.status==="active"
- ){
-   initialOtpState[b._id]={
-      ...defaultOtp(),
-      sent:true // important
-   };
- }
-});
+      walkins.forEach((b: any) => {
+        if (
+          b.bookingType === "walkin" &&
+          b.paymentMode !== "pay_out" &&
+          b.status === "active"
+        ) {
+          initialOtpState[b._id] = {
+            ...defaultOtp(),
+            sent: true // important
+          };
+        }
+      });
 
-setOtpMap(prev=>({
- ...prev,
- ...initialOtpState
-}));
+      setOtpMap(prev => ({
+        ...prev,
+        ...initialOtpState
+      }));
     } catch (err) {
       console.error(err);
     } finally {
@@ -168,6 +197,10 @@ setOtpMap(prev=>({
       const updated = data?.booking;
       if (!updated || updated.bookingType !== "walkin") return;
       setBookings((prev) => prev.map((b) => (b._id === updated._id ? updated : b)));
+      if (updated.paymentStatus === "paid") {
+        setModal((m) => m.bookingId === updated._id ? { type: "none", bookingId: "" } : m);
+        if (qrTimers.current[updated._id]) clearInterval(qrTimers.current[updated._id]);
+      }
       if (updated.paymentMode !== "pay_out" && updated.status === "active") {
         patchOtp(updated._id, { sent: true });
       }
@@ -248,7 +281,7 @@ setOtpMap(prev=>({
       };
       tick();
       qrTimers.current[id] = setInterval(tick, 1000);
-      patchCollect(id, { loadingQr: false, qrImage: res.data.qrImage, qrId: res.data.qrId ?? "", expiresAt });
+      patchCollect(id, { loadingQr: false, qrImage: res.data.qrImage, qrId: res.data.qrId ?? "", paymentUrl: res.data.paymentUrl, expiresAt });
     } catch (err: any) {
       patchCollect(id, { loadingQr: false, error: err?.response?.data?.message ?? "QR generation failed." });
     }
@@ -282,7 +315,7 @@ setOtpMap(prev=>({
       };
       tick();
       qrTimers.current[id] = setInterval(tick, 1000);
-      patchFine(id, { loadingQr: false, qrImage: res.data.qrImage, qrId: res.data.qrId ?? "", expiresAt });
+      patchFine(id, { loadingQr: false, qrImage: res.data.qrImage, qrId: res.data.qrId ?? "", paymentUrl: res.data.paymentUrl, expiresAt });
     } catch (err: any) {
       patchFine(id, { loadingQr: false, error: err?.response?.data?.message ?? "QR generation failed." });
       setModal({ type: "fine-breakdown", bookingId: id });
@@ -358,7 +391,18 @@ setOtpMap(prev=>({
 
   /* ── derived ── */
   const filtered = bookings
-    .filter((b) => filter === "all" || b.status === filter)
+    .filter((b) => {
+      // 1. Status Filter
+      if (filter !== "all" && b.status !== filter) return false;
+
+      // 2. Date Filter
+      const bDate = b.startTime ? new Date(b.startTime) : new Date(b.createdAt);
+      return (
+        bDate.getDate() === selectedDate.getDate() &&
+        bDate.getMonth() === selectedDate.getMonth() &&
+        bDate.getFullYear() === selectedDate.getFullYear()
+      );
+    })
     .sort((a, b) => {
       if (sortKey === "checkin") return new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
       if (sortKey === "checkout") return new Date(a.endTime).getTime() - new Date(b.endTime).getTime();
@@ -366,7 +410,19 @@ setOtpMap(prev=>({
     });
 
   const counts = STATUS_FILTERS.reduce(
-    (acc, f) => ({ ...acc, [f]: f === "all" ? bookings.length : bookings.filter((b) => b.status === f).length }),
+    (acc, f) => {
+      const statusBookings = bookings.filter((b) => {
+        const bDate = b.startTime ? new Date(b.startTime) : new Date(b.createdAt);
+        const matchesDate = (
+          bDate.getDate() === selectedDate.getDate() &&
+          bDate.getMonth() === selectedDate.getMonth() &&
+          bDate.getFullYear() === selectedDate.getFullYear()
+        );
+        if (!matchesDate) return false;
+        return f === "all" ? true : b.status === f;
+      });
+      return { ...acc, [f]: statusBookings.length };
+    },
     {} as Record<string, number>
   );
 
@@ -374,215 +430,136 @@ setOtpMap(prev=>({
   const modalFine = fineMap[modal.bookingId] ?? defaultFine();
   const modalOtp = otpMap[modal.bookingId] ?? defaultOtp();
   const modalCollect = collectMap[modal.bookingId] ?? defaultCollect();
-const modalOtpType: "checkout" = "checkout";
+  const modalOtpType: "checkout" = "checkout";
   const closeModal = () => setModal({ type: "none", bookingId: "" });
 
   /* ═══════════════════════ RENDER ═══════════════════════ */
   if (loading)
     return (
-      <div className="wl-root">
-        <div className="wl-spinner-wrap"><div className="wl-spinner" /><span>Loading walk-in bookings…</span></div>
+      <div className="min-h-[300px] flex flex-col items-center justify-center gap-3 text-gray-500 dark:text-gray-400">
+        <div className="w-10 h-10 border-[3px] border-gray-200 dark:border-gray-700 border-t-teal-500 rounded-full animate-spin" />
+        <span className="text-sm font-medium">Loading walk-in bookings…</span>
       </div>
     );
 
   return (
-    <div className="wl-root">
-      <style>{`
-        *{box-sizing:border-box;}
-        .wl-root{font-family:'Segoe UI',system-ui,sans-serif;padding:20px 24px 40px;max-width:1280px;margin:0 auto;color:#111827;}
-        .wl-spinner-wrap{display:flex;align-items:center;gap:10px;padding:48px;color:#6b7280;font-size:14px;}
-        .wl-spinner{width:18px;height:18px;border:2.5px solid #e5e7eb;border-top-color:#4f46e5;border-radius:50%;animation:wl-spin .7s linear infinite;flex-shrink:0;display:inline-block;}
-        @keyframes wl-spin{to{transform:rotate(360deg);}}
-
-        /* topbar */
-        .wl-topbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px;}
-        .wl-heading{font-size:22px;font-weight:800;margin:0;display:flex;align-items:center;gap:10px;color:#111827;}
-        .wl-cnt{font-size:12px;padding:3px 10px;border-radius:20px;background:#eff6ff;color:#4f46e5;border:1px solid #c7d2fe;font-weight:700;}
-        .wl-sort{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
-        .wl-sort-lbl{font-size:12px;color:#9ca3af;font-weight:600;}
-        .wl-sort-btn{padding:6px 12px;border-radius:8px;border:1.5px solid #e5e7eb;background:#fff;color:#6b7280;font-size:12px;cursor:pointer;font-family:inherit;transition:all .12s;font-weight:500;}
-        .wl-sort-btn:hover{border-color:#c7d2fe;color:#4f46e5;background:#f5f3ff;}
-        .wl-sort-btn.on{border-color:#4f46e5;color:#fff;background:#4f46e5;font-weight:700;}
-
-        /* filter tabs */
-        .wl-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px;}
-        .wl-tab{padding:6px 16px;border-radius:20px;border:1.5px solid #e5e7eb;background:#fff;color:#6b7280;font-size:13px;cursor:pointer;font-family:inherit;transition:all .12s;font-weight:500;}
-        .wl-tab:hover{border-color:#a5b4fc;color:#4f46e5;}
-        .wl-tab.on{background:#4f46e5;color:#fff;border-color:#4f46e5;font-weight:700;}
-
-        /* grid */
-        .wl-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;}
-        @media(max-width:1100px){.wl-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
-        @media(max-width:780px){.wl-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
-        @media(max-width:480px){.wl-grid{grid-template-columns:1fr;}}
-        .wl-empty{grid-column:1/-1;text-align:center;padding:3rem;color:#9ca3af;font-size:14px;}
-
-        /* card */
-        .wl-card{background:#fff;border:1.5px solid #e5e7eb;border-left:4px solid #e5e7eb;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;transition:box-shadow .15s,transform .15s;}
-        .wl-card:hover{box-shadow:0 4px 18px rgba(0,0,0,.08);transform:translateY(-1px);}
-        .wl-card.card-overdue{border-color:#fca5a5;border-left-color:#dc2626;}
-        .card-s-active{border-left-color:#16a34a !important;}
-        .card-s-accepted{border-left-color:#3b82f6 !important;}
-        .card-s-completed{border-left-color:#9ca3af !important;}
-        .card-s-overdue{border-left-color:#f59e0b !important;}
-        .card-s-cancelled{border-left-color:#ef4444 !important;}
-        .wl-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;}
-        .wl-name{font-size:15px;font-weight:800;color:#111827;line-height:1.2;}
-        .wl-veh{font-size:11px;color:#9ca3af;margin-top:3px;font-weight:600;letter-spacing:.3px;}
-        .wl-divider{border:none;border-top:1px solid #f3f4f6;margin:2px 0;}
-        .status-pill{font-size:10px;padding:3px 9px;border-radius:10px;white-space:nowrap;font-weight:800;letter-spacing:.3px;}
-        .pill-active{background:#dcfce7;color:#15803d;}
-        .pill-accepted{background:#dbeafe;color:#1d4ed8;}
-        .pill-cancelled{background:#fee2e2;color:#b91c1c;}
-        .pill-completed{background:#f3f4f6;color:#4b5563;}
-        .pill-overdue{background:#fef9c3;color:#92400e;}
-        .pill-pending{background:#dbeafe;color:#1d4ed8;}
-        .wl-meta{display:flex;flex-direction:column;gap:4px;}
-        .wl-meta-row{font-size:11px;color:#6b7280;display:flex;align-items:flex-start;gap:6px;line-height:1.4;}
-        .wl-meta-icon{flex-shrink:0;width:14px;text-align:center;font-size:11px;margin-top:1px;}
-        .wl-price-row{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#f9fafb;border-radius:9px;padding:8px 10px;}
-        .wl-price{font-size:16px;font-weight:800;color:#111827;}
-        .wl-badges{display:flex;gap:4px;align-items:center;flex-wrap:wrap;}
-        .wl-type-tag{font-size:9px;color:#6b7280;border:1px solid #e5e7eb;padding:2px 6px;border-radius:5px;text-transform:uppercase;letter-spacing:.4px;background:#fff;}
-        .pay-badge{font-size:9px;padding:2px 8px;border-radius:8px;font-weight:800;}
-        .pay-cash{background:#dcfce7;color:#15803d;}
-        .pay-pending{background:#fef9c3;color:#92400e;}
-        .pay-online{background:#dbeafe;color:#1d4ed8;}
-        .wl-card-actions{display:flex;flex-direction:column;gap:6px;margin-top:2px;}
-        .wl-act-btn{width:100%;padding:9px 10px;border-radius:9px;border:none;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;transition:all .12s;letter-spacing:.2px;}
-        .wl-act-btn:disabled{opacity:.4;cursor:not-allowed;}
-        .wl-act-btn-red{background:#dc2626;color:#fff;}
-        .wl-act-btn-red:hover:not(:disabled){background:#b91c1c;}
-        .wl-act-btn-indigo{background:#4f46e5;color:#fff;}
-        .wl-act-btn-indigo:hover:not(:disabled){background:#4338ca;}
-        .wl-act-btn-green{background:#16a34a;color:#fff;}
-        .wl-act-btn-green:hover:not(:disabled){background:#15803d;}
-        .wl-verified-tag{font-size:11px;color:#16a34a;font-weight:700;text-align:center;padding:4px 0;display:flex;align-items:center;justify-content:center;gap:4px;}
-        .wl-overdue-warn{font-size:11px;color:#92400e;background:#fef9c3;border:1px solid #fde047;border-radius:8px;padding:6px 10px;text-align:center;font-weight:700;}
-
-        /* otp inline (inside card) */
-        .otp-inline{flex:1;padding:9px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:17px;font-weight:800;letter-spacing:6px;text-align:center;outline:none;font-family:monospace;transition:border .15s;background:#fff;color:#111827;}
-        .otp-inline:focus{border-color:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.08);}
-        .otp-inline-wrap{display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;min-width:0;}
-        .otp-inline-wrap .otp-inline{min-width:150px;}
-        .otp-inline-action{width:auto!important;min-width:82px;padding:8px 12px!important;flex:0 0 auto;}
-
-        /* ═══ MODAL ═══ */
-        .wl-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(2px);}
-        .wl-modal{background:#fff;border-radius:18px;width:100%;max-width:440px;max-height:92vh;overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.22);}
-        .wl-modal-header{display:flex;align-items:center;justify-content:space-between;padding:18px 20px 14px;border-bottom:1px solid #f3f4f6;position:sticky;top:0;background:#fff;z-index:1;}
-        .wl-modal-title{font-size:16px;font-weight:800;color:#111827;margin:0;}
-        .wl-modal-close{width:30px;height:30px;border-radius:50%;border:1.5px solid #e5e7eb;background:#f9fafb;color:#6b7280;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:inherit;flex-shrink:0;transition:all .12s;}
-        .wl-modal-close:hover{background:#fee2e2;border-color:#fca5a5;color:#dc2626;}
-        .wl-modal-body{padding:20px;}
-        .wl-modal-footer{padding:14px 20px 18px;border-top:1px solid #f3f4f6;display:flex;gap:8px;position:sticky;bottom:0;background:#fff;}
-        .wl-mf-btn{flex:1;padding:12px;border-radius:10px;border:none;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit;transition:all .12s;}
-        .wl-mf-btn:disabled{opacity:.45;cursor:not-allowed;}
-        .wl-mf-red{background:#dc2626;color:#fff;}
-        .wl-mf-red:hover:not(:disabled){background:#b91c1c;}
-        .wl-mf-indigo{background:#4f46e5;color:#fff;}
-        .wl-mf-indigo:hover:not(:disabled){background:#4338ca;}
-        .wl-mf-green{background:#16a34a;color:#fff;}
-        .wl-mf-green:hover:not(:disabled){background:#15803d;}
-        .wl-mf-outline{background:#fff;color:#4f46e5;border:1.5px solid #c7d2fe;}
-        .wl-mf-outline:hover:not(:disabled){background:#eef2ff;}
-        .wl-mf-gray{background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;}
-        .wl-mf-gray:hover:not(:disabled){background:#e5e7eb;}
-
-        /* fine modal */
-        .fine-customer-card{background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
-        .fine-cname{font-size:14px;font-weight:800;color:#111827;}
-        .fine-cveh{font-size:11px;color:#6b7280;margin-top:3px;}
-        .fine-section-lbl{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:#9ca3af;margin-bottom:12px;}
-        .fine-table{width:100%;border-collapse:collapse;}
-        .fine-table td{padding:9px 0;font-size:13px;color:#374151;border-bottom:1px solid #f3f4f6;vertical-align:middle;}
-        .fine-table td:last-child{text-align:right;font-weight:700;color:#111827;white-space:nowrap;}
-        .fine-table tr:last-child td{border-bottom:none;}
-        .fine-total-row td{font-size:16px;font-weight:900;color:#dc2626;border-top:2px solid #fecaca !important;border-bottom:none !important;padding-top:12px !important;}
-        .fine-loading{display:flex;align-items:center;gap:10px;font-size:13px;color:#6b7280;padding:24px 0;}
-        .fine-err-box{background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:12px 14px;font-size:13px;color:#b91c1c;margin-bottom:4px;}
-
-        /* QR modal */
-        .qr-top{text-align:center;margin-bottom:18px;}
-        .qr-amount-lbl{font-size:12px;color:#6b7280;margin-bottom:4px;}
-        .qr-amount{font-size:34px;font-weight:900;color:#111827;letter-spacing:-1px;}
-        .qr-sub{font-size:12px;color:#9ca3af;margin-top:4px;}
-        .qr-img{width:214px;height:214px;object-fit:contain;border-radius:12px;border:1.5px solid #e5e7eb;background:#fff;display:block;margin:0 auto 16px;}
-        .qr-timer-wrap{text-align:center;margin-bottom:8px;}
-        .qr-countdown{font-size:32px;font-weight:900;color:#4f46e5;letter-spacing:3px;font-variant-numeric:tabular-nums;}
-        .qr-countdown.urgent{color:#dc2626;animation:wl-blink 1s step-start infinite;}
-        @keyframes wl-blink{50%{opacity:.25;}}
-        .qr-timer-lbl{font-size:11px;color:#9ca3af;margin-top:3px;}
-        .qr-expired{font-size:14px;font-weight:800;color:#dc2626;text-align:center;padding:24px 0;}
-        .qr-info-box{font-size:11px;color:#1e40af;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:10px 14px;line-height:1.6;margin-top:14px;}
-
-        /* ═══ OTP MODAL ═══ */
-        .otp-customer-card{background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;margin-bottom:18px;}
-        .otp-cname{font-size:15px;font-weight:800;color:#111827;margin-bottom:4px;}
-        .otp-cmeta{font-size:12px;color:#6b7280;display:flex;gap:10px;flex-wrap:wrap;}
-
-        /* Send OTP section */
-        .otp-send-section{margin-bottom:20px;}
-        .otp-send-row{display:flex;align-items:center;gap:10px;}
-        .otp-send-desc{font-size:13px;color:#6b7280;flex:1;line-height:1.4;}
-        .otp-send-btn{padding:9px 16px;border-radius:9px;border:none;background:#4f46e5;color:#fff;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap;flex-shrink:0;transition:all .12s;}
-        .otp-send-btn:disabled{opacity:.5;cursor:not-allowed;}
-        .otp-send-btn:hover:not(:disabled){background:#4338ca;}
-        .otp-send-btn.green{background:#16a34a;}
-        .otp-send-btn.green:hover:not(:disabled){background:#15803d;}
-        .otp-sent-notice{display:flex;align-items:center;gap:7px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px 12px;margin-top:8px;font-size:12px;color:#15803d;font-weight:700;}
-
-        /* OTP input section */
-        .otp-input-section{}
-        .otp-input-lbl{font-size:11px;font-weight:800;color:#374151;text-transform:uppercase;letter-spacing:.7px;margin-bottom:8px;}
-        .otp-input-row{display:flex;gap:8px;align-items:stretch;}
-        .otp-input{flex:1;padding:14px 12px;font-size:28px;letter-spacing:14px;text-align:center;border:2px solid #e5e7eb;border-radius:12px;font-weight:800;outline:none;font-variant-numeric:tabular-nums;color:#111827;font-family:monospace;background:#fff;transition:border .15s;}
-        .otp-input:focus{border-color:#4f46e5;box-shadow:0 0 0 3px rgba(79,70,229,.08);}
-        .otp-input.has-value{border-color:#4f46e5;}
-        .otp-input:disabled{background:#f9fafb;color:#9ca3af;}
-        .otp-verify-btn{padding:14px 18px;border-radius:12px;border:none;background:#16a34a;color:#fff;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap;flex-shrink:0;transition:all .12s;min-width:90px;}
-        .otp-verify-btn:disabled{opacity:.45;cursor:not-allowed;background:#9ca3af;}
-        .otp-verify-btn:hover:not(:disabled){background:#15803d;}
-        .otp-verify-btn.indigo{background:#4f46e5;}
-        .otp-verify-btn.indigo:hover:not(:disabled){background:#4338ca;}
-        .otp-err-row{margin-top:8px;font-size:12px;color:#b91c1c;display:flex;align-items:center;gap:5px;}
-        .otp-hint{font-size:11px;color:#9ca3af;margin-top:6px;text-align:center;}
-
-        /* resend row */
-        .otp-resend-row{display:flex;align-items:center;justify-content:flex-end;margin-top:10px;}
-        .otp-resend-btn{background:none;border:none;color:#4f46e5;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;padding:2px 0;text-decoration:underline;text-underline-offset:2px;}
-        .otp-resend-btn:disabled{color:#9ca3af;cursor:not-allowed;text-decoration:none;}
-      `}</style>
+    <div className="space-y-5">
 
       {/* Top bar */}
-      <div className="wl-topbar">
-        <h2 className="wl-heading">
-          Walk-in bookings
-          <span className="wl-cnt">{filtered.length}</span>
-        </h2>
-        <div className="wl-sort">
-          <span className="wl-sort-lbl">Sort:</span>
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-teal-600 flex items-center justify-center shadow-lg shadow-teal-500/20 flex-shrink-0">
+            <span className="text-white text-lg">🚶</span>
+          </div>
+          <div>
+            <h2 className="text-xl font-extrabold text-gray-900 dark:text-gray-100 dark:text-white flex items-center gap-2">
+              Walk-in Bookings
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/30 text-teal-700 dark:text-teal-400 border border-teal-200 dark:border-teal-900/50">{filtered.length}</span>
+            </h2>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs text-gray-400 font-semibold">Sort:</span>
           {(["checkin", "checkout", "created"] as SortKey[]).map((k) => (
-            <button key={k} className={`wl-sort-btn ${sortKey === k ? "on" : ""}`} onClick={() => setSortKey(k)}>
+            <button
+              key={k}
+              onClick={() => setSortKey(k)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                sortKey === k
+                  ? "bg-teal-600 text-white border-teal-600"
+                  : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-teal-300"
+              }`}
+            >
               {k === "checkin" ? "↓ Check-in" : k === "checkout" ? "↓ Check-out" : "↓ Created"}
             </button>
           ))}
         </div>
       </div>
 
+      {/* Date Calendar Scroll & Picker */}
+      <div className="flex items-center gap-3 w-full">
+        <div className="flex-1 flex gap-3 overflow-x-auto pb-1" style={{ scrollbarWidth: 'none' }}>
+          {calendarDays.map((d, index) => {
+            const isActive = d.toDateString() === selectedDate.toDateString();
+            return (
+              <div
+                key={index}
+                ref={isActive ? activeDayRef : undefined}
+                onClick={() => setSelectedDate(d)}
+                className={`flex-shrink-0 w-[72px] py-3 px-1 rounded-xl border text-center cursor-pointer transition-all ${
+                  isActive
+                    ? "border-teal-500 bg-white dark:bg-gray-900 shadow-md shadow-teal-500/10 border-2"
+                    : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:border-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/20"
+                }`}
+              >
+                <span className={`block text-[10px] uppercase font-bold mb-1 ${ isActive ? 'text-teal-600 dark:text-teal-400' : 'text-gray-400' }`}>
+                  {d.toLocaleDateString("en-US", { weekday: "short" })}
+                </span>
+                <span className={`block text-xl font-black leading-none ${ isActive ? 'text-teal-700 dark:text-teal-300' : 'text-gray-800 dark:text-gray-200' }`}>
+                  {d.getDate()}
+                </span>
+                <span className="block text-[10px] text-gray-400 font-medium mt-0.5">
+                  {d.toLocaleDateString("en-US", { month: "short" })}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        {/* Date picker trigger */}
+        <div className="relative w-12 h-12 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 flex items-center justify-center cursor-pointer hover:border-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/20 transition-all flex-shrink-0" title="Select any date">
+          <span className="text-xl pointer-events-none">📅</span>
+          <input
+            type="date"
+            className="absolute inset-0 opacity-0 cursor-pointer w-full h-full rounded-xl"
+            value={(() => {
+              const yyyy = selectedDate.getFullYear();
+              const mm = String(selectedDate.getMonth() + 1).padStart(2, "0");
+              const dd = String(selectedDate.getDate()).padStart(2, "0");
+              return `${yyyy}-${mm}-${dd}`;
+            })()}
+            onChange={(e) => {
+              if (e.target.value) {
+                const dateParts = e.target.value.split("-");
+                if (dateParts.length === 3) {
+                  setSelectedDate(new Date(Number(dateParts[0]), Number(dateParts[1]) - 1, Number(dateParts[2])));
+                }
+              }
+            }}
+          />
+        </div>
+      </div>
+
       {/* Filter tabs */}
-      <div className="wl-tabs">
+      <div className="flex gap-2 flex-wrap">
         {STATUS_FILTERS.map((f) => (
-          <button key={f} className={`wl-tab ${filter === f ? "on" : ""}`} onClick={() => setFilter(f)}>
+          <button
+            key={f}
+            onClick={() => setFilter(f)}
+            className={`px-4 py-1.5 rounded-full text-sm font-semibold border transition-all ${
+              filter === f
+                ? "bg-teal-600 text-white border-teal-600"
+                : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-teal-300"
+            }`}
+          >
             {f.charAt(0).toUpperCase() + f.slice(1)} ({counts[f]})
           </button>
         ))}
       </div>
 
       {/* Cards grid */}
-      <div className="wl-grid">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {filtered.length === 0 ? (
-          <div className="wl-empty">No bookings for this filter.</div>
+          <div className="col-span-full flex flex-col items-center justify-center py-16 text-center">
+            <div className="w-20 h-20 rounded-2xl bg-teal-50 dark:bg-teal-950/20 border border-teal-100 dark:border-teal-900/30 flex items-center justify-center mb-5 text-4xl">🚶</div>
+            <h3 className="text-lg font-extrabold text-gray-800 dark:text-gray-200 mb-1.5">
+              No Bookings on {selectedDate.toLocaleDateString("en-US", { day: 'numeric', month: 'short' })}
+            </h3>
+            <p className="text-sm text-gray-400 max-w-xs leading-relaxed">
+              {selectedDate.toDateString() === new Date().toDateString()
+                ? "Walk-in bookings for today will appear here once customers arrive."
+                : "No walk-in bookings recorded for this date."}
+            </p>
+          </div>
         ) : (
           filtered.map((b) => {
             const isOverdue = b.status === "overdue";
@@ -600,88 +577,100 @@ const modalOtpType: "checkout" = "checkout";
               !otpDone &&
               (b.bookingType !== 'walkin' || (isPayInWalkin && isCheckout));
 
+            const statusColors: Record<string, string> = {
+              active:    "border-l-green-500 bg-green-50/30 dark:bg-green-950/10",
+              accepted:  "border-l-blue-500 bg-blue-50/30 dark:bg-blue-950/10",
+              completed: "border-l-gray-400",
+              overdue:   "border-l-amber-500 bg-amber-50/30 dark:bg-amber-950/10",
+              cancelled: "border-l-red-500 bg-red-50/20 dark:bg-red-950/10",
+            };
+            const pillColors: Record<string, string> = {
+              active:    "bg-green-100 dark:bg-green-950/40 text-green-700 dark:text-green-400",
+              accepted:  "bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400",
+              completed: "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400",
+              overdue:   "bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400",
+              cancelled: "bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-400",
+              pending:   "bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400",
+            };
+
             return (
-              <div key={b._id} className={`wl-card card-s-${b.status}${isOverdue && !finePaid ? " card-overdue" : ""}`}>
-                <div className="wl-card-head">
-                  <div>
-                    <div className="wl-name">{b.customerName || b.user?.name}</div>
-                    <div className="wl-veh">{(b.vehicleNumber ?? "").toUpperCase()} · {VEHICLE_ICONS[b.vehicleType] ?? b.vehicleType}</div>
+              <div key={b._id} className={`bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:border-gray-800 border-l-4 rounded-xl flex flex-col gap-3 p-4 hover:shadow-lg hover:-translate-y-0.5 transition-all ${ statusColors[b.status] || "border-l-gray-300" } ${ isOverdue && !finePaid ? "ring-1 ring-red-300 dark:ring-red-900" : "" }`}>
+                {/* Card Header */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-gray-900 dark:text-gray-100 dark:text-white truncate">{b.customerName || b.user?.name}</div>
+                    <div className="text-xs text-gray-400 font-semibold tracking-wide mt-0.5">{(b.vehicleNumber ?? "").toUpperCase()} · {VEHICLE_ICONS[b.vehicleType] ?? b.vehicleType}</div>
                   </div>
-                  <span className={`status-pill ${statusCls(b.status)}`}>{b.status}</span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide flex-shrink-0 ${ pillColors[b.status] || pillColors.pending }`}>{b.status}</span>
                 </div>
 
-                <div className="wl-meta">
-                  <div className="wl-meta-row"><span className="wl-meta-icon">📍</span><span>{b.parkingSpaceTitle}</span></div>
-                  <div className="wl-meta-row"><span className="wl-meta-icon">📞</span><span>{b.contactNumber}</span></div>
-                  {b.vehicleModel && <div className="wl-meta-row"><span className="wl-meta-icon">🚘</span><span>{b.vehicleModel}</span></div>}
-                  <div className="wl-meta-row"><span className="wl-meta-icon">▶</span><span>{fmtTime(b.startTime)}</span></div>
-                  <div className="wl-meta-row"><span className="wl-meta-icon">■</span><span>{fmtTime(b.endTime)}</span></div>
-                  {b.startedAt && <div className="wl-meta-row"><span className="wl-meta-icon">✓</span><span>In: {fmtTime(b.startedAt)}</span></div>}
+                {/* Meta info */}
+                <div className="space-y-1">
+                  <div className="flex items-start gap-1.5 text-xs text-gray-500 dark:text-gray-400"><span className="flex-shrink-0">📍</span><span className="truncate">{b.parkingSpaceTitle}</span></div>
+                  <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400"><span>📞</span><span>{b.contactNumber}</span></div>
+                  {b.vehicleModel && <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400"><span>🚘</span><span>{b.vehicleModel}</span></div>}
+                  <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400"><span>▶</span><span>{fmtTime(b.startTime)}</span></div>
+                  <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400"><span>■</span><span>{fmtTime(b.endTime)}</span></div>
+                  {b.startedAt && <div className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-400"><span>✓</span><span>In: {fmtTime(b.startedAt)}</span></div>}
                 </div>
 
-                <div className="wl-divider" />
+                <hr className="border-gray-100 dark:border-gray-800" />
 
-                <div className="wl-price-row">
-                  <span className="wl-price">₹{b.totalPrice?.toFixed(2)}</span>
-                  <div className="wl-badges">
-                    <span className="wl-type-tag">{b.bookingType}</span>
-                    <span className={`pay-badge ${pay.cls}`}>{pay.label}</span>
+                {/* Price row */}
+                <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-800/50 rounded-xl px-3 py-2">
+                  <span className="text-base font-black text-gray-900 dark:text-gray-100 dark:text-white">₹{b.totalPrice?.toFixed(2)}</span>
+                  <div className="flex gap-1.5 items-center flex-wrap">
+                    <span className="text-[9px] text-gray-400 border border-gray-200 dark:border-gray-700 px-1.5 py-0.5 rounded uppercase tracking-wider">{b.bookingType}</span>
+                    <span className={`text-[9px] font-bold px-2 py-0.5 rounded-lg ${ pay.cls === 'pay-cash' ? 'bg-green-100 dark:bg-green-950/30 text-green-700 dark:text-green-400' : pay.cls === 'pay-online' ? 'bg-blue-100 dark:bg-blue-950/30 text-blue-700 dark:text-blue-400' : 'bg-yellow-100 dark:bg-yellow-950/30 text-yellow-700 dark:text-yellow-400' }`}>{pay.label}</span>
                   </div>
                 </div>
 
-                <div className="wl-card-actions">
+                {/* Actions */}
+                <div className="flex flex-col gap-2">
                   {showCollectFine && (
                     <>
-                      <div className="wl-overdue-warn">⚠ Overdue — fine pending</div>
-                      <button className="wl-act-btn wl-act-btn-red" onClick={() => openFineBreakdown(b)}>Collect Fine</button>
+                      <div className="text-xs font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 rounded-lg px-3 py-2 text-center">⚠ Overdue — fine pending</div>
+                      <button className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors" onClick={() => openFineBreakdown(b)}>Collect Fine</button>
                     </>
                   )}
                   {b.bookingType === 'walkin' && b.paymentStatus !== 'paid' && !isTerminal && (
-                    <>
-                      <button className="wl-act-btn wl-act-btn-green" onClick={() => openCollect(b)}>
-                        Collect Payment
-                      </button>
-                    </>
+                    <button className="w-full py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold transition-colors" onClick={() => openCollect(b)}>
+                      Collect Payment
+                    </button>
                   )}
-{showOtp && (
-<>
-{!otpMap[b._id]?.sent ? (
-<button
- className="wl-act-btn wl-act-btn-green"
- onClick={()=>sendOtp(b._id, 'checkout')}
->
-Send Checkout OTP
-</button>
-) : (
-<div className="otp-inline-wrap">
-<input
- value={otpMap[b._id]?.otp || ""}
- onChange={(e)=>
-   patchOtp(b._id,{otp:e.target.value.replace(/\D/g, "").slice(0, 6)})
- }
- placeholder="Enter OTP"
- maxLength={6}
-className="otp-inline"
-/>
-
-<button
-className="wl-act-btn wl-act-btn-green otp-inline-action"
-onClick={()=>verifyOtp(b._id, 'checkout')}
->
-Verify
-</button>
-<button
-className="wl-act-btn otp-inline-action"
-style={{background:"#6b7280",color:"#fff"}}
-disabled={otpMap[b._id]?.resending}
-onClick={()=>sendOtp(b._id, 'checkout', true)}
->
-{otpMap[b._id]?.resending ? "Sending..." : "Resend"}
-</button>
-</div>
-)}
-</>
-)}
+                  {showOtp && (
+                    !otpMap[b._id]?.sent ? (
+                      <button
+                        className="w-full py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold transition-colors"
+                        onClick={() => sendOtp(b._id, 'checkout')}
+                      >
+                        Send Checkout OTP
+                      </button>
+                    ) : (
+                      <div className="flex gap-2 flex-wrap">
+                        <input
+                          value={otpMap[b._id]?.otp || ""}
+                          onChange={(e) => patchOtp(b._id, { otp: e.target.value.replace(/\D/g, "").slice(0, 6) })}
+                          placeholder="Enter OTP"
+                          maxLength={6}
+                          className="flex-1 min-w-[100px] px-3 py-2.5 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-base font-black tracking-[6px] text-center outline-none focus:border-green-400 focus:ring-2 focus:ring-green-400/20 bg-white dark:bg-gray-900 dark:bg-gray-800 text-gray-900 dark:text-gray-100 dark:text-white font-mono transition-all"
+                        />
+                        <button
+                          className="px-3 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold transition-colors"
+                          onClick={() => verifyOtp(b._id, 'checkout')}
+                        >
+                          Verify
+                        </button>
+                        <button
+                          className="px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-8000 hover:bg-gray-600 text-white text-xs font-bold transition-colors disabled:opacity-40"
+                          disabled={otpMap[b._id]?.resending}
+                          onClick={() => sendOtp(b._id, 'checkout', true)}
+                        >
+                          {otpMap[b._id]?.resending ? "Sending..." : "Resend"}
+                        </button>
+                      </div>
+                    )
+                  )}
                 </div>
               </div>
             );
@@ -689,59 +678,49 @@ onClick={()=>sendOtp(b._id, 'checkout', true)}
         )}
       </div>
 
-      {/* ══════════════════════════
-          MODAL OVERLAY
-      ══════════════════════════ */}
+      {/* MODAL OVERLAY */}
       {modal.type !== "none" && modalBooking && (
-        <div className="wl-overlay" onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}>
-          <div className="wl-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 backdrop-blur-sm" style={{backgroundColor:'rgba(0,0,0,0.55)'}} onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}>
+          <div className="bg-white dark:bg-gray-900 dark:bg-gray-950 rounded-2xl w-full max-w-md max-h-[92vh] overflow-y-auto shadow-2xl" onClick={(e) => e.stopPropagation()}>
 
             {/* ── FINE BREAKDOWN ── */}
             {modal.type === "fine-breakdown" && (
               <>
-                <div className="wl-modal-header">
-                  <p className="wl-modal-title">⚠ Fine Breakdown</p>
-                  <button className="wl-modal-close" onClick={closeModal}>✕</button>
+                <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800 sticky top-0 bg-white dark:bg-gray-900 dark:bg-gray-950 z-10">
+                  <p className="text-base font-extrabold text-gray-900 dark:text-gray-100 dark:text-white">⚠ Fine Breakdown</p>
+                  <button onClick={closeModal} className="w-8 h-8 rounded-full border border-gray-200 dark:border-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-red-50 hover:border-red-300 hover:text-red-500 transition-colors text-sm">✕</button>
                 </div>
-                <div className="wl-modal-body">
-                  <div className="fine-customer-card">
+                <div className="p-5">
+                  <div className="bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-3 mb-5 flex items-center justify-between gap-3">
                     <div>
-                      <div className="fine-cname">{modalBooking.customerName || modalBooking.user?.name}</div>
-                      <div className="fine-cveh">{(modalBooking.vehicleNumber ?? "").toUpperCase()} · {modalBooking.vehicleModel || "—"}</div>
+                      <div className="text-sm font-extrabold text-gray-900 dark:text-gray-100 dark:text-white">{modalBooking.customerName || modalBooking.user?.name}</div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{(modalBooking.vehicleNumber ?? "").toUpperCase()} · {modalBooking.vehicleModel || "—"}</div>
                     </div>
-                    <span className="status-pill pill-overdue">overdue</span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 uppercase">overdue</span>
                   </div>
 
                   {modalFine.loadingBreakdown ? (
-                    <div className="fine-loading"><div className="wl-spinner" /> Calculating fine…</div>
+                    <div className="flex items-center gap-3 text-sm text-gray-500 dark:text-gray-400 py-6">
+                      <div className="w-5 h-5 border-2 border-gray-200 dark:border-gray-700 border-t-teal-500 rounded-full animate-spin" /> Calculating fine…
+                    </div>
                   ) : modalFine.error ? (
-                    <div className="fine-err-box">⚠ {modalFine.error}</div>
+                    <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded-xl px-4 py-3 text-sm text-red-600 dark:text-red-400">⚠ {modalFine.error}</div>
                   ) : (
                     <>
-                      <div className="fine-section-lbl">Charge breakdown</div>
-                      <table className="fine-table">
-                        <tbody>
-                          <tr>
-                            <td>Overdue duration</td>
-                            <td>{modalFine.overdueHours} hr{modalFine.overdueHours !== 1 ? "s" : ""}</td>
-                          </tr>
-                          <tr>
-                            <td>Rate per hour</td>
-                            <td>₹{modalFine.ratePerHour.toFixed(2)}</td>
-                          </tr>
-                          <tr>
-                            <td>Late hours charge</td>
-                            <td>₹{modalFine.lateHourCharge.toFixed(2)}</td>
-                          </tr>
-                          {modalFine.penaltyCharge > 0 && (
-                            <tr>
-                              <td>Penalty charge</td>
-                              <td>₹{modalFine.penaltyCharge.toFixed(2)}</td>
-                            </tr>
-                          )}
-                          <tr className="fine-total-row">
-                            <td>Total Fine</td>
-                            <td>₹{modalFine.totalFineAmount.toFixed(2)}</td>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-3">Charge breakdown</div>
+                      <table className="w-full text-sm">
+                        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                          {[
+                            [`Overdue duration`, `${modalFine.overdueHours} hr${modalFine.overdueHours !== 1 ? "s" : ""}`],
+                            [`Rate per hour`, `₹${modalFine.ratePerHour.toFixed(2)}`],
+                            [`Late hours charge`, `₹${modalFine.lateHourCharge.toFixed(2)}`],
+                            ...(modalFine.penaltyCharge > 0 ? [[`Penalty charge`, `₹${modalFine.penaltyCharge.toFixed(2)}`]] : []),
+                          ].map(([label, val]) => (
+                            <tr key={label}><td className="py-2.5 text-gray-500 dark:text-gray-400">{label}</td><td className="py-2.5 text-right font-bold text-gray-800 dark:text-gray-200">{val}</td></tr>
+                          ))}
+                          <tr className="border-t-2 border-red-200 dark:border-red-900">
+                            <td className="pt-3 text-base font-bold text-red-600 dark:text-red-400">Total Fine</td>
+                            <td className="pt-3 text-right text-xl font-black text-red-600 dark:text-red-400">₹{modalFine.totalFineAmount.toFixed(2)}</td>
                           </tr>
                         </tbody>
                       </table>
@@ -749,10 +728,10 @@ onClick={()=>sendOtp(b._id, 'checkout', true)}
                   )}
                 </div>
                 {!modalFine.loadingBreakdown && !modalFine.error && (
-                  <div className="wl-modal-footer">
-                    <button className="wl-mf-btn wl-mf-outline" onClick={closeModal}>Cancel</button>
+                  <div className="flex gap-3 px-5 pb-5 pt-3 border-t border-gray-100 dark:border-gray-800 sticky bottom-0 bg-white dark:bg-gray-900 dark:bg-gray-950">
+                    <button className="flex-1 py-3 rounded-xl border border-teal-300 dark:border-teal-700 text-teal-700 dark:text-teal-400 text-sm font-bold hover:bg-teal-50 dark:hover:bg-teal-950/20 transition-colors" onClick={closeModal}>Cancel</button>
                     <button
-                      className="wl-mf-btn wl-mf-red"
+                      className="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white text-sm font-bold transition-colors"
                       disabled={modalFine.totalFineAmount <= 0}
                       onClick={() => generateFineQr(modal.bookingId)}
                     >
@@ -766,51 +745,53 @@ onClick={()=>sendOtp(b._id, 'checkout', true)}
             {/* ── FINE QR ── */}
             {modal.type === "fine-qr" && (
               <>
-                <div className="wl-modal-header">
-                  <p className="wl-modal-title">Scan to Pay Fine</p>
-                  <button className="wl-modal-close" onClick={closeModal}>✕</button>
+                <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800 sticky top-0 bg-white dark:bg-gray-900 dark:bg-gray-950 z-10">
+                  <p className="text-base font-extrabold text-gray-900 dark:text-gray-100 dark:text-white">Scan to Pay Fine</p>
+                  <button onClick={closeModal} className="w-8 h-8 rounded-full border border-gray-200 dark:border-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-red-50 hover:border-red-300 hover:text-red-500 transition-colors text-sm">✕</button>
                 </div>
-                <div className="wl-modal-body">
+                <div className="p-5">
                   {modalFine.loadingQr ? (
-                    <div className="fine-loading"><div className="wl-spinner" /> Generating QR…</div>
+                    <div className="flex items-center gap-3 text-sm text-gray-500 dark:text-gray-400 py-6"><div className="w-5 h-5 border-2 border-gray-200 dark:border-gray-700 border-t-teal-500 rounded-full animate-spin" /> Generating QR…</div>
                   ) : modalFine.error ? (
-                    <div className="fine-err-box">⚠ {modalFine.error}</div>
+                    <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded-xl px-4 py-3 text-sm text-red-600 dark:text-red-400">⚠ {modalFine.error}</div>
                   ) : (
                     <>
-                      <div className="qr-top">
-                        <div className="qr-amount-lbl">Amount to collect</div>
-                        <div className="qr-amount">₹{modalFine.totalFineAmount.toFixed(2)}</div>
-                        <div className="qr-sub">Ask customer to scan with any UPI app</div>
+                      <div className="text-center mb-5">
+                        <div className="text-xs text-gray-400 mb-1">Amount to collect</div>
+                        <div className="text-4xl font-black text-gray-900 dark:text-gray-100 dark:text-white tracking-tight">₹{modalFine.totalFineAmount.toFixed(2)}</div>
+                        <div className="text-xs text-gray-400 mt-1">Ask customer to scan with any UPI app</div>
                       </div>
                       {modalFine.qrCountdown > 0 ? (
                         <>
-                          <img src={modalFine.qrImage} alt="Fine QR" className="qr-img" />
-                          <div className="qr-timer-wrap">
-                            <div className={`qr-countdown ${modalFine.qrCountdown <= 60 ? "urgent" : ""}`}>
-                              ⏱ {fmtSecs(modalFine.qrCountdown)}
-                            </div>
-                            <div className="qr-timer-lbl">
-                              {modalFine.qrCountdown <= 60 ? "⚠ QR expiring soon!" : `QR valid for ${fmtSecs(modalFine.qrCountdown)}`}
-                            </div>
+                          <div className="flex flex-col items-center gap-3">
+                            <img src={modalFine.qrImage} alt="Fine QR" className="w-52 h-52 object-contain rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 mx-auto block" />
+                            {modalFine.paymentUrl && (
+                              <a
+                                href={modalFine.paymentUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl shadow-md transition-all inline-flex items-center gap-1.5"
+                              >
+                                <span>🌐</span> Open Payment Page
+                              </a>
+                            )}
                           </div>
-                          <div className="qr-info-box">
-                            💡 Payment is confirmed automatically via webhook. Checkout option will appear on this card once fine is paid.
+                          <div className="text-center mb-3 mt-3">
+                            <div className={`text-3xl font-black tracking-widest tabular-nums ${ modalFine.qrCountdown <= 60 ? 'text-red-600 animate-pulse' : 'text-teal-600 dark:text-teal-400' }`}>⏱ {fmtSecs(modalFine.qrCountdown)}</div>
+                            <div className="text-xs text-gray-400 mt-1">{modalFine.qrCountdown <= 60 ? "⚠ QR expiring soon!" : `QR valid for ${fmtSecs(modalFine.qrCountdown)}`}</div>
                           </div>
+                          <div className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/40 rounded-xl px-4 py-3 text-xs text-blue-700 dark:text-blue-400 leading-relaxed">💡 Payment is confirmed automatically via webhook. Checkout option will appear on this card once fine is paid.</div>
                         </>
                       ) : (
-                        <div className="qr-expired">⛔ QR Expired — regenerate below</div>
+                        <div className="text-center py-8 text-sm font-bold text-red-600 dark:text-red-400">⛔ QR Expired — regenerate below</div>
                       )}
                     </>
                   )}
                 </div>
-                <div className="wl-modal-footer">
-                  <button className="wl-mf-btn wl-mf-outline" onClick={() => setModal({ type: "fine-breakdown", bookingId: modal.bookingId })}>
-                    ← Back
-                  </button>
+                <div className="flex gap-3 px-5 pb-5 pt-3 border-t border-gray-100 dark:border-gray-800 sticky bottom-0 bg-white dark:bg-gray-900 dark:bg-gray-950">
+                  <button className="flex-1 py-3 rounded-xl border border-teal-300 dark:border-teal-700 text-teal-700 dark:text-teal-400 text-sm font-bold hover:bg-teal-50 dark:hover:bg-teal-950/20 transition-colors" onClick={() => setModal({ type: "fine-breakdown", bookingId: modal.bookingId })}>← Back</button>
                   {modalFine.qrCountdown <= 0 && !modalFine.loadingQr && (
-                    <button className="wl-mf-btn wl-mf-red" onClick={() => generateFineQr(modal.bookingId)}>
-                      🔄 New QR
-                    </button>
+                    <button className="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold transition-colors" onClick={() => generateFineQr(modal.bookingId)}>🔄 New QR</button>
                   )}
                 </div>
               </>
@@ -819,14 +800,14 @@ onClick={()=>sendOtp(b._id, 'checkout', true)}
             {/* ── COLLECT PAYMENT ── */}
             {modal.type === "collect" && (
               <>
-                <div className="wl-modal-header">
-                  <p className="wl-modal-title">Collect Payment</p>
-                  <button className="wl-modal-close" onClick={closeModal}>✕</button>
+                <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800 sticky top-0 bg-white dark:bg-gray-900 dark:bg-gray-950 z-10">
+                  <p className="text-base font-extrabold text-gray-900 dark:text-gray-100 dark:text-white">Collect Payment</p>
+                  <button onClick={closeModal} className="w-8 h-8 rounded-full border border-gray-200 dark:border-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-red-50 hover:border-red-300 hover:text-red-500 transition-colors text-sm">✕</button>
                 </div>
-                <div className="wl-modal-body">
+                <div className="p-5 space-y-4">
                   {modalBooking.paymentMode === 'pay_out' && (
-                    <div style={{marginBottom:12}}>
-                      <label style={{display:'block',fontWeight:700,marginBottom:6}}>Checkout time</label>
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-2">Checkout time</label>
                       <input
                         type="datetime-local"
                         value={formatForDateTimeLocal(modalCollect.endTime)}
@@ -837,92 +818,69 @@ onClick={()=>sendOtp(b._id, 'checkout', true)}
                             .then(r => patchCollect(modal.bookingId, { loading: false, chargeData: r.data.data }))
                             .catch(err => patchCollect(modal.bookingId, { loading: false, error: err?.response?.data?.message ?? 'Failed to calculate charges.' }));
                         }}
-                        className="wib-input"
+                        className="w-full px-4 py-2.5 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-sm outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/20 bg-white dark:bg-gray-900 dark:bg-gray-800 text-gray-900 dark:text-gray-100 dark:text-white transition-all"
                       />
                     </div>
                   )}
                   {modalCollect.loading ? (
-                    <div className="fine-loading"><div className="wl-spinner" /> Calculating amount…</div>
+                    <div className="flex items-center gap-3 text-sm text-gray-500 dark:text-gray-400 py-4"><div className="w-5 h-5 border-2 border-gray-200 dark:border-gray-700 border-t-teal-500 rounded-full animate-spin" /> Calculating amount…</div>
                   ) : modalCollect.error ? (
-                    <div className="fine-err-box">⚠ {modalCollect.error}</div>
+                    <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded-xl px-4 py-3 text-sm text-red-600 dark:text-red-400">⚠ {modalCollect.error}</div>
                   ) : (
                     <>
-                      {modalCollect.chargeData ? (
-                        <div className="qr-top">
-                          <div className="qr-amount-lbl">Amount to collect</div>
-                          <div className="qr-amount">₹{(modalCollect.chargeData.summary?.finalAmount ?? 0).toFixed(2)}</div>
-                          <div className="qr-sub">Session will start now and amount is calculated up to configured end.</div>
-                          <div style={{ marginTop: 12 }}>
-                            <table className="fine-table" style={{ width: '100%', marginTop: 8 }}>
-                              <tbody>
-                                <tr>
-                                  <td>Base Price</td>
-                                  <td>₹{(modalCollect.chargeData.baseAmount ?? 0).toFixed(2)}</td>
-                                </tr>
-                                {modalCollect.chargeData.fees?.convenienceFee?.finalAmount > 0 && (
-                                  <tr>
-                                    <td>Convenience Fee</td>
-                                    <td>₹{modalCollect.chargeData.fees.convenienceFee.finalAmount.toFixed(2)}</td>
-                                  </tr>
-                                )}
-                                {modalCollect.chargeData.fees?.handlingFee?.finalAmount > 0 && (
-                                  <tr>
-                                    <td>Handling Fee</td>
-                                    <td>₹{modalCollect.chargeData.fees.handlingFee.finalAmount.toFixed(2)}</td>
-                                  </tr>
-                                )}
-                                {modalCollect.chargeData.fees?.lateFee?.finalAmount > 0 && (
-                                  <tr>
-                                    <td>Late Fee</td>
-                                    <td>₹{modalCollect.chargeData.fees.lateFee.finalAmount.toFixed(2)}</td>
-                                  </tr>
-                                )}
-                                {modalCollect.chargeData.summary?.gstAmount > 0 && (
-                                  <tr>
-                                    <td>GST ({modalCollect.chargeData.summary.gstPercent}%)</td>
-                                    <td>₹{modalCollect.chargeData.summary.gstAmount.toFixed(2)}</td>
-                                  </tr>
-                                )}
-                                <tr className="fine-total-row">
-                                  <td><strong>Total Payable</strong></td>
-                                  <td><strong>₹{(modalCollect.chargeData.summary?.finalAmount ?? 0).toFixed(2)}</strong></td>
-                                </tr>
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="qr-top">
-                          <div className="qr-amount-lbl">Amount to collect</div>
-                          <div className="qr-amount">₹0.00</div>
-                          <div className="qr-sub">Session will start now and amount is calculated up to configured end.</div>
-                        </div>
+                      <div className="text-center">
+                        <div className="text-xs text-gray-400 mb-1">Amount to collect</div>
+                        <div className="text-4xl font-black text-gray-900 dark:text-gray-100 dark:text-white tracking-tight">₹{(modalCollect.chargeData?.summary?.finalAmount ?? 0).toFixed(2)}</div>
+                        <div className="text-xs text-gray-400 mt-1">Session will start now and amount is calculated up to configured end.</div>
+                      </div>
+                      {modalCollect.chargeData && (
+                        <table className="w-full text-sm">
+                          <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                            {[
+                              [`Base Price`, `₹${(modalCollect.chargeData.baseAmount ?? 0).toFixed(2)}`],
+                              ...(modalCollect.chargeData.fees?.convenienceFee?.finalAmount > 0 ? [[`Convenience Fee`, `₹${modalCollect.chargeData.fees.convenienceFee.finalAmount.toFixed(2)}`]] : []),
+                              ...(modalCollect.chargeData.fees?.handlingFee?.finalAmount > 0 ? [[`Handling Fee`, `₹${modalCollect.chargeData.fees.handlingFee.finalAmount.toFixed(2)}`]] : []),
+                              ...(modalCollect.chargeData.fees?.lateFee?.finalAmount > 0 ? [[`Late Fee`, `₹${modalCollect.chargeData.fees.lateFee.finalAmount.toFixed(2)}`]] : []),
+                              ...(modalCollect.chargeData.summary?.gstAmount > 0 ? [[`GST (${modalCollect.chargeData.summary.gstPercent}%)`, `₹${modalCollect.chargeData.summary.gstAmount.toFixed(2)}`]] : []),
+                            ].map(([label, val]) => (
+                              <tr key={label}><td className="py-2 text-gray-500 dark:text-gray-400">{label}</td><td className="py-2 text-right font-bold text-gray-800 dark:text-gray-200">{val}</td></tr>
+                            ))}
+                            <tr className="border-t-2 border-teal-200 dark:border-teal-900">
+                              <td className="pt-3 font-bold text-gray-800 dark:text-gray-200">Total Payable</td>
+                              <td className="pt-3 text-right text-lg font-black text-teal-700 dark:text-teal-400">₹{(modalCollect.chargeData.summary?.finalAmount ?? 0).toFixed(2)}</td>
+                            </tr>
+                          </tbody>
+                        </table>
                       )}
                       {modalCollect.qrCountdown && modalCollect.qrCountdown > 0 ? (
                         <>
-                          <img src={modalCollect.qrImage} alt="Collect QR" className="qr-img" />
-                          <div className="qr-timer-wrap">
-                            <div className={`qr-countdown ${modalCollect.qrCountdown <= 60 ? "urgent" : ""}`}>
-                              ⏱ {fmtSecs(modalCollect.qrCountdown)}
-                            </div>
+                          <div className="flex flex-col items-center gap-3">
+                            <img src={modalCollect.qrImage} alt="Collect QR" className="w-52 h-52 object-contain rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 mx-auto block" />
+                            {modalCollect.paymentUrl && (
+                              <a
+                                href={modalCollect.paymentUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl shadow-md transition-all inline-flex items-center gap-1.5"
+                              >
+                                <span>🌐</span> Open Payment Page
+                              </a>
+                            )}
+                          </div>
+                          <div className="text-center mt-3">
+                            <div className={`text-3xl font-black tracking-widest tabular-nums ${ (modalCollect.qrCountdown ?? 0) <= 60 ? 'text-red-600 animate-pulse' : 'text-teal-600 dark:text-teal-400' }`}>⏱ {fmtSecs(modalCollect.qrCountdown ?? 0)}</div>
                           </div>
                         </>
                       ) : (
-                        <div className="qr-info-box">You can generate a QR or mark cash collected.</div>
+                        <div className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/40 rounded-xl px-4 py-3 text-xs text-blue-700 dark:text-blue-400">You can generate a QR or mark cash collected.</div>
                       )}
                     </>
                   )}
                 </div>
-                <div className="wl-modal-footer">
-                  <button className="wl-mf-btn wl-mf-outline" onClick={closeModal}>Cancel</button>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button className="wl-mf-btn" onClick={() => generateCollectQr(modal.bookingId)} disabled={modalCollect.loading || modalCollect.loadingQr}>
-                      Generate QR
-                    </button>
-                    <button className="wl-mf-btn wl-mf-red" onClick={() => recordCashPayment(modal.bookingId)} disabled={modalCollect.loading}>
-                      Mark Cash Collected
-                    </button>
-                  </div>
+                <div className="flex flex-wrap gap-2 px-5 pb-5 pt-3 border-t border-gray-100 dark:border-gray-800 sticky bottom-0 bg-white dark:bg-gray-900 dark:bg-gray-950">
+                  <button className="flex-1 py-3 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-bold hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-800 transition-colors" onClick={closeModal}>Cancel</button>
+                  <button className="flex-1 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white text-sm font-bold transition-colors" onClick={() => generateCollectQr(modal.bookingId)} disabled={modalCollect.loading || modalCollect.loadingQr}>Generate QR</button>
+                  <button className="flex-1 py-3 rounded-xl bg-green-600 hover:bg-green-700 disabled:opacity-40 text-white text-sm font-bold transition-colors" onClick={() => recordCashPayment(modal.bookingId)} disabled={modalCollect.loading}>Mark Cash Collected</button>
                 </div>
               </>
             )}
@@ -935,34 +893,34 @@ onClick={()=>sendOtp(b._id, 'checkout', true)}
             ══════════════════════════════════════ */}
             {modal.type === "otp" && (
               <>
-                <div className="wl-modal-header">
-                  <p className="wl-modal-title">
+                <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800 sticky top-0 bg-white dark:bg-gray-900 dark:bg-gray-950 z-10">
+                  <p className="text-base font-extrabold text-gray-900 dark:text-gray-100 dark:text-white">
                     {modalOtpType === "checkin" ? "✅ Check-in OTP" : "🚪 Checkout OTP"}
                   </p>
-                  <button className="wl-modal-close" onClick={closeModal}>✕</button>
+                  <button onClick={closeModal} className="w-8 h-8 rounded-full border border-gray-200 dark:border-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-red-50 hover:border-red-300 hover:text-red-500 transition-colors text-sm">✕</button>
                 </div>
 
-                <div className="wl-modal-body">
+                <div className="p-5 space-y-5">
                   {/* Customer card */}
-                  <div className="otp-customer-card">
-                    <div className="otp-cname">{modalBooking.customerName || modalBooking.user?.name}</div>
-                    <div className="otp-cmeta">
+                  <div className="bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-3">
+                    <div className="text-sm font-extrabold text-gray-900 dark:text-gray-100 dark:text-white mb-1">{modalBooking.customerName || modalBooking.user?.name}</div>
+                    <div className="flex gap-4 text-xs text-gray-500 dark:text-gray-400 flex-wrap">
                       <span>📱 {modalBooking.contactNumber}</span>
                       <span>🚘 {(modalBooking.vehicleNumber ?? "").toUpperCase()}</span>
                     </div>
                   </div>
 
-                  {/* ── Section 1: Send OTP ── */}
-                  <div className="otp-send-section">
-                    <div className="otp-send-row">
-                      <span className="otp-send-desc">
+                  {/* Send OTP section */}
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs text-gray-500 dark:text-gray-400 flex-1 leading-relaxed">
                         {!modalOtp.sent
                           ? `Send a ${modalOtpType === "checkin" ? "check-in" : "checkout"} OTP to the customer's mobile.`
                           : `OTP sent to ${modalBooking.contactNumber}.`}
                       </span>
                       {!modalOtp.sent ? (
                         <button
-                          className={`otp-send-btn ${modalOtpType === "checkout" ? "green" : ""}`}
+                          className={`px-4 py-2 rounded-xl text-xs font-bold text-white flex-shrink-0 transition-colors disabled:opacity-50 ${ modalOtpType === "checkout" ? "bg-green-600 hover:bg-green-700" : "bg-teal-600 hover:bg-teal-700" }`}
                           disabled={modalOtp.sending}
                           onClick={() => sendOtp(modal.bookingId, modalOtpType)}
                         >
@@ -970,8 +928,7 @@ onClick={()=>sendOtp(b._id, 'checkout', true)}
                         </button>
                       ) : (
                         <button
-                          className="otp-send-btn"
-                          style={{ background: "#6b7280" }}
+                          className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-gray-50 dark:bg-gray-8000 hover:bg-gray-600 flex-shrink-0 transition-colors disabled:opacity-50"
                           disabled={modalOtp.resending}
                           onClick={() => sendOtp(modal.bookingId, modalOtpType, true)}
                         >
@@ -979,77 +936,45 @@ onClick={()=>sendOtp(b._id, 'checkout', true)}
                         </button>
                       )}
                     </div>
-
-                    {/* Sent confirmation notice */}
                     {modalOtp.sent && (
-                      <div className="otp-sent-notice">
-                        <span>✅</span>
-                        OTP sent successfully — ask the customer to share it with you.
+                      <div className="flex items-center gap-2 bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900/40 rounded-xl px-3 py-2 text-xs text-green-700 dark:text-green-400 font-semibold">
+                        ✅ OTP sent successfully — ask the customer to share it with you.
                       </div>
                     )}
-
-                    {/* Send error */}
                     {!modalOtp.sent && modalOtp.error && (
-                      <div className="otp-err-row">⚠ {modalOtp.error}</div>
+                      <div className="text-xs text-red-600 dark:text-red-400">⚠ {modalOtp.error}</div>
                     )}
                   </div>
 
-                  {/* ── Section 2: OTP Input + Verify ── */}
-                  <div className="otp-input-section">
-                    <div className="otp-input-lbl">Enter OTP shared by customer</div>
-                    <div className="otp-input-row">
-                      <input
-                        ref={otpInputRef}
-                        className={`otp-input${modalOtp.otp.length > 0 ? " has-value" : ""}`}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        placeholder="· · · · · ·"
-                        value={modalOtp.otp}
-                        disabled={modalOtp.verifying || !modalOtp.sent}
-                        onChange={(e) =>
-                          patchOtp(modal.bookingId, { otp: e.target.value.replace(/\D/g, "").slice(0, 6), error: "" })
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" && modalOtp.otp.length >= 4 && modalOtp.sent) {
-                            verifyOtp(modal.bookingId, modalOtpType);
-                          }
-                        }}
-                      />
-                      {/* <button
-                        className={`otp-verify-btn ${modalOtpType === "checkin" ? "indigo" : ""}`}
-                        disabled={!modalOtp.sent || modalOtp.otp.length < 4 || modalOtp.verifying}
-                        onClick={() => verifyOtp(modal.bookingId, modalOtpType)}
-                      >
-                        {modalOtp.verifying ? "…" : "Verify"}
-                      </button> */}
-                    </div>
-
-                    {!modalOtp.sent && (
-                      <div className="otp-hint">Send OTP first, then enter the code here</div>
-                    )}
-
-                    {modalOtp.sent && modalOtp.otp.length === 0 && (
-                      <div className="otp-hint">Type the 6-digit OTP the customer tells you</div>
-                    )}
-
-                    {/* Verify error */}
-                    {modalOtp.error && modalOtp.sent && (
-                      <div className="otp-err-row">⚠ {modalOtp.error}</div>
-                    )}
+                  {/* OTP input */}
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold text-gray-600 dark:text-gray-400 dark:text-gray-300 uppercase tracking-wider">Enter OTP shared by customer</div>
+                    <input
+                      ref={otpInputRef}
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="· · · · · ·"
+                      value={modalOtp.otp}
+                      disabled={modalOtp.verifying || !modalOtp.sent}
+                      onChange={(e) => patchOtp(modal.bookingId, { otp: e.target.value.replace(/\D/g, "").slice(0, 6), error: "" })}
+                      onKeyDown={(e) => { if (e.key === "Enter" && modalOtp.otp.length >= 4 && modalOtp.sent) verifyOtp(modal.bookingId, modalOtpType); }}
+                      className={`w-full px-4 py-4 text-3xl font-black tracking-[14px] text-center border-2 rounded-xl outline-none font-mono transition-all bg-white dark:bg-gray-900 dark:bg-gray-800 text-gray-900 dark:text-gray-100 dark:text-white disabled:bg-gray-50 dark:bg-gray-800 dark:disabled:bg-gray-800/50 disabled:text-gray-400 ${ modalOtp.otp.length > 0 ? 'border-teal-400 ring-2 ring-teal-400/20' : 'border-gray-200 dark:border-gray-700 focus:border-teal-400 focus:ring-2 focus:ring-teal-400/20' }`}
+                    />
+                    {!modalOtp.sent && <div className="text-xs text-gray-400 text-center">Send OTP first, then enter the code here</div>}
+                    {modalOtp.sent && modalOtp.otp.length === 0 && <div className="text-xs text-gray-400 text-center">Type the 6-digit OTP the customer tells you</div>}
+                    {modalOtp.error && modalOtp.sent && <div className="text-xs text-red-600 dark:text-red-400 text-center">⚠ {modalOtp.error}</div>}
                   </div>
                 </div>
 
-                <div className="wl-modal-footer">
-                  <button className="wl-mf-btn wl-mf-gray" onClick={closeModal}>Close</button>
+                <div className="flex gap-3 px-5 pb-5 pt-3 border-t border-gray-100 dark:border-gray-800 sticky bottom-0 bg-white dark:bg-gray-900 dark:bg-gray-950">
+                  <button className="flex-1 py-3 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 text-sm font-bold hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-700 transition-colors" onClick={closeModal}>Close</button>
                   <button
-                    className={`wl-mf-btn ${modalOtpType === "checkout" ? "wl-mf-green" : "wl-mf-indigo"}`}
+                    className={`flex-1 py-3 rounded-xl text-white text-sm font-bold disabled:opacity-40 transition-colors ${ modalOtpType === "checkout" ? "bg-green-600 hover:bg-green-700" : "bg-teal-600 hover:bg-teal-700" }`}
                     disabled={!modalOtp.sent || modalOtp.otp.length < 4 || modalOtp.verifying}
                     onClick={() => verifyOtp(modal.bookingId, modalOtpType)}
                   >
-                    {modalOtp.verifying
-                      ? "Verifying…"
-                      : `✅ Verify & ${modalOtpType === "checkin" ? "Check-in" : "Checkout"}`}
+                    {modalOtp.verifying ? "Verifying…" : `✅ Verify & ${modalOtpType === "checkin" ? "Check-in" : "Checkout"}`}
                   </button>
                 </div>
               </>
