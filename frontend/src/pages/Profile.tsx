@@ -2,6 +2,8 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useRole } from "../context/RoleContext";
+import api from "../utils/api";
 import LoadingScreen from "./LoadingScreen";
 import {
   MdEmail, MdSecurity, MdHelp, MdNotificationsNone,
@@ -59,10 +61,11 @@ function InfoTile({
 
 // ToggleTile
 function ToggleTile({
-  iconBg, icon, label, value, isFirst = false, toggled, onToggle,
+  iconBg, icon, label, value, isFirst = false, toggled, onToggle, activeBgClass,
 }: {
   iconBg: string; icon: React.ReactNode; label: string; value: string;
   isFirst?: boolean; toggled: boolean; onToggle: (v: boolean) => void;
+  activeBgClass?: string;
 }) {
   return (
     <div>
@@ -81,7 +84,9 @@ function ToggleTile({
         <button
           type="button"
           onClick={() => onToggle(!toggled)}
-          className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${toggled ? "bg-[#1B7C63]" : "bg-gray-300 dark:bg-gray-600"}`}
+          className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
+            toggled ? (activeBgClass || "bg-red-600") : "bg-gray-300 dark:bg-gray-600"
+          }`}
         >
           <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${toggled ? "translate-x-6" : "translate-x-1"}`} />
         </button>
@@ -108,44 +113,44 @@ function Field({ label, value, colored }: { label: string; value: React.ReactNod
 
 // Main component
 export default function Profile() {
-  const API_BASE = import.meta.env.VITE_BASE_URL || "";
   const navigate = useNavigate();
-  useAuth();
+  const { user: authUser, logout, refreshUser } = useAuth();
+  const { role: contextRole } = useRole();
 
-  const [profile, setProfile] = useState<any>(null);
+  const [profile, setProfile] = useState<any>(authUser || null);
   const [bookingsCount, setBookingsCount] = useState("-");
   const [spacesCount, setSpacesCount] = useState("-");
   const [ratingsGiven, setRatingsGiven] = useState("-");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!authUser);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [notifications, setNotifications] = useState(true);
+  const [notifications, setNotifications] = useState(() => {
+    return localStorage.getItem("notifications_enabled") !== "false";
+  });
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [confirmStep, setConfirmStep] = useState(1);
   const [loadingDelete, setLoadingDelete] = useState(false);
 
+  const handleToggleNotifications = (val: boolean) => {
+    setNotifications(val);
+    localStorage.setItem("notifications_enabled", String(val));
+  };
+
   const handleDeleteAccount = async () => {
     try {
       setLoadingDelete(true);
-      const token = localStorage.getItem("token");
-
-      const res = await fetch(`${API_BASE}/api/auth/delete-account`, {
-        method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) throw new Error(data.message);
-
-      localStorage.removeItem("token");
+      await api.delete("/auth/delete-account");
+      logout?.();
       navigate("/login");
-
     } catch (err: any) {
-      alert(err.message || "Failed to delete account");
+      try {
+        await api.delete("/auth/me");
+        logout?.();
+        navigate("/login");
+      } catch (innerErr: any) {
+        alert(err?.response?.data?.message || err?.message || "Failed to delete account. Please try again.");
+      }
     } finally {
       setLoadingDelete(false);
     }
@@ -154,60 +159,65 @@ export default function Profile() {
   useEffect(() => {
     let mounted = true;
     async function load() {
-      setLoading(true);
+      if (!profile) setLoading(true);
       setError(null);
       try {
-        const token = localStorage.getItem("token");
-        if (!token) throw new Error("Not authenticated.");
-        const res = await fetch(`${API_BASE}/api/auth/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!res.ok) throw new Error(`Failed: ${res.status}`);
-        const data = await res.json();
-        if (mounted) setProfile(data);
-        const headers = { Authorization: `Bearer ${token}` };
-        const userId = data?._id || data?.id;
-        const role = data?.role || "buyer";
-        
-        // Fetch based on role
-        const bookingRoute = role === "seller" ? "provider-bookings" : "my-bookings";
+        const { data: meData } = await api.get("/auth/me");
+        if (!mounted) return;
+        setProfile(meData);
+
+        const userId = meData?._id || meData?.id;
+        const currentRole = meData?.role || contextRole || "buyer";
+        const bookingRoute = currentRole === "seller" ? "/booking/provider-bookings" : "/booking/my-bookings";
 
         const [bRes, sRes, rRes] = await Promise.allSettled([
-          fetch(`${API_BASE}/api/booking/${bookingRoute}`, { headers }),
-          fetch(`${API_BASE}/api/parking/my-spaces`, { headers }),
-          userId
-            ? fetch(`${API_BASE}/api/ratings/user/${userId}`, { headers })
-            : Promise.reject("no id"),
+          api.get(bookingRoute),
+          api.get("/parking/my-spaces"),
+          userId ? api.get(`/ratings/user/${userId}`) : Promise.reject("no id"),
         ]);
-        
+
         if (mounted) {
-          if (bRes.status === "fulfilled" && bRes.value.ok) {
-            const d = await bRes.value.json();
+          if (bRes.status === "fulfilled") {
+            const d = bRes.value.data;
             setBookingsCount(String(Array.isArray(d) ? d.length : (d?.bookings?.length ?? d?.count ?? "-")));
           }
-          if (sRes.status === "fulfilled" && sRes.value.ok) {
-            const d = await sRes.value.json();
+          if (sRes.status === "fulfilled") {
+            const d = sRes.value.data;
             setSpacesCount(String(Array.isArray(d) ? d.length : (d?.spaces?.length ?? d?.count ?? "-")));
           }
-          if (rRes.status === "fulfilled" && rRes.value.ok) {
-            const d = await rRes.value.json();
+          if (rRes.status === "fulfilled") {
+            const d = rRes.value.data;
             setRatingsGiven(String(Array.isArray(d) ? d.length : (d?.ratings?.length ?? d?.count ?? "-")));
           }
         }
       } catch (e: any) {
-        if (mounted) setError(e?.message || "Failed to load profile.");
+        if (mounted) {
+          if (!profile) {
+            setError(e?.response?.data?.message || e?.message || "Failed to load profile.");
+          }
+        }
       } finally {
         if (mounted) setLoading(false);
       }
     }
     load();
     return () => { mounted = false; };
-  }, [API_BASE, refreshKey]);
+  }, [refreshKey, contextRole]);
+
+  const handleRefresh = async () => {
+    setRefreshKey((k) => k + 1);
+    try {
+      await refreshUser();
+    } catch {
+      // Ignore refresh errors
+    }
+  };
 
   const kycRaw = (profile?.kycStatus || "").toLowerCase();
   const isVerified = ["approved", "verified", "done"].includes(kycRaw);
   const city = profile?.kycData?.city || profile?.userAddress?.city || profile?.city || "";
-  const role = profile?.role || "buyer";
+  const effectiveRole = profile?.role || contextRole || "buyer";
+  const isSellerRole = effectiveRole === "seller";
 
   const memberSince = (() => {
     const d = profile?.createdAt || profile?.updatedAt;
@@ -215,7 +225,7 @@ export default function Profile() {
     return new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
   })();
 
-  if (loading) {
+  if (loading && !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F4F6F9] dark:bg-gray-900">
         <LoadingScreen />
@@ -223,36 +233,53 @@ export default function Profile() {
     );
   }
 
-  if (error) {
+  if (error && !profile) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F4F6F9] dark:bg-gray-900 p-6 ">
+      <div className="min-h-screen flex items-center justify-center bg-[#F4F6F9] dark:bg-gray-900 p-6">
         <div className="text-center max-w-sm">
-          <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-4">
-            <MdErrorOutline className="text-3xl text-red-400" />
+          <div className="w-16 h-16 rounded-full bg-rose-50 flex items-center justify-center mx-auto mb-4">
+            <MdErrorOutline className="text-3xl text-rose-500" />
           </div>
-          <p className="text-[14px] text-gray-500 mb-4">{error}</p>
+          <p className="text-sm font-medium text-gray-600 dark:text-gray-300 mb-4">{error}</p>
           <button
-            onClick={() => setRefreshKey((k) => k + 1)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1B7C63] text-white text-[13px] font-semibold"
+            onClick={handleRefresh}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 text-white text-xs font-bold shadow-md"
           >
-            <MdRefresh /> Retry
+            <MdRefresh size={16} /> Retry
           </button>
         </div>
       </div>
     );
   }
 
-  const isSellerRole = role === "seller";
   const accentHex = isSellerRole ? "#1B7C63" : "#ef4444";
   const iconTileBg = isSellerRole ? "rgba(27,124,99,0.10)" : "rgba(239,68,68,0.10)";
 
   const stats = [
-    { icon: <MdLocalParking className="text-[18px]" style={{ color: "#ffffff" }} />, value: bookingsCount, label: "Bookings", color: "#ffffff" },
-    { icon: <MdStar className="text-[18px]" style={{ color: "#ffffff" }} />, value: ratingsGiven, label: "Ratings", color: "#ffffff" },
+    {
+      icon: <MdLocalParking className="text-[18px]" style={{ color: "#ffffff" }} />,
+      value: bookingsCount,
+      label: "Bookings",
+      color: "#ffffff",
+      onClick: () => navigate(isSellerRole ? "/dashboard?page=requests" : "/bookings"),
+    },
+    {
+      icon: <MdStar className="text-[18px]" style={{ color: "#ffffff" }} />,
+      value: ratingsGiven,
+      label: "Ratings",
+      color: "#ffffff",
+      onClick: undefined,
+    },
   ];
 
   if (isSellerRole) {
-    stats.splice(1, 0, { icon: <MdDashboard className="text-[18px]" style={{ color: "#ffffff" }} />, value: spacesCount, label: "Spaces", color: "#ffffff" });
+    stats.splice(1, 0, {
+      icon: <MdDashboard className="text-[18px]" style={{ color: "#ffffff" }} />,
+      value: spacesCount,
+      label: "Spaces",
+      color: "#ffffff",
+      onClick: () => navigate("/dashboard?page=spaces"),
+    });
   }
 
   return (
@@ -270,7 +297,8 @@ export default function Profile() {
           </h1>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setRefreshKey((k) => k + 1)}
+              onClick={handleRefresh}
+              aria-label="Refresh Profile"
               className="flex items-center justify-center w-9 h-9 rounded-xl active:scale-95 transition-all"
               style={{ background: "rgba(255,255,255,0.15)", border: "1px solid rgba(255,255,255,0.2)" }}
             >
@@ -313,7 +341,8 @@ export default function Profile() {
           {stats.map((s) => (
             <div
               key={s.label}
-              className="flex flex-col items-center gap-1 rounded-2xl py-3 px-2 bg-white/10 border border-white/20 backdrop-blur-sm"
+              onClick={s.onClick}
+              className={`flex flex-col items-center gap-1 rounded-2xl py-3 px-2 bg-white/10 border border-white/20 backdrop-blur-sm ${s.onClick ? "cursor-pointer hover:bg-white/20 active:scale-95 transition-all" : ""}`}
             >
               {s.icon}
               <span className="text-[18px] font-black leading-none" style={{ color: s.color }}>{s.value}</span>
@@ -334,8 +363,8 @@ export default function Profile() {
           <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-5">
             <Field label="Full Name" value={profile?.name} />
             <Field label="Email" value={profile?.email} />
-            <Field label="Phone" value={profile?.kycData?.phoneNumber || profile?.phone} />
-            <Field label="Address" value={profile?.kycData?.address || profile?.address} />
+            <Field label="Phone" value={profile?.kycData?.phoneNumber || profile?.phone || profile?.mobileNumber} />
+            <Field label="Address" value={profile?.kycData?.address || profile?.address || profile?.userAddress?.address} />
             <Field label="City" value={city} />
             <Field
               label="KYC Status"
@@ -404,7 +433,8 @@ export default function Profile() {
             label="Notifications"
             value="Manage push and email alerts"
             toggled={notifications}
-            onToggle={setNotifications}
+            onToggle={handleToggleNotifications}
+            activeBgClass={isSellerRole ? "bg-[#1B7C63]" : "bg-red-600"}
           />
           <InfoTile
             iconBg={iconTileBg}
@@ -494,4 +524,3 @@ export default function Profile() {
     </div>
   );
 }
-
