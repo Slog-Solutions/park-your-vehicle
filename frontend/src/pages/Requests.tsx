@@ -664,23 +664,25 @@ const [pagination, setPagination] = useState({
   }
 
   return (
-    <div className="bg-gray-50 dark:bg-gray-900 min-h-screen py-10">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen space-y-6 pb-12">
+      <div className="max-w-7xl mx-auto space-y-6">
 
         {/* ── Header ── */}
-        <div className="mb-10 text-center">
+        <div className="text-center">
           <motion.div
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center justify-center p-4 bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 mb-6"
+            className="inline-flex items-center justify-center p-6 glass-panel rounded-3xl shadow-xl border border-white/60 dark:border-white/10"
           >
-            <CalendarDays className="h-10 w-10 text-primary-500 mr-4" />
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-rose-600 to-pink-500 flex items-center justify-center text-white mr-4 shadow-lg shadow-rose-500/25">
+              <CalendarDays className="h-6 w-6" />
+            </div>
             <div className="text-left">
-              <h2 className="text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight">
-                Parking Requests
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                Parking Requests & Sessions
               </h2>
-              <p className="text-md text-gray-600 dark:text-gray-400 font-medium">
-                Manage all your customer bookings and sessions
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                Real-time management for reservations, OTP check-ins, and active parking sessions
               </p>
             </div>
           </motion.div>
@@ -691,14 +693,14 @@ const [pagination, setPagination] = useState({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-          className="mb-10 bg-white dark:bg-gray-800 rounded-xl p-6 shadow-lg border border-gray-100 dark:border-gray-700"
+          className="glass-panel rounded-3xl p-6 shadow-xl border border-white/60 dark:border-white/10 space-y-4"
         >
-          <div className="flex items-center justify-between mb-6 border-b pb-3 border-gray-100 dark:border-gray-700">
+          <div className="flex items-center justify-between border-b pb-3 border-slate-200/60 dark:border-slate-800/80">
             <div className="flex items-center">
-              <Filter className="h-5 w-5 text-primary-500 mr-2" />
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Quick Filters</h3>
+              <Filter className="h-5 w-5 text-rose-500 mr-2" />
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Quick Filters</h3>
             </div>
-            <div className="text-sm font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-3 py-1 rounded-full">
+            <div className="text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-3 py-1 rounded-full border border-rose-500/20">
               {filteredBookings.length} booking{filteredBookings.length !== 1 ? 's' : ''} shown
             </div>
           </div>

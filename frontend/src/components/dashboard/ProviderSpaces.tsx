@@ -1,5 +1,3 @@
-// carfive/test_park/frontend/src/components/dashboard/ProviderSpaces.tsx
-
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import LoadingScreen from '../../pages/LoadingScreen';
@@ -21,8 +19,15 @@ import {
   Layers3,
   Settings,
   X,
+  Plus,
+  Sparkles,
+  Edit3,
 } from 'lucide-react';
 import { SpaceEditModal } from '../../card/admin/UserCard';
+import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '../ui/card';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { Dialog } from '../ui/dialog';
 
 interface Location {
   _id: string;
@@ -30,6 +35,7 @@ interface Location {
   latitude: number;
   longitude: number;
   address: string;
+  addressText?: string;
   description: string;
   pricePerHour: number;
   priceParking: number;
@@ -59,7 +65,8 @@ const ProviderLocations: React.FC = () => {
   const [selectedSpace, setSelectedSpace] = useState<Location | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(false);
-  const [slotModalSpace, setSlotModalSpace] = useState<Location | null>(null); // added
+  const [slotModalSpace, setSlotModalSpace] = useState<Location | null>(null);
+  const [editSpace, setEditSpace] = useState<Location | null>(null);
 
   useEffect(() => {
     const fetchLocations = async () => {
@@ -75,57 +82,48 @@ const ProviderLocations: React.FC = () => {
           }
         );
 
-const mapped: Location[] = (response.data || []).map((item: any) => {
-  const coords = Array.isArray(item?.location?.coordinates)
-    ? item.location.coordinates
-    : [0, 0];
+        const mapped: Location[] = (response.data || []).map((item: any) => {
+          const coords = Array.isArray(item?.location?.coordinates)
+            ? item.location.coordinates
+            : [0, 0];
 
-  const addr = item?.address || {};
+          const addr = item?.address || {};
 
-  const addressStr = [
-    addr.street,
-    addr.city,
-    addr.state,
-    addr.zipCode,
-    addr.country,
-  ]
-    .filter(Boolean)
-    .join(", ");
+          const addressStr = [
+            addr.street,
+            addr.city,
+            addr.state,
+            addr.zipCode,
+            addr.country,
+          ]
+            .filter(Boolean)
+            .join(', ');
 
-  return {
-    ...item, // ✅ keep full structure (pricing, slabs, etc.)
-
-    latitude: Number(coords[1] ?? 0),
-    longitude: Number(coords[0] ?? 0),
-
-    // ✅ KEEP OBJECT (for form)
-    address: {
-      street: addr.street || "",
-      city: addr.city || "",
-      state: addr.state || "",
-      zipCode: addr.zipCode || "",
-      country: addr.country || "",
-    },
-
-    // ✅ ADD STRING (for UI display only)
-    addressText: addressStr || "—",
-
-    pricePerHour: Number(item.pricePerHour ?? 0),
-    priceParking: Number(item.priceParking ?? 0),
-
-    totalSpots: Number(item.totalSpots ?? 0),
-    availableSpots: Number(item.availableSpots ?? item.totalSpots ?? 0),
-
-    rating: Number(item.rating ?? 0),
-    amenities: Array.isArray(item.amenities) ? item.amenities : [],
-    status: item.status || "pending",
-    isOnline: Boolean(item.isOnline),
-  };
-});
+          return {
+            ...item,
+            latitude: Number(coords[1] ?? 0),
+            longitude: Number(coords[0] ?? 0),
+            address: {
+              street: addr.street || '',
+              city: addr.city || '',
+              state: addr.state || '',
+              zipCode: addr.zipCode || '',
+              country: addr.country || '',
+            },
+            addressText: addressStr || '—',
+            pricePerHour: Number(item.pricePerHour ?? 0),
+            priceParking: Number(item.priceParking ?? 0),
+            totalSpots: Number(item.totalSpots ?? 0),
+            availableSpots: Number(item.availableSpots ?? item.totalSpots ?? 0),
+            rating: Number(item.rating ?? 0),
+            amenities: Array.isArray(item.amenities) ? item.amenities : [],
+            status: item.status || 'pending',
+            isOnline: Boolean(item.isOnline),
+          };
+        });
 
         setLocations(mapped);
 
-        // Fetch ratings for each parking space
         if (mapped.length > 0) {
           const ratingPromises = mapped.map(async (loc) => {
             try {
@@ -178,7 +176,6 @@ const mapped: Location[] = (response.data || []).map((item: any) => {
     fetchLocations();
   }, []);
 
-  // Toggle online/offline
   const handleToggleOnline = async (id: string, current: boolean) => {
     const desired = !current;
     setLocations((prev) =>
@@ -235,27 +232,26 @@ const mapped: Location[] = (response.data || []).map((item: any) => {
 
     for (let i = 0; i < fullStars; i++)
       stars.push(
-        <Star key={`f-${i}`} className="h-4 w-4 text-yellow-400 mr-0.5 inline-block" />
+        <Star key={`f-${i}`} className="h-4 w-4 text-amber-400 fill-amber-400 mr-0.5 inline-block" />
       );
     if (hasHalf)
       stars.push(
-        <StarHalf key="half" className="h-4 w-4 text-yellow-400 mr-0.5 inline-block" />
+        <StarHalf key="half" className="h-4 w-4 text-amber-400 fill-amber-400 mr-0.5 inline-block" />
       );
     const emptyCount = 5 - fullStars - (hasHalf ? 1 : 0);
     for (let i = 0; i < emptyCount; i++)
-      stars.push(<Star key={`e-${i}`} className="h-4 w-4 text-gray-300 mr-0.5 inline-block" />);
+      stars.push(<Star key={`e-${i}`} className="h-4 w-4 text-slate-300 dark:text-slate-700 mr-0.5 inline-block" />);
 
     return (
-      <div className="flex items-center space-x-2">
+      <div className="flex items-center space-x-1.5">
         <div className="flex items-center">{stars}</div>
-        <div className="text-xs text-gray-500 dark:text-gray-400">
-          {safeAvg ? rounded.toFixed(1) : '0.0'} {count ? `· ${count}` : ''}
-        </div>
+        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+          {safeAvg ? rounded.toFixed(1) : '0.0'} {count ? `(${count})` : ''}
+        </span>
       </div>
     );
   };
 
-  // open modal
   const openReviewsModal = async (space: Location) => {
     setSelectedSpace(space);
     setReviews([]);
@@ -284,7 +280,6 @@ const mapped: Location[] = (response.data || []).map((item: any) => {
     setReviews([]);
   };
 
-  // Slot modal handlers (added)
   const handleSlotModalOpen = (space: Location) => {
     setSlotModalSpace(space);
   };
@@ -299,29 +294,25 @@ const mapped: Location[] = (response.data || []).map((item: any) => {
     );
   };
 
-  //update option
-  const [editSpace, setEditSpace] = useState<Location | null>(null);
-
   const handleEditOpen = (space: Location) => {
-  setEditSpace(space);
-};
+    setEditSpace(space);
+  };
 
-const handleEditClose = () => {
-  setEditSpace(null);
-};
+  const handleEditClose = () => {
+    setEditSpace(null);
+  };
 
-const handleEditSave = async () => {
-  // re-fetch OR update locally
-  const res = await axios.get(
-    `${import.meta.env.VITE_BASE_URL}/api/parking/my-spaces`,
-    {
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
-      },
-    }
-  );
-  setLocations(res.data);
-};
+  const handleEditSave = async () => {
+    const res = await axios.get(
+      `${import.meta.env.VITE_BASE_URL}/api/parking/my-spaces`,
+      {
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem('token')}`,
+        },
+      }
+    );
+    setLocations(res.data);
+  };
 
   if (loading) {
     return (
@@ -332,230 +323,182 @@ const handleEditSave = async () => {
   }
 
   return (
-    <div className="w-full p-4 bg-gray-50 dark:bg-gray-900 min-h-screen">
-      <div className="max-w-7xl mx-auto">
-        <div className="mb-6">
-          <h2 className="text-2xl font-bold text-gray-800 dark:text-white">My Parking Spaces</h2>
-          <p className="text-gray-600 dark:text-gray-400 mt-1">
-            Manage your parking locations and slots
+    <div className="w-full space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 glass-panel rounded-3xl p-6 shadow-xl">
+        <div>
+          <Badge variant="purple" className="mb-2">Space Portfolio</Badge>
+          <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+            Registered Parking Spaces
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
+            Manage slots, pricing options, live availability & user reviews
           </p>
         </div>
+      </div>
 
-        {locations.length === 0 ? (
-          <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-xl shadow-sm">
-            <Car className="h-16 w-16 text-gray-400 mx-auto mb-4" />
-            <p className="text-lg text-gray-500 dark:text-gray-400">No parking spaces available.</p>
-            <p className="text-sm text-gray-400 dark:text-gray-500 mt-1">
-              Get started by registering your first parking space
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {locations.map((location) => (
-              <div
-                key={location._id}
-                className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 hover:shadow-md transition-shadow duration-200"
-              >
-                <div className="p-4">
-                  <div className="flex justify-between items-start mb-3">
-                    <div className="flex flex-col">
-                      <h3 className="font-semibold text-gray-800 dark:text-white text-lg line-clamp-1">
-                        {location.title}
-                      </h3>
-                      <div className="mt-1 flex items-center space-x-2">
-                        {renderStars(location.rating ?? 0, location.ratingCount)}
-                        <button
-                          onClick={() => openReviewsModal(location)}
-                          className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
-                        >
-                          Show Details
-                        </button>
-                      </div>
+      {locations.length === 0 ? (
+        <Card variant="glass" className="text-center py-16">
+          <Car className="h-16 w-16 text-rose-500/60 mx-auto mb-4 animate-bounce" />
+          <h3 className="text-lg font-bold text-slate-900 dark:text-white">No parking spaces added yet</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
+            Get started by adding your first parking location to receive reservations.
+          </p>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {locations.map((location) => (
+            <Card key={location._id} variant="glass" className="flex flex-col justify-between group">
+              <div>
+                {/* Status & Header */}
+                <div className="flex items-start justify-between gap-2 mb-3">
+                  <div>
+                    <h3 className="font-extrabold text-slate-900 dark:text-white text-lg line-clamp-1 group-hover:text-rose-500 transition-colors">
+                      {location.title}
+                    </h3>
+                    <div className="mt-1 flex items-center space-x-2">
+                      {renderStars(location.rating ?? 0, location.ratingCount)}
+                      <button
+                        onClick={() => openReviewsModal(location)}
+                        className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline"
+                      >
+                        Reviews
+                      </button>
                     </div>
-                    <span
-                      className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                        location.status === 'pending'
-                          ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
-                          : 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                      }`}
-                    >
-                      {location.status}
-                    </span>
                   </div>
+                  <Badge variant={location.status === 'pending' ? 'warning' : 'success'}>
+                    {location.status}
+                  </Badge>
+                </div>
 
-                  <div className="flex items-start mb-3">
-                    <MapPin className="h-4 w-4 text-gray-400 mt-0.5 mr-2 flex-shrink-0" />
-<p className="text-sm text-gray-600 dark:text-gray-400 line-clamp-2">
-  {location.addressText}
-</p>
-                  </div>
+                {/* Address */}
+                <div className="flex items-start mb-3 text-xs text-slate-600 dark:text-slate-300 font-medium">
+                  <MapPin className="h-4 w-4 text-rose-500 mt-0.5 mr-2 flex-shrink-0" />
+                  <p className="line-clamp-2">{location.addressText}</p>
+                </div>
 
-                  {location.description && (
-                    <p className="text-sm text-gray-500 dark:text-gray-400 mb-3 line-clamp-2">
-                      {location.description}
+                {location.description && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 line-clamp-2 italic">
+                    "{location.description}"
+                  </p>
+                )}
+
+                {/* Pricing Grid */}
+                <div className="grid grid-cols-2 gap-3 mb-4">
+                  <div className="p-3 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-700 dark:text-sky-300">
+                    <div className="flex items-center text-[10px] font-bold uppercase tracking-wider mb-1">
+                      <DollarSign className="h-3.5 w-3.5 mr-1 text-sky-500" />
+                      Regular Rate
+                    </div>
+                    <p className="text-base font-black text-slate-900 dark:text-white">
+                      ₹{location.priceParking}<span className="text-xs font-semibold text-slate-400">/hr</span>
                     </p>
-                  )}
-
-                  {/* Pricing */}
-                  <div className="grid grid-cols-2 gap-3 mb-3">
-                    <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-2">
-                      <div className="flex items-center text-blue-700 dark:text-blue-300 mb-1">
-                        <DollarSign className="h-3.5 w-3.5 mr-1" />
-                        <span className="text-xs font-medium">Regular</span>
-                      </div>
-                      <p className="text-sm font-semibold text-blue-800 dark:text-blue-200">
-                        ₹{location.priceParking}/hr
-                      </p>
-                    </div>
-                    <div className="bg-orange-50 dark:bg-orange-900/20 rounded-lg p-2">
-                      <div className="flex items-center text-orange-700 dark:text-orange-300 mb-1">
-                        <Clock className="h-3.5 w-3.5 mr-1" />
-                        <span className="text-xs font-medium">Overtime</span>
-                      </div>
-                      <p className="text-sm font-semibold text-orange-800 dark:text-orange-200">
-                        ₹{location.pricePerHour}/hr
-                      </p>
-                    </div>
                   </div>
-
-                  {/* Slots */}
-                  <div className="mb-4">
-                    <div className="bg-gray-50 dark:bg-gray-700/40 rounded-lg p-3 flex items-center justify-between">
-                      <div className="flex items-center text-gray-700 dark:text-gray-300">
-                        <Layers3 className="h-4 w-4 mr-2" />
-                        <span className="text-sm font-medium">Hosted Slots</span>
-                      </div>
-                      <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-                        {location.totalSpots}
-                      </div>
+                  <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300">
+                    <div className="flex items-center text-[10px] font-bold uppercase tracking-wider mb-1">
+                      <Clock className="h-3.5 w-3.5 mr-1 text-amber-500" />
+                      Overtime Rate
                     </div>
-                  </div>
-
-                  {/* Amenities */}
-                  {location.amenities && location.amenities.length > 0 && (
-                    <div className="mb-4">
-                      <div className="flex items-center mb-2">
-                        <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
-                          Amenities
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {location.amenities.map((amenity, index) => (
-                          <div
-                            key={index}
-                            className="inline-flex items-center px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300"
-                          >
-                            {getAmenityIcon(amenity)}
-                            <span className="text-xs ml-1">{amenity}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Footer */}
-                  <div className="flex items-center justify-between pt-3 border-t border-gray-200 dark:border-gray-700">
-                    <div className="flex space-x-2">
-                      <button
-                        onClick={() => handleToggleOnline(location._id, location.isOnline)}
-                        className={`flex items-center px-3 py-1.5 rounded-lg text-sm font-medium transition-colors duration-200 ${
-                          location.isOnline
-                            ? 'bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900 dark:text-green-300 dark:hover:bg-green-800'
-                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600'
-                        }`}
-                      >
-                        {location.isOnline ? (
-                          <ToggleRight className="h-4 w-4 mr-1.5" />
-                        ) : (
-                          <ToggleLeft className="h-4 w-4 mr-1.5" />
-                        )}
-                        {location.isOnline ? 'Online' : 'Offline'}
-                      </button>
-
-                      {/* NEW BUTTON: Slot Management */}
-                      <button
-                        onClick={() => handleSlotModalOpen(location)}
-                        className="flex items-center px-3 py-1.5 rounded-lg text-sm font-medium bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-900/20 dark:text-blue-400 dark:hover:bg-blue-900/30 transition-colors duration-200"
-                      >
-                        <Settings className="h-4 w-4 mr-1.5" />
-                        Slots
-                      </button>
-
-                      <button
-  onClick={() => handleEditOpen(location)}
-  className="flex items-center px-3 py-1.5 rounded-lg text-sm font-medium bg-yellow-50 text-yellow-700 hover:bg-yellow-100 dark:bg-yellow-900/20 dark:text-yellow-400 dark:hover:bg-yellow-900/30 transition-colors duration-200"
->
-  <Settings className="h-4 w-4 mr-1.5" />
-  Update
-</button>
-                    </div>
-
-                    <button
-                      onClick={() => handleDelete(location._id)}
-                      className="flex items-center px-3 py-1.5 rounded-lg text-sm font-medium bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30 transition-colors duration-200"
-                    >
-                      <Trash2 className="h-4 w-4 mr-1.5" />
-                      Delete
-                    </button>
+                    <p className="text-base font-black text-slate-900 dark:text-white">
+                      ₹{location.pricePerHour}<span className="text-xs font-semibold text-slate-400">/hr</span>
+                    </p>
                   </div>
                 </div>
+
+                {/* Slot Capacity */}
+                <div className="mb-4 p-3.5 rounded-2xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/60 flex items-center justify-between">
+                  <div className="flex items-center text-xs font-bold text-slate-700 dark:text-slate-300">
+                    <Layers3 className="h-4 w-4 mr-2 text-rose-500" />
+                    Hosted Slots
+                  </div>
+                  <span className="text-base font-black text-slate-900 dark:text-white">
+                    {location.totalSpots} spots
+                  </span>
+                </div>
+
+                {/* Amenities */}
+                {location.amenities && location.amenities.length > 0 && (
+                  <div className="mb-4">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Amenities</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {location.amenities.map((amenity, index) => (
+                        <span
+                          key={index}
+                          className="inline-flex items-center px-2.5 py-1 rounded-xl bg-white/70 dark:bg-slate-800/70 text-[11px] font-semibold text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700/60"
+                        >
+                          <span className="mr-1 text-rose-500">{getAmenityIcon(amenity)}</span>
+                          {amenity}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Action Buttons */}
+              <div className="pt-4 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center justify-between gap-2">
+                <div className="flex items-center space-x-2">
+                  <button
+                    onClick={() => handleToggleOnline(location._id, location.isOnline)}
+                    className={`flex items-center px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                      location.isOnline
+                        ? 'bg-emerald-500/15 text-emerald-600 border border-emerald-500/30'
+                        : 'bg-slate-200/60 dark:bg-slate-800/60 text-slate-500 border border-slate-300/60 dark:border-slate-700/60'
+                    }`}
+                  >
+                    {location.isOnline ? <ToggleRight className="h-4 w-4 mr-1 text-emerald-500" /> : <ToggleLeft className="h-4 w-4 mr-1" />}
+                    {location.isOnline ? 'Online' : 'Offline'}
+                  </button>
+
+                  <Button size="sm" variant="glass" onClick={() => handleSlotModalOpen(location)}>
+                    <Settings className="h-3.5 w-3.5 mr-1 text-indigo-500" /> Slots
+                  </Button>
+
+                  <Button size="sm" variant="glass" onClick={() => handleEditOpen(location)}>
+                    <Edit3 className="h-3.5 w-3.5 mr-1 text-amber-500" /> Edit
+                  </Button>
+                </div>
+
+                <button
+                  onClick={() => handleDelete(location._id)}
+                  className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl transition-colors"
+                  title="Delete Space"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Reviews Dialog */}
+      <Dialog isOpen={Boolean(selectedSpace)} onClose={closeModal} title={`Reviews - ${selectedSpace?.title}`}>
+        {reviewsLoading ? (
+          <div className="text-center text-slate-400 py-8 text-sm">Loading user reviews...</div>
+        ) : reviews.length === 0 ? (
+          <div className="text-center text-slate-400 py-8 text-sm">No reviews submitted for this space yet.</div>
+        ) : (
+          <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+            {reviews.map((rev) => (
+              <div key={rev._id} className="p-4 rounded-2xl glass-card border border-slate-200/50 dark:border-slate-800/50">
+                <div className="flex justify-between items-center mb-1.5">
+                  <span className="font-bold text-sm text-slate-900 dark:text-white">
+                    {rev.fromUser?.name || 'Verified Driver'}
+                  </span>
+                  {renderStars(rev.score)}
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{rev.comment || '—'}</p>
+                <p className="text-[10px] font-semibold text-slate-400 mt-2">
+                  {rev.createdAt ? new Date(rev.createdAt).toLocaleDateString() : ''}
+                </p>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </Dialog>
 
-      {/* Modal for showing reviews */}
-      {selectedSpace && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-lg w-full p-4 relative">
-            <button
-              onClick={closeModal}
-              className="absolute top-2 right-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-            >
-              <X className="h-5 w-5" />
-            </button>
-
-            <h3 className="text-lg font-semibold text-gray-800 dark:text-white mb-3">
-              Ratings & Reviews — {selectedSpace.title}
-            </h3>
-
-            {reviewsLoading ? (
-              <div className="text-center text-gray-500 dark:text-gray-400 py-6">
-                Loading reviews...
-              </div>
-            ) : reviews.length === 0 ? (
-              <div className="text-center text-gray-500 dark:text-gray-400 py-6">
-                No reviews yet for this parking space.
-              </div>
-            ) : (
-              <div className="max-h-80 overflow-y-auto space-y-3 pr-2">
-                {reviews.map((rev) => (
-                  <div
-                    key={rev._id}
-                    className="border border-gray-200 dark:border-gray-700 rounded-md p-3"
-                  >
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="font-medium text-sm text-gray-800 dark:text-gray-100">
-                        {rev.fromUser?.name || 'Anonymous'}
-                      </span>
-                      {renderStars(rev.score)}
-                    </div>
-                    <p className="text-sm text-gray-600 dark:text-gray-300">
-                      {rev.comment || '—'}
-                    </p>
-                    <p className="text-xs text-gray-400 mt-1">
-                      {rev.createdAt ? new Date(rev.createdAt).toLocaleString() : ''}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Modal for Slot Management */}
+      {/* Slot Management Modal */}
       {slotModalSpace && (
         <SlotManagementModal
           space={slotModalSpace}
@@ -564,13 +507,14 @@ const handleEditSave = async () => {
         />
       )}
 
+      {/* Edit Space Modal */}
       {editSpace && (
-  <SpaceEditModal
-    space={editSpace}
-    onClose={handleEditClose}
-    onSave={handleEditSave}
-  />
-)}
+        <SpaceEditModal
+          space={editSpace}
+          onClose={handleEditClose}
+          onSave={handleEditSave}
+        />
+      )}
     </div>
   );
 };

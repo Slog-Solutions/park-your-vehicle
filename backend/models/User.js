@@ -116,6 +116,13 @@ userAddressStatus: {
   default: false, // false until user adds address
 },
 
+role: {
+  type: String,
+  enum: ["buyer", "seller", "none"],
+  default: "none",
+  index: true
+},
+
   // for disable user
 isActive: {
   type: Boolean,

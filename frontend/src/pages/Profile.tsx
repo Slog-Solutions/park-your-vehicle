@@ -7,10 +7,13 @@ import {
   MdEmail, MdSecurity, MdHelp, MdNotificationsNone,
   MdChevronRight, MdRefresh, MdEdit, MdLocalParking,
   MdDashboard, MdStar, MdVerifiedUser, MdErrorOutline,
-  MdBadge, MdCreditCard,
+  MdBadge, MdCreditCard, MdDeleteForever,
 } from "react-icons/md";
-
-// helpers
+import { Sparkles, User, ShieldCheck, MapPin, Phone, AlertTriangle } from "lucide-react";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/card";
+import { Badge } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
+import { Dialog } from "../components/ui/dialog";
 
 function getInitials(name?: string) {
   const parts = (name || "").trim().split(" ").filter(Boolean);
@@ -24,93 +27,74 @@ function formatAadhar(num?: string) {
   return `${num.slice(0, 4)} ${num.slice(4, 8)} ${num.slice(8, 12)}`;
 }
 
-// InfoTile
-
 function InfoTile({
-  iconBg, icon, label, value,
-  isFirst = false, showArrow = false, onClick,
+  icon, label, value, showArrow = false, onClick,
 }: {
-  iconBg: string; icon: React.ReactNode; label: string; value: string;
-  isFirst?: boolean; showArrow?: boolean; onClick?: () => void;
+  icon: React.ReactNode; label: string; value: string;
+  showArrow?: boolean; onClick?: () => void;
 }) {
   return (
-    <div>
-      {!isFirst && <div className="ml-[72px] h-px bg-[#F4F4F8]" />}
-      <div
-        role={onClick ? "button" : undefined}
-        tabIndex={onClick ? 0 : undefined}
-        onClick={onClick}
-        onKeyDown={onClick ? (e) => e.key === "Enter" && onClick() : undefined}
-        className={`flex items-center gap-3.5 px-4 py-3.5 ${onClick ? "cursor-pointer active:bg-gray-50 transition-colors" : ""}`}
-      >
-        <div
-          className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-          style={{ backgroundColor: iconBg }}
-        >
-          {icon}
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-[14px] font-semibold leading-tight text-gray-800">{label}</p>
-          <p className="text-[12px] mt-0.5 truncate text-gray-400">{value}</p>
-        </div>
-        {showArrow && <MdChevronRight className="flex-shrink-0 text-xl text-gray-300" />}
+    <div
+      role={onClick ? "button" : undefined}
+      onClick={onClick}
+      className={`flex items-center gap-4 p-4 rounded-2xl glass-card border border-white/50 dark:border-white/10 ${
+        onClick ? "cursor-pointer hover:border-rose-500/40 transition-all active:scale-[0.99]" : ""
+      }`}
+    >
+      <div className="w-10 h-10 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center flex-shrink-0 text-xl font-bold">
+        {icon}
       </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">{label}</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">{value}</p>
+      </div>
+      {showArrow && <MdChevronRight className="text-xl text-slate-400 flex-shrink-0" />}
     </div>
   );
 }
-
-// ToggleTile
 
 function ToggleTile({
-  iconBg, icon, label, value, isFirst = false, toggled, onToggle,
+  icon, label, value, toggled, onToggle,
 }: {
-  iconBg: string; icon: React.ReactNode; label: string; value: string;
-  isFirst?: boolean; toggled: boolean; onToggle: (v: boolean) => void;
+  icon: React.ReactNode; label: string; value: string;
+  toggled: boolean; onToggle: (v: boolean) => void;
 }) {
   return (
-    <div>
-      {!isFirst && <div className="ml-[72px] h-px bg-[#F4F4F8]" />}
-      <div className="flex items-center gap-3.5 px-4 py-3">
-        <div
-          className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-          style={{ backgroundColor: iconBg }}
-        >
-          {icon}
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-[14px] font-semibold leading-tight text-gray-800">{label}</p>
-          <p className="text-[12px] mt-0.5 text-gray-400">{value}</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => onToggle(!toggled)}
-          className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${toggled ? "bg-indigo-600" : "bg-gray-300"}`}
-        >
-          <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${toggled ? "translate-x-6" : "translate-x-1"}`} />
-        </button>
+    <div className="flex items-center gap-4 p-4 rounded-2xl glass-card border border-white/50 dark:border-white/10">
+      <div className="w-10 h-10 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center flex-shrink-0 text-xl font-bold">
+        {icon}
       </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">{label}</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">{value}</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => onToggle(!toggled)}
+        className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors duration-300 ${
+          toggled ? "bg-rose-600" : "bg-slate-300 dark:bg-slate-700"
+        }`}
+      >
+        <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-300 ${toggled ? "translate-x-6" : "translate-x-1"}`} />
+      </button>
     </div>
   );
 }
-
-// Field box helper
 
 function Field({ label, value, colored }: { label: string; value: React.ReactNode; colored?: string }) {
   return (
-    <div>
-      <p className="text-[12px] font-semibold text-gray-400 mb-2">{label}</p>
-      <div className="rounded-xl border border-gray-100 bg-gray-50 px-4 py-3 text-[14px] truncate">
+    <div className="space-y-1">
+      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
+      <div className="p-3.5 rounded-2xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/60 text-sm font-semibold truncate">
         {colored ? (
           <span className={colored}>{value}</span>
         ) : (
-          <span className="text-gray-700">{value || <span className="text-gray-300">-</span>}</span>
+          <span className="text-slate-900 dark:text-white">{value || <span className="text-slate-400">-</span>}</span>
         )}
       </div>
     </div>
   );
 }
-
-// Main component
 
 export default function Profile() {
   const API_BASE = import.meta.env.VITE_BASE_URL || "";
@@ -127,35 +111,30 @@ export default function Profile() {
   const [notifications, setNotifications] = useState(true);
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-const [confirmStep, setConfirmStep] = useState(1);
-const [loadingDelete, setLoadingDelete] = useState(false);
+  const [confirmStep, setConfirmStep] = useState(1);
+  const [loadingDelete, setLoadingDelete] = useState(false);
 
-const handleDeleteAccount = async () => {
-  try {
-    setLoadingDelete(true);
-    const token = localStorage.getItem("token");
+  const handleDeleteAccount = async () => {
+    try {
+      setLoadingDelete(true);
+      const token = localStorage.getItem("token");
 
-    const res = await fetch(`${API_BASE}/api/auth/delete-account`, {
-      method: "DELETE",
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
+      const res = await fetch(`${API_BASE}/api/auth/delete-account`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
 
-    const data = await res.json();
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
 
-    if (!res.ok) throw new Error(data.message);
-
-    // logout after delete
-    localStorage.removeItem("token");
-    navigate("/login");
-
-  } catch (err: any) {
-    alert(err.message || "Failed to delete account");
-  } finally {
-    setLoadingDelete(false);
-  }
-};
+      localStorage.removeItem("token");
+      navigate("/login");
+    } catch (err: any) {
+      alert(err.message || "Failed to delete account");
+    } finally {
+      setLoadingDelete(false);
+    }
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -170,9 +149,9 @@ const handleDeleteAccount = async () => {
         });
         if (!res.ok) throw new Error(`Failed: ${res.status}`);
         const data = await res.json();
-        if (mounted) setProfile(data);
+        if (mounted) setProfile(data?.user ?? data);
         const headers = { Authorization: `Bearer ${token}` };
-        const userId = data?._id || data?.id;
+        const userId = data?._id || data?.id || data?.user?._id;
         const [bRes, sRes, rRes] = await Promise.allSettled([
           fetch(`${API_BASE}/api/booking/my-bookings`, { headers }),
           fetch(`${API_BASE}/api/parking/my-spaces`, { headers }),
@@ -216,7 +195,7 @@ const handleDeleteAccount = async () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F0F2F8]">
+      <div className="min-h-screen flex items-center justify-center">
         <LoadingScreen />
       </div>
     );
@@ -224,248 +203,211 @@ const handleDeleteAccount = async () => {
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F0F2F8] p-6 ">
-        <div className="text-center max-w-sm">
-          <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-4">
-            <MdErrorOutline className="text-3xl text-red-400" />
-          </div>
-          <p className="text-[14px] text-gray-500 mb-4">{error}</p>
-          <button
-            onClick={() => setRefreshKey((k) => k + 1)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 text-white text-[13px] font-semibold"
-          >
-            <MdRefresh /> Retry
-          </button>
-        </div>
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <Card variant="glass" className="max-w-sm w-full text-center p-6">
+          <MdErrorOutline className="w-12 h-12 text-rose-500 mx-auto mb-3" />
+          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 mb-4">{error}</p>
+          <Button variant="primary" onClick={() => setRefreshKey((k) => k + 1)}>
+            <MdRefresh className="mr-1" /> Retry
+          </Button>
+        </Card>
       </div>
     );
   }
 
   const stats = [
-    { icon: <MdLocalParking className="text-[18px]" style={{ color: "#A5B4FC" }} />, value: bookingsCount, label: "Bookings", color: "#A5B4FC" },
-    { icon: <MdDashboard className="text-[18px]" style={{ color: "#6EE7B7" }} />, value: spacesCount, label: "Spaces", color: "#6EE7B7" },
-    { icon: <MdStar className="text-[18px]" style={{ color: "#FDE68A" }} />, value: ratingsGiven, label: "Ratings", color: "#FDE68A" },
+    { icon: <MdLocalParking className="text-xl" />, value: bookingsCount, label: "Bookings", gradient: "from-rose-600 to-pink-500" },
+    { icon: <MdDashboard className="text-xl" />, value: spacesCount, label: "Spaces", gradient: "from-indigo-600 to-purple-500" },
+    { icon: <MdStar className="text-xl" />, value: ratingsGiven, label: "Ratings", gradient: "from-amber-500 to-orange-500" },
   ];
 
-return (
-    <div className="min-h-screen bg-[#F0F2F8]  md:pb-0 pb-28">
+  return (
+    <div className="space-y-6 pb-20 max-w-7xl mx-auto">
+      
+      {/* Profile Banner */}
+      <div className="relative glass-panel rounded-3xl p-6 sm:p-8 overflow-hidden shadow-xl border border-white/60 dark:border-white/10">
+        <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-br from-rose-500/20 via-indigo-500/10 to-transparent rounded-full blur-3xl pointer-events-none" />
+        
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="flex items-center space-x-5">
+            <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-rose-600 via-rose-500 to-pink-500 p-0.5 shadow-xl shadow-rose-500/25 flex-shrink-0">
+              <div className="w-full h-full rounded-[22px] bg-slate-900 flex items-center justify-center text-white font-black text-2xl">
+                {getInitials(profile?.name)}
+              </div>
+            </div>
 
-      {/* Header */}
-      <div className="relative overflow-hidden" style={{ background: "linear-gradient(135deg, #1f2125 0%, #352121 100%)" }}>
-        <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/[0.07]" />
-        <div className="pointer-events-none absolute -bottom-8 left-20 h-28 w-28 rounded-full bg-white/[0.05]" />
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <Badge variant={isVerified ? "success" : "warning"} className="gap-1">
+                  {isVerified ? <MdVerifiedUser className="w-3.5 h-3.5" /> : <MdErrorOutline className="w-3.5 h-3.5" />}
+                  {isVerified ? "Verified Account" : "KYC Pending"}
+                </Badge>
+                <Sparkles className="w-3.5 h-3.5 text-rose-500" />
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight capitalize">
+                {profile?.name || "User Profile"}
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
+                {profile?.email || ""}
+              </p>
+            </div>
+          </div>
 
-        {/* Top bar */}
-        <div className="relative flex items-center justify-between px-5 pt-12 pb-4">
-          <h1 className="text-[20px] font-black text-white tracking-tight">Profile</h1>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setRefreshKey((k) => k + 1)}
-              className="flex items-center justify-center w-9 h-9 rounded-xl active:scale-95 transition-all"
-              style={{ background: "rgba(255,255,255,0.15)", border: "1px solid rgba(255,255,255,0.2)" }}
-            >
-              <MdRefresh className="text-white text-[18px]" />
-            </button>
-            <button
-              onClick={() => navigate("/edit-profile")}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-[13px] font-semibold text-white active:scale-95 transition-all"
-              style={{ background: "rgba(255,255,255,0.15)", border: "1px solid rgba(255,255,255,0.2)" }}
-            >
-              <MdEdit className="text-emerald-300" /> Edit
-            </button>
+          {/* Action Header Buttons */}
+          <div className="flex items-center space-x-3">
+            <Button variant="glass" size="sm" onClick={() => setRefreshKey((k) => k + 1)}>
+              <MdRefresh className="w-4 h-4 text-slate-500" />
+            </Button>
+            <Button variant="primary" size="sm" onClick={() => navigate("/edit-profile")}>
+              <MdEdit className="w-4 h-4 mr-1.5" /> Edit Profile
+            </Button>
           </div>
         </div>
 
-        {/* Avatar + name */}
-        <div className="relative px-5 pb-6 flex items-center gap-4">
-          <div
-            className="w-[72px] h-[72px] rounded-full flex items-center justify-center flex-shrink-0"
-            style={{ background: "linear-gradient(135deg, #818CF8, #4F46E5)", border: "3px solid rgba(255,255,255,0.6)", boxShadow: "0 6px 20px rgba(0,0,0,0.25)" }}
-          >
-            <span className="text-white font-black text-[26px] leading-none">{getInitials(profile?.name)}</span>
-          </div>
-          <div>
-            <h2 className="text-[19px] font-black text-white leading-tight capitalize">{profile?.name || "User"}</h2>
-            <p className="text-[12px] mt-0.5" style={{ color: "rgba(255,255,255,0.6)" }}>{profile?.email || ""}</p>
-            {isVerified ? (
-              <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-emerald-300">
-                <MdVerifiedUser className="text-[13px]" /> Verified
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-amber-300">
-                <MdErrorOutline className="text-[13px]" /> Unverified
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Stats */}
-        <div className="relative grid grid-cols-3 gap-2 px-5 pb-6">
+        {/* Stats Chips */}
+        <div className="grid grid-cols-3 gap-4 mt-6 pt-6 border-t border-slate-200/50 dark:border-slate-800/60">
           {stats.map((s) => (
-            <div
-              key={s.label}
-              className="flex flex-col items-center gap-1 rounded-2xl py-3 px-2"
-              style={{ background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.18)" }}
-            >
-              {s.icon}
-              <span className="text-[18px] font-black leading-none" style={{ color: s.color }}>{s.value}</span>
-              <span className="text-[9px] font-bold" style={{ color: "rgba(255,255,255,0.5)" }}>{s.label}</span>
+            <div key={s.label} className="p-4 rounded-2xl glass-card border border-white/50 dark:border-white/10 flex flex-col items-center justify-center text-center">
+              <span className={`w-8 h-8 rounded-xl bg-gradient-to-tr ${s.gradient} text-white flex items-center justify-center shadow-md mb-2`}>
+                {s.icon}
+              </span>
+              <span className="text-xl font-black text-slate-900 dark:text-white leading-none">{s.value}</span>
+              <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mt-1">{s.label}</span>
             </div>
           ))}
         </div>
       </div>
 
-      {/* Body card — delete button now lives INSIDE this card */}
-      <div className=" my-8 mx-3  rounded-3xl bg-white shadow-[0_2px_16px_rgba(0,0,0,0.07)] overflow-hidden ">
+      {/* Profile Details & Settings */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
-        {/* Personal Information */}
-        <div className="px-7 pt-6 pb-2">
-          <p className="text-[11px] font-extrabold uppercase tracking-widest text-gray-400 mb-5">Personal Information</p>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-5">
+        {/* Personal Details */}
+        <Card variant="glass" className="lg:col-span-2 space-y-6">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg">Personal Details</CardTitle>
+            <CardDescription>Account credentials and contact preferences</CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Field label="Full Name" value={profile?.name} />
-            <Field label="Email" value={profile?.email} />
-            <Field label="Phone" value={profile?.kycData?.phoneNumber || profile?.phone} />
+            <Field label="Email Address" value={profile?.email} />
+            <Field label="Phone Number" value={profile?.kycData?.phoneNumber || profile?.phone} />
             <Field label="Address" value={profile?.kycData?.address || profile?.address} />
             <Field label="City" value={city} />
             <Field
               label="KYC Status"
-              value={isVerified ? "Verified" : "Pending"}
-              colored={isVerified ? "text-green-600 font-semibold" : "text-amber-500 font-semibold"}
+              value={isVerified ? "Verified" : "Pending Verification"}
+              colored={isVerified ? "text-emerald-600 font-bold" : "text-amber-500 font-bold"}
             />
             <Field label="Member Since" value={memberSince} />
             {profile?.isAdharNumberGiven && (
-              <Field label="Aadhar Number" value={formatAadhar(profile?.adharNumber)} />
+              <Field label="Aadhaar Number" value={formatAadhar(profile?.adharNumber)} />
             )}
-          </div>
-        </div>
-
-        <div className="h-px bg-gray-100 mx-7 my-6" />
-
-        {/* Email section */}
-        <div className="px-7 pb-2">
-          <p className="text-[11px] font-extrabold uppercase tracking-widest text-gray-400 mb-4">My Email Address</p>
-          <div className="flex items-center gap-4 py-3.5 px-4 rounded-xl border border-gray-100 bg-gray-50">
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-indigo-50">
-              <MdEmail className="text-[20px] text-red-500" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[14px] font-semibold text-gray-700 truncate">{profile?.email || "-"}</p>
-              <p className="text-[12px] text-gray-400 mt-0.5">Member since {memberSince}</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="h-px bg-gray-100 mx-7 my-6" />
+          </CardContent>
+        </Card>
 
         {/* Account & Settings */}
-        <div className="px-7 pb-4">
-          <p className="text-[11px] font-extrabold uppercase tracking-widest text-gray-400 mb-2">Account & Settings</p>
-          {!isVerified && (
+        <Card variant="glass" className="space-y-4">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg">Account & Security</CardTitle>
+            <CardDescription>Security, notifications & platform policies</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {!isVerified && (
+              <InfoTile
+                icon={<MdBadge />}
+                label="KYC Verification"
+                value="Verify identity to unlock all features"
+                showArrow
+                onClick={() => navigate("/kyc")}
+              />
+            )}
+            <ToggleTile
+              icon={<MdNotificationsNone />}
+              label="Notifications"
+              value="Push and email notifications"
+              toggled={notifications}
+              onToggle={setNotifications}
+            />
             <InfoTile
-              isFirst
-              iconBg="rgba(245,158,11,0.10)"
-              icon={<MdBadge className="text-[20px]" style={{ color: "#D97706" }} />}
-              label="KYC Verification"
-              value="Verify your identity to unlock all features"
+              icon={<MdSecurity />}
+              label="Terms & Conditions"
+              value="Read platform terms"
               showArrow
-              onClick={() => navigate("/kyc")}
+              onClick={() => navigate("/terms")}
             />
-          )}
-          <ToggleTile
-            isFirst={isVerified}
-            iconBg="rgba(99,102,241,0.10)"
-            icon={<MdNotificationsNone className="text-[20px]" style={{ color: "#6366F1" }} />}
-            label="Notifications"
-            value="Manage push and email alerts"
-            toggled={notifications}
-            onToggle={setNotifications}
-          />
-          <InfoTile
-            iconBg="rgba(14,165,233,0.10)"
-            icon={<MdSecurity className="text-[20px]" style={{ color: "#0EA5E9" }} />}
-            label="Terms & Conditions"
-            value="Read user platform terms"
-            showArrow
-            onClick={() => navigate("/terms")}
-          />
-          <InfoTile
-            iconBg="rgba(20,184,166,0.10)"
-            icon={<MdHelp className="text-[20px]" style={{ color: "#14B8A6" }} />}
-            label="Help & Support"
-            value="FAQs and contact support"
-            showArrow
-            onClick={() => navigate("/help")}
-          />
-          {profile?.isAdharNumberGiven && (
             <InfoTile
-              iconBg="rgba(124,58,237,0.10)"
-              icon={<MdCreditCard className="text-[20px]" style={{ color: "#7C3AED" }} />}
-              label="Aadhar Linked"
-              value={formatAadhar(profile?.adharNumber)}
+              icon={<MdHelp />}
+              label="Help & Support"
+              value="FAQs and support chat"
+              showArrow
+              onClick={() => navigate("/help")}
             />
-          )}
-        </div>
+            {profile?.isAdharNumberGiven && (
+              <InfoTile
+                icon={<MdCreditCard />}
+                label="Aadhaar Linked"
+                value={formatAadhar(profile?.adharNumber)}
+              />
+            )}
 
-        {/* Delete button — inside the card, separated by a divider */}
-        <div className="h-px bg-gray-100 mx-7" />
-        <div className="px-7 py-5">
-          <button
-            onClick={() => setShowDeleteModal(true)}
-            className="w-full py-3 rounded-xl text-red-600 font-semibold border border-red-200 bg-red-50 active:scale-95 transition-transform"
-          >
-            Delete Account
-          </button>
-        </div>
-
+            <div className="pt-4 border-t border-slate-200/60 dark:border-slate-800/80">
+              <Button
+                variant="danger"
+                className="w-full justify-between"
+                onClick={() => setShowDeleteModal(true)}
+              >
+                <span>Delete Account</span>
+                <MdDeleteForever className="w-5 h-5" />
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Delete Modal — unchanged */}
-      {showDeleteModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl p-6 w-[90%] max-w-sm text-center">
-            {confirmStep === 1 ? (
-              <>
-                <h3 className="text-lg font-bold text-gray-800 mb-2">Delete Account?</h3>
-                <p className="text-sm text-gray-500 mb-4">This action cannot be undone.</p>
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => setShowDeleteModal(false)}
-                    className="flex-1 py-2 rounded-xl bg-gray-100"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={() => setConfirmStep(2)}
-                    className="flex-1 py-2 rounded-xl bg-red-500 text-white"
-                  >
-                    Continue
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <h3 className="text-lg font-bold text-red-600 mb-2">Final Confirmation ⚠️</h3>
-                <p className="text-sm text-gray-500 mb-4">Are you absolutely sure? Your account & data will be deleted.</p>
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => { setConfirmStep(1); setShowDeleteModal(false); }}
-                    className="flex-1 py-2 rounded-xl bg-gray-100"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleDeleteAccount}
-                    disabled={loadingDelete}
-                    className="flex-1 py-2 rounded-xl bg-red-600 text-white"
-                  >
-                    {loadingDelete ? "Deleting..." : "Delete Permanently"}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
+      {/* Delete Dialog */}
+      <Dialog
+        isOpen={showDeleteModal}
+        onClose={() => { setShowDeleteModal(false); setConfirmStep(1); }}
+        title={confirmStep === 1 ? "Delete Account?" : "Final Confirmation ⚠️"}
+      >
+        <div className="space-y-4 pt-2">
+          {confirmStep === 1 ? (
+            <>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                Are you sure you want to request account deletion? This will remove your saved locations and bookings.
+              </p>
+              <div className="flex items-center space-x-3 pt-2">
+                <Button variant="glass" className="flex-1" onClick={() => setShowDeleteModal(false)}>
+                  Cancel
+                </Button>
+                <Button variant="danger" className="flex-1" onClick={() => setConfirmStep(2)}>
+                  Continue
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-600 text-xs font-semibold flex items-center space-x-2">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                <span>This action is permanent and cannot be undone.</span>
+              </div>
+              <div className="flex items-center space-x-3 pt-2">
+                <Button variant="glass" className="flex-1" onClick={() => { setConfirmStep(1); setShowDeleteModal(false); }}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="danger"
+                  className="flex-1"
+                  onClick={handleDeleteAccount}
+                  isLoading={loadingDelete}
+                >
+                  Delete Permanently
+                </Button>
+              </div>
+            </>
+          )}
         </div>
-      )}
+      </Dialog>
     </div>
   );
 }
