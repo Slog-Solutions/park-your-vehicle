@@ -284,6 +284,7 @@ if (restored) await user.save();
   disabledUntil: user.disabledUntil,   // ✅ ADD
   disableReason: user.disableReason,
   isAdharNumberGiven: user.isAdharNumberGiven,
+        role: user.role,
       },
     });
   } catch (error) {
@@ -499,6 +500,7 @@ if (kycMethod && kycData) {
 if (kycMethod === "drivingLicense") {
 
  user.kycData.drivingLicense = {
+   fullName: kycData?.fullName || null,
    licenseNumber: kycData?.licenseNumber || null,
    dob: kycData?.dob || null,
    bloodGroup: kycData?.bloodGroup || null,
@@ -1216,6 +1218,57 @@ export const deleteAccount = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Failed to delete account",
+      error: error.message
+    });
+  }
+};
+
+export const selectRole = async (req, res) => {
+  try {
+    const { role } = req.body;
+
+    if (!["buyer", "seller"].includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid role. Must be 'buyer' or 'seller'."
+      });
+    }
+
+    const user = await User.findById(req.user._id);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found."
+      });
+    }
+
+    if (user.role && user.role !== "none") {
+      return res.status(400).json({
+        success: false,
+        message: "Role has already been permanently set."
+      });
+    }
+
+    user.role = role;
+    await user.save();
+
+    return res.json({
+      success: true,
+      message: "Role permanently set successfully.",
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role
+      }
+    });
+
+  } catch (error) {
+    console.error("Select role error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to set role",
       error: error.message
     });
   }

@@ -2,6 +2,7 @@ import express from 'express';
 import { protect, superAdminOnly } from '../middleware/auth.js';
 import {
   getSellerPayoutPanel,
+  getSellerBookingsPayouts,
   getSuperAdminPayInPanel,
   getSuperAdminSellerPayInDetails,
   previewWeeklySellerPayouts,
@@ -14,6 +15,7 @@ const router = express.Router();
 // Seller pay-out panel: revenue generated from the seller's registered parking spaces,
 // weekly received amount, total received amount, and pending amount.
 router.get('/seller/panel', protect, getSellerPayoutPanel);
+router.get('/seller/bookings-payouts', protect, getSellerBookingsPayouts);
 
 // Super admin pay-in panel: all sellers, their registered parking counts,
 // generated revenue, paid-out amounts, and outstanding payable amounts.

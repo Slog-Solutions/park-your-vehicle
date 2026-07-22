@@ -113,12 +113,19 @@ export async function billFetch(req, res) {
     }
 
     const order_id = generateOrderId();
+
+    // Clean and validate customer mobile number (required by KwikAPI validation)
+    let cleanMobile = mobile || req.user?.phone || '9876543210';
+    cleanMobile = String(cleanMobile).replace(/\D/g, '');
+    if (cleanMobile.length > 10) cleanMobile = cleanMobile.slice(-10);
+    if (cleanMobile.length < 10) cleanMobile = '9876543210';
+
     const result = await fetchBill({
       opid,
       number: consumer_number,
       order_id,
       amount: 1,
-      mobile: mobile || undefined,
+      mobile: cleanMobile,
       ...optParams,
     });
 
@@ -187,6 +194,12 @@ export async function initiatePayment(req, res) {
 
     const order_id = generateOrderId();
 
+    // Clean and validate customer mobile number (required by KwikAPI checkout)
+    let cleanMobile = mobile || req.user?.phone || '9876543210';
+    cleanMobile = String(cleanMobile).replace(/\D/g, '');
+    if (cleanMobile.length > 10) cleanMobile = cleanMobile.slice(-10);
+    if (cleanMobile.length < 10) cleanMobile = '9876543210';
+
     const razorpayOrder = await razorpay.orders.create({
       amount: Math.round(Number(amount) * 100),
       currency: 'INR',
@@ -208,7 +221,7 @@ export async function initiatePayment(req, res) {
       operator_name: biller.operator_name,
       service_type: biller.service_type,
       consumer_number,
-      mobile: mobile || null,
+      mobile: cleanMobile,
       amount: Number(amount),
       refrence_id: refrence_id || '0',
       opt1: opt1||null, opt2: opt2||null, opt3: opt3||null,
@@ -242,17 +255,30 @@ export async function initiatePayment(req, res) {
 
 export async function verifyAndPay(req, res) {
   try {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, order_id } = req.body;
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
 
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !order_id) {
-      return res.status(400).json({ success: false, message: 'razorpay_order_id, razorpay_payment_id, razorpay_signature and order_id are required' });
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return res.status(400).json({
+        success: false,
+        message: 'razorpay_order_id, razorpay_payment_id and razorpay_signature are required',
+      });
     }
 
-    const txn = await BbpsTransaction.findOne({ order_id, razorpay_order_id });
-    if (!txn) return res.status(404).json({ success: false, message: 'Transaction not found' });
+    // Look up by razorpay_order_id — the frontend only has this after checkout
+    const txn = await BbpsTransaction.findOne({ razorpay_order_id });
+    if (!txn) {
+      return res.status(404).json({ success: false, message: 'Transaction not found for this Razorpay order' });
+    }
+
+    const order_id = txn.order_id;
 
     if (txn.gateway_status === 'PAYMENT_SUCCESS') {
-      return res.status(400).json({ success: false, message: 'Payment already processed', status: txn.status, order_id });
+      return res.status(400).json({
+        success: false,
+        message: 'Payment already processed',
+        status: txn.status,
+        order_id,
+      });
     }
 
     // Verify Razorpay signature
@@ -281,7 +307,16 @@ export async function verifyAndPay(req, res) {
     // Trigger KwikAPI bill payment
     const result = await _triggerKwikPayment(txn);
 
-    return res.json(result);
+    return res.json({
+      ...result,
+      transaction_id: order_id,
+      order_id,
+      razorpay_payment_id,
+      operator_name: txn.operator_name,
+      service_type: txn.service_type,
+      consumer_number: txn.consumer_number,
+      amount: txn.amount,
+    });
   } catch (err) {
     console.error('[BBPS] verifyAndPay error:', err);
     return res.status(500).json({ success: false, message: 'Payment processing failed', error: err.message });

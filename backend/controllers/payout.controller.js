@@ -516,3 +516,69 @@ export const recordWeeklySellerPayouts = async (req, res) => {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
+
+export const getSellerBookingsPayouts = async (req, res) => {
+  try {
+    const sellerId = req.user._id;
+
+    // Fetch settlements for the seller
+    const settlements = await PayoutSettlement.find({ seller: sellerId }).lean();
+
+    // Fetch all paid bookings for this provider/seller (sorted by date desc)
+    const bookings = await Booking.find({ providerId: sellerId, paymentStatus: 'paid' })
+      .populate('parkingSpace', 'title')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const result = bookings.map((booking) => {
+      const grossAmount = roundMoney(booking.totalPrice);
+      let companyStatus = 'outstanding';
+      let commissionPercent = 10; // default estimated commission for unsettled
+
+      if (booking.paymentMethod === 'cash') {
+        companyStatus = 'cash_collected';
+        commissionPercent = 0; // cash payments collected locally
+      } else {
+        // Find if there is an overlapping payout settlement
+        const matchingSettlement = settlements.find((s) => {
+          const start = new Date(s.periodStart);
+          const end = new Date(s.periodEnd);
+          const created = new Date(booking.createdAt);
+          return created >= start && created <= end;
+        });
+
+        if (matchingSettlement) {
+          commissionPercent = matchingSettlement.commissionPercent ?? 0;
+          if (matchingSettlement.status === 'paid') {
+            companyStatus = 'settled';
+          } else if (matchingSettlement.status === 'pending') {
+            companyStatus = 'payout_pending';
+          }
+        }
+      }
+
+      const commissionAmount = roundMoney((grossAmount * commissionPercent) / 100);
+      const netAmount = roundMoney(grossAmount - commissionAmount);
+
+      return {
+        _id: booking._id,
+        createdAt: booking.createdAt,
+        customerName: booking.customerName || 'Anonymous',
+        parkingSpaceName: booking.parkingSpace?.title || 'Unknown space',
+        vehicleNumber: booking.vehicleNumber || 'N/A',
+        totalPrice: grossAmount,
+        paymentMethod: booking.paymentMethod || 'cash',
+        paymentStatus: booking.paymentStatus,
+        companyStatus,
+        commissionPercent,
+        commissionAmount,
+        netAmount,
+      };
+    });
+
+    return res.status(200).json({ success: true, bookings: result });
+  } catch (error) {
+    console.error('getSellerBookingsPayouts error:', error);
+    return res.status(500).json({ success: false, message: 'Server error', error: error.message });
+  }
+};

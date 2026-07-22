@@ -12,6 +12,8 @@ import {
   BookOpen,
   Sun,
   Moon,
+  Receipt,
+  LifeBuoy,
 } from "lucide-react";
 import { useRole } from "../context/RoleContext";
 import { Button } from "./ui/button";
@@ -277,6 +279,30 @@ export default function Navbar() {
                   >
                     <span className={`w-1.5 h-1.5 rounded-full ${role === "seller" ? "bg-brand-500" : "bg-signal-available"}`} />
                     <span>{role}</span>
+                  </button>
+
+                  {/* Recharge & Bills (buyer feature) */}
+                  {role === "buyer" && (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/recharge-bills')}
+                      aria-label="Recharge & Bills"
+                      title="Recharge & Bills"
+                      className="relative flex h-9 w-9 items-center justify-center rounded-xl text-ink-600 dark:text-white/60 hover:bg-ink/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+                    >
+                      <Receipt className="w-4 h-4" />
+                    </button>
+                  )}
+
+                  {/* Help & Support */}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/help')}
+                    aria-label="Help & Support"
+                    title="Help & Support"
+                    className="relative flex h-9 w-9 items-center justify-center rounded-xl text-ink-600 dark:text-white/60 hover:bg-ink/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+                  >
+                    <LifeBuoy className="w-4 h-4" />
                   </button>
 
                   {/* Alerts Bell */}
