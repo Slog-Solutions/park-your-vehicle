@@ -242,12 +242,16 @@ export default function Profile() {
     );
   }
 
+  const isSellerRole = role === "seller";
+  const accentHex = isSellerRole ? "#1B7C63" : "#ef4444";
+  const iconTileBg = isSellerRole ? "rgba(27,124,99,0.10)" : "rgba(239,68,68,0.10)";
+
   const stats = [
-    { icon: <MdLocalParking className="text-[18px]" style={{ color: "#E8F5F1" }} />, value: bookingsCount, label: "Bookings", color: "#E8F5F1" },
-    { icon: <MdStar className="text-[18px]" style={{ color: "#A3D3C6" }} />, value: ratingsGiven, label: "Ratings", color: "#A3D3C6" },
+    { icon: <MdLocalParking className="text-[18px]" style={{ color: "#ffffff" }} />, value: bookingsCount, label: "Bookings", color: "#ffffff" },
+    { icon: <MdStar className="text-[18px]" style={{ color: "#ffffff" }} />, value: ratingsGiven, label: "Ratings", color: "#ffffff" },
   ];
 
-  if (role === "seller") {
+  if (isSellerRole) {
     stats.splice(1, 0, { icon: <MdDashboard className="text-[18px]" style={{ color: "#ffffff" }} />, value: spacesCount, label: "Spaces", color: "#ffffff" });
   }
 
@@ -255,13 +259,15 @@ export default function Profile() {
     <div className="min-h-screen bg-[#F4F6F9] dark:bg-gray-900 md:pb-0 pb-28">
 
       {/* Header */}
-      <div className="relative overflow-hidden bg-[#1B7C63]">
+      <div className={`relative overflow-hidden ${isSellerRole ? "bg-[#1B7C63]" : "bg-gradient-to-r from-red-600 via-rose-600 to-red-700"}`}>
         <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/[0.07]" />
         <div className="pointer-events-none absolute -bottom-8 left-20 h-28 w-28 rounded-full bg-white/[0.05]" />
 
         {/* Top bar */}
         <div className="relative flex items-center justify-between px-5 pt-12 pb-4">
-          <h1 className="text-[20px] font-black text-white tracking-tight">Profile</h1>
+          <h1 className="text-[20px] font-black text-white tracking-tight">
+            {isSellerRole ? "Partner Profile" : "Driver Profile"}
+          </h1>
           <div className="flex items-center gap-2">
             <button
               onClick={() => setRefreshKey((k) => k + 1)}
@@ -283,13 +289,13 @@ export default function Profile() {
         {/* Avatar + name */}
         <div className="relative px-5 pb-6 flex items-center gap-4">
           <div
-            className="w-[72px] h-[72px] rounded-full flex items-center justify-center flex-shrink-0 border-2 border-white shadow-lg bg-white text-[#1B7C63]"
+            className={`w-[72px] h-[72px] rounded-full flex items-center justify-center flex-shrink-0 border-2 border-white shadow-lg bg-white ${isSellerRole ? "text-[#1B7C63]" : "text-red-600"}`}
           >
             <span className="font-black text-[26px] leading-none">{getInitials(profile?.name)}</span>
           </div>
           <div>
             <h2 className="text-[19px] font-black text-white leading-tight capitalize">{profile?.name || "User"}</h2>
-            <p className="text-[12px] mt-0.5 text-[#A3D3C6]">{profile?.email || ""}</p>
+            <p className={`text-[12px] mt-0.5 ${isSellerRole ? "text-[#A3D3C6]" : "text-rose-100"}`}>{profile?.email || ""}</p>
             {isVerified ? (
               <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-white bg-white/20 px-2 py-0.5 rounded-full">
                 <MdVerifiedUser className="text-[13px]" /> Verified
@@ -321,8 +327,8 @@ export default function Profile() {
       <div className="my-8 mx-3 rounded-3xl bg-white dark:bg-gray-800 shadow-sm overflow-hidden">
         {/* Personal Information */}
         <div className="px-7 pt-6 pb-2">
-          <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#1B7C63] mb-5 flex items-center gap-2">
-            <div className="w-1.5 h-1.5 rounded-full bg-[#1B7C63]"></div>
+          <p className={`text-[11px] font-extrabold uppercase tracking-widest ${isSellerRole ? "text-[#1B7C63]" : "text-red-600"} mb-5 flex items-center gap-2`}>
+            <div className={`w-1.5 h-1.5 rounded-full ${isSellerRole ? "bg-[#1B7C63]" : "bg-red-600"}`}></div>
             Personal Information
           </p>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-5">
@@ -334,7 +340,7 @@ export default function Profile() {
             <Field
               label="KYC Status"
               value={isVerified ? "Verified" : "Pending"}
-              colored={isVerified ? "text-[#1B7C63] font-semibold" : "text-amber-500 font-semibold"}
+              colored={isVerified ? (isSellerRole ? "text-[#1B7C63] font-semibold" : "text-red-600 font-semibold") : "text-amber-500 font-semibold"}
             />
             <Field label="Member Since" value={memberSince} />
             {profile?.isAdharNumberGiven && (
@@ -347,13 +353,13 @@ export default function Profile() {
 
         {/* Email section */}
         <div className="px-7 pb-2">
-          <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#1B7C63] mb-4 flex items-center gap-2">
-            <div className="w-1.5 h-1.5 rounded-full bg-[#1B7C63]"></div>
+          <p className={`text-[11px] font-extrabold uppercase tracking-widest ${isSellerRole ? "text-[#1B7C63]" : "text-red-600"} mb-4 flex items-center gap-2`}>
+            <div className={`w-1.5 h-1.5 rounded-full ${isSellerRole ? "bg-[#1B7C63]" : "bg-red-600"}`}></div>
             My Email Address
           </p>
           <div className="flex items-center gap-4 py-3.5 px-4 rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50">
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-[#E8F5F1] dark:bg-green-900/30">
-              <MdEmail className="text-[20px] text-[#1B7C63] dark:text-[#A3D3C6]" />
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${isSellerRole ? "bg-[#E8F5F1] text-[#1B7C63]" : "bg-rose-50 text-red-600"}`}>
+              <MdEmail className="text-[20px]" />
             </div>
             <div className="min-w-0">
               <p className="text-[14px] font-semibold text-gray-700 dark:text-gray-200 truncate">{profile?.email || "-"}</p>
@@ -366,8 +372,8 @@ export default function Profile() {
 
         {/* Account & Settings */}
         <div className="px-7 pb-4">
-          <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#1B7C63] mb-2 flex items-center gap-2">
-            <div className="w-1.5 h-1.5 rounded-full bg-[#1B7C63]"></div>
+          <p className={`text-[11px] font-extrabold uppercase tracking-widest ${isSellerRole ? "text-[#1B7C63]" : "text-red-600"} mb-2 flex items-center gap-2`}>
+            <div className={`w-1.5 h-1.5 rounded-full ${isSellerRole ? "bg-[#1B7C63]" : "bg-red-600"}`}></div>
             Account & Settings
           </p>
           {!isVerified ? (
@@ -383,8 +389,8 @@ export default function Profile() {
           ) : (
             <InfoTile
               isFirst
-              iconBg="rgba(27,124,99,0.10)"
-              icon={<MdBadge className="text-[20px]" style={{ color: "#1B7C63" }} />}
+              iconBg={iconTileBg}
+              icon={<MdBadge className="text-[20px]" style={{ color: accentHex }} />}
               label="Update KYC"
               value="Update your verified DL or DigiLocker info"
               showArrow
@@ -393,24 +399,24 @@ export default function Profile() {
           )}
           <ToggleTile
             isFirst={isVerified}
-            iconBg="rgba(27,124,99,0.10)"
-            icon={<MdNotificationsNone className="text-[20px]" style={{ color: "#1B7C63" }} />}
+            iconBg={iconTileBg}
+            icon={<MdNotificationsNone className="text-[20px]" style={{ color: accentHex }} />}
             label="Notifications"
             value="Manage push and email alerts"
             toggled={notifications}
             onToggle={setNotifications}
           />
           <InfoTile
-            iconBg="rgba(27,124,99,0.10)"
-            icon={<MdSecurity className="text-[20px]" style={{ color: "#1B7C63" }} />}
+            iconBg={iconTileBg}
+            icon={<MdSecurity className="text-[20px]" style={{ color: accentHex }} />}
             label="Terms & Conditions"
             value="Read user platform terms"
             showArrow
             onClick={() => navigate("/terms")}
           />
           <InfoTile
-            iconBg="rgba(27,124,99,0.10)"
-            icon={<MdHelp className="text-[20px]" style={{ color: "#1B7C63" }} />}
+            iconBg={iconTileBg}
+            icon={<MdHelp className="text-[20px]" style={{ color: accentHex }} />}
             label="Help & Support"
             value="FAQs and contact support"
             showArrow
@@ -418,8 +424,8 @@ export default function Profile() {
           />
           {profile?.isAdharNumberGiven && (
             <InfoTile
-              iconBg="rgba(27,124,99,0.10)"
-              icon={<MdCreditCard className="text-[20px]" style={{ color: "#1B7C63" }} />}
+              iconBg={iconTileBg}
+              icon={<MdCreditCard className="text-[20px]" style={{ color: accentHex }} />}
               label="Aadhar Linked"
               value={formatAadhar(profile?.adharNumber)}
             />

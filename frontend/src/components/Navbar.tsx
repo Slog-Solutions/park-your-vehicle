@@ -103,10 +103,11 @@ export default function Navbar() {
     };
   }, [role]);
 
+  const isActive = (path: string) => location.pathname === path;
   const getNavItemClass = (path: string) =>
-    location.pathname === path
-      ? "text-red-600 font-bold dark:text-red-400"
-      : "text-gray-700 dark:text-gray-300";
+    isActive(path)
+      ? "bg-slate-100 text-red-600 font-bold border border-slate-200/90 rounded-xl px-3.5 py-2 shadow-xs transition-all flex items-center gap-2"
+      : "text-slate-700 hover:text-slate-900 hover:bg-slate-100/70 rounded-xl px-3.5 py-2 transition-all font-semibold text-sm flex items-center gap-2";
 
   // -------------------------
   // Robust KYC visibility check
@@ -119,85 +120,81 @@ export default function Navbar() {
 
   if (isMobile) {
     return (
-      <nav className="fixed bottom-0 left-0 w-full bg-white shadow-md border-t border-gray-200 z-50 dark:bg-gray-900 dark:border-gray-800">
-        <div className="flex justify-around py-3">
+      <nav className="fixed bottom-3 left-3 right-3 z-50 rounded-3xl border border-slate-200/90 bg-white/95 p-2 shadow-xl backdrop-blur-2xl text-slate-900">
+        <div className="flex items-center justify-around">
           {isAuthenticated ? (
             <>
-              {/* Home (leave ungated so landing stays reachable) */}
-              <Link to="/" className={`flex flex-col items-center ${getNavItemClass("/")}`}>
-                <MdHome className="h-6 w-6 home-icon" />
-                <span className="text-xs mt-1 font-medium">Home</span>
+              {/* Home */}
+              <Link to="/" className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/") ? "bg-slate-100 text-red-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}>
+                <MdHome className="h-5 w-5" />
+                <span className="text-[10px] font-bold mt-0.5">Home</span>
               </Link>
 
-              {/* Register Space only for sellers AFTER KYC — gated */}
+              {/* Register Space only for sellers AFTER KYC */}
               {!shouldShowKYC && role === "seller" && (
                 <Link
                   to="/register-parking"
-                  className={`flex flex-col items-center ${getNavItemClass("/register-parking")}`}
+                  className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/register-parking") ? "bg-slate-100 text-teal-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
                 >
-                  <MdMap className="h-6 w-6" />
-                  <span className="text-xs mt-1 font-medium">Register Space</span>
+                  <MdMap className="h-5 w-5" />
+                  <span className="text-[10px] font-bold mt-0.5">Register</span>
                 </Link>
               )}
 
-              {/* Bookings (buyer) — gated */}
+              {/* Bookings (buyer) */}
               {role === "buyer" && (
                 <Link
                   to="/bookings"
-                  className={`flex flex-col items-center ${getNavItemClass("/bookings")}`}
+                  className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/bookings") ? "bg-slate-100 text-rose-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
                 >
-                  <Calendar className="h-6 w-6" />
-                  <span className="text-xs mt-1 font-medium">My Bookings</span>
+                  <Calendar className="h-5 w-5" />
+                  <span className="text-[10px] font-bold mt-0.5">Bookings</span>
                 </Link>
               )}
 
-              {/* Dashboard (seller) — gated */}
+              {/* Dashboard (seller) */}
               {role === "seller" && (
                 <button
                   onClick={() => navigate('/dashboard?page=dashboard')}
-                  className={`flex flex-col items-center ${getNavItemClass("/dashboard")}`}
+                  className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${location.pathname.includes('/dashboard') ? "bg-slate-100 text-teal-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
                 >
-                  <LayoutDashboard className="h-6 w-6" />
-                  <span className="text-xs mt-1 font-medium">Dashboard</span>
+                  <LayoutDashboard className="h-5 w-5" />
+                  <span className="text-[10px] font-bold mt-0.5">Dashboard</span>
                 </button>
               )}
 
-              {/* Profile — gated */}
+              {/* Profile */}
               <Link
                 to="/profileuser"
-                className={`flex flex-col items-center ${getNavItemClass("/profileuser")}`}
+                className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/profileuser") ? "bg-slate-100 text-red-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
               >
-                <UserIcon className="h-6 w-6" />
-                <span className="text-xs mt-1 font-medium">{(user as any)?.name || "Profile"}</span>
+                <UserIcon className="h-5 w-5" />
+                <span className="text-[10px] font-bold mt-0.5">{(user as any)?.name ? (user as any).name.split(' ')[0] : "Profile"}</span>
               </Link>
-
-
 
               <button
                 onClick={() => setShowLogoutDialog(true)}
-                className="flex flex-col items-center text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+                className="flex flex-col items-center px-3 py-1.5 rounded-2xl text-rose-600 hover:text-rose-700 transition-colors"
               >
-                <LogOut className="h-6 w-6" />
-                <span className="text-xs mt-1 font-medium">Logout</span>
+                <LogOut className="h-5 w-5" />
+                <span className="text-[10px] font-bold mt-0.5">Logout</span>
               </button>
-
-              
             </>
           ) : (
             <>
-              <Link to="/blogs" className={`flex flex-col items-center ${getNavItemClass("/blogs")}`}>
-                <span className="text-xl font-bold">✍</span>
-                <span className="text-xs mt-1 font-medium">Blog</span>
+              <Link to="/blogs" className={`flex flex-col items-center px-4 py-1.5 rounded-2xl ${isActive("/blogs") ? "bg-slate-100 text-red-600" : "text-slate-600"}`}>
+                <span className="text-base font-bold">✍</span>
+                <span className="text-[10px] font-bold mt-0.5">Blog</span>
               </Link>
-              <Link to="/login" className={`flex flex-col items-center ${getNavItemClass("/login")}`}>
-                <UserIcon className="h-6 w-6" />
-                <span className="text-xs">Login</span>
+              <Link to="/login" className="flex flex-col items-center px-4 py-1.5 text-slate-700 hover:text-slate-900 font-bold text-xs">
+                <UserIcon className="h-5 w-5" />
+                <span className="text-[10px]">Login</span>
               </Link>
               <Link
                 to="/register"
-                className="flex flex-col items-center text-white bg-red-600 px-3 py-1 rounded-md hover:bg-red-700"
+                className="flex items-center justify-center text-xs font-black text-white bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2 rounded-2xl shadow-md"
               >
-                <span className="text-xs">Register</span>
+                <span>Register</span>
               </Link>
             </>
           )}
@@ -208,120 +205,119 @@ export default function Navbar() {
 
   return (
     <>
-    <nav className="bg-white shadow-lg z-50 relative dark:bg-gray-900 dark:border-b dark:border-gray-800">
-      <div className="w-full px-4 sm:px-6 lg:px-10">
-        <div className="flex justify-between h-16 items-center">
-          <div className="flex items-center space-x-3">
-            <Link to="/" className="flex items-center space-x-2">
-              <img className="h-6 w-6" src={logoUrl} alt="ParkYourVehicles" />
-              <span className="font-bold text-xl text-gray-900 dark:text-gray-100">ParkYourVehicles</span>
+    <nav className="sticky top-0 z-50 w-full border-b border-slate-200/80 bg-white/95 backdrop-blur-2xl text-slate-900 shadow-sm transition-all">
+      <div className="w-full px-4 sm:px-8 lg:px-14">
+        <div className="flex h-16 items-center justify-between gap-4">
+          {/* Brand Logo & Role Badge */}
+          <div className="flex items-center gap-4">
+            <Link to="/" className="flex items-center gap-3 group">
+              <div className="grid h-10 w-10 place-items-center rounded-2xl border border-red-500/20 bg-red-50 text-red-600 shadow-xs group-hover:scale-105 transition-transform">
+                <img className="h-6 w-6 object-contain" src={logoUrl} alt="ParkYourVehicles" />
+              </div>
+              <span className="text-lg font-black tracking-tight text-slate-900">
+                ParkYourVehicles
+              </span>
             </Link>
+
             {isAuthenticated && (
-              <span className={`text-xs uppercase font-extrabold px-2.5 py-0.5 rounded-full border transition-all ${
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border backdrop-blur-md ${
                 role === 'seller'
-                  ? 'bg-red-50 text-red-600 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50'
-                  : 'bg-green-50 text-green-600 border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-900/50'
+                  ? 'bg-teal-50 text-teal-700 border-teal-200'
+                  : 'bg-rose-50 text-rose-700 border-rose-200'
               }`}>
-                {role}
+                <span className={`h-1.5 w-1.5 rounded-full ${role === 'seller' ? 'bg-teal-500' : 'bg-rose-500'} animate-pulse`} />
+                {role === 'seller' ? 'Partner Host' : 'Driver'}
               </span>
             )}
           </div>
 
-          <div className="hidden lg:flex items-center space-x-6">
-            {/* Blog link — always visible to all users */}
-            <Link
-              to="/blogs"
-              className={`flex items-center space-x-1 text-sm font-medium ${getNavItemClass("/blogs")}`}
-            >
+          {/* Desktop Right Nav Items */}
+          <div className="hidden lg:flex items-center gap-3">
+            {/* Blog Link */}
+            <Link to="/blogs" className={getNavItemClass("/blogs")}>
               <span>Blog</span>
             </Link>
 
             {isAuthenticated ? (
               <>
-                {/* Home (leave ungated so landing stays reachable) */}
-                <Link to="/" className={`flex items-center space-x-1 ${getNavItemClass("/")}`}>
-                  <MdHome className="h-5 w-5 home-icon" />
+                {/* Home */}
+                <Link to="/" className={getNavItemClass("/")}>
+                  <MdHome className="h-4 w-4 text-red-600" />
                   <span>Home</span>
                 </Link>
 
-                {/* Register Space only visible for sellers AFTER KYC — gated */}
+                {/* Register Space for sellers */}
                 {!shouldShowKYC && role === "seller" && (
-                  <Link
-                    to="/register-parking"
-                    className={`flex items-center space-x-1 ${getNavItemClass("/register-parking")}`}
-                  >
-                    <MdMap className="h-5 w-5" />
+                  <Link to="/register-parking" className={getNavItemClass("/register-parking")}>
+                    <MdMap className="h-4 w-4 text-teal-600" />
                     <span>Register Space</span>
                   </Link>
                 )}
 
-                {/* Bookings (buyer) — gated */}
+                {/* Bookings for buyers */}
                 {role === "buyer" && (
-                  <Link
-                    to="/bookings"
-                    className={`flex items-center space-x-1 ${getNavItemClass("/bookings")}`}
-                  >
-                    <MdCalendarMonth className="h-5 w-5" />
+                  <Link to="/bookings" className={getNavItemClass("/bookings")}>
+                    <MdCalendarMonth className="h-4 w-4 text-rose-600" />
                     <span>My Bookings</span>
                   </Link>
                 )}
 
-                {/* Dashboard (seller) — gated */}
+                {/* Dashboard for sellers */}
                 {role === "seller" && (
                   <button
                     onClick={() => navigate('/dashboard?page=dashboard')}
-                    className={`flex items-center space-x-1 ${getNavItemClass("/dashboard")}`}
+                    className={location.pathname.includes('/dashboard') ? "bg-slate-100 text-teal-600 font-bold border border-slate-200/90 rounded-xl px-3.5 py-2 shadow-xs transition-all flex items-center gap-2" : "text-slate-700 hover:text-slate-900 hover:bg-slate-100/70 rounded-xl px-3.5 py-2 transition-all font-semibold text-sm flex items-center gap-2"}
                   >
-                    <MdDashboard className="h-6 w-6" />
+                    <MdDashboard className="h-4 w-4 text-teal-600" />
                     <span>Dashboard</span>
                   </button>
                 )}
 
-                {/* Profile — gated */}
-                <Link
-                  to="/profileuser"
-                  className={`flex items-center space-x-1 ${getNavItemClass("/profileuser")}`}
-                >
-                  <MdPerson className="h-5 w-5" />
+                {/* Profile */}
+                <Link to="/profileuser" className={getNavItemClass("/profileuser")}>
+                  <MdPerson className="h-4 w-4 text-red-600" />
                   <span>{(user as any)?.name || "Profile"}</span>
                 </Link>
 
-
-
+                {/* Notifications Bell */}
                 <button
-                            type="button"
-                            onClick={() => navigate('/notifications')}
-                            aria-label="Notifications"
-                            className="relative flex h-9 w-9 items-center justify-center rounded-full bg-black/[0.06] text-[#1d1d1f] transition hover:bg-black/10"
-                          >
-                            <Bell size={17} />
-                            {unreadCount > 0 && (
-                              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold text-white">
-                                {unreadCount}
-                              </span>
-                            )}
-                          </button>
-
-                <button
-                  onClick={() => setShowLogoutDialog(true)}
-                  className="flex items-center space-x-1 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+                  type="button"
+                  onClick={() => navigate('/notifications')}
+                  aria-label="Notifications"
+                  className="relative flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                 >
-                  <LogOut className="h-5 w-5" />
-                  <span>Logout</span>
+                  <Bell size={17} />
+                  {unreadCount > 0 && (
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-black text-white shadow-xs">
+                      {unreadCount}
+                    </span>
+                  )}
                 </button>
 
-                
-                {/* end role toggle */}
+                {/* Logout Button */}
+                <button
+                  onClick={() => setShowLogoutDialog(true)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-2xl border border-rose-200 bg-rose-50 text-rose-600 text-sm font-bold transition hover:bg-rose-100"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Logout</span>
+                </button>
               </>
             ) : (
-              <>
-                <Link to="/login" className={`px-3 py-2 ${getNavItemClass("/login")}`}>
+              <div className="flex items-center gap-3">
+                <Link
+                  to="/login"
+                  className="px-5 py-2.5 rounded-2xl border border-slate-200 bg-white text-slate-800 text-xs font-bold transition hover:bg-slate-50 shadow-xs"
+                >
                   Login
                 </Link>
-                <Link to="/register" className="bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700">
+                <Link
+                  to="/register"
+                  className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 text-white text-xs font-black shadow-md shadow-red-500/20 transition hover:scale-[1.02] active:scale-[0.98]"
+                >
                   Register
                 </Link>
-              </>
+              </div>
             )}
           </div>
         </div>

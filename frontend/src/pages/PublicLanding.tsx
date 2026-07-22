@@ -211,79 +211,126 @@ export default function PublicLanding() {
         </div>
       </section>
 
-      {/* Mobile Download Banner */}
-      <section className="relative overflow-hidden bg-[#171717] px-5 py-20 text-white sm:px-8 sm:py-28 lg:px-14 w-full">
-        <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-[#DC2626]/20 blur-[120px]" />
-        <div className="pointer-events-none absolute -bottom-24 right-0 h-72 w-72 rounded-full bg-[#DC2626]/15 blur-[100px]" />
-        <div className="relative w-full grid items-center gap-14 lg:grid-cols-2">
+      {/* Mobile Download Section: Fusion of Phone Mockup + Modern UI */}
+      <section className="relative overflow-hidden bg-slate-950 px-5 py-10 text-white sm:px-8 sm:py-14 lg:px-14 w-full border-t border-slate-800">
+        <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-rose-500/15 blur-[120px]" />
+        <div className="pointer-events-none absolute -bottom-24 right-0 h-72 w-72 rounded-full bg-teal-500/15 blur-[100px]" />
+
+        <div className="relative mx-auto max-w-6xl grid items-center gap-10 lg:grid-cols-[1.1fr_0.9fr]">
+          {/* Left Column: Text & Store Actions */}
           <div>
-            <p className="text-xs font-bold uppercase tracking-[.2em] text-[#DC2626]">Now on Mobile</p>
-            <h2 className="mt-3 text-4xl font-semibold leading-none tracking-tight sm:text-6xl">Manage Your<br />Parking Easily</h2>
-            <p className="mt-5 max-w-lg text-lg leading-8 text-white/60">Track bookings, earnings &amp; availability — all from your pocket. Available free on Android and iOS.</p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              {["Buyer Driver App", "Seller Partner App", "Live slot updates", "Walk-in check-in"].map((feature) => (
-                <span key={feature} className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[.06] px-4 py-2 text-sm font-semibold text-white/80">
-                  <CheckCircle2 size={14} className="text-[#DC2626]" />{feature}
-                </span>
-              ))}
+            <div className="inline-flex items-center gap-2 rounded-full border border-rose-500/30 bg-rose-500/10 px-4 py-1.5 text-xs font-bold text-rose-400 backdrop-blur-md">
+              <Sparkles size={14} className="animate-pulse" />
+              NOW ON MOBILE
             </div>
-            <div className="mt-10 flex flex-wrap items-center gap-4">
+            <h2 className="mt-3 text-4xl font-black leading-tight tracking-tight sm:text-5xl text-white">
+              Manage Your<br />Parking Easily
+            </h2>
+            <p className="mt-4 max-w-lg text-sm sm:text-base leading-relaxed text-slate-300 font-medium">
+              Track bookings, earnings &amp; slot availability — all from your pocket. Available free on Android and iOS.
+            </p>
+
+            <div className="mt-6 grid grid-cols-2 gap-3 max-w-md">
+              <div className="flex items-center gap-2 rounded-2xl border border-rose-500/20 bg-rose-500/10 px-3.5 py-2.5 text-xs font-bold text-rose-300">
+                <Car size={16} className="shrink-0" />
+                <span className="truncate">Buyer Driver App</span>
+              </div>
+              <div className="flex items-center gap-2 rounded-2xl border border-teal-500/20 bg-teal-500/10 px-3.5 py-2.5 text-xs font-bold text-teal-300">
+                <Store size={16} className="shrink-0" />
+                <span className="truncate">Seller Partner App</span>
+              </div>
+              <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[.06] px-3.5 py-2.5 text-xs font-bold text-slate-200">
+                <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+                <span className="truncate">Live Slot Updates</span>
+              </div>
+              <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[.06] px-3.5 py-2.5 text-xs font-bold text-slate-200">
+                <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+                <span className="truncate">Walk-in Check-in</span>
+              </div>
+            </div>
+
+            <div className="mt-8 flex flex-wrap items-center gap-4">
               <button
                 type="button"
                 onClick={() => setAppModal({ isOpen: true, platform: 'google' })}
-                className="group flex items-center gap-3 rounded-xl bg-white/[0.07] px-5 py-3.5 ring-1 ring-white/10 transition hover:bg-white/[0.13] text-left cursor-pointer"
+                className="group flex items-center gap-3.5 rounded-2xl bg-white/10 px-5 py-3 border border-white/15 transition hover:bg-white/20 hover:scale-[1.02] active:scale-[0.98] text-left cursor-pointer"
               >
-                <svg viewBox="0 0 24 24" className="h-7 w-7 flex-shrink-0" fill="none">
+                <svg viewBox="0 0 24 24" className="h-6 w-6 flex-shrink-0" fill="none">
                   <path d="M3.18 1.42C2.8 1.75 2.57 2.3 2.57 3.04v17.92c0 .74.23 1.29.61 1.62l.09.08 10.04-10.04v-.24L3.27 1.34l-.09.08z" fill="#EA4335" />
                   <path d="M16.62 15.97l-3.35-3.35v-.24l3.35-3.35.08.04 3.97 2.26c1.13.64 1.13 1.7 0 2.34l-3.97 2.26-.08.04z" fill="#FBBC04" />
                   <path d="M16.7 15.93L13.27 12.5 3.18 22.58c.37.4.98.44 1.67.05l11.85-6.7z" fill="#34A853" />
                   <path d="M16.7 8.07L4.85 1.37C4.16.98 3.55 1.02 3.18 1.42l10.09 10.08 3.43-3.43z" fill="#4285F4" />
                 </svg>
                 <div>
-                  <p className="text-[10px] font-medium text-white/50">Get it on</p>
-                  <p className="text-[15px] font-bold text-white leading-tight">Google Play</p>
+                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Get it on</p>
+                  <p className="text-sm font-black text-white leading-tight">Google Play</p>
                 </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => setAppModal({ isOpen: true, platform: 'apple' })}
-                className="group flex items-center gap-3 rounded-xl bg-white/[0.07] px-5 py-3.5 ring-1 ring-white/10 transition hover:bg-white/[0.13] text-left cursor-pointer"
+                className="group flex items-center gap-3.5 rounded-2xl bg-white/10 px-5 py-3 border border-white/15 transition hover:bg-white/20 hover:scale-[1.02] active:scale-[0.98] text-left cursor-pointer"
               >
-                <svg viewBox="0 0 24 24" className="h-7 w-7 flex-shrink-0 text-white" fill="currentColor">
+                <svg viewBox="0 0 24 24" className="h-6 w-6 flex-shrink-0 text-white" fill="currentColor">
                   <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z" />
                 </svg>
                 <div>
-                  <p className="text-[10px] font-medium text-white/50">Download on the</p>
-                  <p className="text-[15px] font-bold text-white leading-tight">App Store</p>
+                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Download on</p>
+                  <p className="text-sm font-black text-white leading-tight">App Store</p>
                 </div>
               </button>
             </div>
           </div>
 
+          {/* Right Column: High-End Phone Mockup */}
           <div className="flex justify-center lg:justify-end">
-            <div className="relative overflow-hidden rounded-[44px] border-[8px] border-[#2a2a2a] bg-[#f5f5f5] shadow-[0_40px_80px_rgba(0,0,0,.6)]" style={{ width: 260, height: 530 }}>
-              <div className="absolute left-1/2 top-0 z-10 h-6 w-28 -translate-x-1/2 rounded-b-2xl bg-[#111]" />
-              <div className="flex h-[42%] flex-col justify-end bg-gradient-to-br from-[#DC2626] to-[#B91C1C] px-4 pb-5 pt-10">
-                <div className="mb-3 inline-flex w-fit items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[9px] font-bold">Buyer & Seller</div>
-                <div className="mb-2 flex items-center gap-2"><img src={appLogo} alt="ParkYourVehicles app" className="h-7 w-7 rounded-lg" /><span className="text-[11px] font-black">ParkYourVehicle</span></div>
-                <p className="text-[15px] font-black leading-tight">Manage Your<br />Parking Spaces</p>
-                <p className="mt-1 text-[8px] text-white/70">Track bookings, earnings &amp; availability</p>
+            <div className="relative overflow-hidden rounded-[38px] border-[6px] border-slate-800 bg-slate-900 shadow-[0_30px_70px_rgba(0,0,0,0.8)]" style={{ width: 260, height: 480 }}>
+              <div className="absolute left-1/2 top-0 z-20 h-5 w-24 -translate-x-1/2 rounded-b-xl bg-slate-950 border-b border-x border-slate-800" />
+
+              {/* Phone Header */}
+              <div className="flex h-[40%] flex-col justify-end bg-gradient-to-br from-rose-600 via-red-600 to-rose-700 p-4 text-white">
+                <div className="mb-1.5 inline-flex w-fit items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-0.5 text-[8px] font-black uppercase tracking-wider backdrop-blur-md">
+                  Buyer &amp; Seller
+                </div>
+                <div className="mb-1 flex items-center gap-1.5">
+                  <img src={appLogo} alt="ParkYourVehicles app" className="h-6 w-6 rounded-md shadow-md border border-white/20" />
+                  <span className="text-[11px] font-black tracking-tight">ParkYourVehicle</span>
+                </div>
+                <h3 className="text-sm font-black leading-tight">Manage Your<br />Parking Spaces</h3>
+                <p className="mt-0.5 text-[8px] text-white/80 font-medium">Track bookings, earnings &amp; availability</p>
               </div>
-              <div className="p-3">
-                <div className="rounded-2xl bg-[#1C1C2E] p-3 text-white">
-                  <p className="text-[7px] font-bold uppercase tracking-wider text-[#DC2626]">Instant booking</p>
-                  <p className="mt-0.5 text-[12px] font-black">Walk-In Parking</p>
-                  <p className="text-[7px] text-white/50">Book a slot directly for your walk-in customer</p>
-                  <span className="mt-2 inline-flex rounded-lg bg-[#DC2626] px-3 py-1.5 text-[8px] font-bold">Book now</span>
+
+              {/* Phone Body */}
+              <div className="p-3 space-y-2.5 bg-slate-950 h-[60%] overflow-hidden">
+                <div className="rounded-xl bg-slate-900 border border-slate-800 p-3 text-white shadow-md">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[7px] font-black uppercase tracking-wider text-rose-400">Instant Booking</span>
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  </div>
+                  <p className="mt-0.5 text-xs font-black text-white">Walk-In Parking</p>
+                  <p className="text-[8px] text-slate-400 font-medium">Book a slot directly for walk-in customer</p>
+                  <button className="mt-2 w-full rounded-lg bg-gradient-to-r from-red-600 to-rose-600 py-1 text-[9px] font-black text-white shadow-sm">
+                    Book Now
+                  </button>
                 </div>
-                <div className="mt-3 flex items-center justify-between px-0.5">
-                  <span className="text-[10px] font-black text-[#1C1C2E]">Quick Actions</span>
-                  <span className="text-[8px] text-gray-400">See all ›</span>
+
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[10px] font-black text-white">Quick Actions</span>
+                  <span className="text-[8px] font-bold text-slate-500">See all ›</span>
                 </div>
-                <div className="mt-2 grid grid-cols-4 gap-1.5">
-                  {[icoBookParking, icoMyVehicles, icoTicket, icoProfile].map((src) => (
-                    <div key={src} className="grid h-9 place-items-center rounded-xl bg-gray-100"><img src={src} alt="" className="h-5 w-5 object-contain" /></div>
+
+                <div className="grid grid-cols-4 gap-2">
+                  {[
+                    { icon: icoBookParking, label: 'Book' },
+                    { icon: icoMyVehicles, label: 'Vehicles' },
+                    { icon: icoTicket, label: 'Passes' },
+                    { icon: icoProfile, label: 'Profile' },
+                  ].map((item) => (
+                    <div key={item.label} className="flex flex-col items-center gap-1 rounded-xl bg-slate-900 border border-slate-800/80 p-2 text-center">
+                      <img src={item.icon} alt="" className="h-5 w-5 object-contain" />
+                      <span className="text-[8px] font-bold text-slate-400">{item.label}</span>
+                    </div>
                   ))}
                 </div>
               </div>
