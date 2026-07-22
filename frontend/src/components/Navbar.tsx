@@ -35,6 +35,7 @@ export default function Navbar() {
   };
   const location = useLocation();
   const navigate = useNavigate(); // ✅ NEW
+  const isSeller = role === "seller" || user?.role === "seller" || (user as any)?.isSeller === true || location.pathname.includes('/seller') || location.pathname.includes('/dashboard');
 
 
   useEffect(() => {
@@ -188,12 +189,12 @@ export default function Navbar() {
                 <span className="text-xl font-bold">✍</span>
                 <span className="text-xs mt-1 font-medium">Blog</span>
               </Link>
-              <Link to="/guest" className={`flex flex-col items-center ${getNavItemClass("/guest")}`}>
+              <Link to="/login" className={`flex flex-col items-center ${getNavItemClass("/login")}`}>
                 <UserIcon className="h-6 w-6" />
                 <span className="text-xs">Login</span>
               </Link>
               <Link
-                to="/guest"
+                to="/register"
                 className="flex flex-col items-center text-white bg-red-600 px-3 py-1 rounded-md hover:bg-red-700"
               >
                 <span className="text-xs">Register</span>
@@ -314,10 +315,10 @@ export default function Navbar() {
               </>
             ) : (
               <>
-                <Link to="/guest" className={`px-3 py-2 ${getNavItemClass("/guest")}`}>
+                <Link to="/login" className={`px-3 py-2 ${getNavItemClass("/login")}`}>
                   Login
                 </Link>
-                <Link to="/guest" className="bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700">
+                <Link to="/register" className="bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700">
                   Register
                 </Link>
               </>
@@ -328,31 +329,59 @@ export default function Navbar() {
     </nav>
 
     {showLogoutDialog && (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center px-6 backdrop-blur-sm"
-        style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}
+      <div className="fixed inset-0 z-[100] flex items-center justify-center px-6 backdrop-blur-md"
+        style={{ backgroundColor: 'rgba(7, 15, 25, 0.65)' }}
         onClick={() => setShowLogoutDialog(false)}>
-        <div className="w-full max-w-xs bg-white rounded-2xl overflow-hidden shadow-2xl"
-          onClick={e => e.stopPropagation()}>
-          <div className="px-5 pt-5 pb-3 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-red-50 flex items-center justify-center flex-shrink-0">
-              <LogOut className="text-red-500" size={17} />
+        {isSeller ? (
+          <div className="w-full max-w-sm bg-slate-900 border border-teal-500/30 rounded-3xl overflow-hidden shadow-2xl shadow-teal-950/60 p-6 text-white"
+            onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-3.5 mb-3">
+              <div className="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center flex-shrink-0 text-rose-400">
+                <LogOut size={20} />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-white tracking-tight">Log Out</h3>
+                <p className="text-[11px] text-teal-200/60 font-medium">Partner Workspace Session</p>
+              </div>
             </div>
-            <p className="text-[15px] font-bold text-gray-900">Log Out</p>
+            <p className="text-xs text-slate-300 leading-relaxed mb-6">
+              Are you sure you want to log out from your seller workspace account?
+            </p>
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={() => setShowLogoutDialog(false)}
+                className="flex-1 h-11 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors">
+                Cancel
+              </button>
+              <button type="button" onClick={handleLogout}
+                className="flex-1 h-11 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 shadow-lg shadow-rose-900/40 transition-all">
+                Log Out
+              </button>
+            </div>
           </div>
-          <p className="px-5 pb-4 text-[13px] text-gray-500">
-            Are you sure you want to log out from your account?
-          </p>
-          <div className="flex gap-2 px-5 pb-5">
-            <button type="button" onClick={() => setShowLogoutDialog(false)}
-              className="flex-1 h-10 rounded-xl text-[13px] font-semibold bg-gray-100 text-gray-600">
-              Cancel
-            </button>
-            <button type="button" onClick={handleLogout}
-              className="flex-1 h-10 rounded-xl text-[13px] font-semibold text-white bg-red-500">
-              Log Out
-            </button>
+        ) : (
+          <div className="w-full max-w-xs bg-white rounded-2xl overflow-hidden shadow-2xl"
+            onClick={e => e.stopPropagation()}>
+            <div className="px-5 pt-5 pb-3 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-red-50 flex items-center justify-center flex-shrink-0">
+                <LogOut className="text-red-500" size={17} />
+              </div>
+              <p className="text-[15px] font-bold text-gray-900">Log Out</p>
+            </div>
+            <p className="px-5 pb-4 text-[13px] text-gray-500">
+              Are you sure you want to log out from your account?
+            </p>
+            <div className="flex gap-2 px-5 pb-5">
+              <button type="button" onClick={() => setShowLogoutDialog(false)}
+                className="flex-1 h-10 rounded-xl text-[13px] font-semibold bg-gray-100 text-gray-600">
+                Cancel
+              </button>
+              <button type="button" onClick={handleLogout}
+                className="flex-1 h-10 rounded-xl text-[13px] font-semibold text-white bg-red-500">
+                Log Out
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     )}
   </>

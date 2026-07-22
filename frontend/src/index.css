@@ -47,6 +47,23 @@
   animation: seller-shimmer 3s linear infinite;
 }
 
+/* Seller workspace visual system */
+.seller-grid {
+  background-image: linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px);
+  background-size: 36px 36px;
+  mask-image: linear-gradient(to bottom, black, transparent);
+}
+.seller-glass {
+  background: linear-gradient(145deg, rgba(255,255,255,.14), rgba(255,255,255,.045));
+  border: 1px solid rgba(255,255,255,.16);
+  backdrop-filter: blur(16px);
+}
+.seller-orbit { animation: seller-orbit 8s ease-in-out infinite; }
+@keyframes seller-orbit { 50% { transform: translate3d(-24px, 16px, 0) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) {
+  .seller-orbit, .seller-anim-float, .seller-anim-glow, .seller-shimmer-bg { animation: none; }
+}
+
 /* ------------------------------
   Custom global tweaks (UX & focus)
   ------------------------------ */

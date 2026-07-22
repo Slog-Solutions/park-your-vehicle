@@ -20,6 +20,9 @@ import {
   Star,
   TimerReset,
   Receipt,
+  Store,
+  X,
+  ExternalLink,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -124,6 +127,8 @@ interface Props {
   onLocationSelect?: (location: GeocodingResult) => void;
   onProceed?: () => void;
 }
+
+
 
 export default function Front({ onProceed }: Props) {
   const { viewport, setViewport } = useMapContext();
@@ -352,9 +357,7 @@ export default function Front({ onProceed }: Props) {
                 </button>
 
               </motion.div>
-            </div>
-
-            <motion.aside
+            </div>            <motion.aside
               initial={{ opacity: 0, x: reduceMotion ? 0 : 32 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.8, delay: 0.16, ease: EASE }}
@@ -499,60 +502,12 @@ export default function Front({ onProceed }: Props) {
           </div>
         </section>
 
-        <section className="bg-[#171717] py-20 text-white sm:py-24">
-          <div className="relative flex min-h-[420px] flex-col justify-between p-7 sm:p-10">
-            <motion.div {...reveal} className="mb-10 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#ff3232]">Services</p>
-                <h2 className="mt-3 max-w-4xl text-[clamp(2.3rem,5vw,5rem)] font-semibold leading-none tracking-normal">
-                  Built for drivers who do not want to circle the block.
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={openSearch}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-white px-5 text-sm font-bold text-black transition hover:bg-[#ff3232]"
-              >
-                Explore spaces
-                <ArrowRight size={16} />
-              </button>
-            </motion.div>
-
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {services.map(({ id, imageUrl, title, description, Icon }, index) => (
-                <motion.button
-                  key={id}
-                  type="button"
-                  onClick={openSearch}
-                  initial={{ opacity: 0, y: reduceMotion ? 0 : 24 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: index * 0.045, duration: 0.52, ease: EASE }}
-                  className="group overflow-hidden rounded-lg bg-white/[0.06] text-left ring-1 ring-white/10 transition hover:-translate-y-1 hover:bg-white/[0.1]"
-                >
-                  <div className="relative h-48 overflow-hidden">
-                    <img src={imageUrl} alt={title} className="h-full w-full object-cover opacity-80 transition duration-700 group-hover:scale-105 group-hover:opacity-95" loading="lazy" decoding="async" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#171717] to-transparent" />
-                    <span className="absolute left-4 top-4 grid h-11 w-11 place-items-center rounded-lg bg-white text-black">
-                      <Icon size={21} />
-                    </span>
-                  </div>
-                  <div className="p-5">
-                    <h3 className="text-xl font-semibold">{title}</h3>
-                    <p className="mt-2 text-sm leading-6 text-white/58">{description}</p>
-                  </div>
-                </motion.button>
-              ))}
-            </div>
-          </div>
-        </section>
-
         <section className="grid gap-0 bg-white lg:grid-cols-2">
           <motion.button
             type="button"
             onClick={openSearch}
             {...reveal}
-            className="group relative min-h-[420px] overflow-hidden bg-black text-left"
+            className="group relative min-h-[420px] overflow-hidden bg-black text-left cursor-pointer"
           >
             <AnimatePresence mode="wait">
               <motion.img
@@ -584,6 +539,7 @@ export default function Front({ onProceed }: Props) {
             </div>
           </motion.button>
 
+          {/* Driver Confidence */}
           <div className="flex items-center bg-[#f5f3ee] px-4 py-16 sm:px-6 lg:px-10">
             <motion.div {...reveal} className="mx-auto max-w-xl">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#d9342b]">Driver confidence</p>
@@ -608,287 +564,122 @@ export default function Front({ onProceed }: Props) {
         </section>
 
 
-        {/* ── Download App Section ───────────────────────────────────────── */}
-        <section className="relative overflow-hidden bg-[#171717] px-4 py-20 text-white sm:px-6 sm:py-28 lg:px-10">
-          {/* background blobs */}
-          <div className="pointer-events-none absolute -top-32 -left-32 h-96 w-96 rounded-full bg-[#DC2626]/20 blur-[120px]" />
-          <div className="pointer-events-none absolute -bottom-24 right-0 h-72 w-72 rounded-full bg-[#DC2626]/15 blur-[100px]" />
-
-          <motion.div
-            {...reveal}
-            className="relative mx-auto grid max-w-[1220px] items-center gap-16 lg:grid-cols-2"
-          >
-            {/* ── Left: copy + badges ── */}
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#DC2626]">
-                Now on Mobile
-              </p>
-              <h2 className="mt-3 text-[clamp(2.4rem,5.5vw,5.6rem)] font-semibold leading-none tracking-tight">
-                Manage Your<br />Parking Easily
-              </h2>
-              <p className="mt-5 max-w-md text-lg leading-8 text-white/60">
-                Track bookings, earnings &amp; availability — all from your pocket.
-                Available free on Android and iOS.
-              </p>
-
-              {/* feature pills */}
-              <div className="mt-8 flex flex-wrap gap-3">
-                {['Live slot updates', 'Instant booking', 'Digital payments', 'Walk-in support'].map((f) => (
-                  <span
-                    key={f}
-                    className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-4 py-2 text-sm font-semibold text-white/80"
-                  >
-                    <CheckCircle2 size={14} className="text-[#DC2626]" />
-                    {f}
-                  </span>
-                ))}
-              </div>
-
-              {/* Store badges */}
-              <div className="mt-10 flex flex-wrap items-center gap-4">
-                {/* Google Play */}
-                <a
-                  href="https://play.google.com/store/apps/details?id=com.slog.parkyourvehicle"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex items-center gap-3 rounded-xl bg-white/[0.07] px-5 py-3.5 ring-1 ring-white/10 transition hover:bg-white/[0.13]"
-                >
-                  <svg viewBox="0 0 24 24" className="h-7 w-7 flex-shrink-0" fill="none">
-                    <path d="M3.18 1.42C2.8 1.75 2.57 2.3 2.57 3.04v17.92c0 .74.23 1.29.61 1.62l.09.08 10.04-10.04v-.24L3.27 1.34l-.09.08z" fill="#EA4335"/>
-                    <path d="M16.62 15.97l-3.35-3.35v-.24l3.35-3.35.08.04 3.97 2.26c1.13.64 1.13 1.7 0 2.34l-3.97 2.26-.08.04z" fill="#FBBC04"/>
-                    <path d="M16.7 15.93L13.27 12.5 3.18 22.58c.37.4.98.44 1.67.05l11.85-6.7z" fill="#34A853"/>
-                    <path d="M16.7 8.07L4.85 1.37C4.16.98 3.55 1.02 3.18 1.42l10.09 10.08 3.43-3.43z" fill="#4285F4"/>
-                  </svg>
-                  <div>
-                    <p className="text-[10px] font-medium text-white/50">Get it on</p>
-                    <p className="text-[15px] font-bold text-white leading-tight">Google Play</p>
-                  </div>
-                </a>
-
-                {/* App Store */}
-                <a
-                  href="https://apps.apple.com/in/app/parkyourvehicle-seller/id6765592999"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex items-center gap-3 rounded-xl bg-white/[0.07] px-5 py-3.5 ring-1 ring-white/10 transition hover:bg-white/[0.13]"
-                >
-                  <svg viewBox="0 0 24 24" className="h-7 w-7 flex-shrink-0 text-white" fill="currentColor">
-                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/>
-                  </svg>
-                  <div>
-                    <p className="text-[10px] font-medium text-white/50">Download on the</p>
-                    <p className="text-[15px] font-bold text-white leading-tight">App Store</p>
-                  </div>
-                </a>
-              </div>
-            </div>
-
-            {/* ── Right: phone mockup ── */}
-            <div className="flex justify-center lg:justify-end">
-              <div className="relative" style={{ perspective: '1000px' }}>
-                {/* Glow behind phone */}
-                <div className="absolute inset-0 -z-10 scale-75 rounded-[52px] bg-[#DC2626]/30 blur-3xl" />
-
-                {/* Phone shell */}
-                <div
-                  className="relative overflow-hidden rounded-[44px] shadow-[0_40px_80px_rgba(0,0,0,0.6)]"
-                  style={{
-                    width: 260,
-                    height: 530,
-                    background: '#111',
-                    border: '8px solid #2a2a2a',
-                    boxShadow: '0 0 0 1px #3a3a3a, 0 40px 80px rgba(0,0,0,0.7)',
-                  }}
-                >
-                  {/* Notch */}
-                  <div className="absolute top-0 left-1/2 z-10 h-6 w-28 -translate-x-1/2 rounded-b-2xl bg-[#111]" />
-
-                  {/* Screen content — mirrors the Flutter app screenshot */}
-                  <div className="h-full w-full overflow-hidden" style={{ background: '#f5f5f5' }}>
-                    {/* Red hero area */}
-                    <div
-                      className="relative flex flex-col justify-end px-4 pb-5 pt-10"
-                      style={{
-                        background: 'linear-gradient(160deg, #DC2626 0%, #B91C1C 100%)',
-                        height: '42%',
-                      }}
-                    >
-                      {/* Decorative blobs */}
-                      <div className="absolute top-4 right-4 h-20 w-20 rounded-full opacity-20" style={{ background: 'rgba(255,255,255,0.25)' }} />
-                      <div className="absolute top-12 right-12 h-10 w-10 rounded-full opacity-10" style={{ background: 'rgba(255,255,255,0.4)' }} />
-
-                      {/* Seller badge */}
-                      <div className="mb-3 inline-flex w-fit items-center gap-1.5 rounded-full bg-white/20 px-3 py-1">
-                        <div className="h-3 w-3 rounded-sm bg-white/80" />
-                        <span className="text-[9px] font-bold text-white">Buyer</span>
-                      </div>
-
-                      {/* App logo */}
-                      <div className="mb-2 flex items-center gap-2">
-                        <img src={appLogo} alt="logo" className="h-7 w-7 rounded-lg object-contain" loading="lazy" decoding="async" />
-                        <span className="text-[11px] font-black text-white">ParkYourVehicle</span>
-                      </div>
-
-                      <p className="text-[15px] font-black leading-tight text-white">
-                        Manage Your<br />Parking Spaces
-                      </p>
-                      <p className="mt-1 text-[8px] font-medium text-white/70">
-                        Track bookings, earnings &amp; availability
-                      </p>
-                    </div>
-
-                    {/* White content area */}
-                    <div className="flex flex-col gap-2.5 px-3 pt-3">
-                      {/* Walk-in card */}
-                      <div className="rounded-2xl p-3" style={{ background: '#1C1C2E' }}>
-                        <p className="text-[7px] font-bold uppercase tracking-wider text-[#DC2626]">Instant Booking</p>
-                        <p className="mt-0.5 text-[12px] font-black text-white">Walk-In Parking</p>
-                        <p className="text-[7px] text-white/50">Book a slot directly for your walk-in customer</p>
-                        <div className="mt-2 inline-flex items-center gap-1 rounded-lg bg-[#DC2626] px-3 py-1.5">
-                          <span className="text-[8px] font-bold text-white">Book Now</span>
-                          <ArrowRight size={8} className="text-white" />
-                        </div>
-                      </div>
-
-                      {/* Quick Actions label */}
-                      <div className="flex items-center justify-between px-0.5">
-                        <span className="text-[10px] font-black text-[#1C1C2E]">Quick Actions</span>
-                        <span className="text-[8px] font-semibold text-gray-400">See all ›</span>
-                      </div>
-
-                      {/* Icon grid */}
-                      <div className="grid grid-cols-4 gap-1.5">
-                        {[icoBookParking, icoMyVehicles, icoTicket, icoProfile].map((src, i) => (
-                          <div key={i} className="flex flex-col items-center gap-1">
-                            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gray-100">
-                              <img src={src} alt="" className="h-5 w-5 object-contain" loading="lazy" decoding="async" />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Side button accents */}
-                <div className="absolute right-[-10px] top-[120px] h-14 w-[4px] rounded-r-full bg-[#2a2a2a]" />
-                <div className="absolute left-[-10px] top-[100px] h-10 w-[4px] rounded-l-full bg-[#2a2a2a]" />
-                <div className="absolute left-[-10px] top-[118px] h-10 w-[4px] rounded-l-full bg-[#2a2a2a]" />
-              </div>
-            </div>
-          </motion.div>
-        </section>
       </main>
 
-<footer className="w-full bg-[#f5f3ee] px-4 sm:px-6 lg:px-10 py-16">
-  <div className="w-full grid gap-12 md:grid-cols-[1.5fr_1fr_1fr_1.2fr]">
+      <footer className="w-full bg-[#f5f3ee] px-4 sm:px-6 lg:px-10 py-16">
+        <div className="w-full grid gap-12 md:grid-cols-[1.5fr_1fr_1fr_1.2fr]">
+          {/* Brand */}
+          <div>
+            <div className="flex items-center gap-3">
+              <img
+                src={appLogo}
+                alt="ParkYourVehicle"
+                className="h-11 w-11 rounded-xl object-contain shadow-sm"
+                loading="lazy"
+                decoding="async"
+              />
+              <span className="text-xl font-semibold tracking-tight text-black">
+                ParkYourVehicle
+              </span>
+            </div>
+            <p className="mt-5 max-w-sm text-sm leading-6 text-black/60">
+              Intelligent parking discovery, booking, and navigation for everyday city trips.
+            </p>
+          </div>
 
-    {/* Brand */}
-    <div>
-      <div className="flex items-center gap-3">
-        <img
-          src={appLogo}
-          alt="ParkYourVehicle"
-          className="h-11 w-11 rounded-xl object-contain shadow-sm"
-          loading="lazy"
-          decoding="async"
-        />
-        <span className="text-xl font-semibold tracking-tight text-black">
-          ParkYourVehicle
-        </span>
-      </div>
+          {/* Navigation */}
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-black/50">
+              Navigation
+            </h3>
+            <div className="mt-5 space-y-3 text-sm">
+              <button
+                onClick={() => navigate('/find')}
+                className="block text-black/60 hover:text-black transition text-left"
+              >
+                Find Parking
+              </button>
+              <button
+                onClick={() => navigate('/blogs')}
+                className="block text-black/60 hover:text-black transition text-left"
+              >
+                Blog & Guides
+              </button>
+              <button
+                onClick={() => navigate('/help')}
+                className="block text-black/60 hover:text-black transition text-left"
+              >
+                Help & Support
+              </button>
+              <button
+                onClick={() => navigate('/terms')}
+                className="block text-black/60 hover:text-black transition text-left"
+              >
+                Terms & Conditions
+              </button>
+            </div>
+          </div>
 
-      <p className="mt-5 max-w-sm text-sm leading-6 text-black/60">
-        Intelligent parking discovery, booking, and navigation for everyday city trips.
-      </p>
-    </div>
+          {/* Account */}
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-black/50">
+              Account
+            </h3>
+            <div className="mt-5 space-y-3 text-sm">
+              <button
+                onClick={() => navigate('/bookings')}
+                className="block text-black/60 hover:text-black transition text-left"
+              >
+                My Bookings
+              </button>
+              <button
+                onClick={() => navigate('/favorite')}
+                className="block text-black/60 hover:text-black transition text-left"
+              >
+                Favorites
+              </button>
+              <button
+                onClick={() => navigate('/profileuser')}
+                className="block text-black/60 hover:text-black transition text-left"
+              >
+                Profile
+              </button>
+            </div>
+          </div>
 
-    {/* Navigation */}
-    <div>
-      <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-black/50">
-        Navigation
-      </h3>
+          {/* Newsletter */}
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-black/50">
+              Newsletter
+            </h3>
+            <p className="mt-5 text-sm text-black/60 leading-6">
+              Get parking updates and city mobility insights.
+            </p>
+            <form onSubmit={(e) => { e.preventDefault(); alert('Subscribed to newsletter!'); }} className="mt-5 flex items-center rounded-xl border border-black/10 bg-white p-1.5 shadow-sm focus-within:ring-2 focus-within:ring-black/10">
+              <input
+                type="email"
+                placeholder="Enter your email"
+                required
+                className="flex-1 bg-transparent px-3 py-2 text-sm outline-none placeholder:text-black/40"
+              />
+              <button
+                type="submit"
+                className="flex items-center gap-1 rounded-lg bg-black px-4 py-2 text-sm text-white transition hover:bg-[#d9342b]"
+              >
+                Subscribe
+                <ArrowRight size={16} />
+              </button>
+            </form>
+          </div>
+        </div>
 
-      <div className="mt-5 space-y-3 text-sm">
-        <button
-          onClick={() => navigate('/blogs')}
-          className="block text-black/60 hover:text-black transition"
-        >
-          Blog & Guides
-        </button>
-        <button
-          onClick={openWidget}
-          className="block text-black/60 hover:text-black transition"
-        >
-          Help & Support
-        </button>
-        <button
-          onClick={() => navigate('/terms')}
-          className="block text-black/60 hover:text-black transition"
-        >
-          Terms & Conditions
-        </button>
-      </div>
-    </div>
-
-    {/* Account */}
-    <div>
-      <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-black/50">
-        Account
-      </h3>
-
-      <div className="mt-5 space-y-3 text-sm">
-        <button
-          onClick={() => navigate('/favorite')}
-          className="block text-black/60 hover:text-black transition"
-        >
-          Favorites
-        </button>
-        <button
-          onClick={() => navigate('/profileuser')}
-          className="block text-black/60 hover:text-black transition"
-        >
-          Profile
-        </button>
-      </div>
-    </div>
-
-    {/* Newsletter */}
-    <div>
-      <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-black/50">
-        Newsletter
-      </h3>
-
-      <p className="mt-5 text-sm text-black/60 leading-6">
-        Get parking updates and city mobility insights.
-      </p>
-
-      <div className="mt-5 flex items-center rounded-xl border border-black/10 bg-white p-1.5 shadow-sm focus-within:ring-2 focus-within:ring-black/10">
-        <input
-          type="email"
-          placeholder="Enter your email"
-          className="flex-1 bg-transparent px-3 py-2 text-sm outline-none placeholder:text-black/40"
-        />
-
-        <button
-          className="flex items-center gap-1 rounded-lg bg-black px-4 py-2 text-sm text-white transition hover:bg-[#d9342b]"
-        >
-          Subscribe
-          <ArrowRight size={16} />
-        </button>
-      </div>
-    </div>
-  </div>
-
-  {/* Bottom */}
-          <div className="mx-auto mt-12 max-w-[1220px] border-t border-black/10 pt-6 text-center text-xs text-black/45">
+        {/* Bottom */}
+        <div className="mx-auto mt-12 max-w-[1220px] border-t border-black/10 pt-6 text-center text-xs text-black/45">
           © {new Date().getFullYear()} ParkYourVehicle. All rights reserved.
         </div>
-      
-</footer>
+      </footer>
 
-      <SearchOverlay isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
-      <PassesOverlay isOpen={isPassesOpen} onClose={() => setIsPassesOpen(false)} />
+
       {showRecommendationModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
           <div className="absolute inset-0 bg-black/60" onClick={() => { recommendationsDismissed.current = true; setShowRecommendationModal(false); }} />

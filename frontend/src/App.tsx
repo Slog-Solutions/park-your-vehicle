@@ -20,6 +20,7 @@ import ProfileCompletionSheet from "./components/ProfileCompletionSheet";
 import RoleSelectionOverlay from "./components/RoleSelectionOverlay";
 
 // Front page loads eagerly — it is the LCP path for all unauthenticated visitors
+import PublicLanding from "./pages/PublicLanding";
 import Front from "./pages/Front";
 import ScrollToTop from "./components/ScrollToTop";
 
@@ -100,17 +101,24 @@ export default function App() {
 }
 
 function HomeOrFront() {
-  const [showHome, setShowHome] = useState(false);
-  const location = useLocation();
+  const { user, loading } = useAuth();
   const { role } = useRole();
+  const location = useLocation();
+  const [showBuyerHome, setShowBuyerHome] = useState(false);
 
   useEffect(() => {
     if (location.state?.showFront) {
-      setShowHome(false);
+      setShowBuyerHome(false);
     } else if (location.state?.showHome) {
-      setShowHome(true);
+      setShowBuyerHome(true);
     }
   }, [location.state]);
+
+  if (loading) return <PageLoader />;
+
+  // The public route deliberately stays focused on discovery and account entry.
+  // Feature workspaces are entered only after authentication and role selection.
+  if (!user || role === "none") return <PublicLanding />;
 
   try {
     if (role === 'seller') {
@@ -120,14 +128,15 @@ function HomeOrFront() {
         </Suspense>
       );
     }
-    if (showHome) {
+    if (showBuyerHome) {
       return (
         <Suspense fallback={<PageLoader />}>
           <Home />
         </Suspense>
       );
     }
-    return <Front onProceed={() => setShowHome(true)} />;
+
+    return <Front onProceed={() => setShowBuyerHome(true)} />;
   } catch (err) {
     console.error("Error rendering HomeOrFront:", err);
     return (

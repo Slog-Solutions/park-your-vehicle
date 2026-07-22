@@ -1,284 +1,362 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { motion, useReducedMotion } from "framer-motion";
 import {
-  FaWalking,
-  FaClipboardList,
-  FaUserAstronaut,
-  FaTicketAlt,
-  FaChartLine,
-  FaPlusCircle,
-  FaBuilding,
-  FaHeadset,
-  FaBell,
-  FaArrowRight,
-  FaParking,
-} from "react-icons/fa";
+  ArrowRight,
+  Bell,
+  Building2,
+  BarChart3,
+  CircleDollarSign,
+  ClipboardList,
+  Clock3,
+  DoorOpen,
+  ParkingSquare,
+  Plus,
+  HelpCircle,
+  ShieldCheck,
+  Sparkles,
+  TicketCheck,
+  UsersRound,
+  Send,
+  Mail,
+} from "lucide-react";
+import { useAuth } from "../context/AuthContext";
+import api from "../utils/api";
 
-/* ─── Animated counter hook ─── */
-function useCountUp(target: number, durationMs = 1200) {
+type Action = {
+  label: string;
+  description: string;
+  page: string;
+  icon: typeof DoorOpen;
+  tone: string;
+};
+
+const actions: Action[] = [
+  { label: "Walk-in booking", description: "Check in a visitor", page: "walkin-booking", icon: DoorOpen, tone: "bg-emerald-500" },
+  { label: "Booking requests", description: "Review new arrivals", page: "requests", icon: ClipboardList, tone: "bg-indigo-500" },
+  { label: "My parking spaces", description: "Manage availability", page: "spaces", icon: Building2, tone: "bg-sky-500" },
+  { label: "Passes & subscriptions", description: "View active passes", page: "your-pass", icon: TicketCheck, tone: "bg-violet-500" },
+];
+
+function formatTimeAgo(dateString?: string) {
+  if (!dateString) return "Just now";
+  const date = new Date(dateString);
+  const diffMs = Date.now() - date.getTime();
+  const diffMins = Math.floor(diffMs / (1000 * 60));
+  if (diffMins < 1) return "Just now";
+  if (diffMins < 60) return `${diffMins} mins ago`;
+  const diffHours = Math.floor(diffMins / 60);
+  if (diffHours < 24) return `${diffHours} hrs ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  return `${diffDays} days ago`;
+}
+
+function useCountUp(target: number, duration = 900) {
   const [value, setValue] = useState(0);
   useEffect(() => {
-    let start = 0;
-    const step = target / (durationMs / 16);
-    const id = setInterval(() => {
-      start += step;
-      if (start >= target) { setValue(target); clearInterval(id); }
-      else setValue(Math.round(start));
-    }, 16);
-    return () => clearInterval(id);
-  }, [target, durationMs]);
+    let frame = 0;
+    const started = performance.now();
+    const tick = (now: number) => {
+      const progress = Math.min((now - started) / duration, 1);
+      setValue(Math.round(target * (1 - Math.pow(1 - progress, 3))));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, duration]);
   return value;
 }
 
-/* ─── Quick-action card config ─── */
-const quickActions = [
-  { icon: FaWalking,       label: "Walk-In\nBooking",    page: "walkin-booking", gradient: "from-blue-500 to-blue-600",   bg: "bg-blue-50",   ring: "ring-blue-200/60"   },
-  { icon: FaClipboardList, label: "Walk-In\nList",        page: "walkin-list",    gradient: "from-emerald-500 to-emerald-600", bg: "bg-emerald-50", ring: "ring-emerald-200/60" },
-  { icon: FaUserAstronaut, label: "Parking\nRequests",    page: "requests",       gradient: "from-orange-500 to-orange-600",  bg: "bg-orange-50",  ring: "ring-orange-200/60"  },
-  { icon: FaTicketAlt,     label: "Your\nPasses",         page: "your-pass",      gradient: "from-violet-500 to-violet-600",  bg: "bg-violet-50",  ring: "ring-violet-200/60"  },
-  { icon: FaChartLine,     label: "Dashboard",            page: "dashboard",      gradient: "from-amber-500 to-amber-600",    bg: "bg-amber-50",   ring: "ring-amber-200/60"   },
-  { icon: FaPlusCircle,    label: "Register\nSpace",      page: "register",       gradient: "from-cyan-500 to-cyan-600",      bg: "bg-cyan-50",    ring: "ring-cyan-200/60"    },
-  { icon: FaBuilding,      label: "My\nSpaces",           page: "spaces",         gradient: "from-indigo-500 to-indigo-600",  bg: "bg-indigo-50",  ring: "ring-indigo-200/60"  },
-  { icon: FaHeadset,       label: "Support",              page: "support",        gradient: "from-rose-500 to-rose-600",      bg: "bg-rose-50",    ring: "ring-rose-200/60"    },
-] as const;
+interface LiveActivityItem {
+  id: string;
+  title: string;
+  detail: string;
+  icon: typeof DoorOpen;
+  tone: string;
+}
 
-const SellerFront: React.FC = () => {
+export default function SellerFront() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const reduceMotion = useReducedMotion();
+  const [stats, setStats] = useState<{
+    totalEarnings?: number;
+    activeBookings?: number;
+    utilization?: number;
+    totalSpaces?: number;
+  }>({});
+  const [activities, setActivities] = useState<LiveActivityItem[]>([]);
+  const [loadingActivities, setLoadingActivities] = useState(true);
 
-  const go = (page: string) => navigate("/dashboard", { state: { page } });
+  useEffect(() => {
+    const loadStatsAndActivities = async () => {
+      try {
+        const [statsRes, bookingsRes] = await Promise.allSettled([
+          api.get('/dashboard/provider-stats'),
+          api.get('/booking/provider-bookings')
+        ]);
 
-  /* Animated stat counters */
-  const occupancy  = useCountUp(85, 1400);
-  const revenue    = useCountUp(1240, 1600);
-  const activeSlots = useCountUp(18, 1000);
+        if (statsRes.status === 'fulfilled' && statsRes.value.data) {
+          setStats(statsRes.value.data);
+        }
 
-  /* Time-aware greeting */
+        if (bookingsRes.status === 'fulfilled' && bookingsRes.value.data?.bookings) {
+          const list: any[] = bookingsRes.value.data.bookings;
+          const sorted = [...list].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+
+          const mapped: LiveActivityItem[] = sorted.slice(0, 4).map((b) => {
+            const isWalkin = b.bookingType === 'walkin';
+            const isPaid = b.paymentStatus === 'paid';
+            const spaceName = b.parkingSpace?.title || b.parkingSpace?.name || 'Parking Space';
+            const vehicle = b.vehicleNumber ? ` · ${b.vehicleNumber}` : '';
+            const amount = b.totalPrice || b.basePrice || 0;
+            const timeAgoStr = formatTimeAgo(b.createdAt);
+
+            let title = isWalkin ? `Walk-in Booked${vehicle}` : isPaid ? `Payment Received (₹${amount})` : `Booking ${b.status || 'Received'}`;
+            let icon = isWalkin ? DoorOpen : isPaid ? CircleDollarSign : Clock3;
+            let tone = isWalkin ? 'bg-emerald-100 text-emerald-700' : isPaid ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700';
+
+            return {
+              id: b._id || Math.random().toString(),
+              title,
+              detail: `${spaceName} · ${timeAgoStr}`,
+              icon,
+              tone
+            };
+          });
+
+          setActivities(mapped);
+        }
+      } catch (err) {
+        console.error('Failed to load seller activity:', err);
+      } finally {
+        setLoadingActivities(false);
+      }
+    };
+
+    loadStatsAndActivities();
+  }, []);
+
+  const realOccupancy = stats.utilization ?? 0;
+  const realEarnings = stats.totalEarnings ?? 0;
+  const realArrivals = stats.activeBookings ?? 0;
+  const realSpaces = stats.totalSpaces ?? 0;
+
+  const occupancy = useCountUp(realOccupancy);
+  const earnings = useCountUp(realEarnings, 1100);
+  const arrivals = useCountUp(realArrivals, 800);
+  const firstName = (user?.name || "Partner").trim().split(/\s+/)[0];
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? "Good Morning" : hour < 17 ? "Good Afternoon" : "Good Evening";
-
-  /* Extract first name */
-  const firstName = (user?.name || "Partner").split(" ")[0];
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const go = (page: string) => navigate(`/dashboard?page=${page}`, { state: { page } });
+  const entrance = (delay = 0) => reduceMotion ? {} : { initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.55, delay } };
 
   return (
-    <div
-      className="min-h-screen flex flex-col bg-gradient-to-b from-slate-50 to-slate-100/60"
-      style={{ fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" }}
-    >
-      {/* ═══════════════════════════════════════════════
-          HEADER — Immersive gradient with glassmorphism
-         ═══════════════════════════════════════════════ */}
-      <div className="relative overflow-hidden text-white shrink-0">
-        {/* Background gradient layers */}
-        <div className="absolute inset-0 bg-gradient-to-br from-[#0d5c56] via-[#0f766e] to-[#14b8a6]" />
-        {/* Decorative SVG mesh */}
-        <svg className="absolute inset-0 w-full h-full opacity-[0.07]" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-              <path d="M 32 0 L 0 0 0 32" fill="none" stroke="white" strokeWidth="0.5"/>
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#grid)" />
-        </svg>
-        {/* Floating orbs */}
-        <div className="absolute -top-10 -right-10 w-60 h-60 rounded-full bg-white/[0.06] blur-2xl" />
-        <div className="absolute bottom-0 left-[-40px] w-44 h-44 rounded-full bg-teal-300/[0.08] blur-xl" />
-        <div className="absolute top-20 right-16 w-20 h-20 rounded-full bg-emerald-200/[0.07] blur-lg seller-anim-float" />
+    <main className="min-h-screen overflow-hidden bg-[#f6f8fb] text-slate-900">
+      <section className="relative isolate overflow-hidden bg-slate-950">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_12%_10%,rgba(20,184,166,.38),transparent_30%),radial-gradient(circle_at_84%_30%,rgba(59,130,246,.34),transparent_28%),linear-gradient(130deg,#072b31_0%,#0c3f42_44%,#172554_100%)]" />
+        <div className="seller-grid absolute inset-0 opacity-30" />
+        <div className="absolute -right-24 top-6 h-72 w-72 rounded-full bg-teal-300/15 blur-3xl seller-orbit" />
+        <div className="absolute -bottom-20 left-1/3 h-52 w-52 rounded-full bg-blue-400/15 blur-3xl" />
 
-        {/* Content */}
-        <div className="relative z-10 px-6 pt-14 pb-20">
-          {/* Top bar: Logo + Bell */}
-          <div className="flex items-center justify-between mb-8">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center border border-white/10">
-                <FaParking className="text-white text-sm" />
+        <div className="relative w-full px-6 sm:px-12 lg:px-16 pb-28 pt-12 sm:pt-16 lg:pb-36">
+          <motion.div {...entrance()} className="mb-10 flex items-center justify-between">
+            <div className="flex items-center gap-3 text-white">
+              <div className="grid h-11 w-11 place-items-center rounded-2xl border border-white/15 bg-white/10 shadow-lg shadow-black/10 backdrop-blur">
+                <ParkingSquare size={21} strokeWidth={2.4} className="text-teal-200" />
               </div>
-              <span className="text-xs font-extrabold tracking-[0.2em] uppercase text-white/70">PROVIDER PORTAL</span>
+              <div>
+                <p className="mt-0.5 text-sm font-semibold text-white">Partner workspace</p>
+              </div>
             </div>
-            <button
-              onClick={() => go("requests")}
-              className="w-10 h-10 rounded-xl bg-white/10 backdrop-blur-sm flex items-center justify-center border border-white/10 hover:bg-white/20 transition relative"
-            >
-              <FaBell className="text-white/80 text-sm" />
-              <span className="absolute -top-1 -right-1 w-4 h-4 bg-rose-500 rounded-full text-[9px] font-extrabold flex items-center justify-center border-2 border-teal-700">3</span>
+            <button onClick={() => navigate("/help")} aria-label="Help and Support" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border border-white/15 bg-white/10 text-white text-xs font-bold transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-teal-200">
+              <HelpCircle size={17} className="text-teal-200" />
+              <span>Help & Support</span>
             </button>
-          </div>
+          </motion.div>
 
-          {/* Greeting */}
-          <div className="seller-anim-fade-up">
-            <p className="text-teal-200/70 text-xs font-bold tracking-wide uppercase">{greeting}</p>
-            <h1 className="text-[28px] font-black tracking-tight leading-tight mt-1">
-              {firstName} 👋
-            </h1>
-            <p className="text-white/50 text-[13px] font-medium mt-2 leading-relaxed max-w-[260px]">
-              Manage your parking operations, track earnings, and grow your business.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* ═══════════════════════════════════════════════
-          STATS — Glassmorphic floating metric cards
-         ═══════════════════════════════════════════════ */}
-      <div className="px-5 -mt-10 relative z-20 shrink-0 seller-anim-fade-up seller-anim-delay-1">
-        <div className="bg-white/90 backdrop-blur-xl rounded-[22px] p-1.5 shadow-lg shadow-slate-200/60 border border-white ring-1 ring-slate-100">
-          <div className="grid grid-cols-3 gap-1.5">
-            {/* Occupancy */}
-            <div className="flex flex-col items-center justify-center py-4 px-2 rounded-[18px] bg-gradient-to-b from-teal-50/80 to-teal-50/30 border border-teal-100/40 text-center relative overflow-hidden">
-              <div className="w-9 h-9 rounded-xl bg-teal-500/10 flex items-center justify-center mb-2">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0d9488" strokeWidth="2.5" strokeLinecap="round"><path d="M22 12c0 5.523-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2s10 4.477 10 10z"/><path d="M12 2a10 10 0 0 1 8.5 15.3" strokeDasharray="4 3"/></svg>
+          <div className="grid items-end gap-10 lg:grid-cols-[1.1fr_.9fr]">
+            <motion.div {...entrance(0.08)}>
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-teal-200/20 bg-teal-300/10 px-3 py-1.5 text-xs font-semibold text-teal-100">
+                <span className="h-1.5 w-1.5 rounded-full bg-teal-300 animate-pulse" /> Operations are live
               </div>
-              <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Occupancy</span>
-              <span className="text-xl font-black text-slate-800 mt-0.5 seller-anim-counter">{occupancy}%</span>
-            </div>
-
-            {/* Revenue */}
-            <div className="flex flex-col items-center justify-center py-4 px-2 rounded-[18px] bg-gradient-to-b from-emerald-50/80 to-emerald-50/30 border border-emerald-100/40 text-center relative overflow-hidden">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-2">
-                <span className="text-emerald-600 font-black text-sm">₹</span>
+              <p className="text-sm font-medium text-teal-100/75">{greeting}, {firstName}</p>
+              <h1 className="mt-2 max-w-2xl text-4xl font-black tracking-[-0.045em] text-white sm:text-5xl lg:text-6xl">Your parking business, <span className="text-teal-300">in motion.</span></h1>
+              <p className="mt-5 max-w-xl text-base leading-7 text-slate-200/70">Stay on top of arrivals, occupancy and earnings—all from one calm, connected workspace.</p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <button onClick={() => go("walkin-booking")} className="group inline-flex items-center gap-2 rounded-xl bg-teal-400 px-5 py-3 text-sm font-bold text-teal-950 shadow-xl shadow-teal-950/20 transition hover:-translate-y-0.5 hover:bg-teal-300 focus:outline-none focus:ring-2 focus:ring-white">
+                  <Plus size={17} strokeWidth={3} /> New walk-in <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" />
+                </button>
+                <button onClick={() => go("dashboard")} className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white">
+                  <BarChart3 size={17} /> Open dashboard
+                </button>
               </div>
-              <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Revenue</span>
-              <span className="text-xl font-black text-slate-800 mt-0.5 seller-anim-counter">₹{revenue.toLocaleString("en-IN")}</span>
-            </div>
+            </motion.div>
 
-            {/* Active */}
-            <div className="flex flex-col items-center justify-center py-4 px-2 rounded-[18px] bg-gradient-to-b from-blue-50/80 to-blue-50/30 border border-blue-100/40 text-center relative overflow-hidden">
-              <div className="w-9 h-9 rounded-xl bg-blue-500/10 flex items-center justify-center mb-2">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              </div>
-              <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Active</span>
-              <span className="text-xl font-black text-slate-800 mt-0.5 seller-anim-counter">{activeSlots}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ═══════════════════════════════════════════════
-          HERO CTA — Walk-In Booking premium card
-         ═══════════════════════════════════════════════ */}
-      <div className="px-5 mt-5 shrink-0 seller-anim-fade-up seller-anim-delay-2">
-        <button
-          type="button"
-          onClick={() => go("walkin-booking")}
-          className="w-full bg-[#0f172a] rounded-[22px] p-5 shadow-xl shadow-slate-900/10 border border-slate-800/60 text-white relative overflow-hidden group text-left seller-anim-glow hover:border-teal-500/30 transition-all duration-300"
-        >
-          {/* Shimmer overlay */}
-          <div className="absolute inset-0 seller-shimmer-bg pointer-events-none rounded-[22px]" />
-
-          <div className="relative z-10 flex items-center gap-4">
-            {/* Icon */}
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-teal-500/20 to-teal-500/5 flex items-center justify-center border border-teal-500/15 shrink-0 group-hover:scale-105 transition-transform duration-300">
-              <FaParking className="text-teal-400 text-xl" />
-            </div>
-
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-1">
-                <span className="inline-flex items-center gap-1 bg-teal-500/15 text-teal-400 font-extrabold uppercase text-[9px] tracking-[0.15em] px-2 py-[3px] rounded-full border border-teal-500/10">
-                  <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-pulse" />
-                  LIVE
-                </span>
-              </div>
-              <h2 className="text-base font-extrabold tracking-tight text-white leading-snug">Walk-In Booking</h2>
-              <p className="text-slate-500 text-[11px] font-semibold mt-0.5">Check-in a visitor at your gate instantly</p>
-            </div>
-
-            {/* Arrow */}
-            <div className="w-10 h-10 rounded-xl bg-teal-500 flex items-center justify-center shrink-0 group-hover:bg-teal-400 transition-colors shadow-lg shadow-teal-500/25">
-              <FaArrowRight className="text-white text-xs" />
-            </div>
-          </div>
-        </button>
-      </div>
-
-      {/* ═══════════════════════════════════════════════
-          QUICK ACTIONS — Premium grid with gradient icons
-         ═══════════════════════════════════════════════ */}
-      <div className="flex-1 px-5 pt-7 pb-24 overflow-y-auto">
-        {/* Section header */}
-        <div className="flex justify-between items-center mb-5 seller-anim-fade-up seller-anim-delay-3">
-          <div>
-            <h3 className="text-base font-extrabold text-slate-800 tracking-tight">Quick Actions</h3>
-            <p className="text-[11px] text-slate-400 font-medium mt-0.5">Navigate to any feature</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => go("dashboard")}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-500 text-[11px] font-bold rounded-xl transition active:scale-95"
-          >
-            View All
-            <FaArrowRight className="text-[8px]" />
-          </button>
-        </div>
-
-        {/* Grid */}
-        <div className="grid grid-cols-4 gap-3">
-          {quickActions.map((item, i) => {
-            const Icon = item.icon;
-            const lines = item.label.split("\n");
-            return (
-              <button
-                key={item.page}
-                type="button"
-                onClick={() => go(item.page)}
-                className={`seller-anim-fade-up seller-anim-delay-${Math.min(i + 1, 8)} flex flex-col items-center text-center justify-center py-4 px-1 rounded-[20px] ${item.bg} border border-slate-100/60 hover:shadow-md hover:-translate-y-1 active:scale-[0.96] transition-all duration-200 ring-1 ${item.ring} min-h-[100px] group`}
-              >
-                <div className={`w-10 h-10 rounded-[14px] bg-gradient-to-br ${item.gradient} flex items-center justify-center text-white text-sm mb-2.5 shadow-sm group-hover:shadow-md group-hover:scale-110 transition-all duration-200`}>
-                  <Icon />
+            <motion.div {...entrance(0.16)} className="hidden lg:block">
+              <div className="seller-glass rounded-[28px] p-5 shadow-2xl shadow-slate-950/20">
+                <div className="flex items-center justify-between">
+                  <div><p className="text-xs font-semibold text-slate-300">Today’s occupancy</p><p className="mt-1 text-3xl font-black text-white">{occupancy}%</p></div>
+                  <div className="rounded-xl bg-teal-300/15 p-2.5 text-teal-200"><UsersRound size={21} /></div>
                 </div>
-                <span className="text-[10px] font-bold text-slate-600 leading-tight">
-                  {lines.map((line, j) => (
-                    <React.Fragment key={j}>
-                      {line}
-                      {j < lines.length - 1 && <br />}
-                    </React.Fragment>
-                  ))}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ═══════════════════════════════════════════════
-          FOOTER — Brand watermark
-         ═══════════════════════════════════════════════ */}
-      <div className="w-full flex flex-col items-center justify-center pt-6 pb-24 relative select-none">
-        {/* Hashtag */}
-        <h4 className="text-lg font-extrabold italic text-slate-300 tracking-tight">#ParkYourVehicles</h4>
-        <div className="flex items-center gap-1.5 mt-1.5 text-[11px] text-slate-400 font-semibold">
-          <span>🇮🇳</span>
-          <span>Made for India</span>
-        </div>
-
-        {/* Vector Watermark */}
-        <div className="w-full max-w-xs mt-5 opacity-[0.12] px-6">
-          <svg className="w-full h-14 text-slate-400" viewBox="0 0 400 100" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <path d="M 280 80 C 272 80, 265 75, 265 67 C 265 59, 272 54, 282 54 C 290 54, 298 62, 298 70 L 310 70 M 310 70 C 310 62, 318 58, 326 58 C 334 58, 338 66, 338 74 M 280 80 L 338 80" />
-            <circle cx="284" cy="74" r="6" />
-            <circle cx="328" cy="74" r="6" />
-            <path d="M 60 80 L 140 80 M 60 80 C 55 80, 50 75, 50 70 L 50 60 C 50 55, 55 50, 65 50 L 80 50 L 92 40 L 122 40 L 132 50 L 142 50 C 147 50, 152 55, 152 60 L 152 70 C 152 75, 147 80, 142 80" />
-            <circle cx="78" cy="80" r="10" />
-            <circle cx="124" cy="80" r="10" />
-            <circle cx="205" cy="35" r="11" strokeDasharray="3,3" />
-            <text x="201" y="39" fontSize="11" fontWeight="bold" fontFamily="sans-serif" fill="currentColor">P</text>
-            <circle cx="365" cy="45" r="11" strokeDasharray="3,3" />
-            <text x="361" y="49" fontSize="11" fontWeight="bold" fontFamily="sans-serif" fill="currentColor">P</text>
-          </svg>
-        </div>
-
-        {/* Powered by */}
-        <div className="mt-6 flex flex-col items-center">
-          <div className="text-[8px] uppercase tracking-[0.2em] text-slate-300 font-extrabold mb-2">Powered by</div>
-          <div className="bg-gradient-to-b from-[#C2272D] to-[#a82025] rounded-lg overflow-hidden flex flex-col items-center justify-center w-28 shadow-md shadow-red-900/20 border border-red-800/30">
-            <div className="text-white text-[15px] font-black tracking-[0.25em] pt-1.5 pb-0.5 leading-none">SLOG</div>
-            <div className="w-full h-[1px] bg-white/20" />
-            <div className="text-white/80 text-[6.5px] font-extrabold tracking-tight py-1 w-full text-center">SOLUTIONS PVT. LTD.</div>
+                <div className="mt-5 flex h-2 overflow-hidden rounded-full bg-white/10"><div className="rounded-full bg-gradient-to-r from-teal-300 to-cyan-300" style={{ width: `${occupancy}%` }} /></div>
+                <div className="mt-5 grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-center">
+                  {[[realArrivals.toString(), 'active slots'], [realSpaces.toString(), 'spaces'], [realArrivals.toString(), 'arrivals due']].map(([value, label]) => <div key={label}><p className="font-bold text-white">{value}</p><p className="mt-1 text-[10px] font-medium text-slate-400">{label}</p></div>)}
+                </div>
+              </div>
+            </motion.div>
           </div>
         </div>
-      </div>
-    </div>
-  );
-};
+      </section>
 
-export default SellerFront;
+      <div className="relative z-10 w-full px-6 sm:px-12 lg:px-16 -mt-16 pb-16">
+        <motion.section {...entrance(0.22)} className="grid overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_24px_70px_-34px_rgba(15,23,42,.35)] sm:grid-cols-3">
+          {[
+            { label: "Total Earnings", value: `₹${earnings.toLocaleString("en-IN")}`, hint: "Your total seller earnings", icon: CircleDollarSign, color: "text-emerald-600 bg-emerald-50" },
+            { label: "Active parkings", value: arrivals.toString(), hint: "Current active bookings", icon: ParkingSquare, color: "text-indigo-600 bg-indigo-50" },
+            { label: "Space utilisation", value: `${occupancy}%`, hint: "Your space occupancy", icon: BarChart3, color: "text-sky-600 bg-sky-50" },
+          ].map((stat, index) => { const Icon = stat.icon; return <div key={stat.label} className={`flex items-center gap-4 p-5 ${index ? "border-t border-slate-100 sm:border-l sm:border-t-0" : ""}`}><div className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${stat.color}`}><Icon size={21} /></div><div><p className="text-xs font-semibold text-slate-500">{stat.label}</p><p className="mt-1 text-2xl font-black tracking-tight text-slate-900">{stat.value}</p><p className="mt-1 text-[11px] font-medium text-emerald-600">{stat.hint}</p></div></div> })}
+        </motion.section>
+
+        <div className="mt-9 grid gap-8 lg:grid-cols-[1.1fr_.9fr]">
+          <motion.section {...entrance(0.3)}>
+            <div className="mb-4 flex items-end justify-between"><div><p className="text-sm font-black text-slate-900">Run your day</p><p className="mt-1 text-xs text-slate-500">Your most-used operations, close at hand.</p></div></div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {actions.map((action) => { const Icon = action.icon; return <button key={action.page} onClick={() => go(action.page)} className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-teal-200 hover:shadow-xl hover:shadow-slate-200/60 focus:outline-none focus:ring-2 focus:ring-teal-500"><div className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white shadow-lg shadow-slate-200 ${action.tone}`}><Icon size={20} /></div><div className="min-w-0 flex-1"><p className="text-sm font-bold text-slate-800">{action.label}</p><p className="mt-1 text-xs text-slate-500">{action.description}</p></div><ArrowRight size={16} className="text-slate-300 transition group-hover:translate-x-1 group-hover:text-teal-600" /></button> })}
+            </div>
+          </motion.section>
+
+          <motion.section {...entrance(0.38)} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-sm font-black text-slate-900">Live activity</p>
+                <p className="mt-1 text-xs text-slate-500">The latest at your properties.</p>
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" /> Live
+              </span>
+            </div>
+
+            {loadingActivities ? (
+              <div className="py-8 text-center text-xs text-slate-400">Loading live activities...</div>
+            ) : activities.length > 0 ? (
+              <div className="mt-4 divide-y divide-slate-100">
+                {activities.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div key={item.id} className="flex items-center gap-3 py-3.5 hover:bg-slate-50/50 rounded-xl px-1 transition-colors cursor-pointer" onClick={() => go("walkin-list")}>
+                      <div className={`grid h-9 w-9 place-items-center rounded-xl shrink-0 ${item.tone}`}>
+                        <Icon size={16} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-slate-800 truncate">{item.title}</p>
+                        <p className="mt-0.5 truncate text-[11px] text-slate-500">{item.detail}</p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-8 text-center text-xs text-slate-400">
+                No recent live activity. Bookings and walk-ins will appear here in real-time.
+              </div>
+            )}
+
+            <button onClick={() => go("walkin-list")} className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 transition hover:text-teal-700">
+              View booking history <ArrowRight size={14} />
+            </button>
+          </motion.section>
+        </div>
+
+        <motion.section {...entrance(0.45)} className="mt-8 grid gap-4 rounded-3xl border border-teal-100 bg-gradient-to-r from-teal-50 via-white to-sky-50 p-5 sm:grid-cols-[auto_1fr_auto] sm:items-center">
+          <div className="grid h-11 w-11 place-items-center rounded-2xl bg-teal-600 text-white shadow-lg shadow-teal-200"><Sparkles size={20} /></div><div><p className="text-sm font-black text-slate-800">Keep every space booking-ready</p><p className="mt-1 text-xs leading-5 text-slate-500">Review your listings, rates and slot availability whenever you need.</p></div><button onClick={() => go("spaces")} className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-slate-700">Manage spaces <ArrowRight size={14} /></button>
+        </motion.section>
+
+        <footer className="mt-16 w-full rounded-3xl border border-slate-800 bg-[#0B131F] p-8 lg:p-10 text-slate-300 shadow-2xl">
+          <div className="grid gap-10 lg:grid-cols-4 md:grid-cols-2">
+            {/* Column 1: Brand & Logo */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="grid h-10 w-10 place-items-center rounded-2xl border border-teal-500/30 bg-teal-500/10 text-teal-300 shadow-md">
+                  <ParkingSquare size={22} strokeWidth={2.4} />
+                </div>
+                <div>
+                  <span className="text-base font-extrabold tracking-tight text-white">ParkYourVehicle</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-teal-400">Partner Workspace</span>
+                </div>
+              </div>
+              <p className="text-xs leading-relaxed text-slate-400">
+                Intelligent parking management, instant walk-ins, real-time analytics, and automated payouts for space owners.
+              </p>
+            </div>
+
+            {/* Column 3: Support & Account */}
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Support & Account</h4>
+              <ul className="mt-4 space-y-2.5 text-xs font-medium">
+                <li>
+                  <button onClick={() => navigate("/help")} className="hover:text-teal-300 transition-colors text-left">
+                    Help & Support
+                  </button>
+                </li>
+                <li>
+                  <button onClick={() => navigate("/terms")} className="hover:text-teal-300 transition-colors text-left">
+                    Terms & Conditions
+                  </button>
+                </li>
+                <li>
+                  <button onClick={() => navigate("/kyc")} className="hover:text-teal-300 transition-colors text-left">
+                    KYC Verification
+                  </button>
+                </li>
+                <li>
+                  <button onClick={() => navigate("/profileuser")} className="hover:text-teal-300 transition-colors text-left">
+                    Partner Profile
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            {/* Column 4: Newsletter / Partner Updates */}
+            <div className="space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Partner Updates</h4>
+              <p className="text-xs leading-relaxed text-slate-400">
+                Get parking updates, seller insights, and platform feature releases.
+              </p>
+              <form onSubmit={(e) => { e.preventDefault(); alert('Subscribed to partner updates!'); }} className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <input
+                    type="email"
+                    placeholder="Enter your email"
+                    required
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-teal-400 focus:outline-none focus:ring-1 focus:ring-teal-400"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-400 px-4 py-2.5 text-xs font-bold text-teal-950 shadow-lg shadow-teal-950/40 transition hover:bg-teal-300"
+                >
+                  <span>Subscribe</span>
+                  <ArrowRight size={14} />
+                </button>
+              </form>
+            </div>
+          </div>
+
+          {/* Bottom Bar */}
+          <div className="mt-10 border-t border-slate-800/80 pt-6 flex flex-wrap items-center justify-between gap-4 text-xs font-medium text-slate-400">
+            <span>© {new Date().getFullYear()} ParkYourVehicle. All rights reserved.</span>
+            <div className="flex items-center gap-5">
+              <span className="inline-flex items-center gap-1.5 text-slate-400">
+                <ShieldCheck size={14} className="text-emerald-400" /> Secure Partner Portal
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-slate-400">
+                <span className="h-2 w-2 rounded-full bg-teal-400 animate-pulse" /> Live Real-time Status
+              </span>
+            </div>
+          </div>
+        </footer>
+      </div>
+    </main>
+  );
+}
