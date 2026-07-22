@@ -9,6 +9,8 @@ import {
 import { FiMinus, FiPlus, FiInfo } from 'react-icons/fi';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
+import HoldModal from '../components/parking/HoldModal';
+import parkingService from '../services/parking.service';
 
 // ─── constants ────────────────────────────────────────────────────────────────
 
@@ -26,10 +28,19 @@ const SLAB_MAX    = [2, 5, 12, 24, 720];           // exact-hour max
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
 function getVehicleType(v: any): 'two' | 'four' | 'heavy' {
+  if (!v) return 'four'; // default when vehicle not yet selected
   const t = (v.vehicleType || v.model || '').toLowerCase();
   if (t.includes('two') || t.includes('2w') || t === '2-wheeler' || t.includes('bike') || t.includes('scooter') || t.includes('cycle')) return 'two';
   if (t.includes('heavy') || t.includes('hv') || t.includes('truck') || t.includes('bus')) return 'heavy';
   return 'four';
+}
+
+/** Maps any vehicle type string → the DB key used in pricing/vehicleSpots */
+function normalizeVehicleType(v: any): 'twoWheeler' | 'fourWheeler' | 'heavyWheeler' {
+  const raw = getVehicleType(v);
+  if (raw === 'two') return 'twoWheeler';
+  if (raw === 'heavy') return 'heavyWheeler';
+  return 'fourWheeler';
 }
 
 function fmtDate(dateStr?: string) {
@@ -242,7 +253,7 @@ export default function VehicleDetails() {
   const location = useLocation();
   const navigate  = useNavigate();
 
-  const { spaceId, userId, startTime: incomingStart, endTime: incomingEnd, totalAmount: incomingTotal } = location.state || {};
+  const { spaceId, userId, space, startTime: incomingStart, endTime: incomingEnd, totalAmount: incomingTotal } = location.state || {};
 
   // ── vehicle list state ────────────────────────────────────────────────────
   const [fetchLoading, setFetchLoading]   = useState(true);
@@ -384,9 +395,75 @@ export default function VehicleDetails() {
     else navigate(-1);
   };
 
-  // ── computed datetimes ────────────────────────────────────────────────────
+  // ── computed datetimes & total ────────────────────────────────────────────
   const startDT = combineDateTime(startDate, startTimeStr);
   const endDT   = combineDateTime(endDate,   endTimeStr);
+
+  let calculatedTotal = incomingTotal != null ? Number(incomingTotal) : null;
+  if (calculatedTotal == null && space && startDT && endDT && selectedVehicle) {
+    const ms = endDT.getTime() - startDT.getTime();
+    if (ms > 0) {
+      const hours = Math.max(1, Math.ceil(ms / (1000 * 60 * 60)));
+      const days = Math.ceil(hours / 24);
+      
+      // Use the same normalized key that we send to the backend
+      const vType = normalizeVehicleType(selectedVehicle);
+      
+      // Check if pricingOverrides apply for the selected start time
+      // Deep-merge override so missing fields fall back to base pricing
+      const basePricing = space.pricing || {};
+      let activePricing: any = { ...basePricing };
+      if (space.pricingOverrides && space.pricingOverrides.length > 0 && startDT) {
+        const startDay = startDT.getDay(); // 0=Sun, 6=Sat
+        for (const override of space.pricingOverrides) {
+          let matched = false;
+          if (override.type === 'day_of_week' && override.daysOfWeek?.includes(startDay)) matched = true;
+          if (override.type === 'date_range' && override.startDateTime && override.endDateTime) {
+            const from = new Date(override.startDateTime);
+            const to = new Date(override.endDateTime);
+            if (startDT >= from && startDT <= to) matched = true;
+          }
+          if (matched && override.pricing) {
+            // Merge: override only replaces what it defines; keeps base for everything else
+            activePricing = {
+              hourly: override.pricing.hourly ?? basePricing.hourly,
+              day:    override.pricing.day    ?? basePricing.day,
+              pass:   override.pricing.pass   ?? basePricing.pass,
+            };
+            break;
+          }
+        }
+      }
+      
+      if (durationType === 'hourly') {
+        const slabs = activePricing?.hourly?.[vType]?.slabs;
+        if (slabs && slabs.length > 0) {
+          let total = 0;
+          for (const slab of slabs) {
+            if (hours > slab.fromHour) {
+              const applicable = Math.min(hours, slab.toHour) - slab.fromHour;
+              if (slab.type === 'fixed') {
+                total += slab.price;
+              } else {
+                // 'increment' = per-hour within this band
+                total += applicable * slab.price;
+              }
+            }
+          }
+          if (total > 0) calculatedTotal = total;
+        }
+      } else if (durationType === 'day') {
+        const dayPrice = activePricing?.day?.[vType];
+        if (dayPrice) calculatedTotal = days * dayPrice;
+      }
+      
+      // Apply discount if any (matches backend math.round logic exactly)
+      if (calculatedTotal != null && space.discount && space.discount > 0) {
+        const discountAmount = Math.round((calculatedTotal * space.discount) / 100);
+        calculatedTotal = calculatedTotal - discountAmount;
+      }
+    }
+  }
 
   // ── validation & submit ───────────────────────────────────────────────────
   const validateForm = () => {
@@ -404,8 +481,30 @@ export default function VehicleDetails() {
     return Object.keys(errors).length === 0;
   };
 
-  const handleSubmit = async () => {
+  const [isHoldModalOpen, setIsHoldModalOpen] = useState(false);
+  const [holdReservationId, setHoldReservationId] = useState<string | null>(null);
+
+  const handleHoldSlot = async () => {
     if (!validateForm() || !startDT || !endDT) return;
+    setLoading(true);
+    try {
+      const normalizedVType = normalizeVehicleType(selectedVehicle);
+      const res = await parkingService.holdSlot(
+        spaceId!,
+        normalizedVType,
+        startDT.toISOString(),
+        endDT.toISOString()
+      );
+      setHoldReservationId(res.reservationId);
+      setIsHoldModalOpen(true);
+    } catch (err: any) {
+      alert(`Error holding slot: ${err?.response?.data?.message || err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const executeBooking = async () => {
     setLoading(true);
     try {
       const res = await fetch(`${import.meta.env.VITE_BASE_URL}/api/booking`, {
@@ -414,24 +513,39 @@ export default function VehicleDetails() {
         body: JSON.stringify({
           parkingSpaceId: spaceId,
           userId,
-          startTime: startDT.toISOString(),
-          endTime:   endDT.toISOString(),
+          startTime: startDT!.toISOString(),
+          endTime:   endDT!.toISOString(),
           vehicleNumber: selectedVehicle.licensePlate,
-          vehicleType:   selectedVehicle.vehicleType ?? selectedVehicle.model,
+          vehicleType:   normalizeVehicleType(selectedVehicle), // normalize to twoWheeler/fourWheeler/heavyWheeler
           vehicleModel:  selectedVehicle.model,
           contactNumber,
           chassisNumber: selectedVehicle.chassisNumber,
           durationType,
           status: 'confirmed',
+          reservationId: holdReservationId, // Pass the hold ID so backend converts it
         }),
       });
       const text = await res.text();
       let data: any;
       try { data = JSON.parse(text); } catch { data = { message: text }; }
       if (!res.ok) { alert(`Error: ${data.message || res.statusText}`); return; }
+      
+      setIsHoldModalOpen(false);
       navigate('/bookings', { state: { referenceId: data.booking?._id ?? data.referenceId } });
     } catch { alert('An error occurred. Please try again.'); }
     finally { setLoading(false); }
+  };
+
+  const cancelHoldSlot = async () => {
+    setIsHoldModalOpen(false);
+    if (holdReservationId) {
+      try {
+        await parkingService.releaseSlot(holdReservationId);
+      } catch (e) {
+        console.error('Failed to release hold:', e);
+      }
+      setHoldReservationId(null);
+    }
   };
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -697,11 +811,11 @@ export default function VehicleDetails() {
 
               {startDT && endDT && <DurationPreview startDT={startDT} endDT={endDT} />}
 
-              {incomingTotal != null && (
+              {calculatedTotal != null && (
                 <div className="flex items-center justify-between rounded-[12px] px-4 py-2.5"
                      style={{ backgroundColor: 'rgba(220,38,38,0.06)', border: '1px solid rgba(220,38,38,0.15)' }}>
                   <span className="text-[12px] font-medium" style={{ color: '#B91C1C' }}>Estimated Total</span>
-                  <span className="text-[14px] font-black" style={{ color: RED }}>₹{Number(incomingTotal).toFixed(2)}</span>
+                  <span className="text-[14px] font-black" style={{ color: RED }}>₹{Number(calculatedTotal).toFixed(2)}</span>
                 </div>
               )}
             </div>
@@ -772,7 +886,7 @@ export default function VehicleDetails() {
             {/* ── Confirm button ── */}
             <button
               type="button"
-              onClick={handleSubmit}
+              onClick={handleHoldSlot}
               disabled={loading}
               className="w-full flex items-center justify-center gap-2 rounded-[16px] text-white text-[15px] font-extrabold transition-opacity disabled:opacity-60"
               style={{ height: 54, backgroundColor: 'black' }}
@@ -825,6 +939,14 @@ export default function VehicleDetails() {
           </div>
         </div>
       )}
+      {/* ── Hold Modal ────────────────────────────────────────────────── */}
+      <HoldModal 
+        isOpen={isHoldModalOpen} 
+        onClose={cancelHoldSlot} 
+        onConfirm={executeBooking} 
+        vehicleName={`${selectedVehicle?.make} ${selectedVehicle?.model}`} 
+        amount={Number(calculatedTotal)} 
+      />
     </div>
   );
 }

@@ -69,8 +69,8 @@ import {
 } from '../controllers/auth.js';
 import { protect } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
-import { saveDeviceToken } from '../service/NotificationService.js';
-import OneSignalService from '../service/OneSignalService.js';
+import { saveDeviceToken } from '../services/NotificationService.js';
+import OneSignalService from '../services/OneSignalService.js';
 
 const router = express.Router();
 

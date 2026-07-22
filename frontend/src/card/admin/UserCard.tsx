@@ -989,8 +989,6 @@ useEffect(() => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <Input label="Title" name="title" value={formData.title} onChange={handleChange} />
             <Input label="Description" name="description" value={formData.description} onChange={handleChange} />
-            <Input label="Price / Hour" name="pricePerHour" type="number" value={formData.pricePerHour} onChange={handleChange} />
-            <Input label="Parking Price" name="priceParking" type="number" value={formData.priceParking} onChange={handleChange} />
             <Input label="Late Fee / Hour" name="lateFeePerHour" type="number" value={formData.lateFeePerHour} onChange={handleChange} />
             <Input label="Total Spots" name="totalSpots" type="number" value={formData.totalSpots} onChange={handleChange} />
             <Input label="Available Spots" name="availableSpots" type="number" value={formData.availableSpots} onChange={handleChange} />

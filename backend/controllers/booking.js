@@ -4,13 +4,18 @@ import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import ParkFinderSecondUser from '../models/User.js';
 import UserToken from '../models/UserToken.js';
-import NotificationService from '../service/NotificationService.js';
+import NotificationService from '../services/NotificationService.js';
 import BookedSlot from '../models/BookedSlot.js';
 import { sendNotificationToUser } from '../cronjob.js';
 import axios from 'axios';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
 import Rating from '../models/Rating.js';
-import { deleteBookingChatForBooking } from '../bookingchat/bookingChat.service.js';
+import { deleteBookingChatForBooking } from '../modules/bookingchat/bookingChat.service.js';
+import { Reservation } from '../models/Reservation.js';
+import { AuditLog } from '../models/AuditLog.js';
+import { withLock } from '../services/lockService.js';
+import { getCapacity } from '../services/inventoryService.js';
+import SystemConfig from '../models/SystemConfig.js';
 
 const bookingTimers = new Map();
 const activeOccupancyStatuses = ['active', 'overdue'];
@@ -33,7 +38,28 @@ const getActiveSlotAvailability = async (parkingSpace, vehicleType) => {
     status: 'active',
   });
 
-  return Math.max(0, baseAvailable - activePayOutCount);
+  // Calculate walk-in reserved slots
+  let reservedSlots = 0;
+  const currentTotalSpots = normalizedVehicleType && parkingSpace.vehicleSpots?.[normalizedVehicleType] !== undefined
+    ? Number(parkingSpace.vehicleSpots[normalizedVehicleType])
+    : Number(parkingSpace.totalSpots ?? 1);
+
+  if (currentTotalSpots > 1) { // Only reserve if there's more than 1 spot total
+    let reservePercent = parkingSpace.walkInReservePercent;
+    let minSlots = 1;
+    
+    if (reservePercent === null || reservePercent === undefined) {
+      const config = await SystemConfig.findOne();
+      reservePercent = config ? config.globalWalkInReservePercent : 10;
+      minSlots = config ? config.globalWalkInReserveMinSlots : 1;
+    }
+    
+    if (reservePercent > 0) {
+      reservedSlots = Math.max(minSlots, Math.round(currentTotalSpots * (reservePercent / 100)));
+    }
+  }
+
+  return Math.max(0, baseAvailable - activePayOutCount - reservedSlots);
 };
 
 const calculatePrice = ({
@@ -45,7 +71,33 @@ const calculatePrice = ({
   passType
 }) => {
 
-  const pricing = parking.pricing || {};
+  // =====================
+  // RESOLVE ACTIVE PRICING (base or override)
+  // pricingOverrides: [{ type: 'date_range'|'day_of_week', startDateTime, endDateTime, daysOfWeek, pricing }]
+  // =====================
+  const basePricing = parking.pricing || {};
+  let activePricing = { ...basePricing };
+  const overrides = parking.pricingOverrides || [];
+  const bookingStart = new Date(startTime);
+  const startDay = bookingStart.getDay(); // 0=Sun
+
+  for (const override of overrides) {
+    let matched = false;
+    if (override.type === 'day_of_week' && override.daysOfWeek?.includes(startDay)) matched = true;
+    if (override.type === 'date_range' && override.startDateTime && override.endDateTime) {
+      const from = new Date(override.startDateTime);
+      const to = new Date(override.endDateTime);
+      if (bookingStart >= from && bookingStart <= to) matched = true;
+    }
+    if (matched && override.pricing) {
+      activePricing = {
+        hourly: override.pricing.hourly ?? basePricing.hourly,
+        day:    override.pricing.day    ?? basePricing.day,
+        pass:   override.pricing.pass   ?? basePricing.pass,
+      };
+      break;
+    }
+  }
 
   const hours = Math.max(
     1,
@@ -54,13 +106,11 @@ const calculatePrice = ({
 
   const days = Math.ceil(hours / 24);
 
-  console.log("CALC INPUT:", { vehicleType, durationType, hours });
-
   // =====================
   // HOURLY
   // =====================
   if (durationType === "hourly") {
-    const slabs = pricing?.hourly?.[vehicleType]?.slabs;
+    const slabs = activePricing?.hourly?.[vehicleType]?.slabs;
 
     if (slabs && slabs.length > 0) {
       let total = 0;
@@ -72,12 +122,11 @@ const calculatePrice = ({
           if (slab.type === "fixed") {
             total += slab.price;
           } else {
+            // 'increment' = per-hour within this band
             total += applicable * slab.price;
           }
         }
       }
-
-      console.log("SLAB TOTAL:", total);
 
       if (total > 0) return total;
     }
@@ -87,7 +136,7 @@ const calculatePrice = ({
   // DAY
   // =====================
   if (durationType === "day") {
-    const price = pricing?.day?.[vehicleType];
+    const price = activePricing?.day?.[vehicleType];
     if (price) return price * days;
   }
 
@@ -95,20 +144,151 @@ const calculatePrice = ({
   // PASS
   // =====================
   if (durationType === "pass") {
-    const price = pricing?.pass?.[passType]?.[vehicleType];
+    const price = activePricing?.pass?.[passType]?.[vehicleType];
     if (price) return price;
   }
 
-  // =====================
-  // FALLBACK
-  // =====================
-  const fallback = hours * (parking.pricePerHour || 0);
-
-  console.log("FALLBACK:", fallback);
-
-  return fallback;
+  // No pricing configured for this vehicle type / duration type
+  return 0;
 };
 /* -------------------- controllers -------------------- */
+
+export const holdSlot = async (req, res) => {
+  try {
+    const { parkingSpaceId, vehicleType, startTime, endTime } = req.body;
+
+    console.log(`[holdSlot] ▶ INCOMING body:`, JSON.stringify({ parkingSpaceId, vehicleType, startTime, endTime }));
+
+    if (!parkingSpaceId || !vehicleType || !startTime || !endTime) {
+      const missing = { parkingSpaceId: !!parkingSpaceId, vehicleType: !!vehicleType, startTime: !!startTime, endTime: !!endTime };
+      console.log(`[holdSlot] ✖ Missing fields:`, missing);
+      return res.status(400).json({ message: 'Missing required fields', missing });
+    }
+
+    const parsedStart = new Date(startTime);
+    const parsedEnd = new Date(endTime);
+
+    console.log(`[holdSlot] ▷ parsedStart=${parsedStart.toISOString()} parsedEnd=${parsedEnd.toISOString()} valid=${!isNaN(parsedStart)} endAfterStart=${parsedEnd > parsedStart}`);
+
+    if (isNaN(parsedStart) || isNaN(parsedEnd) || parsedEnd <= parsedStart) {
+      return res.status(400).json({ message: 'Invalid times', startTime, endTime });
+    }
+
+    const lockKey = `lock:parking:${parkingSpaceId}:${vehicleType}`;
+    console.log(`[holdSlot] 🔐 acquiring lock: ${lockKey}`);
+
+    const reservation = await withLock(lockKey, 5000, async () => {
+      const parking = await ParkingSpace.findById(parkingSpaceId);
+      if (!parking) throw new Error("Parking space not found");
+
+      let capacity = getCapacity(parking, vehicleType);
+
+      // Walk-in reservation logic for online holdSlot
+      if (capacity > 1) { // Only reserve if there's more than 1 spot total for this category
+        let reservePercent = parking.walkInReservePercent;
+        let minSlots = 1;
+        
+        if (reservePercent === null || reservePercent === undefined) {
+          const config = await SystemConfig.findOne();
+          reservePercent = config ? config.globalWalkInReservePercent : 10;
+          minSlots = config ? config.globalWalkInReserveMinSlots : 1;
+        }
+        
+        if (reservePercent > 0) {
+          const reservedSlots = Math.max(minSlots, Math.round(capacity * (reservePercent / 100)));
+          capacity = Math.max(0, capacity - reservedSlots);
+        }
+      }
+
+      console.log(`[holdSlot] 🅿 parking="${parking.title}" vehicleType=${vehicleType} capacityForOnline=${capacity}`);
+      console.log(`[holdSlot]   vehicleSpots=`, JSON.stringify(parking.vehicleSpots));
+
+      const bufferMs = 60 * 1000;
+      const searchEnd = new Date(parsedEnd.getTime() + bufferMs);
+
+      const bookingOverlaps = await Booking.countDocuments({
+        parkingSpace: parkingSpaceId,
+        startTime: { $lt: searchEnd },
+        endTime: { $gt: parsedStart },
+        status: { $in: ["accepted", "active", "overdue"] },
+        paymentStatus: "paid"
+      });
+
+      const activeReservations = await Reservation.countDocuments({
+        parkingSpace: parkingSpaceId,
+        startTime: { $lt: searchEnd },
+        endTime: { $gt: parsedStart },
+        status: { $in: ["held_soft", "held_hard"] },
+        expiresAt: { $gt: new Date() }
+      });
+
+      console.log(`[holdSlot]   bookingOverlaps=${bookingOverlaps} activeReservations=${activeReservations} capacity=${capacity} → isFull=${bookingOverlaps + activeReservations >= capacity}`);
+
+      if (bookingOverlaps + activeReservations >= capacity) {
+        throw new Error("No slots available for the selected time interval");
+      }
+
+      const expiresAt = new Date(Date.now() + 90 * 1000);
+      const resv = await Reservation.create({
+        user: req.user._id,
+        parkingSpace: parkingSpaceId,
+        vehicleType,
+        startTime: parsedStart,
+        endTime: parsedEnd,
+        status: 'held_soft',
+        expiresAt
+      });
+
+      console.log(`[holdSlot] ✅ Reservation created: ${resv._id} expires=${resv.expiresAt.toISOString()}`);
+      return resv;
+    });
+
+    if (global.io) {
+      global.io.emit('slot-held', { parkingSpaceId, vehicleType });
+    }
+
+    return res.status(200).json({
+      success: true,
+      reservationId: reservation._id,
+      expiresAt: reservation.expiresAt
+    });
+  } catch (err) {
+    if (err.message === "No slots available for the selected time interval" || err.message === "Parking space not found") {
+      console.log(`[holdSlot] ✖ 400:`, err.message);
+      return res.status(400).json({ success: false, message: err.message });
+    }
+    if (err.message && err.message.includes("Server busy")) {
+      console.log(`[holdSlot] ✖ 409: Server busy (Lock timeout)`);
+      return res.status(409).json({ success: false, message: 'Server busy, please try again' });
+    }
+    console.error('[holdSlot] 💥 unexpected error:', err);
+    return res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
+export const releaseSlot = async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const reservation = await Reservation.findOneAndUpdate(
+      { _id: id, user: req.user._id, status: { $in: ['held_soft', 'held_hard'] } },
+      { status: 'released' },
+      { new: true }
+    );
+
+    if (reservation && global.io) {
+      global.io.emit('slot-released', { 
+        parkingSpaceId: reservation.parkingSpace, 
+        vehicleType: reservation.vehicleType 
+      });
+    }
+
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    console.error('[releaseSlot] error', err);
+    return res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
 
 export const createBooking = async (req, res) => {
   try {
@@ -145,54 +325,80 @@ export const createBooking = async (req, res) => {
       return res.status(400).json({ message: 'endTime must be after startTime' });
     }
 
-    // Overlap count
-    const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active','overdue'];
-    const overlapQuery = {
-      parkingSpace: parkingSpace._id,
-      vehicleType: vehicleType,
-      $or: [
-        {
-          status: 'overdue',
-        },
-        {
-          bookingType: 'walkin',
-          paymentMode: 'pay_out',
-          status: 'active',
-        },
-        {
-          status: { $in: overlappingStatuses },
-          paymentStatus: "paid",
-          startTime: { $lt: parsedEnd },
-          sessionEndAt: { $gt: parsedStart },
-        },
-      ],
+    const capacity = getCapacity(parkingSpace, vehicleType);
+
+    // Lock for overlapping check
+    const lockKey = `lock:parking:${parkingSpace._id}:${vehicleType}`;
+    
+    await withLock(lockKey, 5000, async () => {
+      const bufferMs = 60 * 1000;
+      const searchEnd = new Date(parsedEnd.getTime() + bufferMs);
+
+      const overlappingCount = await Booking.countDocuments({
+        parkingSpace: parkingSpace._id,
+        vehicleType: vehicleType,
+        $or: [
+          { status: 'overdue' },
+          { bookingType: 'walkin', paymentMode: 'pay_out', status: 'active' },
+          {
+            status: { $in: ['pending', 'accepted', 'confirmed', 'active'] },
+            paymentStatus: 'paid',
+            startTime: { $lt: searchEnd },
+            sessionEndAt: { $gt: parsedStart },
+          },
+          {
+            status: { $in: ['pending', 'accepted', 'confirmed', 'active'] },
+            paymentStatus: 'pending',
+            createdAt: { $gt: new Date(Date.now() - 90 * 1000) },
+            startTime: { $lt: searchEnd },
+            sessionEndAt: { $gt: parsedStart },
+          },
+        ],
+      });
+
+      const activeReservations = await Reservation.countDocuments({
+        parkingSpace: parkingSpace._id,
+        startTime: { $lt: searchEnd },
+        endTime: { $gt: parsedStart },
+        status: { $in: ["held_soft", "held_hard"] },
+        expiresAt: { $gt: new Date() },
+        user: { $ne: req.user._id } // exclude user's own reservation from count
+      });
+
+      if (overlappingCount + activeReservations >= capacity) {
+        throw new Error('No slots available for the selected time interval');
+      }
+    });
+
+// Resolve active pricing (base or pricingOverride)
+const basePricing = parkingSpace.pricing || {};
+let activePricing = { ...basePricing };
+const bookingOverrides = parkingSpace.pricingOverrides || [];
+const bookingStartDay = parsedStart.getDay();
+for (const override of bookingOverrides) {
+  let matched = false;
+  if (override.type === 'day_of_week' && override.daysOfWeek?.includes(bookingStartDay)) matched = true;
+  if (override.type === 'date_range' && override.startDateTime && override.endDateTime) {
+    const from = new Date(override.startDateTime);
+    const to = new Date(override.endDateTime);
+    if (parsedStart >= from && parsedStart <= to) matched = true;
+  }
+  if (matched && override.pricing) {
+    activePricing = {
+      hourly: override.pricing.hourly ?? basePricing.hourly,
+      day:    override.pricing.day    ?? basePricing.day,
+      pass:   override.pricing.pass   ?? basePricing.pass,
     };
-
-    const overlappingCount = await Booking.countDocuments(overlapQuery);
-    // const totalSpots = Number(parkingSpace.totalSpots ?? 1);
-    let totalSpots;
-
-if (parkingSpace.vehicleSpots && parkingSpace.vehicleSpots[vehicleType]) {
-  totalSpots = parkingSpace.vehicleSpots[vehicleType];
-} else {
-  totalSpots = Number(parkingSpace.totalSpots ?? 1);
+    break;
+  }
 }
-
-    if (overlappingCount >= totalSpots) {
-      return res.status(400).json({ message: 'No slots available for the selected time interval' });
-    }
-
-    console.log("VehicleType:", vehicleType);
-console.log("Pricing:", parkingSpace.pricing);
-
-const pricing = parkingSpace.pricing || {};
 
 // =====================
 // VALIDATE BASED ON durationType
 // =====================
 
 if (durationType === "hourly") {
-  const slabs = pricing?.hourly?.[vehicleType]?.slabs;
+  const slabs = activePricing?.hourly?.[vehicleType]?.slabs;
 
   if (!slabs || slabs.length === 0) {
     return res.status(400).json({
@@ -202,7 +408,7 @@ if (durationType === "hourly") {
 }
 
 if (durationType === "day") {
-  const price = pricing?.day?.[vehicleType];
+  const price = activePricing?.day?.[vehicleType];
 
   if (!price) {
     return res.status(400).json({
@@ -212,7 +418,7 @@ if (durationType === "day") {
 }
 
 if (durationType === "pass") {
-  const price = pricing?.pass?.[passType]?.[vehicleType];
+  const price = activePricing?.pass?.[passType]?.[vehicleType];
 
   if (!price) {
     return res.status(400).json({
@@ -298,21 +504,21 @@ await sendNotificationToUser(
 
 const availableVehicleTypes = [];
 
-if (pricing.hourly?.twoWheeler?.slabs?.length > 0 ||
-    pricing.day?.twoWheeler ||
-    pricing.pass?.weekly?.twoWheeler) {
+if (activePricing.hourly?.twoWheeler?.slabs?.length > 0 ||
+    activePricing.day?.twoWheeler ||
+    activePricing.pass?.weekly?.twoWheeler) {
   availableVehicleTypes.push("twoWheeler");
 }
 
-if (pricing.hourly?.fourWheeler?.slabs?.length > 0 ||
-    pricing.day?.fourWheeler ||
-    pricing.pass?.weekly?.fourWheeler) {
+if (activePricing.hourly?.fourWheeler?.slabs?.length > 0 ||
+    activePricing.day?.fourWheeler ||
+    activePricing.pass?.weekly?.fourWheeler) {
   availableVehicleTypes.push("fourWheeler");
 }
 
-if (pricing.hourly?.heavyWheeler?.slabs?.length > 0 ||
-    pricing.day?.heavyWheeler ||
-    pricing.pass?.weekly?.heavyWheeler) {
+if (activePricing.hourly?.heavyWheeler?.slabs?.length > 0 ||
+    activePricing.day?.heavyWheeler ||
+    activePricing.pass?.weekly?.heavyWheeler) {
   availableVehicleTypes.push("heavyWheeler");
 }
 
@@ -363,6 +569,13 @@ parkingSpace.availableVehicleTypes = availableVehicleTypes;
 
     return res.status(201).json({ message: 'Booking created and auto-accepted; proceed to payment', booking, availableVehicleTypes });
   } catch (error) {
+    if (error.message === 'No slots available for the selected time interval') {
+      return res.status(400).json({ message: error.message });
+    }
+    if (error.message && error.message.includes('Server busy')) {
+      console.log(`[createBooking] ✖ 409: Server busy (Lock timeout)`);
+      return res.status(409).json({ message: 'Server busy, please try again' });
+    }
     console.error('createBooking error', error);
     return res.status(500).json({ message: 'Failed to create booking', error: error.message });
   }
@@ -391,11 +604,6 @@ const sendBookingOtpSms = async ({ to, otp }) => {
   if (!phone) {
     throw new Error("Invalid phone number");
   }
-
-  console.log("[booking-otp] sending sms", {
-    to: phone,
-    otpLength: String(otp || "").length,
-  });
 
   return await sendBulkSms(phone, otp);
 };
@@ -1236,7 +1444,6 @@ export const updateBookingStatus = async (req, res) => {
   try {
     const { status, cancelReason, notifyMessage } = req.body;
     const bookingId = req.params.id;
-console.log(status)
     const allowed = [
       'pending',
       'accepted',
@@ -1252,6 +1459,7 @@ console.log(status)
     const booking = await Booking.findById(bookingId).populate('user', 'name email');
     if (!booking) return res.status(404).json({ message: 'Booking not found' });
 
+    const previousStatus = booking.status;
     booking.status = status;
     if (status === 'accepted') booking.providerId = req.user._id;
     if (status === 'completed') {
@@ -1306,6 +1514,21 @@ console.log(status)
     }
 
     await booking.save();
+    
+    try {
+      await AuditLog.create({
+        entityType: 'Booking',
+        entityId: booking._id,
+        action: 'status_update',
+        previousState: { status: previousStatus },
+        newState: { status: booking.status },
+        performedBy: req.user._id,
+        source: 'api'
+      });
+    } catch (auditErr) {
+      console.warn("Failed to create AuditLog", auditErr);
+    }
+
     if (['completed', 'cancelled'].includes(status)) {
       await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
     }
@@ -1479,12 +1702,7 @@ export const deleteById = async (req, res) => {
         booking.paymentId &&
         refundAmount > 0
       ) {
-        console.log("🔁 Refund Start:", {
-          paymentId: booking.paymentId,
-          refundAmount,
-        });
-
-        // 🔥 Razorpay API (same as Postman)
+        // 🔥 Razorpay API
         const response = await axios.post(
           `https://api.razorpay.com/v1/payments/${booking.paymentId}/refund`,
           {
@@ -1500,8 +1718,6 @@ export const deleteById = async (req, res) => {
         );
 
         razorpayRefund = response.data;
-
-        console.log("✅ Refund Success:", razorpayRefund.id);
       }
     } catch (err) {
       console.error("❌ FULL REFUND ERROR:", err?.response?.data || err);
@@ -1620,14 +1836,6 @@ export const generateOTP = async (req, res) => {
 
     const expiresAt = null;
     const targetPhone = await resolveBookingOtpPhone(booking);
-    console.log("[generateOTP] phone resolved", {
-      bookingId: booking._id.toString(),
-      status: booking.status,
-      paymentStatus: booking.paymentStatus,
-      hasContactNumber: Boolean(booking.contactNumber),
-      hasTargetPhone: Boolean(targetPhone),
-    });
-
     // ✅ CASE 1: SECOND OTP (checkout)
     if (booking.status === 'active' || (booking.status === 'overdue' && booking.paymentStatus === 'paid')) {
 
@@ -2010,30 +2218,73 @@ export const extendBooking = async (req, res) => {
     const hoursToAdd = Number(req.body.hours ?? 1);
     if (!mongoose.Types.ObjectId.isValid(bookingId)) return res.status(400).json({ message: 'Invalid booking id' });
 
-    const booking = await Booking.findById(bookingId);
-    if (!booking) return res.status(404).json({ message: 'Booking not found' });
+    const lockKey = `lock:parking_extend:${bookingId}`;
 
-    const currentEnd = booking.endTime ? new Date(booking.endTime) : new Date();
-    const newEnd = new Date(currentEnd.getTime() + hoursToAdd * 60 * 60 * 1000);
+    await withLock(lockKey, 5000, async () => {
+      const booking = await Booking.findById(bookingId);
+      if (!booking) throw new Error('Booking not found');
 
-    booking.endTime = newEnd.toISOString();
-    if (booking.status === 'active') {
-      booking.sessionEndAt = newEnd;
-    }
+      const currentEnd = booking.endTime ? new Date(booking.endTime) : new Date();
+      const newEnd = new Date(currentEnd.getTime() + hoursToAdd * 60 * 60 * 1000);
 
-    await booking.save();
+      const parking = await ParkingSpace.findById(booking.parkingSpace);
+      if (!parking) throw new Error("Parking space not found");
 
-    try {
-      if (global.io) {
-        const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
-        global.io.emit('booking-updated', { booking: populated });
+      const capacity = getCapacity(parking, booking.vehicleType);
+      const bufferMs = 60 * 1000;
+      const searchEnd = new Date(newEnd.getTime() + bufferMs);
+
+      // Check overlaps for the newly added time window
+      const overlappingCount = await Booking.countDocuments({
+        _id: { $ne: booking._id },
+        parkingSpace: booking.parkingSpace,
+        vehicleType: booking.vehicleType,
+        $or: [
+          { status: 'overdue' },
+          { bookingType: 'walkin', paymentMode: 'pay_out', status: 'active' },
+          {
+            status: { $in: ['pending', 'accepted', 'confirmed', 'active'] },
+            paymentStatus: { $in: ['pending', 'paid'] },
+            startTime: { $lt: searchEnd },
+            sessionEndAt: { $gt: currentEnd },
+          },
+        ],
+      });
+
+      const activeReservations = await Reservation.countDocuments({
+        parkingSpace: booking.parkingSpace,
+        startTime: { $lt: searchEnd },
+        endTime: { $gt: currentEnd },
+        status: { $in: ["held_soft", "held_hard"] },
+        expiresAt: { $gt: new Date() }
+      });
+
+      if (overlappingCount + activeReservations >= capacity) {
+        throw new Error('No slots available to extend for the requested time');
       }
-    } catch (emitErr) {
-      console.warn('[extendBooking] emit error', emitErr);
-    }
 
-    return res.status(200).json(booking);
+      booking.endTime = newEnd.toISOString();
+      if (booking.status === 'active') {
+        booking.sessionEndAt = newEnd;
+      }
+
+      await booking.save();
+
+      try {
+        if (global.io) {
+          const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
+          global.io.emit('booking-updated', { booking: populated });
+        }
+      } catch (emitErr) {
+        console.warn('[extendBooking] emit error', emitErr);
+      }
+    });
+
+    const freshBooking = await Booking.findById(bookingId);
+    return res.status(200).json(freshBooking);
   } catch (error) {
+    if (error.message === 'Booking not found') return res.status(404).json({ message: error.message });
+    if (error.message === 'No slots available to extend for the requested time') return res.status(400).json({ message: error.message });
     console.error('extendBooking error', error);
     return res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -2254,13 +2505,58 @@ export const passCheckin = async (req, res) => {
     return res.status(400).json({ message: "Pass expired" });
   }
 
-  booking.passUsage.push({
-    checkInTime: new Date()
-  });
+  const lockKey = `lock:parking_pass:${booking.parkingSpace}:${booking.vehicleType}`;
 
-  booking.isCurrentlyParked = true;
+  try {
+    await withLock(lockKey, 5000, async () => {
+      const parking = await ParkingSpace.findById(booking.parkingSpace);
+      if (!parking) throw new Error("Parking space not found");
 
-  await booking.save();
+      const capacity = getCapacity(parking, booking.vehicleType);
+      
+      const now = new Date();
+      // Count currently occupied spots
+      const overlappingCount = await Booking.countDocuments({
+        parkingSpace: booking.parkingSpace,
+        vehicleType: booking.vehicleType,
+        $or: [
+          { status: 'overdue' },
+          { bookingType: 'walkin', paymentMode: 'pay_out', status: 'active' },
+          {
+            status: { $in: ['accepted', 'active'] }, // currently parked or about to park
+            paymentStatus: "paid",
+            startTime: { $lte: now },
+            sessionEndAt: { $gt: now },
+            isPass: { $ne: true } // passes are handled by isCurrentlyParked flag, but let's count regular bookings
+          },
+        ]
+      });
+
+      // Count currently active passes
+      const activePasses = await Booking.countDocuments({
+        parkingSpace: booking.parkingSpace,
+        vehicleType: booking.vehicleType,
+        isPass: true,
+        isCurrentlyParked: true
+      });
+
+      if (overlappingCount + activePasses >= capacity) {
+        throw new Error("Parking full, no slots available for pass entry");
+      }
+
+      booking.passUsage.push({
+        checkInTime: new Date()
+      });
+
+      booking.isCurrentlyParked = true;
+      await booking.save();
+    });
+  } catch (err) {
+    if (err.message === "Parking full, no slots available for pass entry") {
+      return res.status(400).json({ message: err.message });
+    }
+    throw err;
+  }
   
   // 🔥 SOCKET (TARGETED ONLY)
 if (global.io) {
@@ -2310,7 +2606,6 @@ export const passCheckOut = async (req, res) => {
 
   await booking.save();
 
-
 // 🔥 SOCKET
 if (global.io) {
   const payload = {
@@ -2328,5 +2623,5 @@ if (global.io) {
   res.json({
     message: "Check-out successful"
   });
-}
+};
 

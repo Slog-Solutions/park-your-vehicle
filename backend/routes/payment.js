@@ -30,6 +30,7 @@ import { protect, superAdminOnly } from '../middleware/auth.js';
 import Booking from '../models/Booking.js';
 import { scheduleBookingEndReminders } from '../utils/notificationScheduler.js';
 import ParkingSpace from '../models/ParkingSpace.js';
+import SystemConfig from '../models/SystemConfig.js';
 import { Coupon } from '../models/coupon.model.js';
 import { sendNotificationToUser } from '../cronjob.js';
 import { markCouponUsed } from '../controllers/coupon.controller.js';
@@ -39,6 +40,10 @@ import { NumberListInstance } from 'twilio/lib/rest/pricing/v2/voice/number.js';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
 import { sendInvoiceEmail } from '../config/mail.config.js';
 import { generateInvoicePdf } from '../utils/generateInvovicePdf.js';
+import { PaymentRecord } from '../models/PaymentRecord.js';
+import { getCapacity } from '../services/inventoryService.js';
+import { withLock } from '../services/lockService.js';
+import { AuditLog } from '../models/AuditLog.js';
 
 const router = express.Router();
 
@@ -74,9 +79,32 @@ const getActiveSlotAvailability = async (parkingSpaceId, vehicleType = null) => 
     status: "active",
   });
 
+  // Calculate walk-in reserved slots
+  let reservedSlots = 0;
+  const currentTotalSpots = normalizedVehicleType && parking.vehicleSpots?.[normalizedVehicleType] !== undefined
+    ? Number(parking.vehicleSpots[normalizedVehicleType])
+    : Number(parking.totalSpots ?? 1);
+
+  if (currentTotalSpots > 1) { // Only reserve if there's more than 1 spot total
+    let reservePercent = parking.walkInReservePercent;
+    let minSlots = 1;
+    
+    if (reservePercent === null || reservePercent === undefined) {
+      const config = await SystemConfig.findOne();
+      reservePercent = config ? config.globalWalkInReservePercent : 10;
+      minSlots = config ? config.globalWalkInReserveMinSlots : 1;
+    }
+    
+    if (reservePercent > 0) {
+      reservedSlots = Math.max(minSlots, Math.round(currentTotalSpots * (reservePercent / 100)));
+    }
+  }
+
+  const finalAvailable = Math.max(0, baseAvailable - activePayOutCount - reservedSlots);
+
   return {
     parking,
-    availableSpots: Math.max(0, baseAvailable - activePayOutCount),
+    availableSpots: finalAvailable,
   };
 };
 
@@ -189,43 +217,85 @@ router.post("/webhook", async (req, res) => {
 
   if (!bookingId) return res.status(200).json({ received: true });
 
+  const record = await PaymentRecord.findOne({ razorpayOrderId: payment.order_id });
+  if (record && record.webhookProcessed) {
+    return res.status(200).json({ received: true });
+  }
+
   const booking = await Booking.findById(bookingId);
 
   if (!booking) return res.status(200).json({ received: true });
 
   if (booking.paymentStatus === "paid" && type !== "fine") {
+    if (record) {
+      record.webhookProcessed = true;
+      await record.save();
+    }
     return res.status(200).json({ received: true });
   }
 
+  const lockKey = `lock:parking:${booking.parkingSpace}:${booking.vehicleType || 'all'}`;
 
-  // 🔥 CHECK BEFORE MARKING PAID
-const parking = await ParkingSpace.findById(booking.parkingSpace);
+  try {
+    await withLock(lockKey, 10000, async () => {
+      const lockedBooking = await Booking.findById(bookingId);
+      if (lockedBooking.paymentStatus === 'paid' && type !== 'fine') return;
 
-if (!parking) {
-  return res.status(404).json({ received: true });
-}
+      const parking = await ParkingSpace.findById(lockedBooking.parkingSpace);
+      if (!parking) throw new Error("Parking not found");
 
-const isPayOutWalkInWebhook = booking.bookingType === "walkin" && booking.paymentMode === "pay_out";
-const overlappingCount = isPayOutWalkInWebhook
-  ? 0
-  : await Booking.countDocuments({
-      parkingSpace: booking.parkingSpace,
-      startTime: { $lt: booking.endTime },
-      endTime: { $gt: booking.startTime },
-      status: "accepted",
-      paymentStatus: "paid"
+      const isPayOutWalkInWebhook = lockedBooking.bookingType === "walkin" && lockedBooking.paymentMode === "pay_out";
+      const capacity = getCapacity(parking, lockedBooking.vehicleType);
+      
+      const overlappingCount = isPayOutWalkInWebhook
+        ? 0
+        : await Booking.countDocuments({
+            parkingSpace: lockedBooking.parkingSpace,
+            startTime: { $lt: lockedBooking.endTime },
+            endTime: { $gt: lockedBooking.startTime },
+            status: { $in: ["accepted", "active", "overdue"] },
+            paymentStatus: "paid"
+          });
+
+      if (overlappingCount >= capacity) {
+        console.warn("⚠️ Parking full during webhook");
+        throw new Error("Parking full during webhook");
+      }
+
+      lockedBooking.paymentStatus = "paid";
+      lockedBooking.paymentMethod = "razorpay";
+      lockedBooking.paymentId = payment.id;
+      lockedBooking.totalPrice = payment.amount / 100;
+
+      Object.assign(booking, lockedBooking.toObject());
+      booking.isNew = false;
     });
+    
+    try {
+      await AuditLog.create({
+        entityType: 'Booking',
+        entityId: booking._id,
+        action: 'payment_captured',
+        previousState: { paymentStatus: 'pending' },
+        newState: { paymentStatus: 'paid' },
+        source: 'webhook'
+      });
+    } catch (auditErr) {
+      console.warn("Failed to log payment captured audit", auditErr);
+    }
+  } catch (err) {
+    if (err.message === "Parking full during webhook" || err.message === "Parking not found") {
+      return res.status(200).json({ received: true });
+    }
+    console.error("Webhook processing error:", err);
+    return res.status(500).send("Webhook error");
+  }
 
-if (overlappingCount >= parking.totalSpots) {
-  console.warn("⚠️ Parking full during webhook");
-  return res.status(200).json({ received: true });
-}
-booking.paymentStatus = "paid";
-  booking.paymentMethod = "razorpay";
-  // booking.status = "accepted";
-  booking.paymentId = payment.id;
-  const paidAmount = payment.amount / 100;
-booking.totalPrice = paidAmount;
+  if (record) {
+    record.webhookProcessed = true;
+    record.status = 'captured';
+    await record.save();
+  }
 
 // 🔥 HANDLE DIFFERENT TYPES SAFELY
 if (type === "fine") {
@@ -310,7 +380,35 @@ if (booking.coupon?.couponId) {
 
   const populated = await Booking.findById(booking._id)
   .populate("parkingSpace")
-  .populate("user", "name email");
+  .populate("user", "name email phone");
+
+  if (!booking.invoiceGenerated) {
+    booking.invoiceNumber = `INV-${Date.now().toString().slice(-5)}-${String(booking._id).slice(-3).toUpperCase()}`;
+    await booking.save();
+
+    setImmediate(async () => {
+      try {
+        const freshBooking = await Booking.findById(booking._id)
+          .populate("parkingSpace")
+          .populate("user","name email phone");
+        
+        const invoiceUrl = await generateInvoicePdf(freshBooking.toObject());
+        
+        freshBooking.invoiceUrl = invoiceUrl;
+        freshBooking.invoiceGenerated = true;
+        await freshBooking.save();
+
+        await sendInvoiceEmail({
+          email: freshBooking?.user?.email,
+          name: freshBooking?.user?.name,
+          booking: freshBooking,
+          invoiceUrl
+        });
+      } catch (invErr) {
+        console.error("[webhook] async invoice generation failed:", invErr);
+      }
+    });
+  }
 
 if (global.io) {
   try {
@@ -324,6 +422,7 @@ if (global.io) {
         .emit("booking-updated", { booking: populated });
     }
 
+    const isPayOutWalkInWebhook = booking.bookingType === "walkin" && booking.paymentMode === "pay_out";
     if (isPayOutWalkInWebhook) {
       const slotInfo = await getActiveSlotAvailability(booking.parkingSpace, booking.vehicleType);
       if (slotInfo) {
@@ -520,7 +619,7 @@ router.post("/create-qr", protect, async (req, res) => {
 
 router.post('/initiate-payment', protect, async (req, res) => {
   try {
-    const { bookingId, amount, isPaise, } = req.body;
+    const { bookingId, amount, isPaise, extend, fine } = req.body;
 
     if (!bookingId) return res.status(400).json({ success: false, message: 'bookingId required' });
     if (amount === undefined || amount === null || amount === '') {
@@ -535,10 +634,25 @@ router.post('/initiate-payment', protect, async (req, res) => {
     const booking = await Booking.findById(bookingId);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
 
+    // Check idempotency (prevent duplicate active orders)
+    const type = fine ? 'fine' : (extend ? 'extension' : 'booking');
+    const idempotencyKey = `${bookingId}_${amountPaise}_${type}`;
+    const existingRecord = await PaymentRecord.findOne({ idempotencyKey, status: 'created' });
+    
+    if (existingRecord) {
+      return res.status(200).json({
+        success: true,
+        orderId: existingRecord.razorpayOrderId,
+        amount: existingRecord.amount / 100,
+        currency: existingRecord.currency,
+        receipt: `existing_${bookingId}`,
+        bookingId,
+      });
+    }
+
     const shortBooking = String(bookingId).slice(-8);
     const shortTs = Date.now().toString().slice(-6);
     const receipt = `r_${shortBooking}_${shortTs}`;
-
 
     const options = {
       amount: amountPaise,
@@ -547,42 +661,43 @@ router.post('/initiate-payment', protect, async (req, res) => {
       payment_capture: 1,
     };
 
-//     const parking = await ParkingSpace.findById(booking.parkingSpace);
+    const parking = await ParkingSpace.findById(booking.parkingSpace);
 
-// if (!parking || parking.availableSpots <= 0) {
-//   return res.status(400).json({
-//     success: false,
-//     message: "No slots available"
-//   });
-// }
+    if (!parking) {
+      return res.status(404).json({
+        success: false,
+        message: "Parking not found"
+      });
+    }
 
-const parking = await ParkingSpace.findById(booking.parkingSpace);
+    const capacity = getCapacity(parking, booking.vehicleType);
 
-if (!parking) {
-  return res.status(404).json({
-    success: false,
-    message: "Parking not found"
-  });
-}
+    // 🔥 TIME-BASED CHECK
+    const overlappingCount = await Booking.countDocuments({
+      parkingSpace: booking.parkingSpace,
+      startTime: { $lt: booking.endTime },
+      endTime: { $gt: booking.startTime },
+      status: "accepted",
+      paymentStatus: "paid",
+    });
 
-// 🔥 TIME-BASED CHECK
-const overlappingCount = await Booking.countDocuments({
-  parkingSpace: booking.parkingSpace,
- 
-  startTime: { $lt: booking.endTime },
-  endTime: { $gt: booking.startTime },
-  status: "accepted",
-   paymentStatus: "paid",
-});
-
-if (overlappingCount >= parking.totalSpots) {
-  return res.status(400).json({
-    success: false,
-    message: "No slots available"
-  });
-}
+    if (overlappingCount >= capacity) {
+      return res.status(400).json({
+        success: false,
+        message: "No slots available"
+      });
+    }
 
     const order = await razorpay.orders.create(options);
+
+    await PaymentRecord.create({
+      bookingId,
+      razorpayOrderId: order.id,
+      amount: amountPaise,
+      currency: 'INR',
+      type,
+      idempotencyKey
+    });
 
     return res.status(200).json({
       success: true,
@@ -640,9 +755,18 @@ router.post('/verify-payment', protect, async (req, res) => {
 
     const paidRupees = Number((paidPaise / 100.0).toFixed(2));
 
-    // update booking safely (increment)
     const booking = await Booking.findById(bookingId);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
+
+    // Idempotency check via PaymentRecord
+    const record = await PaymentRecord.findOne({ razorpayOrderId: razorpay_order_id });
+    if (record && record.verifyProcessed) {
+      return res.status(200).json({
+        success: true,
+        message: 'Payment already verified',
+        booking,
+      });
+    }
 
     const isPayOutWalkIn = booking.bookingType === "walkin" && booking.paymentMode === "pay_out";
     const actualEndTime = isPayOutWalkIn ? (endTime ? new Date(endTime) : new Date()) : null;
@@ -651,63 +775,50 @@ router.post('/verify-payment', protect, async (req, res) => {
       return res.status(400).json({ success: false, message: 'endTime must be after startTime' });
     }
 
-    // const previousTotal = Number(booking.totalPrice || 0);
-    // booking.totalPrice = Number((previousTotal + paidRupees).toFixed(2));
-    booking.totalPrice = paidRupees;
-    booking.paymentStatus = 'paid';
+    const lockKey = `lock:parking:${booking.parkingSpace}:${booking.vehicleType || 'all'}`;
+    
+    await withLock(lockKey, 10000, async () => {
+      // Re-fetch booking inside lock to ensure we have latest state
+      const lockedBooking = await Booking.findById(bookingId);
+      if (lockedBooking.paymentStatus === 'paid') return; // Already processed by another concurrent request
 
-    // 🔥 LOCK SLOT AT PAYMENT TIME
-// const parking = await ParkingSpace.findOneAndUpdate(
-//   {
-//     _id: booking.parkingSpace,
-//     availableSpots: { $gt: 0 }
-//   },
-//   {
-//     $inc: { availableSpots: -1 }
-//   },
-//   { new: true }
-// );
+      const parking = await ParkingSpace.findById(lockedBooking.parkingSpace);
+      if (!parking) throw new Error("Parking not found");
 
-// if (!parking) {
-//   return res.status(400).json({
-//     success: false,
-//     message: "Parking full — payment cannot be accepted"
-//   });
-// }
+      const capacity = getCapacity(parking, lockedBooking.vehicleType);
 
-const parking = await ParkingSpace.findById(booking.parkingSpace);
+      // 🔥 AGAIN CHECK (important for race condition)
+      const overlappingCount = isPayOutWalkIn
+        ? 0
+        : await Booking.countDocuments({
+            parkingSpace: lockedBooking.parkingSpace,
+            startTime: { $lt: lockedBooking.endTime },
+            endTime: { $gt: lockedBooking.startTime },
+            status: { $in: ["accepted", "active", "overdue"] },
+            paymentStatus: "paid",
+          });
 
-if (!parking) {
-  return res.status(404).json({
-    success: false,
-    message: "Parking not found"
-  });
-}
+      if (overlappingCount >= capacity) {
+        throw new Error("Parking full — cannot accept payment");
+      }
 
-// 🔥 AGAIN CHECK (important for race condition)
-const overlappingCount = isPayOutWalkIn
-  ? 0
-  : await Booking.countDocuments({
-      parkingSpace: booking.parkingSpace,
+      lockedBooking.totalPrice = paidRupees;
+      lockedBooking.paymentStatus = 'paid';
+      lockedBooking.paymentMethod = 'razorpay';
+      lockedBooking.paymentId = razorpay_payment_id;
 
-      startTime: { $lt: booking.endTime },
-      endTime: { $gt: booking.startTime },
-      status: "accepted",
-      paymentStatus: "paid",
-      
+      // Ensure modifications apply to main booking object for rest of the route
+      Object.assign(booking, lockedBooking.toObject());
+      booking.isNew = false; 
     });
 
-if (overlappingCount >= parking.totalSpots) {
-  return res.status(400).json({
-    success: false,
-    message: "Parking full — cannot accept payment"
-  });
-}
+    if (record) {
+      record.verifyProcessed = true;
+      record.status = 'captured';
+      await record.save();
+    }
 
-    booking.paymentMethod='razorpay'
-    booking.paymentId = razorpay_payment_id;
-    // booking.status = 'accepted';
- let generatedOtp = null;
+    let generatedOtp = null;
     if (booking.bookingType === "walkin") {
       if (booking.paymentMode === "pay_out") {
         booking.status = "completed";
@@ -804,48 +915,33 @@ const populated = await Booking.findById(booking._id)
  .populate("user","name email phone");
 
 if (!booking.invoiceGenerated) {
-
- booking.invoiceNumber =
- `INV-${Date.now().toString().slice(-5)}-${
- String(booking._id)
- .slice(-3)
- .toUpperCase()
- }`;
-
- // save invoice no first
+ booking.invoiceNumber = `INV-${Date.now().toString().slice(-5)}-${String(booking._id).slice(-3).toUpperCase()}`;
  await booking.save();
-
- // refresh populated so invoiceNumber exists in populated
  await populated.populate("parkingSpace");
  await populated.populate("user","name email phone");
- await populated.reload?.(); // safe if supported
 
- // safest refetch into same variable
- const freshBooking =
- await Booking.findById(booking._id)
-  .populate("parkingSpace")
-  .populate("user","name email phone");
+ // Async invoice generation
+ setImmediate(async () => {
+   try {
+     const freshBooking = await Booking.findById(booking._id)
+      .populate("parkingSpace")
+      .populate("user","name email phone");
+     
+     const invoiceUrl = await generateInvoicePdf(freshBooking.toObject());
+     
+     freshBooking.invoiceUrl = invoiceUrl;
+     freshBooking.invoiceGenerated = true;
+     await freshBooking.save();
 
- Object.assign(
-   populated,
-   freshBooking.toObject()
- );
-
- const invoiceUrl=
- await generateInvoicePdf(
-   populated
- );
-
- booking.invoiceUrl=invoiceUrl;
- booking.invoiceGenerated=true;
-
- await booking.save();
-
- await sendInvoiceEmail({
-   email: populated?.user?.email,
-   name: populated?.user?.name,
-   booking,
-   invoiceUrl
+     await sendInvoiceEmail({
+       email: freshBooking?.user?.email,
+       name: freshBooking?.user?.name,
+       booking: freshBooking,
+       invoiceUrl
+     });
+   } catch (invErr) {
+     console.error("[verify-payment] async invoice generation failed:", invErr);
+   }
  });
 }
 

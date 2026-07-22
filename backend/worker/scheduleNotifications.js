@@ -2,19 +2,9 @@ import Booking from "../models/Booking.js";
 
 export const scheduleBookingNotifications = async (booking) => {
   try {
-
-    const startTime = new Date(booking.startTime);
-    const endTime = new Date(booking.endTime);
-
-    console.log(
-      `[Cron] Booking ${booking._id} scheduled`,
-      startTime,
-      endTime
-    );
-
-    // nothing else needed because cron will check DB
-
+    if (!booking || !booking.startTime || !booking.endTime) return;
+    // Handled dynamically by background cron runner
   } catch (err) {
-    console.error("Notification schedule error", err);
+    console.error("[Worker] Notification schedule error:", err.message || err);
   }
 };

@@ -7,10 +7,7 @@ import User from "./models/User.js"; // adjust path to your User model
 dotenv.config();
 
 // MongoDB connection
-mongoose.connect(process.env.MONGODB_URI, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-});
+mongoose.connect(process.env.MONGODB_URI);
 
 // Function to generate a fake user
 const generateFakeUser = () => {

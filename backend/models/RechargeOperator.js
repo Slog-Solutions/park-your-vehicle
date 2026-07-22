@@ -10,7 +10,7 @@ import mongoose from 'mongoose';
  */
 const rechargeOperatorSchema = new mongoose.Schema(
   {
-    opid: { type: String, required: true, unique: true, index: true },
+    opid: { type: String, required: true, unique: true },
     operator_name: { type: String, required: true },
     service_type: {
       type: String,

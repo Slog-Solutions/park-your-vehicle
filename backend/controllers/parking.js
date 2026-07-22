@@ -8,6 +8,7 @@ import path from 'path';
 import BookedSlot from '../models/BookedSlot.js';
 import Rating from '../models/Rating.js';
 import Booking from '../models/Booking.js';
+import SystemConfig from '../models/SystemConfig.js';
 
 // for slot and price override
 function getApplicablePricing(parking, date) {
@@ -60,7 +61,21 @@ function getApplicableSpots(parking, date) {
   return parking.totalSpots;
 }
 
-const getActiveSlotAvailability = async (parkingSpace, vehicleType = null, totalSpotsOverride = null) => {
+const getReservedSlots = (parkingSpace, capacity, config) => {
+  if (capacity <= 1) return 0;
+  let reservePercent = parkingSpace.walkInReservePercent;
+  let minSlots = 1;
+  if (reservePercent === null || reservePercent === undefined) {
+    reservePercent = config ? config.globalWalkInReservePercent : 10;
+    minSlots = config ? config.globalWalkInReserveMinSlots : 1;
+  }
+  if (reservePercent > 0) {
+    return Math.max(minSlots, Math.round(capacity * (reservePercent / 100)));
+  }
+  return 0;
+};
+
+const getActiveSlotAvailability = async (parkingSpace, vehicleType = null, totalSpotsOverride = null, config = null) => {
   if (!parkingSpace?._id) return 0;
   const allowedVehicleTypes = ['twoWheeler', 'fourWheeler', 'heavyWheeler'];
   const normalizedVehicleType = allowedVehicleTypes.includes(vehicleType) ? vehicleType : null;
@@ -78,7 +93,27 @@ const getActiveSlotAvailability = async (parkingSpace, vehicleType = null, total
     status: 'active',
   });
 
-  return Math.max(0, baseAvailable - activePayOutCount);
+  // Calculate walk-in reserved slots
+  let reservedSlots = 0;
+  const currentTotalSpots = Number(totalSpotsOverride ?? parkingSpace.totalSpots ?? 1);
+  if (currentTotalSpots > 1) { // Only reserve if there's more than 1 spot total
+    let reservePercent = parkingSpace.walkInReservePercent;
+    let minSlots = 1;
+
+    if (reservePercent === null || reservePercent === undefined) {
+      if (!config) {
+        config = await SystemConfig.findOne();
+      }
+      reservePercent = config ? config.globalWalkInReservePercent : 10;
+      minSlots = config ? config.globalWalkInReserveMinSlots : 1;
+    }
+
+    if (reservePercent > 0) {
+      reservedSlots = Math.max(minSlots, Math.round(currentTotalSpots * (reservePercent / 100)));
+    }
+  }
+
+  return Math.max(0, baseAvailable - activePayOutCount - reservedSlots);
 };
 
 /**
@@ -178,10 +213,10 @@ export const registerParkingSpace = async (req, res) => {
       parkingType,  // "government" | "private" - default: private
       discount,
       registrationType,
-  startDateTime,
-  endDateTime,
-  pricing,
-  lateFeePerHour
+      startDateTime,
+      endDateTime,
+      pricing,
+      lateFeePerHour
     } = req.body;
 
 
@@ -189,45 +224,45 @@ export const registerParkingSpace = async (req, res) => {
 
     let pricingParsed = pricing;
 
-   let vehicleSpots = req.body.vehicleSpots;
+    let vehicleSpots = req.body.vehicleSpots;
 
-if (typeof vehicleSpots === "string") {
-  try {
-    vehicleSpots = JSON.parse(vehicleSpots);
-  } catch (err) {
-    return res.status(400).json({
-      message: "Invalid vehicleSpots format"
-    });
-  }
-}
-
-if (typeof pricing === "string") {
-  try {
-    pricingParsed = JSON.parse(pricing);
-  } catch (err) {
-    return res.status(400).json({ message: '"pricing" is not valid JSON' });
-  }
-}
-
-if (pricingParsed?.hourly) {
-  const vehicles = ["twoWheeler", "fourWheeler", "heavyWheeler"];
-
-  for (const v of vehicles) {
-    const slabs = pricingParsed?.hourly?.[v]?.slabs;
-
-    if (slabs && slabs.length > 0) {
-      // ✅ sort slabs (important)
-      slabs.sort((a, b) => a.fromHour - b.fromHour);
-
-      // ✅ first slab must be fixed
-      if (slabs[0].type !== "fixed" || slabs[0].fromHour !== 0) {
+    if (typeof vehicleSpots === "string") {
+      try {
+        vehicleSpots = JSON.parse(vehicleSpots);
+      } catch (err) {
         return res.status(400).json({
-          message: `${v} first slab must start from 0 and be fixed`
+          message: "Invalid vehicleSpots format"
         });
       }
     }
-  }
-}
+
+    if (typeof pricing === "string") {
+      try {
+        pricingParsed = JSON.parse(pricing);
+      } catch (err) {
+        return res.status(400).json({ message: '"pricing" is not valid JSON' });
+      }
+    }
+
+    if (pricingParsed?.hourly) {
+      const vehicles = ["twoWheeler", "fourWheeler", "heavyWheeler"];
+
+      for (const v of vehicles) {
+        const slabs = pricingParsed?.hourly?.[v]?.slabs;
+
+        if (slabs && slabs.length > 0) {
+          // ✅ sort slabs (important)
+          slabs.sort((a, b) => a.fromHour - b.fromHour);
+
+          // ✅ first slab must be fixed
+          if (slabs[0].type !== "fixed" || slabs[0].fromHour !== 0) {
+            return res.status(400).json({
+              message: `${v} first slab must start from 0 and be fixed`
+            });
+          }
+        }
+      }
+    }
 
 
     // Parse address
@@ -255,7 +290,7 @@ if (pricingParsed?.hourly) {
     if (typeof location === 'string') {
       try {
         locationParsed = JSON.parse(location);
-      } catch {}
+      } catch { }
     }
 
     let coords;
@@ -312,11 +347,11 @@ if (pricingParsed?.hourly) {
             const result = await uploadFilePathToCloudinary(file.path, file.originalname, process.env.CLOUDINARY_UPLOAD_FOLDER);
             if (result?.secure_url) {
               photos.push(result.secure_url);
-              try { fs.unlinkSync(file.path); } catch {}
+              try { fs.unlinkSync(file.path); } catch { }
               continue;
             } else if (result?.url) {
               photos.push(result.url);
-              try { fs.unlinkSync(file.path); } catch {}
+              try { fs.unlinkSync(file.path); } catch { }
               continue;
             }
           } catch (err) {
@@ -353,113 +388,113 @@ if (pricingParsed?.hourly) {
 
     // for handle duration type parking
 
-if (registrationType === "duration") {
-  if (!startDateTime || !endDateTime) {
-    return res.status(400).json({
-      success: false,
-      message: "Start DateTime and End DateTime are required"
-    });
-  }
+    if (registrationType === "duration") {
+      if (!startDateTime || !endDateTime) {
+        return res.status(400).json({
+          success: false,
+          message: "Start DateTime and End DateTime are required"
+        });
+      }
 
-  if (new Date(endDateTime) <= new Date(startDateTime)) {
-    return res.status(400).json({
-      success: false,
-      message: "End DateTime must be greater than Start DateTime"
-    });
-  }
-}
+      if (new Date(endDateTime) <= new Date(startDateTime)) {
+        return res.status(400).json({
+          success: false,
+          message: "End DateTime must be greater than Start DateTime"
+        });
+      }
+    }
 
-// ✅ safe parse
-function parseJSONField(field) {
-  if (!field) return [];
+    // ✅ safe parse
+    function parseJSONField(field) {
+      if (!field) return [];
 
-  if (typeof field === "string") {
-    try {
-      return JSON.parse(field);
-    } catch {
+      if (typeof field === "string") {
+        try {
+          return JSON.parse(field);
+        } catch {
+          return [];
+        }
+      }
+
+      if (Array.isArray(field)) return field;
+
       return [];
     }
-  }
 
-  if (Array.isArray(field)) return field;
+    const pricingOverridesParsed = parseJSONField(req.body.pricingOverrides);
+    const slotOverridesParsed = parseJSONField(req.body.slotOverrides);
 
-  return [];
-}
+    // ✅ validation
+    function validateOverrides(pricingOverrides, slotOverrides) {
+      for (const p of pricingOverrides) {
+        if (!p.type) throw new Error("pricingOverride type required");
 
-const pricingOverridesParsed = parseJSONField(req.body.pricingOverrides);
-const slotOverridesParsed = parseJSONField(req.body.slotOverrides);
+        if (p.type === "day_of_week" && !Array.isArray(p.daysOfWeek)) {
+          throw new Error("daysOfWeek must be array");
+        }
 
-// ✅ validation
-function validateOverrides(pricingOverrides, slotOverrides) {
-  for (const p of pricingOverrides) {
-    if (!p.type) throw new Error("pricingOverride type required");
+        if (p.type === "date_range" && (!p.startDateTime || !p.endDateTime)) {
+          throw new Error("date range requires start & end");
+        }
+      }
 
-    if (p.type === "day_of_week" && !Array.isArray(p.daysOfWeek)) {
-      throw new Error("daysOfWeek must be array");
+      for (const s of slotOverrides) {
+        if (!s.totalSpots) throw new Error("slotOverride totalSpots required");
+
+        if (s.type === "day_of_week" && !Array.isArray(s.daysOfWeek)) {
+          throw new Error("slotOverride daysOfWeek must be array");
+        }
+      }
     }
 
-    if (p.type === "date_range" && (!p.startDateTime || !p.endDateTime)) {
-      throw new Error("date range requires start & end");
+    try {
+      validateOverrides(pricingOverridesParsed, slotOverridesParsed);
+    } catch (err) {
+      return res.status(400).json({ message: err.message });
     }
-  }
 
-  for (const s of slotOverrides) {
-    if (!s.totalSpots) throw new Error("slotOverride totalSpots required");
+    // ✅ normalize
+    const normalizedPricingOverrides = pricingOverridesParsed.map(p => ({
+      ...p,
+      startDateTime: p.startDateTime ? new Date(p.startDateTime) : undefined,
+      endDateTime: p.endDateTime ? new Date(p.endDateTime) : undefined,
+      daysOfWeek: p.daysOfWeek || []
+    }));
 
-    if (s.type === "day_of_week" && !Array.isArray(s.daysOfWeek)) {
-      throw new Error("slotOverride daysOfWeek must be array");
-    }
-  }
-}
+    const normalizedSlotOverrides = slotOverridesParsed.map(s => ({
+      ...s,
+      startDateTime: s.startDateTime ? new Date(s.startDateTime) : undefined,
+      endDateTime: s.endDateTime ? new Date(s.endDateTime) : undefined,
+      daysOfWeek: s.daysOfWeek || [],
+      totalSpots: Number(s.totalSpots)
+    }));
 
-try {
-  validateOverrides(pricingOverridesParsed, slotOverridesParsed);
-} catch (err) {
-  return res.status(400).json({ message: err.message });
-}
-
-// ✅ normalize
-const normalizedPricingOverrides = pricingOverridesParsed.map(p => ({
-  ...p,
-  startDateTime: p.startDateTime ? new Date(p.startDateTime) : undefined,
-  endDateTime: p.endDateTime ? new Date(p.endDateTime) : undefined,
-  daysOfWeek: p.daysOfWeek || []
-}));
-
-const normalizedSlotOverrides = slotOverridesParsed.map(s => ({
-  ...s,
-  startDateTime: s.startDateTime ? new Date(s.startDateTime) : undefined,
-  endDateTime: s.endDateTime ? new Date(s.endDateTime) : undefined,
-  daysOfWeek: s.daysOfWeek || [],
-  totalSpots: Number(s.totalSpots)
-}));
-
-const parkingSpace = new ParkingSpace({
-  owner: req.user._id,
-  title,
-  description,
-  location: { type: 'Point', coordinates: [lonNum, latNum] },
-  address: addressParsed,
-  pricePerHour,
-  priceParking,
-  totalSpots,
-  availableSpots: totalSpots, 
-  vehicleSpots: vehicleSpots || undefined,
-availableVehicleSpots: vehicleSpots || undefined,
-  availability: availabilityParsed,
-  amenities: amenitiesParsed,
-  photos,
-  discount: discountNum,
-   pricing: pricingParsed || {},
-pricingOverrides: normalizedPricingOverrides,
-slotOverrides: normalizedSlotOverrides,
-  registrationType:registrationType,
-startDateTime: registrationType === "duration" ? startDateTime : null,
-endDateTime: registrationType === "duration" ? endDateTime : null,
-lateFeePerHour: Number(lateFeePerHour) || 0,
-  pinkParking: pinkParking === true || pinkParking === 'true' || pinkParking === 1,
-  parkingType: ['government', 'private'].includes(parkingType) ? parkingType : 'private'
-});
+    const parkingSpace = new ParkingSpace({
+      owner: req.user._id,
+      title,
+      description,
+      location: { type: 'Point', coordinates: [lonNum, latNum] },
+      address: addressParsed,
+      pricePerHour,
+      priceParking,
+      totalSpots,
+      availableSpots: totalSpots,
+      vehicleSpots: vehicleSpots || undefined,
+      availableVehicleSpots: vehicleSpots || undefined,
+      availability: availabilityParsed,
+      amenities: amenitiesParsed,
+      photos,
+      discount: discountNum,
+      pricing: pricingParsed || {},
+      pricingOverrides: normalizedPricingOverrides,
+      slotOverrides: normalizedSlotOverrides,
+      registrationType: registrationType,
+      startDateTime: registrationType === "duration" ? startDateTime : null,
+      endDateTime: registrationType === "duration" ? endDateTime : null,
+      lateFeePerHour: Number(lateFeePerHour) || 0,
+      pinkParking: pinkParking === true || pinkParking === 'true' || pinkParking === 1,
+      parkingType: ['government', 'private'].includes(parkingType) ? parkingType : 'private'
+    });
 
     await parkingSpace.save();
 
@@ -521,15 +556,15 @@ export const updateParkingSpace = async (req, res) => {
     // ===============================
     const newRegistrationType = req.body.registrationType || parkingSpace.registrationType;
 
-if (req.body.pricing) {
-  if (typeof req.body.pricing === "string") {
-    try {
-      req.body.pricing = JSON.parse(req.body.pricing);
-    } catch {
-      return res.status(400).json({ message: "Invalid pricing JSON" });
+    if (req.body.pricing) {
+      if (typeof req.body.pricing === "string") {
+        try {
+          req.body.pricing = JSON.parse(req.body.pricing);
+        } catch {
+          return res.status(400).json({ message: "Invalid pricing JSON" });
+        }
+      }
     }
-  }
-}
 
     if (newRegistrationType === "duration") {
       const start = req.body.startDateTime || parkingSpace.startDateTime;
@@ -585,10 +620,10 @@ if (req.body.pricing) {
             const result = await uploadFilePathToCloudinary(file.path, file.originalname);
             if (result?.secure_url) {
               newPhotos.push(result.secure_url);
-              try { fs.unlinkSync(file.path); } catch {}
+              try { fs.unlinkSync(file.path); } catch { }
             } else if (result?.url) {
               newPhotos.push(result.url);
-              try { fs.unlinkSync(file.path); } catch {}
+              try { fs.unlinkSync(file.path); } catch { }
             }
           } catch (err) {
             console.error('Path upload failed:', err);
@@ -607,63 +642,63 @@ if (req.body.pricing) {
 
 
     // ===============================
-// ✅ NEW: HANDLE SLOT OVERRIDES
-// ===============================
-if (req.body.slotOverrides) {
-  if (!Array.isArray(req.body.slotOverrides)) {
-    return res.status(400).json({
-      message: "slotOverrides must be an array"
-    });
-  }
+    // ✅ NEW: HANDLE SLOT OVERRIDES
+    // ===============================
+    if (req.body.slotOverrides) {
+      if (!Array.isArray(req.body.slotOverrides)) {
+        return res.status(400).json({
+          message: "slotOverrides must be an array"
+        });
+      }
 
-  req.body.slotOverrides = req.body.slotOverrides.map((s) => {
-    const start = new Date(s.startDateTime);
-    const end = new Date(s.endDateTime);
+      req.body.slotOverrides = req.body.slotOverrides.map((s) => {
+        const start = new Date(s.startDateTime);
+        const end = new Date(s.endDateTime);
 
-    if (!start || !end || isNaN(start) || isNaN(end)) {
-      throw new Error("Invalid slotOverrides date format");
+        if (!start || !end || isNaN(start) || isNaN(end)) {
+          throw new Error("Invalid slotOverrides date format");
+        }
+
+        if (end <= start) {
+          throw new Error("slotOverrides endDateTime must be greater than startDateTime");
+        }
+
+        return {
+          startDateTime: start,
+          endDateTime: end,
+          totalSpots: Number(s.totalSpots)
+        };
+      });
     }
 
-    if (end <= start) {
-      throw new Error("slotOverrides endDateTime must be greater than startDateTime");
+
+    const vehicleTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
+
+    let bookedMap = {};
+
+    for (const type of vehicleTypes) {
+      bookedMap[type] = await Booking.countDocuments({
+        parkingSpace: parkingSpace._id,
+        vehicleType: type,
+        paymentStatus: "paid",
+        status: { $in: ['pending', 'accepted', 'confirmed', 'active', 'overdue'] }
+      });
     }
 
-    return {
-      startDateTime: start,
-      endDateTime: end,
-      totalSpots: Number(s.totalSpots)
-    };
-  });
-}
+    if (req.body.vehicleSpots) {
+      const newVehicleSpots = req.body.vehicleSpots;
 
+      let updatedAvailable = {};
 
-const vehicleTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
+      for (const type of vehicleTypes) {
+        const total = newVehicleSpots[type] || 0;
+        const booked = bookedMap[type] || 0;
 
-let bookedMap = {};
+        updatedAvailable[type] = Math.max(0, total - booked);
+      }
 
-for (const type of vehicleTypes) {
-  bookedMap[type] = await Booking.countDocuments({
-    parkingSpace: parkingSpace._id,
-    vehicleType: type,
-    paymentStatus: "paid",
-    status: { $in: ['pending','accepted','confirmed','active','overdue'] }
-  });
-}
-
-if (req.body.vehicleSpots) {
-  const newVehicleSpots = req.body.vehicleSpots;
-
-  let updatedAvailable = {};
-
-  for (const type of vehicleTypes) {
-    const total = newVehicleSpots[type] || 0;
-    const booked = bookedMap[type] || 0;
-
-    updatedAvailable[type] = Math.max(0, total - booked);
-  }
-
-  req.body.availableVehicleSpots = updatedAvailable;
-}
+      req.body.availableVehicleSpots = updatedAvailable;
+    }
 
     // ===============================
     // UPDATE DB (UNCHANGED)
@@ -684,8 +719,8 @@ if (req.body.vehicleSpots) {
         p?.startsWith('http')
           ? p
           : p?.startsWith('/')
-          ? `${req.protocol}://${req.get('host')}${p}`
-          : `${req.protocol}://${req.get('host')}/uploads/${p}`
+            ? `${req.protocol}://${req.get('host')}${p}`
+            : `${req.protocol}://${req.get('host')}/uploads/${p}`
       );
     }
 
@@ -762,51 +797,51 @@ export const deleteParkingSpace = async (req, res) => {
 export const getParkingSpaces = async (req, res) => {
   try {
     const { lat, lng, radius, startTime, endTime, onlyAvailable, rating, amenities, minPrice, maxPrice, minDiscount, hasOffer, pinkParkingOnly, parkingType } = req.query;
-let vehicleType = req.query.vehicleType;
+    let vehicleType = req.query.vehicleType;
     const query = { isDeleted: { $ne: true }, isOnline: true };
 
-//     if (rating) {
-//   query.rating = { $gte: Number(rating) };
-// }
+    //     if (rating) {
+    //   query.rating = { $gte: Number(rating) };
+    // }
 
-if (amenities) {
-  const amenitiesArray = amenities.split(',').map(a => a.trim().toLowerCase());
-  query.amenities = { $in: amenitiesArray };
-}
+    if (amenities) {
+      const amenitiesArray = amenities.split(',').map(a => a.trim().toLowerCase());
+      query.amenities = { $in: amenitiesArray };
+    }
 
-// if (minPrice || maxPrice) {
-//   query.pricePerHour = {};
+    // if (minPrice || maxPrice) {
+    //   query.pricePerHour = {};
 
-//   if (minPrice) query.pricePerHour.$gte = Number(minPrice);
-//   if (maxPrice) query.pricePerHour.$lte = Number(maxPrice);
-// }
+    //   if (minPrice) query.pricePerHour.$gte = Number(minPrice);
+    //   if (maxPrice) query.pricePerHour.$lte = Number(maxPrice);
+    // }
 
-if (minDiscount) {
-  query.discount = { $gte: Number(minDiscount) };
-}
-// 🎯 Offer Filter (ANY discount > 0)
-if (hasOffer === "true") {
-  query.discount = { $gt: 0 };
-}
+    if (minDiscount) {
+      query.discount = { $gte: Number(minDiscount) };
+    }
+    // 🎯 Offer Filter (ANY discount > 0)
+    if (hasOffer === "true") {
+      query.discount = { $gt: 0 };
+    }
 
-// Pink Parking filter
-// pinkParkingOnly=true -> show only pink spaces
-// female user -> show all (pink + normal)
-// male/unknown -> hide pink spaces
-if (pinkParkingOnly === 'true') {
-  query.pinkParking = true;
-}
+    // Pink Parking filter
+    // pinkParkingOnly=true -> show only pink spaces
+    // female user -> show all (pink + normal)
+    // male/unknown -> hide pink spaces
+    if (pinkParkingOnly === 'true') {
+      query.pinkParking = true;
+    }
 
-// Parking Type filter: parkingType=government | parkingType=private
-if (parkingType && ['government', 'private'].includes(parkingType)) {
-  query.parkingType = parkingType;
-}
-// } else {
-//   const userGender = req.user?.profile?.gender || req.user?.gender;
-//   if (userGender !== 'female') {
-//     query.pinkParking = { $ne: true };
-//   }
-// }
+    // Parking Type filter: parkingType=government | parkingType=private
+    if (parkingType && ['government', 'private'].includes(parkingType)) {
+      query.parkingType = parkingType;
+    }
+    // } else {
+    //   const userGender = req.user?.profile?.gender || req.user?.gender;
+    //   if (userGender !== 'female') {
+    //     query.pinkParking = { $ne: true };
+    //   }
+    // }
 
     if (lat && lng) {
       const maxDistance = radius ? parseInt(radius, 10) : 5000;
@@ -826,224 +861,218 @@ if (parkingType && ['government', 'private'].includes(parkingType)) {
         return res.status(400).json({ message: 'Invalid startTime or endTime' });
       }
 
-        query.$or = [
-    { registrationType: "permanent" },
-    {
-      registrationType: "duration",
-      startDateTime: { $lt: parsedEnd },
-      endDateTime: { $gt: parsedStart }
-    }
-  ];
+      query.$or = [
+        { registrationType: "permanent" },
+        {
+          registrationType: "duration",
+          startDateTime: { $lt: parsedEnd },
+          endDateTime: { $gt: parsedStart }
+        }
+      ];
     }
     const parkings = await ParkingSpace.find(query).populate('owner', 'name').lean();
 
     const parkingIds = parkings.map(p => p._id);
 
-const ratings = await Rating.aggregate([
-  { $match: { parkingSpace: { $in: parkingIds } } },
-  {
-    $group: {
-      _id: "$parkingSpace",
-      avgRating: { $avg: "$score" },
-      totalReviews: { $sum: 1 }
-    }
-  }
-]);
+    const ratings = await Rating.aggregate([
+      { $match: { parkingSpace: { $in: parkingIds } } },
+      {
+        $group: {
+          _id: "$parkingSpace",
+          avgRating: { $avg: "$score" },
+          totalReviews: { $sum: 1 }
+        }
+      }
+    ]);
 
-const ratingMap = {};
+    const ratingMap = {};
 
-ratings.forEach(r => {
-  ratingMap[r._id.toString()] = {
-    avgRating: r.avgRating,
-    totalReviews: r.totalReviews
-  };
-});
+    ratings.forEach(r => {
+      ratingMap[r._id.toString()] = {
+        avgRating: r.avgRating,
+        totalReviews: r.totalReviews
+      };
+    });
+
+    const config = await SystemConfig.findOne();
 
     const results = await Promise.all(
       parkings.map(async (p) => {
-const out = { ...p };
+        const out = { ...p };
         const ratingInfo = ratingMap[p._id.toString()] || {};
 
-out.rating = Number((ratingInfo.avgRating || 0).toFixed(1));
-out.totalReviews = ratingInfo.totalReviews || 0;
-        
+        out.rating = Number((ratingInfo.avgRating || 0).toFixed(1));
+        out.totalReviews = ratingInfo.totalReviews || 0;
+
         // ✅ Handle expiry
-const now = new Date();
+        const now = new Date();
 
+        if (p.registrationType === 'duration' && p.endDateTime && new Date(p.endDateTime) < now) {
+          await ParkingSpace.findByIdAndUpdate(p._id, {
+            isOnline: false,
+            isExpired: true
+          });
 
-if (p.registrationType === 'duration' && p.endDateTime && new Date(p.endDateTime) < now) {
-  await ParkingSpace.findByIdAndUpdate(p._id, {
-    isOnline: false,
-    isExpired: true
-  });
-
-  out.isOnline = false;
-  out.isExpired = true;
-}
-
+          out.isOnline = false;
+          out.isExpired = true;
+        }
 
         let totalSpots = Number(p.totalSpots ?? p.total_spots ?? p.slots ?? p.capacity ?? 0) || 0;
 
-// ✅ APPLY SLOT OVERRIDE (CORE FIX)
-const checkDate = parsedStart || new Date();
+        // ✅ APPLY SLOT OVERRIDE (CORE FIX)
+        const checkDate = parsedStart || new Date();
 
-// ✅ apply dynamic pricing
-const appliedPricing = getApplicablePricing(p, checkDate);
+        // ✅ apply dynamic pricing
+        const appliedPricing = getApplicablePricing(p, checkDate);
 
+        const appliedSpots = getApplicableSpots(p, checkDate);
 
-const appliedSpots = getApplicableSpots(p, checkDate);
+        // ✅ DO NOT overwrite original
+        out.pricing = appliedPricing;
 
-// ✅ DO NOT overwrite original
-out.pricing = appliedPricing;
+        // keep original total
+        out.totalSpots = p.totalSpots;
 
-// keep original total
-out.totalSpots = p.totalSpots;
+        // new field for override
+        out.dynamicTotalSpots = appliedSpots;
 
-// new field for override
-out.dynamicTotalSpots = appliedSpots;
+        if (parsedStart && parsedEnd) {
 
-// out.totalSpots = totalSpots;
+          const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active', 'overdue'];
 
-if (parsedStart && parsedEnd) {
+          const overlappingCount = await Booking.countDocuments({
+            parkingSpace: p._id,
+            $or: [
+              {
+                status: 'overdue'
+              },
+              {
+                bookingType: 'walkin',
+                paymentMode: 'pay_out',
+                status: 'active'
+              },
+              {
+                paymentStatus: "paid",
+                status: { $in: overlappingStatuses },
+                startTime: { $lt: parsedEnd },
+                sessionEndAt: { $gt: parsedStart }
+              }
+            ]
+          });
 
-  const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active', 'overdue'];
+          const vehicleTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
+          out.vehicleAvailability = {};
+          out.availableVehicleSpots = out.vehicleAvailability;
 
-const overlappingCount = await Booking.countDocuments({
-  parkingSpace: p._id,
-  $or: [
-    {
-      status: 'overdue'
-    },
-    {
-      bookingType: 'walkin',
-      paymentMode: 'pay_out',
-      status: 'active'
-    },
-    {
-      paymentStatus: "paid",
-      status: { $in: overlappingStatuses },
-      startTime: { $lt: parsedEnd },
-      sessionEndAt: { $gt: parsedStart }
-    }
-  ]
-});
+          for (const type of vehicleTypes) {
+            const total = p.vehicleSpots?.[type] || 0;
+            if (!total) {
+              out.vehicleAvailability[type] = 0;
+              continue;
+            }
 
+            const booked = await Booking.countDocuments({
+              parkingSpace: p._id,
+              vehicleType: type,
+              $or: [
+                { status: 'overdue' },
+                {
+                  bookingType: 'walkin',
+                  paymentMode: 'pay_out',
+                  status: 'active',
+                },
+                {
+                  paymentStatus: "paid",
+                  status: { $in: ['pending', 'accepted', 'confirmed', 'active', 'overdue'] },
+                  startTime: { $lt: parsedEnd },
+                  sessionEndAt: { $gt: parsedStart },
+                },
+              ]
+            });
 
-const vehicleTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
-out.vehicleAvailability = {};
-out.availableVehicleSpots = out.vehicleAvailability;
+            const reservedForType = getReservedSlots(p, total, config);
+            out.vehicleAvailability[type] = Math.max(0, total - booked - reservedForType);
+          }
 
-for (const type of vehicleTypes) {
+          // ✅ vehicle-wise logic (if exists)
+          if (
+            !vehicleType ||
+            vehicleType === "undefined" ||
+            vehicleType === "null" ||
+            vehicleType === ""
+          ) {
+            vehicleType = null;
+          }
 
-  const total = p.vehicleSpots?.[type] || 0;
+          const allowedTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
 
-  if (!total) {
-    out.vehicleAvailability[type] = 0;
-    continue;
-  }
+          if (vehicleType && !allowedTypes.includes(vehicleType)) {
+            vehicleType = null;
+          }
 
-  const booked = await Booking.countDocuments({
-    parkingSpace: p._id,
-    vehicleType: type,
-    $or: [
-      { status: 'overdue' },
-      {
-        bookingType: 'walkin',
-        paymentMode: 'pay_out',
-        status: 'active',
-      },
-      {
-        paymentStatus: "paid",
-        status: { $in: ['pending','accepted','confirmed','active','overdue'] },
-        startTime: { $lt: parsedEnd },
-        sessionEndAt: { $gt: parsedStart },
-      },
-    ]
-  });
+          // ✅ vehicle-wise logic (if exists)
+          if (p.vehicleSpots && Object.keys(p.vehicleSpots).length > 0) {
 
-  out.vehicleAvailability[type] = Math.max(0, total - booked);
-}
-// ✅ vehicle-wise logic (if exists)
-if (
-  !vehicleType ||
-  vehicleType === "undefined" ||
-  vehicleType === "null" ||
-  vehicleType === ""
-) {
-  vehicleType = null;
-}
+            // 👉 CASE 1: vehicleType PROVIDED
+            if (vehicleType && p.vehicleSpots && p.vehicleSpots[vehicleType]) {
+              const baseVehicleSpots = p.vehicleSpots[vehicleType];
 
-const allowedTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
+              const bookedCount = await Booking.countDocuments({
+                parkingSpace: p._id,
+                vehicleType: vehicleType,
+                $or: [
+                  { status: 'overdue' },
+                  {
+                    bookingType: 'walkin',
+                    paymentMode: 'pay_out',
+                    status: 'active',
+                  },
+                  {
+                    status: { $in: ['pending', 'accepted', 'confirmed', 'active', 'overdue'] },
+                    paymentStatus: "paid",
+                    startTime: { $lt: parsedEnd },
+                    sessionEndAt: { $gt: parsedStart },
+                  },
+                ]
+              });
 
-if (vehicleType && !allowedTypes.includes(vehicleType)) {
-  vehicleType = null;
-}
+              const reservedForType = getReservedSlots(p, baseVehicleSpots, config);
+              out.availableSpots = Math.max(0, baseVehicleSpots - bookedCount - reservedForType);
 
-// ✅ vehicle-wise logic (if exists)
-if (p.vehicleSpots && Object.keys(p.vehicleSpots).length > 0) {
+              out.selectedVehicleType = vehicleType;
+              out.totalVehicleSpots = baseVehicleSpots;
+            }
+            // 👉 CASE 2: NO vehicleType → RETURN TOTAL
+            else {
+              const reservedForTotal = getReservedSlots(p, appliedSpots, config);
+              out.availableSpots = Math.max(0, appliedSpots - overlappingCount - reservedForTotal);
 
-  // 👉 CASE 1: vehicleType PROVIDED
-if (vehicleType && p.vehicleSpots && p.vehicleSpots[vehicleType]) {
+              out.selectedVehicleType = null;
+              out.totalVehicleSpots = null;
+            }
 
-  // ✅ SAME AS getMyParkingSpaces
-  const baseVehicleSpots = p.vehicleSpots[vehicleType];
+          } else {
+            // ✅ fallback old system
+            const reservedForTotal = getReservedSlots(p, appliedSpots, config);
+            out.availableSpots = Math.max(0, appliedSpots - overlappingCount - reservedForTotal);
+          }
 
-  const bookedCount = await Booking.countDocuments({
-    parkingSpace: p._id,
-    vehicleType: vehicleType,
-    $or: [
-      { status: 'overdue' },
-      {
-        bookingType: 'walkin',
-        paymentMode: 'pay_out',
-        status: 'active',
-      },
-      {
-        status: { $in: ['pending','accepted','confirmed','active','overdue'] },
-        paymentStatus: "paid",
-        startTime: { $lt: parsedEnd },
-        sessionEndAt: { $gt: parsedStart },
-      },
-    ]
-  });
+        } else {
+          out.availableSpots = await getActiveSlotAvailability(p, null, totalSpots, config);
 
-  out.availableSpots = Math.max(0, baseVehicleSpots - bookedCount);
-  
-
-  out.selectedVehicleType = vehicleType;
-  out.totalVehicleSpots = baseVehicleSpots;
-
-}
-
-  // 👉 CASE 2: NO vehicleType → RETURN TOTAL
-  else {
-
-    // const overlappingCount = await Booking.countDocuments({
-    //   parkingSpace: p._id,
-    //   status: { $in: ['pending','accepted','confirmed','active','overdue'] },
-    //   paymentStatus: "paid",
-
-    //   $or: [
-    //     { startTime: { $lt: parsedEnd }, sessionEndAt: { $gt: parsedStart } },
-    //     { status: "overdue" }
-    //   ]
-    // });
-
-    out.availableSpots = Math.max(0, appliedSpots - overlappingCount);
-
-    // optional info
-    out.selectedVehicleType = null;
-    out.totalVehicleSpots = null;
-  }
-
-} else {
-  // ✅ fallback old system
-  out.availableSpots = Math.max(0, appliedSpots - overlappingCount);
-}
-
-} else {
-  out.availableSpots = await getActiveSlotAvailability(p, null, totalSpots);
-}
+          // ✅ Dynamically populate vehicle-wise availability when parsedStart and parsedEnd are not provided
+          const vehicleTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
+          out.vehicleAvailability = {};
+          out.availableVehicleSpots = out.vehicleAvailability;
+          for (const type of vehicleTypes) {
+            const total = p.vehicleSpots?.[type] || 0;
+            if (!total) {
+              out.vehicleAvailability[type] = 0;
+              continue;
+            }
+            out.vehicleAvailability[type] = await getActiveSlotAvailability(p, type, total, config);
+          }
+        }
         if (Array.isArray(out.photos)) {
           out.photos = out.photos.map(ph =>
             typeof ph === 'string'
@@ -1058,48 +1087,48 @@ if (vehicleType && p.vehicleSpots && p.vehicleSpots[vehicleType]) {
     let filtered = results;
     if (minPrice || maxPrice) {
 
-filtered = filtered.filter(space=>{
+      filtered = filtered.filter(space => {
 
- let selectedVehicle =
-   vehicleType || "fourWheeler";
+        let selectedVehicle =
+          vehicleType || "fourWheeler";
 
- // dynamic pricing already assigned:
- const slabs =
-   space?.pricing?.hourly?.[selectedVehicle]?.slabs || [];
+        // dynamic pricing already assigned:
+        const slabs =
+          space?.pricing?.hourly?.[selectedVehicle]?.slabs || [];
 
- if(!slabs.length) return false;
+        if (!slabs.length) return false;
 
- // use starting hourly price (first slab)
- const basePrice =
-   Number(slabs[0].price || 0);
+        // use starting hourly price (first slab)
+        const basePrice =
+          Number(slabs[0].price || 0);
 
- if(
-   minPrice &&
-   basePrice < Number(minPrice)
- ){
-   return false;
- }
+        if (
+          minPrice &&
+          basePrice < Number(minPrice)
+        ) {
+          return false;
+        }
 
- if(
-   maxPrice &&
-   basePrice > Number(maxPrice)
- ){
-   return false;
- }
+        if (
+          maxPrice &&
+          basePrice > Number(maxPrice)
+        ) {
+          return false;
+        }
 
- return true;
+        return true;
 
-});
+      });
 
-}
+    }
     if (parsedStart && parsedEnd && onlyAvailable === 'true') {
       filtered = results.filter(r => r.availableSpots > 0);
     }
 
     filtered.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-if (rating) {
-  filtered = filtered.filter(r => r.rating >= Number(rating));
-}
+    if (rating) {
+      filtered = filtered.filter(r => r.rating >= Number(rating));
+    }
     res.json(filtered);
   } catch (err) {
     console.error('[getParkingSpaces] error:', err);
@@ -1118,34 +1147,50 @@ export const getParkingSpaceById = async (req, res) => {
 
     const obj = parkingSpace.toObject();
     if (Array.isArray(obj.photos)) {
-// ✅ Handle expiry
-const now = new Date();
+      // ✅ Handle expiry
+      const now = new Date();
 
-if (obj.registrationType === 'duration' && obj.endDateTime && new Date(obj.endDateTime) < now) {
-  await ParkingSpace.findByIdAndUpdate(obj._id, {
-    isOnline: false,
-    isExpired: true
-  });
+      if (obj.registrationType === 'duration' && obj.endDateTime && new Date(obj.endDateTime) < now) {
+        await ParkingSpace.findByIdAndUpdate(obj._id, {
+          isOnline: false,
+          isExpired: true
+        });
 
-  obj.isOnline = false;
-  obj.isExpired = true;
-}
+        obj.isOnline = false;
+        obj.isExpired = true;
+      }
 
-// ✅ Fix photos mapping
-if (Array.isArray(obj.photos)) {
-  obj.photos = obj.photos.map(p =>
-    p?.startsWith('http')
-      ? p
-      : p?.startsWith('/')
-      ? `${req.protocol}://${req.get('host')}${p}`
-      : `${req.protocol}://${req.get('host')}/uploads/${p}`
-  );
-}
+      // ✅ Fix photos mapping
+      if (Array.isArray(obj.photos)) {
+        obj.photos = obj.photos.map(p =>
+          p?.startsWith('http')
+            ? p
+            : p?.startsWith('/')
+              ? `${req.protocol}://${req.get('host')}${p}`
+              : `${req.protocol}://${req.get('host')}/uploads/${p}`
+        );
+      }
+    }
+
+    // ✅ Dynamically calculate available spots and available vehicle spots (excluding reserved percentage)
+    const config = await SystemConfig.findOne();
+    const totalSpots = Number(parkingSpace.totalSpots ?? 1);
+    obj.availableSpots = await getActiveSlotAvailability(parkingSpace, null, totalSpots, config);
+
+    const vehicleTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
+    obj.availableVehicleSpots = {};
+    for (const type of vehicleTypes) {
+      const total = parkingSpace.vehicleSpots?.[type] || 0;
+      if (!total) {
+        obj.availableVehicleSpots[type] = 0;
+        continue;
+      }
+      obj.availableVehicleSpots[type] = await getActiveSlotAvailability(parkingSpace, type, total, config);
     }
 
     res.json(obj);
   } catch (error) {
-    res.status(500).json({ message: 'Failed to get parking space' });
+    res.status(500).json({ message: 'Failed to get parking space', error: error.message });
   }
 };
 
@@ -1154,7 +1199,7 @@ if (Array.isArray(obj.photos)) {
 //   try {
 //     const { startTime, endTime, startDate, endDate } = req.query;
 
-    
+
 
 //     const parkingSpaces = await ParkingSpace.find({
 //       owner: req.user._id,
@@ -1312,13 +1357,13 @@ export const getMyParkingSpaces = async (req, res) => {
 
         let totalSpots;
 
-if (vehicleType && ps.vehicleSpots && ps.vehicleSpots[vehicleType]) {
-  // 👉 vehicle specific
-  totalSpots = ps.vehicleSpots[vehicleType];
-} else {
-  // 👉 total (NO vehicleType)
-  totalSpots = appliedSpots || Number(ps.totalSpots || 0);
-}
+        if (vehicleType && ps.vehicleSpots && ps.vehicleSpots[vehicleType]) {
+          // 👉 vehicle specific
+          totalSpots = ps.vehicleSpots[vehicleType];
+        } else {
+          // 👉 total (NO vehicleType)
+          totalSpots = appliedSpots || Number(ps.totalSpots || 0);
+        }
 
         if (parsedStart && parsedEnd) {
 
@@ -1374,8 +1419,8 @@ if (vehicleType && ps.vehicleSpots && ps.vehicleSpots[vehicleType]) {
             p?.startsWith('http')
               ? p
               : p?.startsWith('/')
-              ? `${req.protocol}://${req.get('host')}${p}`
-              : `${req.protocol}://${req.get('host')}/uploads/${p}`
+                ? `${req.protocol}://${req.get('host')}${p}`
+                : `${req.protocol}://${req.get('host')}/uploads/${p}`
           );
         }
 
@@ -1443,7 +1488,7 @@ export const updateParkingSlots = async (req, res) => {
     // Re-apply photo URL normalization for response consistency
     if (Array.isArray(psObj.photos)) {
       psObj.photos = psObj.photos.map(p =>
-        p?.startsWith('http' ) ? p : p?.startsWith('/') ? `${req.protocol}://${req.get('host')}${p}` : `${req.protocol}://${req.get('host')}/uploads/${p}`
+        p?.startsWith('http') ? p : p?.startsWith('/') ? `${req.protocol}://${req.get('host')}${p}` : `${req.protocol}://${req.get('host')}/uploads/${p}`
       );
     }
 

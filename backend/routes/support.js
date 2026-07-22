@@ -1,6 +1,6 @@
 import express from "express";
 import jwt from "jsonwebtoken";
-import { respond } from "../chatsupport/ai/ai.service.js";
+import { respond } from "../modules/chatsupport/ai/ai.service.js";
 import User from "../models/User.js";
 import { Message } from "../models/Message.js";
 import { SupportSession } from "../models/SupportSession.js";

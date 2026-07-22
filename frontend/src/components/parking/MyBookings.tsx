@@ -1489,6 +1489,7 @@ type Refund = {
 
 type Booking = {
   _id: string;
+  createdAt?: string;
   parkingSpace: any | null;
   startTime?: string | null;
   endTime?: string | null;
@@ -1532,6 +1533,51 @@ const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ?? window.location.origin;
 const API_BASE = import.meta.env.VITE_BASE_URL ?? "";
 const RZP_KEY = import.meta.env.VITE_RAZORPAY_KEY;
 
+const PaymentPendingTimer: React.FC<{ booking: Booking; onExpire: () => void }> = ({ booking, onExpire }) => {
+  const [timeLeft, setTimeLeft] = useState(() => {
+    const expiresAt = new Date(booking.createdAt || Date.now()).getTime() + 90 * 1000;
+    return Math.max(0, expiresAt - Date.now());
+  });
+
+  useEffect(() => {
+    if (timeLeft <= 0) {
+      onExpire();
+      return;
+    }
+    const timer = setInterval(() => {
+      const expiresAt = new Date(booking.createdAt || Date.now()).getTime() + 90 * 1000;
+      const ms = Math.max(0, expiresAt - Date.now());
+      setTimeLeft(ms);
+      if (ms <= 0) {
+        clearInterval(timer);
+        onExpire();
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [booking.createdAt, timeLeft, onExpire]);
+
+  if (timeLeft <= 0) {
+    return (
+      <div className="flex items-center gap-2.5 rounded-xl bg-red-50 border border-red-100 px-3.5 py-2.5 mt-2">
+        <FaTimesCircle className="text-red-500 shrink-0 text-xs" />
+        <span className="text-[12px] font-bold text-red-700">Transaction failed — reservation expired</span>
+      </div>
+    );
+  }
+
+  const s = Math.floor(timeLeft / 1000);
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return (
+    <div className="flex items-center gap-2.5 rounded-xl bg-amber-50 border border-amber-100 px-3.5 py-2.5 mt-2">
+      <MdTimer className="text-amber-500 shrink-0 text-xs" />
+      <span className="text-[12px] font-bold text-amber-700">
+        Payment pending — expires in {m}:{sec.toString().padStart(2, '0')}
+      </span>
+    </div>
+  );
+};
+
 const MyBookings: React.FC = () => {
   const { user } = useAuth();
   const authUserId = user?.id || user?._id || "";
@@ -1541,6 +1587,7 @@ const MyBookings: React.FC = () => {
   const navigate = useNavigate();
   const socketRef = useRef<any>(null);
   const [activeTab, setActiveTab] = useState("all");
+  const [expiredBookings, setExpiredBookings] = useState<Record<string, boolean>>({});
 
   // store OTPs generated/returned by server keyed by bookingId
   const [generatedOtps, setGeneratedOtps] = useState<Record<string, { otp: string; expiresAt?: string }>>({});
@@ -2545,7 +2592,8 @@ socketRef.current.on("booking-completed", (payload: any) => {
             const generated = generatedOtps[booking._id] ?? (booking.secondOtp ? { otp: booking.secondOtp, expiresAt: booking.secondOtpExpires } : undefined);
 
             const payableStatuses = ['pending', 'accepted', 'confirmed'];
-            const showPayNow = booking.paymentStatus === 'pending' && payableStatuses.includes(booking.status || '');
+            const isExpiredLocally = expiredBookings[booking._id];
+            const showPayNow = booking.paymentStatus === 'pending' && payableStatuses.includes(booking.status || '') && !isExpiredLocally;
 
             const overdueMs = !isNaN(endTs) ? Math.max(0, now - endTs) : 0;
             const overdueHours = overdueMs > 0 ? Math.ceil(overdueMs / (1000 * 60 * 60)) : 0;
@@ -2745,9 +2793,15 @@ socketRef.current.on("booking-completed", (payload: any) => {
                     </div>
                   )}
                   {showPayNow && (
-                    <div className="flex items-center gap-2.5 rounded-xl bg-amber-50 border border-amber-100 px-3.5 py-2.5">
-                      <FaMoneyBillWave className="text-amber-500 shrink-0 text-xs" />
-                      <span className="text-[12px] font-bold text-amber-700">Payment pending — confirm your booking</span>
+                    <PaymentPendingTimer 
+                      booking={booking} 
+                      onExpire={() => setExpiredBookings(prev => ({...prev, [booking._id]: true}))} 
+                    />
+                  )}
+                  {expiredBookings[booking._id] && booking.paymentStatus === 'pending' && (
+                    <div className="flex items-center gap-2.5 rounded-xl bg-red-50 border border-red-100 px-3.5 py-2.5 mt-2">
+                      <FaTimesCircle className="text-red-500 shrink-0 text-xs" />
+                      <span className="text-[12px] font-bold text-red-700">Transaction failed — reservation expired</span>
                     </div>
                   )}
                   {hasRefund && (
@@ -2914,15 +2968,23 @@ socketRef.current.on("booking-completed", (payload: any) => {
                     </>
                   )}
 
-                  {['pending','accepted','confirmed'].includes(booking.status ?? '') && canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
+                  {['pending','accepted','confirmed'].includes(booking.status ?? '') && booking.paymentStatus === 'paid' && canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
                     <button type="button" onClick={() => handleCancelBooking(booking)}
                       className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 bg-red-50 py-3 text-[13px] font-bold text-red-600 hover:bg-red-100 active:scale-[0.98] transition-all">
                       <FaTimesCircle className="text-xs" />
                       Cancel — Refund ₹{refundAmount.toFixed(2)} ({refundPercent}%)
                     </button>
                   )}
+                  
+                  {booking.paymentStatus === 'pending' && ['pending','accepted','confirmed'].includes(booking.status ?? '') && !expiredBookings[booking._id] && (
+                    <button type="button" onClick={() => handleCancelBooking(booking)}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 bg-red-50 py-3 text-[13px] font-bold text-red-600 hover:bg-red-100 active:scale-[0.98] transition-all">
+                      <FaTimesCircle className="text-xs" />
+                      Cancel Booking
+                    </button>
+                  )}
 
-                  {['pending','accepted','confirmed'].includes(booking.status ?? '') && !canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
+                  {['pending','accepted','confirmed'].includes(booking.status ?? '') && booking.paymentStatus === 'paid' && !canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
                     <p className="text-center text-[11px] font-semibold text-red-400 py-1">
                       Cancellation not available within 1h of start
                     </p>
