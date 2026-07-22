@@ -5,10 +5,10 @@ import { toast } from 'react-toastify';
 import SEO from '../components/SEO';
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import { auth } from "../firebase";
-import { LockKeyhole, Eye, EyeOff } from 'lucide-react';
+import { LockKeyhole, Eye, EyeOff, Sparkles, ShieldCheck, Car, MapPin, ArrowRight } from 'lucide-react';
 import { FcGoogle } from "react-icons/fc";
-
-
+import appLogo from '../assest/app_logo.png';
+import feature1 from '../assest/feature1.jpg';
 
 export default function Login() {
   const [formData, setFormData] = useState({
@@ -33,14 +33,13 @@ export default function Login() {
   }, []);
   const { user } = useAuth();
 
-useEffect(() => {
-  if (!user) return;
+  useEffect(() => {
+    if (!user) return;
 
-  if (user.isSuperAdmin) {
-    navigate("/super-admin", { replace: true });
-  }
-
-}, [user]);
+    if (user.isSuperAdmin) {
+      navigate("/super-admin", { replace: true });
+    }
+  }, [user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,45 +57,41 @@ useEffect(() => {
 
       toast.success('Login successful!');
       navigate('/', { replace: true });
-    }catch (error: any) {
-  const message =
-    error?.response?.data?.message || // axios case
-    error?.message ||                // fetch / thrown error
-    "Something went wrong";
+    } catch (error: any) {
+      const message =
+        error?.response?.data?.message || // axios case
+        error?.message ||                // fetch / thrown error
+        "Something went wrong";
 
-  toast.error(message);
-} finally {
+      toast.error(message);
+    } finally {
       setLoading(false);
     }
   };
 
+  const handleGoogleLogin = async () => {
+    setLoading(true);
 
+    try {
+      const provider = new GoogleAuthProvider();
+      const result = await signInWithPopup(auth, provider);
+      const idToken = await result.user.getIdToken();
 
-const handleGoogleLogin = async () => {
-  setLoading(true);
+      // Send Firebase token to backend
+      await googleLogin(idToken);
 
-  try {
-    const provider = new GoogleAuthProvider();
+      localStorage.setItem('rememberMe', String(rememberMe));
+      if (!rememberMe) localStorage.removeItem('rememberedEmail');
 
-    const result = await signInWithPopup(auth, provider);
+      toast.success('Google login successful!');
+      navigate('/', { replace: true });
 
-    const idToken = await result.user.getIdToken();
-
-    // ✅ send Firebase token to backend
-    await googleLogin(idToken);
-
-    localStorage.setItem('rememberMe', String(rememberMe));
-    if (!rememberMe) localStorage.removeItem('rememberedEmail');
-
-    toast.success('Google login successful!');
-    navigate('/', { replace: true });
-
-  } catch (error: any) {
-    toast.error(error?.message || 'Google login failed');
-  } finally {
-    setLoading(false);
-  }
-};
+    } catch (error: any) {
+      toast.error(error?.message || 'Google login failed');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <>
@@ -107,158 +102,165 @@ const handleGoogleLogin = async () => {
         url="https://parking.slogsolutions.com/login"
         noIndex={true}
       />
-    <div className=" min-h-screen flex flex-col justify-center py-12 sm:px-6 lg:px-8  ">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="flex justify-center">
-          <div className="bg-red-100 p-3 rounded-full">
-            <LockKeyhole className="h-8 w-8 text-red-600" />
+      <div className="min-h-screen w-full grid lg:grid-cols-2 bg-slate-950 text-slate-900">
+        {/* Left Side: Brand Visual Showcase */}
+        <div className="relative hidden lg:flex flex-col justify-between p-12 overflow-hidden bg-slate-900 text-white">
+          <img
+            src={feature1}
+            alt="Parking Background"
+            className="absolute inset-0 h-full w-full object-cover opacity-30 mix-blend-overlay"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-slate-900/40" />
+
+          {/* Top Brand Tag */}
+          <div className="relative z-10 flex items-center gap-3">
+            <img src={appLogo} alt="ParkYourVehicle" className="h-10 w-10 rounded-2xl border border-slate-700 shadow-md" />
+            <span className="text-xl font-black tracking-tight text-white">ParkYourVehicle</span>
+          </div>
+
+          {/* Middle Content */}
+          <div className="relative z-10 my-auto max-w-lg space-y-6">
+            <div className="inline-flex items-center gap-2 rounded-full border border-rose-500/30 bg-rose-500/10 px-4 py-1.5 text-xs font-black uppercase tracking-widest text-rose-400 backdrop-blur-md">
+              <Sparkles size={14} className="animate-pulse text-rose-400" />
+              Smart Mobility & Parking
+            </div>
+            <h1 className="text-4xl lg:text-5xl font-black leading-tight tracking-tight text-white">
+              Instant parking reservations in seconds.
+            </h1>
+            <p className="text-base text-slate-300 leading-relaxed font-medium">
+              Join thousands of drivers accessing verified parking spaces, live slot tracking, and turn-by-turn entrance guidance.
+            </p>
+
+            <div className="grid grid-cols-2 gap-4 pt-4">
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 backdrop-blur-md">
+                <ShieldCheck size={20} className="text-rose-400 mb-2" />
+                <p className="text-sm font-black text-white">100% Guaranteed</p>
+                <p className="text-xs text-slate-400 font-medium">Reserved space waiting for you</p>
+              </div>
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 backdrop-blur-md">
+                <MapPin size={20} className="text-amber-400 mb-2" />
+                <p className="text-sm font-black text-white">Real-Time GPS</p>
+                <p className="text-xs text-slate-400 font-medium">Turn-by-turn entrance navigation</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Footer Note */}
+          <div className="relative z-10 text-xs font-semibold text-slate-400">
+            © {new Date().getFullYear()} ParkYourVehicle. All rights reserved.
           </div>
         </div>
-        <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-          Welcome Back
-        </h2>
-        <p className="mt-2 text-center text-sm text-gray-600">
-          Sign in to access your account
-        </p>
-      </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-4 shadow-lg shadow-red-100/50 sm:rounded-xl sm:px-10 border border-red-100">
-          <form className="space-y-6" onSubmit={handleSubmit}>
-            {/* Email */}
-            <div>
-              <label
-                htmlFor="email"
-                className="block text-sm font-medium text-gray-700"
-              >
-                Email address
-              </label>
-              <div className="mt-1">
+        {/* Right Side: Full Screen Login Form Container */}
+        <div className="flex min-h-screen w-full items-center justify-center bg-slate-50 p-6 sm:p-12 lg:p-16">
+          <div className="w-full max-w-md space-y-8 bg-white p-8 sm:p-10 rounded-3xl shadow-xl border border-slate-100">
+            <div className="text-center">
+              <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-rose-50 border border-rose-100 text-rose-600 shadow-sm">
+                <LockKeyhole className="h-7 w-7" />
+              </div>
+              <h2 className="mt-4 text-3xl font-black tracking-tight text-slate-900">Welcome back</h2>
+              <p className="mt-1.5 text-xs font-bold text-slate-500">Sign in to manage your parking bookings</p>
+            </div>
+
+            <form className="space-y-5" onSubmit={handleSubmit}>
+              <div>
+                <label htmlFor="email" className="block text-xs font-black uppercase tracking-wider text-slate-700">
+                  Email address
+                </label>
                 <input
                   id="email"
                   name="email"
                   type="email"
                   required
                   autoComplete="email"
-                  className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all duration-200"
+                  className="mt-1.5 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 transition-all"
                   value={formData.email}
-                  onChange={(e) =>
-                    setFormData({ ...formData, email: e.target.value })
-                  }
-                  placeholder="Enter your email"
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  placeholder="name@example.com"
                 />
               </div>
-            </div>
 
-            {/* Password */}
-            <div>
-              <label
-                htmlFor="password"
-                className="block text-sm font-medium text-gray-700"
-              >
-                Password
-              </label>
-              <div className="mt-1 relative">
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  autoComplete="current-password"
-                  className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all duration-200 pr-10"
-                  value={formData.password}
-                  onChange={(e) =>
-                    setFormData({ ...formData, password: e.target.value })
-                  }
-                  placeholder="Enter your password"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-500 hover:text-gray-700"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  tabIndex={-1}
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-5 w-5" />
-                  ) : (
-                    <Eye className="h-5 w-5" />
-                  )}
-                </button>
+              <div>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="password" className="block text-xs font-black uppercase tracking-wider text-slate-700">
+                    Password
+                  </label>
+                  <Link to="/forgot-password" className="text-xs font-extrabold text-rose-600 hover:text-rose-500 transition-colors">
+                    Forgot password?
+                  </Link>
+                </div>
+                <div className="mt-1.5 relative">
+                  <input
+                    id="password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    className="block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 transition-all pr-12"
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    placeholder="••••••••"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600"
+                    tabIndex={-1}
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
               </div>
-            </div>
 
-            {/* Remember Me + Forgot Password */}
-            <div className="flex items-center justify-between">
-              <label className="flex items-center space-x-2 text-sm text-gray-700 select-none">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-gray-300 text-red-600 focus:ring-red-500"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                />
-                <span>Remember me</span>
-              </label>
-
-              <div className="text-sm">
-                <Link
-                  to="/forgot-password"
-                  className="font-medium text-red-600 hover:text-red-500 transition-colors duration-200"
-                >
-                  Forgot your password?
-                </Link>
+              <div className="flex items-center">
+                <label className="flex items-center gap-2.5 text-xs font-bold text-slate-600 select-none cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 rounded-md border-slate-300 text-rose-600 focus:ring-rose-500"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                  />
+                  <span>Remember me on this device</span>
+                </label>
               </div>
-            </div>
 
-            {/* Submit */}
-            <div>
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50 transition-all duration-200"
+                className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-500 text-sm font-black text-white shadow-lg shadow-rose-600/30 hover:shadow-xl hover:shadow-rose-600/40 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 transition-all duration-200"
               >
-                {loading ? 'Signing in...' : 'Sign in'}
+                <span>{loading ? 'Signing in...' : 'Sign In'}</span>
+                <ArrowRight size={16} />
               </button>
-            </div>
-          </form>
+            </form>
 
-          {/* Divider */}
-          <div className="mt-6">
-            <div className="relative">
+            <div className="relative my-6">
               <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-red-200" />
+                <div className="w-full border-t border-slate-200" />
               </div>
-              <div className="relative flex justify-center text-sm">
-                <span className="px-2 bg-white text-red-500">
-                  Or continue with
-                </span>
+              <div className="relative flex justify-center text-xs uppercase tracking-widest font-black text-slate-400">
+                <span className="bg-white px-3">Or continue with</span>
               </div>
             </div>
 
-            <div className="mt-6 flex justify-center">
-<button
-  type="button"
-  onClick={handleGoogleLogin}
-  className="w-full flex items-center justify-center gap-3 py-2.5 px-4 border border-gray-300 rounded-lg shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
->
-  <FcGoogle className="h-5 w-5" />
-  Sign in with Google
-</button>
-            </div>
-          </div>
-
-          <p className="mt-6 text-center text-sm text-gray-600">
-            Don’t have an account?{' '}
-            <Link
-              to="/register"
-              className="font-medium text-red-600 hover:text-red-500 transition-colors duration-200"
+            <button
+              type="button"
+              onClick={handleGoogleLogin}
+              className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-2xl border border-slate-200 bg-white text-xs font-black text-slate-700 shadow-sm hover:bg-slate-50 transition-all"
             >
-              Register here
-            </Link>
-          </p>
+              <FcGoogle className="h-5 w-5" />
+              <span>Sign in with Google</span>
+            </button>
+
+            <p className="text-center text-xs font-bold text-slate-600">
+              Don’t have an account?{' '}
+              <Link to="/register" className="font-black text-rose-600 hover:text-rose-500 transition-colors">
+                Register here
+              </Link>
+            </p>
+          </div>
         </div>
       </div>
-    </div>
     </>
   );
 }
