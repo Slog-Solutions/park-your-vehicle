@@ -103,6 +103,27 @@ export const getBanners = async (req, res) => {
 };
 
 //
+// ✅ GET ALL BANNERS (ADMIN)
+//
+export const getAdminBanners = async (req, res) => {
+  try {
+    const banners = await Banner.find()
+      .sort({ order: 1, createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      data: banners,
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch admin banners",
+    });
+  }
+};
+
+//
 // ✅ TOGGLE ACTIVE
 //
 export const toggleBanner = async (req, res) => {
@@ -156,6 +177,40 @@ export const deleteBanner = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Error deleting banner",
+    });
+  }
+};
+
+//
+// ✅ UPDATE ORDER
+//
+export const updateBannerOrder = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { order } = req.body;
+
+    const banner = await Banner.findById(id);
+    if (!banner) {
+      return res.status(404).json({
+        success: false,
+        message: "Banner not found",
+      });
+    }
+
+    banner.order = Number(order) || 0;
+    await banner.save();
+
+    await clearBannerCache();
+
+    return res.status(200).json({
+      success: true,
+      message: "Banner order updated",
+      data: banner,
+    });
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: "Error updating banner order",
     });
   }
 };

@@ -7,7 +7,7 @@ import { Dashboard } from './components/dashboard/Dashboard';
 import { Sidebar } from './components/layout/Sidebar';
 import { BottomNav } from './components/layout/BottomNav';
 import { MobileDrawer } from './components/layout/MobileDrawer';
-import { Menu } from 'lucide-react';
+import { Menu, Sparkles, User, LogOut, ShieldCheck } from 'lucide-react';
 import Requests from './pages/Requests';
 import LoadingScreen from './pages/LoadingScreen';
 import { Provider, Booking } from './types';
@@ -16,7 +16,6 @@ import { Profile } from './components/dashboard/Profile';
 
 import RegisterParking from './pages/RegisterParking';
 import ProviderLocations from './components/dashboard/ProviderSpaces';
-import { BookingManagement } from './components/dashboard/BookingManagement';
 import BookedSlots from './components/dashboard/BookedSlot';
 import WalkInBooking from './components/dashboard/WalkInBooking';
 import WalkInSlotBooking from './components/dashboard/WalkInSlotBooking';
@@ -96,103 +95,158 @@ function Dash() {
     else document.documentElement.classList.remove('dark');
   }, [darkMode]);
 
+  useEffect(() => {
+    const handleStorage = () => {
+      try {
+        const val = JSON.parse(localStorage.getItem('darkMode') || 'false');
+        setDarkMode(val);
+      } catch {}
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
   const handleToggleDarkMode = () => {
     const newMode = !darkMode;
     setDarkMode(newMode);
-    try { localStorage.setItem('darkMode', JSON.stringify(newMode)); } catch {}
+    try { 
+      localStorage.setItem('darkMode', JSON.stringify(newMode)); 
+      window.dispatchEvent(new Event("storage"));
+    } catch {}
   };
 
   if (loading) {
     return (
-      <div className="h-[calc(100vh-64px)] flex items-center justify-center">
+      <div className="h-[calc(100vh-64px)] flex items-center justify-center bg-slate-50 dark:bg-slate-950">
         <LoadingScreen />
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen w-full bg-gray-50 dark:bg-gray-900">
+    <div className="relative flex min-h-screen w-full bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 overflow-hidden font-sans">
+      
+      {/* ── AMBIENT GRADIENT MESH CANVAS BACKGROUND ── */}
+      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-rose-500/10 dark:bg-rose-600/15 rounded-full blur-[140px] animate-pulse" />
+        <div className="absolute bottom-10 right-1/3 w-[500px] h-[500px] bg-indigo-500/10 dark:bg-indigo-600/15 rounded-full blur-[130px]" />
+        <div className="absolute top-1/2 right-10 w-[400px] h-[400px] bg-emerald-500/10 dark:bg-emerald-600/10 rounded-full blur-[120px]" />
+      </div>
+
       <Sidebar
         currentPage={currentPage}
         onNavigate={setCurrentPage}
         darkMode={darkMode}
         onToggleDarkMode={handleToggleDarkMode}
-        className="hidden md:flex"
+        className="hidden md:flex relative z-10"
         ticketCount={ticketCount}
         onLogout={() => { localStorage.removeItem('token'); navigate('/login'); }}
       />
 
-      <main className="flex-1 overflow-y-auto pb-28 md:pb-0 bg-transparent">
-        {/* Mobile top bar */}
-        <div className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 py-3 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
-          <span className="text-base font-bold text-gray-900 dark:text-white">ParkYourVehicles</span>
-          <button
-            onClick={() => setDrawerOpen(true)}
-            className="p-2 rounded-lg text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-            aria-label="Open menu"
-          >
-            <Menu className="h-6 w-6" />
-          </button>
+      <main className="relative z-10 flex-1 overflow-y-auto pb-28 md:pb-8 max-h-screen">
+        {/* Top Header Bar for Desktop & Mobile */}
+        <header className="sticky top-0 z-20 px-4 md:px-8 py-3.5 glass-panel border-b border-white/50 dark:border-white/10 shadow-sm flex items-center justify-between mb-4">
+          <div className="flex items-center space-x-3">
+            <button
+              onClick={() => setDrawerOpen(true)}
+              className="md:hidden p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/60 transition-colors"
+              aria-label="Open menu"
+            >
+              <Menu className="h-6 w-6" />
+            </button>
+            <div className="hidden sm:flex items-center space-x-2">
+              <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold text-xs">
+                PRO
+              </span>
+              <span className="text-sm font-bold text-slate-900 dark:text-white capitalize tracking-tight">
+                {currentPage.replace('-', ' ')}
+              </span>
+            </div>
+          </div>
+
+          {/* Right Header Status / Seller Info */}
+          <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-xs font-semibold">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+              <span>Live Provider</span>
+            </div>
+
+            {provider && (
+              <div
+                onClick={() => setCurrentPage('Profile')}
+                className="flex items-center space-x-2.5 px-3 py-1.5 rounded-2xl glass-card border border-white/60 dark:border-white/10 cursor-pointer hover:border-rose-500/40 transition-all"
+              >
+                <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-rose-500 to-pink-500 flex items-center justify-center text-white font-bold text-xs uppercase shadow-sm">
+                  {provider.name ? provider.name.charAt(0) : 'S'}
+                </div>
+                <span className="hidden lg:inline text-xs font-semibold text-slate-700 dark:text-slate-200 max-w-[120px] truncate">
+                  {provider.name || 'Seller Admin'}
+                </span>
+              </div>
+            )}
+          </div>
+        </header>
+
+        {/* Page Content Container */}
+        <div className="px-4 md:px-8">
+          {currentPage === 'dashboard' && provider && (
+            <Dashboard provider={provider} bookings={bookings} />
+          )}
+
+          {currentPage === 'register' && (
+            <div className="max-w-7xl mx-auto">
+              <RegisterParking />
+            </div>
+          )}
+
+          {currentPage === 'spaces' && (
+            <div className="max-w-7xl mx-auto">
+              <ProviderLocations />
+            </div>
+          )}
+
+          {currentPage === 'requests' && (
+            <div className="max-w-7xl mx-auto">
+              <Requests />
+            </div>
+          )}
+
+          {currentPage === 'walkin-list' && (
+            <div className="max-w-7xl mx-auto">
+              <WalkInList />
+            </div>
+          )}
+
+          {currentPage === 'your-pass' && (
+            <div className="max-w-7xl mx-auto">
+              <Pass />
+            </div>
+          )}
+
+          {currentPage === 'walkin-booking' && (
+            <div className="max-w-7xl mx-auto">
+              <WalkInBooking onSelectSpace={(id: string) => setCurrentPage(`walkin-slot-${id}`)} />
+            </div>
+          )}
+
+          {currentPage.startsWith('walkin-slot-') && (
+            <div className="max-w-7xl mx-auto">
+              <WalkInSlotBooking id={currentPage.split('-')[2]} />
+            </div>
+          )}
+
+          {currentPage === 'support' && (
+            <SellerChatSupport provider={provider as any} darkMode={darkMode} />
+          )}
+
+          {currentPage === 'pay-out' && (
+            <SellerPayoutPanel />
+          )}
+
+          {currentPage === 'ProviderDash' && <ProviderDashboard />}
+          {currentPage === 'BookedSlots' && <BookedSlots bookings={bookings} />}
+          {currentPage === 'Profile' && <Profile />}
         </div>
-
-        {currentPage === 'dashboard' && provider && (
-          <Dashboard provider={provider} bookings={bookings} />
-        )}
-
-        {currentPage === 'register' && (
-          <div className="p-6 max-w-7xl mx-auto">
-            <RegisterParking />
-          </div>
-        )}
-
-        {currentPage === 'spaces' && (
-          <div className="p-6 max-w-7xl mx-auto">
-            <ProviderLocations />
-          </div>
-        )}
-
-        {currentPage === 'requests' && (
-          <div className="p-6 max-w-7xl mx-auto">
-            <Requests />
-          </div>
-        )}
-
-        {currentPage === 'walkin-list' && (
-          <div className="p-6 max-w-7xl mx-auto">
-            <WalkInList />
-          </div>
-        )}
-
-        {currentPage === 'your-pass' && (
-          <div className="p-6 max-w-7xl mx-auto">
-            <Pass />
-          </div>
-        )}
-
-        {currentPage === 'walkin-booking' && (
-          <div className="p-6 max-w-7xl mx-auto">
-            <WalkInBooking onSelectSpace={(id: string) => setCurrentPage(`walkin-slot-${id}`)} />
-          </div>
-        )}
-
-        {currentPage.startsWith('walkin-slot-') && (
-          <div className="p-6 max-w-7xl mx-auto">
-            <WalkInSlotBooking id={currentPage.split('-')[2]} />
-          </div>
-        )}
-
-        {/* ── Seller Support (WhatsApp-style) ── */}
-        {currentPage === 'support' && (
-          <SellerChatSupport provider={provider as any} darkMode={darkMode} />
-        )}
-
-        {currentPage === 'pay-out' && (
-          <SellerPayoutPanel />
-        )}
-
-        {currentPage === 'ProviderDash' && <ProviderDashboard />}
-        {currentPage === 'BookedSlots' && <BookedSlots bookings={bookings} />}
-        {currentPage === 'Profile' && <Profile />}
       </main>
 
       <BottomNav

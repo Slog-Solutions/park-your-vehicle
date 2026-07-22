@@ -226,6 +226,9 @@ app.use("/api/stats",stats)
 import banner from './routes/bannere.route.js'
 app.use("/api/banner",banner)
 
+import partnershipBanner from './routes/partnershipBanner.route.js'
+app.use("/api/partnership-banner",partnershipBanner)
+
 import statePricinng from './routes/statePricing.routes.js'
 app.use("/api/statepricing", statePricinng)
 

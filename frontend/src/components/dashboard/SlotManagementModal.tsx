@@ -1,8 +1,7 @@
-// carfive/test_park/frontend/src/components/dashboard/SlotManagementModal.tsx
-
 import React, { useState, useEffect } from 'react';
 import { X, Layers3, Plus, Minus, Loader2 } from 'lucide-react';
 import parkingService from '../../services/parking.service';
+import { Button } from '../ui/button';
 
 interface Location {
   _id: string;
@@ -42,8 +41,6 @@ const SlotManagementModal: React.FC<SlotManagementModalProps> = ({ space, onClos
 
     try {
       const response = await parkingService.updateSlots(space._id, newTotalSpots);
-      
-      // The backend should return the updated parking space object
       const updatedSpace = response.parkingSpace || response;
 
       onUpdate({
@@ -64,47 +61,58 @@ const SlotManagementModal: React.FC<SlotManagementModalProps> = ({ space, onClos
   const bookedSpots = space.totalSpots - space.availableSpots;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-md w-full p-6 relative">
-        <button
-          onClick={onClose}
-          className="absolute top-3 right-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-        >
-          <X className="h-6 w-6" />
-        </button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      {/* Backdrop */}
+      <div
+        className="fixed inset-0 bg-slate-950/60 backdrop-blur-md transition-opacity animate-fade-in"
+        onClick={onClose}
+      />
 
-        <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-4 flex items-center">
-          <Layers3 className="h-5 w-5 mr-2" />
-          Manage Parking Slots
-        </h3>
+      {/* Glass Modal Box */}
+      <div className="relative w-full max-w-md glass-modal rounded-3xl p-6 shadow-2xl z-10 animate-zoom-in border border-white/50 dark:border-white/10 space-y-5">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-200/60 dark:border-slate-800/80">
+          <div className="flex items-center space-x-2.5">
+            <div className="w-9 h-9 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center font-bold">
+              <Layers3 className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white">Manage Slot Capacity</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium truncate max-w-[200px]">{space.title}</p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
         <div className="space-y-4">
-          <p className="text-gray-600 dark:text-gray-400">
-            Adjust the total number of parking slots available for <span className="font-semibold">{space.title}</span>.
-          </p>
-
-          <div className="p-4 bg-gray-50 dark:bg-gray-700/40 rounded-lg">
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Current Total Slots:</span>
-              <span className="text-lg font-bold text-gray-900 dark:text-gray-100">{space.totalSpots}</span>
+          <div className="p-4 rounded-2xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/60 space-y-2">
+            <div className="flex justify-between items-center text-xs font-semibold">
+              <span className="text-slate-500 dark:text-slate-400">Current Total:</span>
+              <span className="text-sm font-bold text-slate-900 dark:text-white">{space.totalSpots} spots</span>
             </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Currently Booked:</span>
-              <span className="text-lg font-bold text-red-600 dark:text-red-400">{bookedSpots}</span>
+            <div className="flex justify-between items-center text-xs font-semibold">
+              <span className="text-slate-500 dark:text-slate-400">Active Bookings:</span>
+              <span className="text-sm font-bold text-rose-500">{bookedSpots} booked</span>
             </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-              You cannot set the total slots below the number of currently booked slots ({bookedSpots}).
+            <p className="text-[11px] text-slate-400 font-medium pt-1">
+              Minimum capacity cannot be less than active booked slots ({bookedSpots}).
             </p>
           </div>
 
-          <div className="flex items-center justify-center space-x-4">
+          {/* Stepper Controls */}
+          <div className="flex items-center justify-center space-x-4 py-2">
             <button
-              onClick={() => setNewTotalSpots(prev => Math.max(bookedSpots, prev - 1))}
+              onClick={() => setNewTotalSpots((prev) => Math.max(bookedSpots, prev - 1))}
               disabled={loading || newTotalSpots <= bookedSpots}
-              className="p-3 rounded-full bg-red-500 text-white hover:bg-red-600 disabled:bg-gray-400 transition-colors"
+              className="w-12 h-12 rounded-2xl glass-card flex items-center justify-center text-slate-700 dark:text-white hover:text-rose-500 disabled:opacity-40 disabled:pointer-events-none transition-all active:scale-95"
             >
-              <Minus className="h-6 w-6" />
+              <Minus className="w-5 h-5" />
             </button>
+
             <input
               type="number"
               value={newTotalSpots}
@@ -114,32 +122,29 @@ const SlotManagementModal: React.FC<SlotManagementModalProps> = ({ space, onClos
                 setError(null);
               }}
               min={bookedSpots}
-              className="w-24 text-center text-2xl font-bold border-2 border-gray-300 dark:border-gray-600 rounded-lg p-2 dark:bg-gray-700 dark:text-white"
+              className="w-24 text-center text-2xl font-black text-slate-900 dark:text-white glass-input rounded-2xl py-2.5"
             />
+
             <button
-              onClick={() => setNewTotalSpots(prev => prev + 1)}
+              onClick={() => setNewTotalSpots((prev) => prev + 1)}
               disabled={loading}
-              className="p-3 rounded-full bg-green-500 text-white hover:bg-green-600 disabled:bg-gray-400 transition-colors"
+              className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-rose-600 to-pink-500 text-white shadow-md shadow-rose-500/20 flex items-center justify-center hover:scale-105 active:scale-95 transition-all"
             >
-              <Plus className="h-6 w-6" />
+              <Plus className="w-5 h-5" />
             </button>
           </div>
 
-          {error && (
-            <p className="text-sm text-red-500 text-center">{error}</p>
-          )}
+          {error && <p className="text-xs font-semibold text-rose-500 text-center">{error}</p>}
 
-          <button
+          <Button
+            variant="primary"
             onClick={handleUpdateSlots}
             disabled={loading || newTotalSpots === space.totalSpots || newTotalSpots < bookedSpots}
-            className="w-full flex items-center justify-center px-4 py-2 rounded-lg text-lg font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 transition-colors"
+            isLoading={loading}
+            className="w-full py-3.5 text-base"
           >
-            {loading ? (
-              <Loader2 className="h-5 w-5 mr-2 animate-spin" />
-            ) : (
-              'Save Changes'
-            )}
-          </button>
+            Save Slot Capacity
+          </Button>
         </div>
       </div>
     </div>
