@@ -326,8 +326,9 @@ bookingSchema.index({
 });
 
 bookingSchema.index({
-  providerId: 1,
-  startTime: -1,
+  status: 1,
+  startTime: 1,
+  endTime: 1,
 });
 
 // keep existing model name if already registered
