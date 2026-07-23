@@ -1,7 +1,7 @@
 import React from "react";
 
 const PaymentPage = ({ booking }) => {
-  const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000/api";
+  const API_BASE = (import.meta.env.VITE_BASE_URL ? `${import.meta.env.VITE_BASE_URL}/api` : null) || import.meta.env.VITE_API_BASE || "http://localhost:5000/api";
   const RZP_KEY = import.meta.env.VITE_RAZORPAY_KEY;
   console.log("RZP_KEY being used:", RZP_KEY); // Debug log
   if (!RZP_KEY) {
