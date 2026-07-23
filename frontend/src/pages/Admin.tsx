@@ -2,7 +2,6 @@
 import React, { useEffect, useState } from "react";
 import api from "../utils/api";
 import Notification from "./Notification";
-import SupportPage from "../chatsupport/SupportPage";
 
 import {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, StatCard} from "../card/admin/UserCard";
 // import MakeCaptain from "./MakeCaptain";
@@ -1238,9 +1237,6 @@ const handleEnableUser = async (userId: string) => {
 
       case "notification":
         return <Notification />;
-
-      case "support":
-        return <SupportPage />;
 
         
       // case "makecaptain":
