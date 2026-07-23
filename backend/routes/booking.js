@@ -82,7 +82,7 @@ router.delete('/:bookingId', protect, deleteById);
 // Extend route (payment flow may call this, kept for compatibility)
 router.post('/:id/extend', protect, extendBooking);
 
-// Payment status update (existing)
+// Payment status update (Secured & Hardened)
 router.put("/:id/update-payment-status", protect, async (req, res) => {
   const { id } = req.params;
   const { paymentStatus } = req.body;
@@ -91,6 +91,20 @@ router.put("/:id/update-payment-status", protect, async (req, res) => {
     const booking = await Booking.findById(id);
     if (!booking) {
       return res.status(404).json({ message: "Booking not found" });
+    }
+
+    const userId = req.user?._id?.toString();
+    const isOwner = booking.user?.toString() === userId;
+    const isHost = booking.seller?.toString() === userId || booking.provider?.toString() === userId;
+    const isAdmin = ['admin', 'superadmin'].includes(req.user?.role);
+
+    if (!isOwner && !isHost && !isAdmin) {
+      return res.status(403).json({ message: "Unauthorized to update payment status for this booking" });
+    }
+
+    // Direct transition to 'paid' via raw endpoint is restricted to admins/hosts or webhook verifications
+    if (paymentStatus === "paid" && !isAdmin && !isHost) {
+      return res.status(400).json({ message: "Payment verification requires gateway webhook confirmation" });
     }
 
     booking.paymentStatus = paymentStatus;

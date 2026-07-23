@@ -78,12 +78,6 @@ export default function Register() {
           />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-slate-900/40" />
 
-          {/* Top Brand Tag */}
-          <div className="relative z-10 flex items-center gap-3">
-            <img src={appLogo} alt="ParkYourVehicle" className="h-10 w-10 rounded-2xl border border-slate-700 shadow-md" />
-            <span className="text-xl font-black tracking-tight text-white">ParkYourVehicle</span>
-          </div>
-
           {/* Middle Content */}
           <div className="relative z-10 my-auto max-w-lg space-y-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-rose-500/30 bg-rose-500/10 px-4 py-1.5 text-xs font-black uppercase tracking-widest text-rose-400 backdrop-blur-md">

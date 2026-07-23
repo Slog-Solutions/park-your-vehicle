@@ -1,18 +1,25 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
-// import deleteExpiredBookings from "../cronjob.js"; 
 
 dotenv.config();
 
 const connectDB = async () => {
   try {
-    console.log("db url : ", process.env.MONGODB_URI)
-    const conn = await mongoose.connect(process.env.MONGODB_URI);
-    // deleteExpiredBookings();
-    console.log("mongodb here")
-    console.log(`MongoDB Connected: ${conn.connection.host}`);
+    const mongoUri = process.env.MONGODB_URI;
+    if (!mongoUri) {
+      throw new Error("MONGODB_URI environment variable is missing.");
+    }
+
+    const conn = await mongoose.connect(mongoUri, {
+      maxPoolSize: 50,
+      minPoolSize: 5,
+      serverSelectionTimeoutMS: 5000,
+      socketTimeoutMS: 45000,
+    });
+
+    console.log(`✅ MongoDB Connected: ${conn.connection.host} (Pool Size: 50)`);
   } catch (error) {
-    console.error(`Error: ${error.message}`);
+    console.error(`❌ Database Connection Error: ${error.message}`);
     process.exit(1);
   }
 };

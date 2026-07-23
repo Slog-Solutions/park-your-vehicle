@@ -11,12 +11,25 @@ import mongoose from 'mongoose';
 import multer from 'multer';
 import axios from 'axios';
 import { v4 as uuidv4 } from 'uuid';
+import helmet from 'helmet';
+import mongoSanitize from 'express-mongo-sanitize';
+import rateLimit from 'express-rate-limit';
 
 // App internals
 import connectDB from './config/db.js';
+import { validateEnv } from './config/envValidation.js';
 import { connectRedis } from './config/redis.js';
 import { startBookingReminderCron, startBbpsSyncCron, startRechargeSyncCron } from './cronjob.js';
 import { protect } from './middleware/auth.js';
+
+// Global Process Safeguards
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('⚠️ Unhandled Promise Rejection at:', promise, 'reason:', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('💥 Uncaught Exception thrown:', err);
+});
 
 
 // Route modules
@@ -71,17 +84,9 @@ import {
 import rechargeRoutes from '../backend/routes/recharge.routes.js';
 
 // ------------------------------
-// Environment
+// Environment & Boot Checks
 dotenv.config();
-
-// Basic runtime checks (non-sensitive logging)
-const hasMongo = !!process.env.MONGODB_URI;
-const hasClient = !!process.env.CLIENT_ID;
-console.log('ENV check: MONGODB_URI set?', hasMongo, 'CLIENT_ID set?', hasClient);
-
-if (!hasMongo) {
-  console.error('ERROR: MONGODB_URI is not set. Please add server/.env with MONGODB_URI.');
-}
+validateEnv();
 
 // ------------------------------
 // Database
@@ -95,7 +100,7 @@ try {
 connectRedis().catch(() => {});
 
 // ------------------------------
-// Allowed CORS origins
+// Allowed CORS origins (Production Hardened)
 const AllowedOrigin = [
   process.env.FRONTEND_URL,
   process.env.FRONTEND_DEV_URL,
@@ -103,12 +108,30 @@ const AllowedOrigin = [
   'http://localhost:5173',
   'http://localhost:3000',
   'https://apark-phi.vercel.app',
-  '*',
 ].filter(Boolean);
 
 // ------------------------------
 // App + HTTP server + Socket.IO
 const app = express();
+
+// Security Middlewares: Helmet & Mongo Sanitize
+app.use(helmet({ contentSecurityPolicy: false }));
+app.use(mongoSanitize());
+
+// Rate Limiter for Authentication & Sensitive Endpoints
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 20, // limit each IP to 20 auth attempts per windowMs
+  message: { success: false, message: 'Too many authentication attempts from this IP. Please try again in 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register', authLimiter);
+app.use('/api/auth/forgot-password', authLimiter);
+app.use('/api/auth/reset-password', authLimiter);
+
 app.use(
  "/uploads",
  express.static(path.join("uploads"))
@@ -132,9 +155,8 @@ global.io = io;
 app.use(
   cors({
     origin: (origin, cb) => {
-      // allow all (*) or specific origins from AllowedOrigin array
-      if (!origin || AllowedOrigin.includes('*') || AllowedOrigin.includes(origin)) return cb(null, true);
-      return cb(new Error('CORS not allowed'));
+      if (!origin || AllowedOrigin.includes(origin)) return cb(null, true);
+      return cb(new Error('CORS origin not allowed'));
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
@@ -588,3 +610,28 @@ try {
 } catch (e) {
   console.error('Failed to start BBPS sync cron:', e);
 }
+
+// ------------------------------
+// Graceful Shutdown Handler
+const gracefulShutdown = (signal) => {
+  console.log(`\n🛑 Received ${signal}. Gracefully closing HTTP server & database connections...`);
+  server.close(async () => {
+    try {
+      await mongoose.connection.close();
+      console.log('✅ Mongoose connection closed. Server shut down cleanly.');
+      process.exit(0);
+    } catch (err) {
+      console.error('Error during DB connection closure:', err);
+      process.exit(1);
+    }
+  });
+
+  // Force close after 10s if hanging
+  setTimeout(() => {
+    console.error('⚠️ Forcing server shutdown after 10s timeout.');
+    process.exit(1);
+  }, 10000);
+};
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
