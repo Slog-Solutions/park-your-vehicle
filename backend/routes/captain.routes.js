@@ -33,4 +33,56 @@ router.get("/my-hired-info", protect, async (req, res) => {
   }
 });
 
-export default router
+// Returns requested/pending parking spaces for captain approval
+router.get("/get-requested-data", protect, async (req, res) => {
+  try {
+    const userId = req.user._id || req.user.id;
+    let captain = await HiredCaptain.findOne({
+      $or: [{ user: userId }, { email: req.user.email }]
+    });
+
+    let filter = {};
+    if (captain?.pincodeRange?.from && captain?.pincodeRange?.to) {
+      filter.pincodeNumber = {
+        $gte: Number(captain.pincodeRange.from),
+        $lte: Number(captain.pincodeRange.to)
+      };
+    }
+
+    const spaces = await ParkingSpace.find(filter)
+      .populate("owner", "name phone email")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.json({ success: true, data: spaces });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Updates status of a requested space (approve/reject/pending)
+router.put("/admin-action/:id", protect, async (req, res) => {
+  try {
+    const { status } = req.body;
+    const normalizedStatus = (status || "").toLowerCase();
+    const updatedSpace = await ParkingSpace.findByIdAndUpdate(
+      req.params.id,
+      { status: normalizedStatus, approvedBy: req.user._id },
+      { new: true }
+    );
+
+    if (!updatedSpace) {
+      return res.status(404).json({ success: false, message: "Parking space not found" });
+    }
+
+    return res.json({
+      success: true,
+      message: `Parking space ${normalizedStatus} successfully`,
+      data: updatedSpace
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+export default router;

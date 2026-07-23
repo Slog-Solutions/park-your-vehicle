@@ -2538,7 +2538,7 @@ socketRef.current.on("booking-completed", (payload: any) => {
       </div>
 
       {/* ── Booking list ── */}
-      <div className="px-4 pb-8 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
+      <div className="px-4 pb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 items-start">
         {displayedBookings.length === 0 ? (
           <div className="col-span-full flex flex-col items-center gap-4 rounded-3xl bg-white py-16 px-8 text-center shadow-sm border border-gray-100">
             <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-indigo-50">
@@ -2608,27 +2608,27 @@ socketRef.current.on("booking-completed", (payload: any) => {
               <div key={booking._id} className="overflow-hidden rounded-2xl bg-white shadow-[0_4px_28px_rgba(0,0,0,0.09)]">
 
                 {/* ── Colored header section ── */}
-                <div className="relative overflow-hidden px-5 py-4"
+                <div className="relative overflow-hidden px-4 py-3"
                   style={{ background: `linear-gradient(135deg, ${accent}E0 0%, ${accent}A0 100%)` }}>
-                  <div className="pointer-events-none absolute -right-5 -top-5 h-24 w-24 rounded-full bg-white/10" />
-                  <div className="pointer-events-none absolute right-12 bottom-0 h-14 w-14 rounded-full bg-black/10" />
+                  <div className="pointer-events-none absolute -right-5 -top-5 h-20 w-20 rounded-full bg-white/10" />
+                  <div className="pointer-events-none absolute right-12 bottom-0 h-10 w-10 rounded-full bg-black/10" />
 
-                  <div className="relative flex items-start justify-between gap-3">
+                  <div className="relative flex items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/25 backdrop-blur-sm">
-                          <FaParking className="text-white text-sm" />
+                      <div className="flex items-center gap-2">
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/25 backdrop-blur-sm">
+                          <FaParking className="text-white text-xs" />
                         </div>
-                        <h3 className="font-black text-white text-[15px] leading-tight truncate">
+                        <h3 className="font-bold text-white text-[14px] leading-tight truncate">
                           {booking.parkingSpace?.title || 'Parking Space'}
                         </h3>
                       </div>
-                      <div className="ml-10 flex items-center gap-1">
-                        <FaMapMarkerAlt size={9} className="text-white/55 shrink-0" />
-                        <p className="text-[11px] text-white/65 truncate">{formatAddress(booking.parkingSpace?.address)}</p>
+                      <div className="ml-9 flex items-center gap-1 mt-0.5">
+                        <FaMapMarkerAlt size={8} className="text-white/70 shrink-0" />
+                        <p className="text-[10px] text-white/75 truncate">{formatAddress(booking.parkingSpace?.address)}</p>
                       </div>
                     </div>
-                    <span className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 border border-white/35 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur-sm">
+                    <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-white/20 border border-white/30 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
                       <span className="h-1.5 w-1.5 rounded-full bg-white" />
                       {statusBadgeLabel}
                     </span>
@@ -2637,57 +2637,54 @@ socketRef.current.on("booking-completed", (payload: any) => {
 
                 {/* ── Ticket notch divider ── */}
                 <div className="relative flex items-center -my-px">
-                  <div className="absolute -left-3.5 h-7 w-7 rounded-full bg-[#F0F2F8]" />
-                  <div className="flex-1 border-t-2 border-dashed border-gray-200 mx-3" />
-                  <div className="absolute -right-3.5 h-7 w-7 rounded-full bg-[#F0F2F8]" />
+                  <div className="absolute -left-3 h-5 w-5 rounded-full bg-[#F0F2F8]" />
+                  <div className="flex-1 border-t border-dashed border-gray-200 mx-3" />
+                  <div className="absolute -right-3 h-5 w-5 rounded-full bg-[#F0F2F8]" />
                 </div>
 
                 {/* ── Check-in / Check-out ── */}
-                <div className="px-5 pt-4 pb-3">
+                <div className="px-4 pt-3 pb-2.5">
                   <div className="flex items-center">
                     <div className="flex-1">
-                      <p className="text-[9px] font-extrabold uppercase tracking-widest mb-1.5" style={{ color: `${accent}99` }}>Check-in</p>
+                      <p className="text-[9px] font-extrabold uppercase tracking-widest mb-1" style={{ color: `${accent}99` }}>Check-in</p>
                       {booking.startTime ? (
                         <>
-                          <p className="text-[16px] font-black text-[#1C1C2E] leading-none">
+                          <p className="text-[14px] font-bold text-[#1C1C2E] leading-none">
                             {new Date(booking.startTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
                           </p>
-                          <p className="text-[10px] text-[#9CA3AF] font-semibold mt-1">
+                          <p className="text-[10px] text-[#9CA3AF] font-medium mt-0.5">
                             {new Date(booking.startTime).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' })}
                           </p>
                         </>
-                      ) : <p className="text-[16px] font-black text-[#1C1C2E]">N/A</p>}
+                      ) : <p className="text-[14px] font-bold text-[#1C1C2E]">N/A</p>}
                     </div>
 
-                    <div className="flex flex-col items-center gap-1.5 px-3 shrink-0">
-                      <div className="h-px w-10 bg-gray-200" />
-                      <span className="rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-[11px] font-extrabold text-[#6B7280] whitespace-nowrap">
+                    <div className="flex flex-col items-center gap-1 px-2 shrink-0">
+                      <div className="h-px w-8 bg-gray-200" />
+                      <span className="rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-[10px] font-extrabold text-[#6B7280] whitespace-nowrap">
                         {formatDuration(booking.startTime, booking.endTime)}
                       </span>
-                      <div className="h-px w-10 bg-gray-200" />
+                      <div className="h-px w-8 bg-gray-200" />
                     </div>
 
                     <div className="flex-1 text-right">
-                      <p className="text-[9px] font-extrabold uppercase tracking-widest mb-1.5 text-[#059669]/60">Check-out</p>
+                      <p className="text-[9px] font-extrabold uppercase tracking-widest mb-1 text-[#059669]/60">Check-out</p>
                       {booking.endTime ? (
                         <>
-                          <p className="text-[16px] font-black text-[#1C1C2E] leading-none">
+                          <p className="text-[14px] font-bold text-[#1C1C2E] leading-none">
                             {new Date(booking.endTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
                           </p>
-                          <p className="text-[10px] text-[#9CA3AF] font-semibold mt-1">
+                          <p className="text-[10px] text-[#9CA3AF] font-medium mt-0.5">
                             {new Date(booking.endTime).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' })}
                           </p>
                         </>
-                      ) : <p className="text-[16px] font-black text-[#1C1C2E]">N/A</p>}
+                      ) : <p className="text-[14px] font-bold text-[#1C1C2E]">N/A</p>}
                     </div>
                   </div>
                 </div>
 
-                {/* ── Thin rule ── */}
-                <div className="mx-5 border-t border-gray-100" />
-
                 {/* ── Price Breakdown ── */}
-                <div className="px-5 pb-4">
+                <div className="px-3 pb-2">
                   <button
                     type="button"
                     onClick={() =>
@@ -2696,18 +2693,18 @@ socketRef.current.on("booking-completed", (payload: any) => {
                         [booking._id]: !prev[booking._id],
                       }))
                     }
-                    className="flex w-full items-center justify-between rounded-2xl bg-[#F8F9FF] border border-[#EEF2FF] px-4 py-3 transition-all"
+                    className="flex w-full items-center justify-between rounded-lg bg-[#F8FAFC] border border-[#F1F5F9] px-3 py-1.5 transition-all hover:bg-[#F1F5F9]"
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="text-[12px] font-extrabold text-[#6366F1] uppercase tracking-wider">
-                        Price Breakdown
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-black text-[#4F46E5] uppercase tracking-wider">
+                        PRICE BREAKDOWN
                       </span>
-                      <span className="rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-black text-[#4F46E5]">
+                      <span className="rounded-full bg-[#EEF2FF] px-1.5 py-0.5 text-[9px] font-extrabold text-[#4F46E5]">
                         ₹{(booking.totalPrice || 0).toFixed(2)}
                       </span>
                     </div>
                     <span
-                      className="text-[#6366F1] text-xs transition-transform duration-200"
+                      className="text-[#4F46E5] text-[8px] transition-transform duration-200"
                       style={{ display: "inline-block", transform: showPriceBreakdown[booking._id] ? "rotate(180deg)" : "rotate(0deg)" }}
                     >
                       ▼
@@ -2715,33 +2712,33 @@ socketRef.current.on("booking-completed", (payload: any) => {
                   </button>
 
                   {showPriceBreakdown[booking._id] && (
-                    <div className="mt-2 rounded-2xl bg-[#F8F9FF] border border-[#EEF2FF] px-4 py-3 space-y-2.5 animate-fadeIn">
-                      <div className="flex justify-between text-[13px] text-[#6B7280]">
+                    <div className="mt-1.5 rounded-xl bg-[#F8FAFC] border border-[#F1F5F9] px-3 py-2 space-y-2 animate-fadeIn">
+                      <div className="flex justify-between text-[11px] text-[#6B7280]">
                         <span>Parking price</span>
                         <span className="font-semibold text-[#1C1C2E]">
                           ₹{(booking.baseAmount ?? booking.totalPrice ?? 0).toFixed(2)}
                         </span>
                       </div>
-                      <div className="flex justify-between text-[13px] text-[#6B7280]">
+                      <div className="flex justify-between text-[11px] text-[#6B7280]">
                         <span>Convenience fee</span>
                         <span className="font-bold text-green-600">
                           {booking.convenienceFee > 0 ? `₹${booking.convenienceFee.toFixed(2)}` : "FREE"}
                         </span>
                       </div>
-                      <div className="flex justify-between text-[13px] text-[#6B7280]">
+                      <div className="flex justify-between text-[11px] text-[#6B7280]">
                         <span>Handling fee</span>
                         <span className="font-bold text-green-600">
                           {booking.handlingFee > 0 ? `₹${booking.handlingFee.toFixed(2)}` : "FREE"}
                         </span>
                       </div>
-                      <div className="flex justify-between text-[13px] text-[#6B7280]">
+                      <div className="flex justify-between text-[11px] text-[#6B7280]">
                         <span>GST (18%)</span>
                         <span className="font-semibold text-[#1C1C2E]">₹{(booking.gstAmount ?? 0).toFixed(2)}</span>
                       </div>
                       <div className="border-t border-dashed border-[#E5E7EB]" />
                       <div className="flex justify-between items-center">
-                        <span className="text-[14px] font-extrabold text-[#1C1C2E]">Total Amount</span>
-                        <span className="text-[16px] font-black text-[#4F46E5]">
+                        <span className="text-[12px] font-extrabold text-[#1C1C2E]">Total Amount</span>
+                        <span className="text-[14px] font-black text-[#4F46E5]">
                           ₹{(booking.totalPrice || 0).toFixed(2)}
                         </span>
                       </div>
@@ -2750,7 +2747,7 @@ socketRef.current.on("booking-completed", (payload: any) => {
                 </div>
 
                 {/* ── Booking Details Button & Panel ── */}
-                <div className="px-5 pb-4">
+                <div className="px-3 pb-2">
                   <button
                     type="button"
                     onClick={() =>
@@ -2759,15 +2756,15 @@ socketRef.current.on("booking-completed", (payload: any) => {
                         [booking._id]: !prev[booking._id],
                       }))
                     }
-                    className="flex w-full items-center justify-between rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3 transition-all hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700"
+                    className="flex w-full items-center justify-between rounded-lg bg-[#F8FAFC] border border-[#F1F5F9] px-3 py-1.5 transition-all hover:bg-[#F1F5F9] dark:bg-slate-800 dark:border-slate-700"
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="text-[12px] font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
-                        Booking Details
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-black text-[#64748B] dark:text-slate-300 uppercase tracking-wider">
+                        BOOKING DETAILS
                       </span>
                     </div>
                     <span
-                      className="text-slate-500 text-xs transition-transform duration-200"
+                      className="text-[#64748B] text-[8px] transition-transform duration-200"
                       style={{ display: "inline-block", transform: showBookingDetails[booking._id] ? "rotate(180deg)" : "rotate(0deg)" }}
                     >
                       ▼
@@ -2880,34 +2877,34 @@ socketRef.current.on("booking-completed", (payload: any) => {
                 )}
 
                 {/* ── Action buttons ── */}
-                <div className="px-5 pb-5 space-y-2.5">
+                <div className="px-3 pb-3 space-y-1.5">
 
                   {/* ── NEW: Pay Now → opens method chooser ── */}
                   {showPayNow && (
                     <button type="button" onClick={() => handlePayNow(booking)}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white shadow-md active:scale-[0.98] transition-transform"
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white shadow-sm active:scale-[0.98] transition-transform"
                       style={{ background: 'linear-gradient(135deg, #4F46E5, #7C3AED)' }}>
-                      <MdPayment className="text-base" /> Pay Now — ₹{(booking.totalPrice || 0).toFixed(2)}
+                      <MdPayment className="text-sm" /> Pay Now — ₹{(booking.totalPrice || 0).toFixed(2)}
                     </button>
                   )}
 
                   {isBookingActive && !isNaN(endTs) && now < endTs && (
-                    <div className="space-y-2.5">
-                      <div className="grid grid-cols-2 gap-2.5">
+                    <div className="space-y-1.5">
+                      <div className="grid grid-cols-2 gap-1.5">
                         <button type="button" onClick={() => handleGenerateOtpForCompletion(booking)}
-                          className="flex items-center justify-center gap-1.5 rounded-xl py-3 text-[13px] font-extrabold text-white active:scale-[0.98] transition-transform"
+                          className="flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                           style={{ background: 'linear-gradient(135deg, #059669, #10B981)' }}>
                           Check Out
                         </button>
                         <button type="button" onClick={() => handleTrackNow(booking)}
-                          className="flex items-center justify-center gap-1.5 rounded-xl py-3 text-[13px] font-extrabold text-white active:scale-[0.98] transition-transform"
+                          className="flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                           style={{ background: 'linear-gradient(135deg, #4F46E5, #6366F1)' }}>
-                          <MdDirectionsCar /> Track
+                          <MdDirectionsCar size={12} /> Track
                         </button>
                       </div>
 
                       <button type="button" onClick={() => handleExtendAndPay(booking)}
-                        className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-[13px] font-extrabold text-white active:scale-[0.98] transition-transform"
+                        className="flex w-full items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                         style={{ background: 'linear-gradient(135deg, #7C3AED, #A855F7)' }}>
                         Extend 1 Hour — ₹{extensionAmount}
                       </button>
@@ -2915,14 +2912,14 @@ socketRef.current.on("booking-completed", (payload: any) => {
                   )}
 
                   {isBookingActive && !isNaN(endTs) && now >= endTs && (
-                    <button disabled className="flex w-full items-center justify-center rounded-xl bg-gray-100 py-3.5 text-[13px] font-bold text-[#9CA3AF] border border-gray-200">
+                    <button disabled className="flex w-full items-center justify-center rounded-lg bg-gray-100 py-2 text-[11px] font-bold text-[#9CA3AF] border border-gray-200">
                       Check-out Time Over
                     </button>
                   )}
 
                   {showPayFine && (
                     <>
-                      <div className="px-5 pb-2">
+                      <div className="pb-1">
                         <button
                           type="button"
                           onClick={() =>
@@ -2931,18 +2928,18 @@ socketRef.current.on("booking-completed", (payload: any) => {
                               [booking._id]: !prev[booking._id],
                             }))
                           }
-                          className="flex w-full items-center justify-between rounded-2xl bg-[#FFF5F5] border border-[#FEE2E2] px-4 py-3 transition-all"
+                          className="flex w-full items-center justify-between rounded-lg bg-[#FFF5F5] border border-[#FEE2E2] px-3 py-1.5 transition-all"
                         >
-                          <div className="flex items-center gap-2">
-                            <span className="text-[12px] font-extrabold text-red-500 uppercase tracking-wider">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-black text-red-500 uppercase tracking-wider">
                               Fine Breakdown
                             </span>
-                            <span className="rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[11px] font-black text-red-600">
+                            <span className="rounded-full bg-[#FEE2E2] px-1.5 py-0.2 text-[9px] font-extrabold text-red-600">
                               ₹{fine.totalFine.toFixed(2)}
                             </span>
                           </div>
                           <span
-                            className="text-red-400 text-xs transition-transform duration-200"
+                            className="text-red-400 text-[8px] transition-transform duration-200"
                             style={{ display: "inline-block", transform: showFineBreakdown[booking._id] ? "rotate(180deg)" : "rotate(0deg)" }}
                           >
                             ▼
@@ -2950,43 +2947,43 @@ socketRef.current.on("booking-completed", (payload: any) => {
                         </button>
 
                         {showFineBreakdown[booking._id] && (
-                          <div className="mt-2 rounded-2xl bg-[#FFF5F5] border border-[#FEE2E2] px-4 py-3 space-y-2.5">
-                            <div className="flex justify-between text-[13px] text-gray-400">
+                          <div className="mt-1.5 rounded-xl bg-[#FFF5F5] border border-[#FEE2E2] px-3 py-2 space-y-2">
+                            <div className="flex justify-between text-[11px] text-gray-400">
                               <div>
                                 <p>Booking price</p>
-                                <p className="text-[11px]">Already paid</p>
+                                <p className="text-[10px]">Already paid</p>
                               </div>
                               <span className="text-green-600 font-bold">PAID</span>
                             </div>
                             <div className="border-t border-dashed border-gray-300" />
-                            <div className="flex justify-between text-[13px]">
+                            <div className="flex justify-between text-[11px]">
                               <div>
                                 <p className="text-red-500 font-semibold">Overdue charge</p>
-                                <p className="text-[11px] text-gray-500">{fine.hours}h × ₹{fine.perHour}/hr</p>
+                                <p className="text-[10px] text-gray-500">{fine.hours}h × ₹{fine.perHour}/hr</p>
                               </div>
                               <span className="text-red-600 font-bold">₹{fine.overdueCharge.toFixed(2)}</span>
                             </div>
-                            <div className="flex justify-between text-[13px]">
+                            <div className="flex justify-between text-[11px]">
                               <div>
                                 <p className="text-red-500 font-semibold">Late penalty</p>
-                                <p className="text-[11px] text-gray-500">Fixed penalty for exceeding slot</p>
+                                <p className="text-[10px] text-gray-500">Fixed penalty for exceeding slot</p>
                               </div>
                               <span className="text-red-600 font-bold">₹{fine.baseFine.toFixed(2)}</span>
                             </div>
                             <div className="border-t border-gray-300" />
                             <div className="flex justify-between items-center">
-                              <span className="text-[14px] font-bold text-black">Total Fine</span>
-                              <span className="text-[18px] font-black text-red-600">₹{fine.totalFine.toFixed(2)}</span>
+                              <span className="text-[12px] font-bold text-black">Total Fine</span>
+                              <span className="text-[14px] font-black text-red-600">₹{fine.totalFine.toFixed(2)}</span>
                             </div>
                           </div>
                         )}
                       </div>
 
-                      <div className="px-5 pb-2">
+                      <div className="pb-1">
                         <button
                           type="button"
                           onClick={() => handlePayFine(booking)}
-                          className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white shadow-md shadow-red-100 active:scale-[0.98] transition-transform"
+                          className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white shadow-sm active:scale-[0.98] transition-transform"
                           style={{ background: "linear-gradient(135deg, #187fbb, #187fbb)" }}
                         >
                           Pay Fine ₹{(booking.totalPrice || 0).toFixed(2)}
@@ -2997,52 +2994,47 @@ socketRef.current.on("booking-completed", (payload: any) => {
 
                   {['pending','accepted','confirmed'].includes(booking.status ?? '') && canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
                     <button type="button" onClick={() => handleCancelBooking(booking)}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 bg-red-50 py-3 text-[13px] font-bold text-red-600 hover:bg-red-100 active:scale-[0.98] transition-all">
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-100 bg-red-50 py-2 text-[11px] font-bold text-red-600 hover:bg-red-100 active:scale-[0.98] transition-all">
                       <FaTimesCircle className="text-xs" />
                       Cancel — Refund ₹{refundAmount.toFixed(2)} ({refundPercent}%)
                     </button>
                   )}
 
                   {['pending','accepted','confirmed'].includes(booking.status ?? '') && !canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
-                    <p className="text-center text-[11px] font-semibold text-red-400 py-1">
+                    <p className="text-center text-[10px] font-semibold text-red-400 py-0.5">
                       Cancellation not available within 1h of start
                     </p>
                   )}
 
                   {booking.paymentStatus === 'paid' && !['cancelled','completed'].includes(booking.status || '') && !isBookingActive && (
                     <button type="button" onClick={() => handleTrackNow(booking)}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white active:scale-[0.98] transition-transform"
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                       style={{ background: 'linear-gradient(135deg, #059669, #10B981)' }}>
-                      <MdDirectionsCar /> Track Now
+                      <MdDirectionsCar size={12} /> Track Now
                     </button>
                   )}
 
-                  {booking.paymentStatus === 'paid' && !['completed', 'cancelled'].includes(String(booking.status || '')) && (
+                  {booking.paymentStatus === 'paid' && !['cancelled','completed'].includes(booking.status || '') && (
                     <button
                       type="button"
-                      onClick={() => openBookingChat(booking)}
-                      className="relative flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 py-3 text-[13px] font-extrabold text-emerald-700 transition-all hover:bg-emerald-100 active:scale-[0.98]"
+                      onClick={() => setChatModalBooking(booking)}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-all shadow-sm"
+                      style={{ background: 'linear-gradient(135deg, #0284C7, #0EA5E9)' }}
                     >
-                      <FaComments className="text-xs" />
-                      Chat With Seller
-                      {Number(chatUnreadByBooking[booking._id] || 0) > 0 && (
-                        <span className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-black text-white">
-                          {chatUnreadByBooking[booking._id]}
-                        </span>
-                      )}
+                      <FaComments size={12} /> Talk to Seller
                     </button>
                   )}
 
                   {booking.status === 'completed' && !booking.buyerRatedSeller && (
                     <button type="button" onClick={() => openRatingFor(booking)}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white shadow-md shadow-indigo-100 active:scale-[0.98] transition-transform"
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white shadow-sm active:scale-[0.98] transition-transform"
                       style={{ background: 'linear-gradient(135deg, #4F46E5, #7C3AED)' }}>
                       <FaStar className="text-yellow-300 text-xs" /> Rate Provider
                     </button>
                   )}
 
                   {booking.status === 'completed' && booking.buyerRatedSeller && (
-                    <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-50 border border-emerald-100 py-3 text-[12px] font-bold text-emerald-600">
+                    <div className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-100 py-1.5 text-[10px] font-bold text-emerald-600">
                       <FaCheckCircle className="text-xs" /> You rated this provider
                     </div>
                   )}
@@ -3051,10 +3043,10 @@ socketRef.current.on("booking-completed", (payload: any) => {
                     <button
                       type="button"
                       onClick={() => handleDownloadInvoice(booking._id)}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white active:scale-[0.98] transition-transform"
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                       style={{ background: 'linear-gradient(135deg,#0f766e,#14b8a6)' }}
                     >
-                      <FaFileInvoice />
+                      <FaFileInvoice size={11} />
                       Download Invoice PDF
                     </button>
                   )}

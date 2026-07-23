@@ -171,7 +171,23 @@ export const SupportProvider: React.FC<
     // ticket rooms, so any message sent by a captain/seller while the effect
     // re-runs (e.g. React StrictMode) would be missed.
     // The socket is cleaned up only on explicit logout / page unload.
-    return () => { /* intentionally empty — keep socket alive */ };
+    // Listen for real-time ticket closure / status changes
+    const handleTicketClosed = ({ ticketId, status = "closed" }: { ticketId: string; status?: TicketStatus }) => {
+      setTickets((prev) =>
+        prev.map((t) => (String(t._id) === String(ticketId) ? { ...t, status: status as TicketStatus } : t))
+      );
+      setActiveTicket((prev) =>
+        prev && String(prev._id) === String(ticketId) ? { ...prev, status: status as TicketStatus } : prev
+      );
+    };
+
+    s.on("ticket_closed", handleTicketClosed);
+    s.on("ticket_status_change", handleTicketClosed);
+
+    return () => {
+      s.off("ticket_closed", handleTicketClosed);
+      s.off("ticket_status_change", handleTicketClosed);
+    };
   }, [resolvedUserId, isAuthenticated, loadTickets]);
 
   // ── Context Value ───────────────────────────────────────────────────────

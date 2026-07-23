@@ -309,6 +309,7 @@ export default function ChatSupport() {
   const [tickets, setTickets]               = useState([]);
   const [loadingTickets, setLoadingTickets] = useState(true);
   const [filter, setFilter]                 = useState("open");
+  const [roleTab, setRoleTab]               = useState("all"); // "all" | "buyer" | "seller"
   const [search, setSearch]                 = useState("");
   const [selectedTicket, setSelectedTicket] = useState(null);
   const [messages, setMessages]             = useState([]);
@@ -418,7 +419,8 @@ export default function ChatSupport() {
 
     const onTicketClosed = ({ ticketId }) => {
       setClosedIds(prev => new Set(prev).add(ticketId));
-      setTickets(prev => prev.map(t => t._id === ticketId ? { ...t, status: "closed" } : t));
+      setSelectedTicket(prev => (prev && String(prev._id) === String(ticketId) ? { ...prev, status: "closed" } : prev));
+      setTickets(prev => prev.map(t => String(t._id) === String(ticketId) ? { ...t, status: "closed" } : t));
     };
 
     sock.on("connect",         onConnect);
@@ -518,6 +520,7 @@ export default function ChatSupport() {
     try {
       await api.patch(`/api/tickets/${selectedTicket._id}/status`, { status: "closed" });
       setClosedIds(prev => new Set(prev).add(selectedTicket._id));
+      setSelectedTicket(prev => (prev ? { ...prev, status: "closed" } : null));
       setTickets(prev => prev.map(t => t._id === selectedTicket._id ? { ...t, status: "closed" } : t));
     } catch { } finally { setEndingTicket(false); setShowEndConfirm(false); }
   };
@@ -535,6 +538,11 @@ export default function ChatSupport() {
   };
 
   const filtered = tickets
+    .filter(t => {
+      if (roleTab === "buyer") return !t.userRole || t.userRole === "buyer";
+      if (roleTab === "seller") return t.userRole === "seller" || t.metadata?.sellerId;
+      return true;
+    })
     .filter(t => filter === "all" || t.status === filter)
     .filter(t => !search || (t.userName || "").toLowerCase().includes(search.toLowerCase()) || (t.subject || "").toLowerCase().includes(search.toLowerCase()));
 
@@ -577,9 +585,37 @@ export default function ChatSupport() {
           </div>
         </div>
 
+        {/* Buyer vs Seller Category Tabs */}
+        <div style={{ display: "flex", padding: "8px 12px 0", gap: 6 }}>
+          {[
+            { key: "all", label: "All Chats" },
+            { key: "buyer", label: "🚗 Buyers" },
+            { key: "seller", label: "🏠 Sellers" },
+          ].map(({ key, label }) => (
+            <button
+              key={key}
+              onClick={() => setRoleTab(key)}
+              style={{
+                flex: 1,
+                padding: "6px 0",
+                borderRadius: 8,
+                border: roleTab === key ? "1.5px solid #075e54" : "1px solid #e2e8f0",
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: "pointer",
+                background: roleTab === key ? "#e8f5e9" : "#fff",
+                color: roleTab === key ? "#075e54" : "#64748b",
+                transition: "all 0.15s",
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         {/* Filter tabs */}
-        <div style={{ display: "flex", padding: "0 12px 8px", gap: 6, margin:"10px" }}>
-          {[{ key: "open", label: "All" }, { key: "pending", label: "Pending" }, { key: "resolved", label: "Done" }, { key: "closed", label: "Closed" }].map(({ key, label }) => (
+        <div style={{ display: "flex", padding: "8px 12px", gap: 6 }}>
+          {[{ key: "open", label: "Open" }, { key: "pending", label: "Pending" }, { key: "resolved", label: "Done" }, { key: "closed", label: "Closed" }].map(({ key, label }) => (
             <button key={key} onClick={() => setFilter(key)} style={{ flex: 1, padding: "5px 0", borderRadius: 20, border: "none", fontSize: 11, fontWeight: 700, cursor: "pointer", background: filter === key ? "#075e54" : "#f0f2f5", color: filter === key ? "#fff" : "#667781", transition: "all 0.15s" }}>
               {label}
             </button>

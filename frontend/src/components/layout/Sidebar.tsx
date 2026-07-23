@@ -11,6 +11,7 @@ import {
   LucideParkingMeter,
   PlusSquare,
   MessageCircle,
+  MessageSquare,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -40,7 +41,7 @@ export function Sidebar({
     { icon: CalendarDays, label: 'Walk-in Booking', id: 'walkin-booking' },
     { icon: LayoutDashboard, label: 'Walk-in List', id: 'walkin-list' },
     { icon: WalletCards, label: 'Your Pass', id: 'your-pass' },
-    { icon: MessageCircle, label: 'Support', id: 'support', badge: true },
+    { icon: MessageSquare, label: 'Buyer Chats', id: 'buyer-chats', badge: true },
     { icon: Banknote, label: 'Pay-Out', id: 'pay-out' },
   ];
 

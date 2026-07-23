@@ -3,7 +3,7 @@ import {
   LucideHome,
   LucideParkingMeter,
   BellRing,
-  MessageCircle,
+  MessageSquare,
   Menu,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -19,7 +19,7 @@ const navItems = [
   { icon: LayoutDashboard,    label: 'Dashboard',  id: 'dashboard',  badge: false },
   { icon: LucideParkingMeter, label: 'Spaces',     id: 'spaces',     badge: false },
   { icon: BellRing,           label: 'Requests',   id: 'requests',   badge: false },
-  { icon: MessageCircle,      label: 'Support',    id: 'support',    badge: true  },
+  { icon: MessageSquare,      label: 'Buyer Chats', id: 'buyer-chats', badge: true },
 ];
 
 export function BottomNav({ currentPage, onNavigate, onOpenDrawer, ticketCount = 0 }: BottomNavProps) {

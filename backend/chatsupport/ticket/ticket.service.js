@@ -30,9 +30,13 @@ export const getTicketById = async (ticketId, user) => {
   const ticket = await Ticket.findById(ticketId).lean();
   if (!ticket) return null;
 
-  const isOwner = ticket.userId?.toString() === (user._id || user.id)?.toString();
-  const isStaff = user.role === "agent" || user.role === "admin" || user.isAdmin;
-  if (!isOwner && !isStaff) return null;
+  const userIdStr = (user._id || user.id)?.toString();
+  const isOwner = ticket.userId?.toString() === userIdStr;
+  const isAssignedCaptain = ticket.metadata?.captainId === userIdStr || ticket.metadata?.captainHiredId === userIdStr;
+  const isAssignedSeller = ticket.metadata?.sellerId === userIdStr;
+  const isStaff = user.role === "agent" || user.role === "admin" || user.role === "captain" || user.role === "seller" || user.isAdmin || user.isCaptain;
+
+  if (!isOwner && !isStaff && !isAssignedCaptain && !isAssignedSeller) return null;
 
   return ticket;
 };
@@ -80,17 +84,20 @@ export const assignAgent = async (ticketId, { agentId, agentName, agentPhone }) 
   return ticket;
 };
 
-export const getOpenTickets = async ({ page, limit }) => {
+export const getAllTickets = async ({ status, page = 1, limit = 50 }) => {
   const skip = (page - 1) * limit;
-  const filter = { status: { $in: ["open", "pending"] } };
+  const filter = {};
+  if (status) filter.status = status;
   const [tickets, total] = await Promise.all([
-    Ticket.find(filter).sort({ createdAt: 1 }).skip(skip).limit(limit).lean(),
+    Ticket.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
     Ticket.countDocuments(filter),
   ]);
   return { tickets, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
 };
 
-// Tickets raised by buyers who booked a parking space owned by this seller
+export const getOpenTickets = getAllTickets;
+
+// Tickets explicitly routed to this seller
 export const getSellerTickets = async (sellerId, { status, page, limit }) => {
   const filter = { "metadata.sellerId": sellerId };
   if (status) filter.status = status;

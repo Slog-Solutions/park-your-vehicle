@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import Sidebar from "./superadmin/Sidebar";
 
 import Dashboard from "./superadmin/Dashboard";
+import AdminSupportTickets from "./superadmin/AdminSupportTickets";
 import Users from "./superadmin/User";
 import Captains from "./superadmin/Captain";
 import Admins from "./superadmin/Admin";
@@ -20,6 +21,8 @@ export default function SuperAdminDashboard() {
     switch (activeTab) {
       case "dashboard":
         return <Dashboard />;
+      case "tickets":
+        return <AdminSupportTickets />;
       case "users":
         return <Users />;
       case "captains":

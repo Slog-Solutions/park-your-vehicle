@@ -24,10 +24,12 @@ import {
   ChevronRight,
   CheckCircle2,
   AlertCircle,
+  MessageSquare,
 } from 'lucide-react';
 import { useSocket } from '../context/SocketContext';
 import { useAuth } from '../context/AuthContext';
 import api from '../utils/api';
+import BookingChatModal from '../bookingchat/components/BookingChatModal';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -219,6 +221,7 @@ export default function ParkingDetails() {
   const [space,     setSpace]     = useState<ParkingSpace | null>(null);
   const [imgIdx,    setImgIdx]    = useState(0);
   const [loading,   setLoading]   = useState(true);
+  const [chatModalOpen, setChatModalOpen] = useState(false);
 
   // ── fetch ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -672,6 +675,23 @@ export default function ParkingDetails() {
         </div>
 
       </div>
+
+      <BookingChatModal
+        isOpen={chatModalOpen}
+        bookingId={space?._id || space?.id || null}
+        bookingTitle={space?.title || "Parking Space Inquiry"}
+        currentUser={
+          user
+            ? {
+                id: (user as any)._id || (user as any).id,
+                name: (user as any).name || "Buyer",
+                role: "buyer",
+                token: localStorage.getItem("token"),
+              }
+            : null
+        }
+        onClose={() => setChatModalOpen(false)}
+      />
     </div>
     </>
   );

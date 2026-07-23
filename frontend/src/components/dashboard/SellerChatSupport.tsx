@@ -74,7 +74,7 @@ const MsgTick = ({ state = "sent" }: { state?: string }) => {
   }
   return (
     <svg width="18" height="9" viewBox="0 0 18 9" fill="none">
-      <path d="M1 4.5L4 7.5L11 1"  stroke={c} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M1 4.5L4 7.5L11 1" stroke={c} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M7 4.5L10 7.5L17 1" stroke={c} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -87,7 +87,7 @@ function Bubble({ msg, sellerId, userId, outBg, outText, inBg, inText }: {
   outBg?: string; outText?: string; inBg?: string; inText?: string;
 }) {
   const isFromSeller = msg.senderRole === "seller" || msg.senderRole === "agent" || msg.senderId === sellerId;
-  const isSystem     = msg.senderRole === "system" || msg.senderRole === "ai";
+  const isSystem = msg.senderRole === "system" || msg.senderRole === "ai";
 
   const sellerTickState = (() => {
     if (!isFromSeller) return null;
@@ -114,9 +114,9 @@ function Bubble({ msg, sellerId, userId, outBg, outText, inBg, inText }: {
   }
 
   const bubbleOut = outBg || "#d9fdd3";
-  const textOut   = outText || "#111b21";
-  const bubbleIn  = inBg  || "#fff";
-  const textIn    = inText || "#111b21";
+  const textOut = outText || "#111b21";
+  const bubbleIn = inBg || "#fff";
+  const textIn = inText || "#111b21";
 
   if (isFromSeller) {
     return (
@@ -149,30 +149,30 @@ function Bubble({ msg, sellerId, userId, outBg, outText, inBg, inText }: {
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 export default function SellerChatSupport({ provider, darkMode }: Props) {
-  const sellerId   = (provider?._id || provider?.id || "") as string;
+  const sellerId = (provider?._id || provider?.id || "") as string;
   const sellerName = provider?.name || "Seller";
 
-  const [tickets, setTickets]               = useState<SellerTicket[]>([]);
+  const [tickets, setTickets] = useState<SellerTicket[]>([]);
   const [loadingTickets, setLoadingTickets] = useState(true);
-  const [filter, setFilter]                 = useState<"open" | "pending" | "resolved" | "closed">("open");
-  const [search, setSearch]                 = useState("");
+  const [filter, setFilter] = useState<"open" | "pending" | "resolved" | "closed">("open");
+  const [search, setSearch] = useState("");
   const [selectedTicket, setSelectedTicket] = useState<SellerTicket | null>(null);
-  const [messages, setMessages]             = useState<Message[]>([]);
-  const [loadingMsgs, setLoadingMsgs]       = useState(false);
-  const [input, setInput]                   = useState("");
-  const [sending, setSending]               = useState(false);
-  const [buyerTyping, setBuyerTyping]       = useState(false);
-  const [closedIds, setClosedIds]           = useState<Set<string>>(new Set());
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [loadingMsgs, setLoadingMsgs] = useState(false);
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const [buyerTyping, setBuyerTyping] = useState(false);
+  const [closedIds, setClosedIds] = useState<Set<string>>(new Set());
   const [showEndConfirm, setShowEndConfirm] = useState(false);
-  const [endingTicket, setEndingTicket]     = useState(false);
-  const [unread, setUnread]                 = useState<Record<string, number>>({});
-  const [lastMsg, setLastMsg]               = useState<Record<string, Message>>({});
+  const [endingTicket, setEndingTicket] = useState(false);
+  const [unread, setUnread] = useState<Record<string, number>>({});
+  const [lastMsg, setLastMsg] = useState<Record<string, Message>>({});
 
-  const socketRef       = useRef<Socket | null>(null);
-  const ticketsRef      = useRef<SellerTicket[]>([]);
-  const endRef          = useRef<HTMLDivElement>(null);
+  const socketRef = useRef<Socket | null>(null);
+  const ticketsRef = useRef<SellerTicket[]>([]);
+  const endRef = useRef<HTMLDivElement>(null);
   const activeTicketRef = useRef<string | null>(null);
-  const typingTimer     = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Keep ticketsRef in sync
   useEffect(() => { ticketsRef.current = tickets; }, [tickets]);
@@ -248,7 +248,8 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
 
     sock.on("ticket_closed", ({ ticketId }: { ticketId: string }) => {
       setClosedIds(prev => new Set(prev).add(ticketId));
-      setTickets(prev => prev.map(t => t._id === ticketId ? { ...t, status: "closed" as TicketStatus } : t));
+      setSelectedTicket(prev => (prev && String(prev._id) === String(ticketId) ? { ...prev, status: "closed" as TicketStatus } : prev));
+      setTickets(prev => prev.map(t => String(t._id) === String(ticketId) ? { ...t, status: "closed" as TicketStatus } : t));
     });
 
     loadTickets();
@@ -285,19 +286,19 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
       // The subject is the buyer's issue description — it belongs in the chat,
       // not just in the header subtitle.
       const subjectBubble: Message = {
-        _id:        `subject-${ticket._id}`,
+        _id: `subject-${ticket._id}`,
         senderRole: "buyer",
         senderName: ticket.userName || "Buyer",
-        senderId:   ticket.userId,
-        message:    ticket.subject,
-        createdAt:  ticket.createdAt,
+        senderId: ticket.userId,
+        message: ticket.subject,
+        createdAt: ticket.createdAt,
       };
       // Avoid duplicating if the first real message is already the same text
       const alreadyFirst = loaded[0]?.message === ticket.subject;
       setMessages(alreadyFirst ? loaded : [subjectBubble, ...loaded]);
 
       // Mark read so buyer's ticks turn green
-      chatApi.markRead(ticket._id).catch(() => {});
+      chatApi.markRead(ticket._id).catch(() => { });
     } catch { setMessages([]); }
     finally { setLoadingMsgs(false); }
   }, []);
@@ -331,6 +332,7 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
     try {
       await ticketApi.updateStatus(selectedTicket._id, "closed" as TicketStatus);
       setClosedIds(prev => new Set(prev).add(selectedTicket._id));
+      setSelectedTicket(prev => (prev ? { ...prev, status: "closed" as TicketStatus } : null));
       setTickets(prev => prev.map(t => t._id === selectedTicket._id ? { ...t, status: "closed" as TicketStatus } : t));
     } catch { } finally { setEndingTicket(false); setShowEndConfirm(false); }
   };
@@ -345,78 +347,85 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
     }, 1500);
   };
 
+  const [roleTab, setRoleTab] = useState<"all" | "buyer" | "seller">("all");
+
   const filtered = tickets
+    .filter(t => {
+      if (roleTab === "buyer") return !t.userRole || t.userRole === "buyer";
+      if (roleTab === "seller") return t.userRole === "seller" || t.metadata?.sellerId;
+      return true;
+    })
     .filter(t => t.status === filter)
     .filter(t => !search || (t.userName || "").toLowerCase().includes(search.toLowerCase()) || (t.subject || "").toLowerCase().includes(search.toLowerCase()));
 
   const isCurrentClosed = selectedTicket ? (closedIds.has(selectedTicket._id) || selectedTicket.status === "closed") : false;
-  const totalUnread     = Object.values(unread).reduce((s, n) => s + (n || 0), 0);
+  const totalUnread = Object.values(unread).reduce((s, n) => s + (n || 0), 0);
 
   // ── Dark mode theme (WhatsApp dark palette) ───────────────────────────────
   const t = darkMode ? {
-    sidebarBg:    "#111b21",
-    sidebarBorder:"#2a3942",
-    searchArea:   "#182229",
-    searchBox:    "#2a3942",
-    searchText:   "#d1d7db",
-    filterBg:     "#182229",
+    sidebarBg: "#111b21",
+    sidebarBorder: "#2a3942",
+    searchArea: "#182229",
+    searchBox: "#2a3942",
+    searchText: "#d1d7db",
+    filterBg: "#182229",
     filterActive: "#00a884",
-    filterText:   "#8696a0",
-    listItemBg:   "#111b21",
-    listActiveB:  "#2a3942",
-    listDivider:  "#2a3942",
-    nameColor:    "#e9edef",
-    mutedColor:   "#8696a0",
-    chatBg:       "#0b141a",
-    chatPattern:  "none",
-    msgInBg:      "#202c33",
-    msgInText:    "#e9edef",
-    msgOutBg:     "#005c4b",
-    msgOutText:   "#e9edef",
-    dateChip:     "#182229",
-    dateText:     "#8696a0",
-    inputArea:    "#202c33",
-    inputBox:     "#2a3942",
-    inputText:    "#d1d7db",
-    closedBar:    "#202c33",
-    closedText:   "#8696a0",
+    filterText: "#8696a0",
+    listItemBg: "#111b21",
+    listActiveB: "#2a3942",
+    listDivider: "#2a3942",
+    nameColor: "#e9edef",
+    mutedColor: "#8696a0",
+    chatBg: "#0b141a",
+    chatPattern: "none",
+    msgInBg: "#202c33",
+    msgInText: "#e9edef",
+    msgOutBg: "#005c4b",
+    msgOutText: "#e9edef",
+    dateChip: "#182229",
+    dateText: "#8696a0",
+    inputArea: "#202c33",
+    inputBox: "#2a3942",
+    inputText: "#d1d7db",
+    closedBar: "#202c33",
+    closedText: "#8696a0",
     endConfirmBg: "#202c33",
-    emptyBg:      "#0b141a",
-    emptyText:    "#d1d7db",
-    emptyMuted:   "#8696a0",
-    scrollThumb:  "#374151",
+    emptyBg: "#0b141a",
+    emptyText: "#d1d7db",
+    emptyMuted: "#8696a0",
+    scrollThumb: "#374151",
   } : {
-    sidebarBg:    "#fff",
-    sidebarBorder:"#e9edef",
-    searchArea:   "#f0f2f5",
-    searchBox:    "#fff",
-    searchText:   "#111b21",
-    filterBg:     "#f0f2f5",
+    sidebarBg: "#fff",
+    sidebarBorder: "#e9edef",
+    searchArea: "#f0f2f5",
+    searchBox: "#fff",
+    searchText: "#111b21",
+    filterBg: "#f0f2f5",
     filterActive: "#075e54",
-    filterText:   "#667781",
-    listItemBg:   "#fff",
-    listActiveB:  "#f0f2f5",
-    listDivider:  "#f0f2f5",
-    nameColor:    "#111b21",
-    mutedColor:   "#8696a0",
-    chatBg:       "#efeae2",
-    chatPattern:  "url(\"data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23d3c9bc' fill-opacity='0.3'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")",
-    msgInBg:      "#fff",
-    msgInText:    "#111b21",
-    msgOutBg:     "#d9fdd3",
-    msgOutText:   "#111b21",
-    dateChip:     "#fff",
-    dateText:     "#54656f",
-    inputArea:    "#f0f2f5",
-    inputBox:     "#fff",
-    inputText:    "#111b21",
-    closedBar:    "#f0f2f5",
-    closedText:   "#8696a0",
+    filterText: "#667781",
+    listItemBg: "#fff",
+    listActiveB: "#f0f2f5",
+    listDivider: "#f0f2f5",
+    nameColor: "#111b21",
+    mutedColor: "#8696a0",
+    chatBg: "#efeae2",
+    chatPattern: "url(\"data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23d3c9bc' fill-opacity='0.3'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")",
+    msgInBg: "#fff",
+    msgInText: "#111b21",
+    msgOutBg: "#d9fdd3",
+    msgOutText: "#111b21",
+    dateChip: "#fff",
+    dateText: "#54656f",
+    inputArea: "#f0f2f5",
+    inputBox: "#fff",
+    inputText: "#111b21",
+    closedBar: "#f0f2f5",
+    closedText: "#8696a0",
     endConfirmBg: "#fff8f0",
-    emptyBg:      "#f0f2f5",
-    emptyText:    "#41525d",
-    emptyMuted:   "#667781",
-    scrollThumb:  "#ccc",
+    emptyBg: "#f0f2f5",
+    emptyText: "#41525d",
+    emptyMuted: "#667781",
+    scrollThumb: "#ccc",
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -451,13 +460,41 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
           </div>
         </div>
 
+        {/* Buyer vs Seller Category Tabs */}
+        <div style={{ display: "flex", padding: "8px 12px 0", gap: 6, background: t.searchArea }}>
+          {[
+            { key: "all", label: "All Chats" },
+            { key: "buyer", label: "🚗 Buyers" },
+            { key: "seller", label: "🏠 Sellers" },
+          ].map(({ key, label }) => (
+            <button
+              key={key}
+              onClick={() => setRoleTab(key as any)}
+              style={{
+                flex: 1,
+                padding: "6px 0",
+                borderRadius: 8,
+                border: roleTab === key ? "1.5px solid #075e54" : "1px solid #e2e8f0",
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: "pointer",
+                background: roleTab === key ? "#075e54" : t.searchBox,
+                color: roleTab === key ? "#fff" : t.filterText,
+                transition: "all 0.15s",
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         {/* Filter tabs */}
-        <div style={{ display: "flex", padding: "0 12px 8px", gap: 6, background: t.searchArea }}>
+        <div style={{ display: "flex", padding: "8px 12px", gap: 6, background: t.searchArea }}>
           {([
-            { key: "open",     label: "Active" },
-            { key: "pending",  label: "Pending" },
+            { key: "open", label: "Active" },
+            { key: "pending", label: "Pending" },
             { key: "resolved", label: "Done" },
-            { key: "closed",   label: "Closed" },
+            { key: "closed", label: "Closed" },
           ] as const).map(({ key, label }) => (
             <button key={key} onClick={() => setFilter(key)} style={{ flex: 1, padding: "5px 0", borderRadius: 20, border: "none", fontSize: 11, fontWeight: 700, cursor: "pointer", background: filter === key ? t.filterActive : t.filterBg, color: filter === key ? "#fff" : t.filterText, transition: "all 0.15s" }}>
               {label}
@@ -479,8 +516,8 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
             </div>
           ) : filtered.map(ticket => {
             const isActive = selectedTicket?._id === ticket._id;
-            const count    = unread[ticket._id] || 0;
-            const preview  = lastMsg[ticket._id];
+            const count = unread[ticket._id] || 0;
+            const preview = lastMsg[ticket._id];
             const isClosed = closedIds.has(ticket._id) || ticket.status === "closed";
             return (
               <div key={ticket._id} onClick={() => openTicket(ticket)} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", cursor: "pointer", background: isActive ? t.listActiveB : t.listItemBg, borderBottom: `1px solid ${t.listDivider}`, transition: "background 0.1s" }}>
@@ -591,7 +628,7 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
                         )}
                         <Bubble msg={msg} sellerId={sellerId} userId={selectedTicket.userId}
                           outBg={t.msgOutBg} outText={t.msgOutText}
-                          inBg={t.msgInBg}  inText={t.msgInText} />
+                          inBg={t.msgInBg} inText={t.msgInText} />
                       </React.Fragment>
                     );
                   })}

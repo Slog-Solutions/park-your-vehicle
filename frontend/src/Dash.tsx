@@ -22,9 +22,11 @@ import WalkInBooking from './components/dashboard/WalkInBooking';
 import WalkInSlotBooking from './components/dashboard/WalkInSlotBooking';
 import WalkInList from './components/dashboard/WalkInList';
 import Pass from './components/dashboard/Pass';
-import SellerChatSupport from './components/dashboard/SellerChatSupport';
+import SellerBuyerChats from './components/dashboard/SellerBuyerChats';
+import SellerSupportTicket from './components/dashboard/SellerSupportTicket';
 import SellerPayoutPanel from './components/dashboard/SellerPayoutPanel';
 import { ticketApi } from './chatsupport/services/api';
+import { getMyBookingChats } from './bookingchat/services/api';
 
 function Dash() {
   const navigate = useNavigate();
@@ -55,6 +57,7 @@ function Dash() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [ticketCount, setTicketCount] = useState(0);
+  const [buyerChatCount, setBuyerChatCount] = useState(0);
   const [darkMode, setDarkMode] = useState(() => {
     try { return JSON.parse(localStorage.getItem('darkMode') || 'false'); }
     catch { return false; }
@@ -67,6 +70,15 @@ function Dash() {
     try {
       const res: any = await ticketApi.sellerQueue({ status: 'open', limit: 1 });
       setTicketCount(res?.pagination?.total ?? res?.tickets?.length ?? 0);
+    } catch { /* non-fatal */ }
+  };
+
+  const refreshBuyerChatCount = async () => {
+    try {
+      const res = await getMyBookingChats();
+      const list = res?.chats || res?.data || [];
+      const totalUnread = list.reduce((sum: number, c: any) => sum + (c.unreadCount || 0), 0);
+      setBuyerChatCount(totalUnread);
     } catch { /* non-fatal */ }
   };
 
@@ -91,6 +103,7 @@ function Dash() {
         sock.emit('join-seller', sellerId);
 
         await refreshTicketCount();
+        await refreshBuyerChatCount();
       } catch (error) {
         console.error('Error fetching data:', error);
       } finally {
@@ -99,15 +112,17 @@ function Dash() {
     };
 
     sock.on('new_buyer_ticket', () => refreshTicketCount());
+    sock.on('booking_chat_message', () => refreshBuyerChatCount());
+    sock.on('booking_chat_unread_count', () => refreshBuyerChatCount());
 
     fetchData();
     return () => { sock.disconnect(); socketRef.current = null; };
   }, []);
 
-  // Clear badge when seller navigates to support page
+  // Refresh count when seller navigates to buyer-chats page
   useEffect(() => {
-    if (currentPage === 'support') {
-      const t = setTimeout(refreshTicketCount, 1500);
+    if (currentPage === 'buyer-chats') {
+      const t = setTimeout(refreshBuyerChatCount, 1500);
       return () => clearTimeout(t);
     }
   }, [currentPage]);
@@ -139,7 +154,7 @@ function Dash() {
         darkMode={darkMode}
         onToggleDarkMode={handleToggleDarkMode}
         className="hidden md:flex"
-        ticketCount={ticketCount}
+        ticketCount={buyerChatCount}
         onLogout={() => { localStorage.removeItem('token'); navigate('/login'); }}
       />
 
@@ -202,9 +217,14 @@ function Dash() {
           </div>
         )}
 
-        {/* ── Seller Support (WhatsApp-style) ── */}
+        {/* ── Buyer Chats (Dedicated Buyer-Host Messaging) ── */}
+        {currentPage === 'buyer-chats' && (
+          <SellerBuyerChats provider={provider as any} darkMode={darkMode} />
+        )}
+
+        {/* ── Seller Support (Company Customer Care & Raise Ticket) ── */}
         {currentPage === 'support' && (
-          <SellerChatSupport provider={provider as any} darkMode={darkMode} />
+          <SellerSupportTicket provider={provider as any} darkMode={darkMode} />
         )}
 
         {currentPage === 'pay-out' && (
@@ -220,7 +240,7 @@ function Dash() {
         currentPage={currentPage}
         onNavigate={handleNavigate}
         onOpenDrawer={() => setDrawerOpen(true)}
-        ticketCount={ticketCount}
+        ticketCount={buyerChatCount}
       />
 
       <MobileDrawer
@@ -230,7 +250,7 @@ function Dash() {
         onNavigate={handleNavigate}
         darkMode={darkMode}
         onToggleDarkMode={handleToggleDarkMode}
-        ticketCount={ticketCount}
+        ticketCount={buyerChatCount}
       />
     </div>
   );

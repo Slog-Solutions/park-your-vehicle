@@ -12,7 +12,49 @@ import {
   serializeBookingChatMessage,
 } from "./bookingChat.service.js";
 
+import Booking from "../models/Booking.js";
+import BookingChat from "../models/BookingChat.js";
+import ParkingSpace from "../models/ParkingSpace.js";
+
 const router = express.Router();
+
+// Get all active booking chats for current user (seller or buyer)
+router.get("/my-chats", protect, async (req, res) => {
+  try {
+    const userId = req.user._id;
+
+    // Find all parking spaces owned by this user
+    const mySpaces = await ParkingSpace.find({ owner: userId }).select("_id").lean();
+    const spaceIds = mySpaces.map((s) => s._id);
+
+    // Find all bookings for this user's spaces or where providerId = userId
+    const myBookings = await Booking.find({
+      $or: [{ providerId: userId }, { user: userId }, { parkingSpace: { $in: spaceIds } }],
+    }).select("_id").lean();
+    const bookingIds = myBookings.map((b) => b._id);
+
+    // Query BookingChat by buyerId, sellerId, parkingSpaceId, or bookingId
+    const chats = await BookingChat.find({
+      $or: [
+        { buyerId: userId },
+        { sellerId: userId },
+        { bookingId: { $in: bookingIds } },
+        { parkingSpaceId: { $in: spaceIds } },
+      ],
+    })
+      .sort({ updatedAt: -1 })
+      .populate("buyerId", "name email phone")
+      .populate("sellerId", "name email phone")
+      .populate("parkingSpaceId", "title address")
+      .populate("bookingId", "bookingId vehicleNumber status")
+      .lean();
+
+    return res.status(200).json({ success: true, chats });
+  } catch (error) {
+    console.error("[booking-chat] my-chats error", error);
+    return res.status(500).json({ success: false, message: "Failed to load chats" });
+  }
+});
 
 // Booking chat endpoints are intentionally small and isolated so Flutter can
 // reuse them without depending on the support-ticket module.

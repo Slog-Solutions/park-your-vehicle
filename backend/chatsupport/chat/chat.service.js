@@ -54,12 +54,14 @@ export const handleIncomingMessage = async ({ ticketId, senderId, senderRole, se
 
   const ticket = await Ticket.findById(ticketId).lean();
 
-  // Skip AI if a human (support agent, linked seller, or linked captain) is already handling this ticket
+  // Skip AI if a human agent is explicitly assigned or if a human (agent, captain, seller) has already replied
   const agentAlreadyAssigned = ticket?.assignedAgent?.agentId;
-  const sellerLinked  = ticket?.metadata?.sellerId;
-  const captainLinked = ticket?.metadata?.captainId || ticket?.metadata?.captainHiredId;
+  const humanMsgExists = await Message.exists({
+    ticketId,
+    senderRole: { $in: ["agent", "captain", "seller"] }
+  });
 
-  if (agentAlreadyAssigned || sellerLinked || captainLinked) {
+  if (agentAlreadyAssigned || humanMsgExists) {
     return { userMsg, aiMsg: null, escalated: false };
   }
 

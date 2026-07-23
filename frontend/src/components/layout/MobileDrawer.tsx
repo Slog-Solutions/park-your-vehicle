@@ -8,7 +8,7 @@ import {
   LayoutDashboard,
   WalletCards,
   Banknote,
-  MessageCircle,
+  MessageSquare,
   Sun,
   Moon,
   PowerOff,
@@ -31,7 +31,7 @@ const menuItems = [
   { icon: CalendarDays,       label: 'Walk-in Booking',  id: 'walkin-booking',  badge: false },
   { icon: LayoutDashboard,    label: 'Walk-in List',     id: 'walkin-list',     badge: false },
   { icon: WalletCards,        label: 'Your Pass',        id: 'your-pass',       badge: false },
-  { icon: MessageCircle,      label: 'Support',          id: 'support',         badge: true  },
+  { icon: MessageSquare,      label: 'Buyer Chats',      id: 'buyer-chats',     badge: true  },
   { icon: Banknote,           label: 'Pay-Out',          id: 'pay-out',         badge: false },
 ];
 

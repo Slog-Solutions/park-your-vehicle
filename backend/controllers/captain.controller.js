@@ -123,16 +123,34 @@ export const getCaptainParkingSpaces = async (req, res) => {
     console.log("REQ USER =>", req.user);
 console.log("REQ USER ID =>", req.user.id);
 console.log("REQ USER _ID =>", req.user._id);
-const captain = await HiredCaptain.findOne({
-  user: req.user.id,
-});
+    const userId = req.user._id || req.user.id;
+    let captain = await HiredCaptain.findOne({
+      $or: [
+        { user: userId },
+        { email: req.user.email }
+      ]
+    });
 
-if (!captain) {
-  return res.status(404).json({
-    success: false,
-    message: "Captain not found for this user",
-  });
-}
+    if (captain && !captain.user) {
+      captain.user = userId;
+      await captain.save();
+    }
+
+    if (!captain) {
+      // If user is Admin, return all spaces
+      if (req.user.isAdmin) {
+        const allSpaces = await ParkingSpace.find().populate("owner", "name phone email").lean();
+        return res.json({
+          success: true,
+          data: allSpaces
+        });
+      }
+
+      return res.status(404).json({
+        success: false,
+        message: "Captain not found for this user",
+      });
+    }
 
     const from = captain.pincodeRange?.from;
     const to = captain.pincodeRange?.to;
