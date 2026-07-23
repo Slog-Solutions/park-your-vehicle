@@ -1,0 +1,94 @@
+# ╔═══════════════════════════════════════════════════════════════════╗
+# ║  docker-compose.prod.yml — PRODUCTION (runs on EC2)              ║
+# ║                                                                   ║
+# ║  Usage:                                                           ║
+# ║    docker compose -f docker-compose.prod.yml up -d               ║
+# ║                                                                   ║
+# ║  Services:                                                        ║
+# ║    frontend  → port 80 (Nginx serves React + proxies to backend) ║
+# ║    backend   → port 5000 (internal only, not exposed to internet) ║
+# ║                                                                   ║
+# ║  Redis: NOT included here.                                        ║
+# ║    → Redis runs on a SEPARATE dedicated EC2 (t3.small).          ║
+# ║    → Set REDIS_URL in /home/ubuntu/.env.prod on each backend EC2 ║
+# ║    → This allows ALL EC2s in the ASG to share the same Redis     ║
+# ║       (required for Socket.IO adapter to work across instances)  ║
+# ║                                                                   ║
+# ║  Environment variables:                                           ║
+# ║    Set in /home/ubuntu/.env.prod on the EC2.                     ║
+# ║    CI/CD pulls secrets from AWS Secrets Manager → .env.prod      ║
+# ║                                                                   ║
+# ║  Image tags:                                                      ║
+# ║    Set via environment variables before running:                  ║
+# ║    export ECR_REGISTRY=123456789.dkr.ecr.ap-south-1.amazonaws.com║
+# ║    export IMAGE_TAG=prod-abc1234                                  ║
+# ╚═══════════════════════════════════════════════════════════════════╝
+
+services:
+
+  # ── Backend ────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: parkfinder-backend:prod
+    container_name: parkfinder_backend_prod
+    expose:
+      - "5000"                      # Internal only — NOT exposed directly to internet
+    env_file:
+      - ./backend/.env              # Reads environment file locally or on EC2
+    volumes:
+      - uploads_data:/app/uploads   # Persist temp uploads
+    restart: always
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ── Frontend (Nginx) ───────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_RAZORPAY_KEY: ${VITE_RAZORPAY_KEY}
+        VITE_API_BASE: ${VITE_API_BASE}
+        VITE_API_URL: ${VITE_API_URL}
+        VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN}
+        VITE_BASE_URL: ${VITE_BASE_URL}
+        VITE_SOCKET_URL: ${VITE_SOCKET_URL}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID}
+    image: parkfinder-frontend:prod
+    container_name: parkfinder_frontend_prod
+    ports:
+      - "80:80"                     # Exposed on port 80
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: always
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/health-nginx"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  uploads_data:
+    driver: local
+
+networks:
+  default:
+    name: parkfinder_prod_net

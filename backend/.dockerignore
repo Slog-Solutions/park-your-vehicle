@@ -1,0 +1,36 @@
+# Dependencies — installed fresh during docker build
+node_modules
+
+# Environment files — NEVER bake secrets into an image
+.env
+.env.*
+!.env.example
+
+# Git
+.git
+.gitignore
+
+# Uploads — mounted as Docker volume in production
+uploads/
+
+# Logs
+*.log
+logs/
+
+# Dev / test scripts
+fix-*.js
+inspect-*.js
+test-*.js
+seed-*.js
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# PM2 config files — not needed inside container (Docker handles restart)
+ecosystem*.cjs
+
+# Docs
+*.md
