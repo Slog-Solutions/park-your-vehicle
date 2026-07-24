@@ -226,7 +226,10 @@ export default function SellerBuyerChats({ provider, darkMode }: Props) {
     const SOCKET_URL = (() => {
       const raw = (import.meta as any).env?.VITE_SOCKET_URL || (import.meta as any).env?.VITE_BASE_URL;
       if (raw) return raw;
-      return `${window.location.protocol}//${window.location.hostname}:5000`;
+      // Same-origin fallback — a hardcoded :5000 bypasses nginx's /socket.io/
+      // proxy and fails on any deployment where the backend port isn't
+      // published directly to the host.
+      return window.location.origin;
     })();
 
     const sock = io(SOCKET_URL, {

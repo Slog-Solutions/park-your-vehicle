@@ -91,7 +91,9 @@ export default function SellerSupportTicket({ provider, darkMode }: Props) {
   // ── Socket Handler for Live Chat ─────────────────────────────────────────────
   useEffect(() => {
     if (!sellerId) return;
-    const SOCKET_URL = (import.meta as any).env?.VITE_SOCKET_URL || (import.meta as any).env?.VITE_BASE_URL || "http://localhost:5000";
+    // Same-origin fallback, not a hardcoded host:port — "http://localhost:5000"
+    // points at the VISITOR'S OWN machine, never the server, on any real deployment.
+    const SOCKET_URL = (import.meta as any).env?.VITE_SOCKET_URL || (import.meta as any).env?.VITE_BASE_URL || window.location.origin;
 
     const sock = io(SOCKET_URL, {
       transports: ["websocket", "polling"],
