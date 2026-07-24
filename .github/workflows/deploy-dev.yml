@@ -25,6 +25,14 @@ jobs:
           username: ${{ secrets.DEV_VPS_USER }}
           key: ${{ secrets.DEV_VPS_SSH_KEY }}
           port: ${{ secrets.DEV_VPS_PORT || 22 }}
+          # Defaults are 30s to dial the TCP connection and 10m for the whole
+          # remote script. A busy VPS (this one runs several other unrelated
+          # services) can briefly not accept new SSH connections under load,
+          # and a full `npm install` for both apps (INSTALL_MODE=install) can
+          # genuinely take a while on a modest box — give both real headroom
+          # instead of failing fast on a VPS that's just momentarily busy.
+          timeout: 60s
+          command_timeout: 20m
           script: |
             set -e
             cd ${{ secrets.DEV_VPS_DEPLOY_PATH }}
