@@ -189,7 +189,7 @@ router.get('/debug/tokens', async (req, res) => {
 });
 
 // === SEED DATABASE ===
-router.post("/seed", async(req,res) => {
+router.post("/seed", protect, superAdminOnly, async(req,res) => {
   try{
     console.log("Seeding started...");
     await seeder();

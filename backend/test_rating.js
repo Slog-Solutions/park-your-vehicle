@@ -10,8 +10,11 @@ dotenv.config();
 const run = async () => {
   try {
     console.log("Connecting to mongodb...");
-    await mongoose.connect(process.env.MONGODB_URI || "mongodb+srv://SLOG:aVTJUIBvSraMwARc@cluster0.ii34a.mongodb.net/");
-    
+    if (!process.env.MONGODB_URI) {
+      throw new Error("MONGODB_URI environment variable is required to run this script.");
+    }
+    await mongoose.connect(process.env.MONGODB_URI);
+
     console.log("Connected. Querying...");
     const ratings = await Rating.find({ toUser: "64a23b9d0f1a2c001f2e8c22" }) // random valid objectid format
       .populate('fromUser', 'name email')
