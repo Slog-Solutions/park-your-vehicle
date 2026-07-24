@@ -241,27 +241,10 @@ router.post("/webhook", async (req, res) => {
       const lockedBooking = await Booking.findById(bookingId);
       if (lockedBooking.paymentStatus === 'paid' && type !== 'fine') return;
 
-      const parking = await ParkingSpace.findById(lockedBooking.parkingSpace);
-      if (!parking) throw new Error("Parking not found");
-
-      const isPayOutWalkInWebhook = lockedBooking.bookingType === "walkin" && lockedBooking.paymentMode === "pay_out";
-      const capacity = getCapacity(parking, lockedBooking.vehicleType);
-      
-      const overlappingCount = isPayOutWalkInWebhook
-        ? 0
-        : await Booking.countDocuments({
-            parkingSpace: lockedBooking.parkingSpace,
-            startTime: { $lt: lockedBooking.endTime },
-            endTime: { $gt: lockedBooking.startTime },
-            status: { $in: ["accepted", "active", "overdue"] },
-            paymentStatus: "paid"
-          });
-
-      if (overlappingCount >= capacity) {
-        console.warn("⚠️ Parking full during webhook");
-        throw new Error("Parking full during webhook");
-      }
-
+      // Payment already captured by Razorpay — ALWAYS confirm the booking.
+      // Capacity is enforced earlier (reservation hold + pre-order check), so we
+      // never drop a captured payment here (that would be money taken with no
+      // confirmed booking).
       lockedBooking.paymentStatus = "paid";
       lockedBooking.paymentMethod = "razorpay";
       lockedBooking.paymentId = payment.id;
@@ -659,6 +642,13 @@ router.post('/initiate-payment', protect, async (req, res) => {
       currency: 'INR',
       receipt,
       payment_capture: 1,
+      // notes are echoed back on the payment entity in the webhook payload.
+      // Without bookingId here the payment.captured webhook cannot resolve the
+      // booking and the server can never confirm a card/UPI/netbanking payment.
+      notes: {
+        bookingId: String(bookingId),
+        type,
+      },
     };
 
     const parking = await ParkingSpace.findById(booking.parkingSpace);
@@ -782,26 +772,10 @@ router.post('/verify-payment', protect, async (req, res) => {
       const lockedBooking = await Booking.findById(bookingId);
       if (lockedBooking.paymentStatus === 'paid') return; // Already processed by another concurrent request
 
-      const parking = await ParkingSpace.findById(lockedBooking.parkingSpace);
-      if (!parking) throw new Error("Parking not found");
-
-      const capacity = getCapacity(parking, lockedBooking.vehicleType);
-
-      // 🔥 AGAIN CHECK (important for race condition)
-      const overlappingCount = isPayOutWalkIn
-        ? 0
-        : await Booking.countDocuments({
-            parkingSpace: lockedBooking.parkingSpace,
-            startTime: { $lt: lockedBooking.endTime },
-            endTime: { $gt: lockedBooking.startTime },
-            status: { $in: ["accepted", "active", "overdue"] },
-            paymentStatus: "paid",
-          });
-
-      if (overlappingCount >= capacity) {
-        throw new Error("Parking full — cannot accept payment");
-      }
-
+      // Payment is already captured by Razorpay — ALWAYS honor it. Capacity is
+      // enforced earlier (reservation hold at booking + pre-order check in
+      // initiate-payment); rejecting a captured payment here would take the
+      // customer's money without giving them a confirmed booking.
       lockedBooking.totalPrice = paidRupees;
       lockedBooking.paymentStatus = 'paid';
       lockedBooking.paymentMethod = 'razorpay';

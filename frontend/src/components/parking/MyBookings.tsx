@@ -2045,15 +2045,30 @@ const MyBookings: React.FC = () => {
               setGeneratedOtps((prev) => ({ ...prev, [bookingId]: { otp: otpObj.otp, expiresAt: otpObj.expiresAt } }));
             }
           } catch (e) {
-            console.error(e);
-            alert("Payment verification failed");
+            // The Razorpay handler only fires on a SUCCESSFUL payment, so the
+            // money is already captured. A failure here is only the verify call
+            // (network/server); the server webhook + reconciler will confirm the
+            // booking and the socket 'booking-updated' event will sync the UI.
+            console.error("verify-payment client sync failed (webhook will confirm):", e);
+            alert("Payment received! We're confirming your booking — it will update automatically in a few moments.");
+            setBookings((prev) => prev.map((b) => (b._id === bookingId ? { ...b, paymentStatus: "paid" } : b)));
           }
         },
         prefill: { name: "Parking Space", email: "customer@example.com", contact: "9999999999" },
         theme: { color: "#FFC107" },
+        modal: {
+          ondismiss: () => {
+            // User closed checkout without completing — booking stays pending, they can retry.
+            console.log("Razorpay checkout dismissed");
+          },
+        },
       };
 
       const razorpay = new (window as any).Razorpay(options);
+      razorpay.on("payment.failed", (resp: any) => {
+        console.error("Razorpay payment.failed:", resp?.error);
+        alert(`Payment failed: ${resp?.error?.description || "please try again"}`);
+      });
       razorpay.open();
     } catch (err) {
       console.error("handlePayViaRazorpay error:", err);
