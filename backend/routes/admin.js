@@ -12,7 +12,6 @@ import NotificationService from "../services/NotificationService.js";
 import DeviceToken from '../models/DeviceToken.js';
 import PartnerClient from '../models/PartnerClient.js';
 import crypto from 'crypto';
-import { FlatESLint } from "eslint/use-at-your-own-risk";
 import { sendParkStatusMail } from "../config/mail.config.js";
 import SystemConfig from "../models/SystemConfig.js";
 

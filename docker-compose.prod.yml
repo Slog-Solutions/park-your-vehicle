@@ -42,10 +42,10 @@ services:
     restart: always
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:5000/health"]
-      interval: 30s
+      interval: 10s
       timeout: 5s
-      start_period: 15s
-      retries: 3
+      start_period: 30s
+      retries: 5
     logging:
       driver: json-file
       options:
