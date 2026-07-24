@@ -4,15 +4,86 @@ on:
   push:
     branches:
       - dev
-
   workflow_dispatch:
 
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
+# A second push while one is still deploying cancels the older run instead of
+# racing it — two overlapping `docker compose up` on the same VPS is how you
+# get half-updated containers.
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: true
 
+jobs:
+  # No `environment: dev` here on purpose — this job runs `docker build`,
+  # which executes the repo's own install/build scripts (npm, Vite). A
+  # compromised transitive dependency running during that build should not
+  # have any path to the VPS SSH credentials. Only the deploy job below,
+  # which actually needs them, declares that environment.
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      image_base: ${{ steps.meta.outputs.image_base }}
     steps:
-      - name: Deploy via SSH
+      - uses: actions/checkout@v4
+
+      - name: Compute image tag + base (ghcr.io requires lowercase)
+        id: meta
+        run: |
+          echo "tag=dev-$(echo ${{ github.sha }} | cut -c1-7)" >> "$GITHUB_OUTPUT"
+          echo "image_base=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build & push backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image_base }}-backend:${{ steps.meta.outputs.tag }}
+            ${{ steps.meta.outputs.image_base }}-backend:dev-latest
+          cache-from: type=gha,scope=backend-dev
+          cache-to: type=gha,scope=backend-dev,mode=max
+
+      - name: Build & push frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image_base }}-frontend:${{ steps.meta.outputs.tag }}
+            ${{ steps.meta.outputs.image_base }}-frontend:dev-latest
+          # VITE_* are inlined into the JS bundle at build time — this is the
+          # only place they're needed now. The VPS no longer builds anything,
+          # so it no longer needs these as env vars at all.
+          build-args: |
+            VITE_RAZORPAY_KEY=${{ secrets.DEV_VITE_RAZORPAY_KEY }}
+            VITE_API_BASE=/api
+            VITE_API_URL=/api
+            VITE_MAPBOX_TOKEN=${{ secrets.DEV_VITE_MAPBOX_TOKEN }}
+            VITE_BASE_URL=
+            VITE_SOCKET_URL=
+            VITE_GOOGLE_CLIENT_ID=${{ vars.DEV_VITE_GOOGLE_CLIENT_ID }}
+          cache-from: type=gha,scope=frontend-dev
+          cache-to: type=gha,scope=frontend-dev,mode=max
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - name: Pull & run on the VPS
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.DEV_VPS_HOST }}
@@ -21,14 +92,26 @@ jobs:
           port: ${{ secrets.DEV_VPS_PORT || 22 }}
           script: |
             set -e
+            export IMAGE_TAG="${{ needs.build-and-push.outputs.tag }}"
+            export IMAGE_BASE="${{ needs.build-and-push.outputs.image_base }}"
             cd ${{ secrets.DEV_VPS_DEPLOY_PATH }}
 
-            echo "📥 Updating code..."
+            # Full hard reset, intentional (GitOps-style): the VPS checkout
+            # always mirrors origin/dev exactly, including docker-compose.dev.yml
+            # and deploy-dev.sh. This DISCARDS any manual edits ever made
+            # directly on the VPS to a tracked file — that's the point, don't
+            # hand-edit anything in this directory, change it in git instead.
+            echo "📥 Resetting checkout to origin/dev..."
             git fetch origin
             git reset --hard origin/dev
 
-            echo "🚀 Running deploy script..."
+            # Auth note: this pull relies on a one-time `docker login ghcr.io`
+            # already done on this VPS as this same user (classic PAT with
+            # read:packages — see the dev setup runbook). If this fails with
+            # "unauthorized" or "denied", that login has expired or was never
+            # done — re-run it, this script does not perform it.
+            echo "🚀 Pulling ${IMAGE_TAG} and restarting..."
             chmod +x deploy-dev.sh
             ./deploy-dev.sh
 
-            echo "✅ Deployment complete"
+            echo "✅ Deployment complete: ${IMAGE_TAG}"
