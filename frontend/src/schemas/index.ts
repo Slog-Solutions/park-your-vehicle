@@ -7,3 +7,4 @@ export * from './booking.schema';
 export * from './payment.schema';
 export * from './env.schema';
 export * from './kyc.schema';
+export * from './terms.schema';

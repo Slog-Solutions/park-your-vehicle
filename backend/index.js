@@ -62,6 +62,7 @@ import statePricingRoutes from './routes/statePricing.routes.js';
 import sellerTerms from './routes/sellerTerm.js';
 import userTerms from './routes/userTerm.js';
 import partnershipBanner from './routes/partnershipBanner.route.js';
+import termsConditionsRoutes from './routes/termsConditions.routes.js';
 
 // Chat support routes
 import ticketRoutes from './modules/chatsupport/ticket/ticket.routes.js';
@@ -256,6 +257,7 @@ app.use('/api/partnership-banner', partnershipBanner);
 app.use('/api/statepricing', statePricingRoutes);
 app.use('/api/user-term', userTerms);
 app.use('/api/seller-term', sellerTerms);
+app.use('/api/terms-conditions', termsConditionsRoutes);
 
 // ------------------------------
 // Multer (initialize ONLY if/when needed for multipart endpoints)
