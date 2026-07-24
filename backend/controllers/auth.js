@@ -243,14 +243,14 @@ export const login = async (req, res) => {
     const { email, password } = req.body;
     const user = await User.findOne({ email });
 
-    if (user.isDeletedAccount) {
-  return res.status(403).json({
-    message: "Account has been deleted. Contact support."
-  });
-}
-
     if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({ message: 'Invalid credentials' });
+    }
+
+    if (user.isDeletedAccount) {
+      return res.status(403).json({
+        message: "Account has been deleted. Contact support."
+      });
     }
 
     // if (!user.isVerified) {

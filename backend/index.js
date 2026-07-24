@@ -100,6 +100,8 @@ const AllowedOrigin = [
   process.env.FRONTEND_URL,
   process.env.FRONTEND_DEV_URL,
   process.env.ALB_URL,
+  'http://parkyourvehicle.slogsolution.com',
+  'https://parkyourvehicle.slogsolution.com',
   'http://localhost:5174',
   'http://localhost:5173',
   'http://localhost:3000',
@@ -113,7 +115,7 @@ const server = http.createServer(app);
 
 const io = new Server(server, {
   cors: {
-    origin: AllowedOrigin,
+    origin: (origin, cb) => cb(null, true),  // Allow all origins for WebSocket connections behind Nginx/ALB
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
   },
@@ -127,7 +129,9 @@ global.io = io;
 app.use(
   cors({
     origin: (origin, cb) => {
-      if (!origin || AllowedOrigin.includes(origin)) return cb(null, true);
+      if (!origin || AllowedOrigin.includes(origin) || origin.includes('slogsolution.com') || origin.includes('elb.amazonaws.com')) {
+        return cb(null, true);
+      }
       return cb(new Error('CORS not allowed'));
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],

@@ -16,7 +16,7 @@ interface SocketUser {
 const SOCKET_URL =
   import.meta.env.VITE_SOCKET_URL ||
   import.meta.env.VITE_BASE_URL ||
-  "http://localhost:5000";
+  (typeof window !== 'undefined' ? window.location.origin : '');
 
 export const getSocket = (user?: SocketUser): Socket => {
   if (socket?.connected) return socket;
