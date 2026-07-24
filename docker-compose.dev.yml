@@ -1,0 +1,96 @@
+# ╔═══════════════════════════════════════════════════════════════════╗
+# ║  docker-compose.dev.yml — DEV (runs on your VPS)                 ║
+# ║                                                                   ║
+# ║  Usage:                                                           ║
+# ║    docker compose -f docker-compose.dev.yml up -d --build         ║
+# ║                                                                   ║
+# ║  Deployed by: .github/workflows/deploy-dev.yml on every push      ║
+# ║  to the `dev` branch. The workflow SSHes into the VPS, pulls the   ║
+# ║  latest `dev` branch, and runs deploy-dev.sh (which calls this).  ║
+# ║                                                                   ║
+# ║  Services:                                                        ║
+# ║    frontend  → port 80 (Nginx serves React + proxies to backend) ║
+# ║    backend   → port 5000 (internal only, reached via nginx /api) ║
+# ║                                                                   ║
+# ║  Redis: point REDIS_URL in backend/.env at wherever your Redis    ║
+# ║  actually runs — same VPS (redis://127.0.0.1:6379) or a separate  ║
+# ║  host, either is fine for a single-instance dev environment.      ║
+# ║                                                                   ║
+# ║  Environment variables:                                           ║
+# ║    backend/.env   — created once, by hand, on the VPS (never      ║
+# ║                      committed — see backend/.gitignore)          ║
+# ║    Frontend build args below — set as shell env vars on the VPS   ║
+# ║    before deploy-dev.sh runs (e.g. in ~/.bashrc or an .envrc),     ║
+# ║    or exported inline in deploy-dev.sh itself.                    ║
+# ╚═══════════════════════════════════════════════════════════════════╝
+
+services:
+
+  # ── Backend ────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: parkfinder-backend:dev
+    container_name: parkfinder_backend_dev_server
+    expose:
+      - "5000"                      # Internal only — reached via nginx's /api/ proxy
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: development
+    volumes:
+      - uploads_data_dev:/app/uploads
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5000/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ── Frontend (Nginx) ───────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_RAZORPAY_KEY: ${VITE_RAZORPAY_KEY:?VITE_RAZORPAY_KEY must be set — use a rzp_test_ key for dev, never rzp_live_}
+        VITE_API_BASE: ${VITE_API_BASE:-/api}
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-}
+        VITE_BASE_URL: ${VITE_BASE_URL:-}
+        VITE_SOCKET_URL: ${VITE_SOCKET_URL:-}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+    image: parkfinder-frontend:dev
+    container_name: parkfinder_frontend_dev_server
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health-nginx"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  uploads_data_dev:
+    driver: local
+
+networks:
+  default:
+    name: parkfinder_dev_server_net

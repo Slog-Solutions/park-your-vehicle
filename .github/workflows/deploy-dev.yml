@@ -1,0 +1,34 @@
+name: Deploy to Dev VPS
+
+on:
+  push:
+    branches:
+      - dev
+
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEV_VPS_HOST }}
+          username: ${{ secrets.DEV_VPS_USER }}
+          key: ${{ secrets.DEV_VPS_SSH_KEY }}
+          port: ${{ secrets.DEV_VPS_PORT || 22 }}
+          script: |
+            set -e
+            cd ${{ secrets.DEV_VPS_DEPLOY_PATH }}
+
+            echo "📥 Updating code..."
+            git fetch origin
+            git reset --hard origin/dev
+
+            echo "🚀 Running deploy script..."
+            chmod +x deploy-dev.sh
+            ./deploy-dev.sh
+
+            echo "✅ Deployment complete"
