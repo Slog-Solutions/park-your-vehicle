@@ -18,6 +18,10 @@ import SupportBot from "./components/SupportBot";
 import SupportWidget from "./chatsupport/SupportWidget";
 import ProfileCompletionSheet from "./components/ProfileCompletionSheet";
 import RoleSelectionOverlay from "./components/RoleSelectionOverlay";
+<<<<<<< HEAD
+=======
+import ErrorBoundary from "./components/ErrorBoundary";
+>>>>>>> origin/devops
 
 // Front page loads eagerly — it is the LCP path for all unauthenticated visitors
 import PublicLanding from "./pages/PublicLanding";
@@ -82,21 +86,23 @@ function PageLoader() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <SupportProvider>
-        <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
-          <RoleProvider>
-            <MapProvider>
-              <SocketProvider>
-                <Router>
-                  <AppRoutes />
-                </Router>
-              </SocketProvider>
-            </MapProvider>
-          </RoleProvider>
-        </GoogleOAuthProvider>
-      </SupportProvider>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <SupportProvider>
+          <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
+            <RoleProvider>
+              <MapProvider>
+                <SocketProvider>
+                  <Router>
+                    <AppRoutes />
+                  </Router>
+                </SocketProvider>
+              </MapProvider>
+            </RoleProvider>
+          </GoogleOAuthProvider>
+        </SupportProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }
 

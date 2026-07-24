@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import api from "../utils/api";
 import Notification from "./Notification";
+<<<<<<< HEAD
 import BannerUpload from "./BannerUpload";
 import { 
   Sparkles, Shield, User, HelpCircle, Activity, DollarSign, 
@@ -21,11 +22,41 @@ import {
   sidebarItems, 
   StatCard
 } from "../card/admin/UserCard";
+=======
+import CouponPage from "./superadmin/Coupon";
+import Banners from "./superadmin/Banners";
+import StatePricing from "./superadmin/StatePricing";
+import AdminSupportTickets from "./superadmin/AdminSupportTickets";
+import Action from "./superadmin/Action";
+import MakeCaptain from "./superadmin/MakeCaptain";
+import PayIn from "./superadmin/PayIn";
+import PaymentDetail from "./superadmin/PaymentDetail";
+import Partners from "./superadmin/Partners";
+
+import {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, StatCard} from "../card/admin/UserCard";
+
+>>>>>>> origin/devops
 
 export default function AdminDashboard() {
   const [disableUserModal, setDisableUserModal] = useState<any>(null);
   const [disableReason, setDisableReason] = useState("");
   const [disableDuration, setDisableDuration] = useState("");
+
+
+
+  const currentUser = (() => {
+    try { return JSON.parse(localStorage.getItem("user") || "{}"); }
+    catch { return {}; }
+  })();
+  const isSuperAdmin = Boolean(currentUser?.isSuperAdmin);
+
+  const superAdminOnlyTabs = ["banners", "statepricing", "action", "makecaptain", "payin", "paymentdetail", "partners"];
+  const visibleSidebarItems = sidebarItems.filter((item) => {
+    if (superAdminOnlyTabs.includes(item.id)) {
+      return isSuperAdmin;
+    }
+    return true;
+  });
 
   const [tab, setTab] = useState("dashboard");
   const [users, setUsers] = useState<any[]>([]);
@@ -188,6 +219,7 @@ export default function AdminDashboard() {
   useEffect(() => {
     const fetchDashboardStats = async () => {
       try {
+<<<<<<< HEAD
         const statsRes = await api.get("/admin/dashboard-stats");
         const usersRes = await api.get("/admin/get-users", { params: { limit: 1000 } });
         const bookingsRes = await api.get("/admin/bookings");
@@ -208,13 +240,16 @@ export default function AdminDashboard() {
           .filter((booking: any) => (booking.status || "").toLowerCase() === "completed")
           .reduce((sum: number, booking: any) => sum + (Number(booking.totalPrice) || 0), 0);
 
+=======
+        const res = await api.get("/admin/dashboard-stats");
+>>>>>>> origin/devops
         setDashboardStats({
-          totalUsers,
-          totalCaptains,
-          totalBookings,
-          totalSpaces,
-          activeBookings,
-          revenue: totalRevenue,
+          totalUsers: res.data.totalUsers || 0,
+          totalCaptains: res.data.totalCaptains || 0,
+          totalBookings: res.data.totalBookings || 0,
+          totalSpaces: res.data.totalSpaces || 0,
+          activeBookings: res.data.activeBookings || 0,
+          revenue: res.data.revenue || 0,
         });
       } catch (err) {
         console.error("Error fetching dashboard stats:", err);
@@ -1037,11 +1072,40 @@ export default function AdminDashboard() {
         );
       }
 
+      case "coupon":
+        return <CouponPage />;
+
+      case "banners":
+        return <Banners />;
+
+      case "statepricing":
+        return <StatePricing />;
+
+      case "tickets":
+        return <AdminSupportTickets />;
+
+      case "action":
+        return <Action />;
+
+      case "makecaptain":
+        return <MakeCaptain />;
+
       case "notification":
         return <Notification />;
 
+<<<<<<< HEAD
       case "bannerupload":
         return <BannerUpload />;
+=======
+      case "payin":
+        return <PayIn />;
+
+      case "paymentdetail":
+        return <PaymentDetail />;
+
+      case "partners":
+        return <Partners />;
+>>>>>>> origin/devops
 
       default:
         return <DashboardContent />;
@@ -1076,6 +1140,7 @@ export default function AdminDashboard() {
               )}
             </div>
           </div>
+<<<<<<< HEAD
 
           {/* Navigation Links */}
           <nav className="flex-1 space-y-1.5">
@@ -1091,6 +1156,36 @@ export default function AdminDashboard() {
                     ? "bg-gradient-to-r from-rose-600 to-pink-600 text-white shadow-lg shadow-rose-600/15"
                     : "text-slate-500 dark:text-slate-400 hover:bg-slate-200/55 dark:hover:bg-white/5 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
+=======
+          <nav className="flex-1 px-4 py-6">
+            <div className="space-y-2">
+              {visibleSidebarItems.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => setTab(item.id)}
+                  className={`w-full flex items-center px-4 py-3 text-left rounded-xl transition-all duration-200 ${
+                    tab === item.id
+                      ? `bg-gradient-to-r ${item.gradient} text-white shadow-lg`
+                      : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                  }`}
+                >
+                  <span className={tab === item.id ? "text-white" : "text-gray-400"}>{item.icon}</span>
+                  {!sidebarCollapsed && <span className="ml-3 font-medium">{item.label}</span>}
+                </button>
+              ))}
+            </div>
+          </nav>
+          <div className="p-4 border-t border-gray-200">
+            <button
+              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+              className="w-full flex items-center justify-center p-3 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-xl transition-all duration-200"
+            >
+              <svg
+                className={`w-5 h-5 transform transition-transform ${sidebarCollapsed ? "rotate-180" : ""}`}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+>>>>>>> origin/devops
               >
                 <span>{item.icon}</span>
                 {!sidebarCollapsed && <span className="ml-3.5 tracking-tight">{item.label}</span>}

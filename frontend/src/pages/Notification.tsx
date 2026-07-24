@@ -128,6 +128,7 @@ const Notification: React.FC = () => {
           <label className="block text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">
             Message Body *
           </label>
+<<<<<<< HEAD
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
@@ -135,6 +136,23 @@ const Notification: React.FC = () => {
             className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-850 dark:text-white placeholder-slate-455 dark:placeholder-slate-500 focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
             placeholder="Write message details..."
           />
+=======
+          <div className="border p-2 rounded-md max-h-48 overflow-y-auto">
+            {users.map((user) => (
+              <div key={user._id} className="flex items-center">
+                <input
+                  type="checkbox"
+                  checked={selectedUsers.includes(user._id)}
+                  onChange={() => toggleUserSelection(user._id)}
+                  className="mr-2"
+                />
+                <span>
+                  {user.name || (user.fullname?.firstname ? `${user.fullname.firstname} ${user.fullname.lastname || ''}` : user.email)} ({user.email})
+                </span>
+              </div>
+            ))}
+          </div>
+>>>>>>> origin/devops
         </div>
 
         {/* Target Type */}

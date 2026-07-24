@@ -309,6 +309,7 @@ export default function ChatSupport() {
   const [tickets, setTickets]               = useState([]);
   const [loadingTickets, setLoadingTickets] = useState(true);
   const [filter, setFilter]                 = useState("open");
+  const [roleTab, setRoleTab]               = useState("all"); // "all" | "buyer" | "seller"
   const [search, setSearch]                 = useState("");
   const [selectedTicket, setSelectedTicket] = useState(null);
   const [messages, setMessages]             = useState([]);
@@ -396,14 +397,25 @@ export default function ChatSupport() {
     const onConnectError = () => setSocketConnected(false);
     const onNewTicket    = () => loadTickets();
 
-    const onNewMessage = ({ message }) => {
-      const tid = String(message.ticketId || "");
-      setLastMsg(prev => ({ ...prev, [tid]: message }));
+    const getTicketId = (msg) => {
+      if (!msg) return "";
+      const raw = msg.ticketId || msg.ticket;
+      if (!raw) return "";
+      if (typeof raw === "object") return String(raw._id || raw.id || raw);
+      return String(raw);
+    };
 
-      if (tid && tid === activeTicketRef.current) {
+    const onNewMessage = ({ message }) => {
+      if (!message) return;
+      const tid = getTicketId(message);
+      if (tid) setLastMsg(prev => ({ ...prev, [tid]: message }));
+
+      const currentActive = String(activeTicketRef.current || "");
+      if (tid && currentActive && tid === currentActive) {
         setMessages(prev => {
+          const msgId = typeof message._id === "object" ? String(message._id._id || message._id) : String(message._id);
           const without = prev.filter(m => !String(m._id).startsWith("opt-") || m.message !== message.message);
-          if (without.some(m => String(m._id) === String(message._id))) return without;
+          if (without.some(m => String(m._id) === msgId)) return without;
           return [...without, message];
         });
       } else if (tid && message.senderRole !== "captain" && message.senderRole !== "agent") {
@@ -418,7 +430,8 @@ export default function ChatSupport() {
 
     const onTicketClosed = ({ ticketId }) => {
       setClosedIds(prev => new Set(prev).add(ticketId));
-      setTickets(prev => prev.map(t => t._id === ticketId ? { ...t, status: "closed" } : t));
+      setSelectedTicket(prev => (prev && String(prev._id) === String(ticketId) ? { ...prev, status: "closed" } : prev));
+      setTickets(prev => prev.map(t => String(t._id) === String(ticketId) ? { ...t, status: "closed" } : t));
     };
 
     sock.on("connect",         onConnect);
@@ -437,6 +450,28 @@ export default function ChatSupport() {
     loadTickets();
     const poll = setInterval(loadTickets, 10000);
 
+    // ── Per-ticket message polling (3s) so captain sees buyer messages without refresh ──
+    let msgPollInterval = null;
+    const startMsgPoll = (ticketId) => {
+      if (msgPollInterval) clearInterval(msgPollInterval);
+      msgPollInterval = setInterval(async () => {
+        if (!ticketId) return;
+        try {
+          const res = await api.get(`/api/chat/${ticketId}/messages`, { params: { page: 1, limit: 50 } });
+          const incoming = res.data?.messages ?? [];
+          if (!incoming.length) return;
+          setMessages(prev => {
+            const ids = new Set(prev.filter(m => !String(m._id).startsWith("opt-")).map(m => String(m._id)));
+            const fresh = incoming.filter(m => !ids.has(String(m._id)));
+            if (!fresh.length) return prev;
+            return [...prev.filter(m => !String(m._id).startsWith("opt-")), ...fresh];
+          });
+        } catch { /* non-fatal */ }
+      }, 3000);
+    };
+    // Expose startMsgPoll on sock so openTicket can call it
+    sock._startMsgPoll = startMsgPoll;
+
     return () => {
       clearInterval(poll);
       sock.off("connect",         onConnect);
@@ -446,7 +481,6 @@ export default function ChatSupport() {
       sock.off("new_message",     onNewMessage);
       sock.off("typing",          onTyping);
       sock.off("ticket_closed",   onTicketClosed);
-      if (activeTicketRef.current) sock.emit("leave_ticket", { ticketId: activeTicketRef.current });
       activeTicketRef.current = null;
       socketRef.current = null;
     };
@@ -469,9 +503,14 @@ export default function ChatSupport() {
     setUnread(prev => ({ ...prev, [ticket._id]: 0 }));
 
     const sock = getSocket();
-    if (activeTicketRef.current && sock) sock.emit("leave_ticket", { ticketId: activeTicketRef.current });
     activeTicketRef.current = ticket._id;
-    if (sock) sock.emit("join_ticket", { ticketId: ticket._id });
+    if (sock) {
+      sock.emit("join_ticket", { ticketId: ticket._id });
+      // Start the per-ticket message poll so new messages from buyer arrive without refresh
+      if (typeof sock._startMsgPoll === "function") {
+        sock._startMsgPoll(ticket._id);
+      }
+    }
 
     try {
       const res = await api.get(`/api/chat/${ticket._id}/messages`, { params: { page: 1, limit: 50 } });
@@ -489,26 +528,31 @@ export default function ChatSupport() {
     setInput("");
     setSending(true);
 
+    const optId = `opt-${Date.now()}`;
     setMessages(prev => [...prev, {
-      _id: `opt-${Date.now()}`, senderRole: "captain", senderName: captainName,
+      _id: optId, senderRole: "captain", senderName: captainName,
       senderId: captainId, message: text, createdAt: new Date().toISOString(),
     }]);
 
-    const sock = getSocket();
-    if (sock?.connected) {
-      sock.emit("send_message", { ticketId: selectedTicket._id, message: text });
-    } else {
-      api.post(`/api/chat/${selectedTicket._id}/messages`, { message: text })
-        .then(res => {
-          const saved = res.data?.message;
-          if (saved) setMessages(prev => {
-            const without = prev.filter(m => !String(m._id).startsWith("opt-") || m.message !== text);
-            if (without.some(m => String(m._id) === String(saved._id))) return without;
-            return [...without, saved];
-          });
-        }).catch(err => console.error("[CaptainChat] REST send:", err?.response?.status));
-    }
-    setTimeout(() => setSending(false), 600);
+    // REST is the source of truth — it saves to DB and triggers socket broadcast
+    api.post(`/api/chat/${selectedTicket._id}/messages`, { message: text })
+      .then(res => {
+        const saved = res.data?.message;
+        setMessages(prev => {
+          // Remove optimistic placeholder by exact ID
+          const withoutOpt = prev.filter(m => String(m._id) !== optId);
+          if (!saved) return withoutOpt;
+          const msgId = typeof saved._id === "object" ? String(saved._id._id || saved._id) : String(saved._id);
+          if (withoutOpt.some(m => String(m._id) === msgId)) return withoutOpt;
+          return [...withoutOpt, saved];
+        });
+      })
+      .catch(err => {
+        console.error("[CaptainChat] REST send failed:", err?.response?.status);
+        // Remove failed optimistic placeholder
+        setMessages(prev => prev.filter(m => String(m._id) !== optId));
+      })
+      .finally(() => setSending(false));
   }, [input, sending, selectedTicket, captainName, captainId]);
 
   // ── End ticket ────────────────────────────────────────────────────────────────
@@ -518,6 +562,7 @@ export default function ChatSupport() {
     try {
       await api.patch(`/api/tickets/${selectedTicket._id}/status`, { status: "closed" });
       setClosedIds(prev => new Set(prev).add(selectedTicket._id));
+      setSelectedTicket(prev => (prev ? { ...prev, status: "closed" } : null));
       setTickets(prev => prev.map(t => t._id === selectedTicket._id ? { ...t, status: "closed" } : t));
     } catch { } finally { setEndingTicket(false); setShowEndConfirm(false); }
   };
@@ -535,6 +580,11 @@ export default function ChatSupport() {
   };
 
   const filtered = tickets
+    .filter(t => {
+      if (roleTab === "buyer") return !t.userRole || t.userRole === "buyer";
+      if (roleTab === "seller") return t.userRole === "seller" || t.metadata?.sellerId;
+      return true;
+    })
     .filter(t => filter === "all" || t.status === filter)
     .filter(t => !search || (t.userName || "").toLowerCase().includes(search.toLowerCase()) || (t.subject || "").toLowerCase().includes(search.toLowerCase()));
 
@@ -577,9 +627,37 @@ export default function ChatSupport() {
           </div>
         </div>
 
+        {/* Buyer vs Seller Category Tabs */}
+        <div style={{ display: "flex", padding: "8px 12px 0", gap: 6 }}>
+          {[
+            { key: "all", label: "All Chats" },
+            { key: "buyer", label: "🚗 Buyers" },
+            { key: "seller", label: "🏠 Sellers" },
+          ].map(({ key, label }) => (
+            <button
+              key={key}
+              onClick={() => setRoleTab(key)}
+              style={{
+                flex: 1,
+                padding: "6px 0",
+                borderRadius: 8,
+                border: roleTab === key ? "1.5px solid #075e54" : "1px solid #e2e8f0",
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: "pointer",
+                background: roleTab === key ? "#e8f5e9" : "#fff",
+                color: roleTab === key ? "#075e54" : "#64748b",
+                transition: "all 0.15s",
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         {/* Filter tabs */}
-        <div style={{ display: "flex", padding: "0 12px 8px", gap: 6, margin:"10px" }}>
-          {[{ key: "open", label: "All" }, { key: "pending", label: "Pending" }, { key: "resolved", label: "Done" }, { key: "closed", label: "Closed" }].map(({ key, label }) => (
+        <div style={{ display: "flex", padding: "8px 12px", gap: 6 }}>
+          {[{ key: "open", label: "Open" }, { key: "pending", label: "Pending" }, { key: "resolved", label: "Done" }, { key: "closed", label: "Closed" }].map(({ key, label }) => (
             <button key={key} onClick={() => setFilter(key)} style={{ flex: 1, padding: "5px 0", borderRadius: 20, border: "none", fontSize: 11, fontWeight: 700, cursor: "pointer", background: filter === key ? "#075e54" : "#f0f2f5", color: filter === key ? "#fff" : "#667781", transition: "all 0.15s" }}>
               {label}
             </button>

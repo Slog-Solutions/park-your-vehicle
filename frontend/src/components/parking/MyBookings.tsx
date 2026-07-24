@@ -115,7 +115,7 @@
 //     return booking;
 //   }
 // };
-  
+
 //   useEffect(() => {
 //     let mounted = true;
 
@@ -1489,6 +1489,7 @@ type Refund = {
 
 type Booking = {
   _id: string;
+  createdAt?: string;
   parkingSpace: any | null;
   startTime?: string | null;
   endTime?: string | null;
@@ -1518,6 +1519,17 @@ type Booking = {
   buyerRatedSeller?: boolean;
   sellerRatedBuyer?: boolean;
   finePaid?: boolean;
+
+  customerName?: string;
+  contactNumber?: string;
+  vehicleNumber?: string;
+  vehicleType?: string;
+  vehicleModel?: string;
+  chassisNumber?: string;
+  bookingType?: string;
+  paymentMethod?: string;
+  invoiceNumber?: string;
+  invoiceUrl?: string;
 };
 
 // ── NEW: QR payment data shape ──
@@ -1532,6 +1544,51 @@ const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ?? window.location.origin;
 const API_BASE = import.meta.env.VITE_BASE_URL ?? "";
 const RZP_KEY = import.meta.env.VITE_RAZORPAY_KEY;
 
+const PaymentPendingTimer: React.FC<{ booking: Booking; onExpire: () => void }> = ({ booking, onExpire }) => {
+  const [timeLeft, setTimeLeft] = useState(() => {
+    const expiresAt = new Date(booking.createdAt || Date.now()).getTime() + 90 * 1000;
+    return Math.max(0, expiresAt - Date.now());
+  });
+
+  useEffect(() => {
+    if (timeLeft <= 0) {
+      onExpire();
+      return;
+    }
+    const timer = setInterval(() => {
+      const expiresAt = new Date(booking.createdAt || Date.now()).getTime() + 90 * 1000;
+      const ms = Math.max(0, expiresAt - Date.now());
+      setTimeLeft(ms);
+      if (ms <= 0) {
+        clearInterval(timer);
+        onExpire();
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [booking.createdAt, timeLeft, onExpire]);
+
+  if (timeLeft <= 0) {
+    return (
+      <div className="flex items-center gap-2.5 rounded-xl bg-red-50 border border-red-100 px-3.5 py-2.5 mt-2">
+        <FaTimesCircle className="text-red-500 shrink-0 text-xs" />
+        <span className="text-[12px] font-bold text-red-700">Transaction failed — reservation expired</span>
+      </div>
+    );
+  }
+
+  const s = Math.floor(timeLeft / 1000);
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return (
+    <div className="flex items-center gap-2.5 rounded-xl bg-amber-50 border border-amber-100 px-3.5 py-2.5 mt-2">
+      <MdTimer className="text-amber-500 shrink-0 text-xs" />
+      <span className="text-[12px] font-bold text-amber-700">
+        Payment pending — expires in {m}:{sec.toString().padStart(2, '0')}
+      </span>
+    </div>
+  );
+};
+
 const MyBookings: React.FC = () => {
   const { user } = useAuth();
   const authUserId = user?.id || user?._id || "";
@@ -1541,6 +1598,7 @@ const MyBookings: React.FC = () => {
   const navigate = useNavigate();
   const socketRef = useRef<any>(null);
   const [activeTab, setActiveTab] = useState("all");
+  const [expiredBookings, setExpiredBookings] = useState<Record<string, boolean>>({});
 
   // store OTPs generated/returned by server keyed by bookingId
   const [generatedOtps, setGeneratedOtps] = useState<Record<string, { otp: string; expiresAt?: string }>>({});
@@ -1554,6 +1612,7 @@ const MyBookings: React.FC = () => {
 
   const [showPriceBreakdown, setShowPriceBreakdown] = useState<Record<string, boolean>>({});
   const [showFineBreakdown, setShowFineBreakdown] = useState<Record<string, boolean>>({});
+  const [showBookingDetails, setShowBookingDetails] = useState<Record<string, boolean>>({});
 
   // ── NEW: Payment method modal state ──
   const [payMethodModal, setPayMethodModal] = useState<{ open: boolean; booking: Booking | null }>({
@@ -1652,14 +1711,14 @@ const MyBookings: React.FC = () => {
           return prev.map((b) =>
             b._id === updated._id
               ? {
-                  ...b,
-                  ...updated,
-                  baseAmount: b.baseAmount,
-                  gstAmount: b.gstAmount,
-                  convenienceFee: b.convenienceFee,
-                  handlingFee: b.handlingFee,
-                  lateFee: b.lateFee,
-                }
+                ...b,
+                ...updated,
+                baseAmount: b.baseAmount,
+                gstAmount: b.gstAmount,
+                convenienceFee: b.convenienceFee,
+                handlingFee: b.handlingFee,
+                lateFee: b.lateFee,
+              }
               : b
           );
         });
@@ -1698,43 +1757,43 @@ const MyBookings: React.FC = () => {
         setBookings((prev) => prev.map((b) => (b._id === id ? { ...b, status: "overdue" } : b)));
       });
 
-socketRef.current.on("booking-completed", (payload: any) => {
-  const id = payload?.bookingId;
+      socketRef.current.on("booking-completed", (payload: any) => {
+        const id = payload?.bookingId;
 
-  if (!id) return;
+        if (!id) return;
 
-  setBookings((prev) => {
-    const completedBooking = prev.find((b) => b._id === id);
+        setBookings((prev) => {
+          const completedBooking = prev.find((b) => b._id === id);
 
-    // AUTO OPEN RATING POPUP
-    if (
-      completedBooking &&
-      !completedBooking.buyerRatedSeller
-    ) {
-      setTimeout(() => {
-        setRatingBooking({
-          ...completedBooking,
-          status: "completed",
-        });
+          // AUTO OPEN RATING POPUP
+          if (
+            completedBooking &&
+            !completedBooking.buyerRatedSeller
+          ) {
+            setTimeout(() => {
+              setRatingBooking({
+                ...completedBooking,
+                status: "completed",
+              });
 
-        setRatingValue(5);
-        setRatingComment("");
-        setRatingModalOpen(true);
-      }, 700);
-    }
-
-    return prev.map((b) =>
-      b._id === id
-        ? {
-            ...b,
-            status: "completed",
-            secondOtp: null,
-            secondOtpExpires: null,
+              setRatingValue(5);
+              setRatingComment("");
+              setRatingModalOpen(true);
+            }, 700);
           }
-        : b
-    );
-  });
-});
+
+          return prev.map((b) =>
+            b._id === id
+              ? {
+                ...b,
+                status: "completed",
+                secondOtp: null,
+                secondOtpExpires: null,
+              }
+              : b
+          );
+        });
+      });
     } catch (e) {
       console.warn("socket init failed", e);
     }
@@ -1743,7 +1802,7 @@ socketRef.current.on("booking-completed", (payload: any) => {
       mounted = false;
       try {
         if (socketRef.current) socketRef.current.disconnect();
-      } catch (e) {}
+      } catch (e) { }
     };
   }, []);
 
@@ -1916,7 +1975,7 @@ socketRef.current.on("booking-completed", (payload: any) => {
       const { data } = await api.post(
         '/payment/create-qr',
         { bookingId: booking._id },
-        
+
       );
 
       if (!data.success) throw new Error(data.message || "QR creation failed");
@@ -1986,15 +2045,30 @@ socketRef.current.on("booking-completed", (payload: any) => {
               setGeneratedOtps((prev) => ({ ...prev, [bookingId]: { otp: otpObj.otp, expiresAt: otpObj.expiresAt } }));
             }
           } catch (e) {
-            console.error(e);
-            alert("Payment verification failed");
+            // The Razorpay handler only fires on a SUCCESSFUL payment, so the
+            // money is already captured. A failure here is only the verify call
+            // (network/server); the server webhook + reconciler will confirm the
+            // booking and the socket 'booking-updated' event will sync the UI.
+            console.error("verify-payment client sync failed (webhook will confirm):", e);
+            alert("Payment received! We're confirming your booking — it will update automatically in a few moments.");
+            setBookings((prev) => prev.map((b) => (b._id === bookingId ? { ...b, paymentStatus: "paid" } : b)));
           }
         },
         prefill: { name: "Parking Space", email: "customer@example.com", contact: "9999999999" },
         theme: { color: "#FFC107" },
+        modal: {
+          ondismiss: () => {
+            // User closed checkout without completing — booking stays pending, they can retry.
+            console.log("Razorpay checkout dismissed");
+          },
+        },
       };
 
       const razorpay = new (window as any).Razorpay(options);
+      razorpay.on("payment.failed", (resp: any) => {
+        console.error("Razorpay payment.failed:", resp?.error);
+        alert(`Payment failed: ${resp?.error?.description || "please try again"}`);
+      });
       razorpay.open();
     } catch (err) {
       console.error("handlePayViaRazorpay error:", err);
@@ -2307,14 +2381,14 @@ socketRef.current.on("booking-completed", (payload: any) => {
 
   const getStatusAccent = (status?: string) => {
     switch (status) {
-      case 'active':    return '#10B981';
-      case 'overdue':   return '#EF4444';
-      case 'accepted':  return '#3B82F6';
+      case 'active': return '#10B981';
+      case 'overdue': return '#EF4444';
+      case 'accepted': return '#3B82F6';
       case 'confirmed': return '#6366F1';
-      case 'pending':   return '#F59E0B';
+      case 'pending': return '#F59E0B';
       case 'completed': return '#8B5CF6';
       case 'cancelled': return '#9CA3AF';
-      default:          return '#6366F1';
+      default: return '#6366F1';
     }
   };
 
@@ -2338,11 +2412,19 @@ socketRef.current.on("booking-completed", (payload: any) => {
     return `${hrs}h ${mins}m`;
   };
 
+  const formatVehicleType = (vt?: string) => {
+    if (!vt) return '—';
+    if (vt === 'twoWheeler') return 'Two Wheeler';
+    if (vt === 'fourWheeler') return 'Four Wheeler';
+    if (vt === 'heavyWheeler') return 'Heavy Wheeler';
+    return vt.charAt(0).toUpperCase() + vt.slice(1);
+  };
+
   const FILTERS = [
-    { id: 'all',       label: 'All' },
-    { id: 'upcoming',  label: 'Upcoming' },
-    { id: 'active',    label: 'Active' },
-    { id: 'overdue',   label: 'Overdue' },
+    { id: 'all', label: 'All' },
+    { id: 'upcoming', label: 'Upcoming' },
+    { id: 'active', label: 'Active' },
+    { id: 'overdue', label: 'Overdue' },
     { id: 'completed', label: 'Completed' },
     { id: 'cancelled', label: 'Cancelled' },
   ];
@@ -2354,9 +2436,9 @@ socketRef.current.on("booking-completed", (payload: any) => {
   });
 
   const statCounts = {
-    upcoming:  bookings.filter(b => ['pending', 'accepted', 'confirmed'].includes(b.status || '')).length,
-    active:    bookings.filter(b => b.status === 'active').length,
-    overdue:   bookings.filter(b => b.status === 'overdue').length,
+    upcoming: bookings.filter(b => ['pending', 'accepted', 'confirmed'].includes(b.status || '')).length,
+    active: bookings.filter(b => b.status === 'active').length,
+    overdue: bookings.filter(b => b.status === 'overdue').length,
     completed: bookings.filter(b => b.status === 'completed').length,
   };
 
@@ -2411,14 +2493,14 @@ socketRef.current.on("booking-completed", (payload: any) => {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#F0F2F8]">
-        <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #1f2125 0%, #352121 100%)' }}>
+        <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #0f0f0fff 0%, #3a0404ff  100%)' }}>
           <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/[0.07]" />
           <div className="pointer-events-none absolute -bottom-6 left-20 h-24 w-24 rounded-full bg-white/[0.05]" />
           <div className="relative px-5 pb-8 pt-12">
             <h1 className="text-2xl font-black tracking-tight text-white">My Bookings</h1>
             <p className="mt-0.5 text-[12px] text-white/65 font-medium">Track & manage your bookings</p>
             <div className="mt-6 grid grid-cols-4 gap-2">
-              {['Upcoming','Active','Overdue','Done'].map((l) => (
+              {['Upcoming', 'Active', 'Overdue', 'Done'].map((l) => (
                 <div key={l} className="rounded-2xl bg-white/10 border border-white/20 p-3 text-center animate-pulse">
                   <div className="h-6 w-6 rounded-full bg-white/20 mx-auto mb-1" />
                   <div className="h-2 w-10 rounded bg-white/20 mx-auto" />
@@ -2466,7 +2548,7 @@ socketRef.current.on("booking-completed", (payload: any) => {
     <div className="min-h-screen bg-[#F0F2F8] md:pb-0 pb-24">
 
       {/* ── Header with embedded stats ── */}
-      <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #1f2125 0%, #352121 100%)' }}>
+      <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #0f0f0fff 0%, #3a0404ff 100%)' }}>
         <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/[0.07]" />
         <div className="pointer-events-none absolute -bottom-8 left-20 h-28 w-28 rounded-full bg-white/[0.05]" />
         <div className="pointer-events-none absolute right-28 top-10 h-16 w-16 rounded-full bg-white/[0.04]" />
@@ -2486,10 +2568,10 @@ socketRef.current.on("booking-completed", (payload: any) => {
           {/* Stats in header */}
           <div className="grid grid-cols-4 gap-2">
             {([
-              { label: 'Upcoming', count: statCounts.upcoming,  color: '#A5B4FC' },
-              { label: 'Active',   count: statCounts.active,    color: '#6EE7B7' },
-              { label: 'Overdue',  count: statCounts.overdue,   color: '#FCA5A5' },
-              { label: 'Done',     count: statCounts.completed, color: '#DDD6FE' },
+              { label: 'Upcoming', count: statCounts.upcoming, color: '#A5B4FC' },
+              { label: 'Active', count: statCounts.active, color: '#6EE7B7' },
+              { label: 'Overdue', count: statCounts.overdue, color: '#FCA5A5' },
+              { label: 'Done', count: statCounts.completed, color: '#DDD6FE' },
             ] as { label: string; count: number; color: string }[]).map((s) => (
               <div key={s.label} className="flex flex-col items-center gap-1 rounded-2xl bg-white/[0.12] border border-white/[0.18] py-3 px-2">
                 <span className="text-xl font-black leading-none" style={{ color: s.color }}>{s.count}</span>
@@ -2506,11 +2588,10 @@ socketRef.current.on("booking-completed", (payload: any) => {
           const isActive = activeTab === f.id;
           return (
             <button key={f.id} type="button" onClick={() => setActiveTab(f.id)}
-              className={`shrink-0 rounded-full px-4 py-2 text-[12px] font-bold transition-all duration-200 ${
-                isActive
-                  ? 'bg-[#4F46E5] text-white shadow-md shadow-indigo-200/60'
-                  : 'bg-white text-[#6B7280] border border-gray-100 shadow-sm'
-              }`}>
+              className={`shrink-0 rounded-full px-4 py-2 text-[12px] font-bold transition-all duration-200 ${isActive
+                ? 'bg-[#4F46E5] text-white shadow-md shadow-indigo-200/60'
+                : 'bg-white text-[#6B7280] border border-gray-100 shadow-sm'
+                }`}>
               {f.label}
             </button>
           );
@@ -2518,7 +2599,7 @@ socketRef.current.on("booking-completed", (payload: any) => {
       </div>
 
       {/* ── Booking list ── */}
-      <div className="px-4 pb-8 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
+      <div className="px-4 pb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 items-start">
         {displayedBookings.length === 0 ? (
           <div className="col-span-full flex flex-col items-center gap-4 rounded-3xl bg-white py-16 px-8 text-center shadow-sm border border-gray-100">
             <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-indigo-50">
@@ -2545,7 +2626,8 @@ socketRef.current.on("booking-completed", (payload: any) => {
             const generated = generatedOtps[booking._id] ?? (booking.secondOtp ? { otp: booking.secondOtp, expiresAt: booking.secondOtpExpires } : undefined);
 
             const payableStatuses = ['pending', 'accepted', 'confirmed'];
-            const showPayNow = booking.paymentStatus === 'pending' && payableStatuses.includes(booking.status || '');
+            const isExpiredLocally = expiredBookings[booking._id];
+            const showPayNow = booking.paymentStatus === 'pending' && payableStatuses.includes(booking.status || '') && !isExpiredLocally;
 
             const overdueMs = !isNaN(endTs) ? Math.max(0, now - endTs) : 0;
             const overdueHours = overdueMs > 0 ? Math.ceil(overdueMs / (1000 * 60 * 60)) : 0;
@@ -2572,14 +2654,14 @@ socketRef.current.on("booking-completed", (payload: any) => {
 
             const statusBadgeLabel = (() => {
               switch (booking.status) {
-                case 'pending':   return 'Pending';
-                case 'accepted':  return 'Accepted';
+                case 'pending': return 'Pending';
+                case 'accepted': return 'Accepted';
                 case 'confirmed': return 'Confirmed';
-                case 'active':    return 'Active';
-                case 'overdue':   return 'Overdue';
+                case 'active': return 'Active';
+                case 'overdue': return 'Overdue';
                 case 'completed': return 'Completed';
                 case 'cancelled': return 'Cancelled';
-                default:          return booking.status ?? 'Unknown';
+                default: return booking.status ?? 'Unknown';
               }
             })();
 
@@ -2588,27 +2670,27 @@ socketRef.current.on("booking-completed", (payload: any) => {
               <div key={booking._id} className="overflow-hidden rounded-2xl bg-white shadow-[0_4px_28px_rgba(0,0,0,0.09)]">
 
                 {/* ── Colored header section ── */}
-                <div className="relative overflow-hidden px-5 py-4"
+                <div className="relative overflow-hidden px-4 py-3"
                   style={{ background: `linear-gradient(135deg, ${accent}E0 0%, ${accent}A0 100%)` }}>
-                  <div className="pointer-events-none absolute -right-5 -top-5 h-24 w-24 rounded-full bg-white/10" />
-                  <div className="pointer-events-none absolute right-12 bottom-0 h-14 w-14 rounded-full bg-black/10" />
+                  <div className="pointer-events-none absolute -right-5 -top-5 h-20 w-20 rounded-full bg-white/10" />
+                  <div className="pointer-events-none absolute right-12 bottom-0 h-10 w-10 rounded-full bg-black/10" />
 
-                  <div className="relative flex items-start justify-between gap-3">
+                  <div className="relative flex items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/25 backdrop-blur-sm">
-                          <FaParking className="text-white text-sm" />
+                      <div className="flex items-center gap-2">
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/25 backdrop-blur-sm">
+                          <FaParking className="text-white text-xs" />
                         </div>
-                        <h3 className="font-black text-white text-[15px] leading-tight truncate">
+                        <h3 className="font-bold text-white text-[14px] leading-tight truncate">
                           {booking.parkingSpace?.title || 'Parking Space'}
                         </h3>
                       </div>
-                      <div className="ml-10 flex items-center gap-1">
-                        <FaMapMarkerAlt size={9} className="text-white/55 shrink-0" />
-                        <p className="text-[11px] text-white/65 truncate">{formatAddress(booking.parkingSpace?.address)}</p>
+                      <div className="ml-9 flex items-center gap-1 mt-0.5">
+                        <FaMapMarkerAlt size={8} className="text-white/70 shrink-0" />
+                        <p className="text-[10px] text-white/75 truncate">{formatAddress(booking.parkingSpace?.address)}</p>
                       </div>
                     </div>
-                    <span className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 border border-white/35 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur-sm">
+                    <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-white/20 border border-white/30 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
                       <span className="h-1.5 w-1.5 rounded-full bg-white" />
                       {statusBadgeLabel}
                     </span>
@@ -2617,57 +2699,54 @@ socketRef.current.on("booking-completed", (payload: any) => {
 
                 {/* ── Ticket notch divider ── */}
                 <div className="relative flex items-center -my-px">
-                  <div className="absolute -left-3.5 h-7 w-7 rounded-full bg-[#F0F2F8]" />
-                  <div className="flex-1 border-t-2 border-dashed border-gray-200 mx-3" />
-                  <div className="absolute -right-3.5 h-7 w-7 rounded-full bg-[#F0F2F8]" />
+                  <div className="absolute -left-3 h-5 w-5 rounded-full bg-[#F0F2F8]" />
+                  <div className="flex-1 border-t border-dashed border-gray-200 mx-3" />
+                  <div className="absolute -right-3 h-5 w-5 rounded-full bg-[#F0F2F8]" />
                 </div>
 
                 {/* ── Check-in / Check-out ── */}
-                <div className="px-5 pt-4 pb-3">
+                <div className="px-4 pt-3 pb-2.5">
                   <div className="flex items-center">
                     <div className="flex-1">
-                      <p className="text-[9px] font-extrabold uppercase tracking-widest mb-1.5" style={{ color: `${accent}99` }}>Check-in</p>
+                      <p className="text-[9px] font-extrabold uppercase tracking-widest mb-1" style={{ color: `${accent}99` }}>Check-in</p>
                       {booking.startTime ? (
                         <>
-                          <p className="text-[16px] font-black text-[#1C1C2E] leading-none">
+                          <p className="text-[14px] font-bold text-[#1C1C2E] leading-none">
                             {new Date(booking.startTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
                           </p>
-                          <p className="text-[10px] text-[#9CA3AF] font-semibold mt-1">
+                          <p className="text-[10px] text-[#9CA3AF] font-medium mt-0.5">
                             {new Date(booking.startTime).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' })}
                           </p>
                         </>
-                      ) : <p className="text-[16px] font-black text-[#1C1C2E]">N/A</p>}
+                      ) : <p className="text-[14px] font-bold text-[#1C1C2E]">N/A</p>}
                     </div>
 
-                    <div className="flex flex-col items-center gap-1.5 px-3 shrink-0">
-                      <div className="h-px w-10 bg-gray-200" />
-                      <span className="rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-[11px] font-extrabold text-[#6B7280] whitespace-nowrap">
+                    <div className="flex flex-col items-center gap-1 px-2 shrink-0">
+                      <div className="h-px w-8 bg-gray-200" />
+                      <span className="rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-[10px] font-extrabold text-[#6B7280] whitespace-nowrap">
                         {formatDuration(booking.startTime, booking.endTime)}
                       </span>
-                      <div className="h-px w-10 bg-gray-200" />
+                      <div className="h-px w-8 bg-gray-200" />
                     </div>
 
                     <div className="flex-1 text-right">
-                      <p className="text-[9px] font-extrabold uppercase tracking-widest mb-1.5 text-[#059669]/60">Check-out</p>
+                      <p className="text-[9px] font-extrabold uppercase tracking-widest mb-1 text-[#059669]/60">Check-out</p>
                       {booking.endTime ? (
                         <>
-                          <p className="text-[16px] font-black text-[#1C1C2E] leading-none">
+                          <p className="text-[14px] font-bold text-[#1C1C2E] leading-none">
                             {new Date(booking.endTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
                           </p>
-                          <p className="text-[10px] text-[#9CA3AF] font-semibold mt-1">
+                          <p className="text-[10px] text-[#9CA3AF] font-medium mt-0.5">
                             {new Date(booking.endTime).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' })}
                           </p>
                         </>
-                      ) : <p className="text-[16px] font-black text-[#1C1C2E]">N/A</p>}
+                      ) : <p className="text-[14px] font-bold text-[#1C1C2E]">N/A</p>}
                     </div>
                   </div>
                 </div>
 
-                {/* ── Thin rule ── */}
-                <div className="mx-5 border-t border-gray-100" />
-
                 {/* ── Price Breakdown ── */}
-                <div className="px-5 pb-4">
+                <div className="px-3 pb-2">
                   <button
                     type="button"
                     onClick={() =>
@@ -2676,18 +2755,18 @@ socketRef.current.on("booking-completed", (payload: any) => {
                         [booking._id]: !prev[booking._id],
                       }))
                     }
-                    className="flex w-full items-center justify-between rounded-2xl bg-[#F8F9FF] border border-[#EEF2FF] px-4 py-3 transition-all"
+                    className="flex w-full items-center justify-between rounded-lg bg-[#F8FAFC] border border-[#F1F5F9] px-3 py-1.5 transition-all hover:bg-[#F1F5F9]"
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="text-[12px] font-extrabold text-[#6366F1] uppercase tracking-wider">
-                        Price Breakdown
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-black text-[#4F46E5] uppercase tracking-wider">
+                        PRICE BREAKDOWN
                       </span>
-                      <span className="rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-black text-[#4F46E5]">
+                      <span className="rounded-full bg-[#EEF2FF] px-1.5 py-0.5 text-[9px] font-extrabold text-[#4F46E5]">
                         ₹{(booking.totalPrice || 0).toFixed(2)}
                       </span>
                     </div>
                     <span
-                      className="text-[#6366F1] text-xs transition-transform duration-200"
+                      className="text-[#4F46E5] text-[8px] transition-transform duration-200"
                       style={{ display: "inline-block", transform: showPriceBreakdown[booking._id] ? "rotate(180deg)" : "rotate(0deg)" }}
                     >
                       ▼
@@ -2695,35 +2774,107 @@ socketRef.current.on("booking-completed", (payload: any) => {
                   </button>
 
                   {showPriceBreakdown[booking._id] && (
-                    <div className="mt-2 rounded-2xl bg-[#F8F9FF] border border-[#EEF2FF] px-4 py-3 space-y-2.5 animate-fadeIn">
-                      <div className="flex justify-between text-[13px] text-[#6B7280]">
+                    <div className="mt-1.5 rounded-xl bg-[#F8FAFC] border border-[#F1F5F9] px-3 py-2 space-y-2 animate-fadeIn">
+                      <div className="flex justify-between text-[11px] text-[#6B7280]">
                         <span>Parking price</span>
                         <span className="font-semibold text-[#1C1C2E]">
                           ₹{(booking.baseAmount ?? booking.totalPrice ?? 0).toFixed(2)}
                         </span>
                       </div>
-                      <div className="flex justify-between text-[13px] text-[#6B7280]">
+                      <div className="flex justify-between text-[11px] text-[#6B7280]">
                         <span>Convenience fee</span>
                         <span className="font-bold text-green-600">
                           {booking.convenienceFee > 0 ? `₹${booking.convenienceFee.toFixed(2)}` : "FREE"}
                         </span>
                       </div>
-                      <div className="flex justify-between text-[13px] text-[#6B7280]">
+                      <div className="flex justify-between text-[11px] text-[#6B7280]">
                         <span>Handling fee</span>
                         <span className="font-bold text-green-600">
                           {booking.handlingFee > 0 ? `₹${booking.handlingFee.toFixed(2)}` : "FREE"}
                         </span>
                       </div>
-                      <div className="flex justify-between text-[13px] text-[#6B7280]">
+                      <div className="flex justify-between text-[11px] text-[#6B7280]">
                         <span>GST (18%)</span>
                         <span className="font-semibold text-[#1C1C2E]">₹{(booking.gstAmount ?? 0).toFixed(2)}</span>
                       </div>
                       <div className="border-t border-dashed border-[#E5E7EB]" />
                       <div className="flex justify-between items-center">
-                        <span className="text-[14px] font-extrabold text-[#1C1C2E]">Total Amount</span>
-                        <span className="text-[16px] font-black text-[#4F46E5]">
+                        <span className="text-[12px] font-extrabold text-[#1C1C2E]">Total Amount</span>
+                        <span className="text-[14px] font-black text-[#4F46E5]">
                           ₹{(booking.totalPrice || 0).toFixed(2)}
                         </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* ── Booking Details Button & Panel ── */}
+                <div className="px-3 pb-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setShowBookingDetails((prev) => ({
+                        ...prev,
+                        [booking._id]: !prev[booking._id],
+                      }))
+                    }
+                    className="flex w-full items-center justify-between rounded-lg bg-[#F8FAFC] border border-[#F1F5F9] px-3 py-1.5 transition-all hover:bg-[#F1F5F9] dark:bg-slate-800 dark:border-slate-700"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-black text-[#64748B] dark:text-slate-300 uppercase tracking-wider">
+                        BOOKING DETAILS
+                      </span>
+                    </div>
+                    <span
+                      className="text-[#64748B] text-[8px] transition-transform duration-200"
+                      style={{ display: "inline-block", transform: showBookingDetails[booking._id] ? "rotate(180deg)" : "rotate(0deg)" }}
+                    >
+                      ▼
+                    </span>
+                  </button>
+
+                  {showBookingDetails[booking._id] && (
+                    <div className="mt-2 rounded-2xl bg-slate-50/50 border border-slate-200 px-4 py-3.5 space-y-2.5 animate-fadeIn dark:bg-slate-800/30 dark:border-slate-700">
+                      <div className="grid grid-cols-2 gap-y-2.5 gap-x-4 text-[12px] text-left">
+                        <div>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Customer Name</p>
+                          <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.customerName || (booking as any).user?.name || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Contact Number</p>
+                          <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.contactNumber || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Vehicle Number</p>
+                          <p className="font-extrabold text-slate-800 dark:text-slate-200 uppercase">{booking.vehicleNumber || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Vehicle Model / Type</p>
+                          <p className="font-extrabold text-slate-800 dark:text-slate-200 capitalize">
+                            {booking.vehicleModel ? `${booking.vehicleModel} · ` : ''}
+                            {booking.vehicleType ? formatVehicleType(booking.vehicleType) : '—'}
+                          </p>
+                        </div>
+                        {booking.chassisNumber && (
+                          <div>
+                            <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Chassis Number</p>
+                            <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.chassisNumber}</p>
+                          </div>
+                        )}
+                        <div>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Booking Mode</p>
+                          <p className="font-extrabold text-slate-800 dark:text-slate-200 capitalize">{booking.bookingType || 'Buyer'}</p>
+                        </div>
+                        <div>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Payment Mode</p>
+                          <p className="font-extrabold text-slate-800 dark:text-slate-200 capitalize">{booking.paymentMethod || 'Razorpay'}</p>
+                        </div>
+                        {booking.invoiceNumber && (
+                          <div>
+                            <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Invoice Number</p>
+                            <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.invoiceNumber}</p>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -2738,16 +2889,22 @@ socketRef.current.on("booking-completed", (payload: any) => {
                       <span className="text-[12px] font-bold" style={{ color: timeLeftColor }}>{timeLeftStr}</span>
                     </div>
                   )}
-                  {(isOverdue || (hasEnded && !['completed','cancelled'].includes(booking.status || ''))) && overdueHours > 0 && (
+                  {(isOverdue || (hasEnded && !['completed', 'cancelled'].includes(booking.status || ''))) && overdueHours > 0 && (
                     <div className="flex items-center gap-2.5 rounded-xl bg-red-50 border border-red-100 px-3.5 py-2.5">
                       <FaExclamationTriangle className="text-red-400 shrink-0 text-xs" />
                       <span className="text-[12px] font-bold text-red-600">Overdue by {overdueHours}h — fine accruing</span>
                     </div>
                   )}
                   {showPayNow && (
-                    <div className="flex items-center gap-2.5 rounded-xl bg-amber-50 border border-amber-100 px-3.5 py-2.5">
-                      <FaMoneyBillWave className="text-amber-500 shrink-0 text-xs" />
-                      <span className="text-[12px] font-bold text-amber-700">Payment pending — confirm your booking</span>
+                    <PaymentPendingTimer 
+                      booking={booking} 
+                      onExpire={() => setExpiredBookings(prev => ({...prev, [booking._id]: true}))} 
+                    />
+                  )}
+                  {expiredBookings[booking._id] && booking.paymentStatus === 'pending' && (
+                    <div className="flex items-center gap-2.5 rounded-xl bg-red-50 border border-red-100 px-3.5 py-2.5 mt-2">
+                      <FaTimesCircle className="text-red-500 shrink-0 text-xs" />
+                      <span className="text-[12px] font-bold text-red-700">Transaction failed — reservation expired</span>
                     </div>
                   )}
                   {hasRefund && (
@@ -2788,45 +2945,34 @@ socketRef.current.on("booking-completed", (payload: any) => {
                 )}
 
                 {/* ── Action buttons ── */}
-                <div className="px-5 pb-5 space-y-2.5">
+                <div className="px-3 pb-3 space-y-1.5">
 
                   {/* ── NEW: Pay Now → opens method chooser ── */}
                   {showPayNow && (
                     <button type="button" onClick={() => handlePayNow(booking)}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white shadow-md active:scale-[0.98] transition-transform"
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white shadow-sm active:scale-[0.98] transition-transform"
                       style={{ background: 'linear-gradient(135deg, #4F46E5, #7C3AED)' }}>
-                      <MdPayment className="text-base" /> Pay Now — ₹{(booking.totalPrice || 0).toFixed(2)}
+                      <MdPayment className="text-sm" /> Pay Now — ₹{(booking.totalPrice || 0).toFixed(2)}
                     </button>
                   )}
 
                   {isBookingActive && !isNaN(endTs) && now < endTs && (
-                    <div className="space-y-2.5">
-                      <div className="grid grid-cols-2 gap-2.5">
+                    <div className="space-y-1.5">
+                      <div className="grid grid-cols-2 gap-1.5">
                         <button type="button" onClick={() => handleGenerateOtpForCompletion(booking)}
-                          className="flex items-center justify-center gap-1.5 rounded-xl py-3 text-[13px] font-extrabold text-white active:scale-[0.98] transition-transform"
+                          className="flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                           style={{ background: 'linear-gradient(135deg, #059669, #10B981)' }}>
                           Check Out
                         </button>
                         <button type="button" onClick={() => handleTrackNow(booking)}
-                          className="flex items-center justify-center gap-1.5 rounded-xl py-3 text-[13px] font-extrabold text-white active:scale-[0.98] transition-transform"
+                          className="flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                           style={{ background: 'linear-gradient(135deg, #4F46E5, #6366F1)' }}>
-                          <MdDirectionsCar /> Track
+                          <MdDirectionsCar size={12} /> Track
                         </button>
                       </div>
 
-                      {booking.paymentStatus === "paid" && (
-                        <button
-                          type="button"
-                          onClick={() => handleDownloadInvoice(booking._id)}
-                          className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white active:scale-[0.98] transition-transform"
-                          style={{ background: 'linear-gradient(135deg,#0f766e,#14b8a6)' }}
-                        >
-                          <FaFileInvoice />
-                          Download Invoice PDF
-                        </button>
-                      )}
                       <button type="button" onClick={() => handleExtendAndPay(booking)}
-                        className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-[13px] font-extrabold text-white active:scale-[0.98] transition-transform"
+                        className="flex w-full items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                         style={{ background: 'linear-gradient(135deg, #7C3AED, #A855F7)' }}>
                         Extend 1 Hour — ₹{extensionAmount}
                       </button>
@@ -2834,14 +2980,14 @@ socketRef.current.on("booking-completed", (payload: any) => {
                   )}
 
                   {isBookingActive && !isNaN(endTs) && now >= endTs && (
-                    <button disabled className="flex w-full items-center justify-center rounded-xl bg-gray-100 py-3.5 text-[13px] font-bold text-[#9CA3AF] border border-gray-200">
+                    <button disabled className="flex w-full items-center justify-center rounded-lg bg-gray-100 py-2 text-[11px] font-bold text-[#9CA3AF] border border-gray-200">
                       Check-out Time Over
                     </button>
                   )}
 
                   {showPayFine && (
                     <>
-                      <div className="px-5 pb-2">
+                      <div className="pb-1">
                         <button
                           type="button"
                           onClick={() =>
@@ -2850,18 +2996,18 @@ socketRef.current.on("booking-completed", (payload: any) => {
                               [booking._id]: !prev[booking._id],
                             }))
                           }
-                          className="flex w-full items-center justify-between rounded-2xl bg-[#FFF5F5] border border-[#FEE2E2] px-4 py-3 transition-all"
+                          className="flex w-full items-center justify-between rounded-lg bg-[#FFF5F5] border border-[#FEE2E2] px-3 py-1.5 transition-all"
                         >
-                          <div className="flex items-center gap-2">
-                            <span className="text-[12px] font-extrabold text-red-500 uppercase tracking-wider">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-black text-red-500 uppercase tracking-wider">
                               Fine Breakdown
                             </span>
-                            <span className="rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[11px] font-black text-red-600">
+                            <span className="rounded-full bg-[#FEE2E2] px-1.5 py-0.2 text-[9px] font-extrabold text-red-600">
                               ₹{fine.totalFine.toFixed(2)}
                             </span>
                           </div>
                           <span
-                            className="text-red-400 text-xs transition-transform duration-200"
+                            className="text-red-400 text-[8px] transition-transform duration-200"
                             style={{ display: "inline-block", transform: showFineBreakdown[booking._id] ? "rotate(180deg)" : "rotate(0deg)" }}
                           >
                             ▼
@@ -2869,43 +3015,43 @@ socketRef.current.on("booking-completed", (payload: any) => {
                         </button>
 
                         {showFineBreakdown[booking._id] && (
-                          <div className="mt-2 rounded-2xl bg-[#FFF5F5] border border-[#FEE2E2] px-4 py-3 space-y-2.5">
-                            <div className="flex justify-between text-[13px] text-gray-400">
+                          <div className="mt-1.5 rounded-xl bg-[#FFF5F5] border border-[#FEE2E2] px-3 py-2 space-y-2">
+                            <div className="flex justify-between text-[11px] text-gray-400">
                               <div>
                                 <p>Booking price</p>
-                                <p className="text-[11px]">Already paid</p>
+                                <p className="text-[10px]">Already paid</p>
                               </div>
                               <span className="text-green-600 font-bold">PAID</span>
                             </div>
                             <div className="border-t border-dashed border-gray-300" />
-                            <div className="flex justify-between text-[13px]">
+                            <div className="flex justify-between text-[11px]">
                               <div>
                                 <p className="text-red-500 font-semibold">Overdue charge</p>
-                                <p className="text-[11px] text-gray-500">{fine.hours}h × ₹{fine.perHour}/hr</p>
+                                <p className="text-[10px] text-gray-500">{fine.hours}h × ₹{fine.perHour}/hr</p>
                               </div>
                               <span className="text-red-600 font-bold">₹{fine.overdueCharge.toFixed(2)}</span>
                             </div>
-                            <div className="flex justify-between text-[13px]">
+                            <div className="flex justify-between text-[11px]">
                               <div>
                                 <p className="text-red-500 font-semibold">Late penalty</p>
-                                <p className="text-[11px] text-gray-500">Fixed penalty for exceeding slot</p>
+                                <p className="text-[10px] text-gray-500">Fixed penalty for exceeding slot</p>
                               </div>
                               <span className="text-red-600 font-bold">₹{fine.baseFine.toFixed(2)}</span>
                             </div>
                             <div className="border-t border-gray-300" />
                             <div className="flex justify-between items-center">
-                              <span className="text-[14px] font-bold text-black">Total Fine</span>
-                              <span className="text-[18px] font-black text-red-600">₹{fine.totalFine.toFixed(2)}</span>
+                              <span className="text-[12px] font-bold text-black">Total Fine</span>
+                              <span className="text-[14px] font-black text-red-600">₹{fine.totalFine.toFixed(2)}</span>
                             </div>
                           </div>
                         )}
                       </div>
 
-                      <div className="px-5 pb-2">
+                      <div className="pb-1">
                         <button
                           type="button"
                           onClick={() => handlePayFine(booking)}
-                          className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white shadow-md shadow-red-100 active:scale-[0.98] transition-transform"
+                          className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white shadow-sm active:scale-[0.98] transition-transform"
                           style={{ background: "linear-gradient(135deg, #187fbb, #187fbb)" }}
                         >
                           Pay Fine ₹{(booking.totalPrice || 0).toFixed(2)}
@@ -2914,56 +3060,71 @@ socketRef.current.on("booking-completed", (payload: any) => {
                     </>
                   )}
 
-                  {['pending','accepted','confirmed'].includes(booking.status ?? '') && canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
+                  {['pending','accepted','confirmed'].includes(booking.status ?? '') && booking.paymentStatus === 'paid' && canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
                     <button type="button" onClick={() => handleCancelBooking(booking)}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 bg-red-50 py-3 text-[13px] font-bold text-red-600 hover:bg-red-100 active:scale-[0.98] transition-all">
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-100 bg-red-50 py-2 text-[11px] font-bold text-red-600 hover:bg-red-100 active:scale-[0.98] transition-all">
                       <FaTimesCircle className="text-xs" />
                       Cancel — Refund ₹{refundAmount.toFixed(2)} ({refundPercent}%)
                     </button>
                   )}
+                  
+                  {booking.paymentStatus === 'pending' && ['pending','accepted','confirmed'].includes(booking.status ?? '') && !expiredBookings[booking._id] && (
+                    <button type="button" onClick={() => handleCancelBooking(booking)}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 bg-red-50 py-3 text-[13px] font-bold text-red-600 hover:bg-red-100 active:scale-[0.98] transition-all">
+                      <FaTimesCircle className="text-xs" />
+                      Cancel Booking
+                    </button>
+                  )}
 
-                  {['pending','accepted','confirmed'].includes(booking.status ?? '') && !canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
-                    <p className="text-center text-[11px] font-semibold text-red-400 py-1">
+                  {['pending','accepted','confirmed'].includes(booking.status ?? '') && booking.paymentStatus === 'paid' && !canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
+                    <p className="text-center text-[10px] font-semibold text-red-400 py-0.5">
                       Cancellation not available within 1h of start
                     </p>
                   )}
 
-                  {booking.paymentStatus === 'paid' && !['cancelled','completed'].includes(booking.status || '') && !isBookingActive && (
+                  {booking.paymentStatus === 'paid' && !['cancelled', 'completed'].includes(booking.status || '') && !isBookingActive && (
                     <button type="button" onClick={() => handleTrackNow(booking)}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white active:scale-[0.98] transition-transform"
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                       style={{ background: 'linear-gradient(135deg, #059669, #10B981)' }}>
-                      <MdDirectionsCar /> Track Now
+                      <MdDirectionsCar size={12} /> Track Now
                     </button>
                   )}
 
-                  {booking.paymentStatus === 'paid' && !['completed', 'cancelled'].includes(String(booking.status || '')) && (
+                  {booking.paymentStatus === 'paid' && !['cancelled', 'completed'].includes(booking.status || '') && (
                     <button
                       type="button"
-                      onClick={() => openBookingChat(booking)}
-                      className="relative flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 py-3 text-[13px] font-extrabold text-emerald-700 transition-all hover:bg-emerald-100 active:scale-[0.98]"
+                      onClick={() => setChatModalBooking(booking)}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-all shadow-sm"
+                      style={{ background: 'linear-gradient(135deg, #0284C7, #0EA5E9)' }}
                     >
-                      <FaComments className="text-xs" />
-                      Chat With Seller
-                      {Number(chatUnreadByBooking[booking._id] || 0) > 0 && (
-                        <span className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-black text-white">
-                          {chatUnreadByBooking[booking._id]}
-                        </span>
-                      )}
+                      <FaComments size={12} /> Talk to Seller
                     </button>
                   )}
 
                   {booking.status === 'completed' && !booking.buyerRatedSeller && (
                     <button type="button" onClick={() => openRatingFor(booking)}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-extrabold text-white shadow-md shadow-indigo-100 active:scale-[0.98] transition-transform"
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white shadow-sm active:scale-[0.98] transition-transform"
                       style={{ background: 'linear-gradient(135deg, #4F46E5, #7C3AED)' }}>
                       <FaStar className="text-yellow-300 text-xs" /> Rate Provider
                     </button>
                   )}
 
                   {booking.status === 'completed' && booking.buyerRatedSeller && (
-                    <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-50 border border-emerald-100 py-3 text-[12px] font-bold text-emerald-600">
+                    <div className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-100 py-1.5 text-[10px] font-bold text-emerald-600">
                       <FaCheckCircle className="text-xs" /> You rated this provider
                     </div>
+                  )}
+
+                  {booking.paymentStatus === "paid" && (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadInvoice(booking._id)}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
+                      style={{ background: 'linear-gradient(135deg,#0f766e,#14b8a6)' }}
+                    >
+                      <FaFileInvoice size={11} />
+                      Download Invoice PDF
+                    </button>
                   )}
                 </div>
 
@@ -3223,11 +3384,11 @@ socketRef.current.on("booking-completed", (payload: any) => {
         currentUser={
           authUserId
             ? {
-                id: authUserId,
-                name: user.name,
-                role: "buyer",
-                token: localStorage.getItem("token"),
-              }
+              id: authUserId,
+              name: user.name,
+              role: "buyer",
+              token: localStorage.getItem("token"),
+            }
             : null
         }
         onClose={() => setChatModalBooking(null)}

@@ -976,6 +976,7 @@ const SpaceEditModal = ({ space, onClose, onSave }: any) => {
     setHasChanges(true);
   };
 
+<<<<<<< HEAD
   const updateSlab = (vehicle: string, index: number, field: string, value: any) => {
     const slabs = [...(formData.pricing.hourly[vehicle].slabs || [])];
     slabs[index] = { ...slabs[index], [field]: field === "type" ? value : Number(value) };
@@ -989,6 +990,326 @@ const SpaceEditModal = ({ space, onClose, onSave }: any) => {
         },
       },
     });
+=======
+  setFormData(normalized);
+  setHasChanges(false);
+}, [space]);
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+
+        {/* HEADER */}
+        <div className="p-6 border-b flex justify-between items-center">
+          <h3 className="text-xl font-bold">Edit Parking Space</h3>
+          <button onClick={onClose}>✕</button>
+        </div>
+
+        {/* FORM */}
+        <form onSubmit={handleSubmit} className="p-6 space-y-6">
+
+          {/* BASIC */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <Input label="Title" name="title" value={formData.title} onChange={handleChange} />
+            <Input label="Description" name="description" value={formData.description} onChange={handleChange} />
+            <Input label="Late Fee / Hour" name="lateFeePerHour" type="number" value={formData.lateFeePerHour} onChange={handleChange} />
+            <Input label="Total Spots" name="totalSpots" type="number" value={formData.totalSpots} onChange={handleChange} />
+            <Input label="Available Spots" name="availableSpots" type="number" value={formData.availableSpots} onChange={handleChange} />
+            <Input label="Discount (%)" name="discount" type="number" value={formData.discount} onChange={handleChange} />
+          </div>
+
+          {/* ================= VEHICLE SPOTS ================= */}
+<Section title="Vehicle Spots">
+  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+    {["twoWheeler", "fourWheeler", "heavyWheeler"].map((v) => (
+      <div key={v}>
+        <label className="text-sm mb-1 block capitalize">
+          {v} Total
+        </label>
+        <input
+          type="number"
+          value={formData.vehicleSpots?.[v] || 0}
+          onChange={(e) =>
+            updateNested("vehicleSpots", v, e.target.value)
+          }
+          className="w-full p-3 border rounded-lg"
+        />
+      </div>
+    ))}
+
+  </div>
+</Section>
+
+          {/* STATUS + TYPE */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <Select label="Status" value={formData.status} onChange={(v:any)=>setField("status",v)}>
+              <option value="pending">Pending</option>
+              <option value="submitted">Submitted</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </Select>
+
+            <Select label="Registration Type" value={formData.registrationType} onChange={(v:any)=>setField("registrationType",v)}>
+              <option value="permanent">Permanent</option>
+              <option value="duration">Duration</option>
+            </Select>
+          </div>
+
+          {/* ADDRESS */}
+          <Section title="Address">
+            <Grid>
+              <Input label="Street" name="address.street" value={formData.address?.street} onChange={handleNestedChange} />
+              <Input label="City" name="address.city" value={formData.address?.city} onChange={handleNestedChange} />
+              <Input label="State" name="address.state" value={formData.address?.state} onChange={handleNestedChange} />
+              <Input label="Zip Code" name="address.zipCode" value={formData.address?.zipCode} onChange={handleNestedChange} />
+            </Grid>
+          </Section>
+
+          {/* LOCATION */}
+          <Section title="Location">
+            <Grid>
+              <Input
+                label="Latitude"
+                value={formData.location?.coordinates?.[1]}
+                onChange={(e:any)=>updateCoords(1,e.target.value)}
+              />
+              <Input
+                label="Longitude"
+                value={formData.location?.coordinates?.[0]}
+                onChange={(e:any)=>updateCoords(0,e.target.value)}
+              />
+            </Grid>
+          </Section>
+
+          {/* PRICING */}
+          <Grid>
+  <Input
+    label="Start Date & Time"
+    type="datetime-local"
+    value={formData.startDateTime?.slice(0, 16)}
+    onChange={(e: any) => setField("startDateTime", e.target.value)}
+  />
+
+  <Input
+    label="End Date & Time"
+    type="datetime-local"
+    value={formData.endDateTime?.slice(0, 16)}
+    onChange={(e: any) => setField("endDateTime", e.target.value)}
+  />
+</Grid>
+{/* ================= PRICING - HOURLY SLABS ================= */}
+<div>
+  <h4 className="font-semibold text-lg mb-4">Hourly Pricing (Time Slabs)</h4>
+
+  {["twoWheeler", "fourWheeler", "heavyWheeler"].map((vehicle) => (
+    <div key={vehicle} className="mb-6">
+      <h5 className="font-medium mb-3 capitalize">{vehicle}</h5>
+
+      {(formData.pricing?.hourly?.[vehicle]?.slabs || []).map(
+        (slab: any, index: number) => (
+          <div key={index} className="grid grid-cols-1 md:grid-cols-5 gap-3 mb-3">
+
+            {/* FROM TIME */}
+            <div>
+              <label className="text-xs mb-1 block">From Hour</label>
+              <input
+                type="number"
+                value={slab.fromHour}
+                onChange={(e) =>
+                  updateSlab(vehicle, index, "fromHour", e.target.value)
+                }
+                className="p-2 border rounded-lg w-full"
+              />
+            </div>
+
+            {/* TO TIME */}
+            <div>
+              <label className="text-xs mb-1 block">To Hour</label>
+              <input
+                type="number"
+                value={slab.toHour}
+                onChange={(e) =>
+                  updateSlab(vehicle, index, "toHour", e.target.value)
+                }
+                className="p-2 border rounded-lg w-full"
+              />
+            </div>
+
+            {/* PRICE */}
+            <div>
+              <label className="text-xs mb-1 block">Price</label>
+              <input
+                type="number"
+                value={slab.price}
+                onChange={(e) =>
+                  updateSlab(vehicle, index, "price", e.target.value)
+                }
+                className="p-2 border rounded-lg w-full"
+              />
+            </div>
+
+            {/* TYPE */}
+            <div>
+              <label className="text-xs mb-1 block">Type</label>
+              <select
+                value={slab.type}
+                onChange={(e) =>
+                  updateSlab(vehicle, index, "type", e.target.value)
+                }
+                className="p-2 border rounded-lg w-full"
+              >
+                <option value="fixed">Fixed</option>
+                <option value="increment">Increment</option>
+              </select>
+            </div>
+
+            {/* DELETE */}
+            <div className="flex items-end">
+              <button
+                type="button"
+                onClick={() => removeSlab(vehicle, index)}
+                className="bg-red-500 text-white rounded-lg px-3 py-2 w-full"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        )
+      )}
+
+      <button
+        type="button"
+        onClick={() => addSlab(vehicle)}
+        className="text-sm bg-blue-600 text-white px-3 py-1 rounded"
+      >
+        + Add Slab
+      </button>
+    </div>
+  ))}
+</div>
+
+{/* ================= DAY PRICING ================= */}
+<div>
+  <h4 className="font-semibold text-lg mb-4">Day Pricing</h4>
+
+  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+    {["twoWheeler", "fourWheeler", "heavyWheeler"].map((v) => (
+      <div key={v}>
+        <label className="text-sm mb-1 block capitalize">
+          {v} Price (Per Day)
+        </label>
+        <input
+          type="number"
+          value={formData.pricing?.day?.[v] || ""}
+          onChange={(e) => updatePricing(`day.${v}`, e.target.value)}
+          className="w-full p-3 border rounded-lg"
+        />
+      </div>
+    ))}
+  </div>
+</div>
+
+{/* ================= PASS PRICING ================= */}
+<div>
+  <h4 className="font-semibold text-lg mb-4">Pass Pricing</h4>
+
+  {/* WEEKLY */}
+  <p className="font-medium mb-2">Weekly Pass</p>
+  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+    {["twoWheeler", "fourWheeler", "heavyWheeler"].map((v) => (
+      <div key={v}>
+        <label className="text-sm mb-1 block capitalize">{v}</label>
+        <input
+          type="number"
+          value={formData.pricing?.pass?.weekly?.[v] || ""}
+          onChange={(e) =>
+            updatePricing(`pass.weekly.${v}`, e.target.value)
+          }
+          className="p-3 border rounded-lg w-full"
+        />
+      </div>
+    ))}
+  </div>
+
+  {/* MONTHLY */}
+  <p className="font-medium mb-2">Monthly Pass</p>
+  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+    {["twoWheeler", "fourWheeler", "heavyWheeler"].map((v) => (
+      <div key={v}>
+        <label className="text-sm mb-1 block capitalize">{v}</label>
+        <input
+          type="number"
+          value={formData.pricing?.pass?.monthly?.[v] || ""}
+          onChange={(e) =>
+            updatePricing(`pass.monthly.${v}`, e.target.value)
+          }
+          className="p-3 border rounded-lg w-full"
+        />
+      </div>
+    ))}
+  </div>
+</div>
+
+
+
+          {/* AMENITIES */}
+          <Section title="Amenities">
+            <input
+              value={formData.amenities?.join(", ") || ""}
+              onChange={(e) => {
+                setFormData({
+                  ...formData,
+                  amenities: e.target.value.split(",").map((a:any) => a.trim()),
+                });
+                setHasChanges(true);
+              }}
+              className="w-full p-3 border rounded-lg"
+            />
+          </Section>
+
+          {/* DATE */}
+          <Grid>
+            <Input label="Start Date" type="datetime-local" value={formData.startDateTime?.slice(0,16)} onChange={(e:any)=>setField("startDateTime",e.target.value)} />
+            <Input label="End Date" type="datetime-local" value={formData.endDateTime?.slice(0,16)} onChange={(e:any)=>setField("endDateTime",e.target.value)} />
+          </Grid>
+
+          {/* IMAGES */}
+          {formData.photos?.length > 0 && (
+            <Section title="Images">
+              <div className="grid grid-cols-3 gap-4">
+                {formData.photos.map((img:any,i:number)=>(
+                  <img key={i} src={img} className="h-24 w-full object-cover rounded-lg border"/>
+                ))}
+              </div>
+            </Section>
+          )}
+
+          {/* BUTTONS */}
+          <div className="flex space-x-4">
+            <button type="submit" disabled={!hasChanges} className={`flex-1 py-3 rounded-lg ${hasChanges ? "bg-blue-600 text-white":"bg-gray-300"}`}>
+              Save Changes
+            </button>
+            <button type="button" onClick={handleDelete} className="flex-1 bg-red-600 text-white py-3 rounded-lg">
+              Delete Space
+            </button>
+          </div>
+
+        </form>
+
+        {/* FOOTER */}
+        <div className="p-6 border-t">
+          <button onClick={onClose} className="w-full bg-gray-300 py-3 rounded-lg">Close</button>
+        </div>
+
+      </div>
+    </div>
+  );
+
+  // 🔧 helpers
+  function setField(field:any,val:any){
+    setFormData({...formData,[field]:val});
+>>>>>>> origin/devops
     setHasChanges(true);
   };
 
@@ -1372,6 +1693,7 @@ const sidebarItems = [
   { id: "bannerupload", label: "Banner Upload", icon: (<Sparkles className="w-5 h-5" />), gradient: "from-rose-600 to-pink-600" },
 ];
 
+<<<<<<< HEAD
 export {
   UserCard,
   BookingCard,
@@ -1384,3 +1706,45 @@ export {
   sidebarItems,
   StatCard
 };
+=======
+const Grid = ({ children }: any) => (
+  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">{children}</div>
+);
+  const sidebarItems = [
+    { id: "dashboard", label: "Dashboard", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>), gradient: "from-blue-500 to-purple-600" },
+    { id: "users", label: "Users", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197" /></svg>), gradient: "from-emerald-500 to-teal-600" },
+    { id: "captains", label: "Captains", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>), gradient: "from-indigo-500 to-blue-600" },
+    { id: "bookings", label: "Bookings", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>), gradient: "from-orange-500 to-red-600" },
+    { id: "parkingspaces", label: "Parking Spaces", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>), gradient: "from-purple-500 to-pink-600" },
+    { id: "coupon", label: "Coupons", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" /></svg>), gradient: "from-pink-500 to-rose-600" },
+    { id: "banners", label: "Banners", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>), gradient: "from-cyan-500 to-blue-600" },
+    { id: "statepricing", label: "State Pricing", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>), gradient: "from-green-500 to-emerald-600" },
+    { id: "tickets", label: "Support Tickets", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" /></svg>), gradient: "from-purple-600 to-indigo-700" },
+    { id: "action", label: "Suspicious Actions", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>), gradient: "from-red-500 to-rose-700" },
+    { id: "makecaptain", label: "Make Captain", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" /></svg>), gradient: "from-amber-500 to-yellow-600" },
+    { id: "notification", label: "Notifications", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V4a2 2 0 10-4 0v1.341C8.67 6.165 8 7.388 8 9v5.159c0 .538-.214 1.055-.595 1.436L6 17h5m4 0v1a3 3 0 11-6 0v-1h6z" /></svg>), gradient: "from-yellow-500 to-orange-600" },
+    { id: "payin", label: "Pay-In & Payouts", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" /></svg>), gradient: "from-teal-500 to-emerald-600" },
+    { id: "paymentdetail", label: "Payment Details", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>), gradient: "from-indigo-500 to-purple-600" },
+    { id: "partners", label: "API Partners", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>), gradient: "from-violet-600 to-purple-700" },
+  ];
+
+  const StatCard = ({ title, value, icon, gradient, change }: any) => (
+    <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow duration-300">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-sm font-medium text-gray-600 mb-1">{title}</p>
+          <p className="text-2xl font-bold text-gray-900">{value}</p>
+          {change && (
+            <p className="text-sm text-green-600 font-medium mt-1">
+              ↑ {change}% from last month
+            </p>
+          )}
+        </div>
+        <div className={`p-3 rounded-xl bg-gradient-to-br ${gradient} shadow-sm`}>
+          {icon}
+        </div>
+      </div>
+    </div>
+  );
+  export  {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal,BookingEditModal, SpaceEditModal, sidebarItems, StatCard }
+>>>>>>> origin/devops

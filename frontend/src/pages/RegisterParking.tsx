@@ -933,6 +933,7 @@ interface ParkingFormData {
   pricing: Pricing;
   pricingOverrides: PricingOverride[];
   slotOverrides: SlotOverride[];
+  walkInReservePercent: string;
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -998,6 +999,7 @@ export default function RegisterParking() {
     pricing: defaultPricing(),
     pricingOverrides: [],
     slotOverrides: [],
+    walkInReservePercent: '10',
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -1221,6 +1223,7 @@ export default function RegisterParking() {
       // Overrides
       data.append('pricingOverrides', JSON.stringify(formData.pricingOverrides));
       data.append('slotOverrides', JSON.stringify(formData.slotOverrides));
+      data.append('walkInReservePercent', formData.walkInReservePercent);
 
       // Photos
       if (formData.photos) {
@@ -1323,7 +1326,7 @@ export default function RegisterParking() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <div>
                     <label className={labelCls}>Parking Space Title</label>
                     <input type="text" required className={inputCls} value={formData.title}
@@ -1337,8 +1340,15 @@ export default function RegisterParking() {
                       onChange={e => { const v = parseInt(normalizeNumericString(e.target.value, false) || '0', 10); setField('totalSpots', isNaN(v) ? 0 : v); }} />
                     {errors.totalSpots && <div className={errorCls}>{errors.totalSpots}</div>}
                   </div>
+                  
+                  <div>
+                    <label className={labelCls}>Walk-in Reserve (%)</label>
+                    <input type="number" min="0" max="100" className={inputCls} value={String(formData.walkInReservePercent)}
+                      onChange={e => { setField('walkInReservePercent', e.target.value); }} placeholder="Default: 10" />
+                    <p className="text-xs text-gray-500 mt-1">Leave empty to use global default (10%)</p>
+                  </div>
 
-                  <div className="md:col-span-2">
+                  <div className="md:col-span-3">
                     <label className={labelCls}>Description</label>
                     <textarea rows={4} className={inputCls} value={formData.description}
                       onChange={e => setField('description', e.target.value)}
@@ -1433,13 +1443,7 @@ export default function RegisterParking() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div>
-                    <label className={labelCls}>Base Price per Hour (₹)</label>
-                    <input type="number" required min="0" step="0.01" className={inputCls} value={String(formData.priceParking)}
-                      onChange={e => { const v = parseFloat(normalizeNumericString(e.target.value, true) || '0'); setField('priceParking', isNaN(v) ? 0 : v); }} />
-                    {errors.priceParking && <div className={errorCls}>{errors.priceParking}</div>}
-                  </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
                   <div>
                     <label className={labelCls}>Late Fee per Hour (₹)</label>
@@ -1457,20 +1461,6 @@ export default function RegisterParking() {
                   </div>
                 </div>
 
-                {formData.discount > 0 && (
-                  <div className="mt-4 p-4 bg-gradient-to-r from-green-50 to-blue-50 dark:from-green-900/20 dark:to-blue-900/20 rounded-xl border border-green-200 dark:border-green-800">
-                    <div className="flex justify-between items-center">
-                      <div>
-                        <span className="text-sm text-gray-600 dark:text-gray-400">Original Price:</span>
-                        <span className="ml-2 text-lg font-semibold">₹{formData.priceParking.toFixed(2)}/hour</span>
-                      </div>
-                      <div className="text-center">
-                        <span className="text-sm text-green-600 font-semibold">{formData.discount}% OFF</span>
-                        <div className="text-lg font-bold text-green-700 dark:text-green-300">₹{discountedPrice.toFixed(2)}/hour</div>
-                      </div>
-                    </div>
-                  </div>
-                )}
 
                 {/* Advanced Pricing Toggle */}
                 <button type="button" onClick={() => setShowAdvancedPricing(p => !p)}

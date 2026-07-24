@@ -8,7 +8,7 @@ import {
   LayoutDashboard,
   WalletCards,
   Banknote,
-  MessageCircle,
+  MessageSquare,
   Sun,
   Moon,
   Sparkles,
@@ -31,7 +31,7 @@ const menuItems = [
   { icon: BellRing,           label: 'Requests',         id: 'requests',        badge: false },
   { icon: CalendarDays,       label: 'Walk-in Booking',  id: 'walkin-booking',  badge: false },
   { icon: WalletCards,        label: 'Your Pass',        id: 'your-pass',       badge: false },
-  { icon: MessageCircle,      label: 'Support',          id: 'support',         badge: true  },
+  { icon: MessageSquare,      label: 'Buyer Chats',      id: 'buyer-chats',     badge: true  },
   { icon: Banknote,           label: 'Pay-Out',          id: 'pay-out',         badge: false },
 ];
 
@@ -71,6 +71,7 @@ export function MobileDrawer({
         }`}
       >
         {/* Header */}
+<<<<<<< HEAD
         <div className="flex items-center justify-between pb-5 mb-3 border-b border-slate-200/60 dark:border-slate-800/80">
           <div className="flex items-center space-x-3">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-rose-600 to-pink-500 flex items-center justify-center text-white font-bold">
@@ -83,6 +84,12 @@ export function MobileDrawer({
               </span>
               <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 uppercase tracking-wider">Seller Portal</p>
             </div>
+=======
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-800">
+          <div className="flex items-center gap-2">
+            <PowerOff className="h-5 w-5 text-teal-600 dark:text-teal-400" />
+            <span className="text-base font-bold text-gray-900 dark:text-white">Provider Dashboard</span>
+>>>>>>> origin/devops
           </div>
           <button
             onClick={onClose}
@@ -93,6 +100,7 @@ export function MobileDrawer({
         </div>
 
         {/* Menu */}
+<<<<<<< HEAD
         <nav className="flex-1 overflow-y-auto space-y-1 py-2">
           {menuItems.map(({ icon: Icon, label, id, badge }) => {
             const isActive  = currentPage === id;
@@ -123,6 +131,36 @@ export function MobileDrawer({
               </button>
             );
           })}
+=======
+        <nav className="flex-1 overflow-y-auto px-4 py-4">
+          <ul className="space-y-1">
+            {menuItems.map(({ icon: Icon, label, id, badge }) => {
+              const isActive  = currentPage === id;
+              const showBadge = badge && ticketCount > 0;
+              return (
+                <li key={id}>
+                  <button
+                    onClick={() => handleNavigate(id)}
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 ${
+                      isActive
+                        ? 'bg-teal-50 dark:bg-teal-900/20 text-teal-600 dark:text-teal-400'
+                        : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
+                    }`}
+                  >
+                    <Icon className={`h-5 w-5 flex-shrink-0 ${isActive ? 'text-teal-600' : 'text-gray-500 dark:text-gray-400'}`} />
+                    <span className="font-medium text-sm flex-1 text-left">{label}</span>
+                    {showBadge && (
+                      <span className="inline-flex items-center justify-center rounded-full bg-red-500 text-white font-bold"
+                        style={{ minWidth: 18, height: 18, fontSize: 10, padding: '0 4px' }}>
+                        {ticketCount > 99 ? '99+' : ticketCount}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+>>>>>>> origin/devops
         </nav>
 
         {/* Theme toggle */}
@@ -134,6 +172,7 @@ export function MobileDrawer({
             </span>
             <button
               onClick={onToggleDarkMode}
+<<<<<<< HEAD
               className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-300 ${
                 darkMode ? 'bg-rose-600' : 'bg-slate-300'
               }`}
@@ -142,6 +181,21 @@ export function MobileDrawer({
                 darkMode ? 'translate-x-6' : 'translate-x-1'
               }`} />
             </button>
+=======
+              title={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 cursor-pointer ${
+                darkMode ? 'bg-teal-600' : 'bg-gray-200 dark:bg-gray-700'
+              }`}
+            >
+              <div className="pointer-events-none absolute left-1.5">
+                {darkMode ? <Moon className="h-4 w-4 text-white" /> : null}
+              </div>
+              <div className="pointer-events-none absolute right-1.5">
+                {!darkMode ? <Sun className="h-4 w-4 text-teal-500" /> : null}
+              </div>
+              <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${darkMode ? 'translate-x-6' : 'translate-x-1'}`} />
+            </div>
+>>>>>>> origin/devops
           </div>
         </div>
       </div>

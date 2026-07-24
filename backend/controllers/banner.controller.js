@@ -3,7 +3,6 @@ import cloudinary from "../config/cloudinary.js";
 import streamifier from "streamifier";
 import { getRedisClient } from "../config/redis.js";
 
-// Helper to clear banner cache
 const clearBannerCache = async () => {
   const redis = getRedisClient();
   if (redis) {
@@ -14,9 +13,7 @@ const clearBannerCache = async () => {
   }
 };
 
-//
-// 🔥 UPLOAD HELPER (same as parking)
-//
+
 const uploadToCloudinary = (buffer) => {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
@@ -33,9 +30,6 @@ const uploadToCloudinary = (buffer) => {
   });
 };
 
-//
-// ✅ CREATE BANNER (ADMIN)
-//
 export const createBanner = async (req, res) => {
   try {
     const { title, description, order } = req.body;
@@ -81,9 +75,7 @@ export const createBanner = async (req, res) => {
   }
 };
 
-//
-// ✅ GET ALL ACTIVE BANNERS (USER)
-//
+
 export const getBanners = async (req, res) => {
   try {
     const banners = await Banner.find({ isActive: true })
@@ -103,9 +95,15 @@ export const getBanners = async (req, res) => {
 };
 
 //
+<<<<<<< HEAD
 // ✅ GET ALL BANNERS (ADMIN)
 //
 export const getAdminBanners = async (req, res) => {
+=======
+// ✅ GET ALL BANNERS (ADMIN - INCLUDING INACTIVE)
+//
+export const getAllBanners = async (req, res) => {
+>>>>>>> origin/devops
   try {
     const banners = await Banner.find()
       .sort({ order: 1, createdAt: -1 });
@@ -118,11 +116,19 @@ export const getAdminBanners = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       success: false,
+<<<<<<< HEAD
       message: "Failed to fetch admin banners",
+=======
+      message: "Failed to fetch all banners",
+>>>>>>> origin/devops
     });
   }
 };
 
+<<<<<<< HEAD
+=======
+
+>>>>>>> origin/devops
 //
 // ✅ TOGGLE ACTIVE
 //
@@ -157,9 +163,6 @@ export const toggleBanner = async (req, res) => {
   }
 };
 
-//
-// ✅ DELETE
-//
 export const deleteBanner = async (req, res) => {
   try {
     const { id } = req.params;

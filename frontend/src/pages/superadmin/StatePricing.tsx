@@ -90,7 +90,7 @@ const StatePricing = () => {
 
   // ✅ Delete
   const handleDelete = async (id: string) => {
-    await axios.delete(`/statepricing/${id}`);
+    await api.delete(`/statepricing/${id}`);
     fetchData();
   };
 

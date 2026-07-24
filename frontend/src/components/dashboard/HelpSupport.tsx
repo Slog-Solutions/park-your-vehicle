@@ -75,6 +75,18 @@ const HelpSupport: React.FC<HelpSupportProps> = ({ onOpenChat, darkMode }) => {
             Our team helps with onboarding, parking registration, pricing setup, and account questions.
           </p>
 
+<<<<<<< HEAD
+=======
+          <div className="flex flex-col sm:flex-row gap-3 mb-5">
+            <button
+              onClick={onOpenChat}
+              className="flex-1 flex items-center justify-center gap-2 bg-[#1B7C63] hover:bg-[#156651] text-white py-3.5 px-4 rounded-xl font-bold text-xs shadow-md transition-all active:scale-95"
+            >
+              <span>+</span> Raise Support Ticket to Company
+            </button>
+          </div>
+
+>>>>>>> origin/devops
           <div className="space-y-3 mb-5">
             <div className="flex items-center gap-4 p-3 bg-[#F4F9F7] dark:bg-gray-700/30 rounded-xl">
               <div className="w-10 h-10 flex items-center justify-center bg-white dark:bg-gray-700 rounded-lg shadow-sm">

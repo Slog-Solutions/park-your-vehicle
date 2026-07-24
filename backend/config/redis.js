@@ -16,6 +16,7 @@ export const connectRedis = async () => {
       connectTimeout: 5000,
       lazyConnect: true,
     });
+<<<<<<< HEAD
     redisClient.on('error', (err) => console.error('Redis Client (ioredis) Error:', err.message));
     await redisClient.connect();
 
@@ -24,6 +25,24 @@ export const connectRedis = async () => {
 
     subClient = pubClient.duplicate();
     subClient.on('error', (err) => console.error('Redis Sub Client Error:', err.message));
+=======
+    
+    redisClient.on('error', (err) => {
+      console.warn("⚠️  redisClient connection error:", err.message);
+    });
+    
+    await redisClient.connect();
+
+    pubClient = createClient({ url: process.env.REDIS_URL });
+    pubClient.on('error', (err) => {
+      console.warn("⚠️  pubClient connection error:", err.message);
+    });
+
+    subClient = pubClient.duplicate();
+    subClient.on('error', (err) => {
+      console.warn("⚠️  subClient connection error:", err.message);
+    });
+>>>>>>> origin/devops
 
     await Promise.all([pubClient.connect(), subClient.connect()]);
     console.log("✅ Redis connected");

@@ -26,18 +26,22 @@ export default function Action() {
   const handleApprove = async (id: string) => {
     try {
       await api.post(`/admin/users/${id}/approve-disable`);
+      alert("User disable request approved successfully.");
       fetchSuspiciousUsers();
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      alert(err.response?.data?.message || "Failed to approve disable request. (Super Admin access required)");
     }
   };
 
   const handleReject = async (id: string) => {
     try {
       await api.post(`/admin/users/${id}/reject-disable`);
+      alert("User disable request rejected.");
       fetchSuspiciousUsers();
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      alert(err.response?.data?.message || "Failed to reject disable request. (Super Admin access required)");
     }
   };
 

@@ -7,7 +7,9 @@ import React, {
 
 import { useSupport } from "../context/SupportContext";
 import { useAuth } from "../../context/AuthContext";
+import { useRole } from "../../context/RoleContext";
 import { supportSessionApi } from "../services/api";
+import api from "../../utils/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -109,7 +111,7 @@ interface SupportContextData {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const CATEGORIES: {
+const BUYER_CATEGORIES: {
   value: Category;
   label: string;
   icon: string;
@@ -121,6 +123,20 @@ const CATEGORIES: {
   { value: "parking_issue", label: "Parking Access",     icon: "🅿️", desc: "Gate, QR code, access problems",          contextKey: "parking"  },
   { value: "account",       label: "Account Issue",      icon: "👤", desc: "Login, OTP, profile problems",            contextKey: null       },
   { value: "general",       label: "General Question",   icon: "💬", desc: "Anything else",                           contextKey: null       },
+];
+
+const SELLER_CATEGORIES: {
+  value: Category;
+  label: string;
+  icon: string;
+  desc: string;
+  contextKey: keyof SupportContextData | null;
+}[] = [
+  { value: "payment",       label: "Payouts & Bank Settlement", icon: "💰", desc: "Bank transfers, payout delays, commission breakdown", contextKey: null },
+  { value: "parking_issue", label: "Space Listing & Spot Details", icon: "🅿️", desc: "Listing verification, spot details, map pins",      contextKey: null },
+  { value: "booking",       label: "Walk-in & Customer Booking", icon: "🚗", desc: "Overstay disputes, customer check-in, slot usage", contextKey: null },
+  { value: "account",       label: "Host KYC & Profile",         icon: "👤", desc: "KYC verification, document uploads, account settings", contextKey: null },
+  { value: "general",       label: "General Host Support",       icon: "💬", desc: "Other queries for company management",               contextKey: null },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -351,6 +367,9 @@ const CreateTicket: React.FC<CreateTicketProps> = ({
 }) => {
   const { createTicket } = useSupport();
   const { user } = useAuth();
+  const { role } = useRole();
+
+  const CATEGORIES = role === "seller" ? SELLER_CATEGORIES : BUYER_CATEGORIES;
 
   const [category, setCategory]       = useState<Category>("general");
   const [subject, setSubject]         = useState(initialSubject);
@@ -362,6 +381,10 @@ const CreateTicket: React.FC<CreateTicketProps> = ({
   const [contextLoading, setContextLoading] = useState(false);
   const [contextData, setContextData]       = useState<SupportContextData | null>(null);
 
+  // seller spaces fetch
+  const [sellerSpaces, setSellerSpaces]     = useState<any[]>([]);
+  const [selectedSpaceId, setSelectedSpaceId] = useState<string>("");
+
   // per-category items
   const [supportItems, setSupportItems] = useState<SupportItem[]>([]);
   const [showAll, setShowAll]           = useState(false);
@@ -372,6 +395,18 @@ const CreateTicket: React.FC<CreateTicketProps> = ({
 
   // derived masked phone
   const maskedPhone = maskPhone((user as any)?.phone);
+
+  // ── fetch seller spaces if seller ─────────────────────────────────────────
+  useEffect(() => {
+    if (role === "seller") {
+      api.get("/parking-spaces")
+        .then((res) => {
+          const list = res.data?.data || res.data?.spaces || (Array.isArray(res.data) ? res.data : []);
+          setSellerSpaces(list);
+        })
+        .catch(() => {});
+    }
+  }, [role]);
 
   // ── fetch support context once ─────────────────────────────────────────────
   useEffect(() => {
@@ -525,6 +560,44 @@ const CreateTicket: React.FC<CreateTicketProps> = ({
             })}
           </div>
         </div>
+
+        {/* ── Seller Parking Space Selector ── */}
+        {role === "seller" && sellerSpaces.length > 0 && (
+          <div style={{ marginBottom: 16, background: "#f8fafc", borderRadius: 14, padding: "12px 14px", border: "1px solid #e2e8f0" }}>
+            <p style={labelStyle}>Link to your parking space (optional)</p>
+            <select
+              value={selectedSpaceId}
+              onChange={(e) => {
+                const id = e.target.value;
+                setSelectedSpaceId(id);
+                const space = sellerSpaces.find((s) => String(s._id) === String(id));
+                if (space && !subject.trim()) {
+                  setSubject(`Issue regarding space: ${space.title}`);
+                }
+              }}
+              style={{
+                width: "100%",
+                boxSizing: "border-box",
+                border: "1.5px solid #e2e8f0",
+                borderRadius: 10,
+                padding: "9px 12px",
+                fontSize: 13,
+                color: "#1e293b",
+                background: "#fff",
+                outline: "none",
+                fontFamily: "inherit",
+                fontWeight: 600,
+              }}
+            >
+              <option value="">-- Select a Parking Space --</option>
+              {sellerSpaces.map((s) => (
+                <option key={s._id} value={s._id}>
+                  🅿️ {s.title} ({s.address?.city || s.address?.state || "Active Spot"})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* ── Context section ── */}
         {hasContext && (

@@ -10,8 +10,12 @@ import {
   LucideParkingMeter,
   PlusSquare,
   MessageCircle,
+<<<<<<< HEAD
   LogOut,
   Sparkles,
+=======
+  MessageSquare,
+>>>>>>> origin/devops
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -36,6 +40,7 @@ export function Sidebar({
   ticketCount = 0,
 }: SidebarProps) {
   const menuItems = [
+<<<<<<< HEAD
     { icon: LayoutDashboard,     label: 'Dashboard',         id: 'dashboard' },
     { icon: PlusSquare,          label: 'Register Space',    id: 'register' },
     { icon: LucideParkingMeter,  label: 'Spaces',            id: 'spaces' },
@@ -44,9 +49,20 @@ export function Sidebar({
     { icon: WalletCards,         label: 'Your Pass',         id: 'your-pass' },
     { icon: MessageCircle,       label: 'Support',           id: 'support',        badge: true },
     { icon: Banknote,            label: 'Pay-Out',           id: 'pay-out' },
+=======
+
+    { icon: LucideParkingMeter, label: 'Spaces', id: 'spaces' },
+    { icon: BellRing, label: 'Requests', id: 'requests' },
+    { icon: CalendarDays, label: 'Walk-in Booking', id: 'walkin-booking' },
+    { icon: LayoutDashboard, label: 'Walk-in List', id: 'walkin-list' },
+    { icon: WalletCards, label: 'Your Pass', id: 'your-pass' },
+    { icon: MessageSquare, label: 'Buyer Chats', id: 'buyer-chats', badge: true },
+    { icon: Banknote, label: 'Pay-Out', id: 'pay-out' },
+>>>>>>> origin/devops
   ];
 
   return (
+<<<<<<< HEAD
     <aside className={`h-screen w-72 p-4 flex flex-col z-30 transition-all duration-300 ${className}`}>
       {/* Floating Frosted Glass Container */}
       <div className="h-full w-full glass-panel rounded-3xl p-5 flex flex-col shadow-2xl relative overflow-hidden border border-white/60 dark:border-white/10">
@@ -94,6 +110,66 @@ export function Sidebar({
                     }`}
                   />
                   <span>{label}</span>
+=======
+    <div className={`h-screen w-64 bg-white dark:bg-gray-900 flex flex-col ${className}`}>
+      <div className="p-6 border-b border-gray-200 dark:border-gray-800">
+        <h1 className="text-xl font-bold text-gray-900 dark:text-white flex items-center">
+          <PowerOff className="h-6 w-6 text-teal-600 dark:text-teal-400 mr-2" />
+          Provider Dashboard
+        </h1>
+      </div>
+
+      {/* Nav box */}
+      <div className="mx-4 my-4 p-4 border border-gray-200 dark:border-gray-800 rounded-lg">
+        <nav>
+          <ul className="space-y-2">
+            {menuItems.map(({ icon: Icon, label, id, badge }) => {
+              const isActive = currentPage === id;
+              const showBadge = badge && ticketCount > 0;
+              return (
+                <li key={id}>
+                  <button
+                    onClick={() => onNavigate(id)}
+                    className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-all duration-200 ${isActive
+                        ? 'bg-teal-600 dark:bg-teal-900/40 text-white dark:text-teal-400'
+                        : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
+                      }`}
+                  >
+                    <Icon className={`h-5 w-5 flex-shrink-0 ${isActive ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`} />
+                    <span className="font-medium flex-1 text-left">{label}</span>
+                    {showBadge && (
+                      <span className="inline-flex items-center justify-center rounded-full bg-red-500 text-white font-bold"
+                        style={{ minWidth: 18, height: 18, fontSize: 10, padding: '0 4px' }}>
+                        {ticketCount > 99 ? '99+' : ticketCount}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+
+            {/* Theme toggle */}
+            <li className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-800">
+              <div className="flex items-center justify-between px-4 py-2">
+                <span className="font-medium text-gray-600 dark:text-gray-400">Theme</span>
+                <div
+                  role="switch"
+                  aria-checked={darkMode}
+                  tabIndex={0}
+                  onKeyDown={handleKeyToggle(onToggleDarkMode)}
+                  title={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 cursor-pointer ${darkMode ? 'bg-teal-600' : 'bg-gray-200 dark:bg-gray-700'
+                    }`}
+                  onClick={onToggleDarkMode}
+                >
+                  <div className="pointer-events-none absolute left-1.5">
+                    {darkMode ? <Moon className="h-4 w-4 text-white" /> : null}
+                  </div>
+                  <div className="pointer-events-none absolute right-1.5">
+                    {!darkMode ? <Sun className="h-4 w-4 text-teal-500" /> : null}
+                  </div>
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${darkMode ? 'translate-x-6' : 'translate-x-1'}`} />
+>>>>>>> origin/devops
                 </div>
 
                 {showBadge && (

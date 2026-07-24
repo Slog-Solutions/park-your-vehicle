@@ -24,10 +24,12 @@ import {
   ChevronRight,
   CheckCircle2,
   AlertCircle,
+  MessageSquare,
 } from 'lucide-react';
 import { useSocket } from '../context/SocketContext';
 import { useAuth } from '../context/AuthContext';
 import api from '../utils/api';
+import BookingChatModal from '../bookingchat/components/BookingChatModal';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -70,6 +72,7 @@ interface ParkingSpace {
   discountedPrice?: number;
   amenities: string[];
   photos: string[];
+  pinkParking?: boolean;
   address: {
     street?: string;
     city?: string;
@@ -218,6 +221,7 @@ export default function ParkingDetails() {
   const [space,     setSpace]     = useState<ParkingSpace | null>(null);
   const [imgIdx,    setImgIdx]    = useState(0);
   const [loading,   setLoading]   = useState(true);
+  const [chatModalOpen, setChatModalOpen] = useState(false);
 
   // ── fetch ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -249,11 +253,54 @@ export default function ParkingDetails() {
       }
     };
 
+    const holdHandler = (data: any) => {
+      if (String(data.parkingSpaceId) === String(space._id || space.id)) {
+        setSpace((prev: any) => {
+          if (!prev) return prev;
+          const vt = data.vehicleType as 'twoWheeler' | 'fourWheeler' | 'heavyWheeler';
+          if (!prev.availableVehicleSpots || typeof prev.availableVehicleSpots[vt] !== 'number') return prev;
+          
+          return {
+            ...prev,
+            availableSpots: Math.max(0, prev.availableSpots - 1),
+            availableVehicleSpots: {
+              ...prev.availableVehicleSpots,
+              [vt]: Math.max(0, prev.availableVehicleSpots[vt] - 1)
+            }
+          };
+        });
+      }
+    };
+
+    const releaseHandler = (data: any) => {
+      if (String(data.parkingSpaceId) === String(space._id || space.id)) {
+        setSpace((prev: any) => {
+          if (!prev) return prev;
+          const vt = data.vehicleType as 'twoWheeler' | 'fourWheeler' | 'heavyWheeler';
+          if (!prev.availableVehicleSpots || typeof prev.availableVehicleSpots[vt] !== 'number') return prev;
+          
+          return {
+            ...prev,
+            availableSpots: Math.min(prev.totalSpots, prev.availableSpots + 1),
+            availableVehicleSpots: {
+              ...prev.availableVehicleSpots,
+              [vt]: Math.min(prev.vehicleSpots[vt], prev.availableVehicleSpots[vt] + 1)
+            }
+          };
+        });
+      }
+    };
+
     socket.on('parking-updated', handler);
     socket.on('parking-released', handler);
+    socket.on('slot-held', holdHandler);
+    socket.on('slot-released', releaseHandler);
+    
     return () => {
       socket.off('parking-updated', handler);
       socket.off('parking-released', handler);
+      socket.off('slot-held', holdHandler);
+      socket.off('slot-released', releaseHandler);
     };
   }, [socket, space]);
 
@@ -269,7 +316,7 @@ export default function ParkingDetails() {
     }
     const sid = space?._id ?? space?.id;
     const uid = (user as any)._id ?? (user as any).id;
-    navigate('/vehicle-details', { state: { spaceId: sid, userId: uid } });
+    navigate('/vehicle-details', { state: { spaceId: sid, userId: uid, space } });
   };
 
   // ── loading / empty ────────────────────────────────────────────────────────
@@ -398,6 +445,18 @@ export default function ParkingDetails() {
 
         {/* ── Header ── */}
         <div className="px-4 pt-4 pb-3">
+          {space.pinkParking && (
+            <div className="mb-2 p-3 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-400 text-white flex items-center justify-between shadow-[0_4px_12px_rgba(236,72,153,0.25)] animate-pulse">
+              <div className="flex items-center gap-2">
+                <span className="text-lg font-black bg-white/20 w-8 h-8 rounded-xl flex items-center justify-center">♀</span>
+                <div>
+                  <div className="text-[12px] font-black tracking-wide uppercase">Pink Parking Spot</div>
+                  <div className="text-[10px] opacity-90 font-medium">Exclusively reserved for women drivers</div>
+                </div>
+              </div>
+              <span className="text-[10px] font-extrabold bg-white text-pink-600 px-2 py-0.5 rounded-lg shrink-0">Safe Space</span>
+            </div>
+          )}
           <h1 className="text-base font-bold text-[#1A1A1A] leading-tight">{space.title}</h1>
 
           <div className="flex items-start gap-1 mt-1">
@@ -503,20 +562,6 @@ export default function ParkingDetails() {
           <div>
             <SectionLabel label="Pricing" />
 
-            {/* Base / discounted price */}
-            <div className="rounded-xl border border-gray-100 overflow-hidden mb-3">
-              <InfoRow label="Base rate" value={`₹${space.pricePerHour}/hr`} />
-              {hasDiscount && (
-                <InfoRow
-                  label={`After ${space.discount}% discount`}
-                  value={`₹${space.discountedPrice?.toFixed(2)}/hr`}
-                  accent
-                />
-              )}
-              {space.priceParking != null && (
-                <InfoRow label="Extra charge" value={`₹${space.priceParking}`} />
-              )}
-            </div>
 
             {/* Hourly slabs */}
             {hourlySlabs.length > 0 && (
@@ -659,6 +704,23 @@ export default function ParkingDetails() {
         </div>
 
       </div>
+
+      <BookingChatModal
+        isOpen={chatModalOpen}
+        bookingId={space?._id || space?.id || null}
+        bookingTitle={space?.title || "Parking Space Inquiry"}
+        currentUser={
+          user
+            ? {
+                id: (user as any)._id || (user as any).id,
+                name: (user as any).name || "Buyer",
+                role: "buyer",
+                token: localStorage.getItem("token"),
+              }
+            : null
+        }
+        onClose={() => setChatModalOpen(false)}
+      />
     </div>
     </>
   );

@@ -3,14 +3,15 @@ import 'mapbox-gl/dist/mapbox-gl.css';
 import Map, { Source, Layer, Marker } from "react-map-gl";
 import { toast } from "react-toastify";
 import { useLocation, useNavigate } from "react-router-dom";
-import { 
-  MdGpsFixed, 
-  MdOutlineThumbUp, 
-  MdTimer, 
-  MdDirectionsCar, 
+import {
+  MdGpsFixed,
+  MdOutlineThumbUp,
+  MdTimer,
+  MdDirectionsCar,
   MdPark,
   MdWarning,
-  MdSchedule
+  MdSchedule,
+  MdDirections
 } from "react-icons/md";
 import { FaParking, FaMapMarkerAlt, FaExclamationTriangle, FaCar } from "react-icons/fa";
 import { useMapContext } from "../../context/MapContext";
@@ -27,6 +28,7 @@ export default function TrackNowPage() {
   const [currentLocation, setCurrentLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [timeWarning, setTimeWarning] = useState<string | null>(null);
   const [pulseAnimation, setPulseAnimation] = useState(false);
+  const [directionsModalOpen, setDirectionsModalOpen] = useState(false);
 
   const [initialOtp, setInitialOtp] = useState<string | null>(null);
   const [initialOtpExpires, setInitialOtpExpires] = useState<string | null>(null);
@@ -180,7 +182,7 @@ export default function TrackNowPage() {
 
     const calculateRemainingTime = () => {
       let targetTime: Date | null = null;
-      
+
       if (booking.status === "active" && booking.endTime) {
         // Show time remaining until end time
         targetTime = new Date(booking.endTime);
@@ -225,7 +227,7 @@ export default function TrackNowPage() {
     };
 
     calculateRemainingTime();
-    
+
     if (!intervalRef.current) {
       intervalRef.current = window.setInterval(calculateRemainingTime, 1000);
     }
@@ -293,14 +295,14 @@ export default function TrackNowPage() {
     const hours = Math.floor(absoluteMs / 3600000);
     const minutes = Math.floor((absoluteMs % 3600000) / 60000);
     const seconds = Math.floor((absoluteMs % 60000) / 1000);
-    
+
     const sign = ms < 0 ? "-" : "";
     return `${sign}${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
   };
 
   const getTimeLabel = () => {
     if (!booking || !remainingMs) return "Time";
-    
+
     switch (booking.status) {
       case "confirmed":
         return "Starts in";
@@ -315,37 +317,37 @@ export default function TrackNowPage() {
 
   const getTimeColor = () => {
     if (!remainingMs) return "text-slate-600";
-    
+
     if (booking?.status === "active" || booking?.status === "overdue") {
       if (remainingMs <= 0) return "text-red-600";
       if (remainingMs <= 15 * 60 * 1000) return "text-amber-600";
       return "text-green-600";
     }
-    
+
     return "text-blue-600";
   };
 
   const getTimeCardColor = () => {
     if (!remainingMs) return "from-blue-50 to-indigo-50 border-blue-100";
-    
+
     if (booking?.status === "active" || booking?.status === "overdue") {
       if (remainingMs <= 0) return "from-red-50 to-orange-50 border-red-100";
       if (remainingMs <= 15 * 60 * 1000) return "from-amber-50 to-orange-50 border-amber-100";
       return "from-green-50 to-emerald-50 border-green-100";
     }
-    
+
     return "from-blue-50 to-indigo-50 border-blue-100";
   };
 
   const getTimerIcon = () => {
     if (!remainingMs) return MdSchedule;
-    
+
     if (booking?.status === "active" || booking?.status === "overdue") {
       if (remainingMs <= 0) return FaExclamationTriangle;
       if (remainingMs <= 15 * 60 * 1000) return MdWarning;
       return MdTimer;
     }
-    
+
     return MdSchedule;
   };
 
@@ -374,9 +376,9 @@ export default function TrackNowPage() {
 
   const routeSourceData = routeData
     ? {
-        type: "Feature" as const,
-        geometry: routeData.geometry,
-      }
+      type: "Feature" as const,
+      geometry: routeData.geometry,
+    }
     : null;
 
   const TimerIcon = getTimerIcon();
@@ -387,12 +389,12 @@ export default function TrackNowPage() {
       <div className="absolute top-0 left-0 w-72 h-72 bg-blue-200/20 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2 animate-pulse" />
       <div className="absolute bottom-0 right-0 w-96 h-96 bg-indigo-200/20 rounded-full blur-3xl translate-x-1/3 translate-y-1/3 animate-pulse" />
       <div className="absolute inset-0 bg-gradient-to-t from-white/20 to-transparent z-10 pointer-events-none" />
-      
+
       {/* Warning Pulse Animation */}
       {pulseAnimation && (
         <div className="absolute inset-0 bg-red-500/5 animate-pulse z-0 pointer-events-none" />
       )}
-      
+
       {/* Live badge - visible when we have a watch id running */}
       {geoWatchIdRef.current !== null && (
         <div className="absolute top-24 left-6 z-30 flex items-center gap-2">
@@ -445,17 +447,17 @@ export default function TrackNowPage() {
                 <div className="absolute w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-white p-2 shadow-2xl border-2 border-white flex items-center justify-center">
                   {/* Arrow icon: rotate by headingDeg if available */}
                   {/* react-icon car, rotated by heading */}
-<div
-  style={{
-    transform: `rotate(${headingDeg ?? 0}deg)`,
-    transition: "transform 300ms linear",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center"
-  }}
->
-  <FaCar size={20} className="text-white" />
-</div>
+                  <div
+                    style={{
+                      transform: `rotate(${headingDeg ?? 0}deg)`,
+                      transition: "transform 300ms linear",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center"
+                    }}
+                  >
+                    <FaCar size={20} className="text-white" />
+                  </div>
 
 
                 </div>
@@ -513,21 +515,19 @@ export default function TrackNowPage() {
 
           {/* Time Display Card */}
           {remainingMs !== null && (
-            <div className={`mb-4 p-4 bg-gradient-to-r ${getTimeCardColor()} rounded-2xl border backdrop-blur-sm transform transition-all duration-500 ${
-              pulseAnimation ? 'animate-pulse scale-105' : 'hover:scale-102'
-            }`}>
+            <div className={`mb-4 p-4 bg-gradient-to-r ${getTimeCardColor()} rounded-2xl border backdrop-blur-sm transform transition-all duration-500 ${pulseAnimation ? 'animate-pulse scale-105' : 'hover:scale-102'
+              }`}>
               <div className="flex items-center gap-4">
-                <div className={`relative w-16 h-16 rounded-full bg-gradient-to-br ${
-                  remainingMs <= 0 ? 'from-red-500 to-orange-500' : 
-                  remainingMs <= 15 * 60 * 1000 ? 'from-amber-500 to-orange-400' : 
-                  'from-blue-500 to-indigo-400'
-                } flex items-center justify-center shadow-lg ${pulseAnimation ? 'animate-bounce' : ''}`}>
+                <div className={`relative w-16 h-16 rounded-full bg-gradient-to-br ${remainingMs <= 0 ? 'from-red-500 to-orange-500' :
+                    remainingMs <= 15 * 60 * 1000 ? 'from-amber-500 to-orange-400' :
+                      'from-blue-500 to-indigo-400'
+                  } flex items-center justify-center shadow-lg ${pulseAnimation ? 'animate-bounce' : ''}`}>
                   <TimerIcon className="text-white text-xl" />
                   {pulseAnimation && (
                     <div className="absolute inset-0 rounded-full bg-current animate-ping opacity-30" />
                   )}
                 </div>
-                
+
                 <div className="flex-1">
                   <div className="flex items-center justify-between">
                     <div>
@@ -536,7 +536,7 @@ export default function TrackNowPage() {
                         {formatTime(remainingMs)}
                       </div>
                     </div>
-                    
+
                     {/* Status Badge
                     <div className={`px-3 py-1 rounded-full text-xs font-semibold ${
                       booking?.status === "active" ? 
@@ -553,28 +553,26 @@ export default function TrackNowPage() {
                       }
                     </div> */}
                   </div>
-                  
+
                   {/* Target Time */}
                   <div className="text-xs text-slate-500 mt-2">
-                    {booking?.status === "active" && booking?.endTime && 
+                    {booking?.status === "active" && booking?.endTime &&
                       `Ends: ${new Date(booking.endTime).toLocaleString()}`
                     }
-                    {booking?.status === "confirmed" && booking?.startTime && 
+                    {booking?.status === "confirmed" && booking?.startTime &&
                       `Starts: ${new Date(booking.startTime).toLocaleString()}`
                     }
                   </div>
                 </div>
               </div>
-              
+
               {/* Warning Message */}
               {timeWarning && (
-                <div className={`mt-3 p-3 rounded-xl bg-gradient-to-r ${
-                  remainingMs <= 0 ? 'from-red-100 to-orange-100 border border-red-200' :
-                  'from-amber-100 to-orange-100 border border-amber-200'
-                } flex items-center gap-3 animate-fade-in`}>
-                  <MdWarning className={`text-xl ${
-                    remainingMs <= 0 ? 'text-red-600' : 'text-amber-600'
-                  }`} />
+                <div className={`mt-3 p-3 rounded-xl bg-gradient-to-r ${remainingMs <= 0 ? 'from-red-100 to-orange-100 border border-red-200' :
+                    'from-amber-100 to-orange-100 border border-amber-200'
+                  } flex items-center gap-3 animate-fade-in`}>
+                  <MdWarning className={`text-xl ${remainingMs <= 0 ? 'text-red-600' : 'text-amber-600'
+                    }`} />
                   <div className="text-sm font-medium text-slate-700 flex-1">
                     {timeWarning}
                   </div>
@@ -642,29 +640,127 @@ export default function TrackNowPage() {
           </div>
 
           {/* Enhanced Quick actions */}
-          <div className="flex gap-3">
+          <div className="flex gap-2">
             <button
               onClick={() => {
                 if (currentLocation) setViewport({ ...viewport, latitude: currentLocation.lat, longitude: currentLocation.lng, zoom: 15 });
               }}
-              className="flex-1 py-3 px-4 rounded-xl border border-slate-300 bg-white/80 text-sm font-semibold text-slate-700 hover:bg-white hover:shadow-lg transition-all duration-200 flex items-center justify-center gap-2 backdrop-blur-sm transform hover:scale-105"
+              className="flex-1 py-3 px-2 rounded-xl border border-slate-300 bg-white/80 text-xs font-bold text-slate-700 hover:bg-white hover:shadow-lg transition-all duration-200 flex items-center justify-center gap-1.5 backdrop-blur-sm transform hover:scale-105"
             >
-              <MdGpsFixed className="text-blue-500 text-lg" />
-              Center to me
+              <MdGpsFixed className="text-blue-500 text-base" />
+              Center
             </button>
 
             <button
               onClick={() => {
                 if (parkingSpace) setViewport({ ...viewport, latitude: parkingSpace.location.coordinates[1], longitude: parkingSpace.location.coordinates[0], zoom: 16 });
               }}
-              className="py-3 px-6 rounded-xl bg-gradient-to-r from-slate-800 to-slate-700 text-white text-sm font-semibold hover:shadow-xl transition-all duration-200 flex items-center justify-center gap-2 transform hover:scale-105"
+              className="flex-1 py-3 px-2 rounded-xl bg-gradient-to-r from-slate-850 to-slate-700 text-white text-xs font-bold hover:shadow-xl transition-all duration-200 flex items-center justify-center gap-1.5 transform hover:scale-105"
             >
-              <MdPark className="text-lg" />
-              Go to parking
+              <MdPark className="text-base" />
+              Go to Space
+            </button>
+
+            <button
+              onClick={() => setDirectionsModalOpen(true)}
+              className="flex-1 py-3 px-2 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-xs font-bold hover:shadow-xl transition-all duration-200 flex items-center justify-center gap-1.5 transform hover:scale-105"
+            >
+              <MdDirections className="text-base" />
+              Navigate
             </button>
           </div>
         </div>
       </div>
+
+      {/* ── Directions Map App Selector Modal ── */}
+      {directionsModalOpen && parkingSpace && (() => {
+        const coords = parkingSpace.location?.coordinates || [];
+        const lat = coords[1];
+        const lng = coords[0];
+        const title = parkingSpace.name || parkingSpace.title || parkingSpace.label || 'Parking Space';
+
+        return (
+          <div className="fixed inset-0 z-[100] flex items-end justify-center sm:items-center p-4"
+               style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
+               onClick={() => setDirectionsModalOpen(false)}>
+            <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl overflow-hidden shadow-2xl border border-slate-100 dark:border-slate-800 animate-in fade-in slide-in-from-bottom-4 duration-200"
+                 onClick={e => e.stopPropagation()}>
+              <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800">
+                <h3 className="text-base font-black text-slate-900 dark:text-white">Choose Navigation App</h3>
+                <p className="text-xs text-slate-500 mt-1 truncate">Directions to: {title}</p>
+              </div>
+              <div className="p-4 space-y-2">
+                {/* Google Maps */}
+                <a
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setDirectionsModalOpen(false)}
+                  className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl bg-slate-50 dark:bg-slate-850 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center text-blue-600 dark:text-blue-400 flex-shrink-0">
+                    <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor">
+                      <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+                    </svg>
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-sm font-bold text-slate-800 dark:text-slate-200">Google Maps</p>
+                    <p className="text-xs text-slate-400">Open in Google Maps app or web</p>
+                  </div>
+                </a>
+
+                {/* Apple Maps */}
+                {/iPad|iPhone|iPod|Mac/.test(navigator.userAgent) && (
+                  <a
+                    href={`maps://maps.apple.com/?daddr=${lat},${lng}&dirflg=d`}
+                    onClick={() => setDirectionsModalOpen(false)}
+                    className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl bg-slate-50 dark:bg-slate-855 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-300 flex-shrink-0">
+                      <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="m22 2-7 20-4-9-9-4Z" />
+                        <path d="M22 2 11 13" />
+                      </svg>
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-sm font-bold text-slate-800 dark:text-slate-200">Apple Maps</p>
+                      <p className="text-xs text-slate-400">Open in native Apple Maps app</p>
+                    </div>
+                  </a>
+                )}
+
+                {/* Waze */}
+                <a
+                  href={`https://waze.com/ul?ll=${lat},${lng}&navigate=yes`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setDirectionsModalOpen(false)}
+                  className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl bg-slate-50 dark:bg-slate-850 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-cyan-100 dark:bg-cyan-900/40 flex items-center justify-center text-cyan-600 dark:text-cyan-400 flex-shrink-0">
+                    <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor">
+                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 14.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5-.67 1.5-1.5 1.5-1.5-.67-1.5-1.5zm-5 0c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5-.67 1.5-1.5 1.5-1.5-.67-1.5-1.5zM12 6c2.76 0 5 2.24 5 5 0 2.13-1.33 3.93-3.2 4.63-.44.16-.8.49-1 .92-.37.79-1.17 1.3-2.1 1.3-1.15 0-2.11-.79-2.39-1.85-.06-.24-.22-.44-.45-.53A4.978 4.978 0 0 1 7 11c0-2.76 2.24-5 5-5z"/>
+                    </svg>
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-sm font-bold text-slate-800 dark:text-slate-200">Waze</p>
+                    <p className="text-xs text-slate-400">Navigate using Waze app</p>
+                  </div>
+                </a>
+              </div>
+              <div className="px-6 py-4 bg-slate-50 dark:bg-slate-850 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setDirectionsModalOpen(false)}
+                  className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-350"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Custom CSS for animations */}
       <style>{`

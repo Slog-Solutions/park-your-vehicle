@@ -8,7 +8,10 @@ import {
 } from 'react-icons/md';
 import { FiMinus, FiPlus, FiInfo } from 'react-icons/fi';
 import DatePicker from 'react-datepicker';
+const ReactDatePicker = (DatePicker as any).default || DatePicker;
 import 'react-datepicker/dist/react-datepicker.css';
+import HoldModal from '../components/parking/HoldModal';
+import parkingService from '../services/parking.service';
 
 // ─── constants ────────────────────────────────────────────────────────────────
 
@@ -26,10 +29,19 @@ const SLAB_MAX    = [2, 5, 12, 24, 720];           // exact-hour max
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
 function getVehicleType(v: any): 'two' | 'four' | 'heavy' {
+  if (!v) return 'four'; // default when vehicle not yet selected
   const t = (v.vehicleType || v.model || '').toLowerCase();
   if (t.includes('two') || t.includes('2w') || t === '2-wheeler' || t.includes('bike') || t.includes('scooter') || t.includes('cycle')) return 'two';
   if (t.includes('heavy') || t.includes('hv') || t.includes('truck') || t.includes('bus')) return 'heavy';
   return 'four';
+}
+
+/** Maps any vehicle type string → the DB key used in pricing/vehicleSpots */
+function normalizeVehicleType(v: any): 'twoWheeler' | 'fourWheeler' | 'heavyWheeler' {
+  const raw = getVehicleType(v);
+  if (raw === 'two') return 'twoWheeler';
+  if (raw === 'heavy') return 'heavyWheeler';
+  return 'fourWheeler';
 }
 
 function fmtDate(dateStr?: string) {
@@ -183,7 +195,7 @@ function DateTimeCard({
         {/* Date */}
         <div className="flex items-center gap-2 px-3 py-3">
           <MdCalendarToday className="text-[14px] flex-shrink-0" style={{ color: MUTED }} />
-          <DatePicker
+          <ReactDatePicker
             selected={date}
             onChange={onDateChange}
             minDate={minDate ?? new Date()}
@@ -267,6 +279,9 @@ export default function VehicleDetails() {
   const [formErrors, setFormErrors]       = useState<Record<string, string>>({});
   const [loading, setLoading]             = useState(false);
 
+  const [space, setSpace]                 = useState<any>(null);
+  const [spaceLoading, setSpaceLoading]   = useState(true);
+
   // ── fetch vehicles ────────────────────────────────────────────────────────
   useEffect(() => {
     (async () => {
@@ -280,6 +295,106 @@ export default function VehicleDetails() {
       finally { setFetchLoading(false); }
     })();
   }, []);
+
+  // ── fetch parking space details ────────────────────────────────────────────
+  useEffect(() => {
+    if (!spaceId) {
+      setSpaceLoading(false);
+      return;
+    }
+    (async () => {
+      try {
+        const res = await fetch(`${import.meta.env.VITE_BASE_URL}/api/parking/${spaceId}`, {
+          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setSpace(data);
+        }
+      } catch (err) {
+        console.error("Error fetching parking space:", err);
+      } finally {
+        setSpaceLoading(false);
+      }
+    })();
+  }, [spaceId]);
+
+  // Selected vehicle normalized key
+  const vehicleKey = (() => {
+    if (!selectedVehicle) return 'fourWheeler';
+    const vType = getVehicleType(selectedVehicle);
+    return vType === 'two' ? 'twoWheeler' : vType === 'heavy' ? 'heavyWheeler' : 'fourWheeler';
+  })();
+
+  const isHourlySupported = (() => {
+    if (spaceLoading) return true;
+    if (!space || !selectedVehicle) return true;
+    const slabs = space.pricing?.hourly?.[vehicleKey]?.slabs;
+    return Array.isArray(slabs) && slabs.length > 0;
+  })();
+
+  const isDaySupported = (() => {
+    if (spaceLoading) return true;
+    if (!space || !selectedVehicle) return true;
+    const dayPrice = space.pricing?.day?.[vehicleKey];
+    return typeof dayPrice === 'number' && dayPrice > 0;
+  })();
+
+  const hasAnyPricingConfigured = isHourlySupported || isDaySupported;
+  const showHourlyTab = !hasAnyPricingConfigured || isHourlySupported;
+  const showDayTab = !hasAnyPricingConfigured || isDaySupported;
+
+  const dynamicSlabs = (() => {
+    if (!space || !space.pricing?.hourly?.[vehicleKey]?.slabs || space.pricing.hourly[vehicleKey].slabs.length === 0) {
+      return [
+        { label: '0–2 hr', apply: 2, min: 2, max: 2 },
+        { label: '2–5 hr', apply: 5, min: 3, max: 5 },
+        { label: '5–12 hr', apply: 12, min: 6, max: 12 },
+        { label: '12–24 hr', apply: 24, min: 13, max: 24 },
+        { label: '> 24 hr', apply: 25, min: 25, max: 720 },
+      ];
+    }
+
+    const dbSlabs = space.pricing.hourly[vehicleKey].slabs;
+    const sorted = [...dbSlabs].sort((a: any, b: any) => a.fromHour - b.fromHour);
+
+    return sorted.map((slab: any) => {
+      const from = slab.fromHour;
+      const to = slab.toHour;
+      
+      let label = '';
+      let apply = to;
+      let min = from === 0 ? to : from + 1;
+      let max = to;
+
+      if (to >= 720 || to === 999 || to === 1000) {
+        label = `> ${from} hr`;
+        apply = from + 1;
+        min = from + 1;
+        max = 720;
+      } else {
+        label = `${from}–${to} hr`;
+      }
+
+      return { label, apply, min, max };
+    });
+  })();
+
+  // ── Auto-adjust durationType based on supported pricing ──────────────────
+  useEffect(() => {
+    if (!selectedVehicle || !space) return;
+    const slabs = space.pricing?.hourly?.[vehicleKey]?.slabs;
+    const hasHourly = Array.isArray(slabs) && slabs.length > 0;
+    
+    const dayPrice = space.pricing?.day?.[vehicleKey];
+    const hasDay = typeof dayPrice === 'number' && dayPrice > 0;
+    
+    if (hasHourly && !hasDay) {
+      setDurationType('hourly');
+    } else if (!hasHourly && hasDay) {
+      setDurationType('day');
+    }
+  }, [selectedVehicle, space, vehicleKey]);
 
   // ── prefill from incoming state ───────────────────────────────────────────
   useEffect(() => {
@@ -335,8 +450,9 @@ export default function VehicleDetails() {
 
   const handleSlabSelect = (i: number) => {
     setSlabIndex(i);
-    setExactHours(SLAB_APPLY[i]);
-    applyDuration(SLAB_APPLY[i]);
+    const applyVal = dynamicSlabs[i]?.apply ?? 2;
+    setExactHours(applyVal);
+    applyDuration(applyVal);
   };
 
   const handleExactHourChange = (val: number) => {
@@ -384,9 +500,75 @@ export default function VehicleDetails() {
     else navigate(-1);
   };
 
-  // ── computed datetimes ────────────────────────────────────────────────────
+  // ── computed datetimes & total ────────────────────────────────────────────
   const startDT = combineDateTime(startDate, startTimeStr);
   const endDT   = combineDateTime(endDate,   endTimeStr);
+
+  let calculatedTotal = incomingTotal != null ? Number(incomingTotal) : null;
+  if (calculatedTotal == null && space && startDT && endDT && selectedVehicle) {
+    const ms = endDT.getTime() - startDT.getTime();
+    if (ms > 0) {
+      const hours = Math.max(1, Math.ceil(ms / (1000 * 60 * 60)));
+      const days = Math.ceil(hours / 24);
+      
+      // Use the same normalized key that we send to the backend
+      const vType = normalizeVehicleType(selectedVehicle);
+      
+      // Check if pricingOverrides apply for the selected start time
+      // Deep-merge override so missing fields fall back to base pricing
+      const basePricing = space.pricing || {};
+      let activePricing: any = { ...basePricing };
+      if (space.pricingOverrides && space.pricingOverrides.length > 0 && startDT) {
+        const startDay = startDT.getDay(); // 0=Sun, 6=Sat
+        for (const override of space.pricingOverrides) {
+          let matched = false;
+          if (override.type === 'day_of_week' && override.daysOfWeek?.includes(startDay)) matched = true;
+          if (override.type === 'date_range' && override.startDateTime && override.endDateTime) {
+            const from = new Date(override.startDateTime);
+            const to = new Date(override.endDateTime);
+            if (startDT >= from && startDT <= to) matched = true;
+          }
+          if (matched && override.pricing) {
+            // Merge: override only replaces what it defines; keeps base for everything else
+            activePricing = {
+              hourly: override.pricing.hourly ?? basePricing.hourly,
+              day:    override.pricing.day    ?? basePricing.day,
+              pass:   override.pricing.pass   ?? basePricing.pass,
+            };
+            break;
+          }
+        }
+      }
+      
+      if (durationType === 'hourly') {
+        const slabs = activePricing?.hourly?.[vType]?.slabs;
+        if (slabs && slabs.length > 0) {
+          let total = 0;
+          for (const slab of slabs) {
+            if (hours > slab.fromHour) {
+              const applicable = Math.min(hours, slab.toHour) - slab.fromHour;
+              if (slab.type === 'fixed') {
+                total += slab.price;
+              } else {
+                // 'increment' = per-hour within this band
+                total += applicable * slab.price;
+              }
+            }
+          }
+          if (total > 0) calculatedTotal = total;
+        }
+      } else if (durationType === 'day') {
+        const dayPrice = activePricing?.day?.[vType];
+        if (dayPrice) calculatedTotal = days * dayPrice;
+      }
+      
+      // Apply discount if any (matches backend math.round logic exactly)
+      if (calculatedTotal != null && space.discount && space.discount > 0) {
+        const discountAmount = Math.round((calculatedTotal * space.discount) / 100);
+        calculatedTotal = calculatedTotal - discountAmount;
+      }
+    }
+  }
 
   // ── validation & submit ───────────────────────────────────────────────────
   const validateForm = () => {
@@ -404,9 +586,37 @@ export default function VehicleDetails() {
     return Object.keys(errors).length === 0;
   };
 
-  const handleSubmit = async () => {
+  const [isHoldModalOpen, setIsHoldModalOpen] = useState(false);
+  const [holdReservationId, setHoldReservationId] = useState<string | null>(null);
+  const [isBooking, setIsBooking] = useState(false);
+  const isBookingRef = useRef(false); // synchronous guard against double-submit
+
+  const handleHoldSlot = async () => {
     if (!validateForm() || !startDT || !endDT) return;
     setLoading(true);
+    try {
+      const normalizedVType = normalizeVehicleType(selectedVehicle);
+      const res = await parkingService.holdSlot(
+        spaceId!,
+        normalizedVType,
+        startDT.toISOString(),
+        endDT.toISOString()
+      );
+      setHoldReservationId(res.reservationId);
+      setIsHoldModalOpen(true);
+    } catch (err: any) {
+      alert(`Error holding slot: ${err?.response?.data?.message || err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const executeBooking = async () => {
+    // Synchronous guard: block any second click before React re-renders/disables.
+    if (isBookingRef.current) return;
+    if (!holdReservationId) { alert('Your slot hold has expired. Please reserve the slot again.'); setIsHoldModalOpen(false); return; }
+    isBookingRef.current = true;
+    setIsBooking(true);
     try {
       const res = await fetch(`${import.meta.env.VITE_BASE_URL}/api/booking`, {
         method: 'POST',
@@ -414,24 +624,44 @@ export default function VehicleDetails() {
         body: JSON.stringify({
           parkingSpaceId: spaceId,
           userId,
-          startTime: startDT.toISOString(),
-          endTime:   endDT.toISOString(),
+          startTime: startDT!.toISOString(),
+          endTime:   endDT!.toISOString(),
           vehicleNumber: selectedVehicle.licensePlate,
-          vehicleType:   selectedVehicle.vehicleType ?? selectedVehicle.model,
+          vehicleType:   normalizeVehicleType(selectedVehicle), // normalize to twoWheeler/fourWheeler/heavyWheeler
           vehicleModel:  selectedVehicle.model,
           contactNumber,
           chassisNumber: selectedVehicle.chassisNumber,
           durationType,
           status: 'confirmed',
+          reservationId: holdReservationId, // hold is consumed atomically by the backend
         }),
       });
       const text = await res.text();
       let data: any;
       try { data = JSON.parse(text); } catch { data = { message: text }; }
       if (!res.ok) { alert(`Error: ${data.message || res.statusText}`); return; }
+
+      // Success (or idempotent duplicate) — the hold is now spent.
+      setHoldReservationId(null);
+      setIsHoldModalOpen(false);
       navigate('/bookings', { state: { referenceId: data.booking?._id ?? data.referenceId } });
     } catch { alert('An error occurred. Please try again.'); }
-    finally { setLoading(false); }
+    finally {
+      isBookingRef.current = false;
+      setIsBooking(false);
+    }
+  };
+
+  const cancelHoldSlot = async () => {
+    setIsHoldModalOpen(false);
+    if (holdReservationId) {
+      try {
+        await parkingService.releaseSlot(holdReservationId);
+      } catch (e) {
+        console.error('Failed to release hold:', e);
+      }
+      setHoldReservationId(null);
+    }
   };
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -557,36 +787,42 @@ export default function VehicleDetails() {
 
               {/* Duration type tabs */}
               <div className="flex gap-2.5 mb-4">
-                {(['hourly', 'day'] as const).map((type) => {
-                  const selected = durationType === type;
-                  const label = type === 'hourly' ? 'Hourly' : 'Day';
-                  return (
-                    <button
-                      key={type}
-                      onClick={() => handleDurationTypeChange(type)}
-                      className="flex-1 py-3.5 rounded-[14px] text-[13px] font-extrabold transition-all"
-                      style={{
-                        backgroundColor: selected ? '#FFE4E6' : 'white',
-                        border: `${selected ? 1.6 : 1.2}px solid ${selected ? RED : BORDER}`,
-                        color: selected ? RED : '#6B7280',
-                      }}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
+                {(['hourly', 'day'] as const)
+                  .filter((type) => {
+                    if (type === 'hourly') return showHourlyTab;
+                    if (type === 'day') return showDayTab;
+                    return true;
+                  })
+                  .map((type) => {
+                    const selected = durationType === type;
+                    const label = type === 'hourly' ? 'Hourly' : 'Day';
+                    return (
+                      <button
+                        key={type}
+                        onClick={() => handleDurationTypeChange(type)}
+                        className="flex-1 py-3.5 rounded-[14px] text-[13px] font-extrabold transition-all"
+                        style={{
+                          backgroundColor: selected ? '#FFE4E6' : 'white',
+                          border: `${selected ? 1.6 : 1.2}px solid ${selected ? RED : BORDER}`,
+                          color: selected ? RED : '#6B7280',
+                        }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
               </div>
 
               {/* ── Hourly slabs ── */}
               {durationType === 'hourly' && (
                 <>
                   <div className="flex gap-2.5 overflow-x-auto pb-1 mb-3 no-scrollbar">
-                    {SLAB_LABELS.map((lbl, i) => {
+                    {dynamicSlabs.map((slab, i) => {
                       const selected = slabIndex !== null && i <= slabIndex;
                       const exact    = slabIndex === i;
                       return (
                         <button
-                          key={lbl}
+                          key={slab.label}
                           onClick={() => handleSlabSelect(i)}
                           className="flex-shrink-0 rounded-[14px] px-3.5 py-2.5 text-[13px] font-extrabold transition-all"
                           style={{
@@ -595,7 +831,7 @@ export default function VehicleDetails() {
                             color: selected ? 'white' : DARK,
                           }}
                         >
-                          {lbl}
+                          {slab.label}
                         </button>
                       );
                     })}
@@ -613,21 +849,27 @@ export default function VehicleDetails() {
                       </div>
                       <div className="flex items-center gap-3">
                         <button
-                          onClick={() => exactHours > SLAB_MIN[slabIndex] && handleExactHourChange(exactHours - 1)}
+                          onClick={() => {
+                            const minVal = dynamicSlabs[slabIndex]?.min ?? 1;
+                            if (exactHours > minVal) handleExactHourChange(exactHours - 1);
+                          }}
                           className="w-8 h-8 rounded-[8px] flex items-center justify-center transition-colors"
-                          style={{ backgroundColor: exactHours > SLAB_MIN[slabIndex] ? '#FFE4E6' : '#F6F7F9' }}
+                          style={{ backgroundColor: exactHours > (dynamicSlabs[slabIndex]?.min ?? 1) ? '#FFE4E6' : '#F6F7F9' }}
                         >
-                          <FiMinus className="text-[16px]" style={{ color: exactHours > SLAB_MIN[slabIndex] ? RED : MUTED }} />
+                          <FiMinus className="text-[16px]" style={{ color: exactHours > (dynamicSlabs[slabIndex]?.min ?? 1) ? RED : MUTED }} />
                         </button>
                         <span className="w-14 text-center text-[15px] font-black" style={{ color: DARK }}>
                           {exactHours} hr
                         </span>
                         <button
-                          onClick={() => exactHours < SLAB_MAX[slabIndex] && handleExactHourChange(exactHours + 1)}
+                          onClick={() => {
+                            const maxVal = dynamicSlabs[slabIndex]?.max ?? 24;
+                            if (exactHours < maxVal) handleExactHourChange(exactHours + 1);
+                          }}
                           className="w-8 h-8 rounded-[8px] flex items-center justify-center transition-colors"
-                          style={{ backgroundColor: exactHours < SLAB_MAX[slabIndex] ? '#FFE4E6' : '#F6F7F9' }}
+                          style={{ backgroundColor: exactHours < (dynamicSlabs[slabIndex]?.max ?? 24) ? '#FFE4E6' : '#F6F7F9' }}
                         >
-                          <FiPlus className="text-[16px]" style={{ color: exactHours < SLAB_MAX[slabIndex] ? RED : MUTED }} />
+                          <FiPlus className="text-[16px]" style={{ color: exactHours < (dynamicSlabs[slabIndex]?.max ?? 24) ? RED : MUTED }} />
                         </button>
                       </div>
                     </div>
@@ -697,11 +939,11 @@ export default function VehicleDetails() {
 
               {startDT && endDT && <DurationPreview startDT={startDT} endDT={endDT} />}
 
-              {incomingTotal != null && (
+              {calculatedTotal != null && (
                 <div className="flex items-center justify-between rounded-[12px] px-4 py-2.5"
                      style={{ backgroundColor: 'rgba(220,38,38,0.06)', border: '1px solid rgba(220,38,38,0.15)' }}>
                   <span className="text-[12px] font-medium" style={{ color: '#B91C1C' }}>Estimated Total</span>
-                  <span className="text-[14px] font-black" style={{ color: RED }}>₹{Number(incomingTotal).toFixed(2)}</span>
+                  <span className="text-[14px] font-black" style={{ color: RED }}>₹{Number(calculatedTotal).toFixed(2)}</span>
                 </div>
               )}
             </div>
@@ -772,7 +1014,7 @@ export default function VehicleDetails() {
             {/* ── Confirm button ── */}
             <button
               type="button"
-              onClick={handleSubmit}
+              onClick={handleHoldSlot}
               disabled={loading}
               className="w-full flex items-center justify-center gap-2 rounded-[16px] text-white text-[15px] font-extrabold transition-opacity disabled:opacity-60"
               style={{ height: 54, backgroundColor: 'black' }}
@@ -825,6 +1067,15 @@ export default function VehicleDetails() {
           </div>
         </div>
       )}
+      {/* ── Hold Modal ────────────────────────────────────────────────── */}
+      <HoldModal
+        isOpen={isHoldModalOpen}
+        onClose={cancelHoldSlot}
+        onConfirm={executeBooking}
+        vehicleName={`${selectedVehicle?.make} ${selectedVehicle?.model}`}
+        amount={Number(calculatedTotal)}
+        isSubmitting={isBooking}
+      />
     </div>
   );
 }

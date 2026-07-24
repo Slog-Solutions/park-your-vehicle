@@ -113,7 +113,11 @@ export async function billFetch(req, res) {
     }
 
     const order_id = generateOrderId();
+<<<<<<< HEAD
 
+=======
+    
+>>>>>>> origin/devops
     // Clean and validate customer mobile number (required by KwikAPI validation)
     let cleanMobile = mobile || req.user?.phone || '9876543210';
     cleanMobile = String(cleanMobile).replace(/\D/g, '');
@@ -322,6 +326,7 @@ export async function verifyAndPay(req, res) {
     return res.status(500).json({ success: false, message: 'Payment processing failed', error: err.message });
   }
 }
+
 
 // ─── METHOD B: QR CODE PAYMENT ────────────────────────────────────────────────
 

@@ -136,11 +136,30 @@ export default function EditProfile() {
   const displayName = (user as any)?.name || '';
 
   return (
+<<<<<<< HEAD
     <div className="space-y-6 pb-24 max-w-4xl mx-auto min-h-screen">
       
       {/* Header Banner */}
       <div className="glass-panel rounded-3xl p-6 sm:p-8 shadow-xl border border-white/60 dark:border-white/10 flex items-center justify-between gap-6">
         <div className="flex items-center space-x-4">
+=======
+    <div className="min-h-screen bg-[#F2F4F8] flex flex-col">
+
+      {/* ── Header ────────────────────────────────────────────────────────── */}
+      <div
+        className="relative overflow-hidden flex-shrink-0"
+        style={{ background: 'linear-gradient(135deg,  #0f0f0fff 0%, #3a0404ff   100%)' }}
+      >
+        {/* Decorative circle — top right */}
+        <div className="pointer-events-none absolute rounded-full"
+          style={{ top: -35, right: -25, width: 140, height: 140, backgroundColor: 'rgba(255,255,255,0.06)' }} />
+        {/* Decorative circle — bottom left */}
+        <div className="pointer-events-none absolute rounded-full"
+          style={{ bottom: -18, left: 50, width: 80, height: 80, backgroundColor: 'rgba(255,255,255,0.04)' }} />
+
+        <div className="relative px-5 pt-14 pb-[22px] flex items-center gap-3.5">
+          {/* Back button */}
+>>>>>>> origin/devops
           <button
             onClick={() => navigate(-1)}
             className="w-10 h-10 rounded-2xl glass-card border border-white/50 dark:border-white/10 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors"
@@ -266,9 +285,21 @@ export default function EditProfile() {
           onClick={handleSave}
           isLoading={loading}
         >
+<<<<<<< HEAD
           <Check className="w-4 h-4 mr-1.5" />
           <span>Save Changes</span>
         </Button>
+=======
+          {loading ? (
+            <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+          ) : (
+            <span className="flex items-center gap-1.5">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+              Save Changes
+            </span>
+          )}
+        </button>
+>>>>>>> origin/devops
       </div>
 
     </div>

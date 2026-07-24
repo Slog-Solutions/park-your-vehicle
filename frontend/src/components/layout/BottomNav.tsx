@@ -3,7 +3,7 @@ import {
   LucideHome,
   LucideParkingMeter,
   BellRing,
-  MessageCircle,
+  MessageSquare,
   Menu,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -19,7 +19,7 @@ const navItems = [
   { icon: LayoutDashboard,    label: 'Dashboard',  id: 'dashboard',  badge: false },
   { icon: LucideParkingMeter, label: 'Spaces',     id: 'spaces',     badge: false },
   { icon: BellRing,           label: 'Requests',   id: 'requests',   badge: false },
-  { icon: MessageCircle,      label: 'Support',    id: 'support',    badge: true  },
+  { icon: MessageSquare,      label: 'Buyer Chats', id: 'buyer-chats', badge: true },
 ];
 
 export function BottomNav({ currentPage, onNavigate, onOpenDrawer, ticketCount = 0 }: BottomNavProps) {
@@ -44,8 +44,13 @@ export function BottomNav({ currentPage, onNavigate, onOpenDrawer, ticketCount =
             <button
               key={id}
               onClick={() => onNavigate(id)}
+<<<<<<< HEAD
               className={`flex flex-col items-center py-1.5 flex-1 transition-all duration-200 relative ${
                 isActive ? 'text-rose-500 font-bold scale-105' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+=======
+              className={`flex flex-col items-center py-3 flex-1 transition-colors duration-200 relative ${
+                isActive ? 'text-teal-600' : 'text-gray-600 dark:text-gray-400'
+>>>>>>> origin/devops
               }`}
             >
               <div className="relative">

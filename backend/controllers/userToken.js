@@ -71,34 +71,19 @@ export const saveToken = async (req, res) => {
     const policy = process.env.FIREBASE_TOKEN_POLICY || "multiple";
     // ensure token uniqueness across collection is enforced at DB level (see notes below)
 
-    // 1) If token exists in DB but for a different user -> reassign to this user
-    const existingByToken = await UserToken.findOne({ token: fcmToken });
+    // 1) Always strip this FCM token from any OTHER users in DB to prevent cross-user notification leakage
+    await UserToken.deleteMany({
+      token: fcmToken,
+      userId: { $ne: userId },
+    });
+
+    const existingByToken = await UserToken.findOne({ token: fcmToken, userId });
 
     if (existingByToken) {
-      if (existingByToken.userId?.toString() !== userId.toString()) {
-        // reassign token to current user
-        existingByToken.userId = userId;
-        existingByToken.deviceInfo = deviceInfo || existingByToken.deviceInfo;
-        existingByToken.updatedAt = new Date();
-        existingByToken.email = req.user?.email || existingByToken.email; // if available
-        await existingByToken.save();
-
-        // If policy === "single", also delete other tokens for this user (so user ends up with just this token)
-        if (policy === "single") {
-          await UserToken.deleteMany({
-            userId,
-            _id: { $ne: existingByToken._id },
-          });
-        }
-
-        return res.json({ message: "Token reassigned to current user" });
-      } else {
-        // token already attached to same user -> update deviceInfo/updatedAt
-        existingByToken.deviceInfo = deviceInfo || existingByToken.deviceInfo;
-        existingByToken.updatedAt = new Date();
-        await existingByToken.save();
-        return res.json({ message: "Token updated" });
-      }
+      existingByToken.deviceInfo = deviceInfo || existingByToken.deviceInfo;
+      existingByToken.updatedAt = new Date();
+      await existingByToken.save();
+      return res.json({ message: "Token updated for current user" });
     }
 
     // 2) Token does not exist in DB yet
