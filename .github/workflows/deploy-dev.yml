@@ -81,7 +81,7 @@ jobs:
   deploy:
     needs: build-and-push
     runs-on: ubuntu-latest
-    environment: dev
+    environment: dev-parkyourvehicle
     steps:
       - name: Pull & run on the VPS
         uses: appleboy/ssh-action@v1.0.3
