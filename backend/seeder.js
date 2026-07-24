@@ -1,23 +1,14 @@
 // seedUsers.js
-import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
 import { faker } from "@faker-js/faker";
-import dotenv from "dotenv";
 import User from "./models/User.js"; // adjust path to your User model
 
-dotenv.config();
-
-// MongoDB connection
-mongoose.connect(process.env.MONGODB_URI, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-});
-
 // Function to generate a fake user
-const generateFakeUser = () => {
+const generateFakeUser = async () => {
   return {
     name: faker.person.fullName(),
     email: faker.internet.email(),
-    password: faker.internet.password(), // you can hash later if required
+    password: await bcrypt.hash(faker.internet.password(), 10), // insertMany skips the model's pre('save') hook, so hash here
     phone: faker.phone.number(),
     address: faker.location.streetAddress(),
     city: faker.location.city(),
@@ -27,22 +18,15 @@ const generateFakeUser = () => {
 };
 
 // Insert 1000 users
+// NOTE: uses the app's existing mongoose connection (managed by config/db.js) —
+// it must not open or close its own connection, since this runs inside the live server.
 const seedUsers = async () => {
-  try {
-    const users = [];
+  const users = await Promise.all(
+    Array.from({ length: 1000 }, () => generateFakeUser())
+  );
 
-    for (let i = 0; i < 1000; i++) {
-      users.push(generateFakeUser());
-    }
-
-    await User.insertMany(users);
-    console.log("✅ 1000 Fake Users Added!");
-    mongoose.connection.close();
-  } catch (err) {
-    console.error("❌ Error seeding users:", err);
-    mongoose.connection.close();
-  }
+  await User.insertMany(users);
+  console.log("✅ 1000 Fake Users Added!");
 };
 
-// seedUsers();
 export default seedUsers;

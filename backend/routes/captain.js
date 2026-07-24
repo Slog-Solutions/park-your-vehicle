@@ -21,8 +21,7 @@
 
 
 import express from 'express';
-import { protect } from '../middleware/auth.js';
-import { captainOnly } from '../middleware/roles.js';
+import { protect, captainOnly } from '../middleware/auth.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import mongoose from 'mongoose';
 

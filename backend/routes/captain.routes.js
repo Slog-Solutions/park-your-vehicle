@@ -1,11 +1,12 @@
 import express from 'express'
 import { getCaptainParkingSpaces, hireCaptain, getAppliedCaptainUsers } from "../controllers/captain.controller.js";
 import { upload } from "../middleware/upload.js";
-import { protect } from '../middleware/auth.js';
+import { protect, adminOnly, adminOrHiredCaptain } from '../middleware/auth.js';
 import HiredCaptain from '../models/captain.models.js';
+import ParkingSpace from '../models/ParkingSpace.js';
 
 const router =  express.Router()
-router.get("/hire-captain", protect, getAppliedCaptainUsers);
+router.get("/hire-captain", protect, adminOnly, getAppliedCaptainUsers);
 router.post(
   "/hire-captain",
   upload.fields([
@@ -35,7 +36,7 @@ router.get("/my-hired-info", protect, async (req, res) => {
 });
 
 // Returns requested/pending parking spaces for captain approval
-router.get("/get-requested-data", protect, async (req, res) => {
+router.get("/get-requested-data", protect, adminOrHiredCaptain, async (req, res) => {
   try {
     const userId = req.user._id || req.user.id;
     let captain = await HiredCaptain.findOne({
@@ -62,7 +63,7 @@ router.get("/get-requested-data", protect, async (req, res) => {
 });
 
 // Updates status of a requested space (approve/reject/pending)
-router.put("/admin-action/:id", protect, async (req, res) => {
+router.put("/admin-action/:id", protect, adminOrHiredCaptain, async (req, res) => {
   try {
     const { status } = req.body;
     const normalizedStatus = (status || "").toLowerCase();

@@ -173,7 +173,7 @@ router.post('/android-basic-save', async (req, res) => {
 });
 
 // === DEBUG: LIST ALL DEVICE TOKENS ===
-router.get('/debug/tokens', async (req, res) => {
+router.get('/debug/tokens', protect, adminOnly, async (req, res) => {
   try {
     const limit = Math.min(parseInt(req.query.limit || '200', 10), 2000);
     const docs = await DeviceToken.find({}, { userId: 1, token: 1, deviceInfo: 1, lastSeen: 1 })
@@ -189,7 +189,7 @@ router.get('/debug/tokens', async (req, res) => {
 });
 
 // === SEED DATABASE ===
-router.post("/seed", async(req,res) => {
+router.post("/seed", protect, superAdminOnly, async(req,res) => {
   try{
     console.log("Seeding started...");
     await seeder();
@@ -202,7 +202,7 @@ router.post("/seed", async(req,res) => {
 });
 
 // === USERS: CRUD + BULK DELETE ===
-router.get("/users",  async (req, res) => {
+router.get("/users", protect, adminOnly, async (req, res) => {
   try {
     const users = await User.find();
     res.json({ users });
@@ -987,7 +987,7 @@ if (!req.user.isAdmin) {
   }
 });
 
-router.get("/fetch-suspicious-user", async (req, res) => {
+router.get("/fetch-suspicious-user", protect, adminOnly, async (req, res) => {
   try {
     const users = await User.find({
       "disableRequest.status": "pending"

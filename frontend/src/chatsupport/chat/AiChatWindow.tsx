@@ -215,13 +215,12 @@ const AiChatWindow: React.FC = () => {
           return (
             <div key={m.id} className={`flex ${isAi ? "justify-start" : "justify-end"}`}>
               <div
-                className={`max-w-[85%] rounded-2xl px-4 py-3 text-xs font-semibold leading-relaxed shadow-sm ${
-                  isAi
+                className={`max-w-[85%] rounded-2xl px-4 py-3 text-xs font-semibold leading-relaxed shadow-sm ${isAi
                     ? "bg-white text-slate-800 border border-slate-100 rounded-tl-none"
                     : isSeller
-                    ? "bg-[#0f766e] text-white rounded-tr-none"
-                    : "bg-indigo-600 text-white rounded-tr-none"
-                }`}
+                      ? "bg-[#0f766e] text-white rounded-tr-none"
+                      : "bg-indigo-600 text-white rounded-tr-none"
+                  }`}
                 style={{ whiteSpace: "pre-wrap" }}
               >
                 {m.text}
@@ -241,9 +240,8 @@ const AiChatWindow: React.FC = () => {
               key={s.label}
               type="button"
               onClick={() => handleSend(s.query)}
-              className={`flex-shrink-0 flex items-center gap-1.5 bg-white border border-slate-200 px-3.5 py-2 rounded-xl text-[11px] font-extrabold text-slate-700 shadow-sm active:scale-[0.97] transition ${
-                isSeller ? "hover:border-teal-500 hover:bg-teal-50/50" : "hover:border-indigo-400 hover:bg-slate-50"
-              }`}
+              className={`flex-shrink-0 flex items-center gap-1.5 bg-white border border-slate-200 px-3.5 py-2 rounded-xl text-[11px] font-extrabold text-slate-700 shadow-sm active:scale-[0.97] transition ${isSeller ? "hover:border-teal-500 hover:bg-teal-50/50" : "hover:border-indigo-400 hover:bg-slate-50"
+                }`}
             >
               {s.icon}
               {s.label}
@@ -260,16 +258,14 @@ const AiChatWindow: React.FC = () => {
           onKeyDown={handleKey}
           placeholder="Ask a question..."
           rows={1}
-          className={`flex-1 border border-slate-200 rounded-xl px-3.5 py-3 text-xs font-bold text-slate-800 focus:outline-none resize-none max-h-12 bg-slate-50 focus:bg-white transition ${
-            isSeller ? "focus:border-teal-600" : "focus:border-indigo-500"
-          }`}
+          className={`flex-1 border border-slate-200 rounded-xl px-3.5 py-3 text-xs font-bold text-slate-800 focus:outline-none resize-none max-h-12 bg-slate-50 focus:bg-white transition ${isSeller ? "focus:border-teal-600" : "focus:border-indigo-500"
+            }`}
         />
         <button
           type="button"
           onClick={() => handleSend()}
-          className={`w-10 h-10 rounded-xl text-white flex items-center justify-center shrink-0 active:scale-95 transition shadow-md ${
-            isSeller ? "bg-[#0f766e] hover:bg-[#115e59] shadow-teal-100" : "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-100"
-          }`}
+          className={`w-10 h-10 rounded-xl text-white flex items-center justify-center shrink-0 active:scale-95 transition shadow-md ${isSeller ? "bg-[#0f766e] hover:bg-[#115e59] shadow-teal-100" : "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-100"
+            }`}
         >
           <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />

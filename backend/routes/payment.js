@@ -24,6 +24,7 @@
 
 
 import express from 'express';
+import mongoose from 'mongoose';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
 import QRCode from 'qrcode';
@@ -40,6 +41,7 @@ import { NumberListInstance } from 'twilio/lib/rest/pricing/v2/voice/number.js';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
 import { sendInvoiceEmail } from '../config/mail.config.js';
 import { generateInvoicePdf } from '../utils/generateInvovicePdf.js';
+import { calculateFee, calculatePrice } from '../utils/pricing.js';
 
 const router = express.Router();
 
@@ -88,80 +90,6 @@ function normalizeToPaise(amount, opts = { isPaise: undefined }) {
   return Math.round(parsed * 100);
 }
 
-const calculateFee = (fee) => {
-  if (!fee) {
-    return {
-      originalAmount: 0,
-      discountType: "flat",
-      discountValue: 0,
-      discountAmount: 0,
-      finalAmount: 0,
-    };
-  }
-
-  const originalAmount = fee.amount;
-
-  let discountAmount = 0;
-
-  if (fee.discountType === "percentage") {
-    discountAmount = (originalAmount * fee.discountValue) / 100;
-  } else {
-    discountAmount = fee.discountValue;
-  }
-
-  const finalAmount = Math.max(0, originalAmount - discountAmount);
-
-  return {
-    originalAmount: Number(originalAmount.toFixed(2)),
-    discountType: fee.discountType,
-    discountValue: fee.discountValue,
-    discountAmount: Number(discountAmount.toFixed(2)),
-    finalAmount: Number(finalAmount.toFixed(2)),
-  };
-};
-
-const calculatePrice = ({
-  parking,
-  vehicleType,
-  durationType,
-  startTime,
-  endTime,
-  passType
-}) => {
-  const pricing = parking.pricing || {};
-  const hours = Math.max(
-    1,
-    Math.ceil((new Date(endTime) - new Date(startTime)) / (1000 * 60 * 60))
-  );
-  const days = Math.ceil(hours / 24);
-
-  if (durationType === "hourly") {
-    const slabs = pricing?.hourly?.[vehicleType]?.slabs;
-    if (slabs && slabs.length > 0) {
-      let total = 0;
-      for (const slab of slabs) {
-        if (hours > slab.fromHour) {
-          const applicable = Math.min(hours, slab.toHour) - slab.fromHour;
-          total += slab.type === "fixed" ? slab.price : applicable * slab.price;
-        }
-      }
-      if (total > 0) return total;
-    }
-  }
-
-  if (durationType === "day") {
-    const price = pricing?.day?.[vehicleType];
-    if (price) return price * days;
-  }
-
-  if (durationType === "pass") {
-    const price = pricing?.pass?.[passType]?.[vehicleType];
-    if (price) return price;
-  }
-
-  return hours * (parking.pricePerHour || parking.priceParking || 0);
-};
-
 router.post("/webhook", async (req, res) => {
   try {
 
@@ -190,124 +118,116 @@ router.post("/webhook", async (req, res) => {
 
       if (!bookingId) return res.status(200).json({ received: true });
 
-      const booking = await Booking.findById(bookingId);
+      // This webhook and /verify-payment can both race to mark the same booking "paid"
+      // (Razorpay fires this async, while the client calls verify-payment right after
+      // checkout) — wrap the read-modify-write in a transaction so only one of them wins
+      // cleanly instead of both partially applying their mutations to the same document.
+      const webhookSession = await mongoose.startSession();
+      let booking, isPayOutWalkInWebhook = false, needsWalkinOtpSmsWebhook = false, skip = false;
 
-      if (!booking) return res.status(200).json({ received: true });
+      try {
+        await webhookSession.withTransaction(async () => {
+          booking = await Booking.findById(bookingId).session(webhookSession);
 
-      if (booking.paymentStatus === "paid" && type !== "fine") {
-        return res.status(200).json({ received: true });
-      }
+          if (!booking) { skip = true; return; }
 
+          if (booking.paymentStatus === "paid" && type !== "fine") { skip = true; return; }
 
-      // 🔥 CHECK BEFORE MARKING PAID
-      const parking = await ParkingSpace.findById(booking.parkingSpace);
+          // 🔥 CHECK BEFORE MARKING PAID
+          const parking = await ParkingSpace.findById(booking.parkingSpace).session(webhookSession);
+          if (!parking) { skip = true; return; }
 
-      if (!parking) {
-        return res.status(404).json({ received: true });
-      }
+          isPayOutWalkInWebhook = booking.bookingType === "walkin" && booking.paymentMode === "pay_out";
+          const overlappingCount = isPayOutWalkInWebhook
+            ? 0
+            : await Booking.countDocuments({
+              parkingSpace: booking.parkingSpace,
+              startTime: { $lt: booking.endTime },
+              endTime: { $gt: booking.startTime },
+              status: "accepted",
+              paymentStatus: "paid"
+            }).session(webhookSession);
 
-      const isPayOutWalkInWebhook = booking.bookingType === "walkin" && booking.paymentMode === "pay_out";
-      const overlappingCount = isPayOutWalkInWebhook
-        ? 0
-        : await Booking.countDocuments({
-          parkingSpace: booking.parkingSpace,
-          startTime: { $lt: booking.endTime },
-          endTime: { $gt: booking.startTime },
-          status: "accepted",
-          paymentStatus: "paid"
-        });
+          if (overlappingCount >= parking.totalSpots) {
+            console.warn("⚠️ Parking full during webhook");
+            skip = true;
+            return;
+          }
+          booking.paymentStatus = "paid";
+          booking.paymentMethod = "razorpay";
+          booking.paymentId = payment.id;
+          const paidAmount = payment.amount / 100;
+          booking.totalPrice = paidAmount;
 
-      if (overlappingCount >= parking.totalSpots) {
-        console.warn("⚠️ Parking full during webhook");
-        return res.status(200).json({ received: true });
-      }
-      booking.paymentStatus = "paid";
-      booking.paymentMethod = "razorpay";
-      // booking.status = "accepted";
-      booking.paymentId = payment.id;
-      const paidAmount = payment.amount / 100;
-      booking.totalPrice = paidAmount;
-
-      // 🔥 HANDLE DIFFERENT TYPES SAFELY
-      if (type === "fine") {
-        booking.overdueFinePaid = true;
-
-        // ✅ Only update if currently overdue
-        if (booking.status === "overdue") {
-          booking.status = "active";
-        }
-
-      } else if (type === "buyer") {
-        // buyer QR flow
-        if (!["active", "overdue"].includes(booking.status)) {
-          booking.status = "accepted";
-        }
-
-      } else {
-
-        if (booking.bookingType === "walkin") {
-          if (booking.paymentMode === "pay_out") {
-            booking.status = "completed";
-            booking.completedAt = new Date();
-            booking.sessionEndAt = new Date();
-            booking.endTime = booking.sessionEndAt;
-            booking.startedAt = booking.startedAt || new Date();
-          } else {
-            booking.status = "active";
-            booking.startedAt = new Date();
-
-            if (!booking.secondOtp) {
-              booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
+          // 🔥 HANDLE DIFFERENT TYPES SAFELY
+          if (type === "fine") {
+            booking.overdueFinePaid = true;
+            if (booking.status === "overdue") {
+              booking.status = "active";
             }
-
-            console.log("[payment-webhook] sending walkin checkout otp", {
-              bookingId: booking._id.toString(),
-              hasContactNumber: Boolean(booking.contactNumber),
-            });
-            const smsSent = await sendBulkSms(booking.contactNumber, booking.secondOtp);
-            console.log("[payment-webhook] walkin checkout otp sms result", {
-              bookingId: booking._id.toString(),
-              sent: Boolean(smsSent),
-            });
-          }
-
-        } else {
-
-          if (!["active", "overdue"].includes(booking.status)) {
-            booking.status = "accepted";
-          }
-
-        }
-
-      }
-
-      // ✅ COUPON HANDLING (IMPORTANT)
-      if (booking.coupon?.couponId) {
-        const coupon = await Coupon.findById(booking.coupon.couponId);
-
-        if (!coupon) {
-          console.warn("Coupon not found in webhook");
-        } else {
-          const vehicleNumber = booking.coupon.vehicleNumber;
-
-          // 🚫 prevent reuse
-          if (coupon.isUsedByVehicle(vehicleNumber)) {
-            console.warn("Coupon already used for vehicle:", vehicleNumber);
+          } else if (type === "buyer") {
+            if (!["active", "overdue"].includes(booking.status)) {
+              booking.status = "accepted";
+            }
           } else {
-            // ✅ mark used
-            await markCouponUsed(
-              booking.user,
-              coupon._id,
-              vehicleNumber
-            );
-
-            console.log("✅ Coupon marked used via QR:", coupon.code);
+            if (booking.bookingType === "walkin") {
+              if (booking.paymentMode === "pay_out") {
+                booking.status = "completed";
+                booking.completedAt = new Date();
+                booking.sessionEndAt = new Date();
+                booking.endTime = booking.sessionEndAt;
+                booking.startedAt = booking.startedAt || new Date();
+              } else {
+                booking.status = "active";
+                booking.startedAt = new Date();
+                if (!booking.secondOtp) {
+                  booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
+                }
+                needsWalkinOtpSmsWebhook = true;
+              }
+            } else {
+              if (!["active", "overdue"].includes(booking.status)) {
+                booking.status = "accepted";
+              }
+            }
           }
-        }
+
+          // ✅ COUPON HANDLING (IMPORTANT)
+          if (booking.coupon?.couponId) {
+            const coupon = await Coupon.findById(booking.coupon.couponId).session(webhookSession);
+
+            if (!coupon) {
+              console.warn("Coupon not found in webhook");
+            } else {
+              const vehicleNumber = booking.coupon.vehicleNumber;
+              if (coupon.isUsedByVehicle(vehicleNumber)) {
+                console.warn("Coupon already used for vehicle:", vehicleNumber);
+              } else {
+                await markCouponUsed(booking.user, coupon._id, vehicleNumber, { session: webhookSession });
+                console.log("✅ Coupon marked used via QR:", coupon.code);
+              }
+            }
+          }
+
+          await booking.save({ session: webhookSession });
+        });
+      } finally {
+        webhookSession.endSession();
       }
 
+      if (skip) return res.status(200).json({ received: true });
 
-      await booking.save();
+      if (needsWalkinOtpSmsWebhook) {
+        console.log("[payment-webhook] sending walkin checkout otp", {
+          bookingId: booking._id.toString(),
+          hasContactNumber: Boolean(booking.contactNumber),
+        });
+        const smsSent = await sendBulkSms(booking.contactNumber, booking.secondOtp);
+        console.log("[payment-webhook] walkin checkout otp sms result", {
+          bookingId: booking._id.toString(),
+          sent: Boolean(smsSent),
+        });
+      }
 
       const populated = await Booking.findById(booking._id)
         .populate("parkingSpace")
@@ -562,7 +482,7 @@ router.post("/create-qr", protect, async (req, res) => {
 
 router.post('/initiate-payment', protect, async (req, res) => {
   try {
-    const { bookingId, amount, isPaise, } = req.body;
+    const { bookingId, amount, isPaise, extend } = req.body;
 
     if (!bookingId) return res.status(400).json({ success: false, message: 'bookingId required' });
     if (amount === undefined || amount === null || amount === '') {
@@ -605,6 +525,40 @@ router.post('/initiate-payment', protect, async (req, res) => {
         success: false,
         message: "Parking not found"
       });
+    }
+
+    // 🔒 SERVER-SIDE PRICE CHECK — never trust the client-supplied amount outright.
+    // Base/fine payments must match booking.totalPrice (computed server-side at booking
+    // creation / recalculation). Extensions add exactly 1 hour, so price it the same way
+    // create-qr does via calculatePrice for a fresh 1-hour slab.
+    const isExtend = extend === true || extend === 'true' || extend === 1;
+    let expectedRupees;
+    if (isExtend) {
+      const extendStart = booking.endTime ? new Date(booking.endTime) : new Date();
+      const extendEnd = new Date(extendStart.getTime() + 60 * 60 * 1000);
+      expectedRupees = calculatePrice({
+        parking,
+        vehicleType: booking.vehicleType,
+        durationType: 'hourly',
+        startTime: extendStart,
+        endTime: extendEnd,
+        passType: booking.passType,
+      });
+    } else {
+      expectedRupees = Number(booking.totalPrice || 0);
+    }
+
+    const expectedPaise = Math.round(Number(expectedRupees || 0) * 100);
+    const TOLERANCE_PAISE = 100; // ₹1 rounding tolerance
+    if (expectedPaise > 0 && Math.abs(amountPaise - expectedPaise) > TOLERANCE_PAISE) {
+      console.warn('[initiate-payment] amount mismatch', { bookingId, amountPaise, expectedPaise });
+      return res.status(400).json({
+        success: false,
+        message: 'Amount does not match the expected price for this booking',
+      });
+    }
+    if (expectedPaise > 0) {
+      options.amount = expectedPaise;
     }
 
     // 🔥 TIME-BASED CHECK
@@ -682,163 +636,147 @@ router.post('/verify-payment', protect, async (req, res) => {
 
     const paidRupees = Number((paidPaise / 100.0).toFixed(2));
 
-    // update booking safely (increment)
-    const booking = await Booking.findById(bookingId);
-    if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
-
-    const isPayOutWalkIn = booking.bookingType === "walkin" && booking.paymentMode === "pay_out";
-    const actualEndTime = isPayOutWalkIn ? (endTime ? new Date(endTime) : new Date()) : null;
-
-    if (actualEndTime && (isNaN(actualEndTime) || actualEndTime.getTime() <= new Date(booking.startTime).getTime())) {
-      return res.status(400).json({ success: false, message: 'endTime must be after startTime' });
+    // The capacity check + payment/coupon writes below must be atomic: two concurrent
+    // verify-payment calls for the same parking space could otherwise both pass the
+    // "is there a free slot" check before either commits, overbooking the space.
+    // Everything with side effects that can't be rolled back (SMS/email/PDF/notifications)
+    // is intentionally kept OUTSIDE the transaction, after it has committed.
+    class VerifyPaymentError extends Error {
+      constructor(status, payload) {
+        super(payload.message);
+        this.status = status;
+        this.payload = payload;
+      }
     }
 
-    // const previousTotal = Number(booking.totalPrice || 0);
-    // booking.totalPrice = Number((previousTotal + paidRupees).toFixed(2));
-    booking.totalPrice = paidRupees;
-    booking.paymentStatus = 'paid';
+    const session = await mongoose.startSession();
+    let booking, coupon = null, isPayOutWalkIn = false, needsWalkinOtpSms = false, generatedOtp = null;
 
-    // 🔥 LOCK SLOT AT PAYMENT TIME
-    // const parking = await ParkingSpace.findOneAndUpdate(
-    //   {
-    //     _id: booking.parkingSpace,
-    //     availableSpots: { $gt: 0 }
-    //   },
-    //   {
-    //     $inc: { availableSpots: -1 }
-    //   },
-    //   { new: true }
-    // );
+    try {
+      await session.withTransaction(async () => {
+        booking = await Booking.findById(bookingId).session(session);
+        if (!booking) throw new VerifyPaymentError(404, { success: false, message: 'Booking not found' });
 
-    // if (!parking) {
-    //   return res.status(400).json({
-    //     success: false,
-    //     message: "Parking full — payment cannot be accepted"
-    //   });
-    // }
+        isPayOutWalkIn = booking.bookingType === "walkin" && booking.paymentMode === "pay_out";
+        const actualEndTime = isPayOutWalkIn ? (endTime ? new Date(endTime) : new Date()) : null;
 
-    const parking = await ParkingSpace.findById(booking.parkingSpace);
-
-    if (!parking) {
-      return res.status(404).json({
-        success: false,
-        message: "Parking not found"
-      });
-    }
-
-    // 🔥 AGAIN CHECK (important for race condition)
-    const overlappingCount = isPayOutWalkIn
-      ? 0
-      : await Booking.countDocuments({
-        parkingSpace: booking.parkingSpace,
-
-        startTime: { $lt: booking.endTime },
-        endTime: { $gt: booking.startTime },
-        status: "accepted",
-        paymentStatus: "paid",
-
-      });
-
-    if (overlappingCount >= parking.totalSpots) {
-      return res.status(400).json({
-        success: false,
-        message: "Parking full — cannot accept payment"
-      });
-    }
-
-    booking.paymentMethod = 'razorpay'
-    booking.paymentId = razorpay_payment_id;
-    // booking.status = 'accepted';
-    let generatedOtp = null;
-    if (booking.bookingType === "walkin") {
-      if (booking.paymentMode === "pay_out") {
-        booking.status = "completed";
-        booking.completedAt = new Date();
-        booking.endTime = actualEndTime;
-        booking.sessionEndAt = actualEndTime;
-        booking.startedAt = booking.startedAt || booking.startTime;
-      } else {
-        // Start session immediately on successful payment for walk-in
-        booking.status = "active";
-        booking.startedAt = new Date();
-        if (!booking.secondOtp) {
-          booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
+        if (actualEndTime && (isNaN(actualEndTime) || actualEndTime.getTime() <= new Date(booking.startTime).getTime())) {
+          throw new VerifyPaymentError(400, { success: false, message: 'endTime must be after startTime' });
         }
-        console.log("[verify-payment] sending walkin checkout otp", {
-          bookingId: booking._id.toString(),
-          hasContactNumber: Boolean(booking.contactNumber),
-        });
-        const smsSent = await sendBulkSms(booking.contactNumber, booking.secondOtp);
-        console.log("[verify-payment] walkin checkout otp sms result", {
-          bookingId: booking._id.toString(),
-          sent: Boolean(smsSent),
-        });
+
+        booking.totalPrice = paidRupees;
+        booking.paymentStatus = 'paid';
+
+        const parking = await ParkingSpace.findById(booking.parkingSpace).session(session);
+        if (!parking) throw new VerifyPaymentError(404, { success: false, message: 'Parking not found' });
+
+        // 🔥 AGAIN CHECK (important for race condition) — evaluated inside the transaction
+        const overlappingCount = isPayOutWalkIn
+          ? 0
+          : await Booking.countDocuments({
+            parkingSpace: booking.parkingSpace,
+            startTime: { $lt: booking.endTime },
+            endTime: { $gt: booking.startTime },
+            status: "accepted",
+            paymentStatus: "paid",
+          }).session(session);
+
+        if (overlappingCount >= parking.totalSpots) {
+          throw new VerifyPaymentError(400, { success: false, message: 'Parking full — cannot accept payment' });
+        }
+
+        booking.paymentMethod = 'razorpay';
+        booking.paymentId = razorpay_payment_id;
+
+        if (booking.bookingType === "walkin") {
+          if (booking.paymentMode === "pay_out") {
+            booking.status = "completed";
+            booking.completedAt = new Date();
+            booking.endTime = actualEndTime;
+            booking.sessionEndAt = actualEndTime;
+            booking.startedAt = booking.startedAt || booking.startTime;
+          } else {
+            // Start session immediately on successful payment for walk-in
+            booking.status = "active";
+            booking.startedAt = new Date();
+            if (!booking.secondOtp) {
+              booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
+            }
+            // SMS is sent after the transaction commits — see below.
+            needsWalkinOtpSms = true;
+          }
+        } else {
+          booking.status = "accepted";
+        }
+
+        // If this payment is an extension (extend === true), extend endTime by 1 hour
+        if (extend === true || extend === 'true' || extend === 1) {
+          const currentEndTs = booking.endTime ? new Date(booking.endTime).getTime() : Date.now();
+          const baseTs = isNaN(currentEndTs) ? Date.now() : currentEndTs;
+          booking.endTime = new Date(baseTs + 60 * 60 * 1000);
+        }
+
+        // If this payment is a fine (user paid because booking was overdue)
+        if (fine === true || fine === 'true' || fine === 1) {
+          // DO NOT change endTime here — only generate the checkout OTP and mark the fine paid.
+          booking.overdueFinePaid = true;
+          booking.status = 'active';
+
+          if (!booking.secondOtp) {
+            generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+            booking.secondOtp = generatedOtp;
+            booking.secondOtpExpires = null;
+          } else {
+            generatedOtp = booking.secondOtp;
+          }
+        }
+
+        if (couponId) {
+          coupon = await Coupon.findById(couponId).session(session);
+          if (!coupon) throw new VerifyPaymentError(400, { success: false, message: "Invalid coupon" });
+
+          if (coupon.isUsedByVehicle(booking.vehicleNumber)) {
+            throw new VerifyPaymentError(400, { success: false, message: "Coupon already used" });
+          }
+          if (!coupon.isValidNow()) {
+            throw new VerifyPaymentError(400, { success: false, message: "Coupon expired" });
+          }
+
+          booking.coupon = {
+            code: coupon.code,
+            discountAmount: discount,
+            couponId: coupon._id,
+            vehicleNumber: booking.vehicleNumber,
+          };
+        }
+
+        await booking.save({ session });
+
+        if (coupon) {
+          await markCouponUsed(req.user._id, coupon._id, booking.vehicleNumber, { session });
+        }
+      });
+    } catch (txErr) {
+      if (txErr instanceof VerifyPaymentError) {
+        return res.status(txErr.status).json(txErr.payload);
       }
-      // Do not generate/send checkout OTP for provider-collected walk-in payments
-    } else {
-      booking.status = "accepted";
+      throw txErr;
+    } finally {
+      session.endSession();
     }
 
-
-
-    // If this payment is an extension (extend === true), extend endTime by 1 hour
-    if (extend === true || extend === 'true' || extend === 1) {
-      const currentEndTs = booking.endTime ? new Date(booking.endTime).getTime() : Date.now();
-      const baseTs = isNaN(currentEndTs) ? Date.now() : currentEndTs;
-      booking.endTime = new Date(baseTs + 60 * 60 * 1000);
-      // Keep session active/state as-is; server will emit booking-updated
+    // --- Everything below runs only after the transaction above has committed. ---
+    if (needsWalkinOtpSms) {
+      console.log("[verify-payment] sending walkin checkout otp", {
+        bookingId: booking._id.toString(),
+        hasContactNumber: Boolean(booking.contactNumber),
+      });
+      const smsSent = await sendBulkSms(booking.contactNumber, booking.secondOtp);
+      console.log("[verify-payment] walkin checkout otp sms result", {
+        bookingId: booking._id.toString(),
+        sent: Boolean(smsSent),
+      });
     }
-
-    // If this payment is a fine (user paid because booking was overdue)
-    if (fine === true || fine === 'true' || fine === 1) {
-      // DO NOT change endTime or set status to active here.
-      // We only generate secondOtp (checkout OTP) and keep booking.status as-is (likely 'overdue').
-
-
-      booking.overdueFinePaid = true;
-      booking.status = 'active';
-
-      // booking.overdueFinePaid = true;
-      if (!booking.secondOtp) {
-        generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
-        booking.secondOtp = generatedOtp;
-        booking.secondOtpExpires = null;
-      } else {
-        generatedOtp = booking.secondOtp;
-      }
-      // booking.secondOtpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
-      // booking.secondOtpExpires = null;
-      // booking.status = "active"
-    }
-
-    let coupon = null;
-
-    if (couponId) {
-      coupon = await Coupon.findById(couponId);
-
-      if (!coupon) {
-        return res.status(400).json({ success: false, message: "Invalid coupon" });
-      }
-
-      // security validation
-      if (coupon.isUsedByVehicle(booking.vehicleNumber)) {
-        return res.status(400).json({ success: false, message: "Coupon already used" });
-      }
-
-      if (!coupon.isValidNow()) {
-        return res.status(400).json({ success: false, message: "Coupon expired" });
-      }
-
-      booking.coupon = {
-        code: coupon.code,
-        discountAmount: discount,
-        couponId: coupon._id,
-        vehicleNumber: booking.vehicleNumber
-
-      };
-    }
-
-    await booking.save();
 
     // create populated BEFORE email use
     const populated = await Booking.findById(booking._id)
@@ -890,13 +828,7 @@ router.post('/verify-payment', protect, async (req, res) => {
       });
     }
 
-    if (coupon) {
-      await markCouponUsed(
-        req.user._id,
-        coupon._id,
-        booking.vehicleNumber
-      );
-    }
+    // Note: coupon usage was already marked atomically inside the transaction above.
 
     //send notification after paid
     if (booking.paymentStatus === 'paid') {

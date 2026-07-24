@@ -316,6 +316,28 @@ slotOverrides: [
 
 parkingSpaceSchema.index({ location: "2dsphere" });
 
+// High-throughput query optimizations:
+// 1. Host space management & admin listing queries
+parkingSpaceSchema.index({
+  owner: 1,
+  isDeleted: 1,
+  createdAt: -1,
+});
+
+// 2. Filtered search (Pink Parking / active spaces)
+parkingSpaceSchema.index({
+  pinkParking: 1,
+  isDeleted: 1,
+  isExpired: 1,
+});
+
+// 3. City and parking type filtering
+parkingSpaceSchema.index({
+  "address.city": 1,
+  parkingType: 1,
+  isDeleted: 1,
+});
+
 // Virtual: discountedPrice based on pricePerHour and discount
 parkingSpaceSchema.virtual('discountedPrice').get(function() {
   const price = Number(this.pricePerHour || 0);

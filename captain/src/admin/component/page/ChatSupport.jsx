@@ -77,9 +77,10 @@ const BookingIcon = () => (
 // ─── Message Bubble (WhatsApp style) ─────────────────────────────────────────
 
 // userId = ticket.userId (the user/buyer on the other side of the chat)
-function Bubble({ msg, captainId, userId }) {
+function Bubble({ msg, captainId, userId, buyerName }) {
   const isFromCaptain = msg.senderRole === "captain" || msg.senderRole === "agent" || msg.senderId === captainId;
-  const isSystem      = msg.senderRole === "system" || msg.senderRole === "ai";
+  const isAI          = msg.senderRole === "ai" || msg.type === "ai";
+  const isSystem      = msg.senderRole === "system";
 
   // Tick state for captain's own messages:
   // "sending" = optimistic (opt- id), "sent" = saved but user hasn't read, "seen" = user has read
@@ -91,10 +92,9 @@ function Bubble({ msg, captainId, userId }) {
     return seenByUser ? "seen" : "sent";
   })();
 
-  // Tick state for incoming user messages (user's own messages from user's perspective)
-  // Show tick on incoming messages to indicate captain has read them
+  // Tick state for incoming user messages
   const userTickState = (() => {
-    if (isFromCaptain || isSystem) return null;
+    if (isFromCaptain || isSystem || isAI) return null;
     if (String(msg._id).startsWith("opt-")) return "sending";
     const readBy = msg.readBy || [];
     const seenByCaptain = readBy.some(id => String(id) === String(captainId));
@@ -103,10 +103,26 @@ function Bubble({ msg, captainId, userId }) {
 
   if (isSystem) {
     return (
-      <div style={{ display: "flex", justifyContent: "center", margin: "6px 0" }}>
-        <span style={{ background: "#fff3cd", color: "#856404", fontSize: 11, fontWeight: 500, padding: "4px 14px", borderRadius: 8, boxShadow: "0 1px 2px rgba(0,0,0,0.1)" }}>
-          {msg.senderRole === "ai" ? "🤖 " : "🔒 "}{msg.message}
+      <div style={{ display: "flex", justifyContent: "center", margin: "8px 0" }}>
+        <span style={{ background: "#fff3cd", color: "#856404", fontSize: 11, fontWeight: 600, padding: "5px 14px", borderRadius: 8, boxShadow: "0 1px 2px rgba(0,0,0,0.08)", textAlign: "center", maxWidth: "85%" }}>
+          🔒 {msg.message}
         </span>
+      </div>
+    );
+  }
+
+  if (isAI) {
+    return (
+      <div style={{ display: "flex", justifyContent: "center", margin: "8px 0" }}>
+        <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#166534", borderRadius: 12, padding: "8px 14px", maxWidth: "85%", boxShadow: "0 1px 2px rgba(0,0,0,0.06)" }}>
+          <p style={{ margin: "0 0 3px", fontSize: 11, fontWeight: 700, color: "#15803d", display: "flex", alignItems: "center", gap: 4 }}>
+            🤖 Parking Support AI
+          </p>
+          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word", color: "#14532d" }}>{msg.message}</p>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 2 }}>
+            <span style={{ fontSize: 10, color: "#15803d", opacity: 0.8 }}>{fmtTime(msg.createdAt)}</span>
+          </div>
+        </div>
       </div>
     );
   }
@@ -125,10 +141,12 @@ function Bubble({ msg, captainId, userId }) {
     );
   }
 
+  const displayName = msg.senderName && msg.senderName !== "User" ? msg.senderName : (buyerName || "Buyer");
+
   return (
     <div style={{ display: "flex", justifyContent: "flex-start", marginBottom: 4, paddingRight: 60 }}>
       <div style={{ background: "#fff", borderRadius: "2px 12px 12px 12px", padding: "7px 10px 5px", maxWidth: "75%", boxShadow: "0 1px 2px rgba(0,0,0,0.13)" }}>
-        <p style={{ margin: "0 0 2px", fontSize: 12, fontWeight: 700, color: "#00a884" }}>{msg.senderName || "User"}</p>
+        <p style={{ margin: "0 0 2px", fontSize: 12, fontWeight: 700, color: "#00a884" }}>{displayName}</p>
         <p style={{ margin: 0, fontSize: 14, color: "#111b21", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{msg.message}</p>
         <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 4, marginTop: 2 }}>
           <span style={{ fontSize: 10, color: "#667781" }}>{fmtTime(msg.createdAt)}</span>
@@ -324,6 +342,7 @@ export default function ChatSupport() {
   const [unread, setUnread]                 = useState({});   // { ticketId: count }
   const [lastMsg, setLastMsg]               = useState({});   // { ticketId: message }
   const [showProfile, setShowProfile]       = useState(false);
+  const [aiDisabled, setAiDisabled]         = useState(false);
 
   const socketRef       = useRef(null);
   const endRef          = useRef(null);
@@ -474,6 +493,7 @@ export default function ChatSupport() {
 
     return () => {
       clearInterval(poll);
+      if (msgPollInterval) clearInterval(msgPollInterval);
       sock.off("connect",         onConnect);
       sock.off("disconnect",      onDisconnect);
       sock.off("connect_error",   onConnectError);
@@ -496,6 +516,7 @@ export default function ChatSupport() {
   // ── Open ticket ───────────────────────────────────────────────────────────────
   const openTicket = useCallback(async (ticket) => {
     setSelectedTicket(ticket);
+    setAiDisabled(Boolean(ticket.aiDisabled));
     setMessages([]);
     setUserTyping(false);
     setInput("");
@@ -554,6 +575,19 @@ export default function ChatSupport() {
       })
       .finally(() => setSending(false));
   }, [input, sending, selectedTicket, captainName, captainId]);
+
+  const handleToggleAi = async () => {
+    if (!selectedTicket) return;
+    const next = !aiDisabled;
+    setAiDisabled(next);
+    setSelectedTicket(prev => prev ? { ...prev, aiDisabled: next } : prev);
+    setTickets(prev => prev.map(t => String(t._id) === String(selectedTicket._id) ? { ...t, aiDisabled: next } : t));
+    try {
+      await api.patch(`/api/chat/${selectedTicket._id}/toggle-ai`, { disable: next });
+    } catch (err) {
+      console.error("[CaptainChat] Toggle AI error:", err);
+    }
+  };
 
   // ── End ticket ────────────────────────────────────────────────────────────────
   const handleEndTicket = async () => {
@@ -754,6 +788,26 @@ export default function ChatSupport() {
                 </button>
               )}
 
+              {!isCurrentClosed && (
+                <button
+                  onClick={handleToggleAi}
+                  title={aiDisabled ? "Click to enable AI bot for this ticket" : "Click to disable AI bot for this ticket"}
+                  style={{
+                    padding: "5px 12px",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    borderRadius: 8,
+                    border: aiDisabled ? "1.5px solid rgba(255,255,255,0.6)" : "1.5px solid #c084fc",
+                    background: aiDisabled ? "rgba(255,255,255,0.15)" : "#7e22ce",
+                    color: "#fff",
+                    cursor: "pointer",
+                    flexShrink: 0,
+                  }}
+                >
+                  {aiDisabled ? "🤖 Enable AI" : "🤖 Disable AI"}
+                </button>
+              )}
+
               {!isCurrentClosed ? (
                 <button onClick={() => setShowEndConfirm(true)} style={{ padding: "5px 12px", fontSize: 12, fontWeight: 700, borderRadius: 8, border: "1.5px solid rgba(255,255,255,0.4)", background: "transparent", color: "#fff", cursor: "pointer", flexShrink: 0 }}>
                   End Chat
@@ -802,7 +856,7 @@ export default function ChatSupport() {
                             </span>
                           </div>
                         )}
-                        <Bubble msg={msg} captainId={captainId} userId={selectedTicket?.userId} />
+                        <Bubble msg={msg} captainId={captainId} userId={selectedTicket?.userId} buyerName={selectedTicket?.userName} />
                       </React.Fragment>
                     );
                   })}

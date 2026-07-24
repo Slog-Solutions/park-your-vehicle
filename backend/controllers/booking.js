@@ -11,6 +11,7 @@ import axios from 'axios';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
 import Rating from '../models/Rating.js';
 import { deleteBookingChatForBooking } from '../bookingchat/bookingChat.service.js';
+import { calculatePrice } from '../utils/pricing.js';
 
 const bookingTimers = new Map();
 const activeOccupancyStatuses = ['active', 'overdue'];
@@ -36,78 +37,6 @@ const getActiveSlotAvailability = async (parkingSpace, vehicleType) => {
   return Math.max(0, baseAvailable - activePayOutCount);
 };
 
-const calculatePrice = ({
-  parking,
-  vehicleType,
-  durationType,
-  startTime,
-  endTime,
-  passType
-}) => {
-
-  const pricing = parking.pricing || {};
-
-  const hours = Math.max(
-    1,
-    Math.ceil((new Date(endTime) - new Date(startTime)) / (1000 * 60 * 60))
-  );
-
-  const days = Math.ceil(hours / 24);
-
-  console.log("CALC INPUT:", { vehicleType, durationType, hours });
-
-  // =====================
-  // HOURLY
-  // =====================
-  if (durationType === "hourly") {
-    const slabs = pricing?.hourly?.[vehicleType]?.slabs;
-
-    if (slabs && slabs.length > 0) {
-      let total = 0;
-
-      for (const slab of slabs) {
-        if (hours > slab.fromHour) {
-          const applicable = Math.min(hours, slab.toHour) - slab.fromHour;
-
-          if (slab.type === "fixed") {
-            total += slab.price;
-          } else {
-            total += applicable * slab.price;
-          }
-        }
-      }
-
-      console.log("SLAB TOTAL:", total);
-
-      if (total > 0) return total;
-    }
-  }
-
-  // =====================
-  // DAY
-  // =====================
-  if (durationType === "day") {
-    const price = pricing?.day?.[vehicleType];
-    if (price) return price * days;
-  }
-
-  // =====================
-  // PASS
-  // =====================
-  if (durationType === "pass") {
-    const price = pricing?.pass?.[passType]?.[vehicleType];
-    if (price) return price;
-  }
-
-  // =====================
-  // FALLBACK
-  // =====================
-  const fallback = hours * (parking.pricePerHour || 0);
-
-  console.log("FALLBACK:", fallback);
-
-  return fallback;
-};
 /* -------------------- controllers -------------------- */
 
 export const createBooking = async (req, res) => {
@@ -271,34 +200,37 @@ const priceAfterDiscount = totalPrice - discountAmount;
     sessionEndAt: parsedEnd,
     });
 
-// Race-condition re-validation safeguard under high concurrency
-const finalOverlapCount = await Booking.countDocuments(overlapQuery);
-if (finalOverlapCount >= totalSpots) {
-  return res.status(400).json({ message: 'Slot was just booked by another user. Please select a different time slot.' });
-}
+    if (durationType === "pass") {
+      booking.isPass = true;
+      booking.passType = passType;
 
-if (durationType === "pass") {
-  booking.isPass = true;
-  booking.passType = passType;
+      // 🔥 generate pass code
+      booking.passCode = Math.random().toString(36).substring(2, 9).toUpperCase();
+      booking.passStart = parsedStart;
 
-  // 🔥 generate pass code
-  booking.passCode = Math.random().toString(36).substring(2, 9).toUpperCase();
+      const days = passType === "weekly" ? 7 : 30;
 
-  booking.passStart = parsedStart;
-
-  const days = passType === "weekly" ? 7 : 30;
-
-  booking.passEnd = new Date(
-    parsedStart.getTime() + days * 24 * 60 * 60 * 1000
-  );
-}
+      booking.passEnd = new Date(
+        parsedStart.getTime() + days * 24 * 60 * 60 * 1000
+      );
+    }
 
     await booking.save();
-await sendNotificationToUser(
-  booking,
-  "Booking Created",
-  "Your parking is booked. Pay now to avoid cancellation."
-);
+
+    // 🔥 Atomic Race-Condition Safeguard:
+    // Re-count overlapping bookings AFTER saving to ensure concurrent requests didn't exceed available spots.
+    // If postSaveCount exceeds totalSpots, atomically roll back this booking.
+    const postSaveOverlapCount = await Booking.countDocuments(overlapQuery);
+    if (postSaveOverlapCount > totalSpots) {
+      await Booking.findByIdAndDelete(booking._id);
+      return res.status(400).json({ message: 'Slot was just booked by another user. Please select a different time slot.' });
+    }
+
+    await sendNotificationToUser(
+      booking,
+      "Booking Created",
+      "Your parking is booked. Pay now to avoid cancellation."
+    );
 
 
 

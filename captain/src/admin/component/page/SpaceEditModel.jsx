@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { toast } from "react-toastify";
 import { api } from "../../../config/api";
 
 const SpaceEditModal = ({ space, onClose, onSave }) => {
@@ -37,27 +38,27 @@ const SpaceEditModal = ({ space, onClose, onSave }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!hasChanges) return alert("No changes to save");
+    if (!hasChanges) return toast.warn("No changes to save");
 
     try {
       await api.put(`/api/admin/parkingspaces/${space._id}`, formData);
-      alert("Updated successfully");
+      toast.success("Updated successfully");
       onSave();
       onClose();
     } catch {
-      alert("Update failed");
+      toast.error("Update failed");
     }
   };
 
   const handleDelete = async () => {
     if (!window.confirm("Delete this parking space?")) return;
     try {
-      await api.delete(`/admin/parkingspaces/${space._id}`);
-      alert("Deleted successfully");
+      await api.delete(`/api/admin/parkingspaces/${space._id}`);
+      toast.success("Deleted successfully");
       onSave();
       onClose();
     } catch {
-      alert("Delete failed");
+      toast.error("Delete failed");
     }
   };
 

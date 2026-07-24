@@ -1,5 +1,6 @@
 // backend/controllers/kyc.js
 import User from '../models/User.js';
+import { uploadBuffer } from '../utils/uploadToCloudinary.js';
 
 export const submitKYC = async (req, res) => {
   try {
@@ -21,9 +22,11 @@ export const submitKYC = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    // In a production environment, you would upload the document to a secure storage
-    // and store the URL instead of the file itself
-    const idDocumentUrl = req.file ? 'document_url_placeholder' : null;
+    let idDocumentUrl = null;
+    if (req.file) {
+      const uploaded = await uploadBuffer(req.file.buffer, 'parkfinder/kyc');
+      idDocumentUrl = uploaded.secure_url;
+    }
 
     user.kycData = {
       fullName,

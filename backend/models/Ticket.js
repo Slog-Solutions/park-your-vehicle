@@ -33,7 +33,7 @@ const ticketSchema = new mongoose.Schema(
       agentPhone: { type: String, default: null },
       assignedAt: { type: Date, default: null },
     },
-    resolvedAt: { type: Date, default: null },
+    aiDisabled: { type: Boolean, default: false },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} }, // bookingId, spotId etc. from your app
   },
   { timestamps: true }
@@ -55,4 +55,9 @@ ticketSchema.virtual("calls", {
 ticketSchema.index({ userId: 1, status: 1 });
 ticketSchema.index({ createdAt: -1 });
 
-export  const Ticket= mongoose.model("Ticket", ticketSchema);
+// High-throughput query optimizations:
+// 1. Captain and Seller queue lookups
+ticketSchema.index({ "metadata.captainId": 1, status: 1, createdAt: -1 });
+ticketSchema.index({ "metadata.sellerId": 1, status: 1, createdAt: -1 });
+
+export const Ticket = mongoose.model("Ticket", ticketSchema);

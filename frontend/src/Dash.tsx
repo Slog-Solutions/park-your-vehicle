@@ -1,8 +1,8 @@
 // Dash.tsx
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { io, Socket } from 'socket.io-client';
+import { getBookingChatSocket } from './bookingchat/services/socket';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { Sidebar } from './components/layout/Sidebar';
 import { BottomNav } from './components/layout/BottomNav';
@@ -64,7 +64,6 @@ function Dash() {
   });
 
   const API_BASE_URL = import.meta.env.VITE_BASE_URL;
-  const socketRef = useRef<Socket | null>(null);
 
   const refreshTicketCount = async () => {
     try {
@@ -83,8 +82,13 @@ function Dash() {
   };
 
   useEffect(() => {
-    const sock = io(import.meta.env.VITE_SOCKET_URL || API_BASE_URL || 'http://localhost:5000');
-    socketRef.current = sock;
+    // Reuse the app-wide booking-chat socket instead of opening a 4th independent
+    // connection — this component only adds its own listeners/room-joins on top of it,
+    // and must NOT disconnect it on cleanup since other components share the same socket.
+    let sock: ReturnType<typeof getBookingChatSocket> | null = null;
+    const onNewBuyerTicket = () => refreshTicketCount();
+    const onBookingChatMessage = () => refreshBuyerChatCount();
+    const onBookingChatUnreadCount = () => refreshBuyerChatCount();
 
     const fetchData = async () => {
       try {
@@ -99,6 +103,16 @@ function Dash() {
         setBookings(bookingsRes.data);
 
         const sellerId = fetchedProvider._id || fetchedProvider.id;
+
+        sock = getBookingChatSocket({
+          id: sellerId,
+          role: 'seller',
+          name: fetchedProvider.name,
+          token,
+        });
+        sock.on('new_buyer_ticket', onNewBuyerTicket);
+        sock.on('booking_chat_message', onBookingChatMessage);
+        sock.on('booking_chat_unread_count', onBookingChatUnreadCount);
         sock.emit('register-provider', { userId: sellerId });
         sock.emit('join-seller', sellerId);
 
@@ -111,12 +125,12 @@ function Dash() {
       }
     };
 
-    sock.on('new_buyer_ticket', () => refreshTicketCount());
-    sock.on('booking_chat_message', () => refreshBuyerChatCount());
-    sock.on('booking_chat_unread_count', () => refreshBuyerChatCount());
-
     fetchData();
-    return () => { sock.disconnect(); socketRef.current = null; };
+    return () => {
+      sock?.off('new_buyer_ticket', onNewBuyerTicket);
+      sock?.off('booking_chat_message', onBookingChatMessage);
+      sock?.off('booking_chat_unread_count', onBookingChatUnreadCount);
+    };
   }, []);
 
   // Refresh count when seller navigates to buyer-chats page

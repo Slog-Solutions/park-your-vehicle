@@ -106,3 +106,17 @@ export const markRead = async (req, res) => {
   await markMessagesRead(req.params.ticketId, (req.user?._id || req.user?.id)?.toString());
   res.json({ success: true });
 };
+
+// PATCH /chat/:ticketId/toggle-ai
+export const toggleAi = async (req, res) => {
+  const { ticketId } = req.params;
+  const { disable } = req.body || {};
+
+  const ticket = await Ticket.findById(ticketId);
+  if (!ticket) return res.status(404).json({ error: "Ticket not found" });
+
+  ticket.aiDisabled = disable !== undefined ? Boolean(disable) : !ticket.aiDisabled;
+  await ticket.save();
+
+  res.json({ success: true, aiDisabled: ticket.aiDisabled });
+};

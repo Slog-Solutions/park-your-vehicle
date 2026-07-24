@@ -153,8 +153,8 @@ const SLOT_FLOWS = {
     slots: ["location", "date", "time"],
     questions: {
       location: "📍 Please tell me your location or area where you need parking.",
-      date:     "📅 What date do you need parking? (e.g. aaj, kal, 10 June)",
-      time:     "⏰ What time do you need the parking spot? (e.g. 5 PM, 18:00, shaam 5 baje)",
+      date: "📅 What date do you need parking? (e.g. aaj, kal, 10 June)",
+      time: "⏰ What time do you need the parking spot? (e.g. 5 PM, 18:00, shaam 5 baje)",
     },
     respond: (slots) =>
       `🅿️ Searching for parking in *${slots.location}* on *${slots.date}* at *${slots.time}*...\n\nPlease open the app → Home → enable Location → tap "Find Parking" to see live available slots near you.`,

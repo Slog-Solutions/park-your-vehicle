@@ -125,7 +125,27 @@ const ChatWindow: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
 
   const canRequestCall = !isClosed && (humanActive || escalated || messages.length >= 6);
 
-  let statusLabel = isClosed ? "Chat Ended" : "AI Support - Online";
+  const [aiDisabled, setAiDisabled]   = useState(Boolean((ticket as any).aiDisabled));
+
+  const handleToggleAi = async () => {
+    const next = !aiDisabled;
+    setAiDisabled(next);
+    const token = localStorage.getItem("token");
+    try {
+      await fetch(`${import.meta.env.VITE_BASE_URL || ""}/api/chat/${ticket._id}/toggle-ai`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ disable: next }),
+      });
+    } catch (err) {
+      console.warn("Toggle AI error:", err);
+    }
+  };
+
+  let statusLabel = isClosed ? "Chat Ended" : aiDisabled ? "🚫 AI Disabled — Live Agent Only" : "AI Support - Online";
   if (!isClosed && agentAssigned)   statusLabel = "Agent " + (ticket.assignedAgent?.agentName ?? "") + " is with you";
   else if (!isClosed && captainLinked) statusLabel = "🛡️ Captain: " + captainName + " is handling your query";
   else if (!isClosed && sellerLinked)  statusLabel = "Host: " + sellerName + " is handling your query";
@@ -173,12 +193,31 @@ const ChatWindow: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
         <span style={{ width: 7, height: 7, borderRadius: "50%", background: statusColor.dot, flexShrink: 0 }} />
         <span style={{ flex: 1 }}>{statusLabel}</span>
         {!isClosed && (
-          <button
-            onClick={() => setShowEndConfirm(true)}
-            style={{ padding: "2px 10px", fontSize: 11, fontWeight: 700, borderRadius: 8, border: "1px solid #fca5a5", background: "#fff1f2", color: "#dc2626", cursor: "pointer" }}
-          >
-            End Chat
-          </button>
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <button
+              type="button"
+              onClick={handleToggleAi}
+              style={{
+                padding: "3px 9px",
+                fontSize: 11,
+                fontWeight: 700,
+                borderRadius: 8,
+                border: aiDisabled ? "1px solid #cbd5e1" : "1px solid #c084fc",
+                background: aiDisabled ? "#f8fafc" : "#faf5ff",
+                color: aiDisabled ? "#64748b" : "#7e22ce",
+                cursor: "pointer",
+              }}
+            >
+              {aiDisabled ? "🤖 Enable AI" : "🤖 Disable AI"}
+            </button>
+
+            <button
+              onClick={() => setShowEndConfirm(true)}
+              style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, borderRadius: 8, border: "1px solid #fca5a5", background: "#fff1f2", color: "#dc2626", cursor: "pointer" }}
+            >
+              End Chat
+            </button>
+          </div>
         )}
       </div>
 

@@ -115,23 +115,81 @@ const AllowedOrigin = [
 // App + HTTP server + Socket.IO
 const app = express();
 
-// Security Middlewares: Helmet & Mongo Sanitize
+// Security Middlewares: Helmet (mongoSanitize is applied after body parsing below,
+// since req.body doesn't exist yet at this point in the middleware chain)
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use(mongoSanitize());
 
-// Rate Limiter for Authentication & Sensitive Endpoints
+// ------------------------------
+// Rate Limiters for Security & DoS Protection
+// ------------------------------
+
+// 1. Global API Limiter (Protects server from general scraping/DDoS)
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 300, // limit each IP to 300 requests per windowMs
+  message: { success: false, message: 'Too many requests from this IP. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// 2. Authentication & Sensitive Auth Limiter (Brute-force protection)
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 20, // limit each IP to 20 auth attempts per windowMs
+  max: 15, // limit each IP to 15 auth attempts per 15 mins
   message: { success: false, message: 'Too many authentication attempts from this IP. Please try again in 15 minutes.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
 
+// 3. Payment & Financial Transactions Limiter (Prevents transaction spam & gateway API abuse)
+const paymentLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 30, // limit each IP to 30 payment operations per 15 mins
+  message: { success: false, message: 'Too many payment requests from this IP. Please wait a few minutes before trying again.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// 4. Booking Creation Limiter (Prevents slot hoarding & double-submit spam)
+const bookingLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 40,
+  message: { success: false, message: 'Too many booking attempts. Please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// 5. Chat & Support Messaging Limiter (Prevents spamming support sockets & endpoints)
+const chatLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000, // 1 minute
+  max: 40,
+  message: { success: false, message: 'Message rate limit exceeded. Please slow down.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Apply rate limiters to sensitive path prefixes
+app.use('/api/', apiLimiter);
+
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 app.use('/api/auth/forgot-password', authLimiter);
 app.use('/api/auth/reset-password', authLimiter);
+app.use('/api/auth/send-otp', authLimiter);
+app.use('/api/auth/verify-otp', authLimiter);
+app.use('/api/auth/resend-otp', authLimiter);
+
+app.use('/api/payment', paymentLimiter);
+app.use('/api/kwik-bbps', paymentLimiter);
+app.use('/api/bbps', paymentLimiter);
+app.use('/api/recharge', paymentLimiter);
+app.use('/api/payouts', paymentLimiter);
+
+app.use('/api/booking', bookingLimiter);
+app.use('/api/bookings', bookingLimiter);
+
+app.use('/api/chat', chatLimiter);
+app.use('/api/support', chatLimiter);
 
 app.use(
  "/uploads",
@@ -145,7 +203,7 @@ const checkCorsOrigin = (origin, cb) => {
   if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/.test(origin)) {
     return cb(null, true);
   }
-  return cb(null, true); // Permissive in dev to guarantee real-time mobile socket sync
+  return cb(new Error('Not allowed by CORS'));
 };
 
 const io = new Server(server, {
@@ -179,10 +237,9 @@ app.use("/api/bbps/webhook", express.raw({ type: "application/json" }));
 // Body parsers
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-// (Keep a second json parser for compatibility with older code)
-app.use(express.json());
-app.use('/api/recharge', rechargeRoutes);
-// Static uploads 
+// Mongo operator-injection sanitization — must run after body parsing so req.body actually exists
+app.use(mongoSanitize());
+// Static uploads
 const uploadsPath = path.join(process.cwd(), 'uploads');
 app.use('/uploads', express.static(uploadsPath));
 
@@ -422,60 +479,10 @@ socket.on("join-provider-bookings", (providerId) => {
     }
   });
 
+  // Socket send_message fallback handler — logs and ignores duplicate saves since REST API handles persistence & broadcast
   socket.on('send_message', async ({ ticketId, message }) => {
     if (!ticketId || !message?.trim()) return;
-    try {
-      const currentSenderId = socket.handshake.auth?.userId || socket.user?._id || socket.user?.id || null;
-      const currentSenderName = socket.handshake.auth?.name || socket.user?.name || "User";
-      const currentSenderRole = socket.handshake.auth?.role || socket.user?.role || "buyer";
-
-      const { userMsg, aiMsg } = await handleIncomingMessage({
-        ticketId,
-        senderId: currentSenderId,
-        senderRole: currentSenderRole,
-        senderName: currentSenderName,
-        message,
-      });
-
-      const ticketDoc = await Ticket.findById(ticketId).lean();
-      const sanitizeMsg = (m) => {
-        if (!m) return null;
-        const p = m.toObject ? m.toObject() : { ...m };
-        return {
-          ...p,
-          _id: p._id ? p._id.toString() : String(Date.now()),
-          ticketId: p.ticketId ? p.ticketId.toString() : String(ticketId),
-          senderId: p.senderId ? p.senderId.toString() : null,
-        };
-      };
-
-      const emitToAllRooms = (msgObj) => {
-        const cleanMsg = sanitizeMsg(msgObj);
-        if (!cleanMsg) return;
-        io.to(`ticket_${ticketId}`).emit('new_message', { message: cleanMsg });
-        if (ticketDoc?.userId) {
-          io.to(`user-${ticketDoc.userId}`).emit('new_message', { message: cleanMsg });
-        }
-        if (ticketDoc?.metadata?.sellerId) {
-          io.to(`seller-${ticketDoc.metadata.sellerId}`).emit('new_message', { message: cleanMsg });
-        }
-        if (ticketDoc?.metadata?.captainId) {
-          io.to(`captain-${ticketDoc.metadata.captainId}`).emit('new_message', { message: cleanMsg });
-        }
-        if (ticketDoc?.metadata?.captainHiredId && ticketDoc.metadata.captainHiredId !== ticketDoc.metadata.captainId) {
-          io.to(`captain-${ticketDoc.metadata.captainHiredId}`).emit('new_message', { message: cleanMsg });
-        }
-      };
-
-      emitToAllRooms(userMsg);
-      if (aiMsg) {
-        setTimeout(() => {
-          emitToAllRooms(aiMsg);
-        }, 800);
-      }
-    } catch (e) {
-      console.error('[Support Socket] send_message error:', e.message);
-    }
+    console.log('[Support Socket] send_message event received via socket (REST is persistence authority)');
   });
 
   socket.on('leave_ticket', ({ ticketId }) => {

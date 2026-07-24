@@ -45,23 +45,32 @@ export const markMessagesRead = async (ticketId, userId) => {
 };
 
 export const handleIncomingMessage = async ({ ticketId, senderId, senderRole, senderName, message }) => {
-  const userMsg = await saveMessage({ ticketId, senderId, senderRole, senderName, message });
+  const ticket = await Ticket.findById(ticketId).lean();
+
+  let resolvedName = senderName;
+  if ((!resolvedName || resolvedName === "User") && ticket?.userName) {
+    resolvedName = ticket.userName;
+  }
+
+  const userMsg = await saveMessage({ ticketId, senderId, senderRole, senderName: resolvedName, message });
 
   // Non-buyer senders never trigger the AI bot
   if (senderRole === "agent" || senderRole === "seller" || senderRole === "captain" || senderRole === "ai" || senderRole === "system") {
     return { userMsg, aiMsg: null, escalated: false };
   }
 
-  const ticket = await Ticket.findById(ticketId).lean();
-
-  // Skip AI if a human agent is explicitly assigned or if a human (agent, captain, seller) has already replied
+  // Skip AI if user disabled AI, or a human agent is assigned, or a human has replied, or system escalation has ALREADY been sent once for this ticket
   const agentAlreadyAssigned = ticket?.assignedAgent?.agentId;
   const humanMsgExists = await Message.exists({
     ticketId,
     senderRole: { $in: ["agent", "captain", "seller"] }
   });
+  const systemMsgExists = await Message.exists({
+    ticketId,
+    senderRole: "system"
+  });
 
-  if (agentAlreadyAssigned || humanMsgExists) {
+  if (ticket?.aiDisabled || agentAlreadyAssigned || humanMsgExists || systemMsgExists) {
     return { userMsg, aiMsg: null, escalated: false };
   }
 

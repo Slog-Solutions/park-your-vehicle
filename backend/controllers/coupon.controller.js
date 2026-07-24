@@ -237,22 +237,27 @@ export const applyCoupon = async (req, res) => {
 };
 
 // MARK COUPON USED
-export const markCouponUsed = async (userId, couponId, vehicleNumber) => {
+export const markCouponUsed = async (userId, couponId, vehicleNumber, options = {}) => {
   try {
     if (!couponId) return;
 
-    await Coupon.findByIdAndUpdate(couponId, {
-      $inc: { usedCount: 1 },
-      $push: {
-        usedBy: {
-          user: userId,
-          vehicleNumber: vehicleNumber.toUpperCase(),
-          usedAt: new Date(),
+    await Coupon.findByIdAndUpdate(
+      couponId,
+      {
+        $inc: { usedCount: 1 },
+        $push: {
+          usedBy: {
+            user: userId,
+            vehicleNumber: vehicleNumber.toUpperCase(),
+            usedAt: new Date(),
+          },
         },
       },
-    });
+      options.session ? { session: options.session } : undefined
+    );
   } catch (err) {
     console.error("Coupon usage update failed:", err);
+    if (options.session) throw err; // inside a transaction, a failed update must abort the commit
   }
 };
 

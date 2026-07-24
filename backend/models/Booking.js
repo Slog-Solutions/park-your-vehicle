@@ -331,6 +331,32 @@ bookingSchema.index({
   endTime: 1,
 });
 
+// High-throughput query optimizations:
+// 1. Slot overlap queries in createBooking
+bookingSchema.index({
+  parkingSpace: 1,
+  vehicleType: 1,
+  status: 1,
+  paymentStatus: 1,
+  startTime: 1,
+  sessionEndAt: 1,
+});
+
+// 2. Provider revenue and settlement aggregations
+bookingSchema.index({
+  providerId: 1,
+  status: 1,
+  paymentStatus: 1,
+  createdAt: -1,
+});
+
+// 3. User active/recent booking lookups
+bookingSchema.index({
+  user: 1,
+  status: 1,
+  createdAt: -1,
+});
+
 // keep existing model name if already registered
 export default mongoose.models.parkfindersecondBooking ||
   mongoose.model('parkfindersecondBooking', bookingSchema);

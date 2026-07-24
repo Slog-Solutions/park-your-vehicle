@@ -2,18 +2,19 @@ import React, { useState, useEffect } from "react";
 import { api } from "../../../config/api";
 import { toast } from "react-toastify";
 
+// ParkingSpace.status is lowercase on the backend (models/ParkingSpace.js): 'pending' | 'approved' | 'rejected' | ...
 const statusConfig = {
-  PENDING: {
+  pending: {
     label: "Pending",
     dot: "bg-amber-400",
     badge: "bg-amber-50 text-amber-600 border-amber-200",
   },
-  APPROVED: {
+  approved: {
     label: "Approved",
     dot: "bg-green-400",
     badge: "bg-green-50 text-green-600 border-green-200",
   },
-  REJECTED: {
+  rejected: {
     label: "Rejected",
     dot: "bg-red-400",
     badge: "bg-red-50 text-red-500 border-red-200",
@@ -56,7 +57,7 @@ function AdminRequest() {
   // The Actual API Call
   const handleAdminAction = async (item) => {
     // If it's still pending, the user hasn't toggled a radio button yet
-    if (item.status === "PENDING") {
+    if (item.status === "pending") {
       toast.warn("Please select 'Approve' or 'Reject' first");
       return;
     }
@@ -89,9 +90,9 @@ function AdminRequest() {
   // Dynamic counts for tabs
   const counts = {
     ALL: data.length,
-    PENDING: data.filter((d) => d.status === "PENDING").length,
-    APPROVED: data.filter((d) => d.status === "APPROVED").length,
-    REJECTED: data.filter((d) => d.status === "REJECTED").length,
+    pending: data.filter((d) => d.status === "pending").length,
+    approved: data.filter((d) => d.status === "approved").length,
+    rejected: data.filter((d) => d.status === "rejected").length,
   };
 
   if (loading)
@@ -114,13 +115,13 @@ function AdminRequest() {
         
         {/* Header */}
         <div className="mb-6">
-          <h2 className="text-2xl font-bold text-gray-800">Canteen Requests</h2>
+          <h2 className="text-2xl font-bold text-gray-800">Parking Space Requests</h2>
           <p className="text-sm text-gray-500">Review and manage registration requests</p>
         </div>
 
         {/* Tabs */}
         <div className="flex gap-3 mb-6 flex-wrap">
-          {["ALL", "PENDING", "APPROVED", "REJECTED"].map((tab) => (
+          {["ALL", "pending", "approved", "rejected"].map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -131,7 +132,7 @@ function AdminRequest() {
                   : "bg-white text-gray-600 border-gray-200 hover:border-gray-300"
               }`}
             >
-              {tab}
+              {tab === "ALL" ? "ALL" : tab.toUpperCase()}
               <span className={`text-[10px] px-2 py-0.5 rounded-full ${activeTab === tab ? "bg-white/20" : "bg-gray-100"}`}>
                 {counts[tab]}
               </span>
@@ -150,7 +151,7 @@ function AdminRequest() {
               <table className="w-full">
                 <thead>
                   <tr className="border-b bg-gray-50/50">
-                    {["Canteen", "Location", "Mobile", "Hours", "Status", "Action"].map((h) => (
+                    {["Parking Space", "Address", "Owner Contact", "Spots / Price", "Status", "Action"].map((h) => (
                       <th key={h} className="px-5 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-wider">
                         {h}
                       </th>
@@ -160,22 +161,24 @@ function AdminRequest() {
 
                 <tbody className="divide-y divide-gray-100">
                   {filteredData.map((item) => {
-                    const cfg = statusConfig[item.status] || statusConfig.PENDING;
-                    
-                    // We check if the item is PENDING in the REAL data (not the local toggle)
-                    // If your backend changes status after save, it will stop being "Pending"
-                    const isEditable = item.status === "PENDING" || item.status === "APPROVED" || item.status === "REJECTED";
+                    const cfg = statusConfig[item.status] || statusConfig.pending;
+                    const address = item.address
+                      ? [item.address.street, item.address.city, item.address.state].filter(Boolean).join(", ")
+                      : "—";
 
                     return (
                       <tr key={item._id} className="hover:bg-gray-50/50 transition-colors">
                         <td className="px-5 py-4">
-                          <div className="font-bold text-gray-800">{item.canteenName}</div>
+                          <div className="font-bold text-gray-800">{item.title}</div>
                           <div className="text-xs text-gray-400 truncate max-w-[150px]">{item.description}</div>
                         </td>
-                        <td className="px-5 py-4 text-sm text-gray-600">{item.location}</td>
-                        <td className="px-5 py-4 text-sm text-gray-600">{item.mobileNumber}</td>
+                        <td className="px-5 py-4 text-sm text-gray-600">{address}</td>
                         <td className="px-5 py-4 text-sm text-gray-600">
-                          {item.openingTime} – {item.closingTime}
+                          <div>{item.owner?.name}</div>
+                          <div className="text-xs text-gray-400">{item.owner?.phone}</div>
+                        </td>
+                        <td className="px-5 py-4 text-sm text-gray-600">
+                          {item.totalSpots} spots · ₹{item.pricePerHour ?? "—"}/hr
                         </td>
 
                         {/* Status Column with Radio Toggles */}
@@ -189,7 +192,7 @@ function AdminRequest() {
                             {/* Show decision radio buttons only if status is PENDING */}
                             {/* Note: You can change this logic if you want to allow re-editing approved ones */}
                             <div className="flex gap-3 mt-1">
-                              {["APPROVED", "REJECTED"].map((s) => (
+                              {["approved", "rejected"].map((s) => (
                                 <label key={s} className="flex items-center gap-1.5 text-[11px] cursor-pointer text-gray-500 hover:text-gray-800">
                                   <input
                                     type="radio"
@@ -198,7 +201,7 @@ function AdminRequest() {
                                     checked={item.status === s}
                                     onChange={() => handleLocalStatusChange(item._id, s)}
                                   />
-                                  {s === "APPROVED" ? "Approve" : "Reject"}
+                                  {s === "approved" ? "Approve" : "Reject"}
                                 </label>
                               ))}
                             </div>

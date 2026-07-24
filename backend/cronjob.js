@@ -4,18 +4,20 @@ import UserToken from './models/UserToken.js';
 import NotificationService from './service/NotificationService.js';
 
 
-export const sendNotificationToUser = async (booking, title, body) => {
+// tokensOverride lets callers that already batch-fetched tokens for many bookings
+// (e.g. the reminder cron below) skip a redundant per-booking DB round trip.
+export const sendNotificationToUser = async (booking, title, body, tokensOverride = null) => {
   if (!booking.user) return;
 
   try {
     const userId = booking.user?._id || booking.user;
 
-    const rawTokens = (await UserToken.find({ userId }).select('token -_id'))
-      .map(t => t.token)
-      .filter(Boolean);
+    const rawTokens = Array.isArray(tokensOverride)
+      ? tokensOverride
+      : (await UserToken.find({ userId }).select('token -_id')).map(t => t.token);
 
     // ✅ Deduplicate tokens so a user never receives multiple copies of the same notification
-    const tokens = [...new Set(rawTokens)];
+    const tokens = [...new Set(rawTokens.filter(Boolean))];
 
     if (!tokens.length) return;
 
@@ -52,6 +54,22 @@ export const startBookingReminderCron = () => {
       const bookings = await Booking.find({
         status: { $in: ['accepted', 'active', 'overdue'] }
       }).populate('user', 'name email');
+
+      // Prefetch device tokens for every candidate user in one query instead of
+      // re-querying UserToken per notification send inside the loop below.
+      const candidateUserIds = [...new Set(
+        bookings.map(b => String(b.user?._id || b.user || '')).filter(Boolean)
+      )];
+      const tokenDocs = candidateUserIds.length
+        ? await UserToken.find({ userId: { $in: candidateUserIds } }).select('userId token -_id')
+        : [];
+      const tokensByUser = new Map();
+      for (const doc of tokenDocs) {
+        const key = String(doc.userId);
+        if (!tokensByUser.has(key)) tokensByUser.set(key, []);
+        tokensByUser.get(key).push(doc.token);
+      }
+      const getCachedTokens = (b) => tokensByUser.get(String(b?.user?._id || b?.user || '')) || [];
 
       for (const booking of bookings) {
 
@@ -123,7 +141,8 @@ const minutesAfterEnd = Math.floor(
           await sendNotificationToUser(
             booking,
             "Check-in Reminder",
-            "Your parking starts in 5 minutes."
+            "Your parking starts in 5 minutes.",
+            getCachedTokens(booking)
           );
 
           booking.checkinReminderSent = true;
@@ -147,7 +166,8 @@ const minutesAfterEnd = Math.floor(
             await sendNotificationToUser(
               booking,
               "Booking Cancelled",
-              "You did not check-in on time."
+              "You did not check-in on time.",
+              getCachedTokens(booking)
             );
 
             // ✅ Emit socket events so apps update realtime
@@ -188,7 +208,8 @@ const minutesAfterEnd = Math.floor(
           await sendNotificationToUser(
             booking,
             "Checkout Reminder",
-            `Your parking will end in ${reminderTime} minutes.`
+            `Your parking will end in ${reminderTime} minutes.`,
+            getCachedTokens(booking)
           );
 
           booking.checkoutReminderSent = true;
@@ -218,7 +239,8 @@ if (minutesAfterEnd >= GRACE_MINUTES) {
     await sendNotificationToUser(
       fresh,
       "Overdue Started",
-      "Your parking session exceeded grace time. Please pay fine."
+      "Your parking session exceeded grace time. Please pay fine.",
+      getCachedTokens(fresh)
     );
 
     // ✅ Emit socket events for realtime update
@@ -266,7 +288,8 @@ if (
       await sendNotificationToUser(
         booking,
         "Overdue Alert",
-        "Your booking is overdue. Pay now to avoid additional fine."
+        "Your booking is overdue. Pay now to avoid additional fine.",
+        getCachedTokens(booking)
       );
 
       console.log("Overdue reminder sent:", booking._id, "at", minutesAfterEnd);
@@ -287,7 +310,8 @@ if (
   await sendNotificationToUser(
     booking,
     "Grace Period Started",
-    "You have 10 minutes to checkout before fine applies."
+    "You have 10 minutes to checkout before fine applies.",
+    getCachedTokens(booking)
   );
 
   booking.graceNotified = true;

@@ -52,6 +52,6 @@ router.get('/status', protect, getKYCStatus);
 
 router.get('/admin', protect,adminOnly, getAllKYCSubmissions);
 // router.put('/admin/update-kyc-status',protect, updateKYCStatus);
-router.post('/admin/approve/:selectedKycId', protect,approveKYCSubmission);
+router.post('/admin/approve/:selectedKycId', protect, adminOnly, approveKYCSubmission);
 
 export default router;    

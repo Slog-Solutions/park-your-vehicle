@@ -225,14 +225,7 @@ export const useChat = (
     setMessages((prev) => [...prev, optMsg]);
 
     try {
-      const sock = socketRef.current;
-
-      // Emit via socket if connected (server will broadcast to all rooms)
-      if (sock?.connected) {
-        sock.emit("send_message", { ticketId: tid, message: message.trim() });
-      }
-
-      // Also call REST — this triggers AI reply & is the source of truth
+      // Call REST — single source of truth: saves to DB and broadcasts socket event to all rooms
       const res = await chatApi.sendMessage(tid, message.trim());
 
       if (res?.message) {
