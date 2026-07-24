@@ -3,6 +3,7 @@ import { getCaptainParkingSpaces, hireCaptain, getAppliedCaptainUsers } from "..
 import { upload } from "../middleware/upload.js";
 import { protect } from '../middleware/auth.js';
 import HiredCaptain from '../models/captain.models.js';
+import ParkingSpace from '../models/ParkingSpace.js';
 
 const router =  express.Router()
 router.get("/hire-captain", protect, getAppliedCaptainUsers);
