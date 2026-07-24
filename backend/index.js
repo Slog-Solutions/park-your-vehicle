@@ -114,7 +114,7 @@ const AllowedOrigin = [
   process.env.FRONTEND_DEV_URL,
   process.env.ALB_URL,
   'http://parkyourvehicle.slogsolutions.com',
-  'https://parkyourvehicle.slogsolution.com',
+  'https://parkyourvehicle.slogsolutions.com',
   'http://localhost:5174',
   'http://localhost:5173',
   'http://localhost:3000',
