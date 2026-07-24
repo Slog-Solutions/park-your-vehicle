@@ -209,16 +209,27 @@ router.post("/webhook", async (req, res) => {
 
     const event = JSON.parse(req.body.toString());
     
-    if (event.event === "payment.captured") {
+    // qr_code.credited fires for UPI QR payments (no Razorpay order involved).
+    // Its notes live on the QR CODE entity, not the payment entity — Razorpay
+    // does not copy them onto payment.notes — so without this branch a QR
+    // payment.captured event (if it fires at all) carries no bookingId and is
+    // silently dropped below, taking the customer's money with the booking
+    // never confirmed.
+    if (event.event === "payment.captured" || event.event === "qr_code.credited") {
 
-  const payment = event.payload.payment.entity;
+  const payment = event.payload.payment?.entity;
+  if (!payment) return res.status(200).json({ received: true });
 
-  const bookingId = payment.notes?.bookingId;
-  const type = payment.notes?.type || "normal";
+  const bookingId = payment.notes?.bookingId || event.payload.qr_code?.entity?.notes?.bookingId;
+  const type = payment.notes?.type || event.payload.qr_code?.entity?.notes?.type || "normal";
 
   if (!bookingId) return res.status(200).json({ received: true });
 
-  const record = await PaymentRecord.findOne({ razorpayOrderId: payment.order_id });
+  // QR payments have no Razorpay order — only look up a PaymentRecord when
+  // there's an order id to key off of.
+  const record = payment.order_id
+    ? await PaymentRecord.findOne({ razorpayOrderId: payment.order_id })
+    : null;
   if (record && record.webhookProcessed) {
     return res.status(200).json({ received: true });
   }
@@ -705,12 +716,20 @@ router.post('/initiate-payment', protect, async (req, res) => {
     const capacity = getCapacity(parking, booking.vehicleType);
 
     // 🔥 TIME-BASED CHECK
+    // Count paid AND pending-payment bookings (mirrors holdSlot's capacity
+    // gate) so this pre-check doesn't miss slots already claimed by another
+    // buyer's in-flight payment. Excludes this booking's own id since it is
+    // itself pending at this point. This is an early, friendly rejection only
+    // — once a payment is actually captured it is always honored (see
+    // verify-payment / webhook), so this check never causes a paid customer
+    // to be denied a confirmed booking.
     const overlappingCount = await Booking.countDocuments({
+      _id: { $ne: booking._id },
       parkingSpace: booking.parkingSpace,
       startTime: { $lt: booking.endTime },
       endTime: { $gt: booking.startTime },
-      status: "accepted",
-      paymentStatus: "paid",
+      status: { $in: ["accepted", "active", "overdue"] },
+      paymentStatus: { $in: ["paid", "pending"] },
     });
 
     if (overlappingCount >= capacity) {

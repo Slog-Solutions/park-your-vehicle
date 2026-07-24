@@ -33,14 +33,17 @@ const emitBookingUpdate = async (bookingId) => {
 // Mark a booking paid from a captured Razorpay payment. This is the reconciler
 // safety net for the rare case where BOTH the client verify-payment AND the
 // webhook failed to run. It mirrors the essential "confirm booking" transition.
-const rescueBooking = async (booking, record, capturedPayment) => {
+// `type` is a plain string ('fine' | 'normal' | ...) — callers resolve it from
+// whatever source they have (PaymentRecord.type for order-based payments, or
+// which QR field matched for QR-based payments).
+const rescueBooking = async (booking, type, capturedPayment) => {
   if (booking.paymentStatus !== 'paid') {
     booking.paymentStatus = 'paid';
     booking.paymentMethod = 'razorpay';
     booking.paymentId = capturedPayment.id;
     if (capturedPayment.amount) booking.totalPrice = capturedPayment.amount / 100;
 
-    if (record.type === 'fine') {
+    if (type === 'fine') {
       booking.overdueFinePaid = true;
       if (booking.status === 'overdue') booking.status = 'active';
     } else if (!['active', 'overdue', 'completed', 'cancelled'].includes(booking.status)) {
@@ -49,35 +52,27 @@ const rescueBooking = async (booking, record, capturedPayment) => {
     await booking.save();
   }
 
-  record.status = 'captured';
-  record.razorpayPaymentId = capturedPayment.id;
-  record.webhookProcessed = true;
-  record.verifyProcessed = true;
-  await record.save();
-
   console.log(`[Reconciler] ✅ Rescued orphan payment ${capturedPayment.id} -> booking ${booking._id} marked paid`);
   await emitBookingUpdate(booking._id);
 };
 
-const refundOrphan = async (booking, record, capturedPayment) => {
+const refundOrphan = async (booking, capturedPayment, reasonBookingId) => {
   try {
     const refund = await razorpay.payments.refund(capturedPayment.id, {
       amount: capturedPayment.amount,
       speed: 'optimum',
-      notes: { reason: 'auto_refund_orphan_payment', bookingId: String(record.bookingId) },
+      notes: { reason: 'auto_refund_orphan_payment', bookingId: String(reasonBookingId) },
     });
-    record.status = 'refund_pending';
-    record.razorpayPaymentId = capturedPayment.id;
-    record.metadata = { ...(record.metadata || {}), refundId: refund.id };
-    await record.save();
 
     if (booking && booking.paymentStatus !== 'refunded') {
       booking.paymentStatus = 'refunded';
       booking.status = 'cancelled';
       await booking.save();
     }
-    console.log(`[Reconciler] ↩ Refunded orphan payment ${capturedPayment.id} (booking missing/cancelled): ${refund.id}`);
+    console.log(`[Reconciler] ↩ Refunded orphan payment ${capturedPayment.id} (booking cancelled/gone): ${refund.id}`);
   } catch (refundErr) {
+    // Razorpay rejects a refund that would exceed the captured amount, so this
+    // also safely no-ops if a partial/prior refund already covers the payment.
     console.error(`[Reconciler] Failed to refund ${capturedPayment.id}:`, refundErr.message || refundErr);
   }
 };
@@ -94,18 +89,25 @@ const findCapturedPayment = async (orderId) => {
   }
 };
 
-const reconcileOnce = async () => {
-  // Records old enough that the webhook + client callback have had time to run,
-  // but still not in a terminal state — these are the candidates to reconcile.
-  const cutoff = new Date(Date.now() - 5 * 60 * 1000);
-  const staleCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+// Find the captured payment (if any) against a Razorpay QR code.
+const findCapturedQrPayment = async (qrCodeId) => {
+  try {
+    const res = await razorpay.qrCode.fetchAllPayments(qrCodeId);
+    const items = res?.items || [];
+    return items.find((p) => p.status === 'captured') || null;
+  } catch (e) {
+    console.warn(`[Reconciler] qrCode.fetchAllPayments failed for ${qrCodeId}:`, e.message);
+    return null;
+  }
+};
 
+// Order-based flow (initiate-payment / verify-payment / webhook): reconciled
+// via the PaymentRecord created at order-creation time.
+const reconcileOrderPayments = async (cutoff, staleCutoff) => {
   const pending = await PaymentRecord.find({
     status: { $in: ['created', 'captured'] },
     createdAt: { $lte: cutoff },
   }).limit(100);
-
-  if (!pending.length) return;
 
   for (const record of pending) {
     try {
@@ -124,26 +126,81 @@ const reconcileOnce = async () => {
       const capturedPayment = await findCapturedPayment(record.razorpayOrderId);
 
       if (capturedPayment) {
-        // Money WAS captured at Razorpay.
         if (booking && booking.status !== 'cancelled') {
-          await rescueBooking(booking, record, capturedPayment); // recover the payment
+          await rescueBooking(booking, record.type, capturedPayment);
         } else {
-          await refundOrphan(booking, record, capturedPayment);  // booking gone/cancelled → refund
+          await refundOrphan(booking, capturedPayment, record.bookingId);
         }
+        record.status = 'captured';
+        record.razorpayPaymentId = capturedPayment.id;
+        record.webhookProcessed = true;
+        record.verifyProcessed = true;
+        await record.save();
       } else if (record.createdAt <= staleCutoff && record.status === 'created') {
         // No payment ever captured and the order is a day old → abandoned checkout.
         record.status = 'failed';
         await record.save();
       }
     } catch (err) {
-      console.error(`[Reconciler] error on record ${record._id}:`, err.message || err);
+      console.error(`[Reconciler] order record error ${record._id}:`, err.message || err);
     }
   }
 };
 
+// QR-based flow (create-qr / create-buyer-qr / create-fine-qr): these payments
+// have no Razorpay order and never get a PaymentRecord, so the webhook
+// (qr_code.credited) is normally the only confirmation path. This sweep is the
+// missing safety net — poll Razorpay directly for each outstanding QR.
+const reconcileQrPayments = async (cutoff) => {
+  const candidates = await Booking.find({
+    $or: [{ qrCodeId: { $ne: null } }, { fineQrId: { $ne: null } }],
+    paymentStatus: { $nin: ['paid', 'refunded'] },
+    createdAt: { $lte: cutoff },
+  }).limit(100);
+
+  for (const booking of candidates) {
+    try {
+      if (booking.fineQrId) {
+        const capturedPayment = await findCapturedQrPayment(booking.fineQrId);
+        if (capturedPayment) {
+          if (booking.status !== 'cancelled') {
+            await rescueBooking(booking, 'fine', capturedPayment);
+          } else {
+            await refundOrphan(booking, capturedPayment, booking._id);
+          }
+          continue;
+        }
+      }
+      if (booking.qrCodeId) {
+        const capturedPayment = await findCapturedQrPayment(booking.qrCodeId);
+        if (capturedPayment) {
+          if (booking.status !== 'cancelled') {
+            await rescueBooking(booking, 'normal', capturedPayment);
+          } else {
+            await refundOrphan(booking, capturedPayment, booking._id);
+          }
+        }
+      }
+    } catch (err) {
+      console.error(`[Reconciler] QR booking error ${booking._id}:`, err.message || err);
+    }
+  }
+};
+
+const reconcileOnce = async () => {
+  // Records/bookings old enough that the webhook + client callback have had
+  // time to run, but still not in a terminal state — these are the candidates.
+  const cutoff = new Date(Date.now() - 5 * 60 * 1000);
+  const staleCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+  await reconcileOrderPayments(cutoff, staleCutoff);
+  await reconcileQrPayments(cutoff);
+};
+
 export const startOrphanPaymentWorker = () => {
-  // Reconcile every 5 minutes: rescue captured-but-unconfirmed payments,
-  // refund captured payments whose booking is gone, expire abandoned orders.
+  // Reconcile every 5 minutes: rescue captured-but-unconfirmed payments
+  // (order-based AND QR-based), refund captured payments whose booking was
+  // cancelled, and expire abandoned orders.
   cron.schedule('*/5 * * * *', async () => {
     try {
       await reconcileOnce();
