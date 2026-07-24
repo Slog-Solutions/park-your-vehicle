@@ -1,30 +1,33 @@
 import { handleIncomingMessage, getMessages as fetchMessages, markMessagesRead } from "./chat.service.js";
 import { Ticket } from "../../../models/Ticket.js";
+import { canAccessTicket } from "../shared/access.js";
 
 const VALID_ROLES = ["buyer", "seller", "agent", "captain", "ai", "system"];
 
-const resolveRole = (user) => {
+// Resolves the role a message should be recorded under. Many accounts (test
+// accounts, and even real captains) carry isCaptain:true while ALSO being the
+// buyer/seller who owns a given ticket — e.g. a captain's own account used to
+// file a support request. If we resolved role from isCaptain alone, every
+// message that account ever sends — including replies to its OWN ticket —
+// would be mislabeled "captain", which both mis-renders the chat (every
+// bubble shows as the support side) and silently disables the AI bot for
+// that buyer (handleIncomingMessage never triggers AI for senderRole
+// "captain"). So ticket ownership always wins over the isCaptain flag.
+const resolveRole = (user, ticket) => {
+  const uid = (user?._id || user?.id)?.toString();
+  const isOwner = uid && ticket?.userId?.toString() === uid;
+  const isLinkedSeller = uid && ticket?.metadata?.sellerId?.toString() === uid;
+
+  if (isOwner) return ticket.userRole === "seller" ? "seller" : "buyer";
+  if (isLinkedSeller) return "seller";
+
   // Captain users have isCaptain:true on the User model, not necessarily role:"captain"
   if (user?.isCaptain || user?.isCaptainHired) return "captain";
   const r = user?.role;
   return VALID_ROLES.includes(r) ? r : "buyer";
 };
 
-const isAllowed = async (ticket, user) => {
-  const uid = (user?._id || user?.id)?.toString();
-  if (!uid) return false;
-
-  const owner        = ticket.userId?.toString() === uid;
-  const staff        = user?.role === "agent" || user?.role === "admin" || user?.isAdmin;
-  const linkedSeller = ticket?.metadata?.sellerId?.toString() === uid;
-
-  // Captains (isCaptain:true on the User model) are area support workers.
-  // Area-level filtering is already enforced by getCaptainQueue when fetching
-  // tickets, so any authenticated captain may read/write tickets they can see.
-  const isCaptainUser = user?.isCaptain || user?.isCaptainHired;
-
-  return owner || staff || linkedSeller || isCaptainUser;
-};
+const isAllowed = async (ticket, user) => canAccessTicket(ticket, user);
 
 // GET /chat/:ticketId/messages
 export const getMessages = async (req, res) => {
@@ -52,7 +55,7 @@ export const sendMessage = async (req, res) => {
   const { userMsg, aiMsg } = await handleIncomingMessage({
     ticketId,
     senderId: (req.user?._id || req.user?.id)?.toString(),
-    senderRole: resolveRole(req.user),
+    senderRole: resolveRole(req.user, ticket),
     senderName: req.user?.name || req.user?.email || "User",
     message,
   });
@@ -103,7 +106,12 @@ export const sendMessage = async (req, res) => {
 
 // PATCH /chat/:ticketId/read
 export const markRead = async (req, res) => {
-  await markMessagesRead(req.params.ticketId, (req.user?._id || req.user?.id)?.toString());
+  const { ticketId } = req.params;
+  const ticket = await Ticket.findById(ticketId).lean();
+  if (!ticket) return res.status(404).json({ error: "Ticket not found" });
+  if (!await isAllowed(ticket, req.user)) return res.status(403).json({ error: "Forbidden" });
+
+  await markMessagesRead(ticketId, (req.user?._id || req.user?.id)?.toString());
   res.json({ success: true });
 };
 
@@ -114,8 +122,13 @@ export const toggleAi = async (req, res) => {
 
   const ticket = await Ticket.findById(ticketId);
   if (!ticket) return res.status(404).json({ error: "Ticket not found" });
+  if (!await isAllowed(ticket, req.user)) return res.status(403).json({ error: "Forbidden" });
 
   ticket.aiDisabled = disable !== undefined ? Boolean(disable) : !ticket.aiDisabled;
+  if (!ticket.aiDisabled) {
+    // When enabling AI bot: clear assignedAgent so AI bot takes over responses
+    ticket.assignedAgent = { agentId: null, agentName: null, agentPhone: null, assignedAt: null };
+  }
   await ticket.save();
 
   res.json({ success: true, aiDisabled: ticket.aiDisabled });

@@ -111,6 +111,7 @@ const defaultCollect = (): CollectState => ({
 
 /* ═══════════════════════════════════════════════════ */
 const WalkInList = () => {
+  const socket = useSocket();
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<StatusFilter>("all");
@@ -146,7 +147,40 @@ const WalkInList = () => {
   const [collectMap, setCollectMap] = useState<Record<string, CollectState>>({});
   const qrTimers = useRef<Record<string, ReturnType<typeof setInterval>>>({});
   const otpInputRef = useRef<HTMLInputElement>(null);
-  const socket = useSocket();
+  const [editingPhoneId, setEditingPhoneId] = useState<string | null>(null);
+  const [editPhoneValue, setEditPhoneValue] = useState("");
+  const [savingPhoneId, setSavingPhoneId] = useState<string | null>(null);
+
+  const handleStartEditPhone = (b: any) => {
+    setEditingPhoneId(b._id);
+    setEditPhoneValue(b.contactNumber || "");
+  };
+
+  const handleSavePhone = async (bookingId: string) => {
+    if (!editPhoneValue || editPhoneValue.trim().length < 10) {
+      alert("Please enter a valid 10-digit mobile number");
+      return;
+    }
+
+    try {
+      setSavingPhoneId(bookingId);
+      const res = await api.put(`/booking/${bookingId}/contact-number`, {
+        contactNumber: editPhoneValue.trim()
+      });
+
+      if (res.data?.success || res.status === 200) {
+        setBookings(prev => prev.map(b => b._id === bookingId ? { ...b, contactNumber: editPhoneValue.trim() } : b));
+        setEditingPhoneId(null);
+        // Automatically dispatch fresh OTP to updated contact number & display input
+        sendOtp(bookingId, "checkout", true);
+      }
+    } catch (err: any) {
+      console.error("Error updating phone:", err);
+      alert(err.response?.data?.message || "Failed to update phone number");
+    } finally {
+      setSavingPhoneId(null);
+    }
+  };
 
   /* ── fetch ── */
   const fetchBookings = useCallback(async () => {
@@ -213,6 +247,7 @@ const WalkInList = () => {
         if (qrTimers.current[updated._id]) clearInterval(qrTimers.current[updated._id]);
       }
     };
+    if (!socket) return;
     socket.on("booking-updated", handler);
     return () => socket.off("booking-updated", handler);
   }, [socket]);
@@ -334,7 +369,7 @@ const WalkInList = () => {
   const sendOtp = async (id: string, type: "checkin" | "checkout", isResend = false) => {
     patchOtp(id, { sending: !isResend, resending: isResend, error: "", ...(isResend ? { otp: "" } : {}) });
     try {
-      await api.post(`/booking/seller/${id}/otp/send`);
+      await api.post(`/booking/seller/${id}/otp/send${isResend ? '?resend=true' : ''}`);
       patchOtp(id, { sending: false, resending: false, sent: true });
       // auto-focus OTP input box
       setTimeout(() => otpInputRef.current?.focus(), 80);
@@ -607,7 +642,55 @@ const WalkInList = () => {
                 {/* Meta info */}
                 <div className="space-y-1">
                   <div className="flex items-start gap-1.5 text-xs text-gray-500 dark:text-gray-400"><span className="flex-shrink-0">📍</span><span className="truncate">{b.parkingSpaceTitle}</span></div>
-                  <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400"><span>📞</span><span>{b.contactNumber}</span></div>
+                  <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                    <span className="flex-shrink-0">📞</span>
+                    {editingPhoneId === b._id ? (
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="text"
+                          value={editPhoneValue}
+                          onChange={e => setEditPhoneValue(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                          className="w-28 px-2 py-0.5 border border-green-400 rounded text-xs text-gray-900 dark:text-gray-100 bg-white dark:bg-gray-800 outline-none font-mono"
+                          placeholder="10-digit phone"
+                          autoFocus
+                        />
+                        <button
+                          onClick={() => handleSavePhone(b._id)}
+                          disabled={savingPhoneId === b._id}
+                          className="px-2 py-0.5 bg-green-600 hover:bg-green-700 text-white rounded text-[10px] font-bold"
+                        >
+                          {savingPhoneId === b._id ? "..." : "Save"}
+                        </button>
+                        <button
+                          onClick={() => setEditingPhoneId(null)}
+                          className="px-1.5 py-0.5 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded text-[10px] font-bold"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-semibold text-gray-800 dark:text-gray-200">{b.contactNumber || '—'}</span>
+                        <button
+                          onClick={() => handleStartEditPhone(b)}
+                          title="Edit Mobile Number"
+                          className="text-xs text-gray-400 hover:text-green-600 transition-colors p-0.5"
+                        >
+                          ✏️ Edit
+                        </button>
+                        {b.contactNumber && !isTerminal && (
+                          <button
+                            onClick={() => sendOtp(b._id, 'checkout', true)}
+                            disabled={otpMap[b._id]?.resending}
+                            title="Resend OTP to this mobile number"
+                            className="text-[10px] px-2 py-0.5 bg-teal-50 dark:bg-teal-950/30 text-teal-700 dark:text-teal-400 hover:bg-teal-100 border border-teal-200 dark:border-teal-900 rounded font-bold transition-all disabled:opacity-50"
+                          >
+                            {otpMap[b._id]?.resending ? "Sending..." : "📲 Resend OTP"}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   {b.vehicleModel && <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400"><span>🚘</span><span>{b.vehicleModel}</span></div>}
                   <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400"><span>▶</span><span>{fmtTime(b.startTime)}</span></div>
                   <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400"><span>■</span><span>{fmtTime(b.endTime)}</span></div>

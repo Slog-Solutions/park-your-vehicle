@@ -21,17 +21,28 @@ export const protect = async (req, res, next) => {
 };
 
 export const captainOnly = (req, res, next) => {
-  // Two safe approaches:
-  // 1) If req.user comes from DB (protect middleware sets req.user), check req.user.isCaptain
-  if (req.user && req.user.isCaptain) {
+  if (req.user && (req.user.isCaptain || req.user.role === 'captain' || req.user.role === 'agent' || req.user.isAdmin)) {
     return next();
   }
   return res.status(403).json({ message: 'Access denied, captain only' });
 };
 
+export const sellerOnly = (req, res, next) => {
+  if (req.user && (req.user.role === 'seller' || req.user.role === 'host' || req.user.isAdmin)) {
+    return next();
+  }
+  return res.status(403).json({ message: 'Access denied, seller only' });
+};
+
+export const buyerOnly = (req, res, next) => {
+  if (req.user && (req.user.role === 'buyer' || !req.user.role || req.user.role === 'none')) {
+    return next();
+  }
+  return res.status(403).json({ message: 'Access denied, buyer only' });
+};
 
 export const adminOnly = (req, res, next) => {
-  if (req.user && req.user.isAdmin) {
+  if (req.user && (req.user.isAdmin || req.user.isSuperAdmin || req.user.role === 'admin' || req.user.role === 'superadmin')) {
     return next();
   }
   return res.status(403).json({ message: 'Access denied, admin only' });
@@ -42,6 +53,10 @@ export const adminOrHiredCaptain = (req, res, next) => {
     req.user &&
     (
       req.user.isAdmin || 
+      req.user.isSuperAdmin ||
+      req.user.role === 'admin' ||
+      req.user.role === 'superadmin' ||
+      req.user.role === 'captain' ||
       (req.user.isCaptain && req.user.isCaptainHired)
     )
   ) {
@@ -53,12 +68,11 @@ export const adminOrHiredCaptain = (req, res, next) => {
   });
 };
 
-
 export const superAdminOnly = (req, res, next) => {
   if (!req.user) {
     return res.status(401).json({ message: 'Not authorized, no user' });
   }
-  if (!req.user.isSuperAdmin) {
+  if (!req.user.isSuperAdmin && req.user.role !== 'superadmin') {
     return res.status(403).json({ message: "Only super admin allowed" });
   }
   next();

@@ -118,7 +118,7 @@ userAddressStatus: {
 
 role: {
   type: String,
-  enum: ["buyer", "seller", "none"],
+  enum: ["buyer", "seller", "captain", "admin", "superadmin", "agent", "host", "none"],
   default: "none",
   index: true
 },

@@ -96,19 +96,36 @@ export interface PerSpaceStats {
 
 export interface ProviderStats {
   totalEarnings: number;
+  revenueToday?: number;
+  revenueThisWeek?: number;
+  revenueThisMonth?: number;
   totalSpaces: number;
   bookingStats: BookingStats;
-  monthlyEarnings: MonthlyEarning[];
-  spaceStats: SpaceStats;
+  monthlyEarnings?: MonthlyEarning[];
+  dayWiseRevenue?: { date: string; fullDate: string; revenue: number; count: number }[];
+  weekWiseRevenue?: { weekLabel: string; revenue: number; count: number }[];
+  monthWiseRevenue?: { monthLabel: string; revenue: number; count: number }[];
+  spaceStats?: SpaceStats;
   activeBookings: number;
   overdueCount: number;
-  cancellationRate: number;
-  avgSessionMinutes: number;
-  utilization: number;
-  topSpaces: SpaceRevenue[];
+  cancellationRate?: number;
+  avgSessionMinutes?: number;
+  utilization?: number;
+  topSpaces?: SpaceRevenue[];
   spaces?: SpaceOption[];
-  bookingsLast7Days: BookingTrendPoint[];
-  revenueThisMonth: number;
-  revenueLastMonth: number;
-  revenueMoM: number | null;
+  bookingsLast7Days?: BookingTrendPoint[];
+  revenueLastMonth?: number;
+  revenueMoM?: number | null;
+  liveBookings?: any[];
+  incomingBookings?: any[];
+  completedBookings?: any[];
+  ratingsSummary?: {
+    averageRating: number;
+    totalRatings: number;
+    breakdown: { 5: number; 4: number; 3: number; 2: number; 1: number };
+    recentReviews: { _id: string; userName: string; score: number; comment: string; spaceTitle: string; createdAt: string }[];
+  };
+  customDateRevenue?: number;
+  customDateBookingsCount?: number;
+  customDateBreakdown?: { date: string; fullDate: string; revenue: number; count: number }[];
 }

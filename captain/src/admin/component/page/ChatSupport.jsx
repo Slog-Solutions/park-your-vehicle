@@ -53,8 +53,8 @@ const MsgTick = ({ state = "sent" }) => {
   }
   return (
     <svg width="18" height="9" viewBox="0 0 18 9" fill="none">
-      <path d="M1 4.5L4 7.5L11 1"    stroke={c} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M7 4.5L10 7.5L17 1"   stroke={c} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M1 4.5L4 7.5L11 1" stroke={c} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M7 4.5L10 7.5L17 1" stroke={c} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 };
@@ -78,12 +78,15 @@ const BookingIcon = () => (
 
 // userId = ticket.userId (the user/buyer on the other side of the chat)
 function Bubble({ msg, captainId, userId, buyerName }) {
-  const isFromCaptain = msg.senderRole === "captain" || msg.senderRole === "agent" || msg.senderId === captainId;
+  const senderIdStr = typeof msg.senderId === "object" ? String(msg.senderId?._id || msg.senderId?.id || msg.senderId || "") : String(msg.senderId || "");
+  const captainIdStr = typeof captainId === "object" ? String(captainId?._id || captainId?.id || captainId || "") : String(captainId || "");
+
+  const isFromCaptain = msg.senderRole === "captain" || msg.senderRole === "agent" || (captainIdStr && senderIdStr === captainIdStr);
   const isAI          = msg.senderRole === "ai" || msg.type === "ai";
   const isSystem      = msg.senderRole === "system";
+  const isSeller      = msg.senderRole === "seller";
 
   // Tick state for captain's own messages:
-  // "sending" = optimistic (opt- id), "sent" = saved but user hasn't read, "seen" = user has read
   const tickState = (() => {
     if (!isFromCaptain) return null;
     if (String(msg._id).startsWith("opt-")) return "sending";
@@ -141,12 +144,18 @@ function Bubble({ msg, captainId, userId, buyerName }) {
     );
   }
 
-  const displayName = msg.senderName && msg.senderName !== "User" ? msg.senderName : (buyerName || "Buyer");
+  const displayName = msg.senderName && msg.senderName !== "User" ? msg.senderName : (buyerName || "User");
+  const roleLabel = isSeller ? "🏠 Seller" : "🚗 Buyer";
 
   return (
     <div style={{ display: "flex", justifyContent: "flex-start", marginBottom: 4, paddingRight: 60 }}>
       <div style={{ background: "#fff", borderRadius: "2px 12px 12px 12px", padding: "7px 10px 5px", maxWidth: "75%", boxShadow: "0 1px 2px rgba(0,0,0,0.13)" }}>
-        <p style={{ margin: "0 0 2px", fontSize: 12, fontWeight: 700, color: "#00a884" }}>{displayName}</p>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
+          <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: isSeller ? "#0284c7" : "#00a884" }}>{displayName}</p>
+          <span style={{ fontSize: 9, fontWeight: 700, padding: "1px 5px", borderRadius: 4, background: isSeller ? "#e0f2fe" : "#dcfce7", color: isSeller ? "#0369a1" : "#15803d" }}>
+            {roleLabel}
+          </span>
+        </div>
         <p style={{ margin: 0, fontSize: 14, color: "#111b21", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{msg.message}</p>
         <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 4, marginTop: 2 }}>
           <span style={{ fontSize: 10, color: "#667781" }}>{fmtTime(msg.createdAt)}</span>
@@ -160,9 +169,9 @@ function Bubble({ msg, captainId, userId, buyerName }) {
 // ─── View Profile Panel (buyer only, captain chat only) ───────────────────────
 
 function ViewProfile({ ticket, onClose }) {
-  const [booking, setBooking]       = useState(null);
+  const [booking, setBooking] = useState(null);
   const [loadingBook, setLoadingBook] = useState(false);
-  const [tickets, setTickets]       = useState([]);
+  const [tickets, setTickets] = useState([]);
 
   // Only show for buyers
   const isBuyer = !ticket.userRole || ticket.userRole === "buyer";
@@ -320,36 +329,36 @@ function ViewProfile({ ticket, onClose }) {
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 export default function ChatSupport() {
-  const captain     = (() => { try { return JSON.parse(localStorage.getItem("user") || "{}"); } catch { return {}; } })();
-  const captainId   = captain?._id || captain?.id || "";
+  const captain = (() => { try { return JSON.parse(localStorage.getItem("user") || "{}"); } catch { return {}; } })();
+  const captainId = captain?._id || captain?.id || "";
   const captainName = captain?.name || "Captain";
 
-  const [tickets, setTickets]               = useState([]);
+  const [tickets, setTickets] = useState([]);
   const [loadingTickets, setLoadingTickets] = useState(true);
-  const [filter, setFilter]                 = useState("open");
-  const [roleTab, setRoleTab]               = useState("all"); // "all" | "buyer" | "seller"
-  const [search, setSearch]                 = useState("");
+  const [filter, setFilter] = useState("open");
+  const [roleTab, setRoleTab] = useState("all"); // "all" | "buyer" | "seller"
+  const [search, setSearch] = useState("");
   const [selectedTicket, setSelectedTicket] = useState(null);
-  const [messages, setMessages]             = useState([]);
-  const [loadingMsgs, setLoadingMsgs]       = useState(false);
-  const [input, setInput]                   = useState("");
-  const [sending, setSending]               = useState(false);
-  const [userTyping, setUserTyping]         = useState(false);
-  const [closedIds, setClosedIds]           = useState(new Set());
+  const [messages, setMessages] = useState([]);
+  const [loadingMsgs, setLoadingMsgs] = useState(false);
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const [userTyping, setUserTyping] = useState(false);
+  const [closedIds, setClosedIds] = useState(new Set());
   const [showEndConfirm, setShowEndConfirm] = useState(false);
-  const [endingTicket, setEndingTicket]     = useState(false);
+  const [endingTicket, setEndingTicket] = useState(false);
   const [socketConnected, setSocketConnected] = useState(false);
-  const [unread, setUnread]                 = useState({});   // { ticketId: count }
-  const [lastMsg, setLastMsg]               = useState({});   // { ticketId: message }
-  const [showProfile, setShowProfile]       = useState(false);
-  const [aiDisabled, setAiDisabled]         = useState(false);
+  const [unread, setUnread] = useState({});   // { ticketId: count }
+  const [lastMsg, setLastMsg] = useState({});   // { ticketId: message }
+  const [showProfile, setShowProfile] = useState(false);
+  const [aiDisabled, setAiDisabled] = useState(false);
 
-  const socketRef       = useRef(null);
-  const endRef          = useRef(null);
+  const socketRef = useRef(null);
+  const endRef = useRef(null);
   const activeTicketRef = useRef(null);
-  const typingTimer     = useRef(null);
+  const typingTimer = useRef(null);
   // Keeps a live copy of tickets so socket handlers don't capture stale state
-  const ticketsRef      = useRef([]);
+  const ticketsRef = useRef([]);
 
   // Keep ticketsRef in sync so socket handlers always see the latest list
   useEffect(() => {
@@ -399,7 +408,7 @@ export default function ChatSupport() {
               const fresh = msgs.filter(m => !ids.has(String(m._id)));
               return fresh.length ? msgs : prev;
             });
-          }).catch(() => {});
+          }).catch(() => { });
       }
 
       // Re-join all other open ticket rooms so we keep receiving new messages
@@ -412,9 +421,9 @@ export default function ChatSupport() {
       });
     };
 
-    const onDisconnect   = () => setSocketConnected(false);
+    const onDisconnect = () => setSocketConnected(false);
     const onConnectError = () => setSocketConnected(false);
-    const onNewTicket    = () => loadTickets();
+    const onNewTicket = () => loadTickets();
 
     const getTicketId = (msg) => {
       if (!msg) return "";
@@ -453,13 +462,13 @@ export default function ChatSupport() {
       setTickets(prev => prev.map(t => String(t._id) === String(ticketId) ? { ...t, status: "closed" } : t));
     };
 
-    sock.on("connect",         onConnect);
-    sock.on("disconnect",      onDisconnect);
-    sock.on("connect_error",   onConnectError);
+    sock.on("connect", onConnect);
+    sock.on("disconnect", onDisconnect);
+    sock.on("connect_error", onConnectError);
     sock.on("new_user_ticket", onNewTicket);
-    sock.on("new_message",     onNewMessage);
-    sock.on("typing",          onTyping);
-    sock.on("ticket_closed",   onTicketClosed);
+    sock.on("new_message", onNewMessage);
+    sock.on("typing", onTyping);
+    sock.on("ticket_closed", onTicketClosed);
 
     if (sock.connected) {
       setSocketConnected(true);
@@ -494,13 +503,13 @@ export default function ChatSupport() {
     return () => {
       clearInterval(poll);
       if (msgPollInterval) clearInterval(msgPollInterval);
-      sock.off("connect",         onConnect);
-      sock.off("disconnect",      onDisconnect);
-      sock.off("connect_error",   onConnectError);
+      sock.off("connect", onConnect);
+      sock.off("disconnect", onDisconnect);
+      sock.off("connect_error", onConnectError);
       sock.off("new_user_ticket", onNewTicket);
-      sock.off("new_message",     onNewMessage);
-      sock.off("typing",          onTyping);
-      sock.off("ticket_closed",   onTicketClosed);
+      sock.off("new_message", onNewMessage);
+      sock.off("typing", onTyping);
+      sock.off("ticket_closed", onTicketClosed);
       activeTicketRef.current = null;
       socketRef.current = null;
     };
@@ -534,13 +543,26 @@ export default function ChatSupport() {
     }
 
     try {
+      // Auto-assign ticket to captain if unassigned
+      if (!ticket.assignedAgent?.agentId) {
+        api.patch(`/api/tickets/${ticket._id}/assign`, { agentId: captainId, agentName: captainName })
+          .then(() => {
+            // Reflect the assignment locally so re-opening this ticket before the
+            // next poll cycle doesn't fire a redundant assign request.
+            const assignedAgent = { agentId: captainId, agentName: captainName, assignedAt: new Date().toISOString() };
+            setTickets(prev => prev.map(t => String(t._id) === String(ticket._id) ? { ...t, assignedAgent } : t));
+            setSelectedTicket(prev => (prev && String(prev._id) === String(ticket._id)) ? { ...prev, assignedAgent } : prev);
+          })
+          .catch(() => { });
+      }
+
       const res = await api.get(`/api/chat/${ticket._id}/messages`, { params: { page: 1, limit: 50 } });
       setMessages(res.data?.messages ?? []);
       // Mark all messages as read by captain so user's ticks turn green
-      api.patch(`/api/chat/${ticket._id}/read`).catch(() => {});
+      api.patch(`/api/chat/${ticket._id}/read`).catch(() => { });
     } catch { setMessages([]); }
     finally { setLoadingMsgs(false); }
-  }, []);
+  }, [captainId, captainName]);
 
   // ── Send ─────────────────────────────────────────────────────────────────────
   const sendMessage = useCallback(() => {
@@ -598,7 +620,7 @@ export default function ChatSupport() {
       setClosedIds(prev => new Set(prev).add(selectedTicket._id));
       setSelectedTicket(prev => (prev ? { ...prev, status: "closed" } : null));
       setTickets(prev => prev.map(t => t._id === selectedTicket._id ? { ...t, status: "closed" } : t));
-    } catch { } finally { setEndingTicket(false); setShowEndConfirm(false); }
+    } catch (err) { console.error("[CaptainChat] End ticket error:", err); } finally { setEndingTicket(false); setShowEndConfirm(false); }
   };
 
   const handleInputChange = (v) => {
@@ -613,22 +635,29 @@ export default function ChatSupport() {
     }, 1500);
   };
 
+  // A ticket's own owner is a seller only when the ticket itself says so.
+  // metadata.sellerId is NOT that signal — it links a BUYER's dispute ticket
+  // to the seller they're complaining about, so a buyer ticket with a linked
+  // seller must stay in "Buyers", not get bucketed into "Sellers".
+  const isSellerOwnedTicket = (t) =>
+    t.userRole === "seller" || Boolean(t.metadata?.isSeller);
+
   const filtered = tickets
     .filter(t => {
-      if (roleTab === "buyer") return !t.userRole || t.userRole === "buyer";
-      if (roleTab === "seller") return t.userRole === "seller" || t.metadata?.sellerId;
+      if (roleTab === "buyer") return !isSellerOwnedTicket(t);
+      if (roleTab === "seller") return isSellerOwnedTicket(t);
       return true;
     })
     .filter(t => filter === "all" || t.status === filter)
     .filter(t => !search || (t.userName || "").toLowerCase().includes(search.toLowerCase()) || (t.subject || "").toLowerCase().includes(search.toLowerCase()));
 
   const isCurrentClosed = selectedTicket ? (closedIds.has(selectedTicket._id) || selectedTicket.status === "closed") : false;
-  const totalUnread     = Object.values(unread).reduce((s, n) => s + (n || 0), 0);
-  const isBuyer         = !selectedTicket?.userRole || selectedTicket?.userRole === "buyer";
+  const totalUnread = Object.values(unread).reduce((s, n) => s + (n || 0), 0);
+  const isBuyer = selectedTicket ? !isSellerOwnedTicket(selectedTicket) : true;
 
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
-    <div style={{ display: "flex", height: "calc(100vh )", background: "#f0f2f5", overflow: "hidden", borderRadius: 10, boxShadow: "0 2px 16px rgba(0,0,0,0.12)", margin: "0px 0px 0px 0" }}>
+    <div style={{ display: "flex", height: "100vh", background: "#f0f2f5", overflow: "hidden", margin: 0 }}>
 
       {/* ── Left: chat list ───────────────────────────────────────────────────── */}
       <div style={{ width: 340, minWidth: 280, display: "flex", flexDirection: "column", borderRight: "1px solid #e9edef", background: "#fff", flexShrink: 0 }}>
@@ -711,8 +740,8 @@ export default function ChatSupport() {
             </div>
           ) : filtered.map(ticket => {
             const isActive = selectedTicket?._id === ticket._id;
-            const count    = unread[ticket._id] || 0;
-            const preview  = lastMsg[ticket._id];
+            const count = unread[ticket._id] || 0;
+            const preview = lastMsg[ticket._id];
             const isClosed = closedIds.has(ticket._id) || ticket.status === "closed";
             return (
               <div key={ticket._id} onClick={() => openTicket(ticket)} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", cursor: "pointer", background: isActive ? "#f0f2f5" : "#fff", borderBottom: "1px solid #f0f2f5", transition: "background 0.1s" }}>
@@ -878,22 +907,56 @@ export default function ChatSupport() {
                 <p style={{ margin: 0, fontSize: 13, color: "#8696a0", fontWeight: 600 }}>🔒 Chat closed · No further messages</p>
               </div>
             ) : (
-              <div style={{ background: "#f0f2f5", padding: "10px 16px", display: "flex", alignItems: "flex-end", gap: 10 }}>
-                <div style={{ flex: 1, background: "#fff", borderRadius: 24, padding: "10px 18px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}>
-                  <textarea
-                    value={input}
-                    onChange={e => handleInputChange(e.target.value)}
-                    onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
-                    placeholder="Type a message"
-                    rows={1}
-                    style={{ width: "100%", border: "none", outline: "none", resize: "none", fontSize: 14, color: "#111b21", fontFamily: "inherit", lineHeight: 1.5, minHeight: 22, maxHeight: 100, background: "transparent", height: Math.min(100, Math.max(22, (input.match(/\n/g) || []).length * 22 + 22)) + "px" }}
-                  />
+              <div style={{ background: "#f0f2f5", borderTop: "1px solid #e9edef" }}>
+                {/* Quick Replies Bar */}
+                <div style={{ display: "flex", gap: 6, padding: "8px 16px 2px", overflowX: "auto", whiteSpace: "nowrap" }}>
+                  {[
+                    "Hello! 👋 How can I assist you today?",
+                    "Please share your vehicle or booking ID.",
+                    "Your parking spot is verified and confirmed.",
+                    "I have updated your request. Anything else?",
+                    "Thank you for contacting support! Safe drive! 🚗"
+                  ].map((quickText, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => handleInputChange(quickText)}
+                      style={{
+                        background: "#fff",
+                        border: "1px solid #cbd5e1",
+                        borderRadius: 16,
+                        padding: "4px 10px",
+                        fontSize: 11,
+                        fontWeight: 600,
+                        color: "#075e54",
+                        cursor: "pointer",
+                        boxShadow: "0 1px 2px rgba(0,0,0,0.04)",
+                        transition: "all 0.15s ease",
+                      }}
+                      onMouseOver={e => e.currentTarget.style.background = "#e8f5e9"}
+                      onMouseOut={e => e.currentTarget.style.background = "#fff"}
+                    >
+                      ⚡ {quickText}
+                    </button>
+                  ))}
                 </div>
-                <button onClick={sendMessage} disabled={!input.trim() || sending} style={{ width: 48, height: 48, borderRadius: "50%", border: "none", flexShrink: 0, background: !input.trim() || sending ? "#8696a0" : "#075e54", color: "#fff", cursor: !input.trim() || sending ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", transition: "background 0.2s", boxShadow: "0 2px 6px rgba(0,0,0,0.2)" }}>
-                  {sending
-                    ? <span style={{ width: 16, height: 16, border: "2px solid rgba(255,255,255,0.4)", borderTopColor: "#fff", borderRadius: "50%", animation: "waSpin 0.7s linear infinite" }} />
-                    : <SendIcon />}
-                </button>
+
+                <div style={{ padding: "8px 16px 10px", display: "flex", alignItems: "flex-end", gap: 10 }}>
+                  <div style={{ flex: 1, background: "#fff", borderRadius: 24, padding: "10px 18px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}>
+                    <textarea
+                      value={input}
+                      onChange={e => handleInputChange(e.target.value)}
+                      onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
+                      placeholder="Type a message or pick a quick reply..."
+                      rows={1}
+                      style={{ width: "100%", border: "none", outline: "none", resize: "none", fontSize: 14, color: "#111b21", fontFamily: "inherit", lineHeight: 1.5, minHeight: 22, maxHeight: 100, background: "transparent", height: Math.min(100, Math.max(22, (input.match(/\n/g) || []).length * 22 + 22)) + "px" }}
+                    />
+                  </div>
+                  <button onClick={sendMessage} disabled={!input.trim() || sending} style={{ width: 48, height: 48, borderRadius: "50%", border: "none", flexShrink: 0, background: !input.trim() || sending ? "#8696a0" : "#075e54", color: "#fff", cursor: !input.trim() || sending ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", transition: "background 0.2s", boxShadow: "0 2px 6px rgba(0,0,0,0.2)" }}>
+                    {sending
+                      ? <span style={{ width: 16, height: 16, border: "2px solid rgba(255,255,255,0.4)", borderTopColor: "#fff", borderRadius: "50%", animation: "waSpin 0.7s linear infinite" }} />
+                      : <SendIcon />}
+                  </button>
+                </div>
               </div>
             )}
           </>

@@ -267,20 +267,26 @@ if (restored) await user.save();
     res.json({
       token,
       user: {
+        _id: user._id,
         id: user._id,
         name: user.name,
         email: user.email,
+        phone: user.phone || null,
         isVerified: user.isVerified,
-        isSuperAdmin: user.isSuperAdmin,
+        isCaptain: Boolean(user.isCaptain),
+        isCaptainHired: Boolean(user.isCaptainHired),
+        isAdmin: Boolean(user.isAdmin),
+        isSuperAdmin: Boolean(user.isSuperAdmin),
+        role: user.role || "none",
         onBoarding: user.onBoarding,
         userAddressStatus: user.userAddressStatus,
-         termsAccepted: user.termsAccepted,
-           isActive: user.isActive,             // ✅ ADD
-        disabledAt: user.disabledAt,         // ✅ ADD
-        disabledUntil: user.disabledUntil,   // ✅ ADD
+        termsAccepted: user.termsAccepted,
+        isActive: user.isActive,
+        disabledAt: user.disabledAt,
+        disabledUntil: user.disabledUntil,
         disableReason: user.disableReason,
         isAdharNumberGiven: user.isAdharNumberGiven,
-        role: user.role,
+        kycStatus: user.kycStatus || null,
       },
     });
   } catch (error) {
@@ -363,19 +369,23 @@ export const googleAuth = async (req, res) => {
     const token = generateToken(user);
 
     res.json({
-  token,
-  user: {
-    id: user._id,
-    name: user.name,
-    email: user.email,
-    isVerified: user.isVerified,
-    phone: user.phone || null,
-    phoneVerified: !!user.phoneVerified,
-    kycStatus: user.kycStatus || null,     // or kycCompleted flag if you use that
-    role: user.role || null,
-    // add other safe fields you want available immediately
-  },
-});
+      token,
+      user: {
+        _id: user._id,
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone || null,
+        phoneVerified: !!user.phoneVerified,
+        isVerified: user.isVerified,
+        isCaptain: Boolean(user.isCaptain),
+        isCaptainHired: Boolean(user.isCaptainHired),
+        isAdmin: Boolean(user.isAdmin),
+        isSuperAdmin: Boolean(user.isSuperAdmin),
+        kycStatus: user.kycStatus || null,
+        role: user.role || "none",
+      },
+    });
 
   } catch (error) {
     res.status(500).json({ message: 'Google authentication failed' });

@@ -27,11 +27,14 @@ import { startOrphanPaymentWorker } from './worker/orphanPaymentWorker.js';
 
 // Middleware
 import { protect } from './middleware/auth.js';
+import jwt from 'jsonwebtoken';
 
 // Models used by socket handlers
 import ParkfindersecondParkingSpace from './models/ParkingSpace.js';
 import ParkFinderSecondUser from './models/User.js';
 import { Message } from './models/Message.js';
+import { Ticket } from './models/Ticket.js';
+import { canAccessTicket } from './modules/chatsupport/shared/access.js';
 
 // Routes
 import authRoutes from './routes/auth.js';
@@ -143,6 +146,26 @@ const io = new Server(server, {
 
 app.set('io', io);
 global.io = io;
+
+// Best-effort JWT verification on every socket connection. Never rejects the
+// handshake (other real-time features — provider matching, kwik-bbps rooms —
+// rely on unauthenticated client-declared IDs), but populates socket.data.authUser
+// with a verified identity so the support-chat handlers below can enforce
+// per-ticket access instead of trusting client-supplied ids.
+io.use(async (socket, next) => {
+  try {
+    const token = socket.handshake.auth?.token;
+    if (token) {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      socket.data.authUser = await ParkFinderSecondUser.findById(decoded.id).select('-password').lean();
+    } else {
+      socket.data.authUser = null;
+    }
+  } catch {
+    socket.data.authUser = null;
+  }
+  next();
+});
 
 // ------------------------------
 // Middleware
@@ -351,14 +374,23 @@ io.on('connection', (socket) => {
   });
 
   // ── Support Chat Socket Handlers ─────────────────────────────────────────
-  const socketUserId = socket.handshake.auth?.userId;
-  const socketUserName = socket.handshake.auth?.name || 'User';
+  // Identity for typing indicators etc. comes from the verified JWT (socket.data.authUser)
+  // whenever one was presented — never from client-declared handshake fields alone,
+  // since those can be spoofed to any userId/name/role.
+  const authUser = socket.data.authUser;
+  const socketUserId = authUser ? String(authUser._id) : socket.handshake.auth?.userId;
+  const socketUserName = authUser?.name || socket.handshake.auth?.name || 'User';
   const socketUserRole = socket.handshake.auth?.role || 'buyer';
 
   socket.on('join_ticket', async ({ ticketId }) => {
     if (!ticketId) return;
-    socket.join(`ticket_${ticketId}`);
     try {
+      const ticket = await Ticket.findById(ticketId).lean();
+      if (!ticket || !canAccessTicket(ticket, socket.data.authUser)) {
+        socket.emit('joined', { messages: [], error: 'Forbidden' });
+        return;
+      }
+      socket.join(`ticket_${ticketId}`);
       const messages = await Message.find({ ticketId })
         .sort({ createdAt: 1 }).limit(50).lean();
       socket.emit('joined', { messages });

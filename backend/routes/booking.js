@@ -44,7 +44,8 @@ import {
   getMyPassDetails,
   getMyAllPasses,
   holdSlot,
-  releaseSlot
+  releaseSlot,
+  updateBookingContactNumber
 } from '../controllers/booking.js';
 import User from '../models/User.js';
 import Booking from '../models/Booking.js';
@@ -77,8 +78,9 @@ router.post('/:id/generate-otp', protect, generateOTP);
 router.post('/:id/verify-otp', protect, verifyOTP);
 router.post('/:id/verify-second-otp', protect, verifySecondOtp);
 
-// Status route
+// Status & Contact Number routes
 router.put('/:id/status', protect, updateBookingStatus);
+router.put('/:id/contact-number', protect, updateBookingContactNumber);
 
 // Single booking, cancel (DELETE) — frontend calls DELETE /api/booking/:bookingId with body { refundPercent }
 

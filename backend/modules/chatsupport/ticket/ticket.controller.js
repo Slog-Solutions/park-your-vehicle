@@ -14,6 +14,7 @@ import { Ticket } from "../../../models/Ticket.js";
 import { SupportSession } from "../../../models/SupportSession.js";
 import { Message } from "../../../models/Message.js";
 import HiredCaptain from "../../../models/captain.models.js";
+import { canAccessTicket, isSupportStaff } from "../shared/access.js";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -211,6 +212,10 @@ export const getTicket = async (req, res) => {
 
 export const updateStatus = async (req, res) => {
   const { status } = req.body;
+  const existing = await Ticket.findById(req.params.ticketId).lean();
+  if (!existing) return res.status(404).json({ error: "Ticket not found" });
+  if (!canAccessTicket(existing, req.user)) return res.status(403).json({ error: "Forbidden" });
+
   const ticket = await updateTicketStatus(req.params.ticketId, status, req.user);
 
   // Notify all parties in real-time when ticket status changes or chat is ended
@@ -250,11 +255,12 @@ export const updateStatus = async (req, res) => {
 };
 
 export const assignAgent = async (req, res) => {
-  if (req.user?.role !== "agent" && req.user?.role !== "admin") {
-    return res.status(403).json({ error: "Only agents can assign tickets" });
+  if (!isSupportStaff(req.user)) {
+    return res.status(403).json({ error: "Only support staff can assign tickets" });
   }
+
   const { agentId, agentName } = req.body;
-  const resolvedAgentId = agentId || req.user?.id;
+  const resolvedAgentId = agentId || (req.user?._id || req.user?.id)?.toString();
   let resolvedAgentPhone = req.user?.phone || null;
 
   if (resolvedAgentId && resolvedAgentId.toString() !== (req.user?.id || req.user?._id)?.toString()) {

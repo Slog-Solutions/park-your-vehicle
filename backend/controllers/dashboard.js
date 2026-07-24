@@ -1,6 +1,7 @@
 import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import User from '../models/User.js';
+import Rating from '../models/Rating.js';
 import mongoose from 'mongoose';
 
 /**
@@ -11,105 +12,128 @@ import mongoose from 'mongoose';
 export const getProviderStats = async (req, res) => {
   try {
     const providerId = new mongoose.Types.ObjectId(req.user._id);
+    const { spaceId, startDate, endDate } = req.query;
     const now = new Date();
 
-    // Total earnings for paid completed bookings
-    const earningsResult = await Booking.aggregate([
-      { $match: { providerId, status: 'completed', paymentStatus: 'paid' } },
-      { $group: { _id: null, totalEarnings: { $sum: '$totalPrice' } } }
-    ]);
-    const totalEarnings = earningsResult.length > 0 ? earningsResult[0].totalEarnings : 0;
+    const matchQuery = { providerId };
+    if (spaceId && mongoose.Types.ObjectId.isValid(spaceId)) {
+      matchQuery.parkingSpace = new mongoose.Types.ObjectId(spaceId);
+    }
 
-    // Total spaces owned by provider
-    const totalSpaces = await ParkingSpace.countDocuments({ owner: providerId, isDeleted: false });
-    const parkingSpaceCollection = ParkingSpace.collection.name;
+    // Custom Date Range Calculation (if startDate and endDate provided)
+    let customDateRevenue = 0;
+    let customDateBookingsCount = 0;
+    let customDateBreakdown = [];
 
-    // Booking status counts for provider
-    const bookingStatusCounts = await Booking.aggregate([
-      { $match: { providerId } },
-      { $group: { _id: '$status', count: { $sum: 1 } } }
-    ]);
+    if (startDate && endDate) {
+      const start = new Date(startDate);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
 
-    const bookingStats = bookingStatusCounts.reduce((acc, item) => {
-      acc[item._id] = item.count;
-      return acc;
-    }, {
-      pending: 0,
-      accepted: 0,
-      completed: 0,
-      cancelled: 0,
-      active: 0,
-      overdue: 0,
-      rejected: 0,
-      total: 0,
-    });
-    bookingStats.total = Object.values(bookingStats).reduce((sum, value) => sum + value, 0);
-
-    // Monthly earnings for last 6 months
-    const startOfSixMonthsAgo = new Date(now);
-    startOfSixMonthsAgo.setMonth(startOfSixMonthsAgo.getMonth() - 5);
-    startOfSixMonthsAgo.setDate(1);
-    startOfSixMonthsAgo.setHours(0, 0, 0, 0);
-
-    const monthlyEarningsRaw = await Booking.aggregate([
-      {
-        $match: {
-          providerId,
-          status: 'completed',
-          paymentStatus: 'paid',
-          createdAt: { $gte: startOfSixMonthsAgo }
+      const customAgg = await Booking.aggregate([
+        {
+          $match: {
+            ...matchQuery,
+            status: 'completed',
+            paymentStatus: 'paid',
+            createdAt: { $gte: start, $lte: end }
+          }
+        },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: '$totalPrice' },
+            count: { $sum: 1 }
+          }
         }
-      },
-      {
-        $group: {
-          _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
-          total: { $sum: '$totalPrice' }
-        }
-      },
-      { $sort: { '_id.year': 1, '_id.month': 1 } }
-    ]);
+      ]);
 
-    const monthlyEarnings = [];
-    for (let i = 0; i < 6; i += 1) {
-      const month = new Date(startOfSixMonthsAgo);
-      month.setMonth(startOfSixMonthsAgo.getMonth() + i);
-      const year = month.getFullYear();
-      const monthIndex = month.getMonth() + 1;
-      const record = monthlyEarningsRaw.find(
-        (row) => row._id.year === year && row._id.month === monthIndex
-      );
-      monthlyEarnings.push({
-        _id: { year, month: monthIndex },
-        total: record ? record.total : 0,
+      customDateRevenue = customAgg[0]?.total || 0;
+      customDateBookingsCount = customAgg[0]?.count || 0;
+
+      const customRaw = await Booking.aggregate([
+        {
+          $match: {
+            ...matchQuery,
+            status: 'completed',
+            paymentStatus: 'paid',
+            createdAt: { $gte: start, $lte: end }
+          }
+        },
+        {
+          $group: {
+            _id: {
+              year: { $year: '$createdAt' },
+              month: { $month: '$createdAt' },
+              day: { $dayOfMonth: '$createdAt' }
+            },
+            revenue: { $sum: '$totalPrice' },
+            count: { $sum: 1 }
+          }
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 } }
+      ]);
+
+      const diffMs = end.getTime() - start.getTime();
+      const diffDays = Math.min(365, Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24))));
+
+      customDateBreakdown = Array.from({ length: diffDays }).map((_, i) => {
+        const d = new Date(start);
+        d.setDate(start.getDate() + i);
+        const match = customRaw.find(r => r._id.year === d.getFullYear() && r._id.month === d.getMonth() + 1 && r._id.day === d.getDate());
+        return {
+          date: d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+          fullDate: d.toISOString().split('T')[0],
+          revenue: match ? match.revenue : 0,
+          count: match ? match.count : 0
+        };
       });
     }
 
-    // Space status counts (Approved, Pending, Inactive)
-    const spaceStatusCounts = await ParkingSpace.aggregate([
-      { $match: { owner: providerId, isDeleted: false } },
-      { $group: { _id: '$status', count: { $sum: 1 } } }
+    // 1. Time-based Revenue Calculations
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfWeek = new Date(now);
+    startOfWeek.setDate(now.getDate() - now.getDay());
+    startOfWeek.setHours(0, 0, 0, 0);
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const [earningsAllTime, earningsToday, earningsThisWeek, earningsThisMonth] = await Promise.all([
+      Booking.aggregate([
+        { $match: { ...matchQuery, status: 'completed', paymentStatus: 'paid' } },
+        { $group: { _id: null, total: { $sum: '$totalPrice' } } }
+      ]),
+      Booking.aggregate([
+        { $match: { ...matchQuery, status: 'completed', paymentStatus: 'paid', createdAt: { $gte: startOfToday } } },
+        { $group: { _id: null, total: { $sum: '$totalPrice' } } }
+      ]),
+      Booking.aggregate([
+        { $match: { ...matchQuery, status: 'completed', paymentStatus: 'paid', createdAt: { $gte: startOfWeek } } },
+        { $group: { _id: null, total: { $sum: '$totalPrice' } } },
+      ]),
+      Booking.aggregate([
+        { $match: { ...matchQuery, status: 'completed', paymentStatus: 'paid', createdAt: { $gte: startOfMonth } } },
+        { $group: { _id: null, total: { $sum: '$totalPrice' } } }
+      ])
     ]);
 
-    const spaceStats = spaceStatusCounts.reduce((acc, item) => {
-      acc[item._id] = item.count;
-      return acc;
-    }, {
-      approved: 0,
-      pending: 0,
-      inactive: 0,
-      total: totalSpaces,
-    });
+    const totalEarnings = earningsAllTime[0]?.total || 0;
+    const revenueToday = earningsToday[0]?.total || 0;
+    const revenueThisWeek = earningsThisWeek[0]?.total || 0;
+    const revenueThisMonth = earningsThisMonth[0]?.total || 0;
 
-    // Booking trends for last 7 days
-    const sevenDaysAgo = new Date(now);
-    sevenDaysAgo.setDate(now.getDate() - 6);
-    sevenDaysAgo.setHours(0, 0, 0, 0);
+    // 2. Day-wise Revenue (last 30 days)
+    const thirtyDaysAgo = new Date(now);
+    thirtyDaysAgo.setDate(now.getDate() - 29);
+    thirtyDaysAgo.setHours(0, 0, 0, 0);
 
-    const bookingsLast7DaysRaw = await Booking.aggregate([
+    const dayWiseRaw = await Booking.aggregate([
       {
         $match: {
-          providerId,
-          createdAt: { $gte: sevenDaysAgo }
+          ...matchQuery,
+          status: 'completed',
+          paymentStatus: 'paid',
+          createdAt: { $gte: thirtyDaysAgo }
         }
       },
       {
@@ -119,217 +143,208 @@ export const getProviderStats = async (req, res) => {
             month: { $month: '$createdAt' },
             day: { $dayOfMonth: '$createdAt' }
           },
+          revenue: { $sum: '$totalPrice' },
           count: { $sum: 1 }
         }
       },
       { $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 } }
     ]);
 
-    const bookingsLast7Days = Array.from({ length: 7 }).map((_, index) => {
-      const date = new Date(sevenDaysAgo);
-      date.setDate(sevenDaysAgo.getDate() + index);
-      const record = bookingsLast7DaysRaw.find((row) =>
-        row._id.year === date.getFullYear() &&
-        row._id.month === date.getMonth() + 1 &&
-        row._id.day === date.getDate()
-      );
+    const dayWiseRevenue = Array.from({ length: 30 }).map((_, i) => {
+      const d = new Date(thirtyDaysAgo);
+      d.setDate(thirtyDaysAgo.getDate() + i);
+      const match = dayWiseRaw.find(r => r._id.year === d.getFullYear() && r._id.month === d.getMonth() + 1 && r._id.day === d.getDate());
       return {
-        year: date.getFullYear(),
-        month: date.getMonth() + 1,
-        day: date.getDate(),
-        count: record ? record.count : 0,
+        date: d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+        fullDate: d.toISOString().split('T')[0],
+        revenue: match ? match.revenue : 0,
+        count: match ? match.count : 0
       };
     });
 
-    const activeBookings = await Booking.countDocuments({ providerId, status: 'active' });
-    const overdueCount = await Booking.countDocuments({ providerId, status: 'overdue' });
-    const cancelledCount = bookingStats.cancelled || 0;
-    const cancellationRate = bookingStats.total > 0
-      ? Number(((cancelledCount / bookingStats.total) * 100).toFixed(1))
-      : 0;
+    // 3. Week-wise Revenue (last 12 weeks)
+    const twelveWeeksAgo = new Date(now);
+    twelveWeeksAgo.setDate(now.getDate() - 84);
 
-    const avgSessionResult = await Booking.aggregate([
+    const weekWiseRaw = await Booking.aggregate([
       {
         $match: {
-          providerId,
+          ...matchQuery,
           status: 'completed',
-          startedAt: { $ne: null },
-          sessionEndAt: { $ne: null }
-        }
-      },
-      {
-        $project: {
-          durationMinutes: {
-            $divide: [
-              { $subtract: ['$sessionEndAt', '$startedAt'] },
-              1000 * 60
-            ]
-          }
+          paymentStatus: 'paid',
+          createdAt: { $gte: twelveWeeksAgo }
         }
       },
       {
         $group: {
-          _id: null,
-          avgDuration: { $avg: '$durationMinutes' }
-        }
-      }
-    ]);
-    const avgSessionMinutes = avgSessionResult.length > 0
-      ? Number((avgSessionResult[0].avgDuration || 0).toFixed(0))
-      : 0;
-
-    const thirtyDaysAgo = new Date(now);
-    thirtyDaysAgo.setDate(now.getDate() - 29);
-    thirtyDaysAgo.setHours(0, 0, 0, 0);
-
-    const recentBookingsForUtilization = await Booking.find({
-      providerId,
-      status: { $in: ['completed', 'active', 'overdue'] },
-      endTime: { $gte: thirtyDaysAgo }
-    }).select('startTime endTime').lean();
-
-    const totalBookedMilliseconds = recentBookingsForUtilization.reduce((sum, booking) => {
-      const start = booking.startTime instanceof Date ? booking.startTime : new Date(booking.startTime);
-      const end = booking.endTime instanceof Date ? booking.endTime : new Date(booking.endTime);
-      const windowStart = start > thirtyDaysAgo ? start : thirtyDaysAgo;
-      const windowEnd = end < now ? end : now;
-      if (windowStart < windowEnd) {
-        return sum + (windowEnd - windowStart);
-      }
-      return sum;
-    }, 0);
-
-    const totalCapacityHours = totalSpaces * 24 * 30;
-    const utilization = totalCapacityHours > 0
-      ? Number(((totalBookedMilliseconds / 1000 / 60 / 60) / totalCapacityHours * 100).toFixed(1))
-      : 0;
-
-    const startOfCurrentMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const endOfLastMonth = new Date(now.getFullYear(), now.getMonth(), 0);
-
-    const revenueThisMonthResult = await Booking.aggregate([
-      {
-        $match: {
-          providerId,
-          status: 'completed',
-          paymentStatus: 'paid',
-          createdAt: { $gte: startOfCurrentMonth }
-        }
-      },
-      { $group: { _id: null, total: { $sum: '$totalPrice' } } }
-    ]);
-    const revenueLastMonthResult = await Booking.aggregate([
-      {
-        $match: {
-          providerId,
-          status: 'completed',
-          paymentStatus: 'paid',
-          createdAt: { $gte: startOfLastMonth, $lte: endOfLastMonth }
-        }
-      },
-      { $group: { _id: null, total: { $sum: '$totalPrice' } } }
-    ]);
-
-    const revenueThisMonth = revenueThisMonthResult.length > 0 ? revenueThisMonthResult[0].total : 0;
-    const revenueLastMonth = revenueLastMonthResult.length > 0 ? revenueLastMonthResult[0].total : 0;
-    const revenueMoM = revenueLastMonth > 0
-      ? Number((((revenueThisMonth - revenueLastMonth) / revenueLastMonth) * 100).toFixed(1))
-      : null;
-
-    const topSpacesRaw = await Booking.aggregate([
-      {
-        $match: {
-          providerId,
-          status: 'completed',
-          paymentStatus: 'paid'
-        }
-      },
-      {
-        $group: {
-          _id: '$parkingSpace',
+          _id: {
+            year: { $year: '$createdAt' },
+            week: { $week: '$createdAt' }
+          },
           revenue: { $sum: '$totalPrice' },
-          bookings: { $sum: 1 }
+          count: { $sum: 1 }
         }
       },
-      { $sort: { revenue: -1 } },
-      { $limit: 5 },
-      {
-        $lookup: {
-          from: parkingSpaceCollection,
-          localField: '_id',
-          foreignField: '_id',
-          as: 'space'
-        }
-      },
-      {
-        $unwind: {
-          path: '$space',
-          preserveNullAndEmptyArrays: true
-        }
-      },
-      {
-        $project: {
-          parkingSpaceId: '$_id',
-          revenue: 1,
-          bookings: 1,
-          title: '$space.title',
-          address: {
-            $cond: [
-              { $ifNull: ['$space.address', false] },
-              {
-                $trim: {
-                  input: {
-                    $concat: [
-                      { $ifNull: ['$space.address.street', ''] },
-                      ' ',
-                      { $ifNull: ['$space.address.city', ''] },
-                      ', ',
-                      { $ifNull: ['$space.address.state', ''] }
-                    ]
-                  }
-                }
-              },
-              null
-            ]
-          }
-        }
-      }
+      { $sort: { '_id.year': 1, '_id.week': 1 } }
     ]);
 
-    const topSpaces = topSpacesRaw.map((item) => ({
-      parkingSpaceId: item.parkingSpaceId?.toString(),
-      title: item.title || 'Unnamed space',
-      address: item.address || 'Address unavailable',
-      revenue: item.revenue || 0,
-      bookings: item.bookings || 0,
+    const weekWiseRevenue = weekWiseRaw.map(w => ({
+      weekLabel: `W${w._id.week} (${w._id.year})`,
+      revenue: w.revenue || 0,
+      count: w.count || 0
     }));
 
-    const spaces = await ParkingSpace.find({ owner: providerId, isDeleted: false }).select('title').lean();
-    const spaceOptions = spaces.map((space) => ({
-      parkingSpaceId: space._id.toString(),
-      title: space.title || 'Unnamed space',
+    // 4. Month-wise Revenue (last 12 months)
+    const startOfTwelveMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+    const monthWiseRaw = await Booking.aggregate([
+      {
+        $match: {
+          ...matchQuery,
+          status: 'completed',
+          paymentStatus: 'paid',
+          createdAt: { $gte: startOfTwelveMonthsAgo }
+        }
+      },
+      {
+        $group: {
+          _id: {
+            year: { $year: '$createdAt' },
+            month: { $month: '$createdAt' }
+          },
+          revenue: { $sum: '$totalPrice' },
+          count: { $sum: 1 }
+        }
+      },
+      { $sort: { '_id.year': 1, '_id.month': 1 } }
+    ]);
+
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monthWiseRevenue = Array.from({ length: 12 }).map((_, i) => {
+      const m = new Date(startOfTwelveMonthsAgo);
+      m.setMonth(startOfTwelveMonthsAgo.getMonth() + i);
+      const yr = m.getFullYear();
+      const mo = m.getMonth() + 1;
+      const match = monthWiseRaw.find(r => r._id.year === yr && r._id.month === mo);
+      return {
+        monthLabel: `${monthNames[mo - 1]} ${String(yr).slice(2)}`,
+        revenue: match ? match.revenue : 0,
+        count: match ? match.count : 0
+      };
+    });
+
+    // 5. Booking Status Counts & Lists
+    const spaceFilterObj = matchQuery.parkingSpace ? { parkingSpace: matchQuery.parkingSpace } : {};
+    const totalSpaces = await ParkingSpace.countDocuments({ owner: providerId, isDeleted: false, ...spaceFilterObj });
+
+    const [liveBookingsList, incomingBookingsList, completedBookingsList, bookingStatusCounts] = await Promise.all([
+      Booking.find({ providerId, status: { $in: ['active', 'overdue'] }, ...spaceFilterObj })
+        .populate('user', 'name phone contactNumber')
+        .populate('parkingSpace', 'title address')
+        .sort({ startTime: -1 })
+        .limit(20)
+        .lean(),
+      Booking.find({ providerId, status: { $in: ['pending', 'accepted', 'confirmed'] }, ...spaceFilterObj })
+        .populate('user', 'name phone contactNumber')
+        .populate('parkingSpace', 'title address')
+        .sort({ startTime: 1 })
+        .limit(20)
+        .lean(),
+      Booking.find({ providerId, status: 'completed', ...spaceFilterObj })
+        .populate('user', 'name phone contactNumber')
+        .populate('parkingSpace', 'title address')
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .lean(),
+      Booking.aggregate([
+        { $match: matchQuery },
+        { $group: { _id: '$status', count: { $sum: 1 } } }
+      ])
+    ]);
+
+    const bookingStats = bookingStatusCounts.reduce((acc, item) => {
+      acc[item._id] = item.count;
+      return acc;
+    }, { pending: 0, accepted: 0, completed: 0, cancelled: 0, active: 0, overdue: 0, rejected: 0, total: 0 });
+    bookingStats.total = Object.values(bookingStats).reduce((s, v) => s + v, 0);
+
+    // 6. Ratings & Reviews Summary
+    const ratingFilterObj = { toUser: providerId };
+    if (matchQuery.parkingSpace) {
+      ratingFilterObj.parkingSpace = matchQuery.parkingSpace;
+    }
+
+    const [ratingsAgg, recentReviews] = await Promise.all([
+      Rating.aggregate([
+        { $match: ratingFilterObj },
+        {
+          $group: {
+            _id: null,
+            avgScore: { $avg: '$score' },
+            total: { $sum: 1 },
+            s1: { $sum: { $cond: [{ $eq: ['$score', 1] }, 1, 0] } },
+            s2: { $sum: { $cond: [{ $eq: ['$score', 2] }, 1, 0] } },
+            s3: { $sum: { $cond: [{ $eq: ['$score', 3] }, 1, 0] } },
+            s4: { $sum: { $cond: [{ $eq: ['$score', 4] }, 1, 0] } },
+            s5: { $sum: { $cond: [{ $eq: ['$score', 5] }, 1, 0] } },
+          }
+        }
+      ]),
+      Rating.find(ratingFilterObj)
+        .populate('fromUser', 'name email')
+        .populate('parkingSpace', 'title')
+        .sort({ createdAt: -1 })
+        .limit(10)
+        .lean()
+    ]);
+
+    const rAgg = ratingsAgg[0] || { avgScore: 0, total: 0, s1: 0, s2: 0, s3: 0, s4: 0, s5: 0 };
+    const ratingsSummary = {
+      averageRating: Number((rAgg.avgScore || 0).toFixed(1)),
+      totalRatings: rAgg.total || 0,
+      breakdown: {
+        5: rAgg.s5 || 0,
+        4: rAgg.s4 || 0,
+        3: rAgg.s3 || 0,
+        2: rAgg.s2 || 0,
+        1: rAgg.s1 || 0,
+      },
+      recentReviews: recentReviews.map(r => ({
+        _id: r._id,
+        userName: r.fromUser?.name || 'Customer',
+        score: r.score,
+        comment: r.comment,
+        spaceTitle: r.parkingSpace?.title || 'Parking Space',
+        createdAt: r.createdAt
+      }))
+    };
+
+    const spaces = await ParkingSpace.find({ owner: providerId, isDeleted: false }).select('title address').lean();
+    const spaceOptions = spaces.map(s => ({
+      parkingSpaceId: s._id.toString(),
+      title: s.title || 'Unnamed space',
+      address: s.address || ''
     }));
 
     res.status(200).json({
+      success: true,
       totalEarnings,
+      revenueToday,
+      revenueThisWeek,
+      revenueThisMonth,
+      customDateRevenue,
+      customDateBookingsCount,
+      customDateBreakdown,
+      dayWiseRevenue,
+      weekWiseRevenue,
+      monthWiseRevenue,
       totalSpaces,
       bookingStats,
-      monthlyEarnings,
-      spaceStats: {
-        ...spaceStats,
-        total: totalSpaces,
-      },
-      activeBookings,
-      overdueCount,
-      cancellationRate,
-      avgSessionMinutes,
-      utilization,
-      bookingsLast7Days,
-      revenueThisMonth,
-      revenueLastMonth,
-      revenueMoM,
-      topSpaces,
+      activeBookings: bookingStats.active || 0,
+      overdueCount: bookingStats.overdue || 0,
+      liveBookings: liveBookingsList,
+      incomingBookings: incomingBookingsList,
+      completedBookings: completedBookingsList,
+      ratingsSummary,
       spaces: spaceOptions,
     });
   } catch (error) {

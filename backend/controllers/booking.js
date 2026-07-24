@@ -18,6 +18,48 @@ import { withLock } from '../services/lockService.js';
 import { getCapacity } from '../services/inventoryService.js';
 import SystemConfig from '../models/SystemConfig.js';
 
+/**
+ * Helper to ensure a unique vehicle number is not booked more than once at the same time across any space.
+ */
+export const checkVehicleOverlappingBooking = async (vehicleNumber, startTime, endTime, excludeBookingId = null) => {
+  if (!vehicleNumber || typeof vehicleNumber !== 'string') return null;
+
+  const cleanNum = vehicleNumber.trim().toUpperCase().replace(/\s+/g, '');
+  if (!cleanNum) return null;
+
+  const escapedChars = cleanNum.split('').map(c => c.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'));
+  const vehiclePattern = `^\\s*${escapedChars.join('\\s*')}\\s*$`;
+  const vehicleRegex = new RegExp(vehiclePattern, 'i');
+
+  const start = new Date(startTime);
+  const end = endTime ? new Date(endTime) : new Date(start.getTime() + 24 * 60 * 60 * 1000);
+
+  const query = {
+    vehicleNumber: { $regex: vehicleRegex },
+    status: { $in: ['pending', 'accepted', 'confirmed', 'active', 'overdue'] },
+    $or: [
+      { status: 'overdue' },
+      { bookingType: 'walkin', paymentMode: 'pay_out', status: 'active' },
+      {
+        startTime: { $lt: end },
+        $or: [
+          { endTime: { $gt: start } },
+          { sessionEndAt: { $gt: start } },
+          { endTime: null },
+          { sessionEndAt: null }
+        ]
+      }
+    ]
+  };
+
+  if (excludeBookingId) {
+    query._id = { $ne: excludeBookingId };
+  }
+
+  const existingBooking = await Booking.findOne(query);
+  return existingBooking;
+};
+
 const bookingTimers = new Map();
 const activeOccupancyStatuses = ['active', 'overdue'];
 
@@ -67,9 +109,9 @@ const getActiveSlotAvailability = async (parkingSpace, vehicleType) => {
 
 export const holdSlot = async (req, res) => {
   try {
-    const { parkingSpaceId, vehicleType, startTime, endTime } = req.body;
+    const { parkingSpaceId, vehicleType, vehicleNumber, startTime, endTime } = req.body;
 
-    console.log(`[holdSlot] ▶ INCOMING body:`, JSON.stringify({ parkingSpaceId, vehicleType, startTime, endTime }));
+    console.log(`[holdSlot] ▶ INCOMING body:`, JSON.stringify({ parkingSpaceId, vehicleType, vehicleNumber, startTime, endTime }));
 
     if (!parkingSpaceId || !vehicleType || !startTime || !endTime) {
       const missing = { parkingSpaceId: !!parkingSpaceId, vehicleType: !!vehicleType, startTime: !!startTime, endTime: !!endTime };
@@ -79,6 +121,20 @@ export const holdSlot = async (req, res) => {
 
     const parsedStart = new Date(startTime);
     const parsedEnd = new Date(endTime);
+
+    if (isNaN(parsedStart) || isNaN(parsedEnd) || parsedEnd <= parsedStart) {
+      return res.status(400).json({ message: 'Invalid times', startTime, endTime });
+    }
+
+    if (vehicleNumber) {
+      const existingVehicleBooking = await checkVehicleOverlappingBooking(vehicleNumber, parsedStart, parsedEnd);
+      if (existingVehicleBooking) {
+        return res.status(400).json({
+          success: false,
+          message: `Vehicle (${vehicleNumber.trim().toUpperCase()}) already has an active booking during this time period.`
+        });
+      }
+    }
 
     console.log(`[holdSlot] ▷ parsedStart=${parsedStart.toISOString()} parsedEnd=${parsedEnd.toISOString()} valid=${!isNaN(parsedStart)} endAfterStart=${parsedEnd > parsedStart}`);
 
@@ -236,6 +292,15 @@ export const createBooking = async (req, res) => {
     }
     if (parsedEnd.getTime() <= parsedStart.getTime()) {
       return res.status(400).json({ message: 'endTime must be after startTime' });
+    }
+
+    if (vehicleNumber) {
+      const existingVehicleBooking = await checkVehicleOverlappingBooking(vehicleNumber, parsedStart, parsedEnd);
+      if (existingVehicleBooking) {
+        return res.status(400).json({
+          message: `Vehicle number (${vehicleNumber.trim().toUpperCase()}) already has an active booking during this time period.`
+        });
+      }
     }
 
     const capacity = getCapacity(parkingSpace, vehicleType);
@@ -661,8 +726,22 @@ if (durationType === "pass") {
     const parkingSpace = await ParkingSpace.findById(parkingSpaceId);
     if (!parkingSpace) return res.status(404).json({ message: 'Parking space not found' });
 
-    if (!parkingSpace.owner || parkingSpace.owner.toString() !== req.user._id.toString()) {
+    const isOwner = parkingSpace.owner && parkingSpace.owner.toString() === req.user._id.toString();
+    const isCaptainOrAdmin = req.user.isCaptain || req.user.role === 'captain' || req.user.role === 'agent' || req.user.isAdmin || req.user.isSuperAdmin;
+
+    if (!isOwner && !isCaptainOrAdmin) {
       return res.status(403).json({ message: 'Not authorized to create walk-in booking for this parking space' });
+    }
+
+    if (vehicleNumber) {
+      const walkinStart = startTime ? new Date(startTime) : new Date();
+      const walkinEnd = endTime ? new Date(endTime) : null;
+      const existingVehicleBooking = await checkVehicleOverlappingBooking(vehicleNumber, walkinStart, walkinEnd);
+      if (existingVehicleBooking) {
+        return res.status(400).json({
+          message: `Vehicle number (${vehicleNumber.trim().toUpperCase()}) already has an active booking during this time period.`
+        });
+      }
     }
 
     // const pricePerHour = parkingSpace.priceParking ?? parkingSpace.pricePerHour;
@@ -1010,8 +1089,9 @@ export const sendSellerCheckoutOtp = async (req, res) => {
 
 let otp = booking.secondOtp;
 
-// ✅ reuse if exists
-if (!otp) {
+// Generate fresh OTP if not exists or if resend requested
+const isResend = req.query?.resend === 'true' || req.body?.resend === true || req.query?.isResend === 'true';
+if (!otp || isResend) {
   otp = String(Math.floor(100000 + Math.random() * 900000));
   booking.secondOtp = otp;
   booking.secondOtpProvider = 'local';
@@ -1199,8 +1279,20 @@ export const getProviderBookings = async (req, res) => {
     const shouldPaginate = Number.isInteger(page) && page > 0;
     const skip = shouldPaginate ? (page - 1) * limit : 0;
 
-    // find this provider's spaces
-    const spaces = await ParkingSpace.find({ owner: providerId }).select('_id');
+    let spaceQuery = { owner: providerId };
+    if (req.user.isAdmin || req.user.isSuperAdmin) {
+      spaceQuery = { isDeleted: false };
+    } else if (req.user.isCaptain || req.user.role === 'captain' || req.user.role === 'agent') {
+      spaceQuery = {
+        $or: [
+          { owner: providerId },
+          { isDeleted: false }
+        ]
+      };
+    }
+
+    // find this provider/captain's spaces
+    const spaces = await ParkingSpace.find(spaceQuery).select('_id');
     if (!spaces.length) {
       return res.status(200).json({
         bookings: [],
@@ -1220,7 +1312,13 @@ export const getProviderBookings = async (req, res) => {
     }
 
     const spaceIds = spaces.map((s) => s._id);
-    const bookingQuery = { parkingSpace: { $in: spaceIds } };
+    const bookingQuery = {
+      $or: [
+        { parkingSpace: { $in: spaceIds } },
+        { createdBy: providerId },
+        { providerId: providerId }
+      ]
+    };
     if (['buyer', 'walkin'].includes(bookingType)) {
       bookingQuery.bookingType = bookingType;
     }
@@ -2599,5 +2697,38 @@ if (global.io) {
   res.json({
     message: "Check-out successful"
   });
+};
+
+export const updateBookingContactNumber = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { contactNumber } = req.body;
+
+    if (!contactNumber || String(contactNumber).trim().length < 10) {
+      return res.status(400).json({ message: "Valid 10-digit mobile number required" });
+    }
+
+    const booking = await Booking.findById(id);
+    if (!booking) {
+      return res.status(404).json({ message: "Booking not found" });
+    }
+
+    const userId = req.user?._id?.toString();
+    const isOwner = booking.user?.toString() === userId;
+    const isHost = booking.providerId?.toString() === userId || booking.seller?.toString() === userId;
+    const isAdmin = ['admin', 'superadmin', 'captain'].includes(req.user?.role) || req.user?.isAdmin || req.user?.isCaptain;
+
+    if (!isOwner && !isHost && !isAdmin) {
+      return res.status(403).json({ message: "Unauthorized to update contact number for this booking" });
+    }
+
+    booking.contactNumber = String(contactNumber).trim();
+    await booking.save();
+
+    return res.status(200).json({ success: true, message: "Mobile number updated successfully", booking });
+  } catch (error) {
+    console.error("Error updating booking contact number:", error);
+    return res.status(500).json({ message: "Server error", error: error.message });
+  }
 };
 

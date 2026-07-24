@@ -59,18 +59,9 @@ export const handleIncomingMessage = async ({ ticketId, senderId, senderRole, se
     return { userMsg, aiMsg: null, escalated: false };
   }
 
-  // Skip AI if user disabled AI, or a human agent is assigned, or a human has replied, or system escalation has ALREADY been sent once for this ticket
+  // If AI is explicitly disabled or a human agent is currently assigned, skip AI
   const agentAlreadyAssigned = ticket?.assignedAgent?.agentId;
-  const humanMsgExists = await Message.exists({
-    ticketId,
-    senderRole: { $in: ["agent", "captain", "seller"] }
-  });
-  const systemMsgExists = await Message.exists({
-    ticketId,
-    senderRole: "system"
-  });
-
-  if (ticket?.aiDisabled || agentAlreadyAssigned || humanMsgExists || systemMsgExists) {
+  if (ticket?.aiDisabled === true || agentAlreadyAssigned) {
     return { userMsg, aiMsg: null, escalated: false };
   }
 
