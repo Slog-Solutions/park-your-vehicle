@@ -11,6 +11,7 @@ import MakeCaptain from "./superadmin/MakeCaptain";
 import PayIn from "./superadmin/PayIn";
 import PaymentDetail from "./superadmin/PaymentDetail";
 import Partners from "./superadmin/Partners";
+import TermsManagement from "./superadmin/TermsManagement";
 
 import {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, StatCard} from "../card/admin/UserCard";
 
@@ -1271,6 +1272,9 @@ const handleEnableUser = async (userId: string) => {
 
       case "partners":
         return <Partners />;
+
+      case "terms":
+        return <TermsManagement />;
 
       default:
         return <DashboardContent />;

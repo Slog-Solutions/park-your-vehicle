@@ -853,8 +853,8 @@ import Map, { Marker } from 'react-map-gl';
 import { parkingService } from '../services/parking.service';
 import { useMapContext } from '../context/MapContext';
 import LocationSearchBox from '../components/search/LocationSearch';
-import { reverseGeocode } from '../utils/geocoding';
 import Loader from './LoadingScreen';
+import { parkingSchema } from '../schemas';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -1118,34 +1118,33 @@ export default function RegisterParking() {
   const validateAll = (): boolean => {
     const newErrors: Record<string, string> = {};
 
-    if (!formData.title || formData.title.trim().length < 3) newErrors.title = 'Please enter a title (at least 3 characters).';
-    if (!formData.description || formData.description.trim().length < 10) newErrors.description = 'Please enter a description (at least 10 characters).';
-    if (!formData.totalSpots || formData.totalSpots < 1) newErrors.totalSpots = 'Enter number of available spots (minimum 1).';
-    if (isNaN(formData.priceParking) || Number(formData.priceParking) < 0) newErrors.priceParking = 'Enter a valid base price (≥ 0).';
-    if (isNaN(formData.lateFeePerHour) || Number(formData.lateFeePerHour) < 0) newErrors.lateFeePerHour = 'Enter a valid late fee (≥ 0).';
-    if (isNaN(formData.discount) || formData.discount < 0 || formData.discount > 100) newErrors.discount = 'Discount must be between 0 and 100.';
-    if (!formData.street.trim()) newErrors.street = 'Street is required.';
-    if (!formData.city.trim()) newErrors.city = 'City is required.';
-    if (!formData.state.trim()) newErrors.state = 'State is required.';
-    if (!formData.zipCode.trim()) newErrors.zipCode = 'ZIP Code is required.';
-    if (!formData.country.trim()) newErrors.country = 'Country is required.';
-    if (!formData.amenities || formData.amenities.length === 0) newErrors.amenities = 'Select at least one amenity.';
-    if (!formData.photos || formData.photos.length === 0) {
-      newErrors.photos = 'Please upload at least one photo.';
-    } else if (Array.from(formData.photos).some((f: any) => !f.type.startsWith('image/'))) {
-      newErrors.photos = 'All photos must be image files.';
-    }
-    if (isNaN(Number(markerPosition.longitude)) || isNaN(Number(markerPosition.latitude))) {
-      newErrors.location = 'Please pick a valid location on the map.';
-    }
+    const validationPayload = {
+      title: formData.title,
+      description: formData.description,
+      street: formData.street,
+      city: formData.city,
+      state: formData.state,
+      country: formData.country,
+      zipCode: formData.zipCode,
+      latitude: markerPosition.latitude,
+      longitude: markerPosition.longitude,
+      totalSpots: formData.totalSpots,
+      priceParking: formData.priceParking,
+      pricePerHour: formData.lateFeePerHour,
+      discount: formData.discount,
+      startDateTime: formData.registrationType === 'duration' ? formData.startDateTime : undefined,
+      endDateTime: formData.registrationType === 'duration' ? formData.endDateTime : undefined,
+      amenities: formData.amenities,
+      photos: formData.photos ? Array.from(formData.photos) : [],
+    };
 
-    // Duration validation
-    if (formData.registrationType === 'duration') {
-      if (!formData.startDateTime) newErrors.startDateTime = 'Start date & time is required.';
-      if (!formData.endDateTime) newErrors.endDateTime = 'End date & time is required.';
-      if (formData.startDateTime && formData.endDateTime && new Date(formData.endDateTime) <= new Date(formData.startDateTime)) {
-        newErrors.endDateTime = 'End date must be after start date.';
-      }
+    const validationResult = parkingSchema.safeParse(validationPayload);
+
+    if (!validationResult.success) {
+      validationResult.error.errors.forEach((err) => {
+        const path = err.path.join('.');
+        newErrors[path] = err.message;
+      });
     }
 
     // Hourly slab validation
@@ -1271,9 +1270,9 @@ export default function RegisterParking() {
 
   // ─── Render helpers ───────────────────────────────────────────────────────
 
-  const inputCls = "w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all";
-  const labelCls = "block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2";
-  const errorCls = "text-red-500 text-sm mt-1";
+  const inputCls = "w-full glass-input rounded-2xl px-4 py-3 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none transition-all";
+  const labelCls = "block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2";
+  const errorCls = "text-rose-500 text-xs font-semibold mt-1";
 
   const vehicleLabels: Record<string, { label: string; icon: any }> = {
     twoWheeler: { label: '2-Wheeler', icon: Bike },
@@ -1285,10 +1284,10 @@ export default function RegisterParking() {
 
   if (loading) {
     return (
-      <div className="fixed inset-0 flex flex-col items-center justify-center bg-white z-50">
-        <div className="p-6 rounded-lg shadow-xl">
+      <div className="fixed inset-0 flex flex-col items-center justify-center bg-slate-950/80 backdrop-blur-md z-50">
+        <div className="glass-modal p-8 rounded-3xl shadow-2xl text-center space-y-4">
           <Loader duration={3} />
-          <p className="text-gray-900 mt-6 text-lg font-semibold">Registering your parking space...</p>
+          <p className="text-white text-base font-bold">Registering your parking space...</p>
         </div>
       </div>
     );
@@ -1297,15 +1296,15 @@ export default function RegisterParking() {
   // ─── Main render ──────────────────────────────────────────────────────────
 
   return (
-    <div className="md:pb-0 pb-24 min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-950 text-gray-900 dark:text-gray-100">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="md:pb-0 pb-24 min-h-screen space-y-8">
+      <div className="max-w-7xl mx-auto space-y-8">
         {/* Header */}
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold bg-gradient-to-r from-red-600 to-red-800 bg-clip-text text-transparent">
+        <div className="glass-panel rounded-3xl p-6 sm:p-8 shadow-xl border border-white/60 dark:border-white/10 text-center">
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             Register Your Parking Space
           </h1>
-          <p className="text-lg text-gray-600 dark:text-gray-400 mt-3 max-w-2xl mx-auto">
-            List your parking space and start earning today. Fill in the details below to get started.
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 max-w-xl mx-auto font-medium">
+            List your parking space, configure slot capacities, set pricing slabs, and start earning today.
           </p>
         </div>
 

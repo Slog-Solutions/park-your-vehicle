@@ -113,7 +113,6 @@ export async function billFetch(req, res) {
     }
 
     const order_id = generateOrderId();
-    
     // Clean and validate customer mobile number (required by KwikAPI validation)
     let cleanMobile = mobile || req.user?.phone || '9876543210';
     cleanMobile = String(cleanMobile).replace(/\D/g, '');

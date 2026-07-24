@@ -1,5 +1,8 @@
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { UserCircle, AlertTriangle, CreditCard, MapPin, Pencil, X } from 'lucide-react';
+import { UserCheck, AlertCircle, CreditCard, MapPin, ArrowRight, X, Sparkles } from 'lucide-react';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
 
 interface Props {
   user: any;
@@ -15,21 +18,21 @@ export default function ProfileCompletionSheet({ user, onClose }: Props) {
 
   const headline =
     missingAadhar && missingAddress
-      ? 'Profile Incomplete'
+      ? 'Profile Setup Incomplete'
       : missingAadhar
-      ? 'Aadhaar Required'
+      ? 'Aadhaar Verification'
       : 'Address Required';
 
   const subtitle =
     missingAadhar && missingAddress
-      ? 'Your Aadhaar number and address are missing. Complete your profile to unlock all features.'
+      ? 'Verify your identity and home location to enable instant parking reservations.'
       : missingAadhar
-      ? 'Your Aadhaar number is required for identity verification and to unlock all features.'
-      : 'Your address is required to complete your profile and enable nearby parking.';
+      ? 'Add your Aadhaar number for verified identity and security.'
+      : 'Add your home address to find nearest available spots.';
 
   const ctaLabel =
     missingAadhar && missingAddress
-      ? 'Complete Profile'
+      ? 'Complete Profile Now'
       : missingAadhar
       ? 'Add Aadhaar Number'
       : 'Add Address';
@@ -40,129 +43,105 @@ export default function ProfileCompletionSheet({ user, onClose }: Props) {
   };
 
   return (
-    <>
-      {/* Backdrop */}
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+      {/* Glass Backdrop */}
       <div
-        className="fixed inset-0 bg-black/50 z-50"
+        className="fixed inset-0 bg-slate-950/60 backdrop-blur-md transition-opacity animate-fade-in"
         onClick={onClose}
       />
 
-      {/* Dialog */}
-      <div className="fixed inset-0 z-50 flex items-center justify-center px-4 pointer-events-none">
-        <div className="w-full max-w-sm bg-white rounded-[24px] shadow-2xl pointer-events-auto"
-          style={{ animation: 'dialog-pop 0.22s cubic-bezier(0.22,1,0.36,1) both' }}>
-
-        <div className="px-5 pt-5 pb-6">
-
-          {/* ── Header row ──────────────────────────────────────────── */}
-          <div className="flex items-start gap-3.5">
-            {/* Icon */}
-            <div className="w-[52px] h-[52px] rounded-[14px] bg-[#DC2626]/[0.09] flex items-center justify-center flex-shrink-0">
-              <UserCircle size={26} className="text-[#4d4141]" />
+      {/* Glass Modal Shell */}
+      <div className="relative w-full max-w-md glass-modal rounded-3xl p-6 shadow-2xl z-10 animate-zoom-in border border-white/60 dark:border-white/10 space-y-5">
+        
+        {/* Header */}
+        <div className="flex items-start justify-between">
+          <div className="flex items-center space-x-3">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-rose-600 via-rose-500 to-pink-500 text-white flex items-center justify-center shadow-lg shadow-rose-500/25 flex-shrink-0">
+              <UserCheck className="w-6 h-6" />
             </div>
-
-            {/* Text */}
-            <div className="flex-1 min-w-0">
-              <p className="text-[17px] font-black text-[#1C1C2E] tracking-tight leading-snug">
+            <div>
+              <div className="flex items-center gap-1.5 mb-0.5">
+                <Badge variant="purple" className="text-[10px] px-2 py-0.5">Account Setup</Badge>
+                <Sparkles className="w-3 h-3 text-rose-500 animate-pulse" />
+              </div>
+              <h2 className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight leading-snug">
                 {headline}
-              </p>
-              <p className="text-[12px] text-[#6B7280] font-medium leading-relaxed mt-1">
-                {subtitle}
-              </p>
+              </h2>
             </div>
-
-            {/* Close */}
-            <button
-              onClick={onClose}
-              className="w-8 h-8 rounded-[9px] bg-[#F2F4F8] flex items-center justify-center flex-shrink-0"
-            >
-              <X size={15} className="text-[#9CA3AF]" />
-            </button>
           </div>
 
-          {/* ── Warning badge ────────────────────────────────────────── */}
-          <div className="flex items-start gap-2 mt-4 bg-[#FFFBEB] border border-[#FDE68A] rounded-xl px-3 py-2.5">
-            <AlertTriangle size={14} className="text-[#D97706] flex-shrink-0 mt-0.5" />
-            <p className="text-[12px] text-[#92400E] font-semibold leading-snug">
-              {missingCount} item{missingCount > 1 ? 's' : ''}{' '}
-              need{missingCount === 1 ? 's' : ''} your attention to complete profile setup.
-            </p>
-          </div>
-
-          {/* ── Missing items ─────────────────────────────────────────── */}
-          <div className="mt-3.5 flex flex-col gap-2.5">
-            {missingAadhar && (
-              <MissingItemTile
-                icon={<CreditCard size={20} />}
-                iconColor="text-[#8B5CF6]"
-                iconBg="bg-[#F5F3FF]"
-                title="Aadhaar Number"
-                subtitle="Required for identity verification"
-              />
-            )}
-            {missingAddress && (
-              <MissingItemTile
-                icon={<MapPin size={20} />}
-                iconColor="text-[#0D9488]"
-                iconBg="bg-[#F0FDFA]"
-                title="Home Address"
-                subtitle="Required to find parking near you"
-              />
-            )}
-          </div>
-
-          {/* ── CTA ──────────────────────────────────────────────────── */}
-          <button
-            onClick={handleComplete}
-            className="mt-[18px] w-full h-[52px] bg-[#DC2626] text-white rounded-[14px] flex items-center justify-center gap-2 font-extrabold text-[15px] hover:bg-[#b91c1c] transition-colors"
-          >
-            <Pencil size={17} />
-            {ctaLabel}
-          </button>
-
-          {/* ── Remind later ─────────────────────────────────────────── */}
           <button
             onClick={onClose}
-            className="mt-2 w-full py-2 text-[12px] text-[#9CA3AF] font-semibold text-center"
+            className="p-2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <p className="text-xs font-medium text-slate-500 dark:text-slate-400 leading-relaxed">
+          {subtitle}
+        </p>
+
+        {/* Alert Banner */}
+        <div className="flex items-center space-x-2.5 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300">
+          <AlertCircle className="w-4 h-4 text-amber-500 flex-shrink-0" />
+          <p className="text-xs font-bold leading-tight">
+            {missingCount} item{missingCount > 1 ? 's' : ''} require your attention for account verification.
+          </p>
+        </div>
+
+        {/* Missing Item Tiles */}
+        <div className="space-y-3">
+          {missingAadhar && (
+            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/60">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold">
+                  <CreditCard className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs font-extrabold text-slate-900 dark:text-white">Aadhaar Number</p>
+                  <p className="text-[10px] text-slate-400 font-medium">Required for identity verification</p>
+                </div>
+              </div>
+              <Badge variant="danger" className="text-[10px]">Action Needed</Badge>
+            </div>
+          )}
+
+          {missingAddress && (
+            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/60">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center font-bold">
+                  <MapPin className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs font-extrabold text-slate-900 dark:text-white">Home Address</p>
+                  <p className="text-[10px] text-slate-400 font-medium">Required for nearby parking search</p>
+                </div>
+              </div>
+              <Badge variant="danger" className="text-[10px]">Action Needed</Badge>
+            </div>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div className="pt-2 space-y-2">
+          <Button
+            variant="primary"
+            onClick={handleComplete}
+            className="w-full py-3.5 text-sm justify-between shadow-rose-500/20"
+          >
+            <span>{ctaLabel}</span>
+            <ArrowRight className="w-4 h-4" />
+          </Button>
+
+          <button
+            onClick={onClose}
+            className="w-full py-2 text-xs font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors text-center"
           >
             Remind me later
           </button>
-
         </div>
-        </div>
-      </div>
-    </>
-  );
-}
 
-// ─── Missing item tile ────────────────────────────────────────────────────────
-
-interface TileProps {
-  icon: React.ReactNode;
-  iconColor: string;
-  iconBg: string;
-  title: string;
-  subtitle: string;
-}
-
-function MissingItemTile({ icon, iconColor, iconBg, title, subtitle }: TileProps) {
-  return (
-    <div className="flex items-center gap-3 bg-[#F9FAFB] border border-[#EEEEF2] rounded-[14px] px-3.5 py-3">
-      {/* Icon */}
-      <div className={`w-[42px] h-[42px] rounded-[11px] ${iconBg} flex items-center justify-center flex-shrink-0`}>
-        <span className={iconColor}>{icon}</span>
-      </div>
-
-      {/* Labels */}
-      <div className="flex-1 min-w-0">
-        <p className="text-[13px] font-extrabold text-[#1C1C2E]">{title}</p>
-        <p className="text-[11px] text-[#9CA3AF] font-medium mt-0.5">{subtitle}</p>
-      </div>
-
-      {/* Missing badge */}
-      <div className="flex items-center gap-1 bg-[#FEF2F2] border border-[#FECACA] rounded-full px-2.5 py-1 flex-shrink-0">
-        <div className="w-1.5 h-1.5 rounded-full bg-[#EF4444]" />
-        <span className="text-[10px] font-bold text-[#EF4444]">Missing</span>
       </div>
     </div>
   );

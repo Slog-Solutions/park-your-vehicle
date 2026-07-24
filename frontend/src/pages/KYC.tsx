@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import LoadingScreen from './LoadingScreen';
 import SEO from '../components/SEO';
 import api from '../utils/api';
+import { kycDlSchema, kycDigilockerSchema } from '../schemas';
 import {
   MdArrowBackIosNew,
   MdVerifiedUser,
@@ -114,9 +115,32 @@ export default function KYC() {
     setSubmitting(true);
     setSubmitError(null);
     try {
+      let validatedData: any;
+      if (method === 'drivingLicense') {
+        const result = kycDlSchema.safeParse(dlData);
+        if (!result.success) {
+          const errMsg = result.error.errors[0].message;
+          setSubmitError(errMsg);
+          toast.error(errMsg);
+          setSubmitting(false);
+          return;
+        }
+        validatedData = result.data;
+      } else {
+        const result = kycDigilockerSchema.safeParse(digilockerData);
+        if (!result.success) {
+          const errMsg = result.error.errors[0].message;
+          setSubmitError(errMsg);
+          toast.error(errMsg);
+          setSubmitting(false);
+          return;
+        }
+        validatedData = result.data;
+      }
+
       const payload = {
         kycMethod: method,
-        kycData: method === 'drivingLicense' ? dlData : digilockerData,
+        kycData: validatedData,
       };
 
       await api.patch('/auth/me', payload);

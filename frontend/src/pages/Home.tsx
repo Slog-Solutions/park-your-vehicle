@@ -1210,19 +1210,20 @@ export default function Home() {
 
   const activeFilterCount = getActiveFilterCount();
   const chipClass = (active: boolean) =>
-    `flex-shrink-0 inline-flex min-h-10 items-center gap-2 rounded-full border px-4 py-2 text-[12px] font-bold shadow-sm backdrop-blur-2xl transition-all duration-300 hover:-translate-y-0.5 ${active
-      ? 'border-[#ff3b30] bg-[#ff3b30] text-white shadow-[#ff3b30]/25'
-      : 'border-white/60 bg-white/[0.88] text-black/70 hover:bg-white dark:border-white/10 dark:bg-[#171717]/[0.82] dark:text-white/80 dark:hover:bg-[#242424]'
+    `flex-shrink-0 inline-flex min-h-10 items-center gap-2 rounded-full border px-4 py-2 text-xs font-extrabold shadow-md backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 ${
+      active
+        ? 'border-rose-500 bg-rose-500 text-white shadow-rose-500/30'
+        : 'border-white/60 bg-white/80 text-slate-700 hover:bg-white dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:bg-slate-800'
     }`;
   const panelClass =
-    'border border-white/65 bg-white/92 shadow-[0_24px_80px_rgba(23,23,23,0.18)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#171717]/92';
+    'glass-panel rounded-3xl border border-white/60 dark:border-white/10 shadow-2xl backdrop-blur-xl';
   const inputClass =
-    'w-full rounded-2xl border border-black/10 bg-white px-4 py-3 text-sm font-semibold text-black shadow-sm transition focus:border-[#ff3b30] focus:outline-none focus:ring-4 focus:ring-[#ff3b30]/10 disabled:cursor-not-allowed disabled:opacity-55 dark:border-white/10 dark:bg-[#242424] dark:text-white';
+    'w-full glass-input rounded-2xl px-4 py-3 text-sm font-semibold text-slate-900 dark:text-white placeholder-slate-450 focus:outline-none transition-all';
 
   // ----- Loading UI -----
   if (loading) {
     return (
-      <div className="flex h-[calc(100vh-64px)] items-center justify-center bg-[#f6f3ee] dark:bg-[#0f1012]">
+      <div className="flex h-[calc(100vh-64px)] items-center justify-center">
         <LoadingScreen />
       </div>
     );
@@ -1237,14 +1238,13 @@ export default function Home() {
         keywords="find parking near me, parking map, available parking, real-time parking, book parking space, parking location"
         url="https://parking.slogsolutions.com/find"
       />
-      <div
-        className="relative h-[calc(100vh-64px)] overflow-hidden bg-[#f6f3ee] text-[#171717] dark:bg-[#0f1012] dark:text-white"
-        style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" }}
-      >
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-44 bg-gradient-to-b from-[#f6f3ee]/95 via-[#f6f3ee]/54 to-transparent dark:from-[#0f1012]/95 dark:via-[#0f1012]/54" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-44 bg-gradient-to-t from-black/20 to-transparent" />
-        {/* ── Zomato-style Location Header + Filter Chips ──────────────────── */}
-        <div className="absolute left-0 right-0 top-0 z-30 animate-fade-in-down">
+    <div
+      className="relative h-[calc(100vh-64px)] overflow-hidden bg-slate-100/60 dark:bg-slate-950 text-slate-900 dark:text-white"
+    >
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-44 bg-gradient-to-b from-[#f6f3ee]/95 via-[#f6f3ee]/54 to-transparent dark:from-[#0f1012]/95 dark:via-[#0f1012]/54" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-44 bg-gradient-to-t from-black/20 to-transparent" />
+      {/* ── Zomato-style Location Header + Filter Chips ──────────────────── */}
+      <div className="absolute left-0 right-0 top-0 z-30 animate-fade-in-down">
 
           {/* Location Header Bar */}
           <div className={`flex items-center gap-2 px-3 py-2.5 sm:px-4 sm:py-3 ${panelClass}`}>

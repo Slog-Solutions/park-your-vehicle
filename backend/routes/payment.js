@@ -26,6 +26,7 @@
 import express from 'express';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
+import QRCode from 'qrcode';
 import { protect, superAdminOnly } from '../middleware/auth.js';
 import Booking from '../models/Booking.js';
 import { scheduleBookingEndReminders } from '../utils/notificationScheduler.js';
@@ -569,31 +570,72 @@ router.post("/create-qr", protect, async (req, res) => {
 
     const closeBy = Math.floor(Date.now() / 1000) + 10 * 60;
 
-    const qr = await razorpay.qrCode.create({
-
-      type: "upi_qr",
-      name: `booking_${booking._id.toString().slice(-6)}`,
-      usage: "single_use",
-      fixed_amount: true,
-      payment_amount: amountPaise,
-      description: `Parking booking ${booking._id}`,
-      close_by: closeBy,
-
-      notes: {
-        bookingId: booking._id.toString(),
-        type:"normal"
+    let qrId;
+    let qrImage;
+    let paymentUrl = null;
+    try {
+      const qr = await razorpay.qrCode.create({
+        type: "upi_qr",
+        name: `booking_${booking._id.toString().slice(-6)}`,
+        usage: "single_use",
+        fixed_amount: true,
+        payment_amount: amountPaise,
+        description: `Parking booking ${booking._id}`,
+        close_by: closeBy,
+        notes: {
+          bookingId: booking._id.toString(),
+          type: "normal"
+        }
+      });
+      qrId = qr.id;
+      qrImage = qr.image_url;
+      paymentUrl = qr.image_url;
+    } catch (razorpayErr) {
+      console.warn("Razorpay UPI QR Code API failed/not-enabled, trying Razorpay Payment Link fallback:", razorpayErr.message);
+      try {
+        const paymentLink = await razorpay.paymentLink.create({
+          amount: amountPaise,
+          currency: "INR",
+          accept_partial: false,
+          description: `Parking booking ${booking._id}`,
+          customer: {
+            name: booking.customerName || "Customer",
+            contact: booking.contactNumber || "+919999999999",
+            email: "customer@example.com"
+          },
+          notify: {
+            sms: false,
+            email: false
+          },
+          reminder_enable: false,
+          notes: {
+            bookingId: booking._id.toString(),
+            type: "normal"
+          },
+          callback_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-success`,
+          callback_method: "get"
+        });
+        qrId = paymentLink.id;
+        qrImage = await QRCode.toDataURL(paymentLink.short_url);
+        paymentUrl = paymentLink.short_url;
+        console.log("Successfully generated QR Code from Razorpay Payment Link:", paymentLink.short_url);
+      } catch (linkErr) {
+        console.error("Razorpay Payment Link creation also failed (likely invalid credentials):", linkErr.message);
+        const upiUrl = `upi://pay?pa=slogsolutions@okaxis&pn=SLOG%2520SOLUTIONS&am=${booking.totalPrice}&cu=INR&tn=ParkingBooking_${booking._id.toString().slice(-6)}`;
+        qrId = `local_${booking._id.toString().slice(-6)}`;
+        qrImage = await QRCode.toDataURL(upiUrl);
+        paymentUrl = upiUrl;
       }
+    }
 
-    });
-
-    booking.qrCodeId = qr.id;
-
+    booking.qrCodeId = qrId;
     await booking.save();
 
     res.json({
       success: true,
-      qrId: qr.id,
-      qrImage: qr.image_url,
+      qrId: qrId,
+      qrImage: qrImage,
+      paymentUrl: paymentUrl,
       amount: booking.totalPrice,
       expiresAt: closeBy
     });
@@ -1456,31 +1498,71 @@ router.post("/create-buyer-qr", protect, async (req, res) => {
 
     const closeBy = Math.floor(Date.now() / 1000) + 10 * 60;
 
-    const qr = await razorpay.qrCode.create({
-
-      type: "upi_qr",
-      name: `booking_${booking._id.toString().slice(-6)}`,
-      usage: "single_use",
-      fixed_amount: true,
-      payment_amount: amountPaise,
-      description: `Parking booking ${booking._id}`,
-      close_by: closeBy,
-
-      notes: {
-        bookingId: booking._id.toString(),
-        type:"buyer"
+    let qrId;
+    let qrImage;
+    let paymentUrl = null;
+    try {
+      const qr = await razorpay.qrCode.create({
+        type: "upi_qr",
+        name: `booking_${booking._id.toString().slice(-6)}`,
+        usage: "single_use",
+        fixed_amount: true,
+        payment_amount: amountPaise,
+        description: `Parking booking ${booking._id}`,
+        close_by: closeBy,
+        notes: {
+          bookingId: booking._id.toString(),
+          type: "buyer"
+        }
+      });
+      qrId = qr.id;
+      qrImage = qr.image_url;
+      paymentUrl = qr.image_url;
+    } catch (razorpayErr) {
+      console.warn("Razorpay UPI QR Code API failed/not-enabled, trying Razorpay Payment Link fallback (buyer):", razorpayErr.message);
+      try {
+        const paymentLink = await razorpay.paymentLink.create({
+          amount: amountPaise,
+          currency: "INR",
+          accept_partial: false,
+          description: `Parking booking ${booking._id}`,
+          customer: {
+            name: booking.customerName || "Customer",
+            contact: booking.contactNumber || "+919999999999",
+            email: "customer@example.com"
+          },
+          notify: {
+            sms: false,
+            email: false
+          },
+          reminder_enable: false,
+          notes: {
+            bookingId: booking._id.toString(),
+            type: "buyer"
+          },
+          callback_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-success`,
+          callback_method: "get"
+        });
+        qrId = paymentLink.id;
+        qrImage = await QRCode.toDataURL(paymentLink.short_url);
+        paymentUrl = paymentLink.short_url;
+      } catch (linkErr) {
+        console.error("Razorpay Payment Link creation failed (buyer):", linkErr.message);
+        const upiUrl = `upi://pay?pa=slogsolutions@okaxis&pn=SLOG%2520SOLUTIONS&am=${(amountPaise / 100).toFixed(2)}&cu=INR&tn=ParkingBooking_${booking._id.toString().slice(-6)}`;
+        qrId = `local_${booking._id.toString().slice(-6)}`;
+        qrImage = await QRCode.toDataURL(upiUrl);
+        paymentUrl = upiUrl;
       }
+    }
 
-    });
-
-    booking.qrCodeId = qr.id;
-
+    booking.qrCodeId = qrId;
     await booking.save();
 
     res.json({
       success: true,
-      qrId: qr.id,
-      qrImage: qr.image_url,
+      qrId: qrId,
+      qrImage: qrImage,
+      paymentUrl: paymentUrl,
       amount: amountPaise,
       expiresAt: closeBy
     });
@@ -1563,36 +1645,76 @@ router.post("/create-fine-qr", protect, async (req, res) => {
 
     const closeBy = Math.floor(Date.now() / 1000) + 10 * 60;
 
-    console.log("📌 Creating Razorpay QR...");
-
     // ✅ Create QR
-    const qr = await razorpay.qrCode.create({
-      type: "upi_qr",
-      name: `fine_${booking._id.toString().slice(-6)}`,
-      usage: "single_use",
-      fixed_amount: true,
-      payment_amount: amountPaise,
-      description:` Overdue fine for booking ${booking._id}`,
-      close_by: closeBy,
-      notes: {
-        bookingId: booking._id.toString(),
-        type: "fine"
+    let qrId;
+    let qrImage;
+    let paymentUrl = null;
+    try {
+      const qr = await razorpay.qrCode.create({
+        type: "upi_qr",
+        name: `fine_${booking._id.toString().slice(-6)}`,
+        usage: "single_use",
+        fixed_amount: true,
+        payment_amount: amountPaise,
+        description: ` Overdue fine for booking ${booking._id}`,
+        close_by: closeBy,
+        notes: {
+          bookingId: booking._id.toString(),
+          type: "fine"
+        }
+      });
+      console.log("✅ QR created:", qr.id);
+      qrId = qr.id;
+      qrImage = qr.image_url;
+      paymentUrl = qr.image_url;
+      booking.fineQrId = qr.id;
+      await booking.save();
+    } catch (razorpayErr) {
+      console.warn("Razorpay fine QR Code API failed/not-enabled, trying Razorpay Payment Link fallback:", razorpayErr.message);
+      try {
+        const paymentLink = await razorpay.paymentLink.create({
+          amount: amountPaise,
+          currency: "INR",
+          accept_partial: false,
+          description: `Overdue fine for booking ${booking._id}`,
+          customer: {
+            name: booking.customerName || "Customer",
+            contact: booking.contactNumber || "+919999999999",
+            email: "customer@example.com"
+          },
+          notify: {
+            sms: false,
+            email: false
+          },
+          reminder_enable: false,
+          notes: {
+            bookingId: booking._id.toString(),
+            type: "fine"
+          },
+          callback_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-success`,
+          callback_method: "get"
+        });
+        qrId = paymentLink.id;
+        qrImage = await QRCode.toDataURL(paymentLink.short_url);
+        paymentUrl = paymentLink.short_url;
+        booking.fineQrId = qrId;
+        await booking.save();
+      } catch (linkErr) {
+        console.error("Razorpay fine Payment Link creation failed (likely invalid credentials):", linkErr.message);
+        const upiUrl = `upi://pay?pa=slogsolutions@okaxis&pn=SLOG%2520SOLUTIONS&am=${amount}&cu=INR&tn=ParkingFine_${booking._id.toString().slice(-6)}`;
+        qrId = `local_fine_${booking._id.toString().slice(-6)}`;
+        qrImage = await QRCode.toDataURL(upiUrl);
+        paymentUrl = upiUrl;
+        booking.fineQrId = qrId;
+        await booking.save();
       }
-    });
-
-    console.log("✅ QR created:", qr.id);
-
-
-    console.log("qr",qr)
-
-    // ✅ Save QR ID
-    booking.fineQrId = qr.id;
-    await booking.save();
+    }
 
     return res.json({
       success: true,
-      qrId: qr.id,
-      qrImage: qr.image_url,
+      qrId: qrId,
+      qrImage: qrImage,
+      paymentUrl: paymentUrl,
       amount: amount,
       expiresAt: closeBy
     });
@@ -1661,12 +1783,17 @@ router.post("/charge-fee", protect, async (req, res) => {
     }
 
 if (booking.chargesApplied) {
-  const config = await StatePricing.findOne({ state });
+  let config = await StatePricing.findOne({ state });
   if (!config) {
-    return res.status(404).json({
-      success: false,
-      message: "State pricing not found",
-    });
+    config = await StatePricing.findOne();
+  }
+  if (!config) {
+    config = {
+      convenienceFee: { amount: 0, discountType: "flat", discountValue: 0 },
+      handlingFee: { amount: 0, discountType: "flat", discountValue: 0 },
+      lateFee: { amount: 0, discountType: "flat", discountValue: 0 },
+      gstPercent: 0
+    };
   }
 
   const baseAmount = Number(booking.priceAfterDiscount || booking.basePrice)
@@ -1691,13 +1818,14 @@ if (booking.chargesApplied) {
     booking.handlingFee +
     booking.lateFee;
 
-  const gstPercent = config.gstPercent || 0;
+  const gstPercent = booking.bookingType === 'walkin' ? 0 : (config.gstPercent || 0);
 
   // 🔥 IMPORTANT: GST derived from stored values (NOT recalculated)
-  const gstAmount =
+  const gstAmount = booking.bookingType === 'walkin' ? 0 : (
     booking.totalPrice -
     baseAmount -
-    totalFees;
+    totalFees
+  );
 
   return res.status(200).json({
     success: true,
@@ -1733,13 +1861,18 @@ if (booking.chargesApplied) {
 
 
     // ✅ get state pricing
-    const config = await StatePricing.findOne({ state });
+    let config = await StatePricing.findOne({ state });
 
     if (!config) {
-      return res.status(404).json({
-        success: false,
-        message: "State pricing not found",
-      });
+      config = await StatePricing.findOne();
+    }
+    if (!config) {
+      config = {
+        convenienceFee: { amount: 0, discountType: "flat", discountValue: 0 },
+        handlingFee: { amount: 0, discountType: "flat", discountValue: 0 },
+        lateFee: { amount: 0, discountType: "flat", discountValue: 0 },
+        gstPercent: 0
+      };
     }
 
     // ✅ calculate each fee
@@ -1763,7 +1896,7 @@ if (booking.chargesApplied) {
       late.finalAmount;
 
     // ✅ GST on BASE (as you asked)
-    const gstPercent = config.gstPercent || 0;
+    const gstPercent = booking.bookingType === 'walkin' ? 0 : (config.gstPercent || 0);
     const gstAmount = (baseAmount * gstPercent) / 100;
 
     const finalAmount =

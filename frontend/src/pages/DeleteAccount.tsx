@@ -1,17 +1,27 @@
 import React, { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { deleteAccountSchema, DeleteAccountInput } from "../schemas";
 
 export default function DeleteAccount() {
-  const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [tempEmail, setTempEmail] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const { register, handleSubmit, formState: { errors } } = useForm<DeleteAccountInput>({
+    resolver: zodResolver(deleteAccountSchema),
+    defaultValues: {
+      email: "",
+    }
+  });
+
+  const onSubmit = (data: DeleteAccountInput) => {
+    setTempEmail(data.email);
     setShowConfirm(true); // open popup
   };
 
   const confirmDelete = () => {
-    console.log("Delete request for:", email);
+    console.log("Delete request for:", tempEmail);
     setShowConfirm(false);
     setSubmitted(true);
   };
@@ -42,18 +52,19 @@ export default function DeleteAccount() {
 
         {/* Form */}
         {!submitted ? (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Enter your registered email
               </label>
               <input
                 type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
                 className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                {...register('email')}
               />
+              {errors.email && (
+                <p className="mt-1 text-xs font-semibold text-red-500">{errors.email.message}</p>
+              )}
             </div>
 
             <button

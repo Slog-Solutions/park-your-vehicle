@@ -4,18 +4,26 @@ import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { KeyRound, Mail, ArrowLeft } from 'lucide-react';
 import SEO from '../components/SEO';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { forgotPasswordSchema, ForgotPasswordInput } from '../schemas';
 
 export default function ForgotPassword() {
-  const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const { register, handleSubmit, formState: { errors } } = useForm<ForgotPasswordInput>({
+    resolver: zodResolver(forgotPasswordSchema),
+    defaultValues: {
+      email: '',
+    }
+  });
+
+  const onSubmit = async (data: ForgotPasswordInput) => {
     setLoading(true);
 
     try {
-      await axios.post('/api/auth/forgot-password', { email });
+      await axios.post('/api/auth/forgot-password', { email: data.email });
       setEmailSent(true);
       toast.success('Password reset email sent');
     } catch (error: any) {
@@ -74,7 +82,7 @@ export default function ForgotPassword() {
               </Link>
             </div>
           ) : (
-            <form className="space-y-6" onSubmit={handleSubmit}>
+            <form className="space-y-6" onSubmit={handleSubmit(onSubmit)}>
               <div>
                 <label
                   htmlFor="email"
@@ -85,16 +93,16 @@ export default function ForgotPassword() {
                 <div className="mt-1 relative">
                   <input
                     id="email"
-                    name="email"
                     type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
                     className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all duration-200"
+                    {...register('email')}
                     placeholder="Enter your email address"
                   />
                   <Mail className="absolute right-3 top-2.5 h-5 w-5 text-gray-400" />
                 </div>
+                {errors.email && (
+                  <p className="mt-1 text-xs font-semibold text-red-500">{errors.email.message}</p>
+                )}
               </div>
 
               <div>

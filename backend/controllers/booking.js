@@ -1902,6 +1902,16 @@ export const generateOTP = async (req, res) => {
 
     const expiresAt = null;
     const targetPhone = await resolveBookingOtpPhone(booking);
+    console.log("[generateOTP] phone resolved", {
+      bookingId: booking._id.toString(),
+      status: booking.status,
+      paymentStatus: booking.paymentStatus,
+      hasContactNumber: Boolean(booking.contactNumber),
+      hasTargetPhone: Boolean(targetPhone),
+    });
+    if (!targetPhone) {
+      return res.status(400).json({ message: 'Customer phone number not found for this booking' });
+    }
     // ✅ CASE 1: SECOND OTP (checkout)
     if (booking.status === 'active' || (booking.status === 'overdue' && booking.paymentStatus === 'paid')) {
 
@@ -1917,14 +1927,14 @@ export const generateOTP = async (req, res) => {
       booking.secondOtpPhone = normalizePhoneNumber(targetPhone) || null;
       await booking.save();
 
-      // const smsDelivery = await sendBookingOtpSms({
-      //   to: targetPhone,
-      //   otp,
-      // });
-      // console.log("[generateOTP] checkout otp sms result", {
-      //   bookingId: booking._id.toString(),
-      //   sent: Boolean(smsDelivery),
-      // });
+      const smsDelivery = await sendBookingOtpSms({
+        to: targetPhone,
+        otp,
+      });
+      console.log("[generateOTP] checkout otp sms result", {
+        bookingId: booking._id.toString(),
+        sent: Boolean(smsDelivery),
+      });
 
       try {
         if (global.io) {
@@ -1961,14 +1971,14 @@ export const generateOTP = async (req, res) => {
       booking.otpPhone = normalizePhoneNumber(targetPhone) || null;
       await booking.save();
 
-      // const smsDelivery = await sendBookingOtpSms({
-      //   to: targetPhone,
-      //   otp,
-      // });
-      // console.log("[generateOTP] checkin otp sms result", {
-      //   bookingId: booking._id.toString(),
-      //   sent: Boolean(smsDelivery),
-      // });
+      const smsDelivery = await sendBookingOtpSms({
+        to: targetPhone,
+        otp,
+      });
+      console.log("[generateOTP] checkin otp sms result", {
+        bookingId: booking._id.toString(),
+        sent: Boolean(smsDelivery),
+      });
 
       try {
         if (global.io) {

@@ -50,7 +50,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     return io(SOCKET_URL, {
       path: '/socket.io',
       withCredentials: true,
-      transports: ['websocket'],
+      transports: ['websocket', 'polling'],
       autoConnect: true,
     });
   }, [SOCKET_URL]);

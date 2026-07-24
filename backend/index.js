@@ -3,6 +3,7 @@
 // Node built-ins
 import http from 'http';
 import path from 'path';
+import crypto from 'crypto';
 
 // Third-party packages
 import express from 'express';
@@ -14,6 +15,7 @@ import swaggerUi from 'swagger-ui-express';
 import helmet from 'helmet';
 import mongoSanitize from 'express-mongo-sanitize';
 import rateLimit from 'express-rate-limit';
+import multer from 'multer';
 
 // Config & DB
 import connectDB from './config/db.js';
@@ -57,8 +59,10 @@ import hireCaptain from './routes/captain.routes.js';
 import statsRoutes from './routes/stats.js';
 import bannerRoutes from './routes/bannere.route.js';
 import statePricingRoutes from './routes/statePricing.routes.js';
-import userTerms from './routes/userTerm.js';
 import sellerTerms from './routes/sellerTerm.js';
+import userTerms from './routes/userTerm.js';
+import partnershipBanner from './routes/partnershipBanner.route.js';
+import termsConditionsRoutes from './routes/termsConditions.routes.js';
 
 // Chat support routes
 import ticketRoutes from './modules/chatsupport/ticket/ticket.routes.js';
@@ -257,9 +261,25 @@ app.use('/api', hireCaptain);
 app.use('/api/coupon', couponRoutes);
 app.use('/api/stats', statsRoutes);
 app.use('/api/banner', bannerRoutes);
+app.use('/api/partnership-banner', partnershipBanner);
 app.use('/api/statepricing', statePricingRoutes);
 app.use('/api/user-term', userTerms);
 app.use('/api/seller-term', sellerTerms);
+app.use('/api/terms-conditions', termsConditionsRoutes);
+
+// ------------------------------
+// Multer (initialize ONLY if/when needed for multipart endpoints)
+const upload = multer();
+
+// ------------------------------
+// Simple test + helper
+app.get('/test', (req, res) => {
+  res.send({ test: 'done' });
+});
+
+app.get('/proxy/new-reference', (req, res) => {
+  res.json({ reference_id: crypto.randomUUID() });
+});
 
 // ------------------------------
 // Socket.IO logic

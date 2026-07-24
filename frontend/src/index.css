@@ -2,9 +2,107 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.01em;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    @apply antialiased text-ink dark:text-white bg-paper dark:bg-ink selection:bg-brand-500 selection:text-white;
+  }
+}
+
+/* -------------------------------------------------------------
+   DESIGN SYSTEM — flat surfaces + hairline borders.
+   Replaces the old blur/glass/gradient utilities. Kept the same
+   class names (glass-panel, glass-card, glass-modal, glass-input)
+   so every existing usage across the app updates automatically
+   without needing to touch each call site.
+   ------------------------------------------------------------- */
+
+.glass-panel {
+  background: rgba(250, 249, 246, 0.92);
+  border: 1px solid #E7E5E0;
+  box-shadow: 0 1px 2px rgba(18,19,22,0.04);
+}
+.dark .glass-panel {
+  background: rgba(18, 19, 22, 0.92);
+  border: 1px solid #2A2B2E;
+}
+
+.glass-card {
+  background: #FFFFFF;
+  border: 1px solid #E7E5E0;
+  box-shadow: 0 1px 2px rgba(18,19,22,0.04), 0 1px 1px rgba(18,19,22,0.03);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+.glass-card:hover {
+  border-color: rgba(226, 55, 68, 0.35);
+  box-shadow: 0 12px 24px -8px rgba(18,19,22,0.12);
+  transform: translateY(-2px);
+}
+.dark .glass-card {
+  background: #1c1d21;
+  border: 1px solid #2A2B2E;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.3);
+}
+.dark .glass-card:hover {
+  border-color: rgba(226, 55, 68, 0.45);
+  box-shadow: 0 12px 24px -8px rgba(0,0,0,0.5);
+}
+
+.glass-modal {
+  background: #FFFFFF;
+  border: 1px solid #E7E5E0;
+  box-shadow: 0 24px 48px -16px rgba(18,19,22,0.25);
+}
+.dark .glass-modal {
+  background: #1c1d21;
+  border: 1px solid #2A2B2E;
+  box-shadow: 0 24px 48px -16px rgba(0,0,0,0.6);
+}
+
+.glass-input {
+  background: #FFFFFF;
+  border: 1px solid #E7E5E0;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.glass-input:focus {
+  background: #FFFFFF;
+  border-color: #e23744;
+  box-shadow: 0 0 0 3px rgba(226, 55, 68, 0.12);
+}
+.dark .glass-input {
+  background: #17181b;
+  border: 1px solid #2A2B2E;
+  color: #f5f5f4;
+}
+.dark .glass-input:focus {
+  border-color: #e23744;
+  box-shadow: 0 0 0 3px rgba(226, 55, 68, 0.2);
+}
+
+/* Scrollbar tweaks */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(107, 108, 114, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(107, 108, 114, 0.6);
+}
+
+/* Animations */
 @keyframes dialog-pop {
-  from { opacity: 0; transform: scale(0.92); }
-  to   { opacity: 1; transform: scale(1); }
+  from { opacity: 0; transform: scale(0.95) translateY(8px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
 }
 
 /* ── Seller Front Animations ── */
@@ -68,10 +166,9 @@
   Custom global tweaks (UX & focus)
   ------------------------------ */
 
-/* optional: ensure header drop shadow blends in dark mode */
 header {
-  transition: background-color .15s ease;
+  transition: background-color .15s ease, border-color .15s ease;
 }
 .dark header {
-  background-color: #0f172a; /* tailwind gray-900 */
+  background-color: rgba(18, 19, 22, 0.92);
 }

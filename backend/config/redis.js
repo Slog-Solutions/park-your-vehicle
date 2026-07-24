@@ -16,7 +16,6 @@ export const connectRedis = async () => {
       connectTimeout: 5000,
       lazyConnect: true,
     });
-    
     redisClient.on('error', (err) => {
       console.warn("⚠️  redisClient connection error:", err.message);
     });
