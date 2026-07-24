@@ -9,6 +9,18 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Only one deploy runs at a time on this VPS, whether triggered by the
+# GitHub Actions pipeline or run manually — two overlapping `docker compose
+# up` calls fight over the same container names and fail with "Conflict...
+# name already in use". If someone else holds the lock, this run queues and
+# starts right after them instead of racing.
+LOCKFILE="/tmp/parkfinder-dev-deploy.lock"
+exec 200>"$LOCKFILE"
+if ! flock -n 200; then
+  echo "⏳ Another deploy is already running on this VPS — waiting for it to finish..."
+  flock 200
+fi
+
 COMPOSE="docker compose --env-file frontend/.env -f docker-compose.dev.yml"
 
 echo "📥 Building images..."
