@@ -210,25 +210,6 @@ router.post("/webhook", async (req, res) => {
 
   if (skip) return res.status(200).json({ received: true });
 
-  if (needsWalkinOtpSmsWebhook) {
-    await sendBulkSms(booking.contactNumber, booking.secondOtp).catch(() => {});
-  }
-
-  const populated = await Booking.findById(booking._id)
-    .populate("parkingSpace")
-    .populate("user", "name email");
-
-  if (global.io) {
-    try {
-      global.io.emit("booking-updated", { booking: populated });
-      if (booking.user) {
-        global.io.to(booking.user.toString()).emit("booking-updated", { booking: populated });
-      }
-    } catch (err) {
-      console.warn("Socket emit error:", err);
-    }
-  }
-
   const lockKey = `lock:parking:${booking.parkingSpace}:${booking.vehicleType || 'all'}`;
 
   try {
@@ -766,54 +747,6 @@ router.post('/verify-payment', protect, async (req, res) => {
 
         if (actualEndTime && (isNaN(actualEndTime) || actualEndTime.getTime() <= new Date(booking.startTime).getTime())) {
           throw new VerifyPaymentError(400, { success: false, message: 'endTime must be after startTime' });
-    const actualEndTime = isPayOutWalkIn ? (endTime ? new Date(endTime) : new Date()) : null;
-
-    if (actualEndTime && (isNaN(actualEndTime) || actualEndTime.getTime() <= new Date(booking.startTime).getTime())) {
-      return res.status(400).json({ success: false, message: 'endTime must be after startTime' });
-    }
-
-    const lockKey = `lock:parking:${booking.parkingSpace}:${booking.vehicleType || 'all'}`;
-    
-    await withLock(lockKey, 10000, async () => {
-      // Re-fetch booking inside lock to ensure we have latest state
-      const lockedBooking = await Booking.findById(bookingId);
-      if (lockedBooking.paymentStatus === 'paid') return; // Already processed by another concurrent request
-
-      // Payment is already captured by Razorpay — ALWAYS honor it. Capacity is
-      // enforced earlier (reservation hold at booking + pre-order check in
-      // initiate-payment); rejecting a captured payment here would take the
-      // customer's money without giving them a confirmed booking.
-      lockedBooking.totalPrice = paidRupees;
-      lockedBooking.paymentStatus = 'paid';
-      lockedBooking.paymentMethod = 'razorpay';
-      lockedBooking.paymentId = razorpay_payment_id;
-
-      // Ensure modifications apply to main booking object for rest of the route
-      Object.assign(booking, lockedBooking.toObject());
-      booking.isNew = false; 
-    });
-
-    if (record) {
-      record.verifyProcessed = true;
-      record.status = 'captured';
-      await record.save();
-    }
-
-    let generatedOtp = null;
-    if (booking.bookingType === "walkin") {
-      if (booking.paymentMode === "pay_out") {
-        booking.status = "completed";
-        booking.completedAt = new Date();
-        booking.endTime = actualEndTime;
-        booking.sessionEndAt = actualEndTime;
-        booking.startedAt = booking.startedAt || booking.startTime;
-      } else {
-        // Start session immediately on successful payment for walk-in
-        booking.status = "active";
-        booking.startedAt = new Date();
-        if (!booking.secondOtp) {
-          booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
->>>>>>> c78cdfa5831e93afacdc338223a136b19299aa97
         }
 
         booking.totalPrice = paidRupees;
@@ -926,26 +859,6 @@ router.post('/verify-payment', protect, async (req, res) => {
     const populated = await Booking.findById(booking._id)
       .populate("parkingSpace")
       .populate("user", "name email phone");
-      .populate("parkingSpace")
-      .populate("user","name email phone");
-     
-     const invoiceUrl = await generateInvoicePdf(freshBooking.toObject());
-     
-     freshBooking.invoiceUrl = invoiceUrl;
-     freshBooking.invoiceGenerated = true;
-     await freshBooking.save();
-
-     await sendInvoiceEmail({
-       email: freshBooking?.user?.email,
-       name: freshBooking?.user?.name,
-       booking: freshBooking,
-       invoiceUrl
-     });
-   } catch (invErr) {
-     console.error("[verify-payment] async invoice generation failed:", invErr);
-   }
- });
-}
 
     if (!booking.invoiceGenerated) {
       booking.invoiceNumber = `INV-${Date.now().toString().slice(-5)}-${String(booking._id).slice(-3).toUpperCase()}`;
