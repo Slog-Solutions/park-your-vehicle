@@ -200,7 +200,7 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
   useEffect(() => {
     if (!sellerId) return;
     const token = localStorage.getItem("token");
-    const SOCKET_URL = (import.meta as any).env?.VITE_SOCKET_URL || (import.meta as any).env?.VITE_BASE_URL || (typeof window !== "undefined" ? `${window.location.protocol}//${window.location.hostname}:5000` : "http://localhost:5000");
+    const SOCKET_URL = (import.meta as any).env?.VITE_SOCKET_URL || (import.meta as any).env?.VITE_BASE_URL || (typeof window !== 'undefined' ? window.location.origin : '');
 
     const sock = io(SOCKET_URL, {
       transports: ["websocket", "polling"],

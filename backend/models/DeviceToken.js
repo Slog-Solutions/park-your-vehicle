@@ -7,7 +7,7 @@ const DeviceTokenSchema = new mongoose.Schema(
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 
     // the FCM token (required)
-    token: { type: String, required: true, unique: true, index: true },
+    token: { type: String, required: true, unique: true },
 
     // optional device info string (model, platform, app version, etc.)
     deviceInfo: { type: String, default: null },

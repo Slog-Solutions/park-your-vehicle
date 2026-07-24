@@ -8,12 +8,12 @@ import User from "../models/User.js";
 import Booking from "../models/Booking.js";
 import ParkingSpace from "../models/ParkingSpace.js";
 import seeder from "../seeder.js";
-import NotificationService from "../service/NotificationService.js";
+import NotificationService from "../services/NotificationService.js";
 import DeviceToken from '../models/DeviceToken.js';
 import PartnerClient from '../models/PartnerClient.js';
 import crypto from 'crypto';
-import { FlatESLint } from "eslint/use-at-your-own-risk";
 import { sendParkStatusMail } from "../config/mail.config.js";
+import SystemConfig from "../models/SystemConfig.js";
 
 const router = express.Router();
 
@@ -208,6 +208,38 @@ router.get("/users", protect, adminOnly, async (req, res) => {
     res.json({ users });
   } catch (err) {
     console.error("Error fetching users:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// === SYSTEM SETTINGS ===
+router.get("/settings", protect, adminOnly, async (req, res) => {
+  try {
+    let config = await SystemConfig.findOne();
+    if (!config) {
+      config = await SystemConfig.create({});
+    }
+    res.json({ success: true, config });
+  } catch (err) {
+    console.error("Error fetching settings:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put("/settings", protect, adminOnly, async (req, res) => {
+  try {
+    const { globalWalkInReservePercent, globalWalkInReserveMinSlots } = req.body;
+    let config = await SystemConfig.findOne();
+    if (!config) {
+      config = new SystemConfig();
+    }
+    if (globalWalkInReservePercent !== undefined) config.globalWalkInReservePercent = Number(globalWalkInReservePercent);
+    if (globalWalkInReserveMinSlots !== undefined) config.globalWalkInReserveMinSlots = Number(globalWalkInReserveMinSlots);
+    
+    await config.save();
+    res.json({ success: true, config, message: "Settings updated successfully" });
+  } catch (err) {
+    console.error("Error updating settings:", err);
     res.status(500).json({ error: err.message });
   }
 });

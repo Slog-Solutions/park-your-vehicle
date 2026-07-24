@@ -52,7 +52,7 @@ interface SupportSessionChatResponse {
 // local backend instead of going through the Vite proxy to production.
 
 const supportApi: AxiosInstance = axios.create({
-  baseURL: `${import.meta.env.VITE_BASE_URL || "http://localhost:5000"}/api`,
+  baseURL: `${import.meta.env.VITE_BASE_URL || (typeof window !== 'undefined' ? window.location.origin : '')}/api`,
   withCredentials: true,
 });
 

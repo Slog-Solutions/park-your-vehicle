@@ -1,7 +1,7 @@
 import cron from 'node-cron';
 import Booking from './models/Booking.js';
 import UserToken from './models/UserToken.js';
-import NotificationService from './service/NotificationService.js';
+import NotificationService from './services/NotificationService.js';
 
 
 // tokensOverride lets callers that already batch-fetched tokens for many bookings
@@ -52,7 +52,7 @@ export const startBookingReminderCron = () => {
       const now = new Date();
 
       const bookings = await Booking.find({
-        status: { $in: ['accepted', 'active', 'overdue'] }
+        status: { $in: ['accepted', 'active', 'overdue', 'pending'] }
       }).populate('user', 'name email');
 
       // Prefetch device tokens for every candidate user in one query instead of
@@ -124,12 +124,12 @@ export const startBookingReminderCron = () => {
         const endRemaining = Math.ceil((endTs - now.getTime()) / 60000);
         const GRACE_MINUTES = 10;
 
-// minutes passed after session end
-const minutesAfterEnd = Math.floor(
-  (now.getTime() - endTs) / 60000
-);
+        // minutes passed after session end
+        const minutesAfterEnd = Math.floor(
+          (now.getTime() - endTs) / 60000
+        );
 
-        console.log(`[Cron] Booking ${booking._id} start in ${startRemaining} min, end in ${endRemaining} min`);
+        // console.log(`[Cron] Booking ${booking._id} start in ${startRemaining} min, end in ${endRemaining} min`);
 
         // 🚫 prevent re-processing
         if (booking.status === "cancelled" || booking.status === "completed") continue;
@@ -147,6 +147,28 @@ const minutesAfterEnd = Math.floor(
 
           booking.checkinReminderSent = true;
           await booking.save();
+        }
+
+        // =========================
+        // ✅ AUTO CANCEL PENDING PAYMENTS (90s TTL)
+        // =========================
+        if (booking.paymentStatus === "pending") {
+          const createdMs = new Date(booking.createdAt).getTime();
+          if (now.getTime() - createdMs > 90 * 1000) {
+            // 90 seconds passed, abandon
+            booking.status = "cancelled";
+            booking.cancelledAt = new Date();
+            await booking.save();
+            console.log(`[Cron] Auto cancelled abandoned pending booking: ${booking._id}`);
+            
+            if (global.io) {
+              global.io.emit('slot-freed', { 
+                parkingSpaceId: booking.parkingSpace, 
+                vehicleType: booking.vehicleType 
+              });
+            }
+          }
+          continue; // Don't process other reminders for pending bookings
         }
 
         // =========================
@@ -219,104 +241,104 @@ const minutesAfterEnd = Math.floor(
         // =========================
         // ✅ MARK OVERDUE
         // =========================
-// =========================
-// ✅ MARK OVERDUE (AFTER GRACE)
-// =========================
-if (minutesAfterEnd >= GRACE_MINUTES) {
+        // =========================
+        // ✅ MARK OVERDUE (AFTER GRACE)
+        // =========================
+        if (minutesAfterEnd >= GRACE_MINUTES) {
 
-  const fresh = await Booking.findById(booking._id);
-  if (!fresh) continue;
+          const fresh = await Booking.findById(booking._id);
+          if (!fresh) continue;
 
-  if (
-    fresh.status === "active" &&
-    fresh.overdueFinePaid === false
-  ) {
-    fresh.status = "overdue";
-    await fresh.save();
+          if (
+            fresh.status === "active" &&
+            fresh.overdueFinePaid === false
+          ) {
+            fresh.status = "overdue";
+            await fresh.save();
 
-    console.log("Marked overdue AFTER GRACE:", fresh._id);
+            console.log("Marked overdue AFTER GRACE:", fresh._id);
 
-    await sendNotificationToUser(
-      fresh,
-      "Overdue Started",
-      "Your parking session exceeded grace time. Please pay fine.",
-      getCachedTokens(fresh)
-    );
+            await sendNotificationToUser(
+              fresh,
+              "Overdue Started",
+              "Your parking session exceeded grace time. Please pay fine.",
+              getCachedTokens(fresh)
+            );
 
-    // ✅ Emit socket events for realtime update
-    try {
-      const freshPopulated = await Booking.findById(fresh._id)
-        .populate('parkingSpace')
-        .populate('user', 'name email');
+            // ✅ Emit socket events for realtime update
+            try {
+              const freshPopulated = await Booking.findById(fresh._id)
+                .populate('parkingSpace')
+                .populate('user', 'name email');
 
-      if (global.io) {
-        const userIdStr = freshPopulated.user?._id?.toString() || freshPopulated.user?.toString();
-        if (userIdStr) {
-          global.io.to(`user-${userIdStr}`).to(userIdStr).emit('booking-updated', { booking: freshPopulated });
+              if (global.io) {
+                const userIdStr = freshPopulated.user?._id?.toString() || freshPopulated.user?.toString();
+                if (userIdStr) {
+                  global.io.to(`user-${userIdStr}`).to(userIdStr).emit('booking-updated', { booking: freshPopulated });
+                }
+                if (freshPopulated.providerId) {
+                  global.io.to(`provider-${freshPopulated.providerId}`).emit('provider-bookings', {
+                    booking: freshPopulated,
+                    type: 'updated',
+                  });
+                }
+              }
+            } catch (emitErr) {
+              console.warn('[Cron overdue mark] emit failed', emitErr);
+            }
+          }
         }
-        if (freshPopulated.providerId) {
-          global.io.to(`provider-${freshPopulated.providerId}`).emit('provider-bookings', {
-            booking: freshPopulated,
-            type: 'updated',
-          });
-        }
-      }
-    } catch (emitErr) {
-      console.warn('[Cron overdue mark] emit failed', emitErr);
-    }
-  }
-}
         // =========================
         // ✅ OVERDUE REMINDER
         // =========================
-// =========================
-// ✅ OVERDUE REMINDER (NO EXTRA FIELD)
-// =========================
-if (
-  booking.status === "overdue" &&
-  !booking.overdueFinePaid
-) {
-  const reminderStart = GRACE_MINUTES + 1; // 15 min
+        // =========================
+        // ✅ OVERDUE REMINDER (NO EXTRA FIELD)
+        // =========================
+        if (
+          booking.status === "overdue" &&
+          !booking.overdueFinePaid
+        ) {
+          const reminderStart = GRACE_MINUTES + 1; // 15 min
 
-  if (minutesAfterEnd >= reminderStart) {
+          if (minutesAfterEnd >= reminderStart) {
 
-    const diff = minutesAfterEnd - reminderStart;
+            const diff = minutesAfterEnd - reminderStart;
 
-    // ✅ send at 15, 25, 35, 45...
-    if (diff % 10 === 0) {
+            // ✅ send at 15, 25, 35, 45...
+            if (diff % 10 === 0) {
 
-      await sendNotificationToUser(
-        booking,
-        "Overdue Alert",
-        "Your booking is overdue. Pay now to avoid additional fine.",
-        getCachedTokens(booking)
-      );
+              await sendNotificationToUser(
+                booking,
+                "Overdue Alert",
+                "Your booking is overdue. Pay now to avoid additional fine.",
+                getCachedTokens(booking)
+              );
 
-      console.log("Overdue reminder sent:", booking._id, "at", minutesAfterEnd);
-    }
-  }
-}
+              // console.log("Overdue reminder sent:", booking._id, "at", minutesAfterEnd);
+            }
+          }
+        }
 
 
         // grace notification
         // =========================
-// ✅ GRACE PERIOD NOTIFICATION
-// =========================
-if (
-  minutesAfterEnd >= 0 &&
-  minutesAfterEnd < GRACE_MINUTES &&
-  !booking.graceNotified
-) {
-  await sendNotificationToUser(
-    booking,
-    "Grace Period Started",
-    "You have 10 minutes to checkout before fine applies.",
-    getCachedTokens(booking)
-  );
+        // ✅ GRACE PERIOD NOTIFICATION
+        // =========================
+        if (
+          minutesAfterEnd >= 0 &&
+          minutesAfterEnd < GRACE_MINUTES &&
+          !booking.graceNotified
+        ) {
+          await sendNotificationToUser(
+            booking,
+            "Grace Period Started",
+            "You have 10 minutes to checkout before fine applies.",
+            getCachedTokens(booking)
+          );
 
-  booking.graceNotified = true;
-  await booking.save();
-}
+          booking.graceNotified = true;
+          await booking.save();
+        }
       }
 
     } catch (err) {

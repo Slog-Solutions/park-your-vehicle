@@ -64,6 +64,12 @@ const parkingSpaceSchema = new mongoose.Schema({
     required: true,
     default: 1
   },
+  walkInReservePercent: {
+    type: Number,
+    default: null, // null means it falls back to global SystemConfig
+    min: 0,
+    max: 100
+  },
   vehicleSpots: {
   twoWheeler: { type: Number, default: 0 },
   fourWheeler: { type: Number, default: 0 },
@@ -75,13 +81,7 @@ availableVehicleSpots: {
   fourWheeler: { type: Number, default: 0 },
   heavyWheeler: { type: Number, default: 0 }
 },
-  priceParking: {
-    type: Number,
-  },
-  pricePerHour: {
-    type: Number,
-    // required: true,
-  },
+
   lateFeePerHour:{
     type:Number,
     default:0

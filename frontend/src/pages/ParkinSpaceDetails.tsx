@@ -253,11 +253,54 @@ export default function ParkingDetails() {
       }
     };
 
+    const holdHandler = (data: any) => {
+      if (String(data.parkingSpaceId) === String(space._id || space.id)) {
+        setSpace((prev: any) => {
+          if (!prev) return prev;
+          const vt = data.vehicleType as 'twoWheeler' | 'fourWheeler' | 'heavyWheeler';
+          if (!prev.availableVehicleSpots || typeof prev.availableVehicleSpots[vt] !== 'number') return prev;
+          
+          return {
+            ...prev,
+            availableSpots: Math.max(0, prev.availableSpots - 1),
+            availableVehicleSpots: {
+              ...prev.availableVehicleSpots,
+              [vt]: Math.max(0, prev.availableVehicleSpots[vt] - 1)
+            }
+          };
+        });
+      }
+    };
+
+    const releaseHandler = (data: any) => {
+      if (String(data.parkingSpaceId) === String(space._id || space.id)) {
+        setSpace((prev: any) => {
+          if (!prev) return prev;
+          const vt = data.vehicleType as 'twoWheeler' | 'fourWheeler' | 'heavyWheeler';
+          if (!prev.availableVehicleSpots || typeof prev.availableVehicleSpots[vt] !== 'number') return prev;
+          
+          return {
+            ...prev,
+            availableSpots: Math.min(prev.totalSpots, prev.availableSpots + 1),
+            availableVehicleSpots: {
+              ...prev.availableVehicleSpots,
+              [vt]: Math.min(prev.vehicleSpots[vt], prev.availableVehicleSpots[vt] + 1)
+            }
+          };
+        });
+      }
+    };
+
     socket.on('parking-updated', handler);
     socket.on('parking-released', handler);
+    socket.on('slot-held', holdHandler);
+    socket.on('slot-released', releaseHandler);
+    
     return () => {
       socket.off('parking-updated', handler);
       socket.off('parking-released', handler);
+      socket.off('slot-held', holdHandler);
+      socket.off('slot-released', releaseHandler);
     };
   }, [socket, space]);
 
@@ -273,7 +316,7 @@ export default function ParkingDetails() {
     }
     const sid = space?._id ?? space?.id;
     const uid = (user as any)._id ?? (user as any).id;
-    navigate('/vehicle-details', { state: { spaceId: sid, userId: uid } });
+    navigate('/vehicle-details', { state: { spaceId: sid, userId: uid, space } });
   };
 
   // ── loading / empty ────────────────────────────────────────────────────────
@@ -519,20 +562,6 @@ export default function ParkingDetails() {
           <div>
             <SectionLabel label="Pricing" />
 
-            {/* Base / discounted price */}
-            <div className="rounded-xl border border-gray-100 overflow-hidden mb-3">
-              <InfoRow label="Base rate" value={`₹${space.pricePerHour}/hr`} />
-              {hasDiscount && (
-                <InfoRow
-                  label={`After ${space.discount}% discount`}
-                  value={`₹${space.discountedPrice?.toFixed(2)}/hr`}
-                  accent
-                />
-              )}
-              {space.priceParking != null && (
-                <InfoRow label="Extra charge" value={`₹${space.priceParking}`} />
-              )}
-            </div>
 
             {/* Hourly slabs */}
             {hourlySlabs.length > 0 && (

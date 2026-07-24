@@ -42,7 +42,9 @@ import {
   getProviderPassBookings,
   getPassHistory,
   getMyPassDetails,
-  getMyAllPasses
+  getMyAllPasses,
+  holdSlot,
+  releaseSlot
 } from '../controllers/booking.js';
 import User from '../models/User.js';
 import Booking from '../models/Booking.js';
@@ -50,6 +52,9 @@ import Booking from '../models/Booking.js';
 const router = express.Router();
 
 // Booking CRUD & listing
+router.post('/hold-slot', protect, holdSlot);
+router.delete('/hold-slot/:id', protect, releaseSlot);
+
 router.post('/', protect, createBooking);
 router.post('/seller/walk-in', protect, createSellerWalkInBooking);
 router.post('/seller/:id/otp/send', protect, (req, res, next) => {

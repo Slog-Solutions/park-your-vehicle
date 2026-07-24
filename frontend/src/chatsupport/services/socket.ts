@@ -9,16 +9,12 @@ interface SocketUser {
   token?: string;
 }
 
-const getSocketUrl = (): string => {
-  const raw = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_BASE_URL;
-  if (raw) return raw;
-  if (typeof window !== "undefined") {
-    return `${window.location.protocol}//${window.location.hostname}:5000`;
-  }
-  return "http://localhost:5000";
-};
-
-const SOCKET_URL = getSocketUrl();
+// Use the same URL resolution as the main SocketContext so both sockets
+// connect to the same backend (same-origin behind Nginx/ALB; no explicit port).
+const SOCKET_URL =
+  import.meta.env.VITE_SOCKET_URL ||
+  import.meta.env.VITE_BASE_URL ||
+  (typeof window !== 'undefined' ? window.location.origin : '');
 
 // ── Singleton socket instance ─────────────────────────────────────────────────
 // We keep ONE persistent socket for the entire lifetime of the app.

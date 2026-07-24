@@ -173,6 +173,35 @@ export const parkingService = {
   },
 
   /**
+   * Hold a slot temporarily before booking/payment
+   */
+  async holdSlot(parkingSpace: string, vehicleType: string, startTime: string, endTime: string) {
+    const token = localStorage.getItem('token');
+    const response = await api.post(
+      '/booking/hold-slot',
+      { parkingSpaceId: parkingSpace, vehicleType, startTime, endTime },
+      {
+        headers: { Authorization: `Bearer ${token}` }
+      }
+    );
+    return response.data;
+  },
+
+  /**
+   * Release a previously held slot
+   */
+  async releaseSlot(reservationId: string) {
+    const token = localStorage.getItem('token');
+    const response = await api.delete(
+      `/booking/hold-slot/${reservationId}`,
+      {
+        headers: { Authorization: `Bearer ${token}` }
+      }
+    );
+    return response.data;
+  },
+
+  /**
    * Verify a Razorpay payment after checkout.
    * Payload must include: bookingId, razorpay_order_id, razorpay_payment_id, razorpay_signature
    *

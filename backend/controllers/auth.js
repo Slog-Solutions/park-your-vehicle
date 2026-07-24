@@ -40,13 +40,11 @@ const generateToken = (user) => {
 export const register = async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
-    console.log("Validation errors:", errors.array());
     return res.status(400).json({ errors: errors.array() });
   }
 
   try {
     const { name, email, password } = req.body;
-    console.log("Registering user:", email);
 
     // Check if user already exists
     let user = await User.findOne({ email });
@@ -64,7 +62,6 @@ export const register = async (req, res) => {
     // Save user
     user.isApppliedForCaptain=true
     const savedUser = await user.save();
-    console.log("User saved:", savedUser._id);
 
     // Respond with success message
     return res.status(201).json({
@@ -245,16 +242,15 @@ export const login = async (req, res) => {
   try {
     const { email, password } = req.body;
     const user = await User.findOne({ email });
-    console.log("user found", user)
-
-    if (user.isDeletedAccount) {
-  return res.status(403).json({
-    message: "Account has been deleted. Contact support."
-  });
-}
 
     if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({ message: 'Invalid credentials' });
+    }
+
+    if (user.isDeletedAccount) {
+      return res.status(403).json({
+        message: "Account has been deleted. Contact support."
+      });
     }
 
     // if (!user.isVerified) {
@@ -389,7 +385,6 @@ export const googleAuth = async (req, res) => {
 export const firebaseLogin = async (req, res) => {
   try {
     const { token } = req.body;
-    console.log("firebase token : ", token)
 
     const decodedToken = await admin.auth().verifyIdToken(token);
 
@@ -409,8 +404,6 @@ export const firebaseLogin = async (req, res) => {
     }
 
     const jwtToken = generateToken(user);
-console.log("jwt token",jwtToken)
-console.log("user : ", user)
     res.json({
       token: jwtToken,
       user

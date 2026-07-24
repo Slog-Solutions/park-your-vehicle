@@ -93,7 +93,6 @@ const couponSchema = new mongoose.Schema(
 //
 // ✅ INDEXES
 //
-couponSchema.index({ code: 1 });
 couponSchema.index({ validFrom: 1, validTill: 1 });
 couponSchema.index({ "usedBy.user": 1 });
 

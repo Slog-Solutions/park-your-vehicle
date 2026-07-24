@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { faker } from "@faker-js/faker";
 import User from "./models/User.js"; // adjust path to your User model
 
+
 // Function to generate a fake user
 const generateFakeUser = async () => {
   return {
