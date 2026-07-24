@@ -36,6 +36,12 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        # npm install, not npm ci — a new/changed dependency in package.json
+        # gets reconciled automatically instead of hard-failing the build
+        # over a lock file that's a step behind. Prod does NOT set this —
+        # it stays on the strict, reproducible npm ci default.
+        INSTALL_MODE: install
     image: parkfinder-backend:dev
     container_name: parkfinder_backend_dev_server
     expose:
@@ -65,6 +71,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
+        INSTALL_MODE: install
         VITE_RAZORPAY_KEY: ${VITE_RAZORPAY_KEY:?VITE_RAZORPAY_KEY must be set in frontend/.env — use a rzp_test_ key for dev, never rzp_live_}
         VITE_API_BASE: ${VITE_API_BASE:-/api}
         VITE_API_URL: ${VITE_API_URL:-/api}
