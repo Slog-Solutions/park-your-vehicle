@@ -1,37 +1,39 @@
 # ╔═══════════════════════════════════════════════════════════════════╗
 # ║  docker-compose.dev.yml — DEV (runs on your VPS)                 ║
 # ║                                                                   ║
-# ║  This file only PULLS and RUNS images — it never builds anything. ║
-# ║  Images are built once in GitHub Actions and pushed to GHCR; this  ║
-# ║  VPS just pulls the tag the workflow tells it to run.             ║
+# ║  Usage:                                                           ║
+# ║    docker compose -f docker-compose.dev.yml up -d --build         ║
 # ║                                                                   ║
-# ║  Usage (normally called by deploy-dev.sh, not run directly):       ║
-# ║    IMAGE_BASE=ghcr.io/<owner>/<repo> IMAGE_TAG=dev-abc1234 \       ║
-# ║      docker compose -f docker-compose.dev.yml pull                ║
-# ║      docker compose -f docker-compose.dev.yml up -d                ║
-# ║                                                                   ║
-# ║  Deployed by: .github/workflows/deploy-dev.yml on every push to    ║
-# ║  the `dev` branch.                                                 ║
+# ║  Deployed by: .github/workflows/deploy-dev.yml on every push      ║
+# ║  to the `dev` branch. The workflow SSHes into the VPS, pulls the   ║
+# ║  latest `dev` branch, and runs deploy-dev.sh (which calls this).  ║
+# ║  Images are built HERE on the VPS, from the freshly-pulled source. ║
 # ║                                                                   ║
 # ║  Services:                                                        ║
 # ║    frontend  → host port 1234 → container port 80 (Nginx)         ║
 # ║    backend   → internal only, reached via nginx's /api/ proxy     ║
 # ║                                                                   ║
-# ║  Redis: point REDIS_URL in backend/.env at wherever Redis runs —   ║
-# ║  same VPS (redis://127.0.0.1:6379) or a separate host.            ║
+# ║  Redis: point REDIS_URL in backend/.env at wherever your Redis    ║
+# ║  actually runs — same VPS (redis://127.0.0.1:6379) or a separate  ║
+# ║  host, either is fine for a single-instance dev environment.      ║
 # ║                                                                   ║
 # ║  Environment variables:                                           ║
-# ║    backend/.env — created once, by hand, on the VPS (runtime       ║
-# ║    secrets only: DB, JWT, Razorpay TEST keys, etc.). VITE_* build  ║
-# ║    args are NOT needed here anymore — they're baked into the image ║
-# ║    at build time in CI, not at deploy time.                        ║
+# ║    backend/.env — created once, by hand, on the VPS (runtime      ║
+# ║                    secrets: Mongo, JWT, Razorpay TEST keys, etc.) ║
+# ║    .env (repo root, next to this file) — created once, by hand,   ║
+# ║    on the VPS. Docker Compose reads it automatically for the      ║
+# ║    frontend build-arg substitution below (VITE_*). Not the same   ║
+# ║    file as backend/.env — different purpose, different location.  ║
 # ╚═══════════════════════════════════════════════════════════════════╝
 
 services:
 
   # ── Backend ────────────────────────────────────────────────────────
   backend:
-    image: ${IMAGE_BASE}-backend:${IMAGE_TAG:-dev-latest}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: parkfinder-backend:dev
     container_name: parkfinder_backend_dev_server
     expose:
       - "5000"                      # Internal only — reached via nginx's /api/ proxy
@@ -56,7 +58,18 @@ services:
 
   # ── Frontend (Nginx) ───────────────────────────────────────────────
   frontend:
-    image: ${IMAGE_BASE}-frontend:${IMAGE_TAG:-dev-latest}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_RAZORPAY_KEY: ${VITE_RAZORPAY_KEY:?VITE_RAZORPAY_KEY must be set in the repo-root .env — use a rzp_test_ key for dev, never rzp_live_}
+        VITE_API_BASE: ${VITE_API_BASE:-/api}
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-}
+        VITE_BASE_URL: ${VITE_BASE_URL:-}
+        VITE_SOCKET_URL: ${VITE_SOCKET_URL:-}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+    image: parkfinder-frontend:dev
     container_name: parkfinder_frontend_dev_server
     ports:
       - "1234:80"                   # http://<vps-ip>:1234 — nginx inside still listens on 80
