@@ -663,12 +663,20 @@ router.post('/initiate-payment', protect, async (req, res) => {
     const capacity = getCapacity(parking, booking.vehicleType);
 
     // 🔥 TIME-BASED CHECK
+    // Count paid AND pending-payment bookings (mirrors holdSlot's capacity
+    // gate) so this pre-check doesn't miss slots already claimed by another
+    // buyer's in-flight payment. Excludes this booking's own id since it is
+    // itself pending at this point. This is an early, friendly rejection only
+    // — once a payment is actually captured it is always honored (see
+    // verify-payment / webhook), so this check never causes a paid customer
+    // to be denied a confirmed booking.
     const overlappingCount = await Booking.countDocuments({
+      _id: { $ne: booking._id },
       parkingSpace: booking.parkingSpace,
       startTime: { $lt: booking.endTime },
       endTime: { $gt: booking.startTime },
-      status: "accepted",
-      paymentStatus: "paid",
+      status: { $in: ["accepted", "active", "overdue"] },
+      paymentStatus: { $in: ["paid", "pending"] },
     });
 
     if (overlappingCount >= capacity) {
