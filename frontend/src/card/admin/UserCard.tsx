@@ -1,107 +1,26 @@
-import React, { useState, useEffect } from 'react';
+import React, {useState, useEffect} from 'react'  
 import api from '../../utils/api';
-import { 
-  User, Mail, Phone, Shield, ShieldCheck, CheckCircle2, XCircle, 
-  Trash2, Edit, Calendar, DollarSign, MapPin, Clock, Info, Sparkles,
-  Car, Compass, Check
-} from 'lucide-react';
-
-// ==========================================
-// 1. STAT CARD
-// ==========================================
-const StatCard = ({ title, value, icon, gradient, change }: any) => (
-  <div className="relative overflow-hidden rounded-3xl border border-slate-200 dark:border-white/10 bg-white/50 dark:bg-slate-900/40 p-6 shadow-xl backdrop-blur-md transition-all duration-300 hover:border-slate-350 dark:hover:border-slate-800 hover:-translate-y-1">
-    <div className="absolute -right-6 -bottom-6 w-24 h-24 bg-rose-500/5 dark:bg-white/5 rounded-full blur-xl" />
-    <div className="flex items-center justify-between relative z-10">
-      <div>
-        <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5">{title}</p>
-        <p className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">{value}</p>
-        {change && (
-          <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-2 flex items-center gap-1">
-            <span>↑ {change}%</span>
-            <span className="text-slate-400 dark:text-slate-500 font-normal text-[10px]">vs last month</span>
-          </p>
-        )}
-      </div>
-      <div className={`p-4 rounded-2xl bg-gradient-to-br ${gradient} shadow-lg text-white`}>
-        {icon}
-      </div>
-    </div>
-  </div>
-);
-
-// ==========================================
-// 2. USER CARD
-// ==========================================
-const UserCard = ({ 
-  user, 
-  onEdit, 
-  selected, 
-  onSelect, 
-  onDisable,
-  handleVerifyPhone,
-  handleUnverifyPhone,
-  handleEnableUser
-}: any) => {
-  const isPending = user.disableRequest?.status === 'pending';
-  const isRejected = user.disableRequest?.status === 'rejected';
-
-  // Fallback handlers if they aren't globally bound
-  const onVerifyPhone = handleVerifyPhone || (async (id: string) => {
-    try {
-      await api.put(`/admin/users/${id}`, { phoneVerified: true });
-      alert("Phone marked as verified.");
-      window.location.reload();
-    } catch {
-      alert("Failed to verify phone");
-    }
-  });
-
-  const onUnverifyPhone = handleUnverifyPhone || (async (id: string) => {
-    try {
-      await api.put(`/admin/users/${id}`, { phoneVerified: false });
-      alert("Phone marked as unverified.");
-      window.location.reload();
-    } catch {
-      alert("Failed to unverify phone");
-    }
-  });
-
-  const onEnableUser = handleEnableUser || (async (id: string) => {
-    try {
-      await api.put(`/admin/users/${id}`, { isActive: true });
-      alert("User enabled successfully");
-      window.location.reload();
-    } catch {
-      alert("Failed to enable user");
-    }
-  });
-
-  return (
-    <div className={`relative overflow-hidden rounded-3xl border transition-all duration-300 backdrop-blur-md p-6 ${
-      selected 
-        ? "border-rose-500 bg-rose-500/5 shadow-[0_0_20px_rgba(239,68,68,0.06)]" 
-        : "border-slate-200 dark:border-white/10 bg-white/70 dark:bg-slate-900/35 hover:border-slate-350 dark:hover:border-white/20 hover:bg-white dark:hover:bg-slate-900/50"
-    }`}>
+const UserCard = ({ user, onEdit, selected, onSelect ,  onDisable}: any) => (
+  <div
+    className={`bg-white rounded-xl border-2 transition-all duration-300 hover:shadow-lg ${
+      selected
+        ? "border-blue-500 bg-blue-50"
+        : "border-gray-200 hover:border-gray-300"
+    }`}
+  >
+    <div className="p-6">
+      
       {/* Header */}
-      <div className="flex items-start justify-between mb-5">
-        <div className="flex items-center space-x-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-extrabold text-lg shadow-md">
+      <div className="flex items-start justify-between mb-4">
+        <div className="flex items-center space-x-3">
+          <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl flex items-center justify-center text-white font-bold text-lg">
             {(user.name || "U").charAt(0).toUpperCase()}
           </div>
           <div>
-            <h3 className="font-extrabold text-slate-800 dark:text-white text-base flex items-center gap-1.5">
+            <h3 className="font-semibold text-gray-900">
               {user.name || "Unknown"}
-              {user.isAdmin && (
-                <span className="bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
-                  Admin
-                </span>
-              )}
             </h3>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 line-clamp-1 flex items-center gap-1">
-              <Mail className="w-3 h-3 text-slate-400 dark:text-slate-500" />
-              {user.email}
-            </p>
+            <p className="text-sm text-gray-500">{user.email}</p>
           </div>
         </div>
 
@@ -109,337 +28,340 @@ const UserCard = ({
           type="checkbox"
           checked={!!selected}
           onChange={onSelect}
-          className="w-5 h-5 rounded-lg border-slate-300 dark:border-white/20 bg-white dark:bg-slate-950 text-rose-500 focus:ring-rose-500/30 transition cursor-pointer"
+          className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
         />
       </div>
 
       {/* Info Grid */}
-      <div className="grid grid-cols-2 gap-4 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/30 rounded-2xl p-4 mb-5 border border-slate-100 dark:border-white/5">
+      <div className="grid grid-cols-2 gap-4 text-sm mb-4">
         <div>
-          <span className="text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider block mb-1">Phone</span>
-          <p className="font-bold text-slate-800 dark:text-white flex items-center gap-1">
-            <Phone className="w-3.5 h-3.5 text-slate-400" />
-            {user.phone || "—"}
-          </p>
+          <span className="text-gray-500">Phone:</span>
+          <p className="font-medium">{user.phone || "—"}</p>
         </div>
 
         <div>
-          <span className="text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider block mb-1">KYC Status</span>
-          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border capitalize ${
-            user.kycStatus === 'approved' ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" :
-            user.kycStatus === 'submitted' ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20" :
-            user.kycStatus === 'rejected' ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20" :
-            "bg-slate-500/10 text-slate-500 dark:text-slate-400 border-slate-500/20"
-          }`}>
-            {user.kycStatus || 'pending'}
+          <span className="text-gray-500">Status:</span>
+          <span
+            className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+              user.isAdmin
+                ? "bg-purple-100 text-purple-800"
+                : "bg-green-100 text-green-800"
+            }`}
+          >
+            {user.isAdmin ? "Admin" : "User"}
           </span>
         </div>
 
         <div>
-          <span className="text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider block mb-1">Email Verified</span>
-          <span className={`flex items-center gap-1 text-[11px] ${user.isVerified ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
-            {user.isVerified ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />}
-            {user.isVerified ? "Verified" : "Pending"}
+          <span className="text-gray-500">Email Verified:</span>
+          <span
+            className={
+              user.isVerified
+                ? "text-green-600 font-medium"
+                : "text-red-600 font-medium"
+            }
+          >
+            {user.isVerified ? "Yes" : "No"}
           </span>
         </div>
 
         <div>
-          <span className="text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider block mb-1">Phone Verified</span>
-          <span className={`flex items-center gap-1 text-[11px] ${user.phoneVerified ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
-            {user.phoneVerified ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />}
-            {user.phoneVerified ? "Verified" : "Pending"}
+          <span className="text-gray-500">Phone Verified:</span>
+          <span
+            className={
+              user.phoneVerified
+                ? "text-green-600 font-medium"
+                : "text-red-600 font-medium"
+            }
+          >
+            {user.phoneVerified ? "Yes" : "No"}
           </span>
         </div>
       </div>
+{/* Actions Section */}
+<div className="flex flex-col gap-3">
+  
+  {/* Row 1: Buttons */}
+  <div className="flex flex-wrap items-center justify-between gap-2">
+    
+    {/* Left Buttons */}
+    <div className="flex flex-wrap gap-2">
+      <button
+        onClick={() => onEdit(user)}
+        className="px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+      >
+        Edit
+      </button>
 
-      {/* Actions */}
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => onEdit(user)}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10 transition"
-            >
-              <Edit className="w-3.5 h-3.5" />
-              Edit
-            </button>
+      {user.phone &&
+        (user.phoneVerified ? (
+          <button
+            onClick={() => handleUnverifyPhone(user._id)}
+            className="px-3 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm font-medium"
+          >
+            Unverify
+          </button>
+        ) : (
+          <button
+            onClick={() => handleVerifyPhone(user._id)}
+            className="px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-medium"
+          >
+            Verify
+          </button>
+        ))}
+    </div>
 
-            {user.phone && (
-              user.phoneVerified ? (
-                <button
-                  onClick={() => onUnverifyPhone(user._id)}
-                  className="px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition"
-                >
-                  Unverify
-                </button>
-              ) : (
-                <button
-                  onClick={() => onVerifyPhone(user._id)}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 transition"
-                >
-                  Verify
-                </button>
-              )
-            )}
-          </div>
+    {/* Right Button (Disable Flow) */}
+    <div>
+      {(() => {
+        const requestStatus = user.disableRequest?.status;
 
-          <div>
-            {isPending && (
-              <span className="px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs font-extrabold text-amber-600 dark:text-amber-400 uppercase tracking-wider">
-                Pending Approval
-              </span>
-            )}
-
-            {isRejected && (
-              <button
-                onClick={() => onDisable(user)}
-                className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition"
-              >
-                Disable Again
-              </button>
-            )}
-
-            {!isPending && !isRejected && (
-              user.isActive ? (
-                <button
-                  onClick={() => onDisable(user)}
-                  className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition shadow-md shadow-rose-600/10"
-                >
-                  Disable
-                </button>
-              ) : (
-                <button
-                  onClick={() => onEnableUser(user._id)}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-md shadow-emerald-600/10"
-                >
-                  Enable
-                </button>
-              )
-            )}
-          </div>
-        </div>
-
-        {/* Footer Meta */}
-        <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-white/5 text-[10px] text-slate-400 dark:text-slate-500 font-bold">
-          <div className="flex items-center gap-1.5">
-            <span>Status:</span>
-            <span className={`px-2 py-0.5 rounded-full border ${
-              user.isActive 
-                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" 
-                : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
-            }`}>
-              {user.isActive ? "Active" : "Disabled"}
+        // 🟡 Pending
+        if (requestStatus === "pending") {
+          return (
+            <span className="px-3 py-1 bg-yellow-100 text-yellow-700 rounded text-sm font-medium">
+              Pending Approval
             </span>
-          </div>
+          );
+        }
 
-          <span>
-            Joined {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "N/A"}
-          </span>
-        </div>
+        // 🔴 Rejected → allow retry
+        if (requestStatus === "rejected") {
+          return (
+            <button
+              onClick={() => onDisable(user)}
+              className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600"
+            >
+              Disable Again
+            </button>
+          );
+        }
 
-        {isRejected && (
-          <p className="text-[11px] font-semibold text-rose-500 dark:text-rose-400 mt-1">
-            * Disabling request was rejected by Super Admin.
-          </p>
-        )}
-      </div>
+        // 🟢 Active → allow disable
+        if (user.isActive) {
+          return (
+            <button
+              onClick={() => onDisable(user)}   // ✅ opens modal
+              className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600"
+            >
+              Disable
+            </button>
+          );
+        }
+
+        // ⚫ Disabled → allow enable
+        return (
+          <button
+            onClick={() => handleEnableUser(user._id)}
+            className="px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-medium"
+          >
+            Enable
+          </button>
+        );
+      })()}
     </div>
-  );
-};
+  </div>
 
-// ==========================================
-// 3. BOOKING CARD
-// ==========================================
-const BookingCard = ({ booking, onEdit, selected, onSelect }: any) => {
-  const status = (booking.status || "").toLowerCase();
-  return (
-    <div className={`relative overflow-hidden rounded-3xl border transition-all duration-300 backdrop-blur-md p-6 ${
-      selected 
-        ? "border-rose-500 bg-rose-500/5 shadow-[0_0_20px_rgba(239,68,68,0.06)]" 
-        : "border-slate-200 dark:border-white/10 bg-white/70 dark:bg-slate-900/35 hover:border-slate-350 dark:hover:border-white/20 hover:bg-white dark:hover:bg-slate-900/50"
-    }`}>
-      <div className="flex items-start justify-between mb-4">
-        <div>
-          <h3 className="font-extrabold text-slate-855 dark:text-white text-base leading-snug line-clamp-1">
-            {booking.parkingSpace?.title || "Untitled Parking"}
-          </h3>
-          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1">
-            <User className="w-3 h-3 text-slate-400" />
-            {booking.user?.name || "Unknown Driver"}
-          </p>
-        </div>
-        <input
-          type="checkbox"
-          checked={!!selected}
-          onChange={onSelect}
-          className="w-5 h-5 rounded-lg border-slate-300 dark:border-white/20 bg-white dark:bg-slate-950 text-rose-500 focus:ring-rose-500/30 transition cursor-pointer"
-        />
-      </div>
-
-      <div className="space-y-3 font-semibold text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/30 rounded-2xl p-4 mb-5 border border-slate-100 dark:border-white/5">
-        <div className="flex justify-between items-center">
-          <span className="text-slate-400 dark:text-slate-500">Date & Time</span>
-          <span className="text-slate-800 dark:text-white font-bold flex items-center gap-1">
-            <Clock className="w-3.5 h-3.5 text-slate-400" />
-            {booking.startTime ? new Date(booking.startTime).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute:'2-digit'}) : "N/A"}
-          </span>
-        </div>
-        <div className="flex justify-between items-center">
-          <span className="text-slate-400 dark:text-slate-500">Amount Paid</span>
-          <span className="text-emerald-600 dark:text-emerald-400 font-extrabold text-sm">
-            ₹{booking.totalPrice || 0}
-          </span>
-        </div>
-        <div className="flex justify-between items-center">
-          <span className="text-slate-400 dark:text-slate-500">Status</span>
-          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold border capitalize ${
-            status === 'confirmed' ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" :
-            status === 'completed' ? "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20" :
-            status === 'pending' ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20" :
-            status === 'cancelled' ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20" :
-            "bg-slate-500/10 text-slate-500 dark:text-slate-400 border-slate-500/20"
-          }`}>
-            {booking.status}
-          </span>
-        </div>
-        <div className="flex justify-between items-center">
-          <span className="text-slate-400 dark:text-slate-500">Location</span>
-          <span className="text-slate-800 dark:text-white font-bold flex items-center gap-1">
-            <MapPin className="w-3.5 h-3.5 text-slate-400" />
-            {booking.parkingSpace?.address?.city || "No City"}
-          </span>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-white/5">
-        <button
-          onClick={() => onEdit(booking)}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10 transition"
-        >
-          <Edit className="w-3.5 h-3.5" />
-          Edit Booking
-        </button>
-        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-bold">
-          Created {booking.createdAt ? new Date(booking.createdAt).toLocaleDateString() : "N/A"}
-        </span>
-      </div>
+  {/* Row 2: Status + Date */}
+  <div className="flex items-center justify-between text-sm">
+    
+    <div className="flex items-center gap-2">
+      <span className="text-gray-500">Account:</span>
+      <span
+        className={`px-2 py-1 rounded-full text-xs font-medium ${
+          user.isActive
+            ? "bg-green-100 text-green-700"
+            : "bg-red-100 text-red-700"
+        }`}
+      >
+        {user.isActive ? "Active" : "Disabled"}
+      </span>
     </div>
-  );
-};
 
-// ==========================================
-// 4. SPACE CARD
-// ==========================================
-const SpaceCard = ({ space, onEdit, selected, onSelect }: any) => {
-  const status = (space.status || "").toLowerCase();
-  return (
-    <div className={`relative overflow-hidden rounded-3xl border transition-all duration-300 backdrop-blur-md p-6 ${
-      selected 
-        ? "border-rose-500 bg-rose-500/5 shadow-[0_0_20px_rgba(239,68,68,0.06)]" 
-        : "border-slate-200 dark:border-white/10 bg-white/70 dark:bg-slate-900/35 hover:border-slate-350 dark:hover:border-white/20 hover:bg-white dark:hover:bg-slate-900/50"
-    }`}>
-      <div className="flex items-start justify-between mb-4">
-        <div>
-          <h3 className="font-extrabold text-slate-855 dark:text-white text-base leading-snug line-clamp-1">
-            {space.title || "Untitled Space"}
-          </h3>
-          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1">
-            <User className="w-3 h-3 text-slate-400" />
-            {space.owner?.name || "Unknown Provider"}
-          </p>
-        </div>
-        <input
-          type="checkbox"
-          checked={!!selected}
-          onChange={onSelect}
-          className="w-5 h-5 rounded-lg border-slate-300 dark:border-white/20 bg-white dark:bg-slate-950 text-rose-500 focus:ring-rose-500/30 transition cursor-pointer"
-        />
-      </div>
+    <span className="text-xs text-gray-400">
+      Joined{" "}
+      {user.createdAt
+        ? new Date(user.createdAt).toLocaleDateString()
+        : "N/A"}
+    </span>
+  </div>
 
-      <div className="space-y-3 font-semibold text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/30 rounded-2xl p-4 mb-5 border border-slate-100 dark:border-white/5">
-        <div className="flex justify-between items-center">
-          <span className="text-slate-400 dark:text-slate-500">Price / Hour</span>
-          <span className="text-emerald-600 dark:text-emerald-400 font-extrabold text-sm">
-            ₹{space.pricePerHour || 0}
-          </span>
-        </div>
-        <div className="flex justify-between items-center">
-          <span className="text-slate-400 dark:text-slate-500">Status</span>
-          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold border capitalize ${
-            status === 'active' ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" :
-            status === 'pending' ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20" :
-            status === 'submitted' ? "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20" :
-            "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
-          }`}>
-            {space.status}
-          </span>
-        </div>
-        <div className="flex justify-between items-center">
-          <span className="text-slate-400 dark:text-slate-500">Location</span>
-          <span className="text-slate-800 dark:text-white font-bold flex items-center gap-1">
-            <MapPin className="w-3.5 h-3.5 text-slate-400" />
-            {space.address?.city || "No City"}{space.address?.state ? `, ${space.address.state}` : ""}
-          </span>
-        </div>
-        <div className="pt-2 border-t border-slate-100 dark:border-white/5 text-[11px] font-medium text-slate-500 dark:text-slate-400 line-clamp-2">
-          {space.description || "No description provided."}
-        </div>
-      </div>
+  {/* 🔥 Optional: Show rejection message */}
+  {user.disableRequest?.status === "rejected" && (
+    <p className="text-xs text-red-500">
+      Request was rejected by super admin
+    </p>
+  )}
 
-      <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-white/5">
-        <button
-          onClick={() => onEdit(space)}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10 transition"
-        >
-          <Edit className="w-3.5 h-3.5" />
-          Edit Space
-        </button>
-        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-bold">
-          Created {space.createdAt ? new Date(space.createdAt).toLocaleDateString() : "N/A"}
-        </span>
-      </div>
+</div>
     </div>
-  );
-};
-
-// ==========================================
-// 5. GRID VIEW WRAPPER
-// ==========================================
-const GridView = ({ data, cardComponent, selectedItems, toggleSelection, onEdit, emptyMessage, onDisable, handleVerifyPhone, handleUnverifyPhone, handleEnableUser }: any) => (
-  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
-    {data.length === 0 ? (
-      <div className="col-span-full text-center py-16 border-2 border-dashed border-slate-200 dark:border-white/15 rounded-3xl bg-slate-100/50 dark:bg-slate-900/10">
-        <div className="w-16 h-16 mx-auto mb-4 bg-slate-100 dark:bg-white/5 rounded-2xl flex items-center justify-center text-slate-400 dark:text-slate-550 border border-slate-200 dark:border-white/10">
-          <Info className="w-8 h-8" />
-        </div>
-        <p className="text-slate-500 dark:text-slate-400 text-base font-semibold">{emptyMessage}</p>
-      </div>
-    ) : (
-      data.map((item: any) => React.createElement(cardComponent, {
-        key: item._id,
-        [cardComponent === UserCard ? "user" :
-         cardComponent === BookingCard ? "booking" : "space"]: item,
-        onEdit,
-        selected: selectedItems.includes(item._id),
-        onSelect: () => toggleSelection(item._id),
-        onDisable,
-        handleVerifyPhone,
-        handleUnverifyPhone,
-        handleEnableUser
-      }))
-    )}
   </div>
 );
+  
+    const BookingCard = ({ booking, onEdit, selected, onSelect }: any) => {
+      const status = (booking.status || "").toLowerCase();
+      return (
+        <div className={`bg-white rounded-xl border-2 transition-all duration-300 hover:shadow-lg ${
+          selected ? "border-blue-500 bg-blue-50" : "border-gray-200 hover:border-gray-300"
+        }`}>
+          <div className="p-6">
+            <div className="flex items-start justify-between mb-4">
+              <div>
+                <h3 className="font-semibold text-gray-900">{booking.parkingSpace?.title || "Unknown Space"}</h3>
+                <p className="text-sm text-gray-500">{booking.user?.name || "Unknown User"}</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={!!selected}
+                onChange={onSelect}
+                className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
+              />
+            </div>
+  
+            <div className="space-y-3 mb-4">
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Date & Time:</span>
+                <span className="font-medium">
+                  {booking.startTime ? new Date(booking.startTime).toLocaleString() : "N/A"}
+                </span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Amount:</span>
+                <span className="font-medium text-green-600">${booking.totalPrice || 0}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Status:</span>
+                <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                  status === "confirmed" ? "bg-green-100 text-green-800" :
+                  status === "pending" ? "bg-yellow-100 text-yellow-800" :
+                  status === "cancelled" ? "bg-red-100 text-red-800" :
+                  "bg-gray-100 text-gray-800"
+                }`}>
+                  {booking.status}
+                </span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Location:</span>
+                <span className="font-medium">{booking.parkingSpace?.address?.city || "No location"}</span>
+              </div>
+            </div>
+  
+            <div className="flex items-center justify-between">
+              <button
+                onClick={() => onEdit(booking)}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+              >
+                Edit Booking
+              </button>
+              <span className="text-xs text-gray-400">
+                {booking.createdAt ? new Date(booking.createdAt).toLocaleDateString() : "N/A"}
+              </span>
+            </div>
+          </div>
+        </div>
+      );
+    };
+  
+    const SpaceCard = ({ space, onEdit, selected, onSelect }: any) => {
+      const status = (space.status || "").toLowerCase();
+      return (
+        <div className={`bg-white rounded-xl border-2 transition-all duration-300 hover:shadow-lg ${
+          selected ? "border-blue-500 bg-blue-50" : "border-gray-200 hover:border-gray-300"
+        }`}>
+          <div className="p-6">
+            <div className="flex items-start justify-between mb-4">
+              <div>
+                <h3 className="font-semibold text-gray-900">{space.title || "Untitled Space"}</h3>
+                <p className="text-sm text-gray-500">{space.owner?.name || "Unknown Owner"}</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={!!selected}
+                onChange={onSelect}
+                className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
+              />
+            </div>
+  
+            <div className="space-y-3 mb-4">
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Price/Hour:</span>
+                <span className="font-medium text-green-600">${space.pricePerHour || 0}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Status:</span>
+                <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                  status === "active" ? "bg-green-100 text-green-800" :
+                  status === "pending" ? "bg-yellow-100 text-yellow-800" :
+                  "bg-red-100 text-red-800"
+                }`}>
+                  {space.status}
+                </span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Location:</span>
+                <span className="font-medium text-right">
+                  {space.address?.city || "No city"}
+                  {space.address?.state && `, ${space.address.state}`}
+                </span>
+              </div>
+              <div className="text-sm text-gray-600">
+                {space.description || "No description available"}
+              </div>
+            </div>
+  
+            <div className="flex items-center justify-between">
+              <button
+                onClick={() => onEdit(space)}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+              >
+                Edit Space
+              </button>
+              <span className="text-xs text-gray-400">
+                {space.createdAt ? new Date(space.createdAt).toLocaleDateString() : "N/A"}
+              </span>
+            </div>
+          </div>
+        </div>
+      );
+    };
 
-// ==========================================
-// 6. PAGINATION
-// ==========================================
-const Pagination = ({ page, totalPages, setPage }: any) => {
+      const GridView = ({ data, cardComponent, selectedItems, toggleSelection, onEdit, emptyMessage ,  onDisable}: any) => (
+    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
+      {data.length === 0 ? (
+        <div className="col-span-full text-center py-12">
+          <div className="w-24 h-24 mx-auto mb-4 bg-gray-100 rounded-full flex items-center justify-center">
+            <svg className="w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
+            </svg>
+          </div>
+          <p className="text-gray-500 text-lg font-medium">{emptyMessage}</p>
+        </div>
+      ) : (
+data.map((item: any) => React.createElement(cardComponent, {
+  key: item._id,
+  [cardComponent === UserCard ? "user" :
+   cardComponent === BookingCard ? "booking" : "space"]: item,
+  onEdit,
+  selected: selectedItems.includes(item._id),
+  onSelect: () => toggleSelection(item._id),
+   onDisable  // ✅ ADD THIS
+}))
+      )}
+    </div>
+  );
+
+    // pagination
+  const Pagination = ({ page, totalPages, setPage }: any) => {
   if (totalPages <= 1) return null;
 
   const pages = [];
+
   for (let i = 1; i <= totalPages; i++) {
-    if (i === 1 || i === totalPages || (i >= page - 2 && i <= page + 2)) {
+    if (
+      i === 1 ||
+      i === totalPages ||
+      (i >= page - 2 && i <= page + 2)
+    ) {
       pages.push(i);
     } else if (i === page - 3 || i === page + 3) {
       pages.push("...");
@@ -447,30 +369,33 @@ const Pagination = ({ page, totalPages, setPage }: any) => {
   }
 
   return (
-    <div className="flex items-center justify-center mt-8 gap-2 flex-wrap pb-8">
+    <div className="flex items-center justify-center mt-8 gap-2 flex-wrap">
+      
+      {/* Prev */}
       <button
         disabled={page === 1}
         onClick={() => setPage(page - 1)}
-        className={`px-4 py-2 text-xs font-bold rounded-xl border transition ${
+        className={`px-4 py-2 rounded-lg border ${
           page === 1
-            ? "border-slate-200 dark:border-white/5 bg-slate-100 dark:bg-white/5 text-slate-400 dark:text-slate-500 cursor-not-allowed"
-            : "border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/40 text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-900/70"
+            ? "bg-gray-100 text-gray-400"
+            : "bg-white hover:bg-gray-100"
         }`}
       >
         Prev
       </button>
 
+      {/* Page Numbers */}
       {pages.map((p, index) =>
         p === "..." ? (
-          <span key={index} className="px-2 text-slate-400 dark:text-slate-500 font-bold">...</span>
+          <span key={index} className="px-2 text-gray-500">...</span>
         ) : (
           <button
             key={p}
             onClick={() => setPage(p)}
-            className={`w-9 h-9 flex items-center justify-center text-xs font-extrabold rounded-xl border transition ${
+            className={`px-4 py-2 rounded-lg border ${
               page === p
-                ? "bg-rose-500 text-white border-rose-500 shadow-md shadow-rose-500/20"
-                : "border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/40 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/70"
+                ? "bg-blue-600 text-white border-blue-600"
+                : "bg-white hover:bg-gray-100"
             }`}
           >
             {p}
@@ -478,13 +403,14 @@ const Pagination = ({ page, totalPages, setPage }: any) => {
         )
       )}
 
+      {/* Next */}
       <button
         disabled={page === totalPages}
         onClick={() => setPage(page + 1)}
-        className={`px-4 py-2 text-xs font-bold rounded-xl border transition ${
+        className={`px-4 py-2 rounded-lg border ${
           page === totalPages
-            ? "border-slate-200 dark:border-white/5 bg-slate-100 dark:bg-white/5 text-slate-400 dark:text-slate-500 cursor-not-allowed"
-            : "border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/40 text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-900/70"
+            ? "bg-gray-100 text-gray-400"
+            : "bg-white hover:bg-gray-100"
         }`}
       >
         Next
@@ -493,405 +419,418 @@ const Pagination = ({ page, totalPages, setPage }: any) => {
   );
 };
 
-// ==========================================
-// 7. EDIT MODAL: USER
-// ==========================================
-const UserEditModal = ({ user, onClose, onSave }: any) => {
-  const [formData, setFormData] = useState<any>(user || {});
-  const [hasChanges, setHasChanges] = useState(false);
+  const UserEditModal = ({ user, onClose, onSave }: any) => {
+    const [formData, setFormData] = useState<any>(user || {});
+    const [hasChanges, setHasChanges] = useState(false);
 
-  useEffect(() => {
-    setFormData(user || {});
-    setHasChanges(false);
-  }, [user]);
+    useEffect(() => {
+      setFormData(user || {});
+      setHasChanges(false);
+    }, [user]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-    setHasChanges(true);
-  };
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setFormData({ ...formData, [e.target.name]: e.target.value });
+      setHasChanges(true);
+    };
 
-  const handleDropdownChange = (field: string, value: any) => {
-    setFormData({ ...formData, [field]: value });
-    setHasChanges(true);
-  };
+    const handleDropdownChange = (field: string, value: any) => {
+      setFormData({ ...formData, [field]: value });
+      setHasChanges(true);
+    };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!hasChanges) {
-      alert("No changes to save");
-      return;
-    }
-    try {
-      await api.put(`/admin/users/${user._id}`, formData);
-      alert("User updated successfully");
-      onSave();
-      onClose();
-    } catch (err) {
-      console.error("Error updating user:", err);
-      alert("Failed to update user");
-    }
-  };
-
-  const handleDelete = async () => {
-    if (window.confirm("Are you sure you want to delete this user? This action cannot be undone.")) {
+    const handleSubmit = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!hasChanges) {
+        alert("No changes to save");
+        return;
+      }
       try {
-        await api.delete(`/admin/users/${user._id}`);
-        alert("User deleted successfully");
+        await api.put(`/admin/users/${user._id}`, formData);
+        alert("User updated successfully");
         onSave();
         onClose();
       } catch (err) {
-        console.error("Error deleting user:", err);
-        alert("Failed to delete user");
+        console.error("Error updating user:", err);
+        alert("Failed to update user");
       }
-    }
-  };
+    };
 
-  return (
-    <div className="fixed inset-0 bg-slate-950/60 dark:bg-slate-955/80 backdrop-blur-md flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
-      <div className="glass-modal rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/90 w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl relative">
-        
-        {/* Header */}
-        <div className="p-6 border-b border-slate-200 dark:border-white/10 flex items-center justify-between bg-slate-50 dark:bg-slate-950/30">
-          <div>
-            <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-rose-500 animate-pulse" />
-              Edit Profile
-            </h3>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">Manage user attributes, roles, and status tags.</p>
-          </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition">
-            ✕
-          </button>
-        </div>
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Name</label>
-              <input
-                name="name"
-                value={formData.name || ""}
-                onChange={handleChange}
-                className="w-full bg-slate-50 dark:bg-slate-955/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Email</label>
-              <input
-                name="email"
-                value={formData.email || ""}
-                onChange={handleChange}
-                className="w-full bg-slate-50 dark:bg-slate-955/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Phone</label>
-              <input
-                name="phone"
-                value={formData.phone || ""}
-                onChange={handleChange}
-                className="w-full bg-slate-50 dark:bg-slate-955/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Phone Verified</label>
-              <select
-                value={formData.phoneVerified ? "true" : "false"}
-                onChange={(e) => handleDropdownChange("phoneVerified", e.target.value === "true")}
-                className="w-full bg-slate-50 dark:bg-slate-955/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
-              >
-                <option value="true" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Verified</option>
-                <option value="false" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Not Verified</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Email Verification</label>
-              <select
-                value={formData.isVerified ? "true" : "false"}
-                onChange={(e) => handleDropdownChange("isVerified", e.target.value === "true")}
-                className="w-full bg-slate-50 dark:bg-slate-955/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
-              >
-                <option value="true" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Verified</option>
-                <option value="false" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Not Verified</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">KYC Status</label>
-              <select
-                value={formData.kycStatus || "pending"}
-                onChange={(e) => handleDropdownChange("kycStatus", e.target.value)}
-                className="w-full bg-slate-50 dark:bg-slate-955/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
-              >
-                <option value="pending" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Pending KYC</option>
-                <option value="submitted" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Submitted KYC</option>
-                <option value="approved" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Approved KYC</option>
-                <option value="rejected" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Rejected KYC</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Is Captain</label>
-              <select
-                value={formData.isCaptain ? "true" : "false"}
-                onChange={(e) => handleDropdownChange("isCaptain", e.target.value === "true")}
-                className="w-full bg-slate-50 dark:bg-slate-955/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
-              >
-                <option value="true" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Yes</option>
-                <option value="false" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">No</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Region</label>
-              <input
-                name="region"
-                value={formData.region || ""}
-                onChange={handleChange}
-                className="w-full bg-slate-50 dark:bg-slate-955/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Captain Areas (comma separated)</label>
-            <input
-              name="captainAreas"
-              value={Array.isArray(formData.captainAreas) ? formData.captainAreas.join(", ") : (formData.captainAreas || "")}
-              onChange={(e) => {
-                setFormData({
-                  ...formData,
-                  captainAreas: e.target.value
-                    .split(",")
-                    .map((a: string) => a.trim())
-                    .filter((a: string) => a),
-                });
-                setHasChanges(true);
-              }}
-              placeholder="Area1, Area2"
-              className="w-full bg-slate-50 dark:bg-slate-955/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
-            />
-          </div>
-
-          <div className="flex space-x-4 pt-6 border-t border-slate-100 dark:border-white/5">
-            <button
-              type="submit"
-              disabled={!hasChanges}
-              className={`flex-1 py-3 px-6 rounded-2xl font-bold transition text-sm ${
-                hasChanges
-                  ? "bg-rose-600 text-white hover:bg-rose-700 shadow-lg shadow-rose-600/10 active:scale-[0.98]"
-                  : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed border border-slate-100 dark:border-white/5"
-              }`}
-            >
-              Save Changes
-            </button>
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="flex-1 bg-rose-500/10 dark:bg-rose-955/30 hover:bg-rose-500/20 dark:hover:bg-rose-955/50 border border-rose-500/30 text-rose-500 dark:text-rose-400 py-3 px-6 rounded-2xl font-bold transition text-sm"
-            >
-              Delete User
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-};
-
-// ==========================================
-// 8. EDIT MODAL: BOOKING
-// ==========================================
-const BookingEditModal = ({ booking, onClose, onSave }: any) => {
-  const [formData, setFormData] = useState<any>(booking || {});
-  const [hasChanges, setHasChanges] = useState(false);
-
-  useEffect(() => {
-    setFormData(booking || {});
-    setHasChanges(false);
-  }, [booking]);
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-    setHasChanges(true);
-  };
-
-  const handleDropdownChange = (field: string, value: any) => {
-    setFormData({ ...formData, [field]: value });
-    setHasChanges(true);
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!hasChanges) {
-      alert("No changes to save");
-      return;
-    }
-    try {
-      await api.put(`/admin/bookings/${booking._id}`, formData);
-      alert("Booking updated successfully");
-      onSave();
-      onClose();
-    } catch (err) {
-      console.error("Error updating booking:", err);
-      alert("Failed to update booking");
-    }
-  };
-
-  const handleDelete = async () => {
-    if (window.confirm("Delete this booking permanently?")) {
-      try {
-        await api.delete(`/admin/bookings/${booking._id}`);
-        alert("Booking deleted successfully");
-        onSave();
-        onClose();
-      } catch (err) {
-        console.error("Error deleting booking:", err);
-        alert("Failed to delete booking");
+    const handleDelete = async () => {
+      if (window.confirm("Are you sure you want to delete this user?")) {
+        try {
+          await api.delete(`/admin/users/${user._id}`);
+          alert("User deleted successfully");
+          onSave();
+          onClose();
+        } catch (err) {
+          console.error("Error deleting user:", err);
+          alert("Failed to delete user");
+        }
       }
-    }
-  };
+    };
 
-  const toDateTimeLocal = (val: any) => {
-    if (!val) return "";
-    try {
-      const dt = new Date(val);
-      if (isNaN(dt.getTime())) return "";
-      const offset = dt.getTimezoneOffset();
-      const local = new Date(dt.getTime() - (offset * 60000));
-      return local.toISOString().slice(0, 16);
-    } catch {
-      return "";
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 bg-slate-955/60 dark:bg-slate-955/80 backdrop-blur-md flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
-      <div className="glass-modal rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/90 w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl relative">
-        
-        {/* Header */}
-        <div className="p-6 border-b border-slate-200 dark:border-white/10 flex items-center justify-between bg-slate-50 dark:bg-slate-950/30">
-          <div>
-            <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-rose-500" />
-              Edit Booking
-            </h3>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">Adjust booking dates, status tags, and payments.</p>
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+          <div className="p-6 border-b border-gray-200">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xl font-bold text-gray-900">Edit User</h3>
+              <button
+                onClick={onClose}
+                className="text-gray-400 hover:text-gray-600 transition-colors"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition">
-            ✕
-          </button>
-        </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <form onSubmit={handleSubmit} className="p-6 space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Name</label>
+                <input
+                  name="name"
+                  value={formData.name || ""}
+                  onChange={handleChange}
+                  placeholder="Name"
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Email</label>
+                <input
+                  name="email"
+                  value={formData.email || ""}
+                  onChange={handleChange}
+                  placeholder="Email"
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Phone</label>
+                <input
+                  name="phone"
+                  value={formData.phone || ""}
+                  onChange={handleChange}
+                  placeholder="+91 9876543210"
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Phone Verified</label>
+                <select
+                  value={formData.phoneVerified ? "true" : "false"}
+                  onChange={(e) => handleDropdownChange("phoneVerified", e.target.value === "true")}
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                >
+                  <option value="true">Verified</option>
+                  <option value="false">Not Verified</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Email Verification</label>
+                <select
+                  value={formData.isVerified ? "true" : "false"}
+                  onChange={(e) => handleDropdownChange("isVerified", e.target.value === "true")}
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                >
+                  <option value="true">Verified</option>
+                  <option value="false">Not Verified</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">KYC Status</label>
+                <select
+                  value={formData.kycStatus || "pending"}
+                  onChange={(e) => handleDropdownChange("kycStatus", e.target.value)}
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                >
+                  <option value="pending">Pending KYC</option>
+                  <option value="submitted">Submitted KYC</option>
+                  <option value="approved">Approved KYC</option>
+                  <option value="rejected">Rejected KYC</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Is Captain</label>
+                <select
+                  value={formData.isCaptain ? "true" : "false"}
+                  onChange={(e) => handleDropdownChange("isCaptain", e.target.value === "true")}
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                >
+                  <option value="true">Yes</option>
+                  <option value="false">No</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Region</label>
+                <input
+                  name="region"
+                  value={formData.region || ""}
+                  onChange={handleChange}
+                  placeholder="Region"
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+              </div>
+            </div>
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400 mb-2">Start Time</label>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Captain Areas (comma separated)
+              </label>
               <input
-                name="startTime"
-                type="datetime-local"
-                value={toDateTimeLocal(formData.startTime)}
+                name="captainAreas"
+                value={Array.isArray(formData.captainAreas) ? formData.captainAreas.join(", ") : (formData.captainAreas || "")}
                 onChange={(e) => {
-                  setFormData({ ...formData, startTime: e.target.value });
+                  setFormData({
+                    ...formData,
+                    captainAreas: e.target.value
+                      .split(",")
+                      .map((a: string) => a.trim())
+                      .filter((a: string) => a),
+                  });
                   setHasChanges(true);
                 }}
-                className="w-full bg-slate-50 dark:bg-slate-955/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
+                placeholder="Area1, Area2"
+                className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400 mb-2">End Time</label>
-              <input
-                name="endTime"
-                type="datetime-local"
-                value={toDateTimeLocal(formData.endTime)}
-                onChange={(e) => {
-                  setFormData({ ...formData, endTime: e.target.value });
-                  setHasChanges(true);
-                }}
-                className="w-full bg-slate-50 dark:bg-slate-955/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400 mb-2">Total Price (₹)</label>
-              <input
-                name="totalPrice"
-                type="number"
-                value={formData.totalPrice || ""}
-                onChange={handleChange}
-                className="w-full bg-slate-50 dark:bg-slate-955/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400 mb-2">Status</label>
-              <select
-                value={formData.status || "pending"}
-                onChange={(e) => handleDropdownChange("status", e.target.value)}
-                className="w-full bg-slate-50 dark:bg-slate-955/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
+
+            <div className="flex space-x-4 pt-6">
+              <button
+                type="submit"
+                disabled={!hasChanges}
+                className={`flex-1 py-3 px-6 rounded-lg font-medium transition-colors ${
+                  hasChanges
+                    ? "bg-blue-600 text-white hover:bg-blue-700"
+                    : "bg-gray-300 text-gray-500 cursor-not-allowed"
+                }`}
               >
-                <option value="pending" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Pending</option>
-                <option value="confirmed" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Confirmed</option>
-                <option value="completed" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Completed</option>
-                <option value="cancelled" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Cancelled</option>
-              </select>
+                Save Changes
+              </button>
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="flex-1 bg-red-600 text-white py-3 px-6 rounded-lg hover:bg-red-700 transition-colors font-medium"
+              >
+                Delete User
+              </button>
+            </div>
+          </form>
+
+          <div className="p-6 border-t border-gray-200">
+            <button
+              onClick={onClose}
+              className="w-full bg-gray-300 text-gray-800 py-3 rounded-lg hover:bg-gray-400 transition-colors font-medium"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+
+    const BookingEditModal = ({ booking, onClose, onSave }: any) => {
+      const [formData, setFormData] = useState<any>(booking || {});
+      const [hasChanges, setHasChanges] = useState(false);
+  
+      useEffect(() => {
+        setFormData(booking || {});
+        setHasChanges(false);
+      }, [booking]);
+  
+      const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        setFormData({ ...formData, [e.target.name]: e.target.value });
+        setHasChanges(true);
+      };
+  
+      const handleDropdownChange = (field: string, value: any) => {
+        setFormData({ ...formData, [field]: value });
+        setHasChanges(true);
+      };
+  
+      const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!hasChanges) {
+          alert("No changes to save");
+          return;
+        }
+        try {
+          await api.put(`/admin/bookings/${booking._id}`, formData);
+          alert("Booking updated successfully");
+          onSave();
+          onClose();
+        } catch (err) {
+          console.error("Error updating booking:", err);
+          alert("Failed to update booking");
+        }
+      };
+  
+      const handleDelete = async () => {
+        if (window.confirm("Are you sure you want to delete this booking?")) {
+          try {
+            await api.delete(`/admin/bookings/${booking._id}`);
+            alert("Booking deleted successfully");
+            onSave();
+            onClose();
+          } catch (err) {
+            console.error("Error deleting booking:", err);
+            alert("Failed to delete booking");
+          }
+        }
+      };
+  
+      // Helper to convert ISO-ish to datetime-local safely (fallbacks added)
+      const toDateTimeLocal = (val: any) => {
+        if (!val) return "";
+        try {
+          const dt = new Date(val);
+          if (isNaN(dt.getTime())) return "";
+          // produce local YYYY-MM-DDTHH:mm
+          const offset = dt.getTimezoneOffset();
+          const local = new Date(dt.getTime() - (offset * 60000));
+          return local.toISOString().slice(0, 16);
+        } catch {
+          return "";
+        }
+      };
+  
+      return (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="p-6 border-b border-gray-200">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xl font-bold text-gray-900">Edit Booking</h3>
+                <button
+                  onClick={onClose}
+                  className="text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+  
+            <form onSubmit={handleSubmit} className="p-6 space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Start Time</label>
+                  <input
+                    name="startTime"
+                    type="datetime-local"
+                    value={toDateTimeLocal(formData.startTime)}
+                    onChange={(e) => {
+                      setFormData({ ...formData, startTime: e.target.value });
+                      setHasChanges(true);
+                    }}
+                    className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">End Time</label>
+                  <input
+                    name="endTime"
+                    type="datetime-local"
+                    value={toDateTimeLocal(formData.endTime)}
+                    onChange={(e) => {
+                      setFormData({ ...formData, endTime: e.target.value });
+                      setHasChanges(true);
+                    }}
+                    className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Total Price</label>
+                  <input
+                    name="totalPrice"
+                    type="number"
+                    value={formData.totalPrice || ""}
+                    onChange={handleChange}
+                    placeholder="Total Price"
+                    className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
+                  <select
+                    value={formData.status || "pending"}
+                    onChange={(e) => handleDropdownChange("status", e.target.value)}
+                    className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  >
+                    <option value="pending">Pending</option>
+                    <option value="confirmed">Confirmed</option>
+                    <option value="completed">Completed</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </div>
+              </div>
+  
+              <div className="flex space-x-4 pt-6">
+                <button
+                  type="submit"
+                  disabled={!hasChanges}
+                  className={`flex-1 py-3 px-6 rounded-lg font-medium transition-colors ${
+                    hasChanges
+                      ? "bg-blue-600 text-white hover:bg-blue-700"
+                      : "bg-gray-300 text-gray-500 cursor-not-allowed"
+                  }`}
+                >
+                  Save Changes
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  className="flex-1 bg-red-600 text-white py-3 px-6 rounded-lg hover:bg-red-700 transition-colors font-medium"
+                >
+                  Delete Booking
+                </button>
+              </div>
+            </form>
+  
+            <div className="p-6 border-t border-gray-200">
+              <button
+                onClick={onClose}
+                className="w-full bg-gray-300 text-gray-800 py-3 rounded-lg hover:bg-gray-400 transition-colors font-medium"
+              >
+                Close
+              </button>
             </div>
           </div>
+        </div>
+      );
+    };
 
-          <div className="flex space-x-4 pt-6 border-t border-slate-100 dark:border-white/5">
-            <button
-              type="submit"
-              disabled={!hasChanges}
-              className={`flex-1 py-3 px-6 rounded-2xl font-bold transition text-sm ${
-                hasChanges
-                  ? "bg-rose-600 text-white hover:bg-rose-700 shadow-lg shadow-rose-600/10 active:scale-[0.98]"
-                  : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed border border-slate-100 dark:border-white/5"
-              }`}
-            >
-              Save Changes
-            </button>
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="flex-1 bg-rose-500/10 dark:bg-rose-955/30 hover:bg-rose-500/20 dark:hover:bg-rose-955/50 border border-rose-500/30 text-rose-500 dark:text-rose-400 py-3 px-6 rounded-2xl font-bold transition text-sm"
-            >
-              Delete Booking
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-};
-
-// ==========================================
-// 9. EDIT MODAL: PARKING SPACE
-// ==========================================
 const SpaceEditModal = ({ space, onClose, onSave }: any) => {
+  function updateNested(parent: string, field: string, value: any) {
+  setFormData((prev: any) => ({
+    ...prev,
+    [parent]: {
+      ...prev[parent],
+      [field]: Number(value),
+    },
+  }));
+  setHasChanges(true);
+}
   const [formData, setFormData] = useState<any>(space || {});
   const [hasChanges, setHasChanges] = useState(false);
 
   useEffect(() => {
-    if (!space) return;
-    const normalized = {
-      ...space,
-      vehicleSpots: {
-        twoWheeler: space?.vehicleSpots?.twoWheeler || 0,
-        fourWheeler: space?.vehicleSpots?.fourWheeler || 0,
-        heavyWheeler: space?.vehicleSpots?.heavyWheeler || 0,
-      },
-      availableVehicleSpots: {
-        twoWheeler: space?.availableVehicleSpots?.twoWheeler || 0,
-        fourWheeler: space?.availableVehicleSpots?.fourWheeler || 0,
-        heavyWheeler: space?.availableVehicleSpots?.heavyWheeler || 0,
-      },
-    };
-    setFormData(normalized);
+    setFormData(space || {});
     setHasChanges(false);
   }, [space]);
 
+  // ✅ basic change
   const handleChange = (e: any) => {
     const { name, value } = e.target;
     setFormData({ ...formData, [name]: value });
     setHasChanges(true);
   };
 
+  // ✅ nested change
   const handleNestedChange = (e: any) => {
     const { name, value } = e.target;
     const keys = name.split(".");
@@ -902,35 +841,10 @@ const SpaceEditModal = ({ space, onClose, onSave }: any) => {
       current[keys[i]] = { ...current[keys[i]] };
       current = current[keys[i]];
     }
+
     current[keys[keys.length - 1]] = value;
 
     setFormData(updated);
-    setHasChanges(true);
-  };
-
-  const setField = (field: string, val: any) => {
-    setFormData({ ...formData, [field]: val });
-    setHasChanges(true);
-  };
-
-  const updateNested = (parent: string, field: string, value: any) => {
-    setFormData((prev: any) => ({
-      ...prev,
-      [parent]: {
-        ...prev[parent],
-        [field]: Number(value),
-      },
-    }));
-    setHasChanges(true);
-  };
-
-  const updateCoords = (index: number, val: any) => {
-    const coords = [...(formData.location?.coordinates || [0, 0])];
-    coords[index] = Number(val);
-    setFormData({
-      ...formData,
-      location: { ...formData.location, coordinates: coords }
-    });
     setHasChanges(true);
   };
 
@@ -949,7 +863,7 @@ const SpaceEditModal = ({ space, onClose, onSave }: any) => {
   };
 
   const handleDelete = async () => {
-    if (!window.confirm("Delete this parking space? This action is permanent.")) return;
+    if (!window.confirm("Delete this parking space?")) return;
     try {
       await api.delete(`/admin/parkingspaces/${space._id}`);
       alert("Deleted successfully");
@@ -960,37 +874,100 @@ const SpaceEditModal = ({ space, onClose, onSave }: any) => {
     }
   };
 
-  const addSlab = (vehicle: string) => {
-    const slabs = formData.pricing?.hourly?.[vehicle]?.slabs || [];
-    const updated = [...slabs, { fromHour: 0, toHour: 1, price: 0, type: "fixed" }];
-    setFormData({
-      ...formData,
-      pricing: {
-        ...formData.pricing,
-        hourly: {
-          ...formData.pricing?.hourly,
-          [vehicle]: { slabs: updated },
-        },
+  // ✅ Add slab
+const addSlab = (vehicle: string) => {
+  const slabs = formData.pricing?.hourly?.[vehicle]?.slabs || [];
+
+  const updated = [...slabs, { fromHour: 0, toHour: 1, price: 0, type: "fixed" }];
+
+  setFormData({
+    ...formData,
+    pricing: {
+      ...formData.pricing,
+      hourly: {
+        ...formData.pricing?.hourly,
+        [vehicle]: { slabs: updated },
       },
-    });
-    setHasChanges(true);
+    },
+  });
+
+  setHasChanges(true);
+};
+
+// ✅ Update slab
+const updateSlab = (vehicle: string, index: number, field: string, value: any) => {
+  const slabs = [...formData.pricing.hourly[vehicle].slabs];
+  slabs[index][field] = value;
+
+  setFormData({
+    ...formData,
+    pricing: {
+      ...formData.pricing,
+      hourly: {
+        ...formData.pricing.hourly,
+        [vehicle]: { slabs },
+      },
+    },
+  });
+
+  setHasChanges(true);
+};
+
+// ✅ Remove slab
+const removeSlab = (vehicle: string, index: number) => {
+  const slabs = formData.pricing.hourly[vehicle].slabs.filter((_:any,i:number)=>i!==index);
+
+  setFormData({
+    ...formData,
+    pricing: {
+      ...formData.pricing,
+      hourly: {
+        ...formData.pricing.hourly,
+        [vehicle]: { slabs },
+      },
+    },
+  });
+
+  setHasChanges(true);
+};
+
+// ✅ Update pricing (deep)
+const updatePricing = (path: string, value: any) => {
+  const keys = path.split(".");
+  let updated = { ...formData };
+
+  let current = updated.pricing;
+  keys.forEach((k, i) => {
+    if (i === keys.length - 1) {
+      current[k] = value;
+    } else {
+      current[k] = { ...current[k] };
+      current = current[k];
+    }
+  });
+
+  setFormData(updated);
+  setHasChanges(true);
+};
+useEffect(() => {
+  if (!space) return;
+
+  const normalized = {
+    ...space,
+
+    vehicleSpots: {
+      twoWheeler: space?.vehicleSpots?.twoWheeler || 0,
+      fourWheeler: space?.vehicleSpots?.fourWheeler || 0,
+      heavyWheeler: space?.vehicleSpots?.heavyWheeler || 0,
+    },
+
+    availableVehicleSpots: {
+      twoWheeler: space?.availableVehicleSpots?.twoWheeler || 0,
+      fourWheeler: space?.availableVehicleSpots?.fourWheeler || 0,
+      heavyWheeler: space?.availableVehicleSpots?.heavyWheeler || 0,
+    },
   };
 
-<<<<<<< HEAD
-  const updateSlab = (vehicle: string, index: number, field: string, value: any) => {
-    const slabs = [...(formData.pricing.hourly[vehicle].slabs || [])];
-    slabs[index] = { ...slabs[index], [field]: field === "type" ? value : Number(value) };
-    setFormData({
-      ...formData,
-      pricing: {
-        ...formData.pricing,
-        hourly: {
-          ...formData.pricing.hourly,
-          [vehicle]: { slabs },
-        },
-      },
-    });
-=======
   setFormData(normalized);
   setHasChanges(false);
 }, [space]);
@@ -1309,404 +1286,61 @@ const SpaceEditModal = ({ space, onClose, onSave }: any) => {
   // 🔧 helpers
   function setField(field:any,val:any){
     setFormData({...formData,[field]:val});
->>>>>>> origin/devops
     setHasChanges(true);
-  };
+  }
 
-  const removeSlab = (vehicle: string, index: number) => {
-    const slabs = formData.pricing.hourly[vehicle].slabs.filter((_: any, i: number) => i !== index);
-    setFormData({
-      ...formData,
-      pricing: {
-        ...formData.pricing,
-        hourly: {
-          ...formData.pricing.hourly,
-          [vehicle]: { slabs },
-        },
-      },
-    });
+  function updateCoords(index:number,val:any){
+    const coords = [...(formData.location?.coordinates || [0,0])];
+    coords[index] = val;
+    setFormData({...formData,location:{...formData.location,coordinates:coords}});
     setHasChanges(true);
-  };
+  }
 
-  const updatePricing = (path: string, value: any) => {
+  function setPricing(path:string,val:any){
     const keys = path.split(".");
-    let updated = { ...formData };
-    let current = updated.pricing;
+    let updated = {...formData};
+    let cur = updated.pricing || {};
 
-    keys.forEach((k, i) => {
-      if (i === keys.length - 1) {
-        current[k] = Number(value);
-      } else {
-        current[k] = { ...current[k] };
-        current = current[k];
+    updated.pricing = {...cur};
+    cur = updated.pricing;
+
+    keys.forEach((k,i)=>{
+      if(i===keys.length-1){
+        cur[k]=val;
+      }else{
+        cur[k]={...cur[k]};
+        cur=cur[k];
       }
     });
 
     setFormData(updated);
     setHasChanges(true);
-  };
-
-  return (
-    <div className="fixed inset-0 bg-slate-950/60 dark:bg-slate-955/80 backdrop-blur-md flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
-      <div className="glass-modal rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/95 w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl relative">
-        
-        {/* Header */}
-        <div className="p-6 border-b border-slate-200 dark:border-white/10 flex items-center justify-between bg-slate-50 dark:bg-slate-950/30">
-          <div>
-            <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-rose-500" />
-              Edit Parking Space
-            </h3>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">Configure pricing slabs, spots capacity, and address details.</p>
-          </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition">
-            ✕
-          </button>
-        </div>
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-8">
-          
-          {/* Basics */}
-          <div className="space-y-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-rose-500 dark:text-rose-400">Basic Info</h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <Input label="Title" name="title" value={formData.title || ""} onChange={handleChange} />
-              <Input label="Description" name="description" value={formData.description || ""} onChange={handleChange} />
-              <Input label="Base Price / Hour (₹)" name="pricePerHour" type="number" value={formData.pricePerHour || ""} onChange={handleChange} />
-              <Input label="Parking Booking Price (₹)" name="priceParking" type="number" value={formData.priceParking || ""} onChange={handleChange} />
-              <Input label="Late Fee / Hour (₹)" name="lateFeePerHour" type="number" value={formData.lateFeePerHour || ""} onChange={handleChange} />
-              <Input label="Total Spots Count" name="totalSpots" type="number" value={formData.totalSpots || ""} onChange={handleChange} />
-              <Input label="Available Spots" name="availableSpots" type="number" value={formData.availableSpots || ""} onChange={handleChange} />
-              <Input label="Discount Percentage (%)" name="discount" type="number" value={formData.discount || ""} onChange={handleChange} />
-            </div>
-          </div>
-
-          {/* Vehicle Spots Details */}
-          <div className="space-y-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-rose-500 dark:text-rose-400">Spot Allocations</h4>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {["twoWheeler", "fourWheeler", "heavyWheeler"].map((v) => (
-                <div key={v} className="bg-slate-50 dark:bg-slate-950/20 rounded-2xl p-4 border border-slate-100 dark:border-white/5">
-                  <label className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-2 block capitalize">
-                    {v.replace(/([A-Z])/g, ' $1')} Spots
-                  </label>
-                  <input
-                    type="number"
-                    value={formData.vehicleSpots?.[v] || 0}
-                    onChange={(e) => updateNested("vehicleSpots", v, e.target.value)}
-                    className="w-full bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-white/10 rounded-xl p-2.5 text-sm font-semibold text-slate-800 dark:text-white outline-none focus:border-rose-500 transition"
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Status & Type */}
-          <div className="space-y-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-rose-500 dark:text-rose-400">Status & Timing Rules</h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <Select label="Listing Status" value={formData.status || "pending"} onChange={(v: any) => setField("status", v)}>
-                <option value="pending" className="bg-white dark:bg-slate-900 text-slate-850 dark:text-white">Pending Approval</option>
-                <option value="submitted" className="bg-white dark:bg-slate-900 text-slate-850 dark:text-white">Submitted</option>
-                <option value="active" className="bg-white dark:bg-slate-900 text-slate-850 dark:text-white">Active</option>
-                <option value="inactive" className="bg-white dark:bg-slate-900 text-slate-850 dark:text-white">Inactive</option>
-              </Select>
-              <Select label="Registration Type" value={formData.registrationType || "permanent"} onChange={(v: any) => setField("registrationType", v)}>
-                <option value="permanent" className="bg-white dark:bg-slate-900 text-slate-850 dark:text-white">Permanent Listing</option>
-                <option value="duration" className="bg-white dark:bg-slate-900 text-slate-850 dark:text-white">Fixed Duration</option>
-              </Select>
-            </div>
-          </div>
-
-          {/* Address Details */}
-          <div className="space-y-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-rose-500 dark:text-rose-400">Address Details</h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-slate-50 dark:bg-slate-955/20 rounded-3xl p-6 border border-slate-100 dark:border-white/5">
-              <Input label="Street Address" name="address.street" value={formData.address?.street || ""} onChange={handleNestedChange} />
-              <Input label="City" name="address.city" value={formData.address?.city || ""} onChange={handleNestedChange} />
-              <Input label="State" name="address.state" value={formData.address?.state || ""} onChange={handleNestedChange} />
-              <Input label="Zip Code" name="address.zipCode" value={formData.address?.zipCode || ""} onChange={handleNestedChange} />
-            </div>
-          </div>
-
-          {/* GPS Coordinates */}
-          <div className="space-y-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-rose-500 dark:text-rose-400">GPS Coordinates (Map Pin)</h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-slate-50 dark:bg-slate-955/20 rounded-3xl p-6 border border-slate-100 dark:border-white/5">
-              <Input
-                label="Latitude"
-                type="number"
-                step="any"
-                value={formData.location?.coordinates?.[1] || ""}
-                onChange={(e: any) => updateCoords(1, e.target.value)}
-              />
-              <Input
-                label="Longitude"
-                type="number"
-                step="any"
-                value={formData.location?.coordinates?.[0] || ""}
-                onChange={(e: any) => updateCoords(0, e.target.value)}
-              />
-            </div>
-          </div>
-
-          {/* Hourly Pricing Slabs */}
-          <div className="space-y-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-rose-500 dark:text-rose-400">Hourly Pricing Slabs</h4>
-            {["twoWheeler", "fourWheeler", "heavyWheeler"].map((vehicle) => (
-              <div key={vehicle} className="bg-slate-50 dark:bg-slate-950/20 border border-slate-100 dark:border-white/5 rounded-3xl p-6">
-                <h5 className="font-bold text-sm text-slate-800 dark:text-white mb-4 capitalize flex items-center gap-1.5">
-                  <span className="w-2 h-4 rounded-full bg-rose-500" />
-                  {vehicle.replace(/([A-Z])/g, ' $1')} hourly slabs
-                </h5>
-
-                <div className="space-y-3">
-                  {(formData.pricing?.hourly?.[vehicle]?.slabs || []).map((slab: any, index: number) => (
-                    <div key={index} className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end">
-                      <div>
-                        <label className="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold block mb-1">From Hour</label>
-                        <input
-                          type="number"
-                          value={slab.fromHour}
-                          onChange={(e) => updateSlab(vehicle, index, "fromHour", e.target.value)}
-                          className="w-full bg-white dark:bg-slate-955/60 border border-slate-200 dark:border-white/10 rounded-xl p-2 text-xs font-semibold text-slate-800 dark:text-white outline-none focus:border-rose-500 transition"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold block mb-1">To Hour</label>
-                        <input
-                          type="number"
-                          value={slab.toHour}
-                          onChange={(e) => updateSlab(vehicle, index, "toHour", e.target.value)}
-                          className="w-full bg-white dark:bg-slate-955/60 border border-slate-200 dark:border-white/10 rounded-xl p-2 text-xs font-semibold text-slate-800 dark:text-white outline-none focus:border-rose-500 transition"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold block mb-1">Price (₹)</label>
-                        <input
-                          type="number"
-                          value={slab.price}
-                          onChange={(e) => updateSlab(vehicle, index, "price", e.target.value)}
-                          className="w-full bg-white dark:bg-slate-955/60 border border-slate-200 dark:border-white/10 rounded-xl p-2 text-xs font-semibold text-slate-800 dark:text-white outline-none focus:border-rose-500 transition"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold block mb-1">Type</label>
-                        <select
-                          value={slab.type}
-                          onChange={(e) => updateSlab(vehicle, index, "type", e.target.value)}
-                          className="w-full bg-white dark:bg-slate-955/60 border border-slate-200 dark:border-white/10 rounded-xl p-2 text-xs font-semibold text-slate-800 dark:text-white outline-none focus:border-rose-500 transition"
-                        >
-                          <option value="fixed" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Fixed</option>
-                          <option value="increment" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Increment</option>
-                        </select>
-                      </div>
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() => removeSlab(vehicle, index)}
-                          className="w-full py-2 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-500 dark:text-rose-400 rounded-xl text-xs font-bold transition"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => addSlab(vehicle)}
-                  className="mt-4 px-3.5 py-1.5 bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl text-xs font-bold text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10 transition"
-                >
-                  + Add Slab
-                </button>
-              </div>
-            ))}
-          </div>
-
-          {/* Day Pricing */}
-          <div className="space-y-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-rose-500 dark:text-rose-400">Day Pricing (Flat Booking)</h4>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 dark:bg-slate-950/20 border border-slate-100 dark:border-white/5 rounded-3xl p-6">
-              {["twoWheeler", "fourWheeler", "heavyWheeler"].map((v) => (
-                <div key={v}>
-                  <label className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-2 block capitalize">
-                    {v.replace(/([A-Z])/g, ' $1')} Per Day (₹)
-                  </label>
-                  <input
-                    type="number"
-                    value={formData.pricing?.day?.[v] || ""}
-                    onChange={(e) => updatePricing(`day.${v}`, e.target.value)}
-                    className="w-full bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3 text-sm font-semibold text-slate-850 dark:text-white outline-none focus:border-rose-500 transition"
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Pass Pricing */}
-          <div className="space-y-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-rose-500 dark:text-rose-400">Pass Pricing Rules</h4>
-            <div className="bg-slate-50 dark:bg-slate-950/20 border border-slate-100 dark:border-white/5 rounded-3xl p-6 space-y-6">
-              
-              {/* Weekly */}
-              <div>
-                <p className="text-xs font-bold text-slate-800 dark:text-white mb-3">Weekly Pass Options (₹)</p>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {["twoWheeler", "fourWheeler", "heavyWheeler"].map((v) => (
-                    <div key={v}>
-                      <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold block mb-1.5 uppercase capitalize">{v}</label>
-                      <input
-                        type="number"
-                        value={formData.pricing?.pass?.weekly?.[v] || ""}
-                        onChange={(e) => updatePricing(`pass.weekly.${v}`, e.target.value)}
-                        className="w-full bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3 text-xs font-semibold text-slate-850 dark:text-white outline-none focus:border-rose-500 transition"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Monthly */}
-              <div>
-                <p className="text-xs font-bold text-slate-800 dark:text-white mb-3">Monthly Pass Options (₹)</p>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {["twoWheeler", "fourWheeler", "heavyWheeler"].map((v) => (
-                    <div key={v}>
-                      <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold block mb-1.5 uppercase capitalize">{v}</label>
-                      <input
-                        type="number"
-                        value={formData.pricing?.pass?.monthly?.[v] || ""}
-                        onChange={(e) => updatePricing(`pass.monthly.${v}`, e.target.value)}
-                        className="w-full bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3 text-xs font-semibold text-slate-850 dark:text-white outline-none focus:border-rose-500 transition"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Amenities */}
-          <div className="space-y-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-rose-500 dark:text-rose-400">Amenities (comma-separated tags)</h4>
-            <input
-              value={formData.amenities?.join(", ") || ""}
-              onChange={(e) => {
-                setFormData({
-                  ...formData,
-                  amenities: e.target.value.split(",").map((a: any) => a.trim()),
-                });
-                setHasChanges(true);
-              }}
-              className="w-full bg-white dark:bg-slate-955/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white outline-none focus:border-rose-500 transition"
-            />
-          </div>
-
-          {/* Image Previews */}
-          {formData.photos?.length > 0 && (
-            <div className="space-y-4">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-rose-500 dark:text-rose-400">Uploaded Photos Gallery</h4>
-              <div className="grid grid-cols-3 md:grid-cols-6 gap-4">
-                {formData.photos.map((img: any, i: number) => (
-                  <div key={i} className="relative aspect-square border border-slate-200 dark:border-white/10 rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-950">
-                    <img src={img} className="w-full h-full object-cover" alt="" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Buttons */}
-          <div className="flex space-x-4 pt-6 border-t border-slate-100 dark:border-white/5">
-            <button
-              type="submit"
-              disabled={!hasChanges}
-              className={`flex-1 py-3.5 rounded-2xl font-bold transition text-sm ${
-                hasChanges
-                  ? "bg-rose-600 text-white hover:bg-rose-700 shadow-lg shadow-rose-600/10"
-                  : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed border border-slate-100 dark:border-white/5"
-              }`}
-            >
-              Save Changes
-            </button>
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="flex-1 bg-rose-500/10 dark:bg-rose-955/30 hover:bg-rose-500/20 dark:hover:bg-rose-955/50 border border-rose-500/30 text-rose-500 dark:text-rose-400 py-3.5 rounded-2xl font-bold transition text-sm"
-            >
-              Delete Space
-            </button>
-          </div>
-        </form>
-
-        {/* Footer */}
-        <div className="p-6 border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-950/30 flex justify-end">
-          <button
-            onClick={onClose}
-            className="px-6 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-white rounded-2xl font-bold text-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition"
-          >
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+  }
 };
 
-// ==========================================
-// FORM UTILS
-// ==========================================
 const Input = ({ label, ...props }: any) => (
   <div>
-    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">{label}</label>
-    <input
-      {...props}
-      className="w-full bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
-    />
+    <label className="block text-sm mb-2">{label}</label>
+    <input {...props} className="w-full p-3 border rounded-lg" />
   </div>
 );
 
 const Select = ({ label, children, onChange, value }: any) => (
   <div>
-    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">{label}</label>
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="w-full bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 text-sm font-semibold text-slate-800 dark:text-white focus:ring-2 focus:ring-rose-500/25 focus:border-rose-500 outline-none transition"
-    >
+    <label className="block text-sm mb-2">{label}</label>
+    <select value={value} onChange={(e)=>onChange(e.target.value)} className="w-full p-3 border rounded-lg">
       {children}
     </select>
   </div>
 );
 
-// Sidebar elements used by the primary admin dashboard template
-const sidebarItems = [
-  { id: "dashboard", label: "Dashboard", icon: (<Clock className="w-5 h-5" />), gradient: "from-rose-600 to-pink-600" },
-  { id: "users", label: "Users", icon: (<User className="w-5 h-5" />), gradient: "from-rose-600 to-pink-600" },
-  { id: "captains", label: "Captains", icon: (<Compass className="w-5 h-5" />), gradient: "from-rose-600 to-pink-600" },
-  { id: "bookings", label: "Bookings", icon: (<Calendar className="w-5 h-5" />), gradient: "from-rose-600 to-pink-600" },
-  { id: "parkingspaces", label: "Parking Spaces", icon: (<Car className="w-5 h-5" />), gradient: "from-rose-600 to-pink-600" },
-  { id: "notification", label: "Notification", icon: (<Shield className="w-5 h-5" />), gradient: "from-rose-600 to-pink-600" },
-  { id: "bannerupload", label: "Banner Upload", icon: (<Sparkles className="w-5 h-5" />), gradient: "from-rose-600 to-pink-600" },
-];
+const Section = ({ title, children }: any) => (
+  <div>
+    <h4 className="font-semibold mb-3">{title}</h4>
+    {children}
+  </div>
+);
 
-<<<<<<< HEAD
-export {
-  UserCard,
-  BookingCard,
-  SpaceCard,
-  GridView,
-  Pagination,
-  UserEditModal,
-  BookingEditModal,
-  SpaceEditModal,
-  sidebarItems,
-  StatCard
-};
-=======
 const Grid = ({ children }: any) => (
   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">{children}</div>
 );
@@ -1747,4 +1381,3 @@ const Grid = ({ children }: any) => (
     </div>
   );
   export  {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal,BookingEditModal, SpaceEditModal, sidebarItems, StatCard }
->>>>>>> origin/devops

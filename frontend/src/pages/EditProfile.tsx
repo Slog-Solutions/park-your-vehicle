@@ -7,6 +7,9 @@ import { toast } from 'react-toastify';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { editProfileSchema, ProfileInput } from '../schemas';
 
 function initials(name: string) {
   const parts = name?.trim().split(/\s+/).filter(Boolean) ?? [];
@@ -26,100 +29,91 @@ function SectionHeader({ icon, label }: { icon: React.ReactNode; label: string }
   );
 }
 
-interface FieldProps {
+interface FieldProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label: string;
   icon: React.ReactNode;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  type?: string;
-  disabled?: boolean;
   masked?: boolean;
-  onFocus?: () => void;
 }
 
-function Field({ label, icon, value, onChange, placeholder, type = 'text', disabled, masked, onFocus }: FieldProps) {
-  return (
-    <div className="space-y-1.5">
-      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-        {label}
-      </label>
-      <div className="relative">
-        <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-          {icon}
+const Field = React.forwardRef<HTMLInputElement, FieldProps>(
+  ({ label, icon, masked, className, disabled, type = 'text', ...rest }, ref) => {
+    return (
+      <div className="space-y-1.5">
+        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+          {label}
+        </label>
+        <div className="relative">
+          <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+            {icon}
+          </div>
+          <input
+            type={type}
+            ref={ref}
+            disabled={disabled}
+            {...rest}
+            value={masked ? '••••••••••••' : rest.value}
+            className={`w-full glass-input rounded-2xl pl-10 pr-4 py-3 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none transition-all ${
+              disabled ? 'opacity-60 cursor-not-allowed' : ''
+            } ${className || ''}`}
+          />
         </div>
-        <input
-          type={type}
-          value={masked ? '••••••••••••' : value}
-          onChange={(e) => onChange(e.target.value)}
-          onFocus={onFocus}
-          placeholder={placeholder}
-          disabled={disabled}
-          className={`w-full glass-input rounded-2xl pl-10 pr-4 py-3 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none transition-all ${
-            disabled ? 'opacity-60 cursor-not-allowed' : ''
-          }`}
-        />
       </div>
-    </div>
-  );
-}
+    );
+  }
+);
+Field.displayName = 'Field';
 
 export default function EditProfile() {
   const { user, refreshUser } = useAuth() as any;
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
-
-  const [form, setForm] = useState({
-    name: '',
-    address: '',
-    city: '',
-    state: '',
-    pincode: '',
-    adhar: '',
-  });
-
   const [adharMasked, setAdharMasked] = useState(false);
+
+  const { register, handleSubmit, formState: { errors }, setValue, watch } = useForm<ProfileInput>({
+    resolver: zodResolver(editProfileSchema),
+    defaultValues: {
+      name: '',
+      address: '',
+      city: '',
+      state: '',
+      pincode: '',
+      adhar: '',
+    }
+  });
 
   useEffect(() => {
     if (!user) return;
     const u = user as any;
-    setForm({
-      name: u.name || '',
-      address: u.kycData?.address || u.address || '',
-      city: u.kycData?.city || u.city || '',
-      state: u.kycData?.state || u.state || '',
-      pincode: u.kycData?.pincode || u.pincode || '',
-      adhar: '',
-    });
+    setValue('name', u.name || '');
+    setValue('address', u.kycData?.address || u.address || '');
+    setValue('city', u.kycData?.city || u.city || '');
+    setValue('state', u.kycData?.state || u.state || '');
+    setValue('pincode', u.kycData?.pincode || u.pincode || '');
+    setValue('adhar', '');
     setAdharMasked(u.isAdharNumberGiven === true);
-  }, [user]);
+  }, [user, setValue]);
 
-  const set = (field: keyof typeof form) => (v: string) =>
-    setForm((prev) => ({ ...prev, [field]: v }));
-
-  const handleSave = async () => {
+  const onSubmit = async (data: ProfileInput) => {
     if (loading) return;
 
-    if (!form.name.trim()) { toast.error('Full name is required.'); return; }
-    if (!form.address.trim()) { toast.error('Address is required.'); return; }
-    if (!form.city.trim()) { toast.error('City is required.'); return; }
-    if (!form.state.trim()) { toast.error('State is required.'); return; }
-    if (!form.pincode.trim()) { toast.error('Pincode is required.'); return; }
-    if (!adharMasked && !form.adhar.trim()) { toast.error('Aadhaar number is required.'); return; }
+    if (!adharMasked && !data.adhar?.trim()) {
+      toast.error('Aadhaar number is required.');
+      return;
+    }
 
     setLoading(true);
     try {
       const payload: Record<string, any> = {
-        name: form.name.trim(),
+        name: data.name.trim(),
         kycData: {
-          address: form.address.trim(),
-          city: form.city.trim(),
-          state: form.state.trim(),
-          pincode: form.pincode.trim(),
+          address: data.address.trim(),
+          city: data.city.trim(),
+          state: data.state.trim(),
+          pincode: data.pincode.trim(),
         },
       };
-      if (!adharMasked && form.adhar.trim()) {
-        payload.adharNumber = form.adhar.trim();
+      if (!adharMasked && data.adhar?.trim()) {
+        payload.adharNumber = data.adhar.trim();
       }
 
       await api.patch('/auth/me', payload);
@@ -136,30 +130,11 @@ export default function EditProfile() {
   const displayName = (user as any)?.name || '';
 
   return (
-<<<<<<< HEAD
     <div className="space-y-6 pb-24 max-w-4xl mx-auto min-h-screen">
       
       {/* Header Banner */}
       <div className="glass-panel rounded-3xl p-6 sm:p-8 shadow-xl border border-white/60 dark:border-white/10 flex items-center justify-between gap-6">
         <div className="flex items-center space-x-4">
-=======
-    <div className="min-h-screen bg-[#F2F4F8] flex flex-col">
-
-      {/* ── Header ────────────────────────────────────────────────────────── */}
-      <div
-        className="relative overflow-hidden flex-shrink-0"
-        style={{ background: 'linear-gradient(135deg,  #0f0f0fff 0%, #3a0404ff   100%)' }}
-      >
-        {/* Decorative circle — top right */}
-        <div className="pointer-events-none absolute rounded-full"
-          style={{ top: -35, right: -25, width: 140, height: 140, backgroundColor: 'rgba(255,255,255,0.06)' }} />
-        {/* Decorative circle — bottom left */}
-        <div className="pointer-events-none absolute rounded-full"
-          style={{ bottom: -18, left: 50, width: 80, height: 80, backgroundColor: 'rgba(255,255,255,0.04)' }} />
-
-        <div className="relative px-5 pt-14 pb-[22px] flex items-center gap-3.5">
-          {/* Back button */}
->>>>>>> origin/devops
           <button
             onClick={() => navigate(-1)}
             className="w-10 h-10 rounded-2xl glass-card border border-white/50 dark:border-white/10 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors"
@@ -197,10 +172,12 @@ export default function EditProfile() {
             <Field
               label="Full Name"
               icon={<AlignLeft className="w-4 h-4" />}
-              value={form.name}
-              onChange={set('name')}
+              {...register('name')}
               placeholder="Enter your full name"
             />
+            {errors.name && (
+              <p className="mt-1 text-xs font-semibold text-rose-500">{errors.name.message}</p>
+            )}
           </CardContent>
         </Card>
 
@@ -211,33 +188,47 @@ export default function EditProfile() {
             <Field
               label="Address"
               icon={<MapPin className="w-4 h-4" />}
-              value={form.address}
-              onChange={set('address')}
+              {...register('address')}
               placeholder="Street / area"
             />
+            {errors.address && (
+              <p className="mt-1 text-xs font-semibold text-rose-500">{errors.address.message}</p>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Field
-                label="City"
-                icon={<Building2 className="w-4 h-4" />}
-                value={form.city}
-                onChange={set('city')}
-                placeholder="City"
-              />
-              <Field
-                label="State"
-                icon={<Map className="w-4 h-4" />}
-                value={form.state}
-                onChange={set('state')}
-                placeholder="State"
-              />
-              <Field
-                label="Pincode"
-                icon={<Hash className="w-4 h-4" />}
-                value={form.pincode}
-                onChange={set('pincode')}
-                placeholder="6-digit pincode"
-                type="number"
-              />
+              <div>
+                <Field
+                  label="City"
+                  icon={<Building2 className="w-4 h-4" />}
+                  {...register('city')}
+                  placeholder="City"
+                />
+                {errors.city && (
+                  <p className="mt-1 text-xs font-semibold text-rose-500">{errors.city.message}</p>
+                )}
+              </div>
+              <div>
+                <Field
+                  label="State"
+                  icon={<Map className="w-4 h-4" />}
+                  {...register('state')}
+                  placeholder="State"
+                />
+                {errors.state && (
+                  <p className="mt-1 text-xs font-semibold text-rose-500">{errors.state.message}</p>
+                )}
+              </div>
+              <div>
+                <Field
+                  label="Pincode"
+                  icon={<Hash className="w-4 h-4" />}
+                  {...register('pincode')}
+                  placeholder="6-digit pincode"
+                  type="number"
+                />
+                {errors.pincode && (
+                  <p className="mt-1 text-xs font-semibold text-rose-500">{errors.pincode.message}</p>
+                )}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -249,18 +240,20 @@ export default function EditProfile() {
             <Field
               label="Aadhaar Number"
               icon={<CreditCard className="w-4 h-4" />}
-              value={form.adhar}
-              onChange={set('adhar')}
               placeholder="12-digit Aadhaar number"
               type="number"
               masked={adharMasked}
+              {...register('adhar')}
               onFocus={() => {
                 if (adharMasked) {
                   setAdharMasked(false);
-                  setForm((prev) => ({ ...prev, adhar: '' }));
+                  setValue('adhar', '');
                 }
               }}
             />
+            {errors.adhar && (
+              <p className="mt-1 text-xs font-semibold text-rose-500">{errors.adhar.message}</p>
+            )}
             {(user as any)?.isAdharNumberGiven && adharMasked && (
               <p className="text-[11px] text-slate-400 font-semibold mt-1.5 pl-1">
                 Tap the input above to update your 12-digit Aadhaar number
@@ -282,24 +275,12 @@ export default function EditProfile() {
         <Button
           variant="primary"
           className="flex-[2] py-3 justify-center"
-          onClick={handleSave}
+          onClick={handleSubmit(onSubmit)}
           isLoading={loading}
         >
-<<<<<<< HEAD
           <Check className="w-4 h-4 mr-1.5" />
           <span>Save Changes</span>
         </Button>
-=======
-          {loading ? (
-            <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-          ) : (
-            <span className="flex items-center gap-1.5">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
-              Save Changes
-            </span>
-          )}
-        </button>
->>>>>>> origin/devops
       </div>
 
     </div>

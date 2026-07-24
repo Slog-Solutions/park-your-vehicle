@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import api from '../utils/api';
 import { toast } from 'react-toastify';
+import { phoneSchema } from '../schemas';
 
 // --- Razorpay SDK Loader ---
 function loadRazorpayScript(): Promise<void> {
@@ -310,7 +311,7 @@ export default function RechargeBills() {
   // --- MNP live operator fetch ---
   const handleMobileNumberChange = async (val: string) => {
     setMobileNumber(val);
-    if (/^\d{10}$/.test(val)) {
+    if (phoneSchema.safeParse(val).success) {
       setDetectingMnp(true);
       try {
         const res = await api.post('/recharge/mobile/detect-operator', { mobile: val });

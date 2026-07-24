@@ -9,19 +9,10 @@ import {
   MdEmail, MdSecurity, MdHelp, MdNotificationsNone,
   MdChevronRight, MdRefresh, MdEdit, MdLocalParking,
   MdDashboard, MdStar, MdVerifiedUser, MdErrorOutline,
-  MdBadge, MdCreditCard, MdDeleteForever,
+  MdBadge, MdCreditCard,
 } from "react-icons/md";
-<<<<<<< HEAD
-import { Sparkles, User, ShieldCheck, MapPin, Phone, AlertTriangle } from "lucide-react";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/card";
-import { Badge } from "../components/ui/badge";
-import { Button } from "../components/ui/button";
-import { Dialog } from "../components/ui/dialog";
-
-=======
 
 // helpers
->>>>>>> origin/devops
 function getInitials(name?: string) {
   const parts = (name || "").trim().split(" ").filter(Boolean);
   if (!parts.length) return "U";
@@ -34,28 +25,15 @@ function formatAadhar(num?: string) {
   return `${num.slice(0, 4)} ${num.slice(4, 8)} ${num.slice(8, 12)}`;
 }
 
-<<<<<<< HEAD
-=======
 // InfoTile
->>>>>>> origin/devops
 function InfoTile({
-  icon, label, value, showArrow = false, onClick,
+  iconBg, icon, label, value,
+  isFirst = false, showArrow = false, onClick,
 }: {
-  icon: React.ReactNode; label: string; value: string;
-  showArrow?: boolean; onClick?: () => void;
+  iconBg: string; icon: React.ReactNode; label: string; value: string;
+  isFirst?: boolean; showArrow?: boolean; onClick?: () => void;
 }) {
   return (
-<<<<<<< HEAD
-    <div
-      role={onClick ? "button" : undefined}
-      onClick={onClick}
-      className={`flex items-center gap-4 p-4 rounded-2xl glass-card border border-white/50 dark:border-white/10 ${
-        onClick ? "cursor-pointer hover:border-rose-500/40 transition-all active:scale-[0.99]" : ""
-      }`}
-    >
-      <div className="w-10 h-10 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center flex-shrink-0 text-xl font-bold">
-        {icon}
-=======
     <div>
       {!isFirst && <div className="ml-[72px] h-px bg-[#F4F4F8]" />}
       <div
@@ -76,29 +54,11 @@ function InfoTile({
           <p className="text-[12px] mt-0.5 truncate text-gray-400 dark:text-gray-500">{value}</p>
         </div>
         {showArrow && <MdChevronRight className="flex-shrink-0 text-xl text-gray-300 dark:text-gray-600" />}
->>>>>>> origin/devops
       </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">{label}</p>
-        <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">{value}</p>
-      </div>
-      {showArrow && <MdChevronRight className="text-xl text-slate-400 flex-shrink-0" />}
     </div>
   );
 }
 
-<<<<<<< HEAD
-function ToggleTile({
-  icon, label, value, toggled, onToggle,
-}: {
-  icon: React.ReactNode; label: string; value: string;
-  toggled: boolean; onToggle: (v: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center gap-4 p-4 rounded-2xl glass-card border border-white/50 dark:border-white/10">
-      <div className="w-10 h-10 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center flex-shrink-0 text-xl font-bold">
-        {icon}
-=======
 // ToggleTile
 function ToggleTile({
   iconBg, icon, label, value, isFirst = false, toggled, onToggle, activeBgClass,
@@ -129,36 +89,11 @@ function ToggleTile({
         >
           <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${toggled ? "translate-x-6" : "translate-x-1"}`} />
         </button>
->>>>>>> origin/devops
       </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">{label}</p>
-        <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">{value}</p>
-      </div>
-      <button
-        type="button"
-        onClick={() => onToggle(!toggled)}
-        className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors duration-300 ${
-          toggled ? "bg-rose-600" : "bg-slate-300 dark:bg-slate-700"
-        }`}
-      >
-        <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-300 ${toggled ? "translate-x-6" : "translate-x-1"}`} />
-      </button>
     </div>
   );
 }
 
-<<<<<<< HEAD
-function Field({ label, value, colored }: { label: string; value: React.ReactNode; colored?: string }) {
-  return (
-    <div className="space-y-1">
-      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
-      <div className="p-3.5 rounded-2xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/60 text-sm font-semibold truncate">
-        {colored ? (
-          <span className={colored}>{value}</span>
-        ) : (
-          <span className="text-slate-900 dark:text-white">{value || <span className="text-slate-400">-</span>}</span>
-=======
 // Field box helper
 function Field({ label, value, colored }: { label: string; value: React.ReactNode; colored?: string }) {
   return (
@@ -169,17 +104,13 @@ function Field({ label, value, colored }: { label: string; value: React.ReactNod
           <span className={colored}>{value}</span>
         ) : (
           <span className="text-gray-700 dark:text-gray-300">{value || <span className="text-gray-300 dark:text-gray-600">-</span>}</span>
->>>>>>> origin/devops
         )}
       </div>
     </div>
   );
 }
 
-<<<<<<< HEAD
-=======
 // Main component
->>>>>>> origin/devops
 export default function Profile() {
   const navigate = useNavigate();
   const { user: authUser, logout, refreshUser } = useAuth();
@@ -200,25 +131,6 @@ export default function Profile() {
   const [confirmStep, setConfirmStep] = useState(1);
   const [loadingDelete, setLoadingDelete] = useState(false);
 
-<<<<<<< HEAD
-  const handleDeleteAccount = async () => {
-    try {
-      setLoadingDelete(true);
-      const token = localStorage.getItem("token");
-
-      const res = await fetch(`${API_BASE}/api/auth/delete-account`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message);
-
-      localStorage.removeItem("token");
-      navigate("/login");
-    } catch (err: any) {
-      alert(err.message || "Failed to delete account");
-=======
   const handleToggleNotifications = (val: boolean) => {
     setNotifications(val);
     localStorage.setItem("notifications_enabled", String(val));
@@ -238,7 +150,6 @@ export default function Profile() {
       } catch (innerErr: any) {
         alert(err?.response?.data?.message || err?.message || "Failed to delete account. Please try again.");
       }
->>>>>>> origin/devops
     } finally {
       setLoadingDelete(false);
     }
@@ -250,18 +161,6 @@ export default function Profile() {
       if (!profile) setLoading(true);
       setError(null);
       try {
-<<<<<<< HEAD
-        const token = localStorage.getItem("token");
-        if (!token) throw new Error("Not authenticated.");
-        const res = await fetch(`${API_BASE}/api/auth/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!res.ok) throw new Error(`Failed: ${res.status}`);
-        const data = await res.json();
-        if (mounted) setProfile(data?.user ?? data);
-        const headers = { Authorization: `Bearer ${token}` };
-        const userId = data?._id || data?.id || data?.user?._id;
-=======
         const { data: meData } = await api.get("/auth/me");
         if (!mounted) return;
         setProfile(meData);
@@ -270,7 +169,6 @@ export default function Profile() {
         const currentRole = meData?.role || contextRole || "buyer";
         const bookingRoute = currentRole === "seller" ? "/booking/provider-bookings" : "/booking/my-bookings";
 
->>>>>>> origin/devops
         const [bRes, sRes, rRes] = await Promise.allSettled([
           api.get(bookingRoute),
           api.get("/parking/my-spaces"),
@@ -328,11 +226,7 @@ export default function Profile() {
 
   if (loading && !profile) {
     return (
-<<<<<<< HEAD
-      <div className="min-h-screen flex items-center justify-center">
-=======
       <div className="min-h-screen flex items-center justify-center bg-[#F4F6F9] dark:bg-gray-900">
->>>>>>> origin/devops
         <LoadingScreen />
       </div>
     );
@@ -340,16 +234,6 @@ export default function Profile() {
 
   if (error && !profile) {
     return (
-<<<<<<< HEAD
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <Card variant="glass" className="max-w-sm w-full text-center p-6">
-          <MdErrorOutline className="w-12 h-12 text-rose-500 mx-auto mb-3" />
-          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 mb-4">{error}</p>
-          <Button variant="primary" onClick={() => setRefreshKey((k) => k + 1)}>
-            <MdRefresh className="mr-1" /> Retry
-          </Button>
-        </Card>
-=======
       <div className="min-h-screen flex items-center justify-center bg-[#F4F6F9] dark:bg-gray-900 p-6">
         <div className="text-center max-w-sm">
           <div className="w-16 h-16 rounded-full bg-rose-50 flex items-center justify-center mx-auto mb-4">
@@ -363,7 +247,6 @@ export default function Profile() {
             <MdRefresh size={16} /> Retry
           </button>
         </div>
->>>>>>> origin/devops
       </div>
     );
   }
@@ -372,65 +255,6 @@ export default function Profile() {
   const iconTileBg = isSellerRole ? "rgba(27,124,99,0.10)" : "rgba(239,68,68,0.10)";
 
   const stats = [
-<<<<<<< HEAD
-    { icon: <MdLocalParking className="text-xl" />, value: bookingsCount, label: "Bookings", gradient: "from-rose-600 to-pink-500" },
-    { icon: <MdDashboard className="text-xl" />, value: spacesCount, label: "Spaces", gradient: "from-indigo-600 to-purple-500" },
-    { icon: <MdStar className="text-xl" />, value: ratingsGiven, label: "Ratings", gradient: "from-amber-500 to-orange-500" },
-  ];
-
-  return (
-    <div className="space-y-6 pb-20 max-w-7xl mx-auto">
-      
-      {/* Profile Banner */}
-      <div className="relative glass-panel rounded-3xl p-6 sm:p-8 overflow-hidden shadow-xl border border-white/60 dark:border-white/10">
-        <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-br from-rose-500/20 via-indigo-500/10 to-transparent rounded-full blur-3xl pointer-events-none" />
-        
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex items-center space-x-5">
-            <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-rose-600 via-rose-500 to-pink-500 p-0.5 shadow-xl shadow-rose-500/25 flex-shrink-0">
-              <div className="w-full h-full rounded-[22px] bg-slate-900 flex items-center justify-center text-white font-black text-2xl">
-                {getInitials(profile?.name)}
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <Badge variant={isVerified ? "success" : "warning"} className="gap-1">
-                  {isVerified ? <MdVerifiedUser className="w-3.5 h-3.5" /> : <MdErrorOutline className="w-3.5 h-3.5" />}
-                  {isVerified ? "Verified Account" : "KYC Pending"}
-                </Badge>
-                <Sparkles className="w-3.5 h-3.5 text-rose-500" />
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight capitalize">
-                {profile?.name || "User Profile"}
-              </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
-                {profile?.email || ""}
-              </p>
-            </div>
-          </div>
-
-          {/* Action Header Buttons */}
-          <div className="flex items-center space-x-3">
-            <Button variant="glass" size="sm" onClick={() => setRefreshKey((k) => k + 1)}>
-              <MdRefresh className="w-4 h-4 text-slate-500" />
-            </Button>
-            <Button variant="primary" size="sm" onClick={() => navigate("/edit-profile")}>
-              <MdEdit className="w-4 h-4 mr-1.5" /> Edit Profile
-            </Button>
-          </div>
-        </div>
-
-        {/* Stats Chips */}
-        <div className="grid grid-cols-3 gap-4 mt-6 pt-6 border-t border-slate-200/50 dark:border-slate-800/60">
-          {stats.map((s) => (
-            <div key={s.label} className="p-4 rounded-2xl glass-card border border-white/50 dark:border-white/10 flex flex-col items-center justify-center text-center">
-              <span className={`w-8 h-8 rounded-xl bg-gradient-to-tr ${s.gradient} text-white flex items-center justify-center shadow-md mb-2`}>
-                {s.icon}
-              </span>
-              <span className="text-xl font-black text-slate-900 dark:text-white leading-none">{s.value}</span>
-              <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mt-1">{s.label}</span>
-=======
     {
       icon: <MdLocalParking className="text-[18px]" style={{ color: "#ffffff" }} />,
       value: bookingsCount,
@@ -522,33 +346,11 @@ export default function Profile() {
               {s.icon}
               <span className="text-[18px] font-black leading-none" style={{ color: s.color }}>{s.value}</span>
               <span className="text-[10px] font-bold text-white/80">{s.label}</span>
->>>>>>> origin/devops
             </div>
           ))}
         </div>
       </div>
 
-<<<<<<< HEAD
-      {/* Profile Details & Settings */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-
-        {/* Personal Details */}
-        <Card variant="glass" className="lg:col-span-2 space-y-6">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-lg">Personal Details</CardTitle>
-            <CardDescription>Account credentials and contact preferences</CardDescription>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Field label="Full Name" value={profile?.name} />
-            <Field label="Email Address" value={profile?.email} />
-            <Field label="Phone Number" value={profile?.kycData?.phoneNumber || profile?.phone} />
-            <Field label="Address" value={profile?.kycData?.address || profile?.address} />
-            <Field label="City" value={city} />
-            <Field
-              label="KYC Status"
-              value={isVerified ? "Verified" : "Pending Verification"}
-              colored={isVerified ? "text-emerald-600 font-bold" : "text-amber-500 font-bold"}
-=======
       {/* Body card */}
       <div className="my-8 mx-3 rounded-3xl bg-white dark:bg-gray-800 shadow-sm overflow-hidden">
         {/* Personal Information */}
@@ -567,40 +369,11 @@ export default function Profile() {
               label="KYC Status"
               value={isVerified ? "Verified" : "Pending"}
               colored={isVerified ? (isSellerRole ? "text-[#1B7C63] font-semibold" : "text-red-600 font-semibold") : "text-amber-500 font-semibold"}
->>>>>>> origin/devops
             />
             <Field label="Member Since" value={memberSince} />
             {profile?.isAdharNumberGiven && (
-              <Field label="Aadhaar Number" value={formatAadhar(profile?.adharNumber)} />
+              <Field label="Aadhar Number" value={formatAadhar(profile?.adharNumber)} />
             )}
-<<<<<<< HEAD
-          </CardContent>
-        </Card>
-
-        {/* Account & Settings */}
-        <Card variant="glass" className="space-y-4">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-lg">Account & Security</CardTitle>
-            <CardDescription>Security, notifications & platform policies</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {!isVerified && (
-              <InfoTile
-                icon={<MdBadge />}
-                label="KYC Verification"
-                value="Verify identity to unlock all features"
-                showArrow
-                onClick={() => navigate("/kyc")}
-              />
-            )}
-            <ToggleTile
-              icon={<MdNotificationsNone />}
-              label="Notifications"
-              value="Push and email notifications"
-              toggled={notifications}
-              onToggle={setNotifications}
-            />
-=======
           </div>
         </div>
 
@@ -632,87 +405,15 @@ export default function Profile() {
             Account & Settings
           </p>
           {!isVerified ? (
->>>>>>> origin/devops
             <InfoTile
-              icon={<MdSecurity />}
-              label="Terms & Conditions"
-              value="Read platform terms"
+              isFirst
+              iconBg="rgba(245,158,11,0.10)"
+              icon={<MdBadge className="text-[20px]" style={{ color: "#D97706" }} />}
+              label="KYC Verification"
+              value="Verify your identity to unlock all features"
               showArrow
-              onClick={() => navigate("/terms")}
+              onClick={() => navigate("/kyc")}
             />
-<<<<<<< HEAD
-            <InfoTile
-              icon={<MdHelp />}
-              label="Help & Support"
-              value="FAQs and support chat"
-              showArrow
-              onClick={() => navigate("/help")}
-            />
-            {profile?.isAdharNumberGiven && (
-              <InfoTile
-                icon={<MdCreditCard />}
-                label="Aadhaar Linked"
-                value={formatAadhar(profile?.adharNumber)}
-              />
-            )}
-
-            <div className="pt-4 border-t border-slate-200/60 dark:border-slate-800/80">
-              <Button
-                variant="danger"
-                className="w-full justify-between"
-                onClick={() => setShowDeleteModal(true)}
-              >
-                <span>Delete Account</span>
-                <MdDeleteForever className="w-5 h-5" />
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Delete Dialog */}
-      <Dialog
-        isOpen={showDeleteModal}
-        onClose={() => { setShowDeleteModal(false); setConfirmStep(1); }}
-        title={confirmStep === 1 ? "Delete Account?" : "Final Confirmation ⚠️"}
-      >
-        <div className="space-y-4 pt-2">
-          {confirmStep === 1 ? (
-            <>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                Are you sure you want to request account deletion? This will remove your saved locations and bookings.
-              </p>
-              <div className="flex items-center space-x-3 pt-2">
-                <Button variant="glass" className="flex-1" onClick={() => setShowDeleteModal(false)}>
-                  Cancel
-                </Button>
-                <Button variant="danger" className="flex-1" onClick={() => setConfirmStep(2)}>
-                  Continue
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-600 text-xs font-semibold flex items-center space-x-2">
-                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-                <span>This action is permanent and cannot be undone.</span>
-              </div>
-              <div className="flex items-center space-x-3 pt-2">
-                <Button variant="glass" className="flex-1" onClick={() => { setConfirmStep(1); setShowDeleteModal(false); }}>
-                  Cancel
-                </Button>
-                <Button
-                  variant="danger"
-                  className="flex-1"
-                  onClick={handleDeleteAccount}
-                  isLoading={loadingDelete}
-                >
-                  Delete Permanently
-                </Button>
-              </div>
-            </>
-          )}
-=======
           ) : (
             <InfoTile
               isFirst
@@ -817,9 +518,8 @@ export default function Profile() {
               </>
             )}
           </div>
->>>>>>> origin/devops
         </div>
-      </Dialog>
+      )}
     </div>
   );
 }

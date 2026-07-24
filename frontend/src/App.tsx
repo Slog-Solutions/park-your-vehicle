@@ -18,10 +18,7 @@ import SupportBot from "./components/SupportBot";
 import SupportWidget from "./chatsupport/SupportWidget";
 import ProfileCompletionSheet from "./components/ProfileCompletionSheet";
 import RoleSelectionOverlay from "./components/RoleSelectionOverlay";
-<<<<<<< HEAD
-=======
 import ErrorBoundary from "./components/ErrorBoundary";
->>>>>>> origin/devops
 
 // Front page loads eagerly — it is the LCP path for all unauthenticated visitors
 import PublicLanding from "./pages/PublicLanding";

@@ -12,6 +12,7 @@ const ReactDatePicker = (DatePicker as any).default || DatePicker;
 import 'react-datepicker/dist/react-datepicker.css';
 import HoldModal from '../components/parking/HoldModal';
 import parkingService from '../services/parking.service';
+import { phoneSchema } from '../schemas';
 
 // ─── constants ────────────────────────────────────────────────────────────────
 
@@ -580,7 +581,12 @@ export default function VehicleDetails() {
     else if (endDT <= (startDT ?? now)) errors.endTime = 'Check-out must be after check-in.';
     const clean = contactNumber.replace(/\D/g, '');
     if (!clean) errors.phone = 'Contact number is required.';
-    else if (!/^\d{10}$/.test(clean)) errors.phone = 'Must be a 10-digit number.';
+    else {
+      const phoneValResult = phoneSchema.safeParse(clean);
+      if (!phoneValResult.success) {
+        errors.phone = phoneValResult.error.errors[0].message;
+      }
+    }
     if (!acceptedTerms) errors.terms = 'You must accept the terms.';
     setFormErrors(errors);
     return Object.keys(errors).length === 0;

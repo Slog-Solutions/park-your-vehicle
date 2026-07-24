@@ -853,8 +853,8 @@ import Map, { Marker } from 'react-map-gl';
 import { parkingService } from '../services/parking.service';
 import { useMapContext } from '../context/MapContext';
 import LocationSearchBox from '../components/search/LocationSearch';
-import { reverseGeocode } from '../utils/geocoding';
 import Loader from './LoadingScreen';
+import { parkingSchema } from '../schemas';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -1118,34 +1118,33 @@ export default function RegisterParking() {
   const validateAll = (): boolean => {
     const newErrors: Record<string, string> = {};
 
-    if (!formData.title || formData.title.trim().length < 3) newErrors.title = 'Please enter a title (at least 3 characters).';
-    if (!formData.description || formData.description.trim().length < 10) newErrors.description = 'Please enter a description (at least 10 characters).';
-    if (!formData.totalSpots || formData.totalSpots < 1) newErrors.totalSpots = 'Enter number of available spots (minimum 1).';
-    if (isNaN(formData.priceParking) || Number(formData.priceParking) < 0) newErrors.priceParking = 'Enter a valid base price (≥ 0).';
-    if (isNaN(formData.lateFeePerHour) || Number(formData.lateFeePerHour) < 0) newErrors.lateFeePerHour = 'Enter a valid late fee (≥ 0).';
-    if (isNaN(formData.discount) || formData.discount < 0 || formData.discount > 100) newErrors.discount = 'Discount must be between 0 and 100.';
-    if (!formData.street.trim()) newErrors.street = 'Street is required.';
-    if (!formData.city.trim()) newErrors.city = 'City is required.';
-    if (!formData.state.trim()) newErrors.state = 'State is required.';
-    if (!formData.zipCode.trim()) newErrors.zipCode = 'ZIP Code is required.';
-    if (!formData.country.trim()) newErrors.country = 'Country is required.';
-    if (!formData.amenities || formData.amenities.length === 0) newErrors.amenities = 'Select at least one amenity.';
-    if (!formData.photos || formData.photos.length === 0) {
-      newErrors.photos = 'Please upload at least one photo.';
-    } else if (Array.from(formData.photos).some((f: any) => !f.type.startsWith('image/'))) {
-      newErrors.photos = 'All photos must be image files.';
-    }
-    if (isNaN(Number(markerPosition.longitude)) || isNaN(Number(markerPosition.latitude))) {
-      newErrors.location = 'Please pick a valid location on the map.';
-    }
+    const validationPayload = {
+      title: formData.title,
+      description: formData.description,
+      street: formData.street,
+      city: formData.city,
+      state: formData.state,
+      country: formData.country,
+      zipCode: formData.zipCode,
+      latitude: markerPosition.latitude,
+      longitude: markerPosition.longitude,
+      totalSpots: formData.totalSpots,
+      priceParking: formData.priceParking,
+      pricePerHour: formData.lateFeePerHour,
+      discount: formData.discount,
+      startDateTime: formData.registrationType === 'duration' ? formData.startDateTime : undefined,
+      endDateTime: formData.registrationType === 'duration' ? formData.endDateTime : undefined,
+      amenities: formData.amenities,
+      photos: formData.photos ? Array.from(formData.photos) : [],
+    };
 
-    // Duration validation
-    if (formData.registrationType === 'duration') {
-      if (!formData.startDateTime) newErrors.startDateTime = 'Start date & time is required.';
-      if (!formData.endDateTime) newErrors.endDateTime = 'End date & time is required.';
-      if (formData.startDateTime && formData.endDateTime && new Date(formData.endDateTime) <= new Date(formData.startDateTime)) {
-        newErrors.endDateTime = 'End date must be after start date.';
-      }
+    const validationResult = parkingSchema.safeParse(validationPayload);
+
+    if (!validationResult.success) {
+      validationResult.error.errors.forEach((err) => {
+        const path = err.path.join('.');
+        newErrors[path] = err.message;
+      });
     }
 
     // Hourly slab validation

@@ -1,5 +1,3 @@
-<<<<<<< HEAD
-=======
 // import React, { useState, useEffect } from 'react';
 // import axios from 'axios';
 // import {
@@ -691,7 +689,6 @@
 //   );
 // }
 
->>>>>>> origin/devops
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
@@ -709,11 +706,7 @@ import {
   Percent,
   Sparkles,
   AlertCircle,
-<<<<<<< HEAD
-  Building2,
-=======
   IndianRupee,
->>>>>>> origin/devops
 } from 'lucide-react';
 import { Booking, Provider, ProviderStats, MonthlyEarning, PerSpaceStats, SpaceOption } from '../../types';
 import {
@@ -729,19 +722,14 @@ import {
   PieChart,
   Pie,
   Cell,
-  AreaChart,
-  Area,
 } from 'recharts';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
-import { Badge } from '../ui/badge';
-import { Button } from '../ui/button';
 
 // ─── Formatters ──────────────────────────────────────────────────────────────
 
 const formatMonthlyEarnings = (data: MonthlyEarning[]) => {
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return data.map((item) => ({
-    name: `${monthNames[item._id.month - 1]} '${String(item._id.year).slice(2)}`,
+    name: `${monthNames[item._id.month - 1]} ${String(item._id.year).slice(2)}`,
     Earnings: item.total,
   }));
 };
@@ -786,36 +774,30 @@ const toNumberSafe = (v: any, fallback = 0): number => {
   return Number.isFinite(n) ? n : fallback;
 };
 
-// ─── Custom Glass Tooltip Components ──────────────────────────────────────────
+// ─── Tooltip components ───────────────────────────────────────────────────────
 
-const CustomBarTooltip = ({ active, payload, label }: any) =>
+const BarTip = ({ active, payload, label }: any) =>
   active && payload?.length ? (
-    <div className="glass-modal px-4 py-3 rounded-2xl shadow-2xl border border-white/50 dark:border-white/10 text-xs">
-      <p className="font-bold text-slate-900 dark:text-white mb-1">{label}</p>
-      <p className="text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-1">
-        <span>Revenue:</span>
-        <span className="text-sm font-extrabold">${Number(payload[0].value).toFixed(2)}</span>
-      </p>
+    <div className="bg-gray-900 text-white text-xs px-3 py-2 rounded-lg shadow-xl border border-gray-700">
+      <p className="font-semibold mb-1">{label}</p>
+      <p className="text-emerald-400">Earnings: <span className="font-bold">${Number(payload[0].value).toFixed(2)}</span></p>
     </div>
   ) : null;
 
-const CustomLineTooltip = ({ active, payload, label }: any) =>
+const LineTip = ({ active, payload, label }: any) =>
   active && payload?.length ? (
-    <div className="glass-modal px-4 py-3 rounded-2xl shadow-2xl border border-white/50 dark:border-white/10 text-xs">
-      <p className="font-bold text-slate-900 dark:text-white mb-1">{label}</p>
-      <p className="text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-1">
-        <span>Bookings:</span>
-        <span className="text-sm font-extrabold">{payload[0].value} spots</span>
-      </p>
+    <div className="bg-gray-900 text-white text-xs px-3 py-2 rounded-lg shadow-xl border border-gray-700">
+      <p className="font-semibold mb-1">{label}</p>
+      <p className="text-sky-400">Bookings: <span className="font-bold">{payload[0].value}</span></p>
     </div>
   ) : null;
 
-const CustomPieTooltip = ({ active, payload }: any) => {
+const PieTip = ({ active, payload }: any) => {
   if (!active || !payload?.length) return null;
   return (
-    <div className="glass-modal px-4 py-2.5 rounded-2xl shadow-2xl border border-white/50 dark:border-white/10 text-xs">
-      <p className="font-bold text-slate-900 dark:text-white">{payload[0].name}</p>
-      <p className="text-emerald-600 dark:text-emerald-400 font-semibold">{payload[0].value} items</p>
+    <div className="bg-gray-900 text-white text-xs px-3 py-2 rounded-lg shadow-xl border border-gray-700">
+      <p className="font-semibold mb-1">{payload[0].name}</p>
+      <p className="text-emerald-400">Count: <span className="font-bold">{payload[0].value}</span></p>
     </div>
   );
 };
@@ -826,54 +808,55 @@ interface StatCardProps {
   title: string;
   value: React.ReactNode;
   icon: React.ReactNode;
-  gradient: string;
+  accent: string;          // tailwind bg colour for icon bubble
+  iconColor: string;       // tailwind text colour for icon
   subtext?: string;
   badge?: { label: string; positive: boolean };
 }
 
-const StatCard: React.FC<StatCardProps> = ({ title, value, icon, gradient, subtext, badge }) => (
-  <Card variant="glass" className="relative overflow-hidden group hover:scale-[1.02]">
+const StatCard: React.FC<StatCardProps> = ({ title, value, icon, accent, iconColor, subtext, badge }) => (
+  <div className="relative bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 flex flex-col gap-3 hover:shadow-md transition-shadow duration-200">
     <div className="flex items-start justify-between">
-      <div className={`w-12 h-12 rounded-2xl bg-gradient-to-tr ${gradient} flex items-center justify-center text-white shadow-lg group-hover:rotate-6 transition-transform duration-300`}>
-        {icon}
+      <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${accent}`}>
+        <span className={iconColor}>{icon}</span>
       </div>
       {badge && (
-        <Badge variant={badge.positive ? 'success' : 'danger'}>
+        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${badge.positive ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400' : 'bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400'}`}>
           {badge.label}
-        </Badge>
+        </span>
       )}
     </div>
-    <div className="mt-4">
-      <p className="text-[11px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider">{title}</p>
-      <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1 tracking-tight">{value}</p>
-      {subtext && <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">{subtext}</p>}
+    <div>
+      <p className="text-xs font-medium text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-1">{title}</p>
+      <p className="text-2xl font-bold text-gray-900 dark:text-white leading-none">{value}</p>
+      {subtext && <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{subtext}</p>}
     </div>
-  </Card>
+  </div>
 );
 
-// ─── MiniKpi ─────────────────────────────────────────────────────────────────
+// ─── MiniKpi (used in per-space grid) ────────────────────────────────────────
 
 const MiniKpi: React.FC<{ label: string; value: React.ReactNode; span?: boolean }> = ({ label, value, span }) => (
-  <div className={`p-3.5 rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/50 ${span ? 'col-span-2' : ''}`}>
-    <p className="text-[10px] uppercase font-bold tracking-widest text-slate-400 dark:text-slate-400">{label}</p>
-    <p className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">{value}</p>
+  <div className={`bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3 ${span ? 'col-span-2' : ''}`}>
+    <p className="text-[10px] uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-1">{label}</p>
+    <p className="text-sm font-semibold text-gray-900 dark:text-white">{value}</p>
   </div>
 );
 
 // ─── Progress bar ─────────────────────────────────────────────────────────────
 
-const ProgressBar: React.FC<{ label: string; value: number; max?: number; gradient: string }> = ({
-  label, value, max = 100, gradient,
+const ProgressBar: React.FC<{ label: string; value: number; max?: number; color: string }> = ({
+  label, value, max = 100, color,
 }) => {
   const pct = Math.min((value / max) * 100, 100);
   return (
-    <div className="space-y-1.5">
-      <div className="flex justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
+    <div>
+      <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400 mb-1.5">
         <span>{label}</span>
-        <span className="font-bold text-slate-900 dark:text-white">{value.toFixed(1)}%</span>
+        <span className="font-semibold text-gray-700 dark:text-gray-300">{value.toFixed(1)}%</span>
       </div>
-      <div className="h-2.5 rounded-full bg-slate-200/60 dark:bg-slate-800/60 p-0.5 overflow-hidden">
-        <div className={`h-full rounded-full bg-gradient-to-r ${gradient} transition-all duration-700 shadow-sm`} style={{ width: `${pct}%` }} />
+      <div className="h-2 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
+        <div className={`h-full rounded-full transition-all duration-700 ${color}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -888,12 +871,12 @@ const PieLegend: React.FC<{ data: { name: string; value: number; color: string }
       {data.map((d) => (
         <div key={d.name} className="flex items-center justify-between text-xs">
           <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full flex-shrink-0 shadow-sm" style={{ background: d.color }} />
-            <span className="font-medium text-slate-600 dark:text-slate-300">{d.name}</span>
+            <span className="w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ background: d.color }} />
+            <span className="text-gray-600 dark:text-gray-400">{d.name}</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="font-bold text-slate-900 dark:text-white">{d.value}</span>
-            <span className="text-slate-400 font-semibold w-10 text-right">{total ? ((d.value / total) * 100).toFixed(0) : 0}%</span>
+            <span className="font-semibold text-gray-800 dark:text-gray-200">{d.value}</span>
+            <span className="text-gray-400 w-9 text-right">{total ? ((d.value / total) * 100).toFixed(0) : 0}%</span>
           </div>
         </div>
       ))}
@@ -901,12 +884,26 @@ const PieLegend: React.FC<{ data: { name: string; value: number; color: string }
   );
 };
 
+// ─── Section header ───────────────────────────────────────────────────────────
+
+const SectionHeader: React.FC<{ title: string; sub?: string; right?: React.ReactNode }> = ({ title, sub, right }) => (
+  <div className="flex items-start justify-between mb-5">
+    <div>
+      <h2 className="text-base font-semibold text-gray-900 dark:text-white leading-tight">{title}</h2>
+      {sub && <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{sub}</p>}
+    </div>
+    {right}
+  </div>
+);
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface DashboardProps {
   provider: Provider;
   bookings?: Booking[];
 }
+
+// ─── Dashboard ────────────────────────────────────────────────────────────────
 
 export function Dashboard({ provider }: DashboardProps) {
   const [stats, setStats] = useState<ProviderStats | null>(null);
@@ -930,7 +927,7 @@ export function Dashboard({ provider }: DashboardProps) {
         setSpaceOptions(res.data.spaces ?? []);
       } catch (err) {
         console.error('Error fetching dashboard stats:', err);
-        setError('Failed to load dashboard statistics.');
+        setError('Failed to load dashboard statistics. Please try again.');
       } finally {
         setLoading(false);
       }
@@ -948,7 +945,7 @@ export function Dashboard({ provider }: DashboardProps) {
       setSelectedSpace(res.data as PerSpaceStats);
     } catch (err) {
       console.error('Error fetching space stats:', err);
-      setError('Failed to load space statistics.');
+      setError('Failed to load selected parking space statistics.');
     } finally {
       setSpaceLoading(false);
     }
@@ -963,57 +960,65 @@ export function Dashboard({ provider }: DashboardProps) {
     await fetchSpaceStats(spaceId);
   };
 
+  // ── Loading ────────────────────────────────────────────────────────────────
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[450px] text-slate-400 gap-3">
-        <Loader className="animate-spin text-rose-500" size={32} />
-        <p className="text-sm font-semibold">Loading business dashboard...</p>
+      <div className="flex flex-col items-center justify-center min-h-[500px] text-gray-400 gap-3">
+        <Loader className="animate-spin" size={28} />
+        <p className="text-sm font-medium">Loading dashboard…</p>
       </div>
     );
   }
 
+  // ── Error ──────────────────────────────────────────────────────────────────
   if (error) {
     return (
-      <div className="flex items-center justify-center min-h-[450px] p-6">
-        <div className="glass-modal max-w-sm w-full p-6 text-center rounded-3xl">
-          <AlertCircle className="w-10 h-10 text-rose-500 mx-auto mb-3" />
-          <h3 className="font-bold text-slate-900 dark:text-white mb-1">Notice</h3>
-          <p className="text-xs text-slate-500 mb-4">{error}</p>
-          <Button variant="primary" onClick={() => window.location.reload()}>Retry</Button>
+      <div className="flex items-center justify-center min-h-[500px] p-6">
+        <div className="max-w-sm w-full bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6 text-center">
+          <AlertCircle className="w-10 h-10 text-red-400 mx-auto mb-3" />
+          <h3 className="font-semibold text-red-700 dark:text-red-300 mb-1">Failed to load</h3>
+          <p className="text-sm text-red-500 dark:text-red-400 mb-4">{error}</p>
+          <button onClick={() => window.location.reload()} className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors">
+            Retry
+          </button>
         </div>
       </div>
     );
   }
 
-  if (!stats) return null;
+  // ── No data ────────────────────────────────────────────────────────────────
+  if (!stats) {
+    return (
+      <div className="flex items-center justify-center min-h-[500px] p-6">
+        <div className="max-w-sm w-full bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-2xl p-6 text-center">
+          <Calendar className="w-10 h-10 text-amber-400 mx-auto mb-3" />
+          <h3 className="font-semibold text-amber-700 dark:text-amber-300 mb-1">No data yet</h3>
+          <p className="text-sm text-amber-500 dark:text-amber-400">Register your first space to see statistics.</p>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Derived data ───────────────────────────────────────────────────────────
 
   const topSpaces = stats.topSpaces ?? [];
   const monthlyChart = formatMonthlyEarnings(stats.monthlyEarnings ?? []);
   const spacePie = formatSpaceStats(stats.spaceStats);
   const bookingPie = [
     { name: 'Completed', value: stats.bookingStats.completed, color: '#10b981' },
-<<<<<<< HEAD
-    { name: 'Pending',   value: stats.bookingStats.pending,   color: '#f59e0b' },
-    { name: 'Accepted',  value: stats.bookingStats.accepted,  color: '#6366f1' },
-    { name: 'Cancelled', value: stats.bookingStats.cancelled, color: '#f43f5e' },
-=======
     { name: 'Pending', value: stats.bookingStats.pending, color: '#f59e0b' },
     { name: 'Accepted', value: stats.bookingStats.accepted, color: '#3b82f6' },
     { name: 'Cancelled', value: stats.bookingStats.cancelled, color: '#ef4444' },
->>>>>>> origin/devops
   ].filter((i) => i.value > 0);
   const trendData = buildBookingTrend(stats.bookingsLast7Days ?? []);
 
-<<<<<<< HEAD
-  const revNum          = stats.revenueMoM === null ? null : toNumberSafe(stats.revenueMoM, 0);
-  const revLabel        = revNum === null ? '0%' : `${revNum >= 0 ? '+' : ''}${revNum.toFixed(1)}%`;
-  const revPositive     = revNum === null ? true : revNum >= 0;
-=======
   const revNum = stats.revenueMoM === null ? null : toNumberSafe(stats.revenueMoM, 0);
   const revLabel = revNum === null ? 'No change' : `${revNum >= 0 ? '+' : ''}${revNum.toFixed(1)}%`;
   const revPositive = revNum === null ? true : revNum >= 0;
->>>>>>> origin/devops
 
+  // ── Chip-selected space or total ───────────────────────────────────────────
+
+  // Aggregated values for the "Total" view
   const view = selectedSpace
     ? {
       earnings: toNumberSafe(selectedSpace.revenue),
@@ -1038,33 +1043,11 @@ export function Dashboard({ provider }: DashboardProps) {
       utilization: toNumberSafe(stats.utilization),
     };
 
+  // ── Render ─────────────────────────────────────────────────────────────────
+
   return (
-    <div className="space-y-6 pb-12">
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 p-4 sm:p-6 lg:p-8 space-y-7">
 
-<<<<<<< HEAD
-      {/* ── Welcome Greeting Banner ── */}
-      <div className="relative glass-panel rounded-3xl p-6 sm:p-8 overflow-hidden shadow-xl border border-white/60 dark:border-white/10">
-        <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-br from-rose-500/20 via-pink-500/10 to-transparent rounded-full blur-3xl pointer-events-none" />
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <Badge variant="purple" className="px-3 py-1">Provider Console</Badge>
-              <span className="text-xs text-slate-400 font-medium">Real-time Analytics</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              Welcome back, {provider?.name || 'Partner'} 👋
-            </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">
-              Here's how your parking locations are performing today.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="glass-card px-5 py-3 rounded-2xl border border-white/60 dark:border-white/10">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Total Earnings</p>
-              <p className="text-2xl font-black text-slate-900 dark:text-white">${stats.totalEarnings.toFixed(2)}</p>
-            </div>
-=======
       {/* ── Page header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -1078,15 +1061,13 @@ export function Dashboard({ provider }: DashboardProps) {
           <div className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl px-5 py-3 text-right shadow-sm">
             <p className="text-[10px] uppercase tracking-widest text-gray-400 mb-0.5">Total Balance</p>
             <p className="text-xl font-bold text-gray-900 dark:text-white">₹{stats.totalEarnings.toFixed(2)}</p>
->>>>>>> origin/devops
           </div>
         </div>
       </div>
 
-      {/* ── Space Selector Filter Pills ── */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 no-scrollbar">
-        <span className="text-xs font-bold text-slate-400 uppercase tracking-wider mr-1">Locations:</span>
-        {[{ id: 'all', label: 'All Spaces' }, ...spaceOptions.map((s) => ({ id: s.parkingSpaceId, label: s.title }))].map(
+      {/* ── Space selector chips ── */}
+      <div className="flex flex-wrap gap-2">
+        {[{ id: 'all', label: 'Total' }, ...spaceOptions.map((s) => ({ id: s.parkingSpaceId, label: s.title }))].map(
           (chip) => {
             const active = selectedSpaceId === chip.id;
             return (
@@ -1094,18 +1075,10 @@ export function Dashboard({ provider }: DashboardProps) {
                 key={chip.id}
                 onClick={() => handleSpaceSelection(chip.id)}
                 disabled={spaceLoading && !active}
-<<<<<<< HEAD
-                className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all whitespace-nowrap border ${
-                  active
-                    ? 'bg-gradient-to-r from-rose-600 to-pink-600 text-white border-rose-500 shadow-md shadow-rose-500/20 scale-105'
-                    : 'glass-card text-slate-600 dark:text-slate-300 border-white/50 dark:border-white/10 hover:border-rose-400'
-                }`}
-=======
                 className={`px-4 py-1.5 rounded-full text-sm font-medium border transition-all duration-150 ${active
                   ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
                   : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-indigo-400 hover:text-indigo-600'
                   } ${spaceLoading && !active ? 'opacity-60 cursor-not-allowed' : ''}`}
->>>>>>> origin/devops
               >
                 {chip.label}
               </button>
@@ -1114,106 +1087,75 @@ export function Dashboard({ provider }: DashboardProps) {
         )}
       </div>
 
-      {/* ── Primary Key Metrics Row ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      {/* ── Primary KPI row ── */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-<<<<<<< HEAD
-          title="Revenue"
-          value={`$${view.earnings.toFixed(2)}`}
-          icon={<DollarSign className="w-6 h-6" />}
-          gradient="from-emerald-600 to-teal-500"
-=======
           title="Earnings"
           value={`₹${view.earnings.toFixed(2)}`}
           icon={<IndianRupee size={18} />}
           accent="bg-emerald-50 dark:bg-emerald-900/20"
           iconColor="text-emerald-600 dark:text-emerald-400"
->>>>>>> origin/devops
           subtext={selectedSpace ? selectedSpace.title : 'All spaces combined'}
         />
         <StatCard
           title="Total Bookings"
           value={view.totalBookings}
-          icon={<Calendar className="w-6 h-6" />}
-          gradient="from-indigo-600 to-purple-500"
-          subtext={`${view.completed} completed reservations`}
+          icon={<Calendar size={18} />}
+          accent="bg-indigo-50 dark:bg-indigo-900/20"
+          iconColor="text-indigo-600 dark:text-indigo-400"
+          subtext={`${view.completed} completed`}
         />
         <StatCard
           title="Completed"
           value={view.completed}
-          icon={<CheckCircle className="w-6 h-6" />}
-          gradient="from-sky-600 to-blue-500"
+          icon={<CheckCircle size={18} />}
+          accent="bg-green-50 dark:bg-green-900/20"
+          iconColor="text-green-600 dark:text-green-400"
         />
         <StatCard
-          title="Pending Requests"
+          title="Pending"
           value={view.pending}
-          icon={<Clock className="w-6 h-6" />}
-          gradient="from-amber-500 to-orange-500"
+          icon={<Clock size={18} />}
+          accent="bg-amber-50 dark:bg-amber-900/20"
+          iconColor="text-amber-600 dark:text-amber-400"
         />
       </div>
 
-      {/* ── Secondary Metrics Row ── */}
+      {/* ── Secondary KPI row ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Active Vehicles"
+          title="Active Now"
           value={view.active}
-          icon={<Activity className="w-5 h-5" />}
-          gradient="from-rose-600 to-pink-500"
+          icon={<Activity size={18} />}
+          accent="bg-sky-50 dark:bg-sky-900/20"
+          iconColor="text-sky-600 dark:text-sky-400"
         />
         <StatCard
-          title="Overdue Slots"
+          title="Overdue"
           value={view.overdue}
-          icon={<XCircle className="w-5 h-5" />}
-          gradient="from-red-600 to-rose-600"
+          icon={<XCircle size={18} />}
+          accent="bg-red-50 dark:bg-red-900/20"
+          iconColor="text-red-600 dark:text-red-400"
         />
         <StatCard
           title="Cancellation Rate"
           value={`${view.cancellationRate.toFixed(1)}%`}
-          icon={<Percent className="w-5 h-5" />}
-          gradient="from-amber-600 to-yellow-500"
+          icon={<Percent size={18} />}
+          accent="bg-orange-50 dark:bg-orange-900/20"
+          iconColor="text-orange-600 dark:text-orange-400"
         />
         <StatCard
           title="Avg Session"
           value={`${view.avgSession.toFixed(0)} min`}
-          icon={<Clock className="w-5 h-5" />}
-          gradient="from-violet-600 to-indigo-500"
+          icon={<Clock size={18} />}
+          accent="bg-violet-50 dark:bg-violet-900/20"
+          iconColor="text-violet-600 dark:text-violet-400"
         />
       </div>
 
-      {/* ── Charts Grid Row 1: Monthly Bar Chart & Revenue Breakdown ── */}
-      <div className="grid grid-cols-1 xl:grid-cols-8 gap-6">
+      {/* ── Charts row 1: Monthly earnings + Revenue card + Top spaces ── */}
+      <div className="grid grid-cols-1 xl:grid-cols-8 gap-5">
 
-<<<<<<< HEAD
-        {/* Monthly Earnings Recharts Bar Chart */}
-        <Card variant="glass" className="xl:col-span-5 flex flex-col justify-between">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-xl">Monthly Earnings</CardTitle>
-              <CardDescription>Revenue trajectory across previous months</CardDescription>
-            </div>
-            <Badge variant="success" className="px-3 py-1 gap-1">
-              <TrendingUp className="w-3.5 h-3.5" /> Revenue
-            </Badge>
-          </CardHeader>
-          <CardContent className="pt-2">
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={monthlyChart} margin={{ top: 15, right: 15, left: -15, bottom: 0 }} barSize={32}>
-                <defs>
-                  <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#e11d48" stopOpacity={0.95} />
-                    <stop offset="100%" stopColor="#be123c" stopOpacity={0.4} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" vertical={false} strokeOpacity={0.15} />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 12, fontWeight: 600 }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 12, fontWeight: 600 }} tickFormatter={(v) => `$${v}`} />
-                <Tooltip content={<CustomBarTooltip />} cursor={{ fill: 'rgba(225, 29, 72, 0.05)' }} />
-                <Bar dataKey="Earnings" fill="url(#barGradient)" radius={[10, 10, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-=======
         {/* Monthly bar chart */}
         <div className="xl:col-span-5 bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
           <SectionHeader
@@ -1241,126 +1183,86 @@ export function Dashboard({ provider }: DashboardProps) {
             </BarChart>
           </ResponsiveContainer>
         </div>
->>>>>>> origin/devops
 
-        {/* Revenue Snapshot & Top Spaces */}
-        <div className="xl:col-span-3 space-y-6 flex flex-col justify-between">
+        {/* Right column: Revenue snapshot + Top spaces */}
+        <div className="xl:col-span-3 flex flex-col gap-5">
+
+          {/* Revenue snapshot — only show for "Total" (all-spaces) view */}
           {selectedSpaceId === 'all' && (
-<<<<<<< HEAD
-            <Card variant="glass" className="bg-gradient-to-br from-slate-900 to-slate-950 text-white border-white/10 shadow-2xl">
-              <CardHeader className="pb-2">
-                <CardDescription className="text-slate-400 uppercase tracking-widest text-[10px] font-bold">
-                  Revenue Snapshot
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-3xl font-extrabold tracking-tight">${stats.revenueThisMonth.toFixed(2)}</p>
-                    <p className="text-xs text-slate-400 mt-1 font-medium">vs ${stats.revenueLastMonth.toFixed(2)} last month</p>
-                  </div>
-                  <Badge variant={revPositive ? 'success' : 'danger'} className="text-sm px-3 py-1">
-                    {revPositive ? <ArrowUpRight className="w-4 h-4 mr-0.5" /> : <ArrowDownRight className="w-4 h-4 mr-0.5" />}
-                    {revLabel}
-                  </Badge>
-=======
             <div className="bg-gray-950 dark:bg-gray-900 text-white rounded-2xl p-5 border border-gray-800 shadow-sm">
               <p className="text-[10px] uppercase tracking-widest text-gray-500 mb-3">Revenue Snapshot</p>
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-2xl font-bold">₹{stats.revenueThisMonth.toFixed(2)}</p>
                   <p className="text-xs text-gray-500 mt-1">vs ₹{stats.revenueLastMonth.toFixed(2)} last month</p>
->>>>>>> origin/devops
                 </div>
-              </CardContent>
-            </Card>
+                <span className={`flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full ${revPositive ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
+                  {revPositive ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
+                  {revLabel}
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 mt-4 leading-5">Month-over-month revenue momentum across all your spaces.</p>
+            </div>
           )}
 
+          {/* Per-space detail card */}
           {selectedSpace && (
-<<<<<<< HEAD
-            <Card variant="glass">
-              <CardHeader>
-                <CardTitle>{selectedSpace.title}</CardTitle>
-                <CardDescription>{toStringSafe(selectedSpace.address) || 'Space details overview'}</CardDescription>
-              </CardHeader>
-              <CardContent className="grid grid-cols-2 gap-3">
-=======
             <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm flex-1">
               <SectionHeader
                 title={selectedSpace.title}
                 sub={toStringSafe(selectedSpace.address) || 'No address'}
               />
               <div className="grid grid-cols-2 gap-3">
->>>>>>> origin/devops
                 <MiniKpi label="Revenue" value={`$${toNumberSafe(selectedSpace.revenue).toFixed(2)}`} />
                 <MiniKpi label="Bookings" value={selectedSpace.bookings} />
                 <MiniKpi label="Completed" value={selectedSpace.completedBookings ?? 0} />
                 <MiniKpi label="Pending" value={selectedSpace.pendingRequests ?? 0} />
                 <MiniKpi label="Active" value={selectedSpace.active} />
-<<<<<<< HEAD
-                <MiniKpi label="Utilization" value={`${toNumberSafe(selectedSpace.utilization).toFixed(1)}%`} />
-              </CardContent>
-            </Card>
-=======
                 <MiniKpi label="Overdue" value={selectedSpace.overdue} />
                 <MiniKpi label="Cancellation" value={`${toNumberSafe(selectedSpace.cancellationRate).toFixed(1)}%`} />
                 <MiniKpi label="Avg Session" value={`${toNumberSafe(selectedSpace.avgSessionMinutes).toFixed(0)} min`} />
                 <MiniKpi label="Utilization (30d)" value={`${toNumberSafe(selectedSpace.utilization).toFixed(1)}%`} span />
               </div>
             </div>
->>>>>>> origin/devops
           )}
 
+          {/* Top spaces list (only when "all" selected) */}
           {selectedSpaceId === 'all' && (
-            <Card variant="glass" className="flex-1">
-              <CardHeader className="flex flex-row items-center justify-between pb-3">
-                <CardTitle className="text-base">Top Performing Spaces</CardTitle>
-                <Sparkles className="w-4 h-4 text-rose-500" />
-              </CardHeader>
-              <CardContent className="space-y-3">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm flex-1">
+              <SectionHeader
+                title="Top Spaces"
+                sub="By revenue"
+                right={<Sparkles size={16} className="text-amber-400" />}
+              />
+              <div className="space-y-3">
                 {topSpaces.length === 0 ? (
-                  <p className="text-xs text-slate-400 text-center py-4">No top spaces yet.</p>
+                  <p className="text-sm text-gray-400 text-center py-4">No spaces available yet.</p>
                 ) : (
-                  topSpaces.slice(0, 4).map((space, idx) => (
-                    <div key={space.parkingSpaceId} className="flex items-center justify-between p-2.5 rounded-xl bg-white/40 dark:bg-slate-900/40 border border-slate-200/40 dark:border-slate-800/40">
-                      <div className="flex items-center space-x-3 min-w-0">
-                        <span className="w-6 h-6 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-center flex-shrink-0">
-                          #{idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{toStringSafe(space.title)}</p>
-                          <p className="text-[10px] text-slate-400 truncate">{toStringSafe(space.address)}</p>
-                        </div>
+                  topSpaces.slice(0, 5).map((space, idx) => (
+                    <div key={space.parkingSpaceId} className="flex items-center gap-3 py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
+                      <span className="w-5 h-5 flex-shrink-0 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold flex items-center justify-center">
+                        {idx + 1}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">{toStringSafe(space.title)}</p>
+                        <p className="text-xs text-gray-400 truncate">{toStringSafe(space.address)}</p>
                       </div>
                       <div className="text-right flex-shrink-0">
-<<<<<<< HEAD
-                        <p className="text-xs font-extrabold text-slate-900 dark:text-white">${toNumberSafe(space.revenue).toFixed(2)}</p>
-                        <p className="text-[10px] text-slate-400 font-semibold">{space.bookings} bookings</p>
-=======
                         <p className="text-sm font-semibold text-gray-900 dark:text-white">₹{toNumberSafe(space.revenue).toFixed(2)}</p>
                         <p className="text-[10px] text-gray-400">{space.bookings} bookings</p>
->>>>>>> origin/devops
                       </div>
                     </div>
                   ))
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           )}
         </div>
       </div>
 
-      {/* ── Charts Grid Row 2: Booking Trend Area Chart & Space Status Pie Charts ── */}
-      <div className="grid grid-cols-1 xl:grid-cols-8 gap-6">
+      {/* ── Charts row 2: Trend line + Utilization + Pie charts ── */}
+      <div className="grid grid-cols-1 xl:grid-cols-8 gap-5">
 
-<<<<<<< HEAD
-        {/* Booking Trend Line / Area Chart */}
-        <Card variant="glass" className="xl:col-span-5">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-xl">Bookings Trend (7 Days)</CardTitle>
-              <CardDescription>Daily reservation activity momentum</CardDescription>
-=======
         {/* Bookings trend */}
         <div className="xl:col-span-5 bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
           <SectionHeader
@@ -1404,92 +1306,56 @@ export function Dashboard({ provider }: DashboardProps) {
             <div className="flex flex-col gap-4">
               <ProgressBar label="Utilization" value={view.utilization} color="bg-emerald-500" />
               <ProgressBar label="Cancellation Rate" value={view.cancellationRate} color="bg-orange-400" />
->>>>>>> origin/devops
             </div>
-            <Badge variant="glass" className="px-3 py-1 gap-1">
-              <Activity className="w-3.5 h-3.5 text-indigo-500" /> {view.totalBookings} Total
-            </Badge>
-          </CardHeader>
-          <CardContent>
-            <ResponsiveContainer width="100%" height={260}>
-              <AreaChart data={trendData} margin={{ top: 10, right: 15, left: -15, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#6366f1" stopOpacity={0.4} />
-                    <stop offset="100%" stopColor="#6366f1" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" vertical={false} strokeOpacity={0.15} />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 12, fontWeight: 600 }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 12, fontWeight: 600 }} allowDecimals={false} />
-                <Tooltip content={<CustomLineTooltip />} />
-                <Area type="monotone" dataKey="count" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#areaGradient)"
-                  dot={{ r: 4, fill: '#6366f1', strokeWidth: 0 }}
-                  activeDot={{ r: 6, fill: '#6366f1', strokeWidth: 0 }} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
+          </div>
 
-        {/* Utilization & Pie Distributions */}
-        <div className="xl:col-span-3 space-y-6">
-
-          {/* Utilization Bars */}
-          <Card variant="glass">
-            <CardHeader className="flex flex-row items-center justify-between pb-3">
-              <CardTitle className="text-base">Space Utilization</CardTitle>
-              <ShieldCheck className="w-4 h-4 text-emerald-500" />
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <ProgressBar label="Space Utilization (30 Days)" value={view.utilization} gradient="from-emerald-500 to-teal-400" />
-              <ProgressBar label="Cancellation Rate" value={view.cancellationRate} gradient="from-amber-500 to-rose-500" />
-            </CardContent>
-          </Card>
-
-          {/* Status Donut Charts */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Card variant="glass">
-              <CardHeader className="pb-1">
-                <CardTitle className="text-sm">Spaces Status</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={130}>
+          {/* Space status pie */}
+          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
+            <SectionHeader title="Space Status" />
+            {spacePie.length === 0 ? (
+              <p className="text-sm text-gray-400 text-center py-4">No space data available.</p>
+            ) : (
+              <>
+                <ResponsiveContainer width="100%" height={160}>
                   <PieChart>
-                    <Pie data={spacePie} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={40} outerRadius={60} paddingAngle={4}>
+                    <Pie data={spacePie} dataKey="value" nameKey="name" cx="50%" cy="50%"
+                      innerRadius={50} outerRadius={75} paddingAngle={3} label={false} labelLine={false}>
                       {spacePie.map((entry, i) => (
                         <Cell key={`sp-${i}`} fill={entry.color} stroke="transparent" />
                       ))}
                     </Pie>
-                    <Tooltip content={<CustomPieTooltip />} />
+                    <Tooltip content={<PieTip />} />
                   </PieChart>
                 </ResponsiveContainer>
                 <PieLegend data={spacePie} />
-              </CardContent>
-            </Card>
+              </>
+            )}
+          </div>
 
-            <Card variant="glass">
-              <CardHeader className="pb-1">
-                <CardTitle className="text-sm">Booking Status</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={130}>
+          {/* Booking status pie */}
+          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
+            <SectionHeader title="Booking Status" />
+            {bookingPie.length === 0 ? (
+              <p className="text-sm text-gray-400 text-center py-4">No booking data available.</p>
+            ) : (
+              <>
+                <ResponsiveContainer width="100%" height={160}>
                   <PieChart>
-                    <Pie data={bookingPie} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={40} outerRadius={60} paddingAngle={4}>
+                    <Pie data={bookingPie} dataKey="value" nameKey="name" cx="50%" cy="50%"
+                      innerRadius={50} outerRadius={75} paddingAngle={3} label={false} labelLine={false}>
                       {bookingPie.map((entry, i) => (
                         <Cell key={`bp-${i}`} fill={entry.color} stroke="transparent" />
                       ))}
                     </Pie>
-                    <Tooltip content={<CustomPieTooltip />} />
+                    <Tooltip content={<PieTip />} />
                   </PieChart>
                 </ResponsiveContainer>
                 <PieLegend data={bookingPie} />
-              </CardContent>
-            </Card>
+              </>
+            )}
           </div>
-
         </div>
       </div>
-
     </div>
   );
 }

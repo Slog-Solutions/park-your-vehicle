@@ -1,0 +1,9 @@
+export const REQUIRED_FIELD = "This field is required";
+export const INVALID_EMAIL = "Please enter a valid email address";
+export const INVALID_PHONE = "Please enter a valid 10-digit mobile number";
+export const PASSWORD_TOO_SHORT = "Password must be at least 8 characters long";
+export const PASSWORDS_DO_NOT_MATCH = "Passwords do not match";
+export const INVALID_VEHICLE_NUMBER = "Please enter a valid Indian vehicle number (e.g. UP15AB1234)";
+export const INVALID_ZIP = "ZIP code must be exactly 6 digits";
+export const MAX_IMAGE_SIZE_EXCEEDED = "Image size cannot exceed 5MB";
+export const UNSUPPORTED_FILE_TYPE = "Unsupported file type. Allowed: JPG, JPEG, PNG, WEBP";

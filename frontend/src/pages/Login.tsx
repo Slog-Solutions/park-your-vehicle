@@ -9,12 +9,11 @@ import { LockKeyhole, Eye, EyeOff, Sparkles, ShieldCheck, Car, MapPin, ArrowRigh
 import { FcGoogle } from "react-icons/fc";
 import appLogo from '../assest/app_logo.png';
 import feature1 from '../assest/feature1.jpg';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { loginSchema, LoginInput } from '../schemas';
 
 export default function Login() {
-  const [formData, setFormData] = useState({
-    email: '',
-    password: '',
-  });
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState<boolean>(false);
@@ -22,15 +21,23 @@ export default function Login() {
   const { login, googleLogin } = useAuth();
   const navigate = useNavigate();
 
+  const { register, handleSubmit, formState: { errors }, setValue } = useForm<LoginInput>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: '',
+      password: '',
+    }
+  });
+
   // Prefill remembered email + checkbox on mount
   useEffect(() => {
     const remembered = localStorage.getItem('rememberMe') === 'true';
     const rememberedEmail = localStorage.getItem('rememberedEmail') || '';
     setRememberMe(remembered);
     if (remembered && rememberedEmail) {
-      setFormData((prev) => ({ ...prev, email: rememberedEmail }));
+      setValue('email', rememberedEmail);
     }
-  }, []);
+  }, [setValue]);
   const { user } = useAuth();
 
   useEffect(() => {
@@ -39,18 +46,17 @@ export default function Login() {
     if (user.isSuperAdmin) {
       navigate("/super-admin", { replace: true });
     }
-  }, [user]);
+  }, [user, navigate]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const onSubmit = async (data: LoginInput) => {
     setLoading(true);
     try {
-      await login(formData.email, formData.password);
+      await login(data.email, data.password);
 
       // Persist preference + email locally
       localStorage.setItem('rememberMe', String(rememberMe));
       if (rememberMe) {
-        localStorage.setItem('rememberedEmail', formData.email);
+        localStorage.setItem('rememberedEmail', data.email);
       } else {
         localStorage.removeItem('rememberedEmail');
       }
@@ -153,25 +159,24 @@ export default function Login() {
                 <LockKeyhole className="h-7 w-7" />
               </div>
               <h2 className="mt-4 text-3xl font-black tracking-tight text-slate-900">Welcome back</h2>
-              <p className="mt-1.5 text-xs font-bold text-slate-500">Sign in to manage your parking bookings</p>
             </div>
 
-            <form className="space-y-5" onSubmit={handleSubmit}>
+            <form className="space-y-5" onSubmit={handleSubmit(onSubmit)}>
               <div>
                 <label htmlFor="email" className="block text-xs font-black uppercase tracking-wider text-slate-700">
                   Email address
                 </label>
                 <input
                   id="email"
-                  name="email"
                   type="email"
-                  required
                   autoComplete="email"
                   className="mt-1.5 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 transition-all"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  {...register('email')}
                   placeholder="name@example.com"
                 />
+                {errors.email && (
+                  <p className="mt-1.5 text-xs font-semibold text-rose-500">{errors.email.message}</p>
+                )}
               </div>
 
               <div>
@@ -186,13 +191,10 @@ export default function Login() {
                 <div className="mt-1.5 relative">
                   <input
                     id="password"
-                    name="password"
                     type={showPassword ? 'text' : 'password'}
-                    required
                     autoComplete="current-password"
                     className="block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 transition-all pr-12"
-                    value={formData.password}
-                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    {...register('password')}
                     placeholder="••••••••"
                   />
                   <button
@@ -204,6 +206,9 @@ export default function Login() {
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
+                {errors.password && (
+                  <p className="mt-1.5 text-xs font-semibold text-rose-500">{errors.password.message}</p>
+                )}
               </div>
 
               <div className="flex items-center">

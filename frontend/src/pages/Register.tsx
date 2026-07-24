@@ -7,30 +7,32 @@ import { GoogleLogin } from '@react-oauth/google';
 import { UserPlus, Sparkles, ShieldCheck, MapPin, ArrowRight } from 'lucide-react';
 import appLogo from '../assest/app_logo.png';
 import feature4 from '../assest/feature4.jpg';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { registerSchema, RegisterInput } from '../schemas';
 
 export default function Register() {
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-  });
   const [loading, setLoading] = useState(false);
-  const { register, googleLogin } = useAuth();
+  const { register: authRegister, googleLogin } = useAuth();
   const navigate = useNavigate();
+
+  const { register, handleSubmit, formState: { errors } } = useForm<RegisterInput>({
+    resolver: zodResolver(registerSchema),
+    defaultValues: {
+      name: '',
+      email: '',
+      password: '',
+      confirmPassword: '',
+    }
+  });
 
   // Guard to prevent duplicate submission and hold the in-flight promise
   const isSubmittingRef = useRef(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (formData.password !== formData.confirmPassword) {
-      toast.error('Passwords do not match');
-      return;
-    }
+  const onSubmit = async (data: RegisterInput) => {
     setLoading(true);
     try {
-      await register(formData.name, formData.email, formData.password);
+      await authRegister(data.name, data.email, data.password);
       toast.success('Registration successful! Please log in.');
       navigate('/login', { replace: true });
     } catch (error: any) {
@@ -122,21 +124,21 @@ export default function Register() {
               <p className="mt-1.5 text-xs font-bold text-slate-500">Join today for easy parking bookings</p>
             </div>
 
-            <form className="space-y-4" onSubmit={handleSubmit}>
+            <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
               <div>
                 <label htmlFor="name" className="block text-xs font-black uppercase tracking-wider text-slate-700">
                   Full Name
                 </label>
                 <input
                   id="name"
-                  name="name"
                   type="text"
-                  required
                   className="mt-1 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 transition-all"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  {...register('name')}
                   placeholder="John Doe"
                 />
+                {errors.name && (
+                  <p className="mt-1 text-xs font-semibold text-rose-500">{errors.name.message}</p>
+                )}
               </div>
 
               <div>
@@ -145,14 +147,14 @@ export default function Register() {
                 </label>
                 <input
                   id="email"
-                  name="email"
                   type="email"
-                  required
                   className="mt-1 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 transition-all"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  {...register('email')}
                   placeholder="name@example.com"
                 />
+                {errors.email && (
+                  <p className="mt-1 text-xs font-semibold text-rose-500">{errors.email.message}</p>
+                )}
               </div>
 
               <div>
@@ -161,14 +163,14 @@ export default function Register() {
                 </label>
                 <input
                   id="password"
-                  name="password"
                   type="password"
-                  required
                   className="mt-1 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 transition-all"
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  {...register('password')}
                   placeholder="Create a strong password"
                 />
+                {errors.password && (
+                  <p className="mt-1 text-xs font-semibold text-rose-500">{errors.password.message}</p>
+                )}
               </div>
 
               <div>
@@ -177,14 +179,14 @@ export default function Register() {
                 </label>
                 <input
                   id="confirmPassword"
-                  name="confirmPassword"
                   type="password"
-                  required
                   className="mt-1 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 transition-all"
-                  value={formData.confirmPassword}
-                  onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+                  {...register('confirmPassword')}
                   placeholder="Repeat your password"
                 />
+                {errors.confirmPassword && (
+                  <p className="mt-1 text-xs font-semibold text-rose-500">{errors.confirmPassword.message}</p>
+                )}
               </div>
 
               <button

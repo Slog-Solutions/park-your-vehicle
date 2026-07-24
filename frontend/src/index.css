@@ -13,7 +13,6 @@
   }
 }
 
-<<<<<<< HEAD
 /* -------------------------------------------------------------
    DESIGN SYSTEM — flat surfaces + hairline borders.
    Replaces the old blur/glass/gradient utilities. Kept the same
@@ -105,7 +104,7 @@
   from { opacity: 0; transform: scale(0.95) translateY(8px); }
   to   { opacity: 1; transform: scale(1) translateY(0); }
 }
-=======
+
 /* ── Seller Front Animations ── */
 @keyframes seller-fade-up {
   from { opacity: 0; transform: translateY(20px); }
@@ -166,7 +165,6 @@
 /* ------------------------------
   Custom global tweaks (UX & focus)
   ------------------------------ */
->>>>>>> origin/devops
 
 header {
   transition: background-color .15s ease, border-color .15s ease;

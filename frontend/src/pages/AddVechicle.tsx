@@ -442,31 +442,6 @@
 
 //             <div className="h-2" />
 
-//             <button
-//               type="button"
-//               onClick={handleSubmit}
-//               disabled={submitting}
-//               className="w-full flex items-center justify-center gap-2 rounded-[16px] text-white text-[15px] font-extrabold transition-opacity disabled:opacity-60"
-//               style={{ height: 54, backgroundColor: '#DC2626' }}
-//             >
-//               {submitting ? (
-//                 <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-//               ) : (
-//                 <>
-//                   <MdAddCircle className="text-[20px]" />
-//                   Add Vehicle
-//                 </>
-//               )}
-//             </button>
-
-//             <div className="h-8" />
-//           </>
-//         )}
-//       </div>
-//     </div>
-//   );
-// }
-
 import React, { useState } from 'react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
@@ -476,6 +451,9 @@ import {
   MdCalendarToday, MdSearch, MdTwoWheeler, MdCategory, MdNumbers
 } from 'react-icons/md';
 import api from '../utils/api';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { vehicleSchema, VehicleInput } from '../schemas';
 
 const API_BASE = import.meta.env.VITE_BASE_URL || '';
 
@@ -492,37 +470,46 @@ function FieldIcon({ icon, color }: any) {
   );
 }
 
-function Field({ label, icon, iconColor, value, onChange, placeholder, type = 'text', required }: any) {
-  const [focus, setFocus] = useState(false);
+const Field = React.forwardRef<HTMLInputElement, any>(
+  ({ label, icon, iconColor, placeholder, type = 'text', required, className, ...rest }, ref) => {
+    const [focus, setFocus] = useState(false);
 
-  return (
-    <div className="mb-3">
-      <span className="text-[11px] font-bold text-gray-400 mb-1 block">
-        {label} {required && <span className="text-red-600">*</span>}
-      </span>
+    return (
+      <div className="mb-3">
+        <span className="text-[11px] font-bold text-gray-400 mb-1 block">
+          {label} {required && <span className="text-red-600">*</span>}
+        </span>
 
-      <div
-        className="flex items-center gap-2.5 rounded-[13px] px-3 py-2.5"
-        style={{
-          backgroundColor: focus ? '#fff' : '#FAFAFB',
-          border: `1.5px solid ${focus ? '#DC2626' : '#E9EBF0'}`
-        }}
-      >
-        <FieldIcon icon={icon} color={iconColor} />
+        <div
+          className="flex items-center gap-2.5 rounded-[13px] px-3 py-2.5"
+          style={{
+            backgroundColor: focus ? '#fff' : '#FAFAFB',
+            border: `1.5px solid ${focus ? '#DC2626' : '#E9EBF0'}`
+          }}
+        >
+          <FieldIcon icon={icon} color={iconColor} />
 
-        <input
-          type={type}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onFocus={() => setFocus(true)}
-          onBlur={() => setFocus(false)}
-          placeholder={placeholder}
-          className="flex-1 bg-transparent outline-none"
-        />
+          <input
+            type={type}
+            ref={ref}
+            {...rest}
+            onFocus={(e) => {
+              setFocus(true);
+              rest.onFocus?.(e);
+            }}
+            onBlur={(e) => {
+              setFocus(false);
+              rest.onBlur?.(e);
+            }}
+            placeholder={placeholder}
+            className="flex-1 bg-transparent outline-none"
+          />
+        </div>
       </div>
-    </div>
-  );
-}
+    );
+  }
+);
+Field.displayName = 'Field';
 
 function SectionCard({ title, subtitle, children }: any) {
   return (
@@ -543,21 +530,22 @@ export default function AddVehicle() {
   const [rcNumber, setRcNumber] = useState('');
   const [rcLoading, setRcLoading] = useState(false);
   const [rcError, setRcError] = useState('');
-
-  const [details, setDetails] = useState({
-    make: '',
-    model: '',
-    vehicleType: '',
-    year: '',
-    licensePlate: '',
-    chassisNumber: '',
-    registrationDate: '',
-  });
-
   const [submitting, setSubmitting] = useState(false);
 
-  const set = (key: string) => (val: string) =>
-    setDetails(prev => ({ ...prev, [key]: val }));
+  const { register, handleSubmit, formState: { errors }, setValue, watch } = useForm<VehicleInput>({
+    resolver: zodResolver(vehicleSchema),
+    defaultValues: {
+      make: '',
+      model: '',
+      vehicleType: '',
+      year: undefined,
+      licensePlate: '',
+      chassisNumber: '',
+      registrationDate: '',
+    }
+  });
+
+  const details = watch();
 
   /* ---------------- FETCH VEHICLE ---------------- */
 
@@ -609,17 +597,15 @@ export default function AddVehicle() {
         vehicleType = "twoWheeler";
       }
 
-      setDetails({
-        make: maker,
-        model: model,
-        vehicleType,
-        year: formattedDate
-          ? new Date(formattedDate).getFullYear().toString()
-          : "",
-        licensePlate: regNo,
-        chassisNumber: chassis,
-        registrationDate: formattedDate
-      });
+      setValue('make', maker);
+      setValue('model', model);
+      setValue('vehicleType', vehicleType);
+      if (formattedDate) {
+        setValue('year', new Date(formattedDate).getFullYear());
+      }
+      setValue('licensePlate', regNo);
+      setValue('chassisNumber', chassis);
+      setValue('registrationDate', formattedDate);
 
       setStep(2);
       toast.success("Vehicle details fetched");
@@ -633,12 +619,7 @@ export default function AddVehicle() {
 
   /* ---------------- SUBMIT ---------------- */
 
-  const handleSubmit = async () => {
-    if (!details.make || !details.model || !details.vehicleType || !details.licensePlate) {
-      toast.error("Fill all required fields");
-      return;
-    }
-
+  const onSubmit = async (data: VehicleInput) => {
     setSubmitting(true);
 
     try {
@@ -647,13 +628,13 @@ export default function AddVehicle() {
       await api.post(
         `/booking/add-vehicle`,
         {
-          make: details.make,
-          model: details.model,
-          year: Number(details.year),
-          licensePlate: details.licensePlate,
-          chassisNumber: details.chassisNumber,
-          registrationDate: details.registrationDate,
-          vehicleType: details.vehicleType
+          make: data.make,
+          model: data.model,
+          year: data.year ? Number(data.year) : undefined,
+          licensePlate: data.licensePlate,
+          chassisNumber: data.chassisNumber || undefined,
+          registrationDate: data.registrationDate || undefined,
+          vehicleType: data.vehicleType
         },
         {
           headers: {
@@ -696,7 +677,7 @@ export default function AddVehicle() {
                 icon={<MdBadge />}
                 iconColor="#DC2626"
                 value={rcNumber}
-                onChange={(v: string) => setRcNumber(v.toUpperCase())}
+                onChange={(e: any) => { setRcNumber(e.target.value.toUpperCase()); setRcError(''); }}
                 placeholder="e.g. UP15AB1234"
                 required
               />
@@ -721,41 +702,75 @@ export default function AddVehicle() {
             </SectionCard>
 
             <SectionCard title="Vehicle Details" subtitle="Edit if needed">
-              <Field label="Make" icon={<MdDirectionsCar />} iconColor="#DC2626"
-                value={details.make} onChange={set('make')} required />
+              <div>
+                <Field label="Make" icon={<MdDirectionsCar />} iconColor="#DC2626"
+                  {...register('make')} required />
+                {errors.make && (
+                  <p className="text-red-600 text-xs -mt-2 mb-2">{errors.make.message}</p>
+                )}
+              </div>
 
-              <Field label="Model" icon={<MdCategory />} iconColor="#667EEA"
-                value={details.model} onChange={set('model')} required />
+              <div>
+                <Field label="Model" icon={<MdCategory />} iconColor="#667EEA"
+                  {...register('model')} required />
+                {errors.model && (
+                  <p className="text-red-600 text-xs -mt-2 mb-2">{errors.model.message}</p>
+                )}
+              </div>
 
-              <Field label="Vehicle Type" icon={<MdTwoWheeler />} iconColor="#F59E0B"
-                value={details.vehicleType} onChange={set('vehicleType')} required />
+              <div>
+                <Field label="Vehicle Type" icon={<MdTwoWheeler />} iconColor="#F59E0B"
+                  {...register('vehicleType')} required />
+                {errors.vehicleType && (
+                  <p className="text-red-600 text-xs -mt-2 mb-2">{errors.vehicleType.message}</p>
+                )}
+              </div>
 
-              <Field label="Year" icon={<MdCalendarToday />} iconColor="#14B8A6"
-                value={details.year} onChange={set('year')} />
+              <div>
+                <Field label="Year" icon={<MdCalendarToday />} iconColor="#14B8A6"
+                  {...register('year')} />
+                {errors.year && (
+                  <p className="text-red-600 text-xs -mt-2 mb-2">{errors.year.message}</p>
+                )}
+              </div>
 
-              <Field label="License Plate" icon={<MdBadge />} iconColor="#8B5CF6"
-                value={details.licensePlate} onChange={set('licensePlate')} required />
+              <div>
+                <Field label="License Plate" icon={<MdBadge />} iconColor="#8B5CF6"
+                  {...register('licensePlate')} required />
+                {errors.licensePlate && (
+                  <p className="text-red-600 text-xs -mt-2 mb-2">{errors.licensePlate.message}</p>
+                )}
+              </div>
+
+              <div>
                 <Field
-  label="Chassis Number"
-  icon={<MdNumbers />}
-  iconColor="#F5576C"
-  value={details.chassisNumber}
-  onChange={set('chassisNumber')}
-  placeholder="Enter chassis number"
-/>
+                  label="Chassis Number"
+                  icon={<MdNumbers />}
+                  iconColor="#F5576C"
+                  {...register('chassisNumber')}
+                  placeholder="Enter chassis number"
+                />
+                {errors.chassisNumber && (
+                  <p className="text-red-600 text-xs -mt-2 mb-2">{errors.chassisNumber.message}</p>
+                )}
+              </div>
 
-<Field
-  label="Registration Date"
-  icon={<MdCalendarToday />}
-  iconColor="#0EA5E9"
-  value={details.registrationDate}
-  onChange={set('registrationDate')}
-  type="date"
-/>
+              <div>
+                <Field
+                  label="Registration Date"
+                  icon={<MdCalendarToday />}
+                  iconColor="#0EA5E9"
+                  {...register('registrationDate')}
+                  type="date"
+                />
+                {errors.registrationDate && (
+                  <p className="text-red-600 text-xs -mt-2 mb-2">{errors.registrationDate.message}</p>
+                )}
+              </div>
             </SectionCard>
 
             <button
-              onClick={handleSubmit}
+              onClick={handleSubmit(onSubmit)}
               disabled={submitting}
               className="w-full bg-red-600 text-white py-3 rounded"
             >

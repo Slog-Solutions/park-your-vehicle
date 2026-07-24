@@ -2,25 +2,27 @@ import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import axios from 'axios';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { resetPasswordSchema, ResetPasswordInput } from '../schemas';
 
 export default function ResetPassword() {
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const { token } = useParams();
   const navigate = useNavigate();
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (password !== confirmPassword) {
-      toast.error('Passwords do not match');
-      return;
+  const { register, handleSubmit, formState: { errors } } = useForm<ResetPasswordInput>({
+    resolver: zodResolver(resetPasswordSchema),
+    defaultValues: {
+      password: '',
+      confirmPassword: '',
     }
+  });
 
+  const onSubmit = async (data: ResetPasswordInput) => {
     setLoading(true);
     try {
-      await axios.post(`/api/auth/reset-password/${token}`, { password });
+      await axios.post(`/api/auth/reset-password/${token}`, { password: data.password });
       toast.success('Password has been reset successfully');
       navigate('/login');
     } catch (error: any) {
@@ -40,7 +42,7 @@ export default function ResetPassword() {
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
-          <form className="space-y-6" onSubmit={handleSubmit}>
+          <form className="space-y-6" onSubmit={handleSubmit(onSubmit)}>
             <div>
               <label
                 htmlFor="password"
@@ -51,14 +53,14 @@ export default function ResetPassword() {
               <div className="mt-1">
                 <input
                   id="password"
-                  name="password"
                   type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
                   className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                  {...register('password')}
                 />
               </div>
+              {errors.password && (
+                <p className="mt-1 text-xs font-semibold text-red-500">{errors.password.message}</p>
+              )}
             </div>
 
             <div>
@@ -71,14 +73,14 @@ export default function ResetPassword() {
               <div className="mt-1">
                 <input
                   id="confirmPassword"
-                  name="confirmPassword"
                   type="password"
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
                   className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                  {...register('confirmPassword')}
                 />
               </div>
+              {errors.confirmPassword && (
+                <p className="mt-1 text-xs font-semibold text-red-500">{errors.confirmPassword.message}</p>
+              )}
             </div>
 
             <div>

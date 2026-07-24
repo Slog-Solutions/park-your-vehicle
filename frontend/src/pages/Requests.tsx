@@ -673,27 +673,9 @@ const [pagination, setPagination] = useState({
   }
 
   return (
-    <div className="min-h-screen space-y-6 pb-12">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="bg-gray-50 dark:bg-gray-900 min-h-screen py-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
-<<<<<<< HEAD
-        {/* ── Header ── */}
-        <div className="text-center">
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center justify-center p-6 glass-panel rounded-3xl shadow-xl border border-white/60 dark:border-white/10"
-          >
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-rose-600 to-pink-500 flex items-center justify-center text-white mr-4 shadow-lg shadow-rose-500/25">
-              <CalendarDays className="h-6 w-6" />
-            </div>
-            <div className="text-left">
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                Parking Requests & Sessions
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-                Real-time management for reservations, OTP check-ins, and active parking sessions
-=======
         {/* ── Header Banner & Real-time Stats ── */}
         <div className="mb-8 bg-gradient-to-r from-teal-700 via-emerald-800 to-teal-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
           <div className="absolute -right-10 -bottom-10 opacity-10 pointer-events-none">
@@ -710,7 +692,6 @@ const [pagination, setPagination] = useState({
               </h1>
               <p className="text-sm text-teal-100/80 mt-1 max-w-xl font-medium">
                 Review, accept, and manage incoming customer parking reservations and active sessions in real-time.
->>>>>>> origin/devops
               </p>
             </div>
 
@@ -779,17 +760,6 @@ const [pagination, setPagination] = useState({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-<<<<<<< HEAD
-          className="glass-panel rounded-3xl p-6 shadow-xl border border-white/60 dark:border-white/10 space-y-4"
-        >
-          <div className="flex items-center justify-between border-b pb-3 border-slate-200/60 dark:border-slate-800/80">
-            <div className="flex items-center">
-              <Filter className="h-5 w-5 text-rose-500 mr-2" />
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Quick Filters</h3>
-            </div>
-            <div className="text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-3 py-1 rounded-full border border-rose-500/20">
-              {filteredBookings.length} booking{filteredBookings.length !== 1 ? 's' : ''} shown
-=======
           className="mb-8 bg-white dark:bg-gray-800 rounded-2xl p-5 shadow-sm border border-gray-200 dark:border-gray-700"
         >
           <div className="flex items-center justify-between mb-4 border-b pb-3 border-gray-100 dark:border-gray-700">
@@ -799,7 +769,6 @@ const [pagination, setPagination] = useState({
             </div>
             <div className="text-xs font-bold text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30 px-3 py-1 rounded-full border border-teal-200 dark:border-teal-800">
               {filteredBookings.length} request{filteredBookings.length !== 1 ? 's' : ''} found
->>>>>>> origin/devops
             </div>
           </div>
 

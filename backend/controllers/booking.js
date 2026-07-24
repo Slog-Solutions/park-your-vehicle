@@ -1896,7 +1896,6 @@ export const generateOTP = async (req, res) => {
 
     const expiresAt = null;
     const targetPhone = await resolveBookingOtpPhone(booking);
-<<<<<<< HEAD
     console.log("[generateOTP] phone resolved", {
       bookingId: booking._id.toString(),
       status: booking.status,
@@ -1907,9 +1906,6 @@ export const generateOTP = async (req, res) => {
     if (!targetPhone) {
       return res.status(400).json({ message: 'Customer phone number not found for this booking' });
     }
-
-=======
->>>>>>> origin/devops
     // ✅ CASE 1: SECOND OTP (checkout)
     if (booking.status === 'active' || (booking.status === 'overdue' && booking.paymentStatus === 'paid')) {
 

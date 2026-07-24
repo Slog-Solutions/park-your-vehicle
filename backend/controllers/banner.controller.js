@@ -95,15 +95,9 @@ export const getBanners = async (req, res) => {
 };
 
 //
-<<<<<<< HEAD
 // ✅ GET ALL BANNERS (ADMIN)
 //
 export const getAdminBanners = async (req, res) => {
-=======
-// ✅ GET ALL BANNERS (ADMIN - INCLUDING INACTIVE)
-//
-export const getAllBanners = async (req, res) => {
->>>>>>> origin/devops
   try {
     const banners = await Banner.find()
       .sort({ order: 1, createdAt: -1 });
@@ -116,19 +110,12 @@ export const getAllBanners = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       success: false,
-<<<<<<< HEAD
       message: "Failed to fetch admin banners",
-=======
-      message: "Failed to fetch all banners",
->>>>>>> origin/devops
     });
   }
 };
 
-<<<<<<< HEAD
-=======
-
->>>>>>> origin/devops
+export const getAllBanners = getAdminBanners;
 //
 // ✅ TOGGLE ACTIVE
 //

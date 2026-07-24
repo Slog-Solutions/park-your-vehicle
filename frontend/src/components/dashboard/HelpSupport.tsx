@@ -75,8 +75,6 @@ const HelpSupport: React.FC<HelpSupportProps> = ({ onOpenChat, darkMode }) => {
             Our team helps with onboarding, parking registration, pricing setup, and account questions.
           </p>
 
-<<<<<<< HEAD
-=======
           <div className="flex flex-col sm:flex-row gap-3 mb-5">
             <button
               onClick={onOpenChat}
@@ -86,7 +84,6 @@ const HelpSupport: React.FC<HelpSupportProps> = ({ onOpenChat, darkMode }) => {
             </button>
           </div>
 
->>>>>>> origin/devops
           <div className="space-y-3 mb-5">
             <div className="flex items-center gap-4 p-3 bg-[#F4F9F7] dark:bg-gray-700/30 rounded-xl">
               <div className="w-10 h-10 flex items-center justify-center bg-white dark:bg-gray-700 rounded-lg shadow-sm">

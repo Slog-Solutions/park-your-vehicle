@@ -1,5 +1,10 @@
 import { createRoot } from 'react-dom/client';
 import { HelmetProvider } from 'react-helmet-async';
+import { envSchema } from './schemas/env.schema';
+
+// Validate environment variables on startup (fail fast)
+envSchema.parse(import.meta.env);
+
 import App from './App.tsx';
 import './index.css';
 
