@@ -103,6 +103,28 @@ export const getBanners = async (req, res) => {
 };
 
 //
+// ✅ GET ALL BANNERS (ADMIN - INCLUDING INACTIVE)
+//
+export const getAllBanners = async (req, res) => {
+  try {
+    const banners = await Banner.find()
+      .sort({ order: 1, createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      data: banners,
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch all banners",
+    });
+  }
+};
+
+
+//
 // ✅ TOGGLE ACTIVE
 //
 export const toggleBanner = async (req, res) => {

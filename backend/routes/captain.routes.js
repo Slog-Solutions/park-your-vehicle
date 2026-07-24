@@ -1,10 +1,11 @@
 import express from 'express'
-import { getCaptainParkingSpaces, hireCaptain } from "../controllers/captain.controller.js";
+import { getCaptainParkingSpaces, hireCaptain, getAppliedCaptainUsers } from "../controllers/captain.controller.js";
 import { upload } from "../middleware/upload.js";
 import { protect } from '../middleware/auth.js';
 import HiredCaptain from '../models/captain.models.js';
 
 const router =  express.Router()
+router.get("/hire-captain", protect, getAppliedCaptainUsers);
 router.post(
   "/hire-captain",
   upload.fields([

@@ -37,6 +37,10 @@ export default function Navbar() {
   const navigate = useNavigate(); // ✅ NEW
   const isSeller = role === "seller" || user?.role === "seller" || (user as any)?.isSeller === true || location.pathname.includes('/seller') || location.pathname.includes('/dashboard');
 
+  const isAdminUser = Boolean((user as any)?.isAdmin || (user as any)?.isSuperAdmin);
+  const isSuperAdminUser = Boolean((user as any)?.isSuperAdmin);
+  const isCaptainUser = Boolean(user?.isCaptain);
+
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -130,8 +134,8 @@ export default function Navbar() {
                 <span className="text-[10px] font-bold mt-0.5">Home</span>
               </Link>
 
-              {/* Register Space only for sellers AFTER KYC */}
-              {!shouldShowKYC && role === "seller" && (
+              {/* Register Space for sellers */}
+              {!isAdminUser && !isCaptainUser && !shouldShowKYC && role === "seller" && (
                 <Link
                   to="/register-parking"
                   className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/register-parking") ? "bg-slate-100 text-teal-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
@@ -142,7 +146,7 @@ export default function Navbar() {
               )}
 
               {/* Bookings (buyer) */}
-              {role === "buyer" && (
+              {!isAdminUser && !isCaptainUser && role === "buyer" && (
                 <Link
                   to="/bookings"
                   className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/bookings") ? "bg-slate-100 text-rose-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
@@ -153,7 +157,7 @@ export default function Navbar() {
               )}
 
               {/* Dashboard (seller) */}
-              {role === "seller" && (
+              {!isAdminUser && !isCaptainUser && role === "seller" && (
                 <button
                   onClick={() => navigate('/dashboard?page=dashboard')}
                   className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${location.pathname.includes('/dashboard') ? "bg-slate-100 text-teal-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
@@ -161,6 +165,39 @@ export default function Navbar() {
                   <LayoutDashboard className="h-5 w-5" />
                   <span className="text-[10px] font-bold mt-0.5">Dashboard</span>
                 </button>
+              )}
+
+              {/* Captain Panel */}
+              {isCaptainUser && (
+                <Link
+                  to="/captain"
+                  className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/captain") ? "bg-slate-100 text-blue-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
+                >
+                  <LayoutDashboard className="h-5 w-5 text-blue-600" />
+                  <span className="text-[10px] font-bold mt-0.5">Captain</span>
+                </Link>
+              )}
+
+              {/* Admin Panel */}
+              {isAdminUser && (
+                <Link
+                  to="/admin"
+                  className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/admin") ? "bg-slate-100 text-purple-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
+                >
+                  <LayoutDashboard className="h-5 w-5 text-purple-600" />
+                  <span className="text-[10px] font-bold mt-0.5">Admin</span>
+                </Link>
+              )}
+
+              {/* Super Admin Panel */}
+              {isSuperAdminUser && (
+                <Link
+                  to="/super-admin"
+                  className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/super-admin") ? "bg-slate-100 text-indigo-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
+                >
+                  <LayoutDashboard className="h-5 w-5 text-indigo-600" />
+                  <span className="text-[10px] font-bold mt-0.5">SuperAdmin</span>
+                </Link>
               )}
 
               {/* Profile */}
@@ -220,12 +257,37 @@ export default function Navbar() {
               </Link>
 
               {isAuthenticated && (
-                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border backdrop-blur-md ${role === 'seller'
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border backdrop-blur-md ${
+                  (user as any)?.isSuperAdmin
+                    ? 'bg-purple-50 text-purple-700 border-purple-200'
+                    : (user as any)?.isAdmin
+                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                    : user?.isCaptain
+                    ? 'bg-blue-50 text-blue-700 border-blue-200'
+                    : role === 'seller'
                     ? 'bg-teal-50 text-teal-700 border-teal-200'
                     : 'bg-rose-50 text-rose-700 border-rose-200'
-                  }`}>
-                  <span className={`h-1.5 w-1.5 rounded-full ${role === 'seller' ? 'bg-teal-500' : 'bg-rose-500'} animate-pulse`} />
-                  {role === 'seller' ? 'Seller' : 'Buyer'}
+                }`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${
+                    (user as any)?.isSuperAdmin
+                      ? 'bg-purple-500'
+                      : (user as any)?.isAdmin
+                      ? 'bg-indigo-500'
+                      : user?.isCaptain
+                      ? 'bg-blue-500'
+                      : role === 'seller'
+                      ? 'bg-teal-500'
+                      : 'bg-rose-500'
+                  } animate-pulse`} />
+                  {(user as any)?.isSuperAdmin
+                    ? 'Super Admin'
+                    : (user as any)?.isAdmin
+                    ? 'Admin'
+                    : user?.isCaptain
+                    ? 'Captain'
+                    : role === 'seller'
+                    ? 'Seller'
+                    : 'Buyer'}
                 </span>
               )}
             </div>
@@ -246,7 +308,7 @@ export default function Navbar() {
                   </Link>
 
                   {/* Register Space for sellers */}
-                  {!shouldShowKYC && role === "seller" && (
+                  {!isAdminUser && !isCaptainUser && !shouldShowKYC && role === "seller" && (
                     <Link to="/register-parking" className={getNavItemClass("/register-parking")}>
                       <MdMap className="h-4 w-4 text-teal-600" />
                       <span>Register Space</span>
@@ -254,7 +316,7 @@ export default function Navbar() {
                   )}
 
                   {/* Bookings for buyers */}
-                  {role === "buyer" && (
+                  {!isAdminUser && !isCaptainUser && role === "buyer" && (
                     <Link to="/bookings" className={getNavItemClass("/bookings")}>
                       <MdCalendarMonth className="h-4 w-4 text-rose-600" />
                       <span>My Bookings</span>
@@ -262,7 +324,7 @@ export default function Navbar() {
                   )}
 
                   {/* Dashboard for sellers */}
-                  {role === "seller" && (
+                  {!isAdminUser && !isCaptainUser && role === "seller" && (
                     <button
                       onClick={() => navigate('/dashboard?page=dashboard')}
                       className={location.pathname.includes('/dashboard') ? "bg-slate-100 text-teal-600 font-bold border border-slate-200/90 rounded-xl px-3.5 py-2 shadow-xs transition-all flex items-center gap-2" : "text-slate-700 hover:text-slate-900 hover:bg-slate-100/70 rounded-xl px-3.5 py-2 transition-all font-semibold text-sm flex items-center gap-2"}
@@ -270,6 +332,30 @@ export default function Navbar() {
                       <MdDashboard className="h-4 w-4 text-teal-600" />
                       <span>Dashboard</span>
                     </button>
+                  )}
+
+                  {/* Captain Panel Link */}
+                  {isCaptainUser && (
+                    <Link to="/captain" className={getNavItemClass("/captain")}>
+                      <LayoutDashboard className="h-4 w-4 text-blue-600" />
+                      <span>Captain Panel</span>
+                    </Link>
+                  )}
+
+                  {/* Admin Panel Link */}
+                  {((user as any)?.isAdmin || (user as any)?.isSuperAdmin) && (
+                    <Link to="/admin" className={getNavItemClass("/admin")}>
+                      <LayoutDashboard className="h-4 w-4 text-purple-600" />
+                      <span>Admin Panel</span>
+                    </Link>
+                  )}
+
+                  {/* Super Admin Panel Link */}
+                  {(user as any)?.isSuperAdmin && (
+                    <Link to="/super-admin" className={getNavItemClass("/super-admin")}>
+                      <LayoutDashboard className="h-4 w-4 text-indigo-600" />
+                      <span>Super Admin</span>
+                    </Link>
                   )}
 
                   {/* Profile */}

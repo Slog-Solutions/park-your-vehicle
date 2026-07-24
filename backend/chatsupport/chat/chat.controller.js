@@ -57,14 +57,43 @@ export const sendMessage = async (req, res) => {
     message,
   });
 
-  // Broadcast to socket room so buyer+seller both receive in real-time
+  // Broadcast to socket room so buyer+seller+captain all receive in real-time
   // even when the sender used this REST endpoint instead of the socket path.
   const io = req.app.get("io");
   if (io) {
-    io.to(`ticket_${ticketId}`).emit("new_message", { message: userMsg });
+    const sanitizeMsg = (m) => {
+      if (!m) return null;
+      const p = m.toObject ? m.toObject() : { ...m };
+      return {
+        ...p,
+        _id: p._id ? p._id.toString() : String(Date.now()),
+        ticketId: p.ticketId ? p.ticketId.toString() : String(ticketId),
+        senderId: p.senderId ? p.senderId.toString() : null,
+      };
+    };
+
+    const emitToAllRooms = (msgObj) => {
+      const cleanMsg = sanitizeMsg(msgObj);
+      if (!cleanMsg) return;
+      io.to(`ticket_${ticketId}`).emit("new_message", { message: cleanMsg });
+      if (ticket.userId) {
+        io.to(`user-${ticket.userId}`).emit("new_message", { message: cleanMsg });
+      }
+      if (ticket.metadata?.sellerId) {
+        io.to(`seller-${ticket.metadata.sellerId}`).emit("new_message", { message: cleanMsg });
+      }
+      if (ticket.metadata?.captainId) {
+        io.to(`captain-${ticket.metadata.captainId}`).emit("new_message", { message: cleanMsg });
+      }
+      if (ticket.metadata?.captainHiredId && ticket.metadata.captainHiredId !== ticket.metadata.captainId) {
+        io.to(`captain-${ticket.metadata.captainHiredId}`).emit("new_message", { message: cleanMsg });
+      }
+    };
+
+    emitToAllRooms(userMsg);
     if (aiMsg) {
       setTimeout(() => {
-        io.to(`ticket_${ticketId}`).emit("new_message", { message: aiMsg });
+        emitToAllRooms(aiMsg);
       }, 800);
     }
   }

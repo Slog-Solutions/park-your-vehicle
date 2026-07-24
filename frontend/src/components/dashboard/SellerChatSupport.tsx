@@ -200,7 +200,7 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
   useEffect(() => {
     if (!sellerId) return;
     const token = localStorage.getItem("token");
-    const SOCKET_URL = (import.meta as any).env?.VITE_SOCKET_URL || (import.meta as any).env?.VITE_BASE_URL || "http://localhost:5000";
+    const SOCKET_URL = (import.meta as any).env?.VITE_SOCKET_URL || (import.meta as any).env?.VITE_BASE_URL || (typeof window !== "undefined" ? `${window.location.protocol}//${window.location.hostname}:5000` : "http://localhost:5000");
 
     const sock = io(SOCKET_URL, {
       transports: ["websocket", "polling"],
@@ -226,14 +226,25 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
 
     sock.on("new_buyer_ticket", () => loadTickets());
 
-    sock.on("new_message", ({ message }: { message: Message }) => {
-      const tid = String(message.ticketId || "");
-      setLastMsg(prev => ({ ...prev, [tid]: message }));
+    const getTicketId = (msg: any) => {
+      if (!msg) return "";
+      const raw = msg.ticketId || msg.ticket;
+      if (!raw) return "";
+      if (typeof raw === "object") return String(raw._id || raw.id || raw);
+      return String(raw);
+    };
 
-      if (tid && tid === activeTicketRef.current) {
+    sock.on("new_message", ({ message }: { message: Message }) => {
+      if (!message) return;
+      const tid = getTicketId(message);
+      if (tid) setLastMsg(prev => ({ ...prev, [tid]: message }));
+
+      const currentActive = String(activeTicketRef.current || "");
+      if (tid && currentActive && tid === currentActive) {
         setMessages(prev => {
+          const msgId = typeof message._id === "object" ? String((message._id as any)._id || message._id) : String(message._id);
           const without = prev.filter(m => !String(m._id).startsWith("opt-") || m.message !== message.message);
-          if (without.some(m => String(m._id) === String(message._id))) return without;
+          if (without.some(m => String(m._id) === msgId)) return without;
           return [...without, message];
         });
       } else if (tid && message.senderRole !== "seller" && message.senderRole !== "agent") {
@@ -255,8 +266,29 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
     loadTickets();
     const poll = setInterval(loadTickets, 10000);
 
+    // ── Per-ticket message polling so buyer messages arrive without refresh ──
+    let msgPollId: ReturnType<typeof setInterval> | null = null;
+    (sock as any)._startMsgPoll = (ticketId: string) => {
+      if (msgPollId) clearInterval(msgPollId);
+      msgPollId = setInterval(async () => {
+        if (!ticketId) return;
+        try {
+          const res: any = await chatApi.getMessages(ticketId, { page: 1, limit: 50 });
+          const incoming: Message[] = res?.messages ?? [];
+          if (!incoming.length) return;
+          setMessages(prev => {
+            const ids = new Set(prev.filter(m => !String(m._id).startsWith("opt-")).map(m => String(m._id)));
+            const fresh = incoming.filter(m => !ids.has(String(m._id)));
+            if (!fresh.length) return prev;
+            return [...prev.filter(m => !String(m._id).startsWith("opt-")), ...fresh];
+          });
+        } catch { /* non-fatal */ }
+      }, 3000);
+    };
+
     return () => {
       clearInterval(poll);
+      if (msgPollId) clearInterval(msgPollId);
       sock.disconnect();
       socketRef.current = null;
     };
@@ -274,9 +306,14 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
     setUnread(prev => ({ ...prev, [ticket._id]: 0 }));
 
     const sock = socketRef.current;
-    if (activeTicketRef.current && sock) sock.emit("leave_ticket", { ticketId: activeTicketRef.current });
     activeTicketRef.current = ticket._id;
-    if (sock?.connected) sock.emit("join_ticket", { ticketId: ticket._id });
+    if (sock?.connected) {
+      sock.emit("join_ticket", { ticketId: ticket._id });
+    }
+    // Start per-ticket message poll so buyer messages arrive live
+    if (sock && typeof (sock as any)._startMsgPoll === "function") {
+      (sock as any)._startMsgPoll(ticket._id);
+    }
 
     try {
       const res: any = await chatApi.getMessages(ticket._id, { page: 1, limit: 50 });
@@ -310,19 +347,28 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
     setInput("");
     setSending(true);
 
+    const optId = `opt-${Date.now()}`;
     const optimistic: Message = {
-      _id: `opt-${Date.now()}`, senderRole: "seller", senderName: sellerName,
+      _id: optId, senderRole: "seller", senderName: sellerName,
       senderId: sellerId, message: text, createdAt: new Date().toISOString(),
     };
     setMessages(prev => [...prev, optimistic]);
 
-    const sock = socketRef.current;
-    if (sock?.connected) {
-      sock.emit("send_message", { ticketId: selectedTicket._id, message: text });
-    } else {
-      chatApi.sendMessage(selectedTicket._id, text).catch(console.error);
-    }
-    setTimeout(() => setSending(false), 600);
+    // REST is source of truth — controller broadcasts via socket to all rooms
+    chatApi.sendMessage(selectedTicket._id, text).then(res => {
+      setMessages(prev => {
+        // Remove optimistic placeholder by exact ID
+        const withoutOpt = prev.filter(m => String(m._id) !== optId);
+        if (!res?.message) return withoutOpt;
+        const saved = res.message;
+        const msgId = typeof saved._id === "object" ? String((saved._id as any)._id || saved._id) : String(saved._id);
+        if (withoutOpt.some(m => String(m._id) === msgId)) return withoutOpt;
+        return [...withoutOpt, saved];
+      });
+    }).catch(err => {
+      console.error("[SellerChat] REST send failed:", err);
+      setMessages(prev => prev.filter(m => String(m._id) !== optId));
+    }).finally(() => setSending(false));
   }, [input, sending, selectedTicket, sellerName, sellerId]);
 
   // ── End ────────────────────────────────────────────────────────────────────

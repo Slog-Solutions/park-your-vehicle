@@ -3,31 +3,19 @@ import React, {
   useContext,
   useState,
   useEffect,
+  useRef,
   useCallback,
   ReactNode,
 } from "react";
 import { ticketApi } from "../services/api";
 import { getSocket } from "../services/socket";
 import { useAuth } from "../../context/AuthContext";
+import type { Socket } from "socket.io-client";
 
-// import { getSocket } from "../services/socket";
-// import { ticketApi } from "../services/api";
-// import { useAuth } from "./AuthContext";
+// ── Types ─────────────────────────────────────────────────────────────────────
 
-// ── Types ────────────────────────────────────────────────────────────────────
-
-type TicketStatus =
-  | "open"
-  | "pending"
-  | "resolved"
-  | "closed";
-
-type TicketCategory =
-  | "payment"
-  | "booking"
-  | "parking_issue"
-  | "account"
-  | "general";
+type TicketStatus = "open" | "pending" | "resolved" | "closed";
+type TicketCategory = "payment" | "booking" | "parking_issue" | "account" | "general";
 
 interface AssignedAgent {
   agentId?: string;
@@ -41,156 +29,130 @@ export interface Ticket {
   category: TicketCategory;
   createdAt?: string;
   assignedAgent?: AssignedAgent;
+  metadata?: Record<string, any>;
 }
 
 interface SupportContextType {
   user: any;
   tickets: Ticket[];
   activeTicket: Ticket | null;
-  socket: any;
+  socket: Socket | null;
   loading: boolean;
   isWidgetOpen: boolean;
-
   loadTickets: () => Promise<void>;
-
-  createTicket: (
-    data: Partial<Ticket> & { supportSessionId?: string; metadata?: Record<string, any> }
-  ) => Promise<Ticket>;
-
+  createTicket: (data: Partial<Ticket> & { supportSessionId?: string; metadata?: Record<string, any> }) => Promise<Ticket>;
   openTicket: (ticket: Ticket) => void;
-
   closeTicket: () => void;
-
   openWidget: () => void;
   closeWidget: () => void;
 }
 
-interface SupportProviderProps {
-  children: ReactNode;
-}
+interface SupportProviderProps { children: ReactNode; }
 
-// ── Context ──────────────────────────────────────────────────────────────────
+// ── Context ───────────────────────────────────────────────────────────────────
 
-const SupportContext =
-  createContext<SupportContextType | null>(
-    null
-  );
+const SupportContext = createContext<SupportContextType | null>(null);
 
-// ── Provider ─────────────────────────────────────────────────────────────────
+// ── Provider ──────────────────────────────────────────────────────────────────
 
-export const SupportProvider: React.FC<
-  SupportProviderProps
-> = ({ children }) => {
-  // Get logged-in user from AuthContext
+export const SupportProvider: React.FC<SupportProviderProps> = ({ children }) => {
   const { user, isAuthenticated } = useAuth();
   const resolvedUserId = user?.id || user?._id;
 
-  const [tickets, setTickets] = useState<Ticket[]>(
-    []
-  );
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [activeTicket, setActiveTicket] = useState<Ticket | null>(null);
+  const [socket, setSocket] = useState<Socket | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [isWidgetOpen, setIsWidgetOpen] = useState(false);
 
-  const [activeTicket, setActiveTicket] =
-    useState<Ticket | null>(null);
+  // Keep a ref so event handlers always see the latest value without stale closures
+  const resolvedUserIdRef = useRef(resolvedUserId);
+  useEffect(() => { resolvedUserIdRef.current = resolvedUserId; }, [resolvedUserId]);
 
-  const [socket, setSocket] = useState<any>(
-    null
-  );
-
-  const [loading, setLoading] =
-    useState<boolean>(false);
-
-  const [isWidgetOpen, setIsWidgetOpen] =
-    useState<boolean>(false);
-
-  const openWidget = useCallback(() => setIsWidgetOpen(true), []);
+  const openWidget  = useCallback(() => setIsWidgetOpen(true), []);
   const closeWidget = useCallback(() => setIsWidgetOpen(false), []);
+  const openTicket  = useCallback((ticket: Ticket) => setActiveTicket(ticket), []);
+  const closeTicket = useCallback(() => setActiveTicket(null), []);
 
-  // ── Load Tickets ────────────────────────────────────────────────────────
+  // ── Load Tickets ─────────────────────────────────────────────────────────
+  const loadTickets = useCallback(async () => {
+    if (!resolvedUserIdRef.current) return;
+    try {
+      setLoading(true);
+      const res = await ticketApi.list();
+      setTickets(res?.tickets || []);
+    } catch (error) {
+      console.error("[SupportCtx] Failed to load tickets", error);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const loadTickets = useCallback(
-    async (): Promise<void> => {
-      try {
-        setLoading(true);
-
-        const res = await ticketApi.list();
-
-        setTickets(res?.tickets || []);
-      } catch (error) {
-        console.error(
-          "Failed to load tickets",
-          error
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    []
-  );
-
-  // ── Create Ticket ───────────────────────────────────────────────────────
-
+  // ── Create Ticket ────────────────────────────────────────────────────────
   const createTicket = useCallback(
-    async (
-      data: Partial<Ticket> & { supportSessionId?: string; metadata?: Record<string, any> }
-    ): Promise<Ticket> => {
+    async (data: Partial<Ticket> & { supportSessionId?: string; metadata?: Record<string, any> }): Promise<Ticket> => {
       const res = await ticketApi.create(data);
-
-      setTickets((prev) => [
-        res.ticket,
-        ...prev,
-      ]);
-
+      setTickets((prev) => [res.ticket, ...prev]);
       return res.ticket;
     },
     []
   );
 
-  // ── Open / Close Ticket ────────────────────────────────────────────────
-
-  const openTicket = useCallback(
-    (ticket: Ticket): void => {
-      setActiveTicket(ticket);
-    },
-    []
-  );
-
-  const closeTicket = useCallback((): void => {
-    setActiveTicket(null);
-  }, []);
-
-  // ── Socket Init ─────────────────────────────────────────────────────────
-
+  // ── Socket: Init once, re-init only if userId changes ───────────────────
   useEffect(() => {
-    if (!isAuthenticated || !resolvedUserId) return;
+    // Initialize socket with current user regardless of auth state
+    // (socket.ts singleton ensures only one connection)
+    const s = getSocket({
+      id: resolvedUserId,
+      _id: resolvedUserId,
+      role: user?.role || "buyer",
+      name: user?.name || "User",
+      token: localStorage.getItem("token") || "",
+    });
 
-    const s = getSocket({ ...user, id: resolvedUserId });
-    setSocket(s);
-    loadTickets();
+    setSocket(s as any);
 
-    // Do NOT disconnect on cleanup — disconnecting removes the socket from all
-    // ticket rooms, so any message sent by a captain/seller while the effect
-    // re-runs (e.g. React StrictMode) would be missed.
-    // The socket is cleaned up only on explicit logout / page unload.
-    // Listen for real-time ticket closure / status changes
+    if (resolvedUserId) {
+      // Join user-specific room for personal broadcast messages
+      s.emit("join-user", resolvedUserId);
+      loadTickets();
+    }
+
+    const handleConnect = () => {
+      console.log("[SupportCtx] Socket reconnected, re-joining user room:", resolvedUserIdRef.current);
+      if (resolvedUserIdRef.current) {
+        s.emit("join-user", resolvedUserIdRef.current);
+      }
+    };
+
     const handleTicketClosed = ({ ticketId, status = "closed" }: { ticketId: string; status?: TicketStatus }) => {
       setTickets((prev) =>
-        prev.map((t) => (String(t._id) === String(ticketId) ? { ...t, status: status as TicketStatus } : t))
+        prev.map((t) => String(t._id) === String(ticketId) ? { ...t, status: status as TicketStatus } : t)
       );
       setActiveTicket((prev) =>
         prev && String(prev._id) === String(ticketId) ? { ...prev, status: status as TicketStatus } : prev
       );
     };
 
-    s.on("ticket_closed", handleTicketClosed);
+    const handleTicketUpdate = () => { loadTickets(); };
+
+    s.on("connect",              handleConnect);
+    s.on("ticket_closed",        handleTicketClosed);
     s.on("ticket_status_change", handleTicketClosed);
+    s.on("new_buyer_ticket",     handleTicketUpdate);
+    s.on("new_user_ticket",      handleTicketUpdate);
 
     return () => {
-      s.off("ticket_closed", handleTicketClosed);
+      s.off("connect",              handleConnect);
+      s.off("ticket_closed",        handleTicketClosed);
       s.off("ticket_status_change", handleTicketClosed);
+      s.off("new_buyer_ticket",     handleTicketUpdate);
+      s.off("new_user_ticket",      handleTicketUpdate);
+      // Do NOT disconnect here — socket must stay alive across ticket switches
     };
-  }, [resolvedUserId, isAuthenticated, loadTickets]);
+  }, [resolvedUserId]); // Only re-run if userId changes (login/logout)
 
-  // ── Context Value ───────────────────────────────────────────────────────
+  // ── Context Value ────────────────────────────────────────────────────────
 
   return (
     <SupportContext.Provider
@@ -200,7 +162,6 @@ export const SupportProvider: React.FC<
         activeTicket,
         socket,
         loading,
-
         loadTickets,
         createTicket,
         openTicket,
@@ -215,19 +176,10 @@ export const SupportProvider: React.FC<
   );
 };
 
-// ── Hook ─────────────────────────────────────────────────────────────────────
+// ── Hook ──────────────────────────────────────────────────────────────────────
 
-export const useSupport =
-  (): SupportContextType => {
-    const context = useContext(
-      SupportContext
-    );
-
-    if (!context) {
-      throw new Error(
-        "useSupport must be used within SupportProvider"
-      );
-    }
-
-    return context;
-  };
+export const useSupport = (): SupportContextType => {
+  const context = useContext(SupportContext);
+  if (!context) throw new Error("useSupport must be used within SupportProvider");
+  return context;
+};

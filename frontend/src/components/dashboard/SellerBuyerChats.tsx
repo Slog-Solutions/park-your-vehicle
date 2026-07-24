@@ -199,6 +199,7 @@ export default function SellerBuyerChats({ provider, darkMode }: Props) {
   const endRef = useRef<HTMLDivElement>(null);
   const activeBookingIdRef = useRef<string | null>(null);
   const typingTimer = useRef<any>(null);
+  const msgPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // ── Load Seller's Active Buyer Booking Chats ───────────────────────────────
   const fetchMyChats = useCallback(async () => {
@@ -222,10 +223,11 @@ export default function SellerBuyerChats({ provider, darkMode }: Props) {
   // ── Socket Connection ──────────────────────────────────────────────────────
   useEffect(() => {
     if (!sellerId) return;
-    const SOCKET_URL =
-      (import.meta as any).env?.VITE_SOCKET_URL ||
-      (import.meta as any).env?.VITE_BASE_URL ||
-      "http://localhost:5000";
+    const SOCKET_URL = (() => {
+      const raw = (import.meta as any).env?.VITE_SOCKET_URL || (import.meta as any).env?.VITE_BASE_URL;
+      if (raw) return raw;
+      return `${window.location.protocol}//${window.location.hostname}:5000`;
+    })();
 
     const sock = io(SOCKET_URL, {
       transports: ["websocket", "polling"],
@@ -236,6 +238,9 @@ export default function SellerBuyerChats({ provider, darkMode }: Props) {
         role: "seller",
         token: localStorage.getItem("token") || "",
       },
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
     });
     socketRef.current = sock;
 
@@ -293,6 +298,23 @@ export default function SellerBuyerChats({ provider, darkMode }: Props) {
       socketRef.current.emit("join_booking_chat", { bookingId });
     }
 
+    // Start 3s poll on this conversation so messages arrive without refresh
+    if (msgPollRef.current) clearInterval(msgPollRef.current);
+    msgPollRef.current = setInterval(async () => {
+      if (!activeBookingIdRef.current) return;
+      try {
+        const pollRes = await getBookingChatConversation(activeBookingIdRef.current);
+        const incoming = pollRes?.messages || [];
+        if (!incoming.length) return;
+        setMessages(prev => {
+          const ids = new Set(prev.filter(m => !String(m._id).startsWith("opt-")).map(m => String(m._id)));
+          const fresh = incoming.filter((m: Message) => !ids.has(String(m._id)));
+          if (!fresh.length) return prev;
+          return [...prev.filter(m => !String(m._id).startsWith("opt-")), ...fresh];
+        });
+      } catch { /* non-fatal */ }
+    }, 3000);
+
     try {
       const res = await getBookingChatConversation(bookingId);
       if (res?.messages) {
@@ -316,8 +338,9 @@ export default function SellerBuyerChats({ provider, darkMode }: Props) {
     setInput("");
     setSending(true);
 
+    const optId = `opt-${Date.now()}`;
     const optimistic: Message = {
-      _id: `opt-${Date.now()}`,
+      _id: optId,
       senderRole: "seller",
       senderName: sellerName,
       senderId: sellerId,
@@ -327,9 +350,17 @@ export default function SellerBuyerChats({ provider, darkMode }: Props) {
     setMessages((prev) => [...prev, optimistic]);
 
     try {
-      await postBookingChatMessage(bookingId, text);
+      const res: any = await postBookingChatMessage(bookingId, text);
+      const saved = res?.message as Message | undefined;
+      setMessages((prev) => {
+        const withoutOpt = prev.filter(m => String(m._id) !== optId);
+        if (!saved?._id) return withoutOpt;
+        if (withoutOpt.some(m => String(m._id) === String(saved._id))) return withoutOpt;
+        return [...withoutOpt, saved];
+      });
     } catch (err) {
       console.error(err);
+      setMessages(prev => prev.filter(m => String(m._id) !== optId));
     } finally {
       setSending(false);
     }

@@ -397,14 +397,25 @@ export default function ChatSupport() {
     const onConnectError = () => setSocketConnected(false);
     const onNewTicket    = () => loadTickets();
 
-    const onNewMessage = ({ message }) => {
-      const tid = String(message.ticketId || "");
-      setLastMsg(prev => ({ ...prev, [tid]: message }));
+    const getTicketId = (msg) => {
+      if (!msg) return "";
+      const raw = msg.ticketId || msg.ticket;
+      if (!raw) return "";
+      if (typeof raw === "object") return String(raw._id || raw.id || raw);
+      return String(raw);
+    };
 
-      if (tid && tid === activeTicketRef.current) {
+    const onNewMessage = ({ message }) => {
+      if (!message) return;
+      const tid = getTicketId(message);
+      if (tid) setLastMsg(prev => ({ ...prev, [tid]: message }));
+
+      const currentActive = String(activeTicketRef.current || "");
+      if (tid && currentActive && tid === currentActive) {
         setMessages(prev => {
+          const msgId = typeof message._id === "object" ? String(message._id._id || message._id) : String(message._id);
           const without = prev.filter(m => !String(m._id).startsWith("opt-") || m.message !== message.message);
-          if (without.some(m => String(m._id) === String(message._id))) return without;
+          if (without.some(m => String(m._id) === msgId)) return without;
           return [...without, message];
         });
       } else if (tid && message.senderRole !== "captain" && message.senderRole !== "agent") {
@@ -439,6 +450,28 @@ export default function ChatSupport() {
     loadTickets();
     const poll = setInterval(loadTickets, 10000);
 
+    // ── Per-ticket message polling (3s) so captain sees buyer messages without refresh ──
+    let msgPollInterval = null;
+    const startMsgPoll = (ticketId) => {
+      if (msgPollInterval) clearInterval(msgPollInterval);
+      msgPollInterval = setInterval(async () => {
+        if (!ticketId) return;
+        try {
+          const res = await api.get(`/api/chat/${ticketId}/messages`, { params: { page: 1, limit: 50 } });
+          const incoming = res.data?.messages ?? [];
+          if (!incoming.length) return;
+          setMessages(prev => {
+            const ids = new Set(prev.filter(m => !String(m._id).startsWith("opt-")).map(m => String(m._id)));
+            const fresh = incoming.filter(m => !ids.has(String(m._id)));
+            if (!fresh.length) return prev;
+            return [...prev.filter(m => !String(m._id).startsWith("opt-")), ...fresh];
+          });
+        } catch { /* non-fatal */ }
+      }, 3000);
+    };
+    // Expose startMsgPoll on sock so openTicket can call it
+    sock._startMsgPoll = startMsgPoll;
+
     return () => {
       clearInterval(poll);
       sock.off("connect",         onConnect);
@@ -448,7 +481,6 @@ export default function ChatSupport() {
       sock.off("new_message",     onNewMessage);
       sock.off("typing",          onTyping);
       sock.off("ticket_closed",   onTicketClosed);
-      if (activeTicketRef.current) sock.emit("leave_ticket", { ticketId: activeTicketRef.current });
       activeTicketRef.current = null;
       socketRef.current = null;
     };
@@ -471,9 +503,14 @@ export default function ChatSupport() {
     setUnread(prev => ({ ...prev, [ticket._id]: 0 }));
 
     const sock = getSocket();
-    if (activeTicketRef.current && sock) sock.emit("leave_ticket", { ticketId: activeTicketRef.current });
     activeTicketRef.current = ticket._id;
-    if (sock) sock.emit("join_ticket", { ticketId: ticket._id });
+    if (sock) {
+      sock.emit("join_ticket", { ticketId: ticket._id });
+      // Start the per-ticket message poll so new messages from buyer arrive without refresh
+      if (typeof sock._startMsgPoll === "function") {
+        sock._startMsgPoll(ticket._id);
+      }
+    }
 
     try {
       const res = await api.get(`/api/chat/${ticket._id}/messages`, { params: { page: 1, limit: 50 } });
@@ -491,26 +528,31 @@ export default function ChatSupport() {
     setInput("");
     setSending(true);
 
+    const optId = `opt-${Date.now()}`;
     setMessages(prev => [...prev, {
-      _id: `opt-${Date.now()}`, senderRole: "captain", senderName: captainName,
+      _id: optId, senderRole: "captain", senderName: captainName,
       senderId: captainId, message: text, createdAt: new Date().toISOString(),
     }]);
 
-    const sock = getSocket();
-    if (sock?.connected) {
-      sock.emit("send_message", { ticketId: selectedTicket._id, message: text });
-    } else {
-      api.post(`/api/chat/${selectedTicket._id}/messages`, { message: text })
-        .then(res => {
-          const saved = res.data?.message;
-          if (saved) setMessages(prev => {
-            const without = prev.filter(m => !String(m._id).startsWith("opt-") || m.message !== text);
-            if (without.some(m => String(m._id) === String(saved._id))) return without;
-            return [...without, saved];
-          });
-        }).catch(err => console.error("[CaptainChat] REST send:", err?.response?.status));
-    }
-    setTimeout(() => setSending(false), 600);
+    // REST is the source of truth — it saves to DB and triggers socket broadcast
+    api.post(`/api/chat/${selectedTicket._id}/messages`, { message: text })
+      .then(res => {
+        const saved = res.data?.message;
+        setMessages(prev => {
+          // Remove optimistic placeholder by exact ID
+          const withoutOpt = prev.filter(m => String(m._id) !== optId);
+          if (!saved) return withoutOpt;
+          const msgId = typeof saved._id === "object" ? String(saved._id._id || saved._id) : String(saved._id);
+          if (withoutOpt.some(m => String(m._id) === msgId)) return withoutOpt;
+          return [...withoutOpt, saved];
+        });
+      })
+      .catch(err => {
+        console.error("[CaptainChat] REST send failed:", err?.response?.status);
+        // Remove failed optimistic placeholder
+        setMessages(prev => prev.filter(m => String(m._id) !== optId));
+      })
+      .finally(() => setSending(false));
   }, [input, sending, selectedTicket, captainName, captainId]);
 
   // ── End ticket ────────────────────────────────────────────────────────────────

@@ -213,15 +213,36 @@ export const updateStatus = async (req, res) => {
   const { status } = req.body;
   const ticket = await updateTicketStatus(req.params.ticketId, status, req.user);
 
-  // Notify both parties in real-time when a chat is ended
-  if (status === "closed" || status === "resolved") {
-    const io = req.app.get("io");
-    if (io) {
-      io.to(`ticket_${req.params.ticketId}`).emit("ticket_closed", {
-        ticketId: req.params.ticketId,
-        closedBy: req.user?.name || "Support",
-        status,
-      });
+  // Notify all parties in real-time when ticket status changes or chat is ended
+  const io = req.app.get("io");
+  if (io && ticket) {
+    const payload = {
+      ticketId: req.params.ticketId,
+      closedBy: req.user?.name || "Support",
+      status,
+      ticket,
+    };
+
+    io.to(`ticket_${req.params.ticketId}`).emit("ticket_status_change", payload);
+    if (status === "closed" || status === "resolved") {
+      io.to(`ticket_${req.params.ticketId}`).emit("ticket_closed", payload);
+    }
+
+    if (ticket.userId) {
+      io.to(`user-${ticket.userId}`).emit("ticket_status_change", payload);
+      if (status === "closed" || status === "resolved") io.to(`user-${ticket.userId}`).emit("ticket_closed", payload);
+    }
+    if (ticket.metadata?.sellerId) {
+      io.to(`seller-${ticket.metadata.sellerId}`).emit("ticket_status_change", payload);
+      if (status === "closed" || status === "resolved") io.to(`seller-${ticket.metadata.sellerId}`).emit("ticket_closed", payload);
+    }
+    if (ticket.metadata?.captainId) {
+      io.to(`captain-${ticket.metadata.captainId}`).emit("ticket_status_change", payload);
+      if (status === "closed" || status === "resolved") io.to(`captain-${ticket.metadata.captainId}`).emit("ticket_closed", payload);
+    }
+    if (ticket.metadata?.captainHiredId && ticket.metadata.captainHiredId !== ticket.metadata.captainId) {
+      io.to(`captain-${ticket.metadata.captainHiredId}`).emit("ticket_status_change", payload);
+      if (status === "closed" || status === "resolved") io.to(`captain-${ticket.metadata.captainHiredId}`).emit("ticket_closed", payload);
     }
   }
 

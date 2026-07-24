@@ -8,11 +8,13 @@ import Captains from "./superadmin/Captain";
 import Admins from "./superadmin/Admin";
 import Action from "./superadmin/Action";
 import CouponPage from "./superadmin/Coupon";
+import Banners from "./superadmin/Banners";
 import PaymentDetail from "./superadmin/PaymentDetail";
 import PayIn from "./superadmin/PayIn";
 import StatePricing from "./superadmin/StatePricing";
 import MakeCaptain from "./superadmin/MakeCaptain";
-// import DisableRequests from "./sections/DisableRequests";
+import Notification from "./Notification";
+import Partners from "./superadmin/Partners";
 
 export default function SuperAdminDashboard() {
   const [activeTab, setActiveTab] = useState("dashboard");
@@ -27,20 +29,26 @@ export default function SuperAdminDashboard() {
         return <Users />;
       case "captains":
         return <Captains />;
-              case "admin":
+      case "admin":
         return <Admins />;
       case "action":
         return <Action />;
       case "coupon":
         return <CouponPage />;
-      case "paymendetail" :
+      case "banners":
+        return <Banners />;
+      case "paymendetail":
         return <PaymentDetail />;
       case "payin":
         return <PayIn />;
       case "statepricing":
-        return <StatePricing />
+        return <StatePricing />;
       case "makecaptain":
-        return <MakeCaptain />
+        return <MakeCaptain />;
+      case "notification":
+        return <Notification />;
+      case "partners":
+        return <Partners />;
       default:
         return <Dashboard />;
     }

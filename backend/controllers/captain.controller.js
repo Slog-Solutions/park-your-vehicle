@@ -187,3 +187,25 @@ const parkings = await ParkingSpace.find({
     });
   }
 };
+
+export const getAppliedCaptainUsers = async (req, res) => {
+  try {
+    const users = await User.find({
+      $or: [
+        { isApppliedForCaptain: true },
+        { isCaptain: true }
+      ]
+    }).select("-password").sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      data: users,
+    });
+  } catch (error) {
+    console.error("getAppliedCaptainUsers error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
+  }
+};

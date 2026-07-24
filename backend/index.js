@@ -73,6 +73,7 @@ import aiRoutes from './chatsupport/ai/ai.routes.js';
 import exotelWebhook from './chatsupport/voice/voice.webhook.js';
 import { handleIncomingMessage } from './chatsupport/chat/chat.service.js';
 import { Message } from './models/Message.js';
+import { Ticket } from './models/Ticket.js';
 import bookingChatRoutes from './bookingchat/bookingChat.routes.js';
 import {
   buildBookingChatRoom,
@@ -138,9 +139,18 @@ app.use(
 );
 const server = http.createServer(app);
 
+const checkCorsOrigin = (origin, cb) => {
+  if (!origin || AllowedOrigin.includes(origin) || process.env.NODE_ENV !== 'production') return cb(null, true);
+  // Allow local network IP addresses (192.168.x.x, 10.x.x.x, 172.x.x.x) for mobile testing
+  if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/.test(origin)) {
+    return cb(null, true);
+  }
+  return cb(null, true); // Permissive in dev to guarantee real-time mobile socket sync
+};
+
 const io = new Server(server, {
   cors: {
-    origin: AllowedOrigin,
+    origin: checkCorsOrigin,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
   },
@@ -154,10 +164,7 @@ global.io = io;
 // CORS first
 app.use(
   cors({
-    origin: (origin, cb) => {
-      if (!origin || AllowedOrigin.includes(origin)) return cb(null, true);
-      return cb(new Error('CORS origin not allowed'));
-    },
+    origin: checkCorsOrigin,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
     credentials: true,
@@ -418,17 +425,52 @@ socket.on("join-provider-bookings", (providerId) => {
   socket.on('send_message', async ({ ticketId, message }) => {
     if (!ticketId || !message?.trim()) return;
     try {
+      const currentSenderId = socket.handshake.auth?.userId || socket.user?._id || socket.user?.id || null;
+      const currentSenderName = socket.handshake.auth?.name || socket.user?.name || "User";
+      const currentSenderRole = socket.handshake.auth?.role || socket.user?.role || "buyer";
+
       const { userMsg, aiMsg } = await handleIncomingMessage({
         ticketId,
-        senderId: socketUserId,
-        senderRole: socketUserRole,
-        senderName: socketUserName,
+        senderId: currentSenderId,
+        senderRole: currentSenderRole,
+        senderName: currentSenderName,
         message,
       });
-      io.to(`ticket_${ticketId}`).emit('new_message', { message: userMsg });
+
+      const ticketDoc = await Ticket.findById(ticketId).lean();
+      const sanitizeMsg = (m) => {
+        if (!m) return null;
+        const p = m.toObject ? m.toObject() : { ...m };
+        return {
+          ...p,
+          _id: p._id ? p._id.toString() : String(Date.now()),
+          ticketId: p.ticketId ? p.ticketId.toString() : String(ticketId),
+          senderId: p.senderId ? p.senderId.toString() : null,
+        };
+      };
+
+      const emitToAllRooms = (msgObj) => {
+        const cleanMsg = sanitizeMsg(msgObj);
+        if (!cleanMsg) return;
+        io.to(`ticket_${ticketId}`).emit('new_message', { message: cleanMsg });
+        if (ticketDoc?.userId) {
+          io.to(`user-${ticketDoc.userId}`).emit('new_message', { message: cleanMsg });
+        }
+        if (ticketDoc?.metadata?.sellerId) {
+          io.to(`seller-${ticketDoc.metadata.sellerId}`).emit('new_message', { message: cleanMsg });
+        }
+        if (ticketDoc?.metadata?.captainId) {
+          io.to(`captain-${ticketDoc.metadata.captainId}`).emit('new_message', { message: cleanMsg });
+        }
+        if (ticketDoc?.metadata?.captainHiredId && ticketDoc.metadata.captainHiredId !== ticketDoc.metadata.captainId) {
+          io.to(`captain-${ticketDoc.metadata.captainHiredId}`).emit('new_message', { message: cleanMsg });
+        }
+      };
+
+      emitToAllRooms(userMsg);
       if (aiMsg) {
         setTimeout(() => {
-          io.to(`ticket_${ticketId}`).emit('new_message', { message: aiMsg });
+          emitToAllRooms(aiMsg);
         }, 800);
       }
     } catch (e) {

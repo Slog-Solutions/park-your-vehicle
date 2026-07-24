@@ -4,10 +4,14 @@ import type { BookingChatMessage, BookingChatUser } from "../types";
 let socket: Socket | null = null;
 let activeUserId: string | null = null;
 
-const SOCKET_URL =
-  import.meta.env.VITE_SOCKET_URL ||
-  import.meta.env.VITE_BASE_URL ||
-  window.location.origin;
+const SOCKET_URL = (() => {
+  const raw = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_BASE_URL;
+  if (raw) return raw;
+  if (typeof window !== "undefined") {
+    return `${window.location.protocol}//${window.location.hostname}:5000`;
+  }
+  return "http://localhost:5000";
+})();
 
 export const getBookingChatSocket = (user: BookingChatUser): Socket => {
   if (socket && activeUserId === user.id) return socket;
