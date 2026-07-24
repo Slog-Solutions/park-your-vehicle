@@ -58,13 +58,13 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_RAZORPAY_KEY: ${VITE_RAZORPAY_KEY}
-        VITE_API_BASE: ${VITE_API_BASE}
-        VITE_API_URL: ${VITE_API_URL}
-        VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN}
-        VITE_BASE_URL: ${VITE_BASE_URL}
-        VITE_SOCKET_URL: ${VITE_SOCKET_URL}
-        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID}
+        VITE_RAZORPAY_KEY: ${VITE_RAZORPAY_KEY:-rzp_live_SPouSPIOpfgh3a}
+        VITE_API_BASE: ${VITE_API_BASE:-/api}
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-pk.eyJ1IjoicGFya2Vhc2UxIiwiYSI6ImNtNGN1M3pmZzBkdWoja3M4OGFydjgzMzUifQ.wbsW51a7zFMq0yz0SeV6_A}
+        VITE_BASE_URL: ${VITE_BASE_URL:-}
+        VITE_SOCKET_URL: ${VITE_SOCKET_URL:-}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
     image: parkfinder-frontend:prod
     container_name: parkfinder_frontend_prod
     ports:
