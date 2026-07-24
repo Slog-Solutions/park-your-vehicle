@@ -92,7 +92,7 @@ try {
 }
 
 // Redis — optional, won't crash server if unavailable
-connectRedis().catch(() => {});
+connectRedis().catch(() => { });
 
 // ------------------------------
 // Allowed CORS origins
@@ -100,7 +100,7 @@ const AllowedOrigin = [
   process.env.FRONTEND_URL,
   process.env.FRONTEND_DEV_URL,
   process.env.ALB_URL,
-  'http://parkyourvehicle.slogsolution.com',
+  'http://parkyourvehicle.slogsolutions.com',
   'https://parkyourvehicle.slogsolution.com',
   'http://localhost:5174',
   'http://localhost:5173',
