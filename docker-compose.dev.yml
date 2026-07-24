@@ -1,8 +1,9 @@
 # ╔═══════════════════════════════════════════════════════════════════╗
 # ║  docker-compose.dev.yml — DEV (runs on your VPS)                 ║
 # ║                                                                   ║
-# ║  Usage:                                                           ║
-# ║    docker compose -f docker-compose.dev.yml up -d --build         ║
+# ║  Usage (always via deploy-dev.sh — it sets --env-file correctly): ║
+# ║    docker compose --env-file frontend/.env \                      ║
+# ║      -f docker-compose.dev.yml up -d --build                      ║
 # ║                                                                   ║
 # ║  Deployed by: .github/workflows/deploy-dev.yml on every push      ║
 # ║  to the `dev` branch. The workflow SSHes into the VPS, pulls the   ║
@@ -17,13 +18,15 @@
 # ║  actually runs — same VPS (redis://127.0.0.1:6379) or a separate  ║
 # ║  host, either is fine for a single-instance dev environment.      ║
 # ║                                                                   ║
-# ║  Environment variables:                                           ║
-# ║    backend/.env — created once, by hand, on the VPS (runtime      ║
-# ║                    secrets: Mongo, JWT, Razorpay TEST keys, etc.) ║
-# ║    .env (repo root, next to this file) — created once, by hand,   ║
-# ║    on the VPS. Docker Compose reads it automatically for the      ║
-# ║    frontend build-arg substitution below (VITE_*). Not the same   ║
-# ║    file as backend/.env — different purpose, different location.  ║
+# ║  Environment variables — NO root .env file is used:                ║
+# ║    backend/.env  — runtime secrets (Mongo, JWT, Razorpay TEST     ║
+# ║                     keys, etc.), read via env_file: below.        ║
+# ║    frontend/.env — VITE_* build args below. deploy-dev.sh passes  ║
+# ║                     `--env-file frontend/.env` so Compose resolves ║
+# ║                     ${VITE_*} from THAT file. It's already        ║
+# ║                     excluded from the image by .dockerignore, so  ║
+# ║                     this only supplies build-arg values — it is   ║
+# ║                     never baked into the built image itself.      ║
 # ╚═══════════════════════════════════════════════════════════════════╝
 
 services:
@@ -62,7 +65,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_RAZORPAY_KEY: ${VITE_RAZORPAY_KEY:?VITE_RAZORPAY_KEY must be set in the repo-root .env — use a rzp_test_ key for dev, never rzp_live_}
+        VITE_RAZORPAY_KEY: ${VITE_RAZORPAY_KEY:?VITE_RAZORPAY_KEY must be set in frontend/.env — use a rzp_test_ key for dev, never rzp_live_}
         VITE_API_BASE: ${VITE_API_BASE:-/api}
         VITE_API_URL: ${VITE_API_URL:-/api}
         VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-}

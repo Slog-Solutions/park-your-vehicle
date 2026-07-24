@@ -2,17 +2,20 @@
 # Deploys the `dev` branch to this VPS. Run by .github/workflows/deploy-dev.yml
 # over SSH after it has already done `git fetch && git reset --hard origin/dev`.
 #
-# Requires backend/.env AND a repo-root .env (for VITE_* build args — see
-# docker-compose.dev.yml header) to already exist on this VPS. This script
-# does not create secrets, it just builds and runs.
+# Requires backend/.env (runtime secrets) and frontend/.env (VITE_* build
+# args — read via --env-file below, NOT copied into the image; already
+# excluded by frontend/.dockerignore) to exist on this VPS. No repo-root
+# .env is used. This script does not create secrets, it just builds and runs.
 set -euo pipefail
 cd "$(dirname "$0")"
 
+COMPOSE="docker compose --env-file frontend/.env -f docker-compose.dev.yml"
+
 echo "📥 Building images..."
-docker compose -f docker-compose.dev.yml build
+$COMPOSE build
 
 echo "🚀 Starting containers..."
-docker compose -f docker-compose.dev.yml up -d --remove-orphans
+$COMPOSE up -d --remove-orphans
 
 echo "🧹 Pruning old dangling images..."
 docker image prune -f >/dev/null 2>&1 || true
@@ -27,4 +30,4 @@ echo "🩺 Health check — backend (via nginx /api proxy)..."
 curl -fsS http://localhost:1234/api/health >/dev/null
 
 echo "✅ Deploy complete"
-docker compose -f docker-compose.dev.yml ps
+$COMPOSE ps
