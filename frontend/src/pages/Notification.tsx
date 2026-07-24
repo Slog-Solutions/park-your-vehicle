@@ -176,8 +176,7 @@ const Notification: React.FC = () => {
                   className="mr-2"
                 />
                 <span>
-                  {user.fullname?.firstname} {user.fullname?.lastname} (
-                  {user.email})
+                  {user.name || (user.fullname?.firstname ? `${user.fullname.firstname} ${user.fullname.lastname || ''}` : user.email)} ({user.email})
                 </span>
               </div>
             ))}

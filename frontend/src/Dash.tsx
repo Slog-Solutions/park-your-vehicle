@@ -1,7 +1,7 @@
 // Dash.tsx
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { io, Socket } from 'socket.io-client';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { Sidebar } from './components/layout/Sidebar';
@@ -22,30 +22,63 @@ import WalkInBooking from './components/dashboard/WalkInBooking';
 import WalkInSlotBooking from './components/dashboard/WalkInSlotBooking';
 import WalkInList from './components/dashboard/WalkInList';
 import Pass from './components/dashboard/Pass';
-import SellerChatSupport from './components/dashboard/SellerChatSupport';
+import SellerBuyerChats from './components/dashboard/SellerBuyerChats';
+import SellerSupportTicket from './components/dashboard/SellerSupportTicket';
 import SellerPayoutPanel from './components/dashboard/SellerPayoutPanel';
 import { ticketApi } from './chatsupport/services/api';
+import { getMyBookingChats } from './bookingchat/services/api';
 
 function Dash() {
   const navigate = useNavigate();
-  const [currentPage, setCurrentPage] = useState('dashboard');
-  const [loading, setLoading]         = useState(true);
-  const [provider, setProvider]       = useState<Provider | null>(null);
-  const [bookings, setBookings]       = useState<Booking[]>([]);
-  const [drawerOpen, setDrawerOpen]   = useState(false);
+  const location = useLocation();
+
+  const [currentPage, setCurrentPage] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return window.history.state?.usr?.page || params.get('page') || 'dashboard';
+  });
+
+  const handleNavigate = (page: string) => {
+    setCurrentPage(page);
+    navigate(`/dashboard?page=${page}`, { state: { page }, replace: true });
+  };
+
+  // Sync currentPage when the URL search param changes (e.g. Navbar clicking Dashboard).
+  // We only read from location.search here — NOT location.state — to avoid racing
+  // with handleNavigate's direct setCurrentPage call.
+  useEffect(() => {
+    const page = new URLSearchParams(location.search).get('page');
+    if (page) {
+      setCurrentPage((prev) => (prev !== page ? page : prev));
+    }
+  }, [location.search]);
+
+  const [loading, setLoading] = useState(true);
+  const [provider, setProvider] = useState<Provider | null>(null);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [ticketCount, setTicketCount] = useState(0);
+  const [buyerChatCount, setBuyerChatCount] = useState(0);
   const [darkMode, setDarkMode] = useState(() => {
     try { return JSON.parse(localStorage.getItem('darkMode') || 'false'); }
     catch { return false; }
   });
 
   const API_BASE_URL = import.meta.env.VITE_BASE_URL;
-  const socketRef    = useRef<Socket | null>(null);
+  const socketRef = useRef<Socket | null>(null);
 
   const refreshTicketCount = async () => {
     try {
       const res: any = await ticketApi.sellerQueue({ status: 'open', limit: 1 });
       setTicketCount(res?.pagination?.total ?? res?.tickets?.length ?? 0);
+    } catch { /* non-fatal */ }
+  };
+
+  const refreshBuyerChatCount = async () => {
+    try {
+      const res = await getMyBookingChats();
+      const list = res?.chats || res?.data || [];
+      const totalUnread = list.reduce((sum: number, c: any) => sum + (c.unreadCount || 0), 0);
+      setBuyerChatCount(totalUnread);
     } catch { /* non-fatal */ }
   };
 
@@ -70,6 +103,7 @@ function Dash() {
         sock.emit('join-seller', sellerId);
 
         await refreshTicketCount();
+        await refreshBuyerChatCount();
       } catch (error) {
         console.error('Error fetching data:', error);
       } finally {
@@ -78,15 +112,17 @@ function Dash() {
     };
 
     sock.on('new_buyer_ticket', () => refreshTicketCount());
+    sock.on('booking_chat_message', () => refreshBuyerChatCount());
+    sock.on('booking_chat_unread_count', () => refreshBuyerChatCount());
 
     fetchData();
     return () => { sock.disconnect(); socketRef.current = null; };
   }, []);
 
-  // Clear badge when seller navigates to support page
+  // Refresh count when seller navigates to buyer-chats page
   useEffect(() => {
-    if (currentPage === 'support') {
-      const t = setTimeout(refreshTicketCount, 1500);
+    if (currentPage === 'buyer-chats') {
+      const t = setTimeout(refreshBuyerChatCount, 1500);
       return () => clearTimeout(t);
     }
   }, [currentPage]);
@@ -99,7 +135,7 @@ function Dash() {
   const handleToggleDarkMode = () => {
     const newMode = !darkMode;
     setDarkMode(newMode);
-    try { localStorage.setItem('darkMode', JSON.stringify(newMode)); } catch {}
+    try { localStorage.setItem('darkMode', JSON.stringify(newMode)); } catch { }
   };
 
   if (loading) {
@@ -114,11 +150,11 @@ function Dash() {
     <div className="flex min-h-screen w-full bg-gray-50 dark:bg-gray-900">
       <Sidebar
         currentPage={currentPage}
-        onNavigate={setCurrentPage}
+        onNavigate={handleNavigate}
         darkMode={darkMode}
         onToggleDarkMode={handleToggleDarkMode}
         className="hidden md:flex"
-        ticketCount={ticketCount}
+        ticketCount={buyerChatCount}
         onLogout={() => { localStorage.removeItem('token'); navigate('/login'); }}
       />
 
@@ -171,19 +207,24 @@ function Dash() {
 
         {currentPage === 'walkin-booking' && (
           <div className="p-6 max-w-7xl mx-auto">
-            <WalkInBooking onSelectSpace={(id: string) => setCurrentPage(`walkin-slot-${id}`)} />
+            <WalkInBooking onSelectSpace={(id: string) => handleNavigate(`walkin-slot-${id}`)} />
           </div>
         )}
 
         {currentPage.startsWith('walkin-slot-') && (
           <div className="p-6 max-w-7xl mx-auto">
-            <WalkInSlotBooking id={currentPage.split('-')[2]} />
+            <WalkInSlotBooking id={currentPage.replace('walkin-slot-', '')} />
           </div>
         )}
 
-        {/* ── Seller Support (WhatsApp-style) ── */}
+        {/* ── Buyer Chats (Dedicated Buyer-Host Messaging) ── */}
+        {currentPage === 'buyer-chats' && (
+          <SellerBuyerChats provider={provider as any} darkMode={darkMode} />
+        )}
+
+        {/* ── Seller Support (Company Customer Care & Raise Ticket) ── */}
         {currentPage === 'support' && (
-          <SellerChatSupport provider={provider as any} darkMode={darkMode} />
+          <SellerSupportTicket provider={provider as any} darkMode={darkMode} />
         )}
 
         {currentPage === 'pay-out' && (
@@ -197,19 +238,19 @@ function Dash() {
 
       <BottomNav
         currentPage={currentPage}
-        onNavigate={setCurrentPage}
+        onNavigate={handleNavigate}
         onOpenDrawer={() => setDrawerOpen(true)}
-        ticketCount={ticketCount}
+        ticketCount={buyerChatCount}
       />
 
       <MobileDrawer
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         currentPage={currentPage}
-        onNavigate={setCurrentPage}
+        onNavigate={handleNavigate}
         darkMode={darkMode}
         onToggleDarkMode={handleToggleDarkMode}
-        ticketCount={ticketCount}
+        ticketCount={buyerChatCount}
       />
     </div>
   );

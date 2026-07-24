@@ -24,10 +24,12 @@ import {
   ChevronRight,
   CheckCircle2,
   AlertCircle,
+  MessageSquare,
 } from 'lucide-react';
 import { useSocket } from '../context/SocketContext';
 import { useAuth } from '../context/AuthContext';
 import api from '../utils/api';
+import BookingChatModal from '../bookingchat/components/BookingChatModal';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -70,6 +72,7 @@ interface ParkingSpace {
   discountedPrice?: number;
   amenities: string[];
   photos: string[];
+  pinkParking?: boolean;
   address: {
     street?: string;
     city?: string;
@@ -218,6 +221,7 @@ export default function ParkingDetails() {
   const [space,     setSpace]     = useState<ParkingSpace | null>(null);
   const [imgIdx,    setImgIdx]    = useState(0);
   const [loading,   setLoading]   = useState(true);
+  const [chatModalOpen, setChatModalOpen] = useState(false);
 
   // ── fetch ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -441,6 +445,18 @@ export default function ParkingDetails() {
 
         {/* ── Header ── */}
         <div className="px-4 pt-4 pb-3">
+          {space.pinkParking && (
+            <div className="mb-2 p-3 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-400 text-white flex items-center justify-between shadow-[0_4px_12px_rgba(236,72,153,0.25)] animate-pulse">
+              <div className="flex items-center gap-2">
+                <span className="text-lg font-black bg-white/20 w-8 h-8 rounded-xl flex items-center justify-center">♀</span>
+                <div>
+                  <div className="text-[12px] font-black tracking-wide uppercase">Pink Parking Spot</div>
+                  <div className="text-[10px] opacity-90 font-medium">Exclusively reserved for women drivers</div>
+                </div>
+              </div>
+              <span className="text-[10px] font-extrabold bg-white text-pink-600 px-2 py-0.5 rounded-lg shrink-0">Safe Space</span>
+            </div>
+          )}
           <h1 className="text-base font-bold text-[#1A1A1A] leading-tight">{space.title}</h1>
 
           <div className="flex items-start gap-1 mt-1">
@@ -688,6 +704,23 @@ export default function ParkingDetails() {
         </div>
 
       </div>
+
+      <BookingChatModal
+        isOpen={chatModalOpen}
+        bookingId={space?._id || space?.id || null}
+        bookingTitle={space?.title || "Parking Space Inquiry"}
+        currentUser={
+          user
+            ? {
+                id: (user as any)._id || (user as any).id,
+                name: (user as any).name || "Buyer",
+                role: "buyer",
+                token: localStorage.getItem("token"),
+              }
+            : null
+        }
+        onClose={() => setChatModalOpen(false)}
+      />
     </div>
     </>
   );

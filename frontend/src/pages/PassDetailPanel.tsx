@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import axios from 'axios';
 import { useSocket } from '../context/SocketContext';
-import { capitalize, getStatusColor, getStatusLabel, UserPassSummary } from './passShared';
+import { capitalize, fmtAddress, getStatusColor, getStatusLabel, UserPassSummary } from './passShared';
 
 function StatusDot({ color, label }: { color: string; label: string }) {
   return (
@@ -297,7 +297,7 @@ function DetailHeader({
   return (
     <div
       className="relative shrink-0 overflow-hidden"
-      style={{ background: 'linear-gradient(135deg, #6366F1 0%, #818CF8 100%)' }}
+      style={{ background: 'linear-gradient(135deg, #1f2125 0%, #352121 100%)' }}
     >
       <div className="pointer-events-none absolute -right-6 -top-8 h-36 w-36 rounded-full bg-white/[0.06]" />
       <div className="pointer-events-none absolute -bottom-4 left-16 h-20 w-20 rounded-full bg-white/[0.04]" />
@@ -315,7 +315,7 @@ function DetailHeader({
               {pass?.parking.title ?? 'Pass Detail'}
             </p>
             {pass && (
-              <p className="mt-0.5 truncate text-[11px] text-white/72">{pass.parking.address}</p>
+              <p className="mt-0.5 truncate text-[11px] text-white/72">{fmtAddress(pass.parking.address)}</p>
             )}
           </div>
         </div>

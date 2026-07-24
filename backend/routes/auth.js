@@ -65,7 +65,8 @@ import {
   verifyEmail,
   resendVerification,
   setOnlineStatus,
-  firebaseLogin
+  firebaseLogin,
+  selectRole
 } from '../controllers/auth.js';
 import { protect } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
@@ -117,6 +118,7 @@ router.post("/onboarding/request-update", protect, requestOnboardingUpdate);
 router.post("/accepet-term",protect,acceptTerms)
 router.post("/apple-login", appleLogin);
 router.delete("/delete-account", protect, deleteAccount);
+router.post('/select-role', protect, selectRole);
 
 
 // ✅ Save device info (FCM + OneSignal)

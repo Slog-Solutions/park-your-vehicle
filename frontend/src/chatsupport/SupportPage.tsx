@@ -4,9 +4,12 @@ import { useSupport } from "./context/SupportContext";
 import TicketList from "./ticket/TicketList";
 import CreateTicket from "./ticket/CreateTicket";
 import ChatWindow from "./chat/ChatWindow";
+import AiChatWindow from "./chat/AiChatWindow";
 import { useAuth } from "../context/AuthContext";
+import { useRole } from "../context/RoleContext";
+import HelpSupport from "../components/dashboard/HelpSupport";
 
-type ViewType = "list" | "create" | "chat";
+type ViewType = "list" | "create" | "chat" | "ai-chat" | "ticket-list";
 
 type TicketStatus = "open" | "pending" | "resolved" | "closed";
 
@@ -25,6 +28,7 @@ const BackIcon: React.FC = () => (
 const SupportPage: React.FC = () => {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const { role } = useRole();
   const { activeTicket, openTicket, closeTicket } = useSupport();
   const [view, setView] = useState<ViewType>("list");
 
@@ -36,8 +40,12 @@ const SupportPage: React.FC = () => {
   const handleBack = (): void => {
     if (view === "chat") {
       closeTicket();
-      setView("list");
+      setView(role === "seller" ? "ticket-list" : "list");
     } else if (view === "create") {
+      setView(role === "seller" ? "ticket-list" : "list");
+    } else if (view === "ai-chat") {
+      setView(role === "seller" ? "ticket-list" : "list");
+    } else if (view === "ticket-list") {
       setView("list");
     } else {
       navigate(-1);
@@ -47,8 +55,14 @@ const SupportPage: React.FC = () => {
   const getTitle = (): string => {
     if (view === "chat") return activeTicket?.subject || "Support Chat";
     if (view === "create") return "New Ticket";
+    if (view === "ai-chat") return "AI Parking Assistant";
+    if (view === "ticket-list") return "Support Tickets";
     return "Help & Support";
   };
+
+  if (view === "list" && role === "seller") {
+    return <HelpSupport onOpenChat={() => setView("ticket-list")} />;
+  }
 
   return (
     <div
@@ -103,8 +117,8 @@ const SupportPage: React.FC = () => {
             )}
           </div>
 
-          {/* + New button — always visible for authenticated users on list view */}
-          {view === "list" && isAuthenticated && (
+          {/* + New button — always visible for authenticated users on list or ticket-list view */}
+          {(view === "list" || view === "ticket-list") && isAuthenticated && (
             <button
               onClick={() => setView("create")}
               className="flex-shrink-0 rounded-[10px] px-3 py-2 text-[12px] font-bold text-white transition"
@@ -142,7 +156,18 @@ const SupportPage: React.FC = () => {
           </div>
         ) : (
           <div className="flex-1 overflow-hidden bg-white">
-            {view === "list" && <TicketList onOpenTicket={handleOpenTicket} />}
+            {view === "list" && role === "seller" && (
+              <HelpSupport
+                onOpenChat={() => setView("create")}
+                darkMode={false}
+              />
+            )}
+            {((view === "list" && role !== "seller") || view === "ticket-list") && (
+              <TicketList
+                onOpenTicket={handleOpenTicket}
+                onOpenAiChat={() => setView("ai-chat")}
+              />
+            )}
             {view === "create" && (
               <CreateTicket
                 onCreated={(ticket: Ticket) => {
@@ -152,6 +177,7 @@ const SupportPage: React.FC = () => {
               />
             )}
             {view === "chat" && activeTicket && <ChatWindow ticket={activeTicket} />}
+            {view === "ai-chat" && <AiChatWindow />}
           </div>
         )}
       </div>

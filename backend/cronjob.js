@@ -10,9 +10,12 @@ export const sendNotificationToUser = async (booking, title, body) => {
   try {
     const userId = booking.user?._id || booking.user;
 
-    const tokens = (await UserToken.find({ userId }).select('token -_id'))
+    const rawTokens = (await UserToken.find({ userId }).select('token -_id'))
       .map(t => t.token)
       .filter(Boolean);
+
+    // ✅ Deduplicate tokens so a user never receives multiple copies of the same notification
+    const tokens = [...new Set(rawTokens)];
 
     if (!tokens.length) return;
 
@@ -22,8 +25,6 @@ export const sendNotificationToUser = async (booking, title, body) => {
       } catch (err) {
         if (err.code === 'messaging/registration-token-not-registered') {
           console.warn(`Invalid token removed: ${token}`);
-
-          // ✅ optional: delete invalid token
           await UserToken.deleteOne({ token });
         } else {
           console.error('FCM error:', err);
@@ -178,7 +179,10 @@ export const startBookingReminderCron = () => {
                 .populate('user', 'name email');
 
               if (global.io) {
-                global.io.emit('booking-updated', { booking: freshPopulated });
+                const userIdStr = freshPopulated.user?._id?.toString() || freshPopulated.user?.toString();
+                if (userIdStr) {
+                  global.io.to(`user-${userIdStr}`).to(userIdStr).emit('booking-updated', { booking: freshPopulated });
+                }
                 if (freshPopulated.providerId) {
                   global.io.to(`provider-${freshPopulated.providerId}`).emit('provider-bookings', {
                     booking: freshPopulated,
@@ -246,7 +250,10 @@ export const startBookingReminderCron = () => {
                 .populate('user', 'name email');
 
               if (global.io) {
-                global.io.emit('booking-updated', { booking: freshPopulated });
+                const userIdStr = freshPopulated.user?._id?.toString() || freshPopulated.user?.toString();
+                if (userIdStr) {
+                  global.io.to(`user-${userIdStr}`).to(userIdStr).emit('booking-updated', { booking: freshPopulated });
+                }
                 if (freshPopulated.providerId) {
                   global.io.to(`provider-${freshPopulated.providerId}`).emit('provider-bookings', {
                     booking: freshPopulated,

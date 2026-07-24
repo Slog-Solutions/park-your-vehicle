@@ -3,6 +3,7 @@ import multer from "multer";
 import {
   createBanner,
   getBanners,
+  getAllBanners,
   toggleBanner,
   deleteBanner,
 } from "../controllers/banner.controller.js";
@@ -15,8 +16,9 @@ const router = express.Router();
 router.get("/", cacheMiddleware(3600), getBanners);
 
 // ADMIN
+router.get("/all", protect, adminOnly, getAllBanners);
 router.post("/create-banner", protect,  adminOnly, upload.single("image"), createBanner);
 router.patch("/:id/toggle", protect,  adminOnly, toggleBanner);
 router.delete("/:id", protect,  adminOnly, deleteBanner);
 
-export default router;
+export default router;

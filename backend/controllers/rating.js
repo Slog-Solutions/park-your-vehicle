@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import Rating from '../models/Rating.js';
 import Booking from '../models/Booking.js';
 import User from '../models/User.js';
+import ParkingSpace from '../models/ParkingSpace.js';
 
 /**
  * POST /api/ratings

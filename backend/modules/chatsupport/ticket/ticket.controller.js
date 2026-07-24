@@ -29,7 +29,7 @@ const resolveCaptainFromZipCode = async (zipCode) => {
     // would never be found if we require isVerified:true.
     const captain = await HiredCaptain.findOne({
       "pincodeRange.from": { $lte: pin },
-      "pincodeRange.to":   { $gte: pin },
+      "pincodeRange.to": { $gte: pin },
       isActive: true,
     }).populate("user", "_id name").lean();
     if (!captain) return null;
@@ -45,9 +45,9 @@ const resolveCaptainFromZipCode = async (zipCode) => {
     captainUserId = captainUserId || captain._id.toString();
 
     return {
-      captainId:        captainUserId,
-      captainHiredId:   captain._id.toString(), // stored so getCaptainQueue can match either
-      captainName:      captain.name || captain.user?.name || "Captain",
+      captainId: captainUserId,
+      captainHiredId: captain._id.toString(), // stored so getCaptainQueue can match either
+      captainName: captain.name || captain.user?.name || "Captain",
     };
   } catch {
     return null;
@@ -94,7 +94,7 @@ export const createTicket = async (req, res) => {
   // ── Auto-link buyer to their seller and captain ───────────────────────────
   const bookingId = metadata?.bookingId || metadata?.supportItemId;
 
-  let sellerInfo  = null;
+  let sellerInfo = null;
   let captainInfo = null;
 
   if (bookingId) {
@@ -107,7 +107,7 @@ export const createTicket = async (req, res) => {
         .populate("parkingSpace", "address")
         .lean();
       const zipCode = booking?.parkingSpace?.address?.zipCode
-                   || booking?.parkingSpace?.address?.pincodeNumber;
+        || booking?.parkingSpace?.address?.pincodeNumber;
       captainInfo = await resolveCaptainFromZipCode(zipCode);
     } catch { /* non-fatal */ }
   }
@@ -122,13 +122,14 @@ export const createTicket = async (req, res) => {
   }
 
   const metaUpdate = {};
-  if (sellerInfo) {
-    metaUpdate["metadata.sellerId"]   = sellerInfo.sellerId;
+  // Only route to seller if explicitly marked as a direct seller dispute/inquiry
+  if (sellerInfo && metadata?.isSellerDispute) {
+    metaUpdate["metadata.sellerId"] = sellerInfo.sellerId;
     metaUpdate["metadata.sellerName"] = sellerInfo.sellerName;
   }
   if (captainInfo) {
-    metaUpdate["metadata.captainId"]     = captainInfo.captainId;
-    metaUpdate["metadata.captainName"]   = captainInfo.captainName;
+    metaUpdate["metadata.captainId"] = captainInfo.captainId;
+    metaUpdate["metadata.captainName"] = captainInfo.captainName;
     // Also store the HiredCaptain._id so getCaptainQueue can match either way
     if (captainInfo.captainHiredId && captainInfo.captainHiredId !== captainInfo.captainId) {
       metaUpdate["metadata.captainHiredId"] = captainInfo.captainHiredId;
@@ -148,28 +149,28 @@ export const createTicket = async (req, res) => {
   if (io) {
     if (sellerInfo) {
       io.to(`seller-${sellerInfo.sellerId}`).emit("new_buyer_ticket", {
-        ticketId:  ticket._id.toString(),
+        ticketId: ticket._id.toString(),
         buyerName: ticket.userName,
-        subject:   ticket.subject,
-        category:  ticket.category,
+        subject: ticket.subject,
+        category: ticket.category,
         createdAt: ticket.createdAt,
       });
     }
     if (captainInfo) {
       io.to(`captain-${captainInfo.captainId}`).emit("new_user_ticket", {
-        ticketId:  ticket._id.toString(),
-        userName:  ticket.userName,
-        subject:   ticket.subject,
-        category:  ticket.category,
+        ticketId: ticket._id.toString(),
+        userName: ticket.userName,
+        subject: ticket.subject,
+        category: ticket.category,
         createdAt: ticket.createdAt,
       });
       // Also emit to the HiredCaptain room if different
       if (captainInfo.captainHiredId && captainInfo.captainHiredId !== captainInfo.captainId) {
         io.to(`captain-${captainInfo.captainHiredId}`).emit("new_user_ticket", {
-          ticketId:  ticket._id.toString(),
-          userName:  ticket.userName,
-          subject:   ticket.subject,
-          category:  ticket.category,
+          ticketId: ticket._id.toString(),
+          userName: ticket.userName,
+          subject: ticket.subject,
+          category: ticket.category,
           createdAt: ticket.createdAt,
         });
       }
@@ -212,15 +213,36 @@ export const updateStatus = async (req, res) => {
   const { status } = req.body;
   const ticket = await updateTicketStatus(req.params.ticketId, status, req.user);
 
-  // Notify both parties in real-time when a chat is ended
-  if (status === "closed" || status === "resolved") {
-    const io = req.app.get("io");
-    if (io) {
-      io.to(`ticket_${req.params.ticketId}`).emit("ticket_closed", {
-        ticketId: req.params.ticketId,
-        closedBy: req.user?.name || "Support",
-        status,
-      });
+  // Notify all parties in real-time when ticket status changes or chat is ended
+  const io = req.app.get("io");
+  if (io && ticket) {
+    const payload = {
+      ticketId: req.params.ticketId,
+      closedBy: req.user?.name || "Support",
+      status,
+      ticket,
+    };
+
+    io.to(`ticket_${req.params.ticketId}`).emit("ticket_status_change", payload);
+    if (status === "closed" || status === "resolved") {
+      io.to(`ticket_${req.params.ticketId}`).emit("ticket_closed", payload);
+    }
+
+    if (ticket.userId) {
+      io.to(`user-${ticket.userId}`).emit("ticket_status_change", payload);
+      if (status === "closed" || status === "resolved") io.to(`user-${ticket.userId}`).emit("ticket_closed", payload);
+    }
+    if (ticket.metadata?.sellerId) {
+      io.to(`seller-${ticket.metadata.sellerId}`).emit("ticket_status_change", payload);
+      if (status === "closed" || status === "resolved") io.to(`seller-${ticket.metadata.sellerId}`).emit("ticket_closed", payload);
+    }
+    if (ticket.metadata?.captainId) {
+      io.to(`captain-${ticket.metadata.captainId}`).emit("ticket_status_change", payload);
+      if (status === "closed" || status === "resolved") io.to(`captain-${ticket.metadata.captainId}`).emit("ticket_closed", payload);
+    }
+    if (ticket.metadata?.captainHiredId && ticket.metadata.captainHiredId !== ticket.metadata.captainId) {
+      io.to(`captain-${ticket.metadata.captainHiredId}`).emit("ticket_status_change", payload);
+      if (status === "closed" || status === "resolved") io.to(`captain-${ticket.metadata.captainHiredId}`).emit("ticket_closed", payload);
     }
   }
 
@@ -291,9 +313,9 @@ export const getCaptainQueue = async (req, res) => {
   let result = await fetchCaptainTickets(captainIds, { status, page: +page, limit: +limit });
 
   // Fallback: if no tickets assigned to this captain yet (routing not set up or
-  // pincode didn't match), return all open/pending tickets so the panel isn't empty.
-  if (result.tickets.length === 0 && !status) {
-    result = await getOpenTickets({ page: +page, limit: +limit });
+  // pincode didn't match), return all platform tickets so closed history is preserved.
+  if (result.tickets.length === 0) {
+    result = await getOpenTickets({ status, page: +page, limit: +limit });
   }
 
   res.json({ success: true, ...result });

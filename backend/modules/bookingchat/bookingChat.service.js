@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import Booking from "../../models/Booking.js";
 import BookingChat from "../../models/BookingChat.js";
 import { Message } from "../../models/Message.js";
+import ParkingSpace from "../../models/ParkingSpace.js";
 
 const CHAT_SOCKET_EVENTS = {
   join: "join_booking_chat",
@@ -12,12 +13,18 @@ const CHAT_SOCKET_EVENTS = {
   read: "mark_booking_chat_read",
 };
 
-const toObjectId = (value) => new mongoose.Types.ObjectId(String(value));
+const toObjectId = (value) => {
+  if (!value) return null;
+  if (value instanceof mongoose.Types.ObjectId) return value;
+  const str = typeof value === "object" ? String(value._id || value.id || "") : String(value);
+  if (!mongoose.Types.ObjectId.isValid(str)) return null;
+  return new mongoose.Types.ObjectId(str);
+};
 
-const getBookingWithParticipants = async (bookingId) => {
+const getBookingWithParticipants = async (bookingId, userId) => {
   if (!mongoose.Types.ObjectId.isValid(bookingId)) return null;
 
-  return Booking.findById(bookingId)
+  let booking = await Booking.findById(bookingId)
     .populate("user", "name email phone")
     .populate("providerId", "name email phone")
     .populate({
@@ -25,6 +32,39 @@ const getBookingWithParticipants = async (bookingId) => {
       select: "title owner",
       populate: { path: "owner", select: "name email phone" },
     });
+
+  if (booking) return booking;
+
+  // Fallback 1: Try finding a booking by parkingSpace ID for this user
+  if (userId) {
+    booking = await Booking.findOne({ parkingSpace: bookingId, user: userId })
+      .sort({ createdAt: -1 })
+      .populate("user", "name email phone")
+      .populate("providerId", "name email phone")
+      .populate({
+        path: "parkingSpace",
+        select: "title owner",
+        populate: { path: "owner", select: "name email phone" },
+      });
+
+    if (booking) return booking;
+  }
+
+  // Fallback 2: Check if bookingId is actually a ParkingSpace ID, allow pre-booking chat
+  const space = await ParkingSpace.findById(bookingId).populate("owner", "name email phone");
+  if (space && space.owner) {
+    return {
+      _id: space._id,
+      parkingSpace: space,
+      user: { _id: userId, name: "Buyer" },
+      providerId: space.owner,
+      paymentStatus: "paid",
+      status: "active",
+      isSynthetic: true,
+    };
+  }
+
+  return null;
 };
 
 export const buildBookingChatRoom = (bookingId) => `booking_chat_${bookingId}`;
@@ -83,17 +123,21 @@ export const serializeBookingChat = (chatDoc, access) => ({
 });
 
 export const resolveBookingChatAccess = async ({ bookingId, userId }) => {
-  const booking = await getBookingWithParticipants(bookingId);
+  const booking = await getBookingWithParticipants(bookingId, userId);
   if (!booking) {
     return { ok: false, status: 404, message: "Booking not found" };
   }
 
-  const buyerId = booking.user?._id?.toString?.() || booking.user?.toString?.();
-  const sellerId =
-    booking.providerId?._id?.toString?.() ||
-    booking.providerId?.toString?.() ||
-    booking.parkingSpace?.owner?._id?.toString?.() ||
-    booking.parkingSpace?.owner?.toString?.();
+  const extractId = (obj) => {
+    if (!obj) return null;
+    if (typeof obj === "string") return obj;
+    if (obj._id) return String(obj._id);
+    if (obj.id) return String(obj.id);
+    return String(obj);
+  };
+
+  const buyerId = extractId(booking.user);
+  const sellerId = extractId(booking.providerId) || extractId(booking.parkingSpace?.owner);
 
   if (!buyerId || !sellerId) {
     return {
@@ -104,14 +148,18 @@ export const resolveBookingChatAccess = async ({ bookingId, userId }) => {
   }
 
   const currentUserId = String(userId);
-  const role =
+  let role =
     currentUserId === buyerId ? "buyer" : currentUserId === sellerId ? "seller" : null;
+
+  if (!role && booking.isSynthetic) {
+    role = "buyer";
+  }
 
   if (!role) {
     return { ok: false, status: 403, message: "Not authorized for this booking chat" };
   }
 
-  if (booking.paymentStatus !== "paid") {
+  if (!booking.isSynthetic && booking.paymentStatus !== "paid") {
     return {
       ok: false,
       status: 400,

@@ -64,21 +64,21 @@ export default function ParkingMarker({
           <div className="relative">
             {/* Price badge on hover */}
             <div className="absolute -top-8 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 group-hover:-translate-y-1 transition-all duration-200 z-20">
-              <div className="bg-black/90 text-white px-2 py-1 rounded text-xs font-semibold whitespace-nowrap shadow-lg">
-                ₹{price}/hr
+              <div className={`px-2 py-1 rounded text-xs font-semibold whitespace-nowrap shadow-lg text-white ${space?.pinkParking ? 'bg-pink-600' : 'bg-black/90'}`}>
+                {space?.pinkParking ? '♀ ' : ''}₹{price}/hr
               </div>
             </div>
 
             {/* Main parking icon */}
-            <CustomIcon className="text-2xl text-green-500 drop-shadow-lg group-hover:scale-110 transition-transform duration-200" />
+            <CustomIcon className={`text-2xl ${space?.pinkParking ? 'text-pink-500' : 'text-green-500'} drop-shadow-lg group-hover:scale-110 transition-transform duration-200`} />
           </div>
         )}
 
         {/* Simple hover info for parking spaces */}
         {space && !isCurrentLocation && (
           <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-30">
-            <div className="bg-black/90 text-white text-xs rounded px-2 py-1 shadow-lg whitespace-nowrap">
-              {space.title || 'Parking Space'}
+            <div className={`text-xs rounded px-2 py-1 shadow-lg whitespace-nowrap text-white ${space?.pinkParking ? 'bg-pink-600/95' : 'bg-black/90'}`}>
+              {space?.pinkParking ? '♀ ' : ''}{space.title || space.name || 'Parking Space'}
             </div>
           </div>
         )}

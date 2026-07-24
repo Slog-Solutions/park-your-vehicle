@@ -21,7 +21,7 @@ const ratingSchema = new mongoose.Schema({
   // NEW: reference to the parking space (optional)
   parkingSpace: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'ParkingSpace', // <- change this to your actual parking space model name if different
+    ref: 'ParkfindersecondParkingSpace', // <- change this to your actual parking space model name if different
     required: false,
   },
   score: {

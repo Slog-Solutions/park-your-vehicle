@@ -29,3 +29,8 @@ export const fetchBookingChatUnreadSummary = async (bookingIds: string[]) => {
 
   return (data?.summary || {}) as Record<string, number>;
 };
+
+export const getMyBookingChats = async () => {
+  const { data } = await api.get("/booking-chat/my-chats");
+  return data;
+};

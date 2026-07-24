@@ -11,9 +11,13 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import swaggerUi from 'swagger-ui-express';
+import helmet from 'helmet';
+import mongoSanitize from 'express-mongo-sanitize';
+import rateLimit from 'express-rate-limit';
 
 // Config & DB
 import connectDB from './config/db.js';
+import { validateEnv } from './config/envValidation.js';
 import { connectRedis } from './config/redis.js';
 import { swaggerSpec } from './swagger.js';
 
@@ -78,6 +82,15 @@ import {
 // ------------------------------
 // Environment
 dotenv.config();
+validateEnv();
+
+// Global process safeguards — never crash silently
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('⚠️ Unhandled Promise Rejection at:', promise, 'reason:', reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('💥 Uncaught Exception thrown:', err);
+});
 
 if (!process.env.MONGODB_URI) {
   console.error('[Startup] MONGODB_URI is not set.');
@@ -111,6 +124,13 @@ const AllowedOrigin = [
 // ------------------------------
 // App + HTTP server + Socket.IO
 const app = express();
+
+// Trust the first proxy hop (ALB / Nginx) so client IPs and rate limiting work correctly
+app.set('trust proxy', 1);
+
+// Security headers (CSP disabled — API serves cross-origin frontend + Swagger)
+app.use(helmet({ contentSecurityPolicy: false }));
+
 const server = http.createServer(app);
 
 const io = new Server(server, {
@@ -148,6 +168,22 @@ app.use('/api/bbps/webhook', express.raw({ type: 'application/json' }));
 // Body parsers
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// Sanitize request payloads against NoSQL/operator injection (after body parsing)
+app.use(mongoSanitize());
+
+// Rate limiter for authentication & sensitive endpoints
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 20, // limit each IP to 20 auth attempts per window
+  message: { success: false, message: 'Too many authentication attempts from this IP. Please try again in 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register', authLimiter);
+app.use('/api/auth/forgot-password', authLimiter);
+app.use('/api/auth/reset-password', authLimiter);
 
 // Static uploads
 const uploadsPath = path.join(process.cwd(), 'uploads');

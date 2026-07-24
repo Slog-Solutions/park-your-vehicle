@@ -7,16 +7,19 @@ type SidebarProps = {
 
 const sidebarItems = [
   { id: "dashboard", label: "Dashboard" },
+  { id: "tickets", label: "Support Tickets" },
   { id: "users", label: "Users" },
   { id: "captains", label: "Captains" },
   { id: "admin", label: "Admins" },
   { id: "action", label: "Action" },
   { id: "coupon", label: "Coupon"},
+  { id: "banners", label: "Banners"},
   { id: "paymendetail", label: "Payment details"},
   { id: "payin", label: "Pay-In"},
   { id:"statepricing", label: "State Pricing"},
   { id: "makecaptain", label: "Make Captain", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V4a2 2 0 10-4 0v1.341C8.67 6.165 8 7.388 8 9v5.159c0 .538-.214 1.055-.595 1.436L6 17h5m4 0v1a3 3 0 11-6 0v-1h6z" /></svg>), gradient: "from-yellow-500 to-orange-600" },
-
+  { id: "notification", label: "Push Notifications"},
+  { id: "partners", label: "API Partners"},
 ];
 
 export default function Sidebar({ activeTab, setActiveTab }: SidebarProps) {

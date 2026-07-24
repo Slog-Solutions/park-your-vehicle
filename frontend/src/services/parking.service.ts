@@ -20,11 +20,12 @@ export const parkingService = {
     lng?: number | null,
     startTime?: string | null,
     endTime?: string | null,
-    onlyAvailable?: boolean
+    onlyAvailable?: boolean,
+    vehicleType?: string | null
   ) {
     // If lat/lng are not provided, return all locations (and delegate time filtering to getAllSpaces)
     if (lat == null || lng == null) {
-      return this.getAllSpaces(startTime, endTime, onlyAvailable);
+      return this.getAllSpaces(startTime, endTime, onlyAvailable, vehicleType);
     }
 
     const params = new URLSearchParams({
@@ -35,6 +36,7 @@ export const parkingService = {
     if (startTime) params.set('startTime', startTime);
     if (endTime) params.set('endTime', endTime);
     if (onlyAvailable) params.set('onlyAvailable', 'true');
+    if (vehicleType) params.set('vehicleType', vehicleType);
 
     const url = `/parking?${params.toString()}`;
     const response = await api.get<ParkingSpace[]>(url);
@@ -46,12 +48,19 @@ export const parkingService = {
    * @param startTime optional ISO datetime string
    * @param endTime optional ISO datetime string
    * @param onlyAvailable optional boolean - when true backend will return only spaces with availableSpots > 0
+   * @param vehicleType optional vehicle type filter
    */
-  async getAllSpaces(startTime?: string | null, endTime?: string | null, onlyAvailable?: boolean) {
+  async getAllSpaces(
+    startTime?: string | null,
+    endTime?: string | null,
+    onlyAvailable?: boolean,
+    vehicleType?: string | null
+  ) {
     const params = new URLSearchParams();
     if (startTime) params.set('startTime', startTime);
     if (endTime) params.set('endTime', endTime);
     if (onlyAvailable) params.set('onlyAvailable', 'true');
+    if (vehicleType) params.set('vehicleType', vehicleType);
 
     const url = params.toString() ? `/parking?${params.toString()}` : '/parking';
     const response = await api.get<ParkingSpace[]>(url);

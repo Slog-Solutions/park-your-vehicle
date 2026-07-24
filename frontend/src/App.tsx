@@ -17,8 +17,11 @@ import { SupportProvider } from "./chatsupport/context/SupportContext";
 import SupportBot from "./components/SupportBot";
 import SupportWidget from "./chatsupport/SupportWidget";
 import ProfileCompletionSheet from "./components/ProfileCompletionSheet";
+import RoleSelectionOverlay from "./components/RoleSelectionOverlay";
+import ErrorBoundary from "./components/ErrorBoundary";
 
 // Front page loads eagerly — it is the LCP path for all unauthenticated visitors
+import PublicLanding from "./pages/PublicLanding";
 import Front from "./pages/Front";
 import ScrollToTop from "./components/ScrollToTop";
 
@@ -52,6 +55,8 @@ const DeleteAccount = React.lazy(() => import("./pages/DeleteAccount"));
 const GuestLoginPlaceholder = React.lazy(() => import("./components/GuestLoginPlaceholder"));
 const TermsAndConditions = React.lazy(() => import("./pages/TermsAndConditions"));
 const SupportPage = React.lazy(() => import("./chatsupport/SupportPage"));
+const SellerFront = React.lazy(() => import("./pages/SellerFront"));
+const RechargeBills = React.lazy(() => import("./pages/RechargeBills"));
 
 // Blog
 const BlogList = React.lazy(() => import("./pages/blog/BlogList"));
@@ -78,45 +83,63 @@ function PageLoader() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <SupportProvider>
-        <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
-          <RoleProvider>
-            <MapProvider>
-              <SocketProvider>
-                <Router>
-                  <AppRoutes />
-                </Router>
-              </SocketProvider>
-            </MapProvider>
-          </RoleProvider>
-        </GoogleOAuthProvider>
-      </SupportProvider>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <SupportProvider>
+          <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
+            <RoleProvider>
+              <MapProvider>
+                <SocketProvider>
+                  <Router>
+                    <AppRoutes />
+                  </Router>
+                </SocketProvider>
+              </MapProvider>
+            </RoleProvider>
+          </GoogleOAuthProvider>
+        </SupportProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }
 
 function HomeOrFront() {
-  const [showHome, setShowHome] = useState(false);
+  const { user, loading } = useAuth();
+  const { role } = useRole();
   const location = useLocation();
+  const [showBuyerHome, setShowBuyerHome] = useState(false);
 
   useEffect(() => {
     if (location.state?.showFront) {
-      setShowHome(false);
+      setShowBuyerHome(false);
     } else if (location.state?.showHome) {
-      setShowHome(true);
+      setShowBuyerHome(true);
     }
   }, [location.state]);
 
+  if (loading) return <PageLoader />;
+
+  // The public route deliberately stays focused on discovery and account entry.
+  // Feature workspaces are entered only after authentication and role selection.
+  if (!user || role === "none") return <PublicLanding />;
+
   try {
-    if (showHome) {
+    if (role === 'seller') {
+      return (
+        <Suspense fallback={<PageLoader />}>
+          <SellerFront />
+        </Suspense>
+      );
+    }
+    if (showBuyerHome) {
       return (
         <Suspense fallback={<PageLoader />}>
           <Home />
         </Suspense>
       );
     }
-    return <Front onProceed={() => setShowHome(true)} />;
+
+    return <Front onProceed={() => setShowBuyerHome(true)} />;
   } catch (err) {
     console.error("Error rendering HomeOrFront:", err);
     return (
@@ -204,6 +227,7 @@ function AppRoutes() {
           <Route path="/dashboard" element={<ProtectedRoute><Dash /></ProtectedRoute>} />
           <Route path="/edit-profile" element={<ProtectedRoute><EditProfile /></ProtectedRoute>} />
           <Route path="/notifications" element={<ProtectedRoute><NotificationsScreen /></ProtectedRoute>} />
+          <Route path="/recharge-bills" element={<RequireAuth role="buyer"><RechargeBills /></RequireAuth>} />
 
           {/* Role-protected */}
           <Route path="/captain" element={<RequireAuth role="captain"><CaptainDashboard /></RequireAuth>} />
@@ -258,6 +282,10 @@ function AppRoutes() {
           user={user}
           onClose={() => setShowProfileSheet(false)}
         />
+      )}
+
+      {user && (user as any).role === "none" && (
+        <RoleSelectionOverlay user={user} />
       )}
 
       <SupportBot />

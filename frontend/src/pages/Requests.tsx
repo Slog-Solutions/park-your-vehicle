@@ -102,12 +102,21 @@ const ProviderBookings = () => {
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<
-    'all' | 'pending' | 'accepted' | 'rejected' | 'confirmed' | 'active' | 'completed'
+    'all' | 'pending' | 'accepted' | 'rejected' | 'confirmed' | 'active' | 'completed' | 'cancelled'
   >('all');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month' | 'specific'>('all');
   const [specificDate, setSpecificDate] = useState<string>('');
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'paid' | 'pending'>('all');
   const [parkingSelection, setParkingSelection] = useState<string>('');
+
+  const statusCounts = useMemo(() => {
+    const map: Record<string, number> = { all: bookings.length };
+    bookings.forEach((b) => {
+      const st = b.status || 'pending';
+      map[st] = (map[st] || 0) + 1;
+    });
+    return map;
+  }, [bookings]);
 
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
   const [selectedBooking, setSelectedBooking] = useState<string | null>(null);
@@ -667,52 +676,112 @@ const [pagination, setPagination] = useState({
     <div className="bg-gray-50 dark:bg-gray-900 min-h-screen py-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
-        {/* ── Header ── */}
-        <div className="mb-10 text-center">
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center justify-center p-4 bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 mb-6"
-          >
-            <CalendarDays className="h-10 w-10 text-primary-500 mr-4" />
-            <div className="text-left">
-              <h2 className="text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight">
+        {/* ── Header Banner & Real-time Stats ── */}
+        <div className="mb-8 bg-gradient-to-r from-teal-700 via-emerald-800 to-teal-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
+          <div className="absolute -right-10 -bottom-10 opacity-10 pointer-events-none">
+            <CalendarDays className="h-64 w-64" />
+          </div>
+
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div>
+              <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md px-3.5 py-1 rounded-full text-xs font-bold text-teal-200 mb-3 border border-white/10">
+                <CalendarDays className="h-3.5 w-3.5" /> Customer Requests Management
+              </div>
+              <h1 className="text-3xl font-black tracking-tight text-white">
                 Parking Requests
-              </h2>
-              <p className="text-md text-gray-600 dark:text-gray-400 font-medium">
-                Manage all your customer bookings and sessions
+              </h1>
+              <p className="text-sm text-teal-100/80 mt-1 max-w-xl font-medium">
+                Review, accept, and manage incoming customer parking reservations and active sessions in real-time.
               </p>
             </div>
-          </motion.div>
+
+            {/* Quick Summary Metrics */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl p-3 text-center min-w-[90px]">
+                <p className="text-[10px] text-teal-200 font-extrabold uppercase tracking-wider">Total</p>
+                <p className="text-2xl font-black text-white mt-0.5">{bookings.length}</p>
+              </div>
+              <div className="bg-amber-500/20 backdrop-blur-md border border-amber-400/20 rounded-2xl p-3 text-center min-w-[90px]">
+                <p className="text-[10px] text-amber-200 font-extrabold uppercase tracking-wider">Pending</p>
+                <p className="text-2xl font-black text-amber-300 mt-0.5">{statusCounts['pending'] || 0}</p>
+              </div>
+              <div className="bg-emerald-500/20 backdrop-blur-md border border-emerald-400/20 rounded-2xl p-3 text-center min-w-[90px]">
+                <p className="text-[10px] text-emerald-200 font-extrabold uppercase tracking-wider">Active</p>
+                <p className="text-2xl font-black text-emerald-300 mt-0.5">{statusCounts['active'] || 0}</p>
+              </div>
+              <div className="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl p-3 text-center min-w-[90px]">
+                <p className="text-[10px] text-teal-200 font-extrabold uppercase tracking-wider">Done</p>
+                <p className="text-2xl font-black text-white mt-0.5">{statusCounts['completed'] || 0}</p>
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* ── Filters ── */}
+        {/* ── Status Tab Navigation Bar ── */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-6 scrollbar-none">
+          {[
+            { id: 'all', label: 'All Requests' },
+            { id: 'pending', label: 'Pending' },
+            { id: 'accepted', label: 'Accepted' },
+            { id: 'active', label: 'In Session' },
+            { id: 'completed', label: 'Completed' },
+            { id: 'cancelled', label: 'Cancelled' },
+            { id: 'rejected', label: 'Rejected' },
+          ].map((tab) => {
+            const count = statusCounts[tab.id] || 0;
+            const isActive = statusFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setStatusFilter(tab.id as any)}
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all duration-200 border ${
+                  isActive
+                    ? 'bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-600/20'
+                    : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-750'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* ── Filters Card ── */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-          className="mb-10 bg-white dark:bg-gray-800 rounded-xl p-6 shadow-lg border border-gray-100 dark:border-gray-700"
+          className="mb-8 bg-white dark:bg-gray-800 rounded-2xl p-5 shadow-sm border border-gray-200 dark:border-gray-700"
         >
-          <div className="flex items-center justify-between mb-6 border-b pb-3 border-gray-100 dark:border-gray-700">
+          <div className="flex items-center justify-between mb-4 border-b pb-3 border-gray-100 dark:border-gray-700">
             <div className="flex items-center">
-              <Filter className="h-5 w-5 text-primary-500 mr-2" />
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Quick Filters</h3>
+              <Filter className="h-4 w-4 text-teal-600 dark:text-teal-400 mr-2" />
+              <h3 className="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-wider">Refine Search & Criteria</h3>
             </div>
-            <div className="text-sm font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-3 py-1 rounded-full">
-              {filteredBookings.length} booking{filteredBookings.length !== 1 ? 's' : ''} shown
+            <div className="text-xs font-bold text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30 px-3 py-1 rounded-full border border-teal-200 dark:border-teal-800">
+              {filteredBookings.length} request{filteredBookings.length !== 1 ? 's' : ''} found
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-3">
             {/* Search */}
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
               <input
                 type="text"
-                placeholder="Search by customer, service..."
+                placeholder="Search customer, service..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all shadow-inner"
+                className="w-full pl-9 pr-4 py-2 border border-gray-200 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-xs font-medium focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition-all outline-none"
               />
             </div>
 
@@ -722,31 +791,15 @@ const [pagination, setPagination] = useState({
               <select
                 value={parkingSelection}
                 onChange={(e) => setParkingSelection(e.target.value)}
-                className="w-full appearance-none pl-10 pr-8 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all shadow-inner"
+                className="w-full appearance-none pl-9 pr-8 py-2 border border-gray-200 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-xs font-medium focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition-all outline-none"
               >
                 <option value="">All Parking Spaces</option>
                 {parkingOptions.map((title) => (
                   <option key={title} value={title}>{title}</option>
                 ))}
               </select>
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">▾</span>
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs">▾</span>
             </div>
-
-            {/* Status */}
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all shadow-inner"
-            >
-              <option value="all">All Status</option>
-              <option value="pending">Pending</option>
-              <option value="accepted">Accepted</option>
-              <option value="rejected">Rejected</option>
-              <option value="confirmed">Confirmed</option>
-              <option value="active">Active (In Session)</option>
-              <option value="completed">Completed</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
 
             {/* Date */}
             <div className="flex gap-2">
@@ -756,7 +809,7 @@ const [pagination, setPagination] = useState({
                   setDateFilter(e.target.value as any);
                   if (e.target.value !== 'specific') setSpecificDate('');
                 }}
-                className={`px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all shadow-inner ${dateFilter === 'specific' ? 'w-1/2' : 'w-full'}`}
+                className={`py-2 border border-gray-200 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-xs font-medium focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition-all outline-none ${dateFilter === 'specific' ? 'w-1/2 px-2' : 'w-full px-3'}`}
               >
                 <option value="all">All Dates</option>
                 <option value="today">Today</option>
@@ -769,7 +822,7 @@ const [pagination, setPagination] = useState({
                   type="date"
                   value={specificDate}
                   onChange={(e) => setSpecificDate(e.target.value)}
-                  className="w-1/2 px-3 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all shadow-inner"
+                  className="w-1/2 px-2 py-2 border border-gray-200 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-xs font-medium focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition-all outline-none"
                 />
               )}
             </div>
@@ -778,56 +831,56 @@ const [pagination, setPagination] = useState({
             <select
               value={paymentFilter}
               onChange={(e) => setPaymentFilter(e.target.value as any)}
-              className="px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all shadow-inner"
+              className="px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-xs font-medium focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition-all outline-none"
             >
               <option value="all">All Payments</option>
-              <option value="paid">Paid</option>
+              <option value="paid">Pre-Paid Only</option>
               <option value="pending">Pending Payment</option>
             </select>
           </div>
 
           {/* Active filter chips */}
-          <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-gray-100 dark:border-gray-700">
-            <span className="text-xs font-medium text-gray-500 dark:text-gray-400 mr-2">Active Filters:</span>
-            {searchTerm && (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-primary-100 text-primary-800 dark:bg-primary-900/50 dark:text-primary-300 border border-primary-300 dark:border-primary-700">
-                Search: <b className="ml-1">{searchTerm}</b>
-                <button onClick={() => setSearchTerm('')} className="ml-1.5 font-bold hover:text-primary-600">×</button>
-              </span>
-            )}
-            {parkingSelection && (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
-                Parking: <b className="ml-1">{parkingSelection}</b>
-                <button onClick={() => setParkingSelection('')} className="ml-1.5 font-bold hover:text-emerald-700">×</button>
-              </span>
-            )}
-            {statusFilter !== 'all' && (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300 border border-blue-300 dark:border-blue-700">
-                Status: <b className="ml-1">{statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)}</b>
-                <button onClick={() => setStatusFilter('all')} className="ml-1.5 font-bold hover:text-blue-600">×</button>
-              </span>
-            )}
-            {dateFilter !== 'all' && (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300 border border-green-300 dark:border-green-700">
-                Date: <b className="ml-1">{dateFilter === 'specific' ? specificDate : dateFilter.charAt(0).toUpperCase() + dateFilter.slice(1)}</b>
-                <button onClick={() => { setDateFilter('all'); setSpecificDate(''); }} className="ml-1.5 font-bold hover:text-green-600">×</button>
-              </span>
-            )}
-            {paymentFilter !== 'all' && (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-300 border border-purple-300 dark:border-purple-700">
-                Payment: <b className="ml-1">{paymentFilter.charAt(0).toUpperCase() + paymentFilter.slice(1)}</b>
-                <button onClick={() => setPaymentFilter('all')} className="ml-1.5 font-bold hover:text-purple-600">×</button>
-              </span>
-            )}
-            {(searchTerm || parkingSelection || statusFilter !== 'all' || dateFilter !== 'all' || paymentFilter !== 'all') && (
+          {(searchTerm || parkingSelection || statusFilter !== 'all' || dateFilter !== 'all' || paymentFilter !== 'all') && (
+            <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-gray-100 dark:border-gray-700">
+              <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mr-1">Active:</span>
+              {searchTerm && (
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
+                  Search: <b className="ml-1">{searchTerm}</b>
+                  <button onClick={() => setSearchTerm('')} className="ml-1.5 font-bold hover:text-teal-600">×</button>
+                </span>
+              )}
+              {parkingSelection && (
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  Space: <b className="ml-1">{parkingSelection}</b>
+                  <button onClick={() => setParkingSelection('')} className="ml-1.5 font-bold hover:text-emerald-700">×</button>
+                </span>
+              )}
+              {statusFilter !== 'all' && (
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                  Status: <b className="ml-1">{statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)}</b>
+                  <button onClick={() => setStatusFilter('all')} className="ml-1.5 font-bold hover:text-blue-600">×</button>
+                </span>
+              )}
+              {dateFilter !== 'all' && (
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                  Date: <b className="ml-1">{dateFilter === 'specific' ? specificDate : dateFilter.charAt(0).toUpperCase() + dateFilter.slice(1)}</b>
+                  <button onClick={() => { setDateFilter('all'); setSpecificDate(''); }} className="ml-1.5 font-bold hover:text-indigo-600">×</button>
+                </span>
+              )}
+              {paymentFilter !== 'all' && (
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-50 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                  Payment: <b className="ml-1">{paymentFilter.charAt(0).toUpperCase() + paymentFilter.slice(1)}</b>
+                  <button onClick={() => setPaymentFilter('all')} className="ml-1.5 font-bold hover:text-purple-600">×</button>
+                </span>
+              )}
               <button
                 onClick={() => { setSearchTerm(''); setParkingSelection(''); setStatusFilter('all'); setDateFilter('all'); setSpecificDate(''); setPaymentFilter('all'); }}
-                className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600"
+                className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
               >
                 Clear All
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </motion.div>
 
         {/* ── Booking Grid ── */}
@@ -1210,83 +1263,90 @@ const [pagination, setPagination] = useState({
         </div>
 
         {/* ── Pagination ── */}
-{filteredBookings.length > 0 && (
-  <motion.div
-    initial={{ opacity: 0 }}
-    animate={{ opacity: 1 }}
-    className="mt-10 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl px-6 py-4 shadow-lg"
-  >
-    {/* Left info */}
-    <div className="text-sm text-gray-600 dark:text-gray-300 font-medium">
-      Showing page{' '}
-      <span className="font-bold text-primary-600">
-        {pagination.currentPage}
-      </span>{' '}
-      of{' '}
-      <span className="font-bold">
-        {pagination.totalPages}
-      </span>
+        {/* ── Pagination ── */}
+        {filteredBookings.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl px-6 py-4 shadow-sm"
+          >
+            {/* Left info */}
+            <div className="text-xs font-semibold text-gray-600 dark:text-gray-300">
+              Showing page <span className="font-bold text-teal-600 dark:text-teal-400">{pagination.currentPage}</span> of{' '}
+              <span className="font-bold text-gray-900 dark:text-white">{pagination.totalPages || 1}</span>{' '}
+              <span className="text-gray-400 dark:text-gray-500 font-normal ml-1">
+                ({pagination.totalBookings || filteredBookings.length} total bookings)
+              </span>
+            </div>
 
-      <span className="ml-2 text-gray-400">
-        ({pagination.totalBookings} total bookings)
-      </span>
-    </div>
+            {/* Pagination Controls */}
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+                disabled={!pagination.hasPrevPage && pagination.currentPage === 1}
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all duration-150 border ${
+                  pagination.hasPrevPage || pagination.currentPage > 1
+                    ? 'bg-white dark:bg-gray-700 text-gray-800 dark:text-white border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 shadow-sm cursor-pointer'
+                    : 'bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-600 border-gray-200 dark:border-gray-700 cursor-not-allowed'
+                }`}
+              >
+                ← Previous
+              </button>
 
-    {/* Buttons */}
-    <div className="flex items-center gap-3">
-      <button
-        onClick={() =>
-          setCurrentPage((prev) =>
-            Math.max(prev - 1, 1)
-          )
-        }
-        disabled={!pagination.hasPrevPage}
-        className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-md ${
-          pagination.hasPrevPage
-            ? 'bg-gray-900 text-white hover:bg-black dark:bg-white dark:text-black'
-            : 'bg-gray-200 text-gray-400 cursor-not-allowed dark:bg-gray-700'
-        }`}
-      >
-        ← Previous
-      </button>
+              {/* Numbered Page Pills */}
+              {Array.from({ length: pagination.totalPages || 1 }, (_, i) => i + 1).map((pageNum) => (
+                <button
+                  key={pageNum}
+                  onClick={() => setCurrentPage(pageNum)}
+                  className={`w-8 h-8 rounded-xl text-xs font-extrabold flex items-center justify-center transition-all duration-150 border ${
+                    pageNum === pagination.currentPage
+                      ? 'bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-600/20'
+                      : 'bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600'
+                  }`}
+                >
+                  {pageNum}
+                </button>
+              ))}
 
-      <div className="px-4 py-2 rounded-xl bg-primary-50 dark:bg-primary-900/30 border border-primary-200 dark:border-primary-700 text-primary-700 dark:text-primary-300 font-bold text-sm">
-        Page {pagination.currentPage}
-      </div>
-
-      <button
-        onClick={() =>
-          setCurrentPage((prev) =>
-            prev + 1
-          )
-        }
-        disabled={!pagination.hasNextPage}
-        className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-md ${
-          pagination.hasNextPage
-            ? 'bg-primary-600 text-white hover:bg-primary-700'
-            : 'bg-gray-200 text-gray-400 cursor-not-allowed dark:bg-gray-700'
-        }`}
-      >
-        Next →
-      </button>
-    </div>
-  </motion.div>
-)}
+              <button
+                onClick={() => setCurrentPage((prev) => prev + 1)}
+                disabled={!pagination.hasNextPage && pagination.currentPage >= (pagination.totalPages || 1)}
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all duration-150 border ${
+                  pagination.hasNextPage || pagination.currentPage < (pagination.totalPages || 1)
+                    ? 'bg-teal-600 text-white border-teal-600 hover:bg-teal-700 shadow-sm shadow-teal-600/20 cursor-pointer'
+                    : 'bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-600 border-gray-200 dark:border-gray-700 cursor-not-allowed'
+                }`}
+              >
+                Next →
+              </button>
+            </div>
+          </motion.div>
+        )}
 
         {/* Empty state */}
         {filteredBookings.length === 0 && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="text-center py-20 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 mt-6 shadow-lg"
+            className="text-center py-16 bg-white dark:bg-gray-800 rounded-3xl border border-gray-200 dark:border-gray-700 mt-6 shadow-sm p-8"
           >
-            <CalendarDays className="h-16 w-16 text-primary-400 mx-auto mb-4" />
-            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">No Bookings Found</h3>
-            <p className="text-gray-500 dark:text-gray-400 max-w-lg mx-auto text-md">
+            <div className="w-16 h-16 bg-teal-50 dark:bg-teal-900/30 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-teal-100 dark:border-teal-800">
+              <CalendarDays className="h-8 w-8 text-teal-600 dark:text-teal-400" />
+            </div>
+            <h3 className="text-xl font-black text-gray-900 dark:text-white mb-2">No Requests Found</h3>
+            <p className="text-gray-500 dark:text-gray-400 max-w-md mx-auto text-xs font-medium leading-relaxed mb-6">
               {searchTerm || parkingSelection || statusFilter !== 'all' || dateFilter !== 'all' || paymentFilter !== 'all'
-                ? 'Your current filters are too restrictive. Please try broadening your search criteria.'
+                ? 'Your current filters returned no matching results. Try clearing your filters or selecting a different status tab.'
                 : "You don't have any customer booking requests at the moment. New requests will appear here instantly."}
             </p>
+            {(searchTerm || parkingSelection || statusFilter !== 'all' || dateFilter !== 'all' || paymentFilter !== 'all') && (
+              <button
+                onClick={() => { setSearchTerm(''); setParkingSelection(''); setStatusFilter('all'); setDateFilter('all'); setSpecificDate(''); setPaymentFilter('all'); }}
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-md shadow-teal-600/20 transition-all"
+              >
+                Reset All Filters
+              </button>
+            )}
           </motion.div>
         )}
       </div>

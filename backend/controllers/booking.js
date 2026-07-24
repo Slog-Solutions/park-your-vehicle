@@ -477,7 +477,13 @@ const priceAfterDiscount = totalPrice - discountAmount;
     sessionEndAt: parsedEnd,
     });
 
-    if (durationType === "pass") {
+// Race-condition re-validation safeguard under high concurrency
+const finalOverlapCount = await Booking.countDocuments(overlapQuery);
+if (finalOverlapCount >= totalSpots) {
+  return res.status(400).json({ message: 'Slot was just booked by another user. Please select a different time slot.' });
+}
+
+if (durationType === "pass") {
   booking.isPass = true;
   booking.passType = passType;
 

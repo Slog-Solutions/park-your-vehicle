@@ -53,4 +53,9 @@ async googleLogin(token: string) {
     const response = await api.post('auth/verify-phone-otp', { phone, code });
     return response.data;
   },
+
+  async selectRole(role: 'buyer' | 'seller') {
+    const response = await api.post('auth/select-role', { role });
+    return response.data;
+  },
 };

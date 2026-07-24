@@ -156,11 +156,11 @@ export function extractKwikOrderStatus(
 
   const normalized = String(
     payload.status ||
-      payload.paymentStatus ||
-      payload.txnStatus ||
-      payload.transactionStatus ||
-      payload.event ||
-      ''
+    payload.paymentStatus ||
+    payload.txnStatus ||
+    payload.transactionStatus ||
+    payload.event ||
+    ''
   ).toLowerCase();
 
   // SUCCESS

@@ -19,7 +19,7 @@ const logoUrl = "/Park_your_Vehicle_log.png";
 export default function Navbar() {
   // NOTE: we request refreshUser so Navbar always shows up-to-date kycStatus
   const { isAuthenticated, logout, user, refreshUser } = useAuth();
-  const { role, toggleRole } = useRole();
+  const { role } = useRole();
 
   // SSR-safe window usage for initial state
   const [isMobile, setIsMobile] = useState<boolean>(
@@ -35,10 +35,12 @@ export default function Navbar() {
   };
   const location = useLocation();
   const navigate = useNavigate(); // ✅ NEW
+  const isSeller = role === "seller" || user?.role === "seller" || (user as any)?.isSeller === true || location.pathname.includes('/seller') || location.pathname.includes('/dashboard');
 
-  const guardNav = (path: string) => (_e: React.MouseEvent) => {
-    navigate(path);
-  };
+  const isAdminUser = Boolean((user as any)?.isAdmin || (user as any)?.isSuperAdmin);
+  const isSuperAdminUser = Boolean((user as any)?.isSuperAdmin);
+  const isCaptainUser = Boolean(user?.isCaptain);
+
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -105,10 +107,11 @@ export default function Navbar() {
     };
   }, [role]);
 
+  const isActive = (path: string) => location.pathname === path;
   const getNavItemClass = (path: string) =>
-    location.pathname === path
-      ? "text-red-600 font-bold dark:text-red-400"
-      : "text-gray-700 dark:text-gray-300";
+    isActive(path)
+      ? "bg-slate-100 text-red-600 font-bold border border-slate-200/90 rounded-xl px-3.5 py-2 shadow-xs transition-all flex items-center gap-2"
+      : "text-slate-700 hover:text-slate-900 hover:bg-slate-100/70 rounded-xl px-3.5 py-2 transition-all font-semibold text-sm flex items-center gap-2";
 
   // -------------------------
   // Robust KYC visibility check
@@ -121,100 +124,114 @@ export default function Navbar() {
 
   if (isMobile) {
     return (
-      <nav className="fixed bottom-0 left-0 w-full bg-white shadow-md border-t border-gray-200 z-50 dark:bg-gray-900 dark:border-gray-800">
-        <div className="flex justify-around py-3">
+      <nav className="fixed bottom-3 left-3 right-3 z-50 rounded-3xl border border-slate-200/90 bg-white/95 p-2 shadow-xl backdrop-blur-2xl text-slate-900">
+        <div className="flex items-center justify-around">
           {isAuthenticated ? (
             <>
-              {/* Home (leave ungated so landing stays reachable) */}
-              <Link to="/" className={`flex flex-col items-center ${getNavItemClass("/")}`}>
-                <MdHome className="h-6 w-6 home-icon" />
-                <span className="text-xs mt-1 font-medium">Home</span>
+              {/* Home */}
+              <Link to="/" className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/") ? "bg-slate-100 text-red-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}>
+                <MdHome className="h-5 w-5" />
+                <span className="text-[10px] font-bold mt-0.5">Home</span>
               </Link>
 
-              {/* Register Space only for sellers AFTER KYC — gated */}
-              {!shouldShowKYC && role === "seller" && (
+              {/* Register Space for sellers */}
+              {!isAdminUser && !isCaptainUser && !shouldShowKYC && role === "seller" && (
                 <Link
                   to="/register-parking"
-                  onClick={guardNav("/register-parking")}
-                  className={`flex flex-col items-center ${getNavItemClass("/register-parking")}`}
+                  className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/register-parking") ? "bg-slate-100 text-teal-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
                 >
-                  <MdMap className="h-6 w-6" />
-                  <span className="text-xs mt-1 font-medium">Register Space</span>
+                  <MdMap className="h-5 w-5" />
+                  <span className="text-[10px] font-bold mt-0.5">Register</span>
                 </Link>
               )}
 
-              {/* Bookings (buyer) — gated */}
-              {role === "buyer" && (
+              {/* Bookings (buyer) */}
+              {!isAdminUser && !isCaptainUser && role === "buyer" && (
                 <Link
                   to="/bookings"
-                  onClick={guardNav("/bookings")}
-                  className={`flex flex-col items-center ${getNavItemClass("/bookings")}`}
+                  className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/bookings") ? "bg-slate-100 text-rose-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
                 >
-                  <Calendar className="h-6 w-6" />
-                  <span className="text-xs mt-1 font-medium">My Bookings</span>
+                  <Calendar className="h-5 w-5" />
+                  <span className="text-[10px] font-bold mt-0.5">Bookings</span>
                 </Link>
               )}
 
-              {/* Dashboard (seller) — gated */}
-              {role === "seller" && (
+              {/* Dashboard (seller) */}
+              {!isAdminUser && !isCaptainUser && role === "seller" && (
+                <button
+                  onClick={() => navigate('/dashboard?page=dashboard')}
+                  className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${location.pathname.includes('/dashboard') ? "bg-slate-100 text-teal-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
+                >
+                  <LayoutDashboard className="h-5 w-5" />
+                  <span className="text-[10px] font-bold mt-0.5">Dashboard</span>
+                </button>
+              )}
+
+              {/* Captain Panel */}
+              {isCaptainUser && (
                 <Link
-                  to="/dashboard"
-                  onClick={guardNav("/dashboard")}
-                  className={`flex flex-col items-center ${getNavItemClass("/dashboard")}`}
+                  to="/captain"
+                  className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/captain") ? "bg-slate-100 text-blue-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
                 >
-                  <LayoutDashboard className="h-6 w-6" />
-                  <span className="text-xs mt-1 font-medium">Dashboard</span>
+                  <LayoutDashboard className="h-5 w-5 text-blue-600" />
+                  <span className="text-[10px] font-bold mt-0.5">Captain</span>
                 </Link>
               )}
 
-              {/* Profile — gated */}
+              {/* Admin Panel */}
+              {isAdminUser && (
+                <Link
+                  to="/admin"
+                  className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/admin") ? "bg-slate-100 text-purple-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
+                >
+                  <LayoutDashboard className="h-5 w-5 text-purple-600" />
+                  <span className="text-[10px] font-bold mt-0.5">Admin</span>
+                </Link>
+              )}
+
+              {/* Super Admin Panel */}
+              {isSuperAdminUser && (
+                <Link
+                  to="/super-admin"
+                  className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/super-admin") ? "bg-slate-100 text-indigo-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
+                >
+                  <LayoutDashboard className="h-5 w-5 text-indigo-600" />
+                  <span className="text-[10px] font-bold mt-0.5">SuperAdmin</span>
+                </Link>
+              )}
+
+              {/* Profile */}
               <Link
                 to="/profileuser"
-                onClick={guardNav("/profileuser")}
-                className={`flex flex-col items-center ${getNavItemClass("/profileuser")}`}
+                className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/profileuser") ? "bg-slate-100 text-red-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
               >
-                <UserIcon className="h-6 w-6" />
-                <span className="text-xs mt-1 font-medium">{(user as any)?.name || "Profile"}</span>
+                <UserIcon className="h-5 w-5" />
+                <span className="text-[10px] font-bold mt-0.5">{(user as any)?.name ? (user as any).name.split(' ')[0] : "Profile"}</span>
               </Link>
-
-              {/* Role Toggle - Mobile */}
-              <button
-                onClick={toggleRole}
-                className={`flex flex-col items-center px-2 py-1 rounded-lg border-2 ${
-                  role === "seller"
-                    ? "border-red-500 bg-red-50 text-red-600"
-                    : "border-green-500 bg-green-50 text-green-600"
-                }`}
-                title={`Switch to ${role === "buyer" ? "seller" : "buyer"}`}
-              >
-                <span className="text-xs font-medium capitalize">{role}</span>
-              </button>
 
               <button
                 onClick={() => setShowLogoutDialog(true)}
-                className="flex flex-col items-center text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+                className="flex flex-col items-center px-3 py-1.5 rounded-2xl text-rose-600 hover:text-rose-700 transition-colors"
               >
-                <LogOut className="h-6 w-6" />
-                <span className="text-xs mt-1 font-medium">Logout</span>
+                <LogOut className="h-5 w-5" />
+                <span className="text-[10px] font-bold mt-0.5">Logout</span>
               </button>
-
-              
             </>
           ) : (
             <>
-              <Link to="/blogs" className={`flex flex-col items-center ${getNavItemClass("/blogs")}`}>
-                <span className="text-xl font-bold">✍</span>
-                <span className="text-xs mt-1 font-medium">Blog</span>
+              <Link to="/blogs" className={`flex flex-col items-center px-4 py-1.5 rounded-2xl ${isActive("/blogs") ? "bg-slate-100 text-red-600" : "text-slate-600"}`}>
+                <span className="text-base font-bold">✍</span>
+                <span className="text-[10px] font-bold mt-0.5">Blog</span>
               </Link>
-              <Link to="/guest" className={`flex flex-col items-center ${getNavItemClass("/guest")}`}>
-                <UserIcon className="h-6 w-6" />
-                <span className="text-xs">Login</span>
+              <Link to="/login" className="flex flex-col items-center px-4 py-1.5 text-slate-700 hover:text-slate-900 font-bold text-xs">
+                <UserIcon className="h-5 w-5" />
+                <span className="text-[10px]">Login</span>
               </Link>
               <Link
-                to="/guest"
-                className="flex flex-col items-center text-white bg-red-600 px-3 py-1 rounded-md hover:bg-red-700"
+                to="/register"
+                className="flex items-center justify-center text-xs font-black text-white bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2 rounded-2xl shadow-md"
               >
-                <span className="text-xs">Register</span>
+                <span>Register</span>
               </Link>
             </>
           )}
@@ -225,174 +242,230 @@ export default function Navbar() {
 
   return (
     <>
-    <nav className="bg-white shadow-lg z-50 relative dark:bg-gray-900 dark:border-b dark:border-gray-800">
-      <div className="w-full px-4 sm:px-6 lg:px-10">
-        <div className="flex justify-between h-16 items-center">
-          <div className="flex items-center">
-            <Link to="/" className="flex items-center space-x-2">
-              <img className="h-6 w-6" src={logoUrl} alt="ParkYourVehicles" />
-              <span className="font-bold text-xl text-gray-900 dark:text-gray-100">ParkYourVehicles</span>
-            </Link>
-          </div>
+      <nav className="sticky top-0 z-50 w-full border-b border-slate-200/80 bg-white/95 backdrop-blur-2xl text-slate-900 shadow-sm transition-all">
+        <div className="w-full px-4 sm:px-8 lg:px-14">
+          <div className="flex h-16 items-center justify-between gap-4">
+            {/* Brand Logo & Role Badge */}
+            <div className="flex items-center gap-4">
+              <Link to="/" className="flex items-center gap-3 group">
+                <div className="grid h-10 w-10 place-items-center rounded-2xl border border-red-500/20 bg-red-50 text-red-600 shadow-xs group-hover:scale-105 transition-transform">
+                  <img className="h-6 w-6 object-contain" src={logoUrl} alt="ParkYourVehicles" />
+                </div>
+                <span className="text-lg font-black tracking-tight text-slate-900">
+                  ParkYourVehicles
+                </span>
+              </Link>
 
-          <div className="hidden lg:flex items-center space-x-6">
-            {/* Blog link — always visible to all users */}
-            <Link
-              to="/blogs"
-              className={`flex items-center space-x-1 text-sm font-medium ${getNavItemClass("/blogs")}`}
-            >
-              <span>Blog</span>
-            </Link>
-
-            {isAuthenticated ? (
-              <>
-                {/* Home (leave ungated so landing stays reachable) */}
-                <Link to="/" className={`flex items-center space-x-1 ${getNavItemClass("/")}`}>
-                  <MdHome className="h-5 w-5 home-icon" />
-                  <span>Home</span>
-                </Link>
-
-                {/* Register Space only visible for sellers AFTER KYC — gated */}
-                {!shouldShowKYC && role === "seller" && (
-                  <Link
-                    to="/register-parking"
-                    onClick={guardNav("/register-parking")}
-                    className={`flex items-center space-x-1 ${getNavItemClass("/register-parking")}`}
-                  >
-                    <MdMap className="h-5 w-5" />
-                    <span>Register Space</span>
-                  </Link>
-                )}
-
-                {/* Bookings (buyer) — gated */}
-                {role === "buyer" && (
-                  <Link
-                    to="/bookings"
-                    onClick={guardNav("/bookings")}
-                    className={`flex items-center space-x-1 ${getNavItemClass("/bookings")}`}
-                  >
-                    <MdCalendarMonth className="h-5 w-5" />
-                    <span>My Bookings</span>
-                  </Link>
-                )}
-
-                {/* Dashboard (seller) — gated */}
-                {role === "seller" && (
-                  <Link
-                    to="/dashboard"
-                    onClick={guardNav("/dashboard")}
-                    className={`flex items-center space-x-1 ${getNavItemClass("/dashboard")}`}
-                  >
-                    <MdDashboard className="h-6 w-6" />
-                    <span>Dashboard</span>
-                  </Link>
-                )}
-
-                {/* Profile — gated */}
-                <Link
-                  to="/profileuser"
-                  onClick={guardNav("/profileuser")}
-                  className={`flex items-center space-x-1 ${getNavItemClass("/profileuser")}`}
-                >
-                  <MdPerson className="h-5 w-5" />
-                  <span>{(user as any)?.name || "Profile"}</span>
-                </Link>
-
-                {/* Role Toggle */}
-                <button
-                  onClick={toggleRole}
-                  className={`flex items-center space-x-2 px-3 py-1.5 rounded-full border-2 transition-all ${
-                    role === "seller"
-                      ? "border-red-500 bg-red-50 text-red-600"
-                      : "border-green-500 bg-green-50 text-green-600"
-                  }`}
-                  title={`Switch to ${role === "buyer" ? "seller" : "buyer"}`}
-                >
-                  <span className="text-sm font-medium capitalize">{role}</span>
-                  <svg
-                    className="w-4 h-4"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"
-                    />
-                  </svg>
-                </button>
-
-                <button
-                            type="button"
-                            onClick={() => navigate('/notifications')}
-                            aria-label="Notifications"
-                            className="relative flex h-9 w-9 items-center justify-center rounded-full bg-black/[0.06] text-[#1d1d1f] transition hover:bg-black/10"
-                          >
-                            <Bell size={17} />
-                            {unreadCount > 0 && (
-                              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold text-white">
-                                {unreadCount}
-                              </span>
-                            )}
-                          </button>
-
-                <button
-                  onClick={() => setShowLogoutDialog(true)}
-                  className="flex items-center space-x-1 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
-                >
-                  <LogOut className="h-5 w-5" />
-                  <span>Logout</span>
-                </button>
-
-                
-                {/* end role toggle */}
-              </>
-            ) : (
-              <>
-                <Link to="/guest" className={`px-3 py-2 ${getNavItemClass("/guest")}`}>
-                  Login
-                </Link>
-                <Link to="/guest" className="bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700">
-                  Register
-                </Link>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-    </nav>
-
-    {showLogoutDialog && (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center px-6 backdrop-blur-sm"
-        style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}
-        onClick={() => setShowLogoutDialog(false)}>
-        <div className="w-full max-w-xs bg-white rounded-2xl overflow-hidden shadow-2xl"
-          onClick={e => e.stopPropagation()}>
-          <div className="px-5 pt-5 pb-3 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-red-50 flex items-center justify-center flex-shrink-0">
-              <LogOut className="text-red-500" size={17} />
+              {isAuthenticated && (
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border backdrop-blur-md ${
+                  (user as any)?.isSuperAdmin
+                    ? 'bg-purple-50 text-purple-700 border-purple-200'
+                    : (user as any)?.isAdmin
+                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                    : user?.isCaptain
+                    ? 'bg-blue-50 text-blue-700 border-blue-200'
+                    : role === 'seller'
+                    ? 'bg-teal-50 text-teal-700 border-teal-200'
+                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                }`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${
+                    (user as any)?.isSuperAdmin
+                      ? 'bg-purple-500'
+                      : (user as any)?.isAdmin
+                      ? 'bg-indigo-500'
+                      : user?.isCaptain
+                      ? 'bg-blue-500'
+                      : role === 'seller'
+                      ? 'bg-teal-500'
+                      : 'bg-rose-500'
+                  } animate-pulse`} />
+                  {(user as any)?.isSuperAdmin
+                    ? 'Super Admin'
+                    : (user as any)?.isAdmin
+                    ? 'Admin'
+                    : user?.isCaptain
+                    ? 'Captain'
+                    : role === 'seller'
+                    ? 'Seller'
+                    : 'Buyer'}
+                </span>
+              )}
             </div>
-            <p className="text-[15px] font-bold text-gray-900">Log Out</p>
-          </div>
-          <p className="px-5 pb-4 text-[13px] text-gray-500">
-            Are you sure you want to log out from your account?
-          </p>
-          <div className="flex gap-2 px-5 pb-5">
-            <button type="button" onClick={() => setShowLogoutDialog(false)}
-              className="flex-1 h-10 rounded-xl text-[13px] font-semibold bg-gray-100 text-gray-600">
-              Cancel
-            </button>
-            <button type="button" onClick={handleLogout}
-              className="flex-1 h-10 rounded-xl text-[13px] font-semibold text-white bg-red-500">
-              Log Out
-            </button>
+
+            {/* Desktop Right Nav Items */}
+            <div className="hidden lg:flex items-center gap-3">
+              {/* Blog Link */}
+              <Link to="/blogs" className={getNavItemClass("/blogs")}>
+                <span>Blog</span>
+              </Link>
+
+              {isAuthenticated ? (
+                <>
+                  {/* Home */}
+                  <Link to="/" className={getNavItemClass("/")}>
+                    <MdHome className="h-4 w-4 text-red-600" />
+                    <span>Home</span>
+                  </Link>
+
+                  {/* Register Space for sellers */}
+                  {!isAdminUser && !isCaptainUser && !shouldShowKYC && role === "seller" && (
+                    <Link to="/register-parking" className={getNavItemClass("/register-parking")}>
+                      <MdMap className="h-4 w-4 text-teal-600" />
+                      <span>Register Space</span>
+                    </Link>
+                  )}
+
+                  {/* Bookings for buyers */}
+                  {!isAdminUser && !isCaptainUser && role === "buyer" && (
+                    <Link to="/bookings" className={getNavItemClass("/bookings")}>
+                      <MdCalendarMonth className="h-4 w-4 text-rose-600" />
+                      <span>My Bookings</span>
+                    </Link>
+                  )}
+
+                  {/* Dashboard for sellers */}
+                  {!isAdminUser && !isCaptainUser && role === "seller" && (
+                    <button
+                      onClick={() => navigate('/dashboard?page=dashboard')}
+                      className={location.pathname.includes('/dashboard') ? "bg-slate-100 text-teal-600 font-bold border border-slate-200/90 rounded-xl px-3.5 py-2 shadow-xs transition-all flex items-center gap-2" : "text-slate-700 hover:text-slate-900 hover:bg-slate-100/70 rounded-xl px-3.5 py-2 transition-all font-semibold text-sm flex items-center gap-2"}
+                    >
+                      <MdDashboard className="h-4 w-4 text-teal-600" />
+                      <span>Dashboard</span>
+                    </button>
+                  )}
+
+                  {/* Captain Panel Link */}
+                  {isCaptainUser && (
+                    <Link to="/captain" className={getNavItemClass("/captain")}>
+                      <LayoutDashboard className="h-4 w-4 text-blue-600" />
+                      <span>Captain Panel</span>
+                    </Link>
+                  )}
+
+                  {/* Admin Panel Link */}
+                  {((user as any)?.isAdmin || (user as any)?.isSuperAdmin) && (
+                    <Link to="/admin" className={getNavItemClass("/admin")}>
+                      <LayoutDashboard className="h-4 w-4 text-purple-600" />
+                      <span>Admin Panel</span>
+                    </Link>
+                  )}
+
+                  {/* Super Admin Panel Link */}
+                  {(user as any)?.isSuperAdmin && (
+                    <Link to="/super-admin" className={getNavItemClass("/super-admin")}>
+                      <LayoutDashboard className="h-4 w-4 text-indigo-600" />
+                      <span>Super Admin</span>
+                    </Link>
+                  )}
+
+                  {/* Profile */}
+                  <Link to="/profileuser" className={getNavItemClass("/profileuser")}>
+                    <MdPerson className="h-4 w-4 text-red-600" />
+                    <span>{(user as any)?.name || "Profile"}</span>
+                  </Link>
+
+                  {/* Notifications Bell */}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/notifications')}
+                    aria-label="Notifications"
+                    className="relative flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
+                  >
+                    <Bell size={17} />
+                    {unreadCount > 0 && (
+                      <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-black text-white shadow-xs">
+                        {unreadCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* Logout Button */}
+                  <button
+                    onClick={() => setShowLogoutDialog(true)}
+                    className="flex items-center gap-2 px-4 py-2 rounded-2xl border border-rose-200 bg-rose-50 text-rose-600 text-sm font-bold transition hover:bg-rose-100"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    <span>Logout</span>
+                  </button>
+                </>
+              ) : (
+                <div className="flex items-center gap-3">
+                  <Link
+                    to="/login"
+                    className="px-5 py-2.5 rounded-2xl border border-slate-200 bg-white text-slate-800 text-xs font-bold transition hover:bg-slate-50 shadow-xs"
+                  >
+                    Login
+                  </Link>
+                  <Link
+                    to="/register"
+                    className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 text-white text-xs font-black shadow-md shadow-red-500/20 transition hover:scale-[1.02] active:scale-[0.98]"
+                  >
+                    Register
+                  </Link>
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
-    )}
-  </>
+      </nav>
+
+      {showLogoutDialog && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center px-6 backdrop-blur-md"
+          style={{ backgroundColor: 'rgba(7, 15, 25, 0.65)' }}
+          onClick={() => setShowLogoutDialog(false)}>
+          {isSeller ? (
+            <div className="w-full max-w-sm bg-slate-900 border border-teal-500/30 rounded-3xl overflow-hidden shadow-2xl shadow-teal-950/60 p-6 text-white"
+              onClick={e => e.stopPropagation()}>
+              <div className="flex items-center gap-3.5 mb-3">
+                <div className="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center flex-shrink-0 text-rose-400">
+                  <LogOut size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-white tracking-tight">Log Out</h3>
+                  <p className="text-[11px] text-teal-200/60 font-medium">Partner Workspace Session</p>
+                </div>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed mb-6">
+                Are you sure you want to log out from your seller workspace account?
+              </p>
+              <div className="flex items-center gap-3">
+                <button type="button" onClick={() => setShowLogoutDialog(false)}
+                  className="flex-1 h-11 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors">
+                  Cancel
+                </button>
+                <button type="button" onClick={handleLogout}
+                  className="flex-1 h-11 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 shadow-lg shadow-rose-900/40 transition-all">
+                  Log Out
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="w-full max-w-xs bg-white rounded-2xl overflow-hidden shadow-2xl"
+              onClick={e => e.stopPropagation()}>
+              <div className="px-5 pt-5 pb-3 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-red-50 flex items-center justify-center flex-shrink-0">
+                  <LogOut className="text-red-500" size={17} />
+                </div>
+                <p className="text-[15px] font-bold text-gray-900">Log Out</p>
+              </div>
+              <p className="px-5 pb-4 text-[13px] text-gray-500">
+                Are you sure you want to log out from your account?
+              </p>
+              <div className="flex gap-2 px-5 pb-5">
+                <button type="button" onClick={() => setShowLogoutDialog(false)}
+                  className="flex-1 h-10 rounded-xl text-[13px] font-semibold bg-gray-100 text-gray-600">
+                  Cancel
+                </button>
+                <button type="button" onClick={handleLogout}
+                  className="flex-1 h-10 rounded-xl text-[13px] font-semibold text-white bg-red-500">
+                  Log Out
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 

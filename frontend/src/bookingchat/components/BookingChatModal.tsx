@@ -49,6 +49,7 @@ const BookingChatModal: React.FC<BookingChatModalProps> = ({
   const unreadChangeRef = useRef(onUnreadCountChange);
   const activeRequestRef = useRef(0);
   const lastLoadedBookingRef = useRef<string | null>(null);
+  const msgPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const currentUserId = currentUser?.id || null;
   const currentUserName = currentUser?.name || "You";
@@ -130,11 +131,29 @@ const BookingChatModal: React.FC<BookingChatModalProps> = ({
       }
     })();
 
+    // 3s polling fallback — ensures messages arrive even if socket event is dropped
+    if (msgPollRef.current) clearInterval(msgPollRef.current);
+    msgPollRef.current = setInterval(async () => {
+      if (!bookingId) return;
+      try {
+        const pollRes = await getBookingChatConversation(bookingId);
+        const incoming = pollRes?.messages || [];
+        if (!incoming.length) return;
+        setMessages(prev => {
+          const ids = new Set(prev.filter(m => !m._id.startsWith("temp-")).map(m => m._id));
+          const fresh = incoming.filter((m: BookingChatMessage) => !ids.has(m._id));
+          if (!fresh.length) return prev;
+          return [...prev.filter(m => !m._id.startsWith("temp-")), ...fresh];
+        });
+      } catch { /* non-fatal */ }
+    }, 3000);
+
     return () => {
       cancelled = true;
       cleanupMessage?.();
       cleanupError?.();
       leaveBookingChatRoom(bookingId);
+      if (msgPollRef.current) clearInterval(msgPollRef.current);
     };
   }, [bookingId, currentRole, currentUser?.token, currentUserId, currentUserName, isOpen]);
 

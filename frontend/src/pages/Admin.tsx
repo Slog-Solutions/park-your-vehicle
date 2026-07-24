@@ -2,15 +2,40 @@
 import React, { useEffect, useState } from "react";
 import api from "../utils/api";
 import Notification from "./Notification";
+import CouponPage from "./superadmin/Coupon";
+import Banners from "./superadmin/Banners";
+import StatePricing from "./superadmin/StatePricing";
+import AdminSupportTickets from "./superadmin/AdminSupportTickets";
+import Action from "./superadmin/Action";
+import MakeCaptain from "./superadmin/MakeCaptain";
+import PayIn from "./superadmin/PayIn";
+import PaymentDetail from "./superadmin/PaymentDetail";
+import Partners from "./superadmin/Partners";
 
 import {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, StatCard} from "../card/admin/UserCard";
-// import MakeCaptain from "./MakeCaptain";
+
 
 export default function AdminDashboard() {
 const [disableUserModal, setDisableUserModal] = useState<any>(null);
 const [disableReason, setDisableReason] = useState("");
 const [disableDuration, setDisableDuration] = useState("");
 
+
+
+
+  const currentUser = (() => {
+    try { return JSON.parse(localStorage.getItem("user") || "{}"); }
+    catch { return {}; }
+  })();
+  const isSuperAdmin = Boolean(currentUser?.isSuperAdmin);
+
+  const superAdminOnlyTabs = ["banners", "statepricing", "action", "makecaptain", "payin", "paymentdetail", "partners"];
+  const visibleSidebarItems = sidebarItems.filter((item) => {
+    if (superAdminOnlyTabs.includes(item.id)) {
+      return isSuperAdmin;
+    }
+    return true;
+  });
 
   const [tab, setTab] = useState("dashboard");
   const [users, setUsers] = useState<any[]>([]);
@@ -180,32 +205,14 @@ const fetchUsers = async () => {
   useEffect(() => {
     const fetchDashboardStats = async () => {
       try {
-const res = await api.get("/admin/dashboard-stats");
-
-setDashboardStats(res.data);
-
-        const allUsers = usersRes.data.users || [];
-        const allBookings = bookingsRes.data.bookings || [];
-        const allSpaces = spacesRes.data.spaces || [];
-
-        const totalUsers = allUsers.length;
-        const totalCaptains = allUsers.filter((u: any) => u.isCaptain).length;
-        const totalBookings = allBookings.length;
-        const totalSpaces = allSpaces.length;
-        const activeBookings = allBookings.filter((booking: any) =>
-          ["confirmed", "pending", "accepted"].includes((booking.status || "").toLowerCase())
-        ).length;
-        const totalRevenue = allBookings
-          .filter((booking: any) => (booking.status || "").toLowerCase() === "completed")
-          .reduce((sum: number, booking: any) => sum + (Number(booking.totalPrice) || 0), 0);
-
+        const res = await api.get("/admin/dashboard-stats");
         setDashboardStats({
-          totalUsers,
-          totalCaptains,
-          totalBookings,
-          totalSpaces,
-          activeBookings,
-          revenue: totalRevenue,
+          totalUsers: res.data.totalUsers || 0,
+          totalCaptains: res.data.totalCaptains || 0,
+          totalBookings: res.data.totalBookings || 0,
+          totalSpaces: res.data.totalSpaces || 0,
+          activeBookings: res.data.activeBookings || 0,
+          revenue: res.data.revenue || 0,
         });
       } catch (err) {
         console.error("Error fetching dashboard stats:", err);
@@ -1235,12 +1242,35 @@ const handleEnableUser = async (userId: string) => {
         );
       }
 
+      case "coupon":
+        return <CouponPage />;
+
+      case "banners":
+        return <Banners />;
+
+      case "statepricing":
+        return <StatePricing />;
+
+      case "tickets":
+        return <AdminSupportTickets />;
+
+      case "action":
+        return <Action />;
+
+      case "makecaptain":
+        return <MakeCaptain />;
+
       case "notification":
         return <Notification />;
 
-        
-      // case "makecaptain":
-      //   return <MakeCaptain />;
+      case "payin":
+        return <PayIn />;
+
+      case "paymentdetail":
+        return <PaymentDetail />;
+
+      case "partners":
+        return <Partners />;
 
       default:
         return <DashboardContent />;
@@ -1276,7 +1306,7 @@ const handleEnableUser = async (userId: string) => {
           </div>
           <nav className="flex-1 px-4 py-6">
             <div className="space-y-2">
-              {sidebarItems.map((item) => (
+              {visibleSidebarItems.map((item) => (
                 <button
                   key={item.id}
                   onClick={() => setTab(item.id)}
