@@ -588,6 +588,8 @@ export default function VehicleDetails() {
 
   const [isHoldModalOpen, setIsHoldModalOpen] = useState(false);
   const [holdReservationId, setHoldReservationId] = useState<string | null>(null);
+  const [isBooking, setIsBooking] = useState(false);
+  const isBookingRef = useRef(false); // synchronous guard against double-submit
 
   const handleHoldSlot = async () => {
     if (!validateForm() || !startDT || !endDT) return;
@@ -610,7 +612,11 @@ export default function VehicleDetails() {
   };
 
   const executeBooking = async () => {
-    setLoading(true);
+    // Synchronous guard: block any second click before React re-renders/disables.
+    if (isBookingRef.current) return;
+    if (!holdReservationId) { alert('Your slot hold has expired. Please reserve the slot again.'); setIsHoldModalOpen(false); return; }
+    isBookingRef.current = true;
+    setIsBooking(true);
     try {
       const res = await fetch(`${import.meta.env.VITE_BASE_URL}/api/booking`, {
         method: 'POST',
@@ -627,18 +633,23 @@ export default function VehicleDetails() {
           chassisNumber: selectedVehicle.chassisNumber,
           durationType,
           status: 'confirmed',
-          reservationId: holdReservationId, // Pass the hold ID so backend converts it
+          reservationId: holdReservationId, // hold is consumed atomically by the backend
         }),
       });
       const text = await res.text();
       let data: any;
       try { data = JSON.parse(text); } catch { data = { message: text }; }
       if (!res.ok) { alert(`Error: ${data.message || res.statusText}`); return; }
-      
+
+      // Success (or idempotent duplicate) — the hold is now spent.
+      setHoldReservationId(null);
       setIsHoldModalOpen(false);
       navigate('/bookings', { state: { referenceId: data.booking?._id ?? data.referenceId } });
     } catch { alert('An error occurred. Please try again.'); }
-    finally { setLoading(false); }
+    finally {
+      isBookingRef.current = false;
+      setIsBooking(false);
+    }
   };
 
   const cancelHoldSlot = async () => {
@@ -1057,12 +1068,13 @@ export default function VehicleDetails() {
         </div>
       )}
       {/* ── Hold Modal ────────────────────────────────────────────────── */}
-      <HoldModal 
-        isOpen={isHoldModalOpen} 
-        onClose={cancelHoldSlot} 
-        onConfirm={executeBooking} 
-        vehicleName={`${selectedVehicle?.make} ${selectedVehicle?.model}`} 
-        amount={Number(calculatedTotal)} 
+      <HoldModal
+        isOpen={isHoldModalOpen}
+        onClose={cancelHoldSlot}
+        onConfirm={executeBooking}
+        vehicleName={`${selectedVehicle?.make} ${selectedVehicle?.model}`}
+        amount={Number(calculatedTotal)}
+        isSubmitting={isBooking}
       />
     </div>
   );

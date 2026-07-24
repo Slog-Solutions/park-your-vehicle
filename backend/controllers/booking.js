@@ -302,7 +302,8 @@ export const createBooking = async (req, res) => {
       contactNumber,
       chassisNumber,
       durationType, // "hourly" | "day" | "pass"
-      passType      // "weekly" | "monthly"
+      passType,     // "weekly" | "monthly"
+      reservationId // hold produced by holdSlot; consumed atomically below
     } = req.body;
 
     if (!parkingSpaceId) return res.status(400).json({ message: 'parkingSpaceId required' });
@@ -327,48 +328,89 @@ export const createBooking = async (req, res) => {
 
     const capacity = getCapacity(parkingSpace, vehicleType);
 
-    // Lock for overlapping check
-    const lockKey = `lock:parking:${parkingSpace._id}:${vehicleType}`;
-    
-    await withLock(lockKey, 5000, async () => {
-      const bufferMs = 60 * 1000;
-      const searchEnd = new Date(parsedEnd.getTime() + bufferMs);
+    // ── Idempotent slot allocation ───────────────────────────────────────────
+    // The buyer flow first holds a slot (holdSlot -> Reservation) and passes the
+    // reservationId here. We atomically flip that hold held -> confirmed so a
+    // double-submit / retry can NEVER create more than one booking, and the
+    // user's own pending bookings are not re-counted as overlaps. When there is
+    // no reservationId (non-buyer / legacy callers) we fall back to a locked
+    // capacity check.
+    let consumedReservation = null;
+    if (reservationId) {
+      const now = new Date();
+      consumedReservation = await Reservation.findOneAndUpdate(
+        {
+          _id: reservationId,
+          user: req.user._id,
+          status: { $in: ['held_soft', 'held_hard'] },
+          expiresAt: { $gt: now },
+        },
+        { status: 'confirmed' },
+        { new: true }
+      );
 
-      const overlappingCount = await Booking.countDocuments({
-        parkingSpace: parkingSpace._id,
-        vehicleType: vehicleType,
-        $or: [
-          { status: 'overdue' },
-          { bookingType: 'walkin', paymentMode: 'pay_out', status: 'active' },
-          {
-            status: { $in: ['pending', 'accepted', 'confirmed', 'active'] },
-            paymentStatus: 'paid',
-            startTime: { $lt: searchEnd },
-            sessionEndAt: { $gt: parsedStart },
-          },
-          {
-            status: { $in: ['pending', 'accepted', 'confirmed', 'active'] },
-            paymentStatus: 'pending',
-            createdAt: { $gt: new Date(Date.now() - 90 * 1000) },
-            startTime: { $lt: searchEnd },
-            sessionEndAt: { $gt: parsedStart },
-          },
-        ],
-      });
-
-      const activeReservations = await Reservation.countDocuments({
-        parkingSpace: parkingSpace._id,
-        startTime: { $lt: searchEnd },
-        endTime: { $gt: parsedStart },
-        status: { $in: ["held_soft", "held_hard"] },
-        expiresAt: { $gt: new Date() },
-        user: { $ne: req.user._id } // exclude user's own reservation from count
-      });
-
-      if (overlappingCount + activeReservations >= capacity) {
-        throw new Error('No slots available for the selected time interval');
+      if (!consumedReservation) {
+        // The hold could not be claimed. Distinguish duplicate submit vs expiry.
+        const existing = await Reservation.findOne({ _id: reservationId, user: req.user._id });
+        if (existing?.bookingId) {
+          const existingBooking = await Booking.findById(existing.bookingId);
+          if (existingBooking) {
+            // Duplicate submit for the same hold — return the original booking.
+            return res.status(200).json({
+              message: 'Booking already created',
+              booking: existingBooking,
+              referenceId: existingBooking._id,
+            });
+          }
+        }
+        if (existing && existing.status === 'confirmed') {
+          return res.status(409).json({ message: 'Booking is already being processed. Please wait a moment.' });
+        }
+        return res.status(400).json({ message: 'Your slot hold has expired. Please reserve the slot again.' });
       }
-    });
+    } else {
+      // Fallback: no prior hold — validate capacity under a lock.
+      const lockKey = `lock:parking:${parkingSpace._id}:${vehicleType}`;
+      await withLock(lockKey, 5000, async () => {
+        const bufferMs = 60 * 1000;
+        const searchEnd = new Date(parsedEnd.getTime() + bufferMs);
+
+        const overlappingCount = await Booking.countDocuments({
+          parkingSpace: parkingSpace._id,
+          vehicleType: vehicleType,
+          $or: [
+            { status: 'overdue' },
+            { bookingType: 'walkin', paymentMode: 'pay_out', status: 'active' },
+            {
+              status: { $in: ['pending', 'accepted', 'confirmed', 'active'] },
+              paymentStatus: 'paid',
+              startTime: { $lt: searchEnd },
+              sessionEndAt: { $gt: parsedStart },
+            },
+            {
+              status: { $in: ['pending', 'accepted', 'confirmed', 'active'] },
+              paymentStatus: 'pending',
+              createdAt: { $gt: new Date(Date.now() - 90 * 1000) },
+              startTime: { $lt: searchEnd },
+              sessionEndAt: { $gt: parsedStart },
+            },
+          ],
+        });
+
+        const activeReservations = await Reservation.countDocuments({
+          parkingSpace: parkingSpace._id,
+          startTime: { $lt: searchEnd },
+          endTime: { $gt: parsedStart },
+          status: { $in: ["held_soft", "held_hard"] },
+          expiresAt: { $gt: new Date() },
+          user: { $ne: req.user._id } // exclude user's own reservation from count
+        });
+
+        if (overlappingCount + activeReservations >= capacity) {
+          throw new Error('No slots available for the selected time interval');
+        }
+      });
+    }
 
 // Resolve active pricing (base or pricingOverride)
 const basePricing = parkingSpace.pricing || {};
@@ -493,7 +535,25 @@ if (durationType === "pass") {
   );
 }
 
-    await booking.save();
+    try {
+      await booking.save();
+    } catch (saveErr) {
+      // Booking failed to persist — release the hold so the user can retry.
+      if (consumedReservation) {
+        await Reservation.findByIdAndUpdate(consumedReservation._id, {
+          status: 'held_soft',
+          expiresAt: new Date(Date.now() + 90 * 1000),
+        }).catch(() => {});
+      }
+      throw saveErr;
+    }
+
+    // Link the consumed hold to the booking so any duplicate submit for the
+    // same reservation returns this exact booking instead of creating another.
+    if (consumedReservation) {
+      await Reservation.findByIdAndUpdate(consumedReservation._id, { bookingId: booking._id }).catch(() => {});
+    }
+
 await sendNotificationToUser(
   booking,
   "Booking Created",

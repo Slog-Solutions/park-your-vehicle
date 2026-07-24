@@ -7,9 +7,10 @@ interface HoldModalProps {
   onConfirm: () => void;
   vehicleName: string;
   amount: number;
+  isSubmitting?: boolean;
 }
 
-export default function HoldModal({ isOpen, onClose, onConfirm, vehicleName, amount }: HoldModalProps) {
+export default function HoldModal({ isOpen, onClose, onConfirm, vehicleName, amount, isSubmitting = false }: HoldModalProps) {
   const [timeLeft, setTimeLeft] = useState(90);
 
   useEffect(() => {
@@ -79,14 +80,24 @@ export default function HoldModal({ isOpen, onClose, onConfirm, vehicleName, amo
 
           <button
             onClick={onConfirm}
-            className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl text-white font-bold text-lg transition-transform active:scale-95"
+            disabled={isSubmitting}
+            className={`w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl text-white font-bold text-lg transition-transform ${isSubmitting ? 'opacity-70 cursor-not-allowed' : 'active:scale-95'}`}
             style={{
               background: 'linear-gradient(135deg, #DC2626 0%, #991B1B 100%)',
               boxShadow: '0 4px 14px rgba(220, 38, 38, 0.3)'
             }}
           >
-            <MdCheckCircle className="text-xl" />
-            Confirm & Book
+            {isSubmitting ? (
+              <>
+                <span className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                Booking…
+              </>
+            ) : (
+              <>
+                <MdCheckCircle className="text-xl" />
+                Confirm & Book
+              </>
+            )}
           </button>
         </div>
       </div>
