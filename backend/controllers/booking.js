@@ -1323,6 +1323,22 @@ export const getProviderBookings = async (req, res) => {
       bookingQuery.bookingType = bookingType;
     }
 
+    const search = (req.query.search || req.query.q || '').trim();
+    if (search) {
+      const searchRegex = new RegExp(search.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'), 'i');
+      bookingQuery.$and = [
+        {
+          $or: [
+            { vehicleNumber: searchRegex },
+            { customerName: searchRegex },
+            { contactNumber: searchRegex },
+            { vehicleModel: searchRegex },
+            { parkingSpaceTitle: searchRegex }
+          ]
+        }
+      ];
+    }
+
     // populate the *title* from ParkingSpace (schema uses 'title')
     const bookingFind = Booking.find(bookingQuery)
       .populate('user', 'name email contactNumber')
@@ -1513,6 +1529,8 @@ const text =
     res.status(500).json({ message: 'Failed to fetch provider bookings', error: err.message });
   }
 };
+
+export const getWalkInBookings = getProviderBookings;
 
 export const updateBookingStatus = async (req, res) => {
   try {

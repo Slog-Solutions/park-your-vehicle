@@ -33,6 +33,7 @@ import {
   getBookingById,
   deleteById,
   getProviderBookings,
+  getWalkInBookings,
   generateOTP,
   verifyOTP,
   verifySecondOtp,

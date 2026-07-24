@@ -117,6 +117,7 @@ const WalkInList = () => {
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [sortKey, setSortKey] = useState<SortKey>("checkin");
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
   const calendarDays = React.useMemo(() => {
     const days = [];
@@ -427,16 +428,40 @@ const WalkInList = () => {
   /* ── derived ── */
   const filtered = bookings
     .filter((b) => {
-      // 1. Status Filter
+      // 1. Search Query Filter (vehicleNumber, customerName/user name, contactNumber/user phone, vehicleModel, parkingSpaceTitle)
+      if (searchQuery.trim()) {
+        const query = searchQuery.trim().toLowerCase();
+        const vehicleNum = (b.vehicleNumber || "").toLowerCase();
+        const custName = (b.customerName || b.user?.name || "").toLowerCase();
+        const phone = (b.contactNumber || b.user?.phone || "").toLowerCase();
+        const model = (b.vehicleModel || "").toLowerCase();
+        const spaceTitle = (b.parkingSpaceTitle || b.parkingSpace?.title || "").toLowerCase();
+
+        const matches =
+          vehicleNum.includes(query) ||
+          custName.includes(query) ||
+          phone.includes(query) ||
+          model.includes(query) ||
+          spaceTitle.includes(query);
+
+        if (!matches) return false;
+      }
+
+      // 2. Status Filter
       if (filter !== "all" && b.status !== filter) return false;
 
-      // 2. Date Filter
-      const bDate = b.startTime ? new Date(b.startTime) : new Date(b.createdAt);
-      return (
-        bDate.getDate() === selectedDate.getDate() &&
-        bDate.getMonth() === selectedDate.getMonth() &&
-        bDate.getFullYear() === selectedDate.getFullYear()
-      );
+      // 3. Date Filter (enforce when search query is empty)
+      if (!searchQuery.trim()) {
+        const bDate = b.startTime ? new Date(b.startTime) : new Date(b.createdAt);
+        const isSameDate = (
+          bDate.getDate() === selectedDate.getDate() &&
+          bDate.getMonth() === selectedDate.getMonth() &&
+          bDate.getFullYear() === selectedDate.getFullYear()
+        );
+        if (!isSameDate) return false;
+      }
+
+      return true;
     })
     .sort((a, b) => {
       if (sortKey === "checkin") return new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
@@ -447,13 +472,31 @@ const WalkInList = () => {
   const counts = STATUS_FILTERS.reduce(
     (acc, f) => {
       const statusBookings = bookings.filter((b) => {
-        const bDate = b.startTime ? new Date(b.startTime) : new Date(b.createdAt);
-        const matchesDate = (
-          bDate.getDate() === selectedDate.getDate() &&
-          bDate.getMonth() === selectedDate.getMonth() &&
-          bDate.getFullYear() === selectedDate.getFullYear()
-        );
-        if (!matchesDate) return false;
+        if (searchQuery.trim()) {
+          const query = searchQuery.trim().toLowerCase();
+          const vehicleNum = (b.vehicleNumber || "").toLowerCase();
+          const custName = (b.customerName || b.user?.name || "").toLowerCase();
+          const phone = (b.contactNumber || b.user?.phone || "").toLowerCase();
+          const model = (b.vehicleModel || "").toLowerCase();
+          const spaceTitle = (b.parkingSpaceTitle || b.parkingSpace?.title || "").toLowerCase();
+
+          const matches =
+            vehicleNum.includes(query) ||
+            custName.includes(query) ||
+            phone.includes(query) ||
+            model.includes(query) ||
+            spaceTitle.includes(query);
+
+          if (!matches) return false;
+        } else {
+          const bDate = b.startTime ? new Date(b.startTime) : new Date(b.createdAt);
+          const matchesDate = (
+            bDate.getDate() === selectedDate.getDate() &&
+            bDate.getMonth() === selectedDate.getMonth() &&
+            bDate.getFullYear() === selectedDate.getFullYear()
+          );
+          if (!matchesDate) return false;
+        }
         return f === "all" ? true : b.status === f;
       });
       return { ...acc, [f]: statusBookings.length };
@@ -564,6 +607,29 @@ const WalkInList = () => {
         </div>
       </div>
 
+      {/* 🔍 Search Input Bar */}
+      <div className="relative w-full">
+        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400 text-sm">
+          🔍
+        </div>
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search walk-in bookings by vehicle number, customer name, mobile number..."
+          className="w-full pl-10 pr-20 py-2.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 shadow-sm transition-all font-medium"
+        />
+        {searchQuery && (
+          <button
+            onClick={() => setSearchQuery("")}
+            className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-xs font-bold text-gray-400 hover:text-gray-600 dark:hover:text-white transition-colors"
+            title="Clear search"
+          >
+            ✕ Clear
+          </button>
+        )}
+      </div>
+
       {/* Filter tabs */}
       <div className="flex gap-2 flex-wrap">
         {STATUS_FILTERS.map((f) => (
@@ -585,15 +651,25 @@ const WalkInList = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {filtered.length === 0 ? (
           <div className="col-span-full flex flex-col items-center justify-center py-16 text-center">
-            <div className="w-20 h-20 rounded-2xl bg-teal-50 dark:bg-teal-950/20 border border-teal-100 dark:border-teal-900/30 flex items-center justify-center mb-5 text-4xl">🚶</div>
+            <div className="w-20 h-20 rounded-2xl bg-teal-50 dark:bg-teal-950/20 border border-teal-100 dark:border-teal-900/30 flex items-center justify-center mb-5 text-4xl">🔍</div>
             <h3 className="text-lg font-extrabold text-gray-800 dark:text-gray-200 mb-1.5">
-              No Bookings on {selectedDate.toLocaleDateString("en-US", { day: 'numeric', month: 'short' })}
+              {searchQuery ? `No walk-in bookings match "${searchQuery}"` : `No Bookings on ${selectedDate.toLocaleDateString("en-US", { day: 'numeric', month: 'short' })}`}
             </h3>
-            <p className="text-sm text-gray-400 max-w-xs leading-relaxed">
-              {selectedDate.toDateString() === new Date().toDateString()
+            <p className="text-sm text-gray-400 max-w-xs leading-relaxed mb-3">
+              {searchQuery
+                ? "Try searching with a different vehicle number, customer name, or phone number."
+                : selectedDate.toDateString() === new Date().toDateString()
                 ? "Walk-in bookings for today will appear here once customers arrive."
                 : "No walk-in bookings recorded for this date."}
             </p>
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery("")}
+                className="px-4 py-2 bg-teal-600 text-white font-bold rounded-xl text-xs hover:bg-teal-700 transition-colors"
+              >
+                Clear Search Filter
+              </button>
+            )}
           </div>
         ) : (
           filtered.map((b) => {
