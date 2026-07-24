@@ -145,7 +145,7 @@ export default function EditProfile() {
       {/* ── Header ────────────────────────────────────────────────────────── */}
       <div
         className="relative overflow-hidden flex-shrink-0"
-        style={{ background: 'linear-gradient(135deg, #1f2125 0%, #352121  100%)' }}
+        style={{ background: 'linear-gradient(135deg,  #0f0f0fff 0%, #3a0404ff   100%)' }}
       >
         {/* Decorative circle — top right */}
         <div className="pointer-events-none absolute rounded-full"
@@ -280,7 +280,7 @@ export default function EditProfile() {
             <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
           ) : (
             <span className="flex items-center gap-1.5">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
               Save Changes
             </span>
           )}

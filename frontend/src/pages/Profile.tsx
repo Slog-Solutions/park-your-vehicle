@@ -285,7 +285,7 @@ export default function Profile() {
     <div className="min-h-screen bg-[#F4F6F9] dark:bg-gray-900 md:pb-0 pb-28">
 
       {/* Header */}
-      <div className={`relative overflow-hidden ${isSellerRole ? "bg-[#1B7C63]" : "bg-gradient-to-r from-red-600 via-rose-600 to-red-700"}`}>
+      <div className={`relative overflow-hidden ${isSellerRole ? "bg-[#1B7C63]" : "bg-gradient-to-r from-black via-black-900 to-red-900"}`}>
         <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/[0.07]" />
         <div className="pointer-events-none absolute -bottom-8 left-20 h-28 w-28 rounded-full bg-white/[0.05]" />
 

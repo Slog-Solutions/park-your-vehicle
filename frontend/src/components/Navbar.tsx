@@ -205,182 +205,181 @@ export default function Navbar() {
 
   return (
     <>
-    <nav className="sticky top-0 z-50 w-full border-b border-slate-200/80 bg-white/95 backdrop-blur-2xl text-slate-900 shadow-sm transition-all">
-      <div className="w-full px-4 sm:px-8 lg:px-14">
-        <div className="flex h-16 items-center justify-between gap-4">
-          {/* Brand Logo & Role Badge */}
-          <div className="flex items-center gap-4">
-            <Link to="/" className="flex items-center gap-3 group">
-              <div className="grid h-10 w-10 place-items-center rounded-2xl border border-red-500/20 bg-red-50 text-red-600 shadow-xs group-hover:scale-105 transition-transform">
-                <img className="h-6 w-6 object-contain" src={logoUrl} alt="ParkYourVehicles" />
-              </div>
-              <span className="text-lg font-black tracking-tight text-slate-900">
-                ParkYourVehicles
-              </span>
-            </Link>
+      <nav className="sticky top-0 z-50 w-full border-b border-slate-200/80 bg-white/95 backdrop-blur-2xl text-slate-900 shadow-sm transition-all">
+        <div className="w-full px-4 sm:px-8 lg:px-14">
+          <div className="flex h-16 items-center justify-between gap-4">
+            {/* Brand Logo & Role Badge */}
+            <div className="flex items-center gap-4">
+              <Link to="/" className="flex items-center gap-3 group">
+                <div className="grid h-10 w-10 place-items-center rounded-2xl border border-red-500/20 bg-red-50 text-red-600 shadow-xs group-hover:scale-105 transition-transform">
+                  <img className="h-6 w-6 object-contain" src={logoUrl} alt="ParkYourVehicles" />
+                </div>
+                <span className="text-lg font-black tracking-tight text-slate-900">
+                  ParkYourVehicles
+                </span>
+              </Link>
 
-            {isAuthenticated && (
-              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border backdrop-blur-md ${
-                role === 'seller'
-                  ? 'bg-teal-50 text-teal-700 border-teal-200'
-                  : 'bg-rose-50 text-rose-700 border-rose-200'
-              }`}>
-                <span className={`h-1.5 w-1.5 rounded-full ${role === 'seller' ? 'bg-teal-500' : 'bg-rose-500'} animate-pulse`} />
-                {role === 'seller' ? 'Partner Host' : 'Driver'}
-              </span>
-            )}
-          </div>
+              {isAuthenticated && (
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border backdrop-blur-md ${role === 'seller'
+                    ? 'bg-teal-50 text-teal-700 border-teal-200'
+                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                  }`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${role === 'seller' ? 'bg-teal-500' : 'bg-rose-500'} animate-pulse`} />
+                  {role === 'seller' ? 'Seller' : 'Buyer'}
+                </span>
+              )}
+            </div>
 
-          {/* Desktop Right Nav Items */}
-          <div className="hidden lg:flex items-center gap-3">
-            {/* Blog Link */}
-            <Link to="/blogs" className={getNavItemClass("/blogs")}>
-              <span>Blog</span>
-            </Link>
+            {/* Desktop Right Nav Items */}
+            <div className="hidden lg:flex items-center gap-3">
+              {/* Blog Link */}
+              <Link to="/blogs" className={getNavItemClass("/blogs")}>
+                <span>Blog</span>
+              </Link>
 
-            {isAuthenticated ? (
-              <>
-                {/* Home */}
-                <Link to="/" className={getNavItemClass("/")}>
-                  <MdHome className="h-4 w-4 text-red-600" />
-                  <span>Home</span>
-                </Link>
-
-                {/* Register Space for sellers */}
-                {!shouldShowKYC && role === "seller" && (
-                  <Link to="/register-parking" className={getNavItemClass("/register-parking")}>
-                    <MdMap className="h-4 w-4 text-teal-600" />
-                    <span>Register Space</span>
+              {isAuthenticated ? (
+                <>
+                  {/* Home */}
+                  <Link to="/" className={getNavItemClass("/")}>
+                    <MdHome className="h-4 w-4 text-red-600" />
+                    <span>Home</span>
                   </Link>
-                )}
 
-                {/* Bookings for buyers */}
-                {role === "buyer" && (
-                  <Link to="/bookings" className={getNavItemClass("/bookings")}>
-                    <MdCalendarMonth className="h-4 w-4 text-rose-600" />
-                    <span>My Bookings</span>
-                  </Link>
-                )}
-
-                {/* Dashboard for sellers */}
-                {role === "seller" && (
-                  <button
-                    onClick={() => navigate('/dashboard?page=dashboard')}
-                    className={location.pathname.includes('/dashboard') ? "bg-slate-100 text-teal-600 font-bold border border-slate-200/90 rounded-xl px-3.5 py-2 shadow-xs transition-all flex items-center gap-2" : "text-slate-700 hover:text-slate-900 hover:bg-slate-100/70 rounded-xl px-3.5 py-2 transition-all font-semibold text-sm flex items-center gap-2"}
-                  >
-                    <MdDashboard className="h-4 w-4 text-teal-600" />
-                    <span>Dashboard</span>
-                  </button>
-                )}
-
-                {/* Profile */}
-                <Link to="/profileuser" className={getNavItemClass("/profileuser")}>
-                  <MdPerson className="h-4 w-4 text-red-600" />
-                  <span>{(user as any)?.name || "Profile"}</span>
-                </Link>
-
-                {/* Notifications Bell */}
-                <button
-                  type="button"
-                  onClick={() => navigate('/notifications')}
-                  aria-label="Notifications"
-                  className="relative flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
-                >
-                  <Bell size={17} />
-                  {unreadCount > 0 && (
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-black text-white shadow-xs">
-                      {unreadCount}
-                    </span>
+                  {/* Register Space for sellers */}
+                  {!shouldShowKYC && role === "seller" && (
+                    <Link to="/register-parking" className={getNavItemClass("/register-parking")}>
+                      <MdMap className="h-4 w-4 text-teal-600" />
+                      <span>Register Space</span>
+                    </Link>
                   )}
-                </button>
 
-                {/* Logout Button */}
-                <button
-                  onClick={() => setShowLogoutDialog(true)}
-                  className="flex items-center gap-2 px-4 py-2 rounded-2xl border border-rose-200 bg-rose-50 text-rose-600 text-sm font-bold transition hover:bg-rose-100"
-                >
-                  <LogOut className="h-4 w-4" />
-                  <span>Logout</span>
-                </button>
-              </>
-            ) : (
-              <div className="flex items-center gap-3">
-                <Link
-                  to="/login"
-                  className="px-5 py-2.5 rounded-2xl border border-slate-200 bg-white text-slate-800 text-xs font-bold transition hover:bg-slate-50 shadow-xs"
-                >
-                  Login
-                </Link>
-                <Link
-                  to="/register"
-                  className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 text-white text-xs font-black shadow-md shadow-red-500/20 transition hover:scale-[1.02] active:scale-[0.98]"
-                >
-                  Register
-                </Link>
-              </div>
-            )}
+                  {/* Bookings for buyers */}
+                  {role === "buyer" && (
+                    <Link to="/bookings" className={getNavItemClass("/bookings")}>
+                      <MdCalendarMonth className="h-4 w-4 text-rose-600" />
+                      <span>My Bookings</span>
+                    </Link>
+                  )}
+
+                  {/* Dashboard for sellers */}
+                  {role === "seller" && (
+                    <button
+                      onClick={() => navigate('/dashboard?page=dashboard')}
+                      className={location.pathname.includes('/dashboard') ? "bg-slate-100 text-teal-600 font-bold border border-slate-200/90 rounded-xl px-3.5 py-2 shadow-xs transition-all flex items-center gap-2" : "text-slate-700 hover:text-slate-900 hover:bg-slate-100/70 rounded-xl px-3.5 py-2 transition-all font-semibold text-sm flex items-center gap-2"}
+                    >
+                      <MdDashboard className="h-4 w-4 text-teal-600" />
+                      <span>Dashboard</span>
+                    </button>
+                  )}
+
+                  {/* Profile */}
+                  <Link to="/profileuser" className={getNavItemClass("/profileuser")}>
+                    <MdPerson className="h-4 w-4 text-red-600" />
+                    <span>{(user as any)?.name || "Profile"}</span>
+                  </Link>
+
+                  {/* Notifications Bell */}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/notifications')}
+                    aria-label="Notifications"
+                    className="relative flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
+                  >
+                    <Bell size={17} />
+                    {unreadCount > 0 && (
+                      <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-black text-white shadow-xs">
+                        {unreadCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* Logout Button */}
+                  <button
+                    onClick={() => setShowLogoutDialog(true)}
+                    className="flex items-center gap-2 px-4 py-2 rounded-2xl border border-rose-200 bg-rose-50 text-rose-600 text-sm font-bold transition hover:bg-rose-100"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    <span>Logout</span>
+                  </button>
+                </>
+              ) : (
+                <div className="flex items-center gap-3">
+                  <Link
+                    to="/login"
+                    className="px-5 py-2.5 rounded-2xl border border-slate-200 bg-white text-slate-800 text-xs font-bold transition hover:bg-slate-50 shadow-xs"
+                  >
+                    Login
+                  </Link>
+                  <Link
+                    to="/register"
+                    className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 text-white text-xs font-black shadow-md shadow-red-500/20 transition hover:scale-[1.02] active:scale-[0.98]"
+                  >
+                    Register
+                  </Link>
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
-    </nav>
+      </nav>
 
-    {showLogoutDialog && (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center px-6 backdrop-blur-md"
-        style={{ backgroundColor: 'rgba(7, 15, 25, 0.65)' }}
-        onClick={() => setShowLogoutDialog(false)}>
-        {isSeller ? (
-          <div className="w-full max-w-sm bg-slate-900 border border-teal-500/30 rounded-3xl overflow-hidden shadow-2xl shadow-teal-950/60 p-6 text-white"
-            onClick={e => e.stopPropagation()}>
-            <div className="flex items-center gap-3.5 mb-3">
-              <div className="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center flex-shrink-0 text-rose-400">
-                <LogOut size={20} />
+      {showLogoutDialog && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center px-6 backdrop-blur-md"
+          style={{ backgroundColor: 'rgba(7, 15, 25, 0.65)' }}
+          onClick={() => setShowLogoutDialog(false)}>
+          {isSeller ? (
+            <div className="w-full max-w-sm bg-slate-900 border border-teal-500/30 rounded-3xl overflow-hidden shadow-2xl shadow-teal-950/60 p-6 text-white"
+              onClick={e => e.stopPropagation()}>
+              <div className="flex items-center gap-3.5 mb-3">
+                <div className="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center flex-shrink-0 text-rose-400">
+                  <LogOut size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-white tracking-tight">Log Out</h3>
+                  <p className="text-[11px] text-teal-200/60 font-medium">Partner Workspace Session</p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-base font-extrabold text-white tracking-tight">Log Out</h3>
-                <p className="text-[11px] text-teal-200/60 font-medium">Partner Workspace Session</p>
+              <p className="text-xs text-slate-300 leading-relaxed mb-6">
+                Are you sure you want to log out from your seller workspace account?
+              </p>
+              <div className="flex items-center gap-3">
+                <button type="button" onClick={() => setShowLogoutDialog(false)}
+                  className="flex-1 h-11 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors">
+                  Cancel
+                </button>
+                <button type="button" onClick={handleLogout}
+                  className="flex-1 h-11 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 shadow-lg shadow-rose-900/40 transition-all">
+                  Log Out
+                </button>
               </div>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed mb-6">
-              Are you sure you want to log out from your seller workspace account?
-            </p>
-            <div className="flex items-center gap-3">
-              <button type="button" onClick={() => setShowLogoutDialog(false)}
-                className="flex-1 h-11 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors">
-                Cancel
-              </button>
-              <button type="button" onClick={handleLogout}
-                className="flex-1 h-11 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 shadow-lg shadow-rose-900/40 transition-all">
-                Log Out
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="w-full max-w-xs bg-white rounded-2xl overflow-hidden shadow-2xl"
-            onClick={e => e.stopPropagation()}>
-            <div className="px-5 pt-5 pb-3 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-red-50 flex items-center justify-center flex-shrink-0">
-                <LogOut className="text-red-500" size={17} />
+          ) : (
+            <div className="w-full max-w-xs bg-white rounded-2xl overflow-hidden shadow-2xl"
+              onClick={e => e.stopPropagation()}>
+              <div className="px-5 pt-5 pb-3 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-red-50 flex items-center justify-center flex-shrink-0">
+                  <LogOut className="text-red-500" size={17} />
+                </div>
+                <p className="text-[15px] font-bold text-gray-900">Log Out</p>
               </div>
-              <p className="text-[15px] font-bold text-gray-900">Log Out</p>
+              <p className="px-5 pb-4 text-[13px] text-gray-500">
+                Are you sure you want to log out from your account?
+              </p>
+              <div className="flex gap-2 px-5 pb-5">
+                <button type="button" onClick={() => setShowLogoutDialog(false)}
+                  className="flex-1 h-10 rounded-xl text-[13px] font-semibold bg-gray-100 text-gray-600">
+                  Cancel
+                </button>
+                <button type="button" onClick={handleLogout}
+                  className="flex-1 h-10 rounded-xl text-[13px] font-semibold text-white bg-red-500">
+                  Log Out
+                </button>
+              </div>
             </div>
-            <p className="px-5 pb-4 text-[13px] text-gray-500">
-              Are you sure you want to log out from your account?
-            </p>
-            <div className="flex gap-2 px-5 pb-5">
-              <button type="button" onClick={() => setShowLogoutDialog(false)}
-                className="flex-1 h-10 rounded-xl text-[13px] font-semibold bg-gray-100 text-gray-600">
-                Cancel
-              </button>
-              <button type="button" onClick={handleLogout}
-                className="flex-1 h-10 rounded-xl text-[13px] font-semibold text-white bg-red-500">
-                Log Out
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    )}
-  </>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 

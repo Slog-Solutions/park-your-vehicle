@@ -115,7 +115,7 @@
 //     return booking;
 //   }
 // };
-  
+
 //   useEffect(() => {
 //     let mounted = true;
 
@@ -1664,14 +1664,14 @@ const MyBookings: React.FC = () => {
           return prev.map((b) =>
             b._id === updated._id
               ? {
-                  ...b,
-                  ...updated,
-                  baseAmount: b.baseAmount,
-                  gstAmount: b.gstAmount,
-                  convenienceFee: b.convenienceFee,
-                  handlingFee: b.handlingFee,
-                  lateFee: b.lateFee,
-                }
+                ...b,
+                ...updated,
+                baseAmount: b.baseAmount,
+                gstAmount: b.gstAmount,
+                convenienceFee: b.convenienceFee,
+                handlingFee: b.handlingFee,
+                lateFee: b.lateFee,
+              }
               : b
           );
         });
@@ -1710,43 +1710,43 @@ const MyBookings: React.FC = () => {
         setBookings((prev) => prev.map((b) => (b._id === id ? { ...b, status: "overdue" } : b)));
       });
 
-socketRef.current.on("booking-completed", (payload: any) => {
-  const id = payload?.bookingId;
+      socketRef.current.on("booking-completed", (payload: any) => {
+        const id = payload?.bookingId;
 
-  if (!id) return;
+        if (!id) return;
 
-  setBookings((prev) => {
-    const completedBooking = prev.find((b) => b._id === id);
+        setBookings((prev) => {
+          const completedBooking = prev.find((b) => b._id === id);
 
-    // AUTO OPEN RATING POPUP
-    if (
-      completedBooking &&
-      !completedBooking.buyerRatedSeller
-    ) {
-      setTimeout(() => {
-        setRatingBooking({
-          ...completedBooking,
-          status: "completed",
-        });
+          // AUTO OPEN RATING POPUP
+          if (
+            completedBooking &&
+            !completedBooking.buyerRatedSeller
+          ) {
+            setTimeout(() => {
+              setRatingBooking({
+                ...completedBooking,
+                status: "completed",
+              });
 
-        setRatingValue(5);
-        setRatingComment("");
-        setRatingModalOpen(true);
-      }, 700);
-    }
-
-    return prev.map((b) =>
-      b._id === id
-        ? {
-            ...b,
-            status: "completed",
-            secondOtp: null,
-            secondOtpExpires: null,
+              setRatingValue(5);
+              setRatingComment("");
+              setRatingModalOpen(true);
+            }, 700);
           }
-        : b
-    );
-  });
-});
+
+          return prev.map((b) =>
+            b._id === id
+              ? {
+                ...b,
+                status: "completed",
+                secondOtp: null,
+                secondOtpExpires: null,
+              }
+              : b
+          );
+        });
+      });
     } catch (e) {
       console.warn("socket init failed", e);
     }
@@ -1755,7 +1755,7 @@ socketRef.current.on("booking-completed", (payload: any) => {
       mounted = false;
       try {
         if (socketRef.current) socketRef.current.disconnect();
-      } catch (e) {}
+      } catch (e) { }
     };
   }, []);
 
@@ -1928,7 +1928,7 @@ socketRef.current.on("booking-completed", (payload: any) => {
       const { data } = await api.post(
         '/payment/create-qr',
         { bookingId: booking._id },
-        
+
       );
 
       if (!data.success) throw new Error(data.message || "QR creation failed");
@@ -2319,14 +2319,14 @@ socketRef.current.on("booking-completed", (payload: any) => {
 
   const getStatusAccent = (status?: string) => {
     switch (status) {
-      case 'active':    return '#10B981';
-      case 'overdue':   return '#EF4444';
-      case 'accepted':  return '#3B82F6';
+      case 'active': return '#10B981';
+      case 'overdue': return '#EF4444';
+      case 'accepted': return '#3B82F6';
       case 'confirmed': return '#6366F1';
-      case 'pending':   return '#F59E0B';
+      case 'pending': return '#F59E0B';
       case 'completed': return '#8B5CF6';
       case 'cancelled': return '#9CA3AF';
-      default:          return '#6366F1';
+      default: return '#6366F1';
     }
   };
 
@@ -2359,10 +2359,10 @@ socketRef.current.on("booking-completed", (payload: any) => {
   };
 
   const FILTERS = [
-    { id: 'all',       label: 'All' },
-    { id: 'upcoming',  label: 'Upcoming' },
-    { id: 'active',    label: 'Active' },
-    { id: 'overdue',   label: 'Overdue' },
+    { id: 'all', label: 'All' },
+    { id: 'upcoming', label: 'Upcoming' },
+    { id: 'active', label: 'Active' },
+    { id: 'overdue', label: 'Overdue' },
     { id: 'completed', label: 'Completed' },
     { id: 'cancelled', label: 'Cancelled' },
   ];
@@ -2374,9 +2374,9 @@ socketRef.current.on("booking-completed", (payload: any) => {
   });
 
   const statCounts = {
-    upcoming:  bookings.filter(b => ['pending', 'accepted', 'confirmed'].includes(b.status || '')).length,
-    active:    bookings.filter(b => b.status === 'active').length,
-    overdue:   bookings.filter(b => b.status === 'overdue').length,
+    upcoming: bookings.filter(b => ['pending', 'accepted', 'confirmed'].includes(b.status || '')).length,
+    active: bookings.filter(b => b.status === 'active').length,
+    overdue: bookings.filter(b => b.status === 'overdue').length,
     completed: bookings.filter(b => b.status === 'completed').length,
   };
 
@@ -2431,14 +2431,14 @@ socketRef.current.on("booking-completed", (payload: any) => {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#F0F2F8]">
-        <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #1f2125 0%, #352121 100%)' }}>
+        <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #0f0f0fff 0%, #3a0404ff  100%)' }}>
           <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/[0.07]" />
           <div className="pointer-events-none absolute -bottom-6 left-20 h-24 w-24 rounded-full bg-white/[0.05]" />
           <div className="relative px-5 pb-8 pt-12">
             <h1 className="text-2xl font-black tracking-tight text-white">My Bookings</h1>
             <p className="mt-0.5 text-[12px] text-white/65 font-medium">Track & manage your bookings</p>
             <div className="mt-6 grid grid-cols-4 gap-2">
-              {['Upcoming','Active','Overdue','Done'].map((l) => (
+              {['Upcoming', 'Active', 'Overdue', 'Done'].map((l) => (
                 <div key={l} className="rounded-2xl bg-white/10 border border-white/20 p-3 text-center animate-pulse">
                   <div className="h-6 w-6 rounded-full bg-white/20 mx-auto mb-1" />
                   <div className="h-2 w-10 rounded bg-white/20 mx-auto" />
@@ -2486,7 +2486,7 @@ socketRef.current.on("booking-completed", (payload: any) => {
     <div className="min-h-screen bg-[#F0F2F8] md:pb-0 pb-24">
 
       {/* ── Header with embedded stats ── */}
-      <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #1f2125 0%, #352121 100%)' }}>
+      <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #0f0f0fff 0%, #3a0404ff 100%)' }}>
         <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/[0.07]" />
         <div className="pointer-events-none absolute -bottom-8 left-20 h-28 w-28 rounded-full bg-white/[0.05]" />
         <div className="pointer-events-none absolute right-28 top-10 h-16 w-16 rounded-full bg-white/[0.04]" />
@@ -2506,10 +2506,10 @@ socketRef.current.on("booking-completed", (payload: any) => {
           {/* Stats in header */}
           <div className="grid grid-cols-4 gap-2">
             {([
-              { label: 'Upcoming', count: statCounts.upcoming,  color: '#A5B4FC' },
-              { label: 'Active',   count: statCounts.active,    color: '#6EE7B7' },
-              { label: 'Overdue',  count: statCounts.overdue,   color: '#FCA5A5' },
-              { label: 'Done',     count: statCounts.completed, color: '#DDD6FE' },
+              { label: 'Upcoming', count: statCounts.upcoming, color: '#A5B4FC' },
+              { label: 'Active', count: statCounts.active, color: '#6EE7B7' },
+              { label: 'Overdue', count: statCounts.overdue, color: '#FCA5A5' },
+              { label: 'Done', count: statCounts.completed, color: '#DDD6FE' },
             ] as { label: string; count: number; color: string }[]).map((s) => (
               <div key={s.label} className="flex flex-col items-center gap-1 rounded-2xl bg-white/[0.12] border border-white/[0.18] py-3 px-2">
                 <span className="text-xl font-black leading-none" style={{ color: s.color }}>{s.count}</span>
@@ -2526,11 +2526,10 @@ socketRef.current.on("booking-completed", (payload: any) => {
           const isActive = activeTab === f.id;
           return (
             <button key={f.id} type="button" onClick={() => setActiveTab(f.id)}
-              className={`shrink-0 rounded-full px-4 py-2 text-[12px] font-bold transition-all duration-200 ${
-                isActive
-                  ? 'bg-[#4F46E5] text-white shadow-md shadow-indigo-200/60'
-                  : 'bg-white text-[#6B7280] border border-gray-100 shadow-sm'
-              }`}>
+              className={`shrink-0 rounded-full px-4 py-2 text-[12px] font-bold transition-all duration-200 ${isActive
+                ? 'bg-[#4F46E5] text-white shadow-md shadow-indigo-200/60'
+                : 'bg-white text-[#6B7280] border border-gray-100 shadow-sm'
+                }`}>
               {f.label}
             </button>
           );
@@ -2592,14 +2591,14 @@ socketRef.current.on("booking-completed", (payload: any) => {
 
             const statusBadgeLabel = (() => {
               switch (booking.status) {
-                case 'pending':   return 'Pending';
-                case 'accepted':  return 'Accepted';
+                case 'pending': return 'Pending';
+                case 'accepted': return 'Accepted';
                 case 'confirmed': return 'Confirmed';
-                case 'active':    return 'Active';
-                case 'overdue':   return 'Overdue';
+                case 'active': return 'Active';
+                case 'overdue': return 'Overdue';
                 case 'completed': return 'Completed';
                 case 'cancelled': return 'Cancelled';
-                default:          return booking.status ?? 'Unknown';
+                default: return booking.status ?? 'Unknown';
               }
             })();
 
@@ -2827,7 +2826,7 @@ socketRef.current.on("booking-completed", (payload: any) => {
                       <span className="text-[12px] font-bold" style={{ color: timeLeftColor }}>{timeLeftStr}</span>
                     </div>
                   )}
-                  {(isOverdue || (hasEnded && !['completed','cancelled'].includes(booking.status || ''))) && overdueHours > 0 && (
+                  {(isOverdue || (hasEnded && !['completed', 'cancelled'].includes(booking.status || ''))) && overdueHours > 0 && (
                     <div className="flex items-center gap-2.5 rounded-xl bg-red-50 border border-red-100 px-3.5 py-2.5">
                       <FaExclamationTriangle className="text-red-400 shrink-0 text-xs" />
                       <span className="text-[12px] font-bold text-red-600">Overdue by {overdueHours}h — fine accruing</span>
@@ -2992,7 +2991,7 @@ socketRef.current.on("booking-completed", (payload: any) => {
                     </>
                   )}
 
-                  {['pending','accepted','confirmed'].includes(booking.status ?? '') && canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
+                  {['pending', 'accepted', 'confirmed'].includes(booking.status ?? '') && canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
                     <button type="button" onClick={() => handleCancelBooking(booking)}
                       className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-100 bg-red-50 py-2 text-[11px] font-bold text-red-600 hover:bg-red-100 active:scale-[0.98] transition-all">
                       <FaTimesCircle className="text-xs" />
@@ -3000,13 +2999,13 @@ socketRef.current.on("booking-completed", (payload: any) => {
                     </button>
                   )}
 
-                  {['pending','accepted','confirmed'].includes(booking.status ?? '') && !canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
+                  {['pending', 'accepted', 'confirmed'].includes(booking.status ?? '') && !canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
                     <p className="text-center text-[10px] font-semibold text-red-400 py-0.5">
                       Cancellation not available within 1h of start
                     </p>
                   )}
 
-                  {booking.paymentStatus === 'paid' && !['cancelled','completed'].includes(booking.status || '') && !isBookingActive && (
+                  {booking.paymentStatus === 'paid' && !['cancelled', 'completed'].includes(booking.status || '') && !isBookingActive && (
                     <button type="button" onClick={() => handleTrackNow(booking)}
                       className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                       style={{ background: 'linear-gradient(135deg, #059669, #10B981)' }}>
@@ -3014,7 +3013,7 @@ socketRef.current.on("booking-completed", (payload: any) => {
                     </button>
                   )}
 
-                  {booking.paymentStatus === 'paid' && !['cancelled','completed'].includes(booking.status || '') && (
+                  {booking.paymentStatus === 'paid' && !['cancelled', 'completed'].includes(booking.status || '') && (
                     <button
                       type="button"
                       onClick={() => setChatModalBooking(booking)}
@@ -3308,11 +3307,11 @@ socketRef.current.on("booking-completed", (payload: any) => {
         currentUser={
           authUserId
             ? {
-                id: authUserId,
-                name: user.name,
-                role: "buyer",
-                token: localStorage.getItem("token"),
-              }
+              id: authUserId,
+              name: user.name,
+              role: "buyer",
+              token: localStorage.getItem("token"),
+            }
             : null
         }
         onClose={() => setChatModalBooking(null)}
