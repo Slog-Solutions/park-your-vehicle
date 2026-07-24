@@ -154,14 +154,17 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, { explorer: t
 
 // ------------------------------
 // Health check
-app.get('/health', (req, res) => {
+const healthCheckHandler = (req, res) => {
   res.status(200).json({
     ok: true,
     env: process.env.NODE_ENV || 'development',
     mongoConnected: mongoose.connection.readyState === 1,
     time: new Date().toISOString(),
   });
-});
+};
+
+app.get('/health', healthCheckHandler);
+app.get('/api/health', healthCheckHandler);
 
 // ------------------------------
 // Routes
