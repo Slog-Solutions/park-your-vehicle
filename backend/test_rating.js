@@ -11,7 +11,7 @@ const run = async () => {
   try {
     console.log("Connecting to mongodb...");
     if (!process.env.MONGODB_URI) {
-      throw new Error('MONGODB_URI is not set — add it to .env before running this script');
+      throw new Error("MONGODB_URI environment variable is required to run this script.");
     }
     await mongoose.connect(process.env.MONGODB_URI);
 

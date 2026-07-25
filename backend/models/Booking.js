@@ -152,6 +152,16 @@ chargesApplied: { type: Boolean, default: false },
     type:String,
     default:null
   },
+  qrCodeId: {
+    type: String,
+    default: null,
+    index: true,
+  },
+  fineQrId: {
+    type: String,
+    default: null,
+    index: true,
+  },
   coupon: {
   code: String,
   discountAmount: Number,

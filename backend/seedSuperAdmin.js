@@ -6,9 +6,20 @@ dotenv.config();
 
 const seedSuperAdmin = async () => {
   try {
-    await mongoose.connect(process.env.MONGODB_URI);
+    const email = process.env.SUPERADMIN_EMAIL;
+    const password = process.env.SUPERADMIN_PASSWORD;
 
-    const email = "superadmin@gmail.com";
+    if (!email || !password) {
+      throw new Error(
+        "SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD environment variables are required. " +
+        "Set them (a strong, unique password) before running this script — never hardcode a default here."
+      );
+    }
+    if (password.length < 12) {
+      throw new Error("SUPERADMIN_PASSWORD must be at least 12 characters.");
+    }
+
+    await mongoose.connect(process.env.MONGODB_URI);
 
     let user = await User.findOne({ email });
 
@@ -16,7 +27,7 @@ const seedSuperAdmin = async () => {
       console.log("⚠️ Super admin already exists → updating...");
 
       // ✅ IMPORTANT: use plain password (pre-save will hash)
-      user.password = "superadmin@1234";
+      user.password = password;
 
       user.name = "Super Admin";
       user.isAdmin = true;
@@ -36,7 +47,7 @@ const seedSuperAdmin = async () => {
       user = await User.create({
         name: "Super Admin",
         email,
-        password: "superadmin@1234", // ✅ plain
+        password, // ✅ plain (pre-save hook hashes it)
         isAdmin: true,
         isSuperAdmin: true,
         isActive: true,

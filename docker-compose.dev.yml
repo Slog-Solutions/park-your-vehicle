@@ -1,0 +1,101 @@
+# ╔═══════════════════════════════════════════════════════════════════╗
+# ║  docker-compose.dev.yml — DEV (runs on your VPS)                 ║
+# ║                                                                   ║
+# ║  Usage (always via deploy-dev.sh — it sets --env-file correctly): ║
+# ║    docker compose --env-file frontend/.env \                      ║
+# ║      -f docker-compose.dev.yml up -d --build                      ║
+# ║                                                                   ║
+# ║  Deployed by: .github/workflows/deploy-dev.yml on every push      ║
+# ║  to the `dev` branch. The workflow SSHes into the VPS, pulls the   ║
+# ║  latest `dev` branch, and runs deploy-dev.sh (which calls this).  ║
+# ║  Images are built HERE on the VPS, from the freshly-pulled source. ║
+# ║                                                                   ║
+# ║  Services:                                                        ║
+# ║    frontend  → host port 1234 → container port 80 (Nginx)         ║
+# ║    backend   → internal only, reached via nginx's /api/ proxy     ║
+# ║                                                                   ║
+# ║  Redis: point REDIS_URL in backend/.env at wherever your Redis    ║
+# ║  actually runs — same VPS (redis://127.0.0.1:6379) or a separate  ║
+# ║  host, either is fine for a single-instance dev environment.      ║
+# ║                                                                   ║
+# ║  Environment variables — NO root .env file is used:                ║
+# ║    backend/.env  — runtime secrets (Mongo, JWT, Razorpay TEST     ║
+# ║                     keys, etc.), read via env_file: below.        ║
+# ║    frontend/.env — VITE_* build args below. deploy-dev.sh passes  ║
+# ║                     `--env-file frontend/.env` so Compose resolves ║
+# ║                     ${VITE_*} from THAT file. It's already        ║
+# ║                     excluded from the image by .dockerignore, so  ║
+# ║                     this only supplies build-arg values — it is   ║
+# ║                     never baked into the built image itself.      ║
+# ╚═══════════════════════════════════════════════════════════════════╝
+
+services:
+
+  # ── Backend ────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: parkfinder-backend:dev
+    container_name: parkfinder_backend_dev_server
+    expose:
+      - "5000"                      # Internal only — reached via nginx's /api/ proxy
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: development
+    volumes:
+      - uploads_data_dev:/app/uploads
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5000/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ── Frontend (Nginx) ───────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_RAZORPAY_KEY: ${VITE_RAZORPAY_KEY:?VITE_RAZORPAY_KEY must be set in frontend/.env — use a rzp_test_ key for dev, never rzp_live_}
+        VITE_API_BASE: ${VITE_API_BASE:-/api}
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-}
+        VITE_BASE_URL: ${VITE_BASE_URL:-}
+        VITE_SOCKET_URL: ${VITE_SOCKET_URL:-}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+    image: parkfinder-frontend:dev
+    container_name: parkfinder_frontend_dev_server
+    ports:
+      - "1234:80"                   # http://<vps-ip>:1234 — nginx inside still listens on 80
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health-nginx"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  uploads_data_dev:
+    driver: local
+
+networks:
+  default:
+    name: parkfinder_dev_server_net

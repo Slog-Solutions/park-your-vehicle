@@ -179,7 +179,13 @@ export const holdSlot = async (req, res) => {
         startTime: { $lt: searchEnd },
         endTime: { $gt: parsedStart },
         status: { $in: ["accepted", "active", "overdue"] },
-        paymentStatus: "paid"
+        // Count paid AND pending-payment bookings. createBooking confirms a
+        // reservation into a real (unpaid) booking the instant the hold is
+        // consumed — before payment completes. Counting only "paid" left that
+        // window invisible to capacity checks, letting a second buyer hold +
+        // book + pay the same slot while the first payment was in flight. The
+        // 90s auto-cancel cron (cronjob.js) reliably frees anything abandoned.
+        paymentStatus: { $in: ["paid", "pending"] }
       });
 
       const activeReservations = await Reservation.countDocuments({

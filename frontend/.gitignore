@@ -43,6 +43,8 @@ backend/.env
 frontend/.env.local
 .env
 .env.local
+# accidental browser-downloaded env exports (env.download, env(1).download, ...)
+*.download
 
 # build output
 frontend/dist/

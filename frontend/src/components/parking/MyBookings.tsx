@@ -88,7 +88,9 @@ type QrData = {
   expiresAt: number; // unix timestamp (seconds)
 };
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ?? window.location.origin;
+// `||` not `??` — VITE_SOCKET_URL is baked in as an empty string (not undefined)
+// when unset, and `??` only falls through on null/undefined, not "".
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || window.location.origin;
 const API_BASE = import.meta.env.VITE_BASE_URL ?? "";
 const RZP_KEY = import.meta.env.VITE_RAZORPAY_KEY;
 

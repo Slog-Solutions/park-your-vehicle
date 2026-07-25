@@ -172,6 +172,14 @@ io.use(async (socket, next) => {
 app.use(
   cors({
     origin: (origin, cb) => {
+      // Only true when docker-compose.dev.yml's NODE_ENV: development is set —
+      // prod's compose file never sets NODE_ENV, so this is undefined there
+      // and this branch never applies to production. Dev VPS IPs/ports change
+      // across redeploys/devices; re-editing FRONTEND_URL every time isn't
+      // worth it for an environment with no real payment/user data at stake.
+      if (process.env.NODE_ENV === 'development') {
+        return cb(null, true);
+      }
       if (!origin || AllowedOrigin.includes(origin) || origin.includes('slogsolution.com') || origin.includes('elb.amazonaws.com')) {
         return cb(null, true);
       }
