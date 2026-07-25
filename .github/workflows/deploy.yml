@@ -33,6 +33,41 @@ jobs:
       run: |
         docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -t $ECR_REGISTRY/$ECR_REPOSITORY:latest ./backend
         docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+name: Build, Push, and SSM Deploy
+
+on:
+  push:
+    branches:
+      - prod
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Configure AWS Credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+    - name: Log in to Amazon ECR
+      id: login-ecr
+      uses: aws-actions/amazon-ecr-login@v2
+
+    - name: Build and Push Backend Image
+      env:
+        ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY_BACKEND || 'parkyourvehicle-backend' }}
+        IMAGE_TAG: ${{ github.sha }}
+      run: |
+        docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -t $ECR_REGISTRY/$ECR_REPOSITORY:latest ./backend
+        docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
         docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
 
     - name: Deploy to EC2 via AWS SSM
@@ -40,7 +75,8 @@ jobs:
         INSTANCE_IDS: ${{ vars.EC2_INSTANCE_IDS }}
       run: |
         # Command run directly on EC2 instances by SSM
-        COMMANDS=$(cat << 'EOF'
+        # Save the script to a file to avoid bash string interpolation issues
+        cat << 'EOF' > run_deploy.sh
         # 1. Go to project root and pull latest code (for docker-compose and frontend)
         cd ~/test_park || exit 1
         git fetch origin
@@ -70,12 +106,14 @@ jobs:
         # 5. Clean up unused images
         docker image prune -f >/dev/null 2>&1 || true
         EOF
-        )
+
+        # Convert the script to a proper JSON parameter payload using jq
+        jq -n --arg cmd "$(cat run_deploy.sh)" '{"commands":[$cmd]}' > ssm_params.json
 
         # Send command to instances
         aws ssm send-command \
           --instance-ids ${INSTANCE_IDS//,/ } \
           --document-name "AWS-RunShellScript" \
-          --parameters "commands=[$COMMANDS]" \
+          --parameters file://ssm_params.json \
           --comment "Deploying backend update" \
           --region ${{ vars.AWS_REGION || 'ap-south-1' }}
