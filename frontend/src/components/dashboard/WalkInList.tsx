@@ -543,8 +543,8 @@ const WalkInList = () => {
               key={k}
               onClick={() => setSortKey(k)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${sortKey === k
-                  ? "bg-teal-600 text-white border-teal-600"
-                  : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-teal-300"
+                ? "bg-teal-600 text-white border-teal-600"
+                : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-teal-300"
                 }`}
             >
               {k === "checkin" ? "↓ Check-in" : k === "checkout" ? "↓ Check-out" : "↓ Created"}
@@ -564,8 +564,8 @@ const WalkInList = () => {
                 ref={isActive ? activeDayRef : undefined}
                 onClick={() => setSelectedDate(d)}
                 className={`flex-shrink-0 w-[72px] py-3 px-1 rounded-xl border text-center cursor-pointer transition-all ${isActive
-                    ? "border-teal-500 bg-white dark:bg-gray-900 shadow-md shadow-teal-500/10 border-2"
-                    : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:border-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/20"
+                  ? "border-teal-500 bg-white dark:bg-gray-900 shadow-md shadow-teal-500/10 border-2"
+                  : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:border-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/20"
                   }`}
               >
                 <span className={`block text-[10px] uppercase font-bold mb-1 ${isActive ? 'text-teal-600 dark:text-teal-400' : 'text-gray-400'}`}>
@@ -635,8 +635,8 @@ const WalkInList = () => {
             key={f}
             onClick={() => setFilter(f)}
             className={`px-4 py-1.5 rounded-full text-sm font-semibold border transition-all ${filter === f
-                ? "bg-teal-600 text-white border-teal-600"
-                : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-teal-300"
+              ? "bg-teal-600 text-white border-teal-600"
+              : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-teal-300"
               }`}
           >
             {f.charAt(0).toUpperCase() + f.slice(1)} ({counts[f]})
