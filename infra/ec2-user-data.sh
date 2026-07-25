@@ -60,7 +60,7 @@ aws ecr get-login-password --region "$AWS_REGION" \
 
 export ECR_REGISTRY IMAGE_TAG="prod-latest"
 cd "$APP_DIR"
-docker compose -f docker-compose.prod.yml pull
-docker compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.ecr.yml pull
+docker compose -f docker-compose.ecr.yml up -d
 
 echo "user-data bootstrap complete"
