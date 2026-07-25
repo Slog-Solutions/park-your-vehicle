@@ -542,11 +542,10 @@ const WalkInList = () => {
             <button
               key={k}
               onClick={() => setSortKey(k)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                sortKey === k
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${sortKey === k
                   ? "bg-teal-600 text-white border-teal-600"
                   : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-teal-300"
-              }`}
+                }`}
             >
               {k === "checkin" ? "↓ Check-in" : k === "checkout" ? "↓ Check-out" : "↓ Created"}
             </button>
@@ -564,16 +563,15 @@ const WalkInList = () => {
                 key={index}
                 ref={isActive ? activeDayRef : undefined}
                 onClick={() => setSelectedDate(d)}
-                className={`flex-shrink-0 w-[72px] py-3 px-1 rounded-xl border text-center cursor-pointer transition-all ${
-                  isActive
+                className={`flex-shrink-0 w-[72px] py-3 px-1 rounded-xl border text-center cursor-pointer transition-all ${isActive
                     ? "border-teal-500 bg-white dark:bg-gray-900 shadow-md shadow-teal-500/10 border-2"
                     : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:border-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/20"
-                }`}
+                  }`}
               >
-                <span className={`block text-[10px] uppercase font-bold mb-1 ${ isActive ? 'text-teal-600 dark:text-teal-400' : 'text-gray-400' }`}>
+                <span className={`block text-[10px] uppercase font-bold mb-1 ${isActive ? 'text-teal-600 dark:text-teal-400' : 'text-gray-400'}`}>
                   {d.toLocaleDateString("en-US", { weekday: "short" })}
                 </span>
-                <span className={`block text-xl font-black leading-none ${ isActive ? 'text-teal-700 dark:text-teal-300' : 'text-gray-800 dark:text-gray-200' }`}>
+                <span className={`block text-xl font-black leading-none ${isActive ? 'text-teal-700 dark:text-teal-300' : 'text-gray-800 dark:text-gray-200'}`}>
                   {d.getDate()}
                 </span>
                 <span className="block text-[10px] text-gray-400 font-medium mt-0.5">
@@ -636,11 +634,10 @@ const WalkInList = () => {
           <button
             key={f}
             onClick={() => setFilter(f)}
-            className={`px-4 py-1.5 rounded-full text-sm font-semibold border transition-all ${
-              filter === f
+            className={`px-4 py-1.5 rounded-full text-sm font-semibold border transition-all ${filter === f
                 ? "bg-teal-600 text-white border-teal-600"
                 : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-teal-300"
-            }`}
+              }`}
           >
             {f.charAt(0).toUpperCase() + f.slice(1)} ({counts[f]})
           </button>
@@ -659,8 +656,8 @@ const WalkInList = () => {
               {searchQuery
                 ? "Try searching with a different vehicle number, customer name, or phone number."
                 : selectedDate.toDateString() === new Date().toDateString()
-                ? "Walk-in bookings for today will appear here once customers arrive."
-                : "No walk-in bookings recorded for this date."}
+                  ? "Walk-in bookings for today will appear here once customers arrive."
+                  : "No walk-in bookings recorded for this date."}
             </p>
             {searchQuery && (
               <button
@@ -689,30 +686,30 @@ const WalkInList = () => {
               (b.bookingType !== 'walkin' || (isPayInWalkin && isCheckout));
 
             const statusColors: Record<string, string> = {
-              active:    "border-l-green-500 bg-green-50/30 dark:bg-green-950/10",
-              accepted:  "border-l-blue-500 bg-blue-50/30 dark:bg-blue-950/10",
+              active: "border-l-green-500 bg-green-50/30 dark:bg-green-950/10",
+              accepted: "border-l-blue-500 bg-blue-50/30 dark:bg-blue-950/10",
               completed: "border-l-gray-400",
-              overdue:   "border-l-amber-500 bg-amber-50/30 dark:bg-amber-950/10",
+              overdue: "border-l-amber-500 bg-amber-50/30 dark:bg-amber-950/10",
               cancelled: "border-l-red-500 bg-red-50/20 dark:bg-red-950/10",
             };
             const pillColors: Record<string, string> = {
-              active:    "bg-green-100 dark:bg-green-950/40 text-green-700 dark:text-green-400",
-              accepted:  "bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400",
+              active: "bg-green-100 dark:bg-green-950/40 text-green-700 dark:text-green-400",
+              accepted: "bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400",
               completed: "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400",
-              overdue:   "bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400",
+              overdue: "bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400",
               cancelled: "bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-400",
-              pending:   "bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400",
+              pending: "bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400",
             };
 
             return (
-              <div key={b._id} className={`bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:border-gray-800 border-l-4 rounded-xl flex flex-col gap-3 p-4 hover:shadow-lg hover:-translate-y-0.5 transition-all ${ statusColors[b.status] || "border-l-gray-300" } ${ isOverdue && !finePaid ? "ring-1 ring-red-300 dark:ring-red-900" : "" }`}>
+              <div key={b._id} className={`bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:border-gray-800 border-l-4 rounded-xl flex flex-col gap-3 p-4 hover:shadow-lg hover:-translate-y-0.5 transition-all ${statusColors[b.status] || "border-l-gray-300"} ${isOverdue && !finePaid ? "ring-1 ring-red-300 dark:ring-red-900" : ""}`}>
                 {/* Card Header */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-sm font-extrabold text-gray-900 dark:text-gray-100 dark:text-white truncate">{b.customerName || b.user?.name}</div>
                     <div className="text-xs text-gray-400 font-semibold tracking-wide mt-0.5">{(b.vehicleNumber ?? "").toUpperCase()} · {VEHICLE_ICONS[b.vehicleType] ?? b.vehicleType}</div>
                   </div>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide flex-shrink-0 ${ pillColors[b.status] || pillColors.pending }`}>{b.status}</span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide flex-shrink-0 ${pillColors[b.status] || pillColors.pending}`}>{b.status}</span>
                 </div>
 
                 {/* Meta info */}
@@ -780,7 +777,7 @@ const WalkInList = () => {
                   <span className="text-base font-black text-gray-900 dark:text-gray-100 dark:text-white">₹{b.totalPrice?.toFixed(2)}</span>
                   <div className="flex gap-1.5 items-center flex-wrap">
                     <span className="text-[9px] text-gray-400 border border-gray-200 dark:border-gray-700 px-1.5 py-0.5 rounded uppercase tracking-wider">{b.bookingType}</span>
-                    <span className={`text-[9px] font-bold px-2 py-0.5 rounded-lg ${ pay.cls === 'pay-cash' ? 'bg-green-100 dark:bg-green-950/30 text-green-700 dark:text-green-400' : pay.cls === 'pay-online' ? 'bg-blue-100 dark:bg-blue-950/30 text-blue-700 dark:text-blue-400' : 'bg-yellow-100 dark:bg-yellow-950/30 text-yellow-700 dark:text-yellow-400' }`}>{pay.label}</span>
+                    <span className={`text-[9px] font-bold px-2 py-0.5 rounded-lg ${pay.cls === 'pay-cash' ? 'bg-green-100 dark:bg-green-950/30 text-green-700 dark:text-green-400' : pay.cls === 'pay-online' ? 'bg-blue-100 dark:bg-blue-950/30 text-blue-700 dark:text-blue-400' : 'bg-yellow-100 dark:bg-yellow-950/30 text-yellow-700 dark:text-yellow-400'}`}>{pay.label}</span>
                   </div>
                 </div>
 
@@ -839,7 +836,7 @@ const WalkInList = () => {
 
       {/* MODAL OVERLAY */}
       {modal.type !== "none" && modalBooking && (
-        <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 backdrop-blur-sm" style={{backgroundColor:'rgba(0,0,0,0.55)'}} onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}>
+        <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 backdrop-blur-sm" style={{ backgroundColor: 'rgba(0,0,0,0.55)' }} onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}>
           <div className="bg-white dark:bg-gray-900 dark:bg-gray-950 rounded-2xl w-full max-w-md max-h-[92vh] overflow-y-auto shadow-2xl" onClick={(e) => e.stopPropagation()}>
 
             {/* ── FINE BREAKDOWN ── */}
@@ -936,7 +933,7 @@ const WalkInList = () => {
                             )}
                           </div>
                           <div className="text-center mb-3 mt-3">
-                            <div className={`text-3xl font-black tracking-widest tabular-nums ${ modalFine.qrCountdown <= 60 ? 'text-red-600 animate-pulse' : 'text-teal-600 dark:text-teal-400' }`}>⏱ {fmtSecs(modalFine.qrCountdown)}</div>
+                            <div className={`text-3xl font-black tracking-widest tabular-nums ${modalFine.qrCountdown <= 60 ? 'text-red-600 animate-pulse' : 'text-teal-600 dark:text-teal-400'}`}>⏱ {fmtSecs(modalFine.qrCountdown)}</div>
                             <div className="text-xs text-gray-400 mt-1">{modalFine.qrCountdown <= 60 ? "⚠ QR expiring soon!" : `QR valid for ${fmtSecs(modalFine.qrCountdown)}`}</div>
                           </div>
                           <div className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/40 rounded-xl px-4 py-3 text-xs text-blue-700 dark:text-blue-400 leading-relaxed">💡 Payment is confirmed automatically via webhook. Checkout option will appear on this card once fine is paid.</div>
@@ -1027,7 +1024,7 @@ const WalkInList = () => {
                             )}
                           </div>
                           <div className="text-center mt-3">
-                            <div className={`text-3xl font-black tracking-widest tabular-nums ${ (modalCollect.qrCountdown ?? 0) <= 60 ? 'text-red-600 animate-pulse' : 'text-teal-600 dark:text-teal-400' }`}>⏱ {fmtSecs(modalCollect.qrCountdown ?? 0)}</div>
+                            <div className={`text-3xl font-black tracking-widest tabular-nums ${(modalCollect.qrCountdown ?? 0) <= 60 ? 'text-red-600 animate-pulse' : 'text-teal-600 dark:text-teal-400'}`}>⏱ {fmtSecs(modalCollect.qrCountdown ?? 0)}</div>
                           </div>
                         </>
                       ) : (
@@ -1079,7 +1076,7 @@ const WalkInList = () => {
                       </span>
                       {!modalOtp.sent ? (
                         <button
-                          className={`px-4 py-2 rounded-xl text-xs font-bold text-white flex-shrink-0 transition-colors disabled:opacity-50 ${ modalOtpType === "checkout" ? "bg-green-600 hover:bg-green-700" : "bg-teal-600 hover:bg-teal-700" }`}
+                          className={`px-4 py-2 rounded-xl text-xs font-bold text-white flex-shrink-0 transition-colors disabled:opacity-50 ${modalOtpType === "checkout" ? "bg-green-600 hover:bg-green-700" : "bg-teal-600 hover:bg-teal-700"}`}
                           disabled={modalOtp.sending}
                           onClick={() => sendOtp(modal.bookingId, modalOtpType)}
                         >
@@ -1118,7 +1115,7 @@ const WalkInList = () => {
                       disabled={modalOtp.verifying || !modalOtp.sent}
                       onChange={(e) => patchOtp(modal.bookingId, { otp: e.target.value.replace(/\D/g, "").slice(0, 6), error: "" })}
                       onKeyDown={(e) => { if (e.key === "Enter" && modalOtp.otp.length >= 4 && modalOtp.sent) verifyOtp(modal.bookingId, modalOtpType); }}
-                      className={`w-full px-4 py-4 text-3xl font-black tracking-[14px] text-center border-2 rounded-xl outline-none font-mono transition-all bg-white dark:bg-gray-900 dark:bg-gray-800 text-gray-900 dark:text-gray-100 dark:text-white disabled:bg-gray-50 dark:bg-gray-800 dark:disabled:bg-gray-800/50 disabled:text-gray-400 ${ modalOtp.otp.length > 0 ? 'border-teal-400 ring-2 ring-teal-400/20' : 'border-gray-200 dark:border-gray-700 focus:border-teal-400 focus:ring-2 focus:ring-teal-400/20' }`}
+                      className={`w-full px-4 py-4 text-3xl font-black tracking-[14px] text-center border-2 rounded-xl outline-none font-mono transition-all bg-white dark:bg-gray-900 dark:bg-gray-800 text-gray-900 dark:text-gray-100 dark:text-white disabled:bg-gray-50 dark:bg-gray-800 dark:disabled:bg-gray-800/50 disabled:text-gray-400 ${modalOtp.otp.length > 0 ? 'border-teal-400 ring-2 ring-teal-400/20' : 'border-gray-200 dark:border-gray-700 focus:border-teal-400 focus:ring-2 focus:ring-teal-400/20'}`}
                     />
                     {!modalOtp.sent && <div className="text-xs text-gray-400 text-center">Send OTP first, then enter the code here</div>}
                     {modalOtp.sent && modalOtp.otp.length === 0 && <div className="text-xs text-gray-400 text-center">Type the 6-digit OTP the customer tells you</div>}
@@ -1129,7 +1126,7 @@ const WalkInList = () => {
                 <div className="flex gap-3 px-5 pb-5 pt-3 border-t border-gray-100 dark:border-gray-800 sticky bottom-0 bg-white dark:bg-gray-900 dark:bg-gray-950">
                   <button className="flex-1 py-3 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 text-sm font-bold hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-700 transition-colors" onClick={closeModal}>Close</button>
                   <button
-                    className={`flex-1 py-3 rounded-xl text-white text-sm font-bold disabled:opacity-40 transition-colors ${ modalOtpType === "checkout" ? "bg-green-600 hover:bg-green-700" : "bg-teal-600 hover:bg-teal-700" }`}
+                    className={`flex-1 py-3 rounded-xl text-white text-sm font-bold disabled:opacity-40 transition-colors ${modalOtpType === "checkout" ? "bg-green-600 hover:bg-green-700" : "bg-teal-600 hover:bg-teal-700"}`}
                     disabled={!modalOtp.sent || modalOtp.otp.length < 4 || modalOtp.verifying}
                     onClick={() => verifyOtp(modal.bookingId, modalOtpType)}
                   >

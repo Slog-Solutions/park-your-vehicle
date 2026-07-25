@@ -90,13 +90,13 @@ const getActiveSlotAvailability = async (parkingSpace, vehicleType) => {
   if (currentTotalSpots > 1) { // Only reserve if there's more than 1 spot total
     let reservePercent = parkingSpace.walkInReservePercent;
     let minSlots = 1;
-    
+
     if (reservePercent === null || reservePercent === undefined) {
       const config = await SystemConfig.findOne();
       reservePercent = config ? config.globalWalkInReservePercent : 10;
       minSlots = config ? config.globalWalkInReserveMinSlots : 1;
     }
-    
+
     if (reservePercent > 0) {
       reservedSlots = Math.max(minSlots, Math.round(currentTotalSpots * (reservePercent / 100)));
     }
@@ -155,13 +155,13 @@ export const holdSlot = async (req, res) => {
       if (capacity > 1) { // Only reserve if there's more than 1 spot total for this category
         let reservePercent = parking.walkInReservePercent;
         let minSlots = 1;
-        
+
         if (reservePercent === null || reservePercent === undefined) {
           const config = await SystemConfig.findOne();
           reservePercent = config ? config.globalWalkInReservePercent : 10;
           minSlots = config ? config.globalWalkInReserveMinSlots : 1;
         }
-        
+
         if (reservePercent > 0) {
           const reservedSlots = Math.max(minSlots, Math.round(capacity * (reservePercent / 100)));
           capacity = Math.max(0, capacity - reservedSlots);
@@ -243,7 +243,7 @@ export const holdSlot = async (req, res) => {
 export const releaseSlot = async (req, res) => {
   try {
     const { id } = req.params;
-    
+
     const reservation = await Reservation.findOneAndUpdate(
       { _id: id, user: req.user._id, status: { $in: ['held_soft', 'held_hard'] } },
       { status: 'released' },
@@ -251,9 +251,9 @@ export const releaseSlot = async (req, res) => {
     );
 
     if (reservation && global.io) {
-      global.io.emit('slot-released', { 
-        parkingSpaceId: reservation.parkingSpace, 
-        vehicleType: reservation.vehicleType 
+      global.io.emit('slot-released', {
+        parkingSpaceId: reservation.parkingSpace,
+        vehicleType: reservation.vehicleType
       });
     }
 
@@ -395,80 +395,80 @@ export const createBooking = async (req, res) => {
       });
     }
 
-// Resolve active pricing (base or pricingOverride)
-const basePricing = parkingSpace.pricing || {};
-let activePricing = { ...basePricing };
-const bookingOverrides = parkingSpace.pricingOverrides || [];
-const bookingStartDay = parsedStart.getDay();
-for (const override of bookingOverrides) {
-  let matched = false;
-  if (override.type === 'day_of_week' && override.daysOfWeek?.includes(bookingStartDay)) matched = true;
-  if (override.type === 'date_range' && override.startDateTime && override.endDateTime) {
-    const from = new Date(override.startDateTime);
-    const to = new Date(override.endDateTime);
-    if (parsedStart >= from && parsedStart <= to) matched = true;
-  }
-  if (matched && override.pricing) {
-    activePricing = {
-      hourly: override.pricing.hourly ?? basePricing.hourly,
-      day:    override.pricing.day    ?? basePricing.day,
-      pass:   override.pricing.pass   ?? basePricing.pass,
-    };
-    break;
-  }
-}
+    // Resolve active pricing (base or pricingOverride)
+    const basePricing = parkingSpace.pricing || {};
+    let activePricing = { ...basePricing };
+    const bookingOverrides = parkingSpace.pricingOverrides || [];
+    const bookingStartDay = parsedStart.getDay();
+    for (const override of bookingOverrides) {
+      let matched = false;
+      if (override.type === 'day_of_week' && override.daysOfWeek?.includes(bookingStartDay)) matched = true;
+      if (override.type === 'date_range' && override.startDateTime && override.endDateTime) {
+        const from = new Date(override.startDateTime);
+        const to = new Date(override.endDateTime);
+        if (parsedStart >= from && parsedStart <= to) matched = true;
+      }
+      if (matched && override.pricing) {
+        activePricing = {
+          hourly: override.pricing.hourly ?? basePricing.hourly,
+          day: override.pricing.day ?? basePricing.day,
+          pass: override.pricing.pass ?? basePricing.pass,
+        };
+        break;
+      }
+    }
 
-// =====================
-// VALIDATE BASED ON durationType
-// =====================
+    // =====================
+    // VALIDATE BASED ON durationType
+    // =====================
 
-if (durationType === "hourly") {
-  const slabs = activePricing?.hourly?.[vehicleType]?.slabs;
+    if (durationType === "hourly") {
+      const slabs = activePricing?.hourly?.[vehicleType]?.slabs;
 
-  if (!slabs || slabs.length === 0) {
-    return res.status(400).json({
-      message: `Hourly pricing not available for ${vehicleType}`
-    });
-  }
-}
+      if (!slabs || slabs.length === 0) {
+        return res.status(400).json({
+          message: `Hourly pricing not available for ${vehicleType}`
+        });
+      }
+    }
 
-if (durationType === "day") {
-  const price = activePricing?.day?.[vehicleType];
+    if (durationType === "day") {
+      const price = activePricing?.day?.[vehicleType];
 
-  if (!price) {
-    return res.status(400).json({
-      message: `Day pricing not available for ${vehicleType}`
-    });
-  }
-}
+      if (!price) {
+        return res.status(400).json({
+          message: `Day pricing not available for ${vehicleType}`
+        });
+      }
+    }
 
-if (durationType === "pass") {
-  const price = activePricing?.pass?.[passType]?.[vehicleType];
+    if (durationType === "pass") {
+      const price = activePricing?.pass?.[passType]?.[vehicleType];
 
-  if (!price) {
-    return res.status(400).json({
-      message: `Pass pricing not available for ${vehicleType}`
-    });
-  }
-}
+      if (!price) {
+        return res.status(400).json({
+          message: `Pass pricing not available for ${vehicleType}`
+        });
+      }
+    }
 
     const totalPrice = calculatePrice({
-  parking: parkingSpace,
-  vehicleType,
-  durationType,
-  startTime: parsedStart,
-  endTime: parsedEnd,
-  passType
-});
+      parking: parkingSpace,
+      vehicleType,
+      durationType,
+      startTime: parsedStart,
+      endTime: parsedEnd,
+      passType
+    });
 
-// ✅ Discount
-const discountPercent = Number(parkingSpace.discount || 0);
+    // ✅ Discount
+    const discountPercent = Number(parkingSpace.discount || 0);
 
-const discountAmount = Math.round(
-  (totalPrice * discountPercent) / 100
-);
+    const discountAmount = Math.round(
+      (totalPrice * discountPercent) / 100
+    );
 
-const priceAfterDiscount = totalPrice - discountAmount;
+    const priceAfterDiscount = totalPrice - discountAmount;
 
     // Create booking
     const booking = new Booking({
@@ -476,15 +476,15 @@ const priceAfterDiscount = totalPrice - discountAmount;
       parkingSpace: parkingSpaceId,
       startTime: parsedStart,
       endTime: parsedEnd,
-  // 🔥 PRICE BREAKDOWN
-  basePrice: totalPrice,
-  discountPercent,
-  discountAmount,
-  priceAfterDiscount,
-  totalPrice: priceAfterDiscount,
+      // 🔥 PRICE BREAKDOWN
+      basePrice: totalPrice,
+      discountPercent,
+      discountAmount,
+      priceAfterDiscount,
+      totalPrice: priceAfterDiscount,
 
-  // 🔥 FLAG
-  chargesApplied: false,
+      // 🔥 FLAG
+      chargesApplied: false,
       pricePerHour: parkingSpace.pricePerHour,
       pricePerHour,
       vehicleNumber,
@@ -495,11 +495,11 @@ const priceAfterDiscount = totalPrice - discountAmount;
       providerId: parkingSpace.owner,
       status: 'accepted',
       paymentStatus: 'pending',
-      bookingType:"buyer",
+      bookingType: "buyer",
       overdueFinePaid: false,
       checkinReminderSent: false,
-    checkoutReminderSent: false,
-    sessionEndAt: parsedEnd,
+      checkoutReminderSent: false,
+      sessionEndAt: parsedEnd,
     });
 
     if (durationType === "pass") {
@@ -523,7 +523,7 @@ const priceAfterDiscount = totalPrice - discountAmount;
         await Reservation.findByIdAndUpdate(consumedReservation._id, {
           status: 'held_soft',
           expiresAt: new Date(Date.now() + 90 * 1000),
-        }).catch(() => {});
+        }).catch(() => { });
       }
       throw saveErr;
     }
@@ -540,7 +540,7 @@ const priceAfterDiscount = totalPrice - discountAmount;
     // Link the consumed hold to the booking so any duplicate submit for the
     // same reservation returns this exact booking instead of creating another.
     if (consumedReservation) {
-      await Reservation.findByIdAndUpdate(consumedReservation._id, { bookingId: booking._id }).catch(() => {});
+      await Reservation.findByIdAndUpdate(consumedReservation._id, { bookingId: booking._id }).catch(() => { });
     }
 
     await sendNotificationToUser(
@@ -549,27 +549,27 @@ const priceAfterDiscount = totalPrice - discountAmount;
       "Your parking is booked. Pay now to avoid cancellation."
     );
 
-const availableVehicleTypes = [];
+    const availableVehicleTypes = [];
 
-if (activePricing.hourly?.twoWheeler?.slabs?.length > 0 ||
-    activePricing.day?.twoWheeler ||
-    activePricing.pass?.weekly?.twoWheeler) {
-  availableVehicleTypes.push("twoWheeler");
-}
+    if (activePricing.hourly?.twoWheeler?.slabs?.length > 0 ||
+      activePricing.day?.twoWheeler ||
+      activePricing.pass?.weekly?.twoWheeler) {
+      availableVehicleTypes.push("twoWheeler");
+    }
 
-if (activePricing.hourly?.fourWheeler?.slabs?.length > 0 ||
-    activePricing.day?.fourWheeler ||
-    activePricing.pass?.weekly?.fourWheeler) {
-  availableVehicleTypes.push("fourWheeler");
-}
+    if (activePricing.hourly?.fourWheeler?.slabs?.length > 0 ||
+      activePricing.day?.fourWheeler ||
+      activePricing.pass?.weekly?.fourWheeler) {
+      availableVehicleTypes.push("fourWheeler");
+    }
 
-if (activePricing.hourly?.heavyWheeler?.slabs?.length > 0 ||
-    activePricing.day?.heavyWheeler ||
-    activePricing.pass?.weekly?.heavyWheeler) {
-  availableVehicleTypes.push("heavyWheeler");
-}
+    if (activePricing.hourly?.heavyWheeler?.slabs?.length > 0 ||
+      activePricing.day?.heavyWheeler ||
+      activePricing.pass?.weekly?.heavyWheeler) {
+      availableVehicleTypes.push("heavyWheeler");
+    }
 
-parkingSpace.availableVehicleTypes = availableVehicleTypes;
+    parkingSpace.availableVehicleTypes = availableVehicleTypes;
 
     // Audit
     try {
@@ -592,12 +592,12 @@ parkingSpace.availableVehicleTypes = availableVehicleTypes;
           .populate('parkingSpace')
           .populate('user', 'name email');
         global.io.emit('booking-created', { booking: populated });
-          if (booking.providerId) {
-    global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
-      booking: populated,
-      type: "created"
-    });
-  }
+        if (booking.providerId) {
+          global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
+            booking: populated,
+            type: "created"
+          });
+        }
       }
     } catch (emitErr) {
       console.warn('[createBooking] emit error', emitErr);
@@ -605,14 +605,14 @@ parkingSpace.availableVehicleTypes = availableVehicleTypes;
 
 
     if (booking.isPass) {
-  return res.status(201).json({
-    message: "Pass booking created",
-    passCode: booking.passCode,
-    validTill: booking.passEnd,
-    booking,
-    availableVehicleTypes
-  });
-}
+      return res.status(201).json({
+        message: "Pass booking created",
+        passCode: booking.passCode,
+        validTill: booking.passEnd,
+        booking,
+        availableVehicleTypes
+      });
+    }
 
     return res.status(201).json({ message: 'Booking created and auto-accepted; proceed to payment', booking, availableVehicleTypes });
   } catch (error) {
@@ -723,11 +723,11 @@ export const createSellerWalkInBooking = async (req, res) => {
     }
 
     // ❌ block pass booking in walk-in
-if (durationType === "pass") {
-  return res.status(400).json({
-    message: "Pass booking is not allowed in walk-in"
-  });
-}
+    if (durationType === "pass") {
+      return res.status(400).json({
+        message: "Pass booking is not allowed in walk-in"
+      });
+    }
 
     const parkingSpace = await ParkingSpace.findById(parkingSpaceId);
     if (!parkingSpace) return res.status(404).json({ message: 'Parking space not found' });
@@ -751,12 +751,12 @@ if (durationType === "pass") {
     }
 
     // const pricePerHour = parkingSpace.priceParking ?? parkingSpace.pricePerHour;
-//     const pricePerHour = Number(
-//   parkingSpace.pricePerHour ?? parkingSpace.priceParking
-// );
-//     if (!pricePerHour) {
-//       return res.status(400).json({ message: 'Parking price is not configured for this space' });
-//     }
+    //     const pricePerHour = Number(
+    //   parkingSpace.pricePerHour ?? parkingSpace.priceParking
+    // );
+    //     if (!pricePerHour) {
+    //       return res.status(400).json({ message: 'Parking price is not configured for this space' });
+    //     }
 
     const parsedStart = isPayOut ? new Date() : new Date(startTime);
     const parsedEnd = isPayOut ? null : new Date(endTime);
@@ -771,39 +771,39 @@ if (durationType === "pass") {
     const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active', 'overdue'];
     const overlappingCount = isPayOut
       ? await Booking.countDocuments({
-          parkingSpace: parkingSpace._id,
-          vehicleType: vehicleType,
-          status: { $in: activeOccupancyStatuses },
-        })
+        parkingSpace: parkingSpace._id,
+        vehicleType: vehicleType,
+        status: { $in: activeOccupancyStatuses },
+      })
       : await Booking.countDocuments({
-          parkingSpace: parkingSpace._id,
-          vehicleType: vehicleType,
-          $or: [
-            {
-              status: 'overdue',
-            },
-            {
-              bookingType: 'walkin',
-              paymentMode: 'pay_out',
-              status: 'active',
-            },
-            {
-              status: { $in: overlappingStatuses },
-              paymentStatus: "paid",
-              startTime: { $lt: parsedEnd },
-              sessionEndAt: { $gt: parsedStart },
-            },
-          ],
-        });
+        parkingSpace: parkingSpace._id,
+        vehicleType: vehicleType,
+        $or: [
+          {
+            status: 'overdue',
+          },
+          {
+            bookingType: 'walkin',
+            paymentMode: 'pay_out',
+            status: 'active',
+          },
+          {
+            status: { $in: overlappingStatuses },
+            paymentStatus: "paid",
+            startTime: { $lt: parsedEnd },
+            sessionEndAt: { $gt: parsedStart },
+          },
+        ],
+      });
 
     // const totalSpots = Number(parkingSpace.totalSpots ?? 1);
     let totalSpots;
 
-if (vehicleType && parkingSpace.vehicleSpots?.[vehicleType]) {
-  totalSpots = parkingSpace.vehicleSpots[vehicleType]; // ✅ vehicle-based
-} else {
-  totalSpots = Number(parkingSpace.totalSpots ?? 1); // fallback
-}
+    if (vehicleType && parkingSpace.vehicleSpots?.[vehicleType]) {
+      totalSpots = parkingSpace.vehicleSpots[vehicleType]; // ✅ vehicle-based
+    } else {
+      totalSpots = Number(parkingSpace.totalSpots ?? 1); // fallback
+    }
 
     if (overlappingCount >= totalSpots) {
       return res.status(400).json({ message: 'No slots available for the selected time interval' });
@@ -814,47 +814,47 @@ if (vehicleType && parkingSpace.vehicleSpots?.[vehicleType]) {
 
     const pricing = parkingSpace.pricing || {};
 
-// ✅ HOURLY
-if (durationType === "hourly") {
-  const slabs = pricing?.hourly?.[vehicleType]?.slabs;
+    // ✅ HOURLY
+    if (durationType === "hourly") {
+      const slabs = pricing?.hourly?.[vehicleType]?.slabs;
 
-  if (!slabs || slabs.length === 0) {
-    return res.status(400).json({
-      message: `Hourly pricing not available for ${vehicleType}`
-    });
-  }
-}
+      if (!slabs || slabs.length === 0) {
+        return res.status(400).json({
+          message: `Hourly pricing not available for ${vehicleType}`
+        });
+      }
+    }
 
-// ✅ DAY
-if (durationType === "day") {
-  const price = pricing?.day?.[vehicleType];
+    // ✅ DAY
+    if (durationType === "day") {
+      const price = pricing?.day?.[vehicleType];
 
-  if (!price) {
-    return res.status(400).json({
-      message: `Day pricing not available for ${vehicleType}`
-    });
-  }
-}
+      if (!price) {
+        return res.status(400).json({
+          message: `Day pricing not available for ${vehicleType}`
+        });
+      }
+    }
 
-let totalPrice = 0;
-let discountPercent = 0;
-let discountAmount = 0;
-let priceAfterDiscount = 0;
+    let totalPrice = 0;
+    let discountPercent = 0;
+    let discountAmount = 0;
+    let priceAfterDiscount = 0;
 
-if (!isPayOut) {
-  totalPrice = calculatePrice({
-    parking: parkingSpace,
-    vehicleType,
-    durationType,
-    startTime: parsedStart,
-    endTime: parsedEnd,
-    passType,
-  });
+    if (!isPayOut) {
+      totalPrice = calculatePrice({
+        parking: parkingSpace,
+        vehicleType,
+        durationType,
+        startTime: parsedStart,
+        endTime: parsedEnd,
+        passType,
+      });
 
-  discountPercent = Number(parkingSpace.discount || 0);
-  discountAmount = Math.round((totalPrice * discountPercent) / 100);
-  priceAfterDiscount = totalPrice - discountAmount;
-}
+      discountPercent = Number(parkingSpace.discount || 0);
+      discountAmount = Math.round((totalPrice * discountPercent) / 100);
+      priceAfterDiscount = totalPrice - discountAmount;
+    }
 
 
     const booking = new Booking({
@@ -946,12 +946,12 @@ if (!isPayOut) {
           });
         }
 
-          if (booking.providerId) {
-    global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
-      booking: populated,
-      type: "created"
-    });
-  }
+        if (booking.providerId) {
+          global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
+            booking: populated,
+            type: "created"
+          });
+        }
       }
     } catch (emitErr) {
       console.warn('[createSellerWalkInBooking] emit error', emitErr);
@@ -973,10 +973,10 @@ if (!isPayOut) {
         : 'Complete payment to auto-start session',
       checkinOtp: generatedOtp && smsDelivery?.channel !== 'verify'
         ? {
-            otp: generatedOtp,
-            expiresAt: booking.otpExpires,
-            delivery: 'response',
-          }
+          otp: generatedOtp,
+          expiresAt: booking.otpExpires,
+          delivery: 'response',
+        }
         : null,
       smsDelivery,
     });
@@ -1009,19 +1009,19 @@ export const sendSellerCheckinOtp = async (req, res) => {
       return res.status(400).json({ message: 'Check-in OTP can be sent only for accepted/confirmed booking' });
     }
 
-let otp = booking.otp;
+    let otp = booking.otp;
 
-// ✅ If already generated → reuse
-if (!otp) {
-  otp = String(Math.floor(100000 + Math.random() * 900000));
+    // ✅ If already generated → reuse
+    if (!otp) {
+      otp = String(Math.floor(100000 + Math.random() * 900000));
 
-  booking.otp = otp;
-  booking.otpProvider = 'local';
-  booking.otpExpires = null; // no expiry
-  booking.otpVerified = false;
+      booking.otp = otp;
+      booking.otpProvider = 'local';
+      booking.otpExpires = null; // no expiry
+      booking.otpVerified = false;
 
-  await booking.save();
-}
+      await booking.save();
+    }
 
     let targetPhone = booking.contactNumber || '';
     if (!targetPhone && booking.user) {
@@ -1093,17 +1093,17 @@ export const sendSellerCheckoutOtp = async (req, res) => {
       });
     }
 
-let otp = booking.secondOtp;
+    let otp = booking.secondOtp;
 
-// Generate fresh OTP if not exists or if resend requested
-const isResend = req.query?.resend === 'true' || req.body?.resend === true || req.query?.isResend === 'true';
-if (!otp || isResend) {
-  otp = String(Math.floor(100000 + Math.random() * 900000));
-  booking.secondOtp = otp;
-  booking.secondOtpProvider = 'local';
-  booking.secondOtpExpires = null;
-  await booking.save();
-}
+    // Generate fresh OTP if not exists or if resend requested
+    const isResend = req.query?.resend === 'true' || req.body?.resend === true || req.query?.isResend === 'true';
+    if (!otp || isResend) {
+      otp = String(Math.floor(100000 + Math.random() * 900000));
+      booking.secondOtp = otp;
+      booking.secondOtpProvider = 'local';
+      booking.secondOtpExpires = null;
+      await booking.save();
+    }
     let targetPhone = booking.contactNumber || '';
     if (!targetPhone && booking.user) {
       const customer = await ParkFinderSecondUser.findById(booking.user).select('phone');
@@ -1223,7 +1223,7 @@ const autoCancelUnpaidBookings = async () => {
     });
 
     for (const booking of bookings) {
-        if (booking.status === "cancelled") continue;
+      if (booking.status === "cancelled") continue;
       booking.status = "cancelled";
       booking.cancelledAt = new Date();
 
@@ -1243,12 +1243,12 @@ const autoCancelUnpaidBookings = async () => {
           // update booking everywhere
           global.io.emit("booking-updated", { booking: populated });
 
-            if (booking.providerId) {
-    global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
-      booking: populated,
-      type: "created"
-    });
-  }
+          if (booking.providerId) {
+            global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
+              booking: populated,
+              type: "created"
+            });
+          }
 
           // update parking slot UI
           global.io.emit("parking-slot-freed", {
@@ -1304,15 +1304,15 @@ export const getProviderBookings = async (req, res) => {
         bookings: [],
         ...(shouldPaginate
           ? {
-              pagination: {
-                currentPage: page,
-                totalPages: 1,
-                totalBookings: 0,
-                limit,
-                hasNextPage: false,
-                hasPrevPage: false,
-              },
-            }
+            pagination: {
+              currentPage: page,
+              totalPages: 1,
+              totalBookings: 0,
+              limit,
+              hasNextPage: false,
+              hasPrevPage: false,
+            },
+          }
           : {}),
       });
     }
@@ -1383,38 +1383,38 @@ export const getProviderBookings = async (req, res) => {
 
     const [bookingInsightRows, ratingInsightRows] = bookings.length
       ? await Promise.all([
-          Booking.aggregate([
-            {
-              $match: {
-                user: { $in: userIds },
-                parkingSpace: { $in: bookedSpaceIds },
-                paymentStatus: 'paid',
-              },
+        Booking.aggregate([
+          {
+            $match: {
+              user: { $in: userIds },
+              parkingSpace: { $in: bookedSpaceIds },
+              paymentStatus: 'paid',
             },
-            { $sort: { createdAt: -1 } },
-            {
-              $group: {
-                _id: { user: '$user', parkingSpace: '$parkingSpace' },
-                totalBookingsForThisParking: { $sum: 1 },
-                lastBookingTime: { $first: '$createdAt' },
-              },
+          },
+          { $sort: { createdAt: -1 } },
+          {
+            $group: {
+              _id: { user: '$user', parkingSpace: '$parkingSpace' },
+              totalBookingsForThisParking: { $sum: 1 },
+              lastBookingTime: { $first: '$createdAt' },
             },
-          ]),
-          Rating.aggregate([
-            {
-              $match: {
-                toUser: { $in: userIds },
-                parkingSpace: { $in: bookedSpaceIds },
-              },
+          },
+        ]),
+        Rating.aggregate([
+          {
+            $match: {
+              toUser: { $in: userIds },
+              parkingSpace: { $in: bookedSpaceIds },
             },
-            {
-              $group: {
-                _id: { user: '$toUser', parkingSpace: '$parkingSpace' },
-                averageRating: { $avg: '$score' },
-              },
+          },
+          {
+            $group: {
+              _id: { user: '$toUser', parkingSpace: '$parkingSpace' },
+              averageRating: { $avg: '$score' },
             },
-          ]),
-        ])
+          },
+        ]),
+      ])
       : [[], []];
 
     const bookingInsightMap = new Map(
@@ -1432,46 +1432,44 @@ export const getProviderBookings = async (req, res) => {
 
     // Shape to add flat fields for the frontend
     const shaped = bookings.map((b) => {
-    const addr = b?.parkingSpace?.address || {};
+      const addr = b?.parkingSpace?.address || {};
 
-    const parkingSpaceAddress = [
-      addr.street,
-      addr.city,
-      addr.state,
-      addr.zipCode,
-      addr.country,
-    ]
-      .filter(Boolean)
-      .join(', ');
+      const parkingSpaceAddress = [
+        addr.street,
+        addr.city,
+        addr.state,
+        addr.zipCode,
+        addr.country,
+      ]
+        .filter(Boolean)
+        .join(', ');
 
-    const insightKey =
-      b?.user?._id && b?.parkingSpace?._id
-        ? `${String(b.user._id)}:${String(b.parkingSpace._id)}`
-        : null;
-    const bookingInsight = insightKey ? bookingInsightMap.get(insightKey) : null;
-    const ratingInsight = insightKey ? ratingInsightMap.get(insightKey) : null;
-    const totalBookingsForThisParking =
-      bookingInsight?.totalBookingsForThisParking || 0;
-    const lastBookingTime = bookingInsight?.lastBookingTime || null;
-    const averageRating =
-      typeof ratingInsight?.averageRating === 'number'
-        ? Number(ratingInsight.averageRating.toFixed(1))
-        : 0;
+      const insightKey =
+        b?.user?._id && b?.parkingSpace?._id
+          ? `${String(b.user._id)}:${String(b.parkingSpace._id)}`
+          : null;
+      const bookingInsight = insightKey ? bookingInsightMap.get(insightKey) : null;
+      const ratingInsight = insightKey ? ratingInsightMap.get(insightKey) : null;
+      const totalBookingsForThisParking =
+        bookingInsight?.totalBookingsForThisParking || 0;
+      const lastBookingTime = bookingInsight?.lastBookingTime || null;
+      const averageRating =
+        typeof ratingInsight?.averageRating === 'number'
+          ? Number(ratingInsight.averageRating.toFixed(1))
+          : 0;
 
-    // =========================
-    // TEXT
-    // =========================
-const userName = b?.user?.name || 'This customer';
-const parkingName =
-  b?.parkingSpace?.title || 'this parking';
+      // =========================
+      // TEXT
+      // =========================
+      const userName = b?.user?.name || 'This customer';
+      const parkingName =
+        b?.parkingSpace?.title || 'this parking';
 
-const text =
-  totalBookingsForThisParking > 0
-    ? `${userName} has booked ${parkingName} ${totalBookingsForThisParking} time${
-        totalBookingsForThisParking > 1 ? 's' : ''
-      }. The most recent booking was on ${
-        lastBookingTime
-          ? new Date(
+      const text =
+        totalBookingsForThisParking > 0
+          ? `${userName} has booked ${parkingName} ${totalBookingsForThisParking} time${totalBookingsForThisParking > 1 ? 's' : ''
+          }. The most recent booking was on ${lastBookingTime
+            ? new Date(
               lastBookingTime
             ).toLocaleString('en-IN', {
               day: '2-digit',
@@ -1480,35 +1478,34 @@ const text =
               hour: '2-digit',
               minute: '2-digit',
             })
-          : 'N/A'
-      }.${
-        averageRating > 0
-          ? ` ${userName} rated the experience ${averageRating} ⭐.`
-          : ` ${userName} has not provided a rating yet.`
-      }`
-    : `No previous booking history available for ${userName}.`;
+            : 'N/A'
+          }.${averageRating > 0
+            ? ` ${userName} rated the experience ${averageRating} ⭐.`
+            : ` ${userName} has not provided a rating yet.`
+          }`
+          : `No previous booking history available for ${userName}.`;
 
-    return {
-      ...b,
+      return {
+        ...b,
 
-      parkingSpaceTitle:
-        b?.parkingSpace?.title || null,
+        parkingSpaceTitle:
+          b?.parkingSpace?.title || null,
 
-      parkingSpaceAddress:
-        parkingSpaceAddress || null,
+        parkingSpaceAddress:
+          parkingSpaceAddress || null,
 
-      userParkingInsights: {
-        totalBookingsForThisParking,
+        userParkingInsights: {
+          totalBookingsForThisParking,
 
-        lastBookingTime:
-          lastBookingTime,
+          lastBookingTime:
+            lastBookingTime,
 
-        averageRating,
+          averageRating,
 
-        text,
-      },
-    };
-  });
+          text,
+        },
+      };
+    });
 
     if (global.io) {
       global.io.to(`provider-${providerId}`).emit("provider-bookings", {
@@ -1519,15 +1516,15 @@ const text =
       bookings: shaped,
       ...(shouldPaginate
         ? {
-            pagination: {
-              currentPage: page,
-              totalPages: Math.max(1, Math.ceil(totalBookings / limit)),
-              totalBookings,
-              limit,
-              hasNextPage: page < Math.ceil(totalBookings / limit),
-              hasPrevPage: page > 1,
-            },
-          }
+          pagination: {
+            currentPage: page,
+            totalPages: Math.max(1, Math.ceil(totalBookings / limit)),
+            totalBookings,
+            limit,
+            hasNextPage: page < Math.ceil(totalBookings / limit),
+            hasPrevPage: page > 1,
+          },
+        }
         : {}),
     });
   } catch (err) {
@@ -1612,7 +1609,7 @@ export const updateBookingStatus = async (req, res) => {
     }
 
     await booking.save();
-    
+
     try {
       await AuditLog.create({
         entityType: 'Booking',
@@ -1639,13 +1636,13 @@ export const updateBookingStatus = async (req, res) => {
           .populate('user', 'name email');
         global.io.emit('booking-updated', { booking: populated });
 
-          if (booking.providerId) {
-    global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
-      booking: populated,
-      type: "updated"
-    });
-  }
-    }
+        if (booking.providerId) {
+          global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
+            booking: populated,
+            type: "updated"
+          });
+        }
+      }
     } catch (emitErr) {
       console.warn('[updateBookingStatus] emit error', emitErr);
     }
@@ -2087,12 +2084,12 @@ export const verifyOTP = async (req, res) => {
     // }
 
     if (!booking.otp) {
-  return res.status(400).json({ message: "OTP not generated" });
-}
+      return res.status(400).json({ message: "OTP not generated" });
+    }
 
-if (booking.otp.toString().trim() !== otp) {
-  return res.status(400).json({ message: "Invalid OTP" });
-}
+    if (booking.otp.toString().trim() !== otp) {
+      return res.status(400).json({ message: "Invalid OTP" });
+    }
 
 
     // Enforce start window (15 minutes before startTime)
@@ -2118,12 +2115,12 @@ if (booking.otp.toString().trim() !== otp) {
       // booking.sessionEndAt = new Date(booking.startedAt.getTime() + sessionMs);
 
       if (booking.endTime) {
-  booking.sessionEndAt = new Date(booking.endTime);
-} else {
-  booking.sessionEndAt = new Date(
-    booking.startedAt.getTime() + 60 * 60 * 1000
-  );
-}
+        booking.sessionEndAt = new Date(booking.endTime);
+      } else {
+        booking.sessionEndAt = new Date(
+          booking.startedAt.getTime() + 60 * 60 * 1000
+        );
+      }
 
       booking.otp = null;
       booking.otpProvider = 'local';
@@ -2131,11 +2128,11 @@ if (booking.otp.toString().trim() !== otp) {
       booking.otpExpires = null;
 
       try {
-  // if (booking.paymentMethod !== "cash") {
-  //   await decrementParkingAvailable(booking.parkingSpace);
-  // } 
+        // if (booking.paymentMethod !== "cash") {
+        //   await decrementParkingAvailable(booking.parkingSpace);
+        // } 
 
-} catch (e) {
+      } catch (e) {
         console.warn('decrementParkingAvailable failed', e);
       }
 
@@ -2160,12 +2157,12 @@ if (booking.otp.toString().trim() !== otp) {
           const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
           global.io.emit('booking-updated', { booking: populated });
 
-            if (booking.providerId) {
-    global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
-      booking: populated,
-      type: "updated"
-    });
-  }
+          if (booking.providerId) {
+            global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
+              booking: populated,
+              type: "updated"
+            });
+          }
         }
       } catch (emitErr) {
         console.warn('[verifyOTP] emit error', emitErr);
@@ -2188,10 +2185,10 @@ if (booking.otp.toString().trim() !== otp) {
       booking.otpVerified = true;
       await booking.save();
       await sendNotificationToUser(
-  booking,
-  "Check-in Successful",
-  "Your parking session has started successfully."
-);
+        booking,
+        "Check-in Successful",
+        "Your parking session has started successfully."
+      );
 
       if (bookingTimers.has(booking._id.toString())) {
         clearTimeout(bookingTimers.get(booking._id.toString()));
@@ -2254,12 +2251,12 @@ export const verifySecondOtp = async (req, res) => {
     }
 
     if (!booking.secondOtp) {
-  return res.status(400).json({ message: "Second OTP not generated" });
-}
+      return res.status(400).json({ message: "Second OTP not generated" });
+    }
 
-if (booking.secondOtp.toString().trim() !== otp) {
-  return res.status(400).json({ message: "Invalid OTP" });
-}
+    if (booking.secondOtp.toString().trim() !== otp) {
+      return res.status(400).json({ message: "Invalid OTP" });
+    }
 
     booking.status = 'completed';
     booking.completedAt = new Date();
@@ -2276,10 +2273,10 @@ if (booking.secondOtp.toString().trim() !== otp) {
     await booking.save();
     await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
     await sendNotificationToUser(
-  booking,
-  "Check-out Successful",
-  "Your parking session has ended ."
-);
+      booking,
+      "Check-out Successful",
+      "Your parking session has ended ."
+    );
 
     try {
       if (bookingTimers && bookingTimers.has(booking._id.toString())) {
@@ -2394,8 +2391,8 @@ export const getMyAllPasses = async (req, res) => {
       user: req.user._id,
       isPass: true
     })
-    .populate("parkingSpace", "title address")
-    .sort("-createdAt");
+      .populate("parkingSpace", "title address")
+      .sort("-createdAt");
 
     if (!bookings.length) {
       return res.status(404).json({
@@ -2493,8 +2490,8 @@ export const getProviderPassBookings = async (req, res) => {
       providerId,
       isPass: true
     })
-    .populate("user", "name email")
-    .sort("-createdAt");
+      .populate("user", "name email")
+      .sort("-createdAt");
 
     const formatted = bookings.map(b => ({
 
@@ -2611,7 +2608,7 @@ export const passCheckin = async (req, res) => {
       if (!parking) throw new Error("Parking space not found");
 
       const capacity = getCapacity(parking, booking.vehicleType);
-      
+
       const now = new Date();
       // Count currently occupied spots
       const overlappingCount = await Booking.countDocuments({
@@ -2655,23 +2652,23 @@ export const passCheckin = async (req, res) => {
     }
     throw err;
   }
-  
+
   // 🔥 SOCKET (TARGETED ONLY)
-if (global.io) {
-  const payload = {
-    bookingId: booking._id,
-    isCurrentlyParked: true,
-    totalEntries: booking.passUsage.length,
-    lastEntry: booking.passUsage.at(-1),
-    type: "checkin"
-  };
+  if (global.io) {
+    const payload = {
+      bookingId: booking._id,
+      isCurrentlyParked: true,
+      totalEntries: booking.passUsage.length,
+      lastEntry: booking.passUsage.at(-1),
+      type: "checkin"
+    };
 
-  // ✅ USER
-  global.io.to(`user-${booking.user}`).emit("pass-update", payload);
+    // ✅ USER
+    global.io.to(`user-${booking.user}`).emit("pass-update", payload);
 
-  // ✅ SELLER
-  global.io.to(`provider-${booking.providerId}`).emit("pass-update", payload);
-}
+    // ✅ SELLER
+    global.io.to(`provider-${booking.providerId}`).emit("pass-update", payload);
+  }
 
   res.json({
     message: "Check-in successful",
@@ -2704,19 +2701,19 @@ export const passCheckOut = async (req, res) => {
 
   await booking.save();
 
-// 🔥 SOCKET
-if (global.io) {
-  const payload = {
-    bookingId: booking._id,
-    isCurrentlyParked: false,
-    totalEntries: booking.passUsage.length,
-    lastEntry: booking.passUsage.at(-1),
-    type: "checkout"
-  };
+  // 🔥 SOCKET
+  if (global.io) {
+    const payload = {
+      bookingId: booking._id,
+      isCurrentlyParked: false,
+      totalEntries: booking.passUsage.length,
+      lastEntry: booking.passUsage.at(-1),
+      type: "checkout"
+    };
 
-  global.io.to(`user-${booking.user}`).emit("pass-update", payload);
-  global.io.to(`provider-${booking.providerId}`).emit("pass-update", payload);
-}
+    global.io.to(`user-${booking.user}`).emit("pass-update", payload);
+    global.io.to(`provider-${booking.providerId}`).emit("pass-update", payload);
+  }
 
   res.json({
     message: "Check-out successful"
