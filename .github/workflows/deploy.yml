@@ -1,58 +1,81 @@
-# name: Deploy to EC2
+name: Build, Push, and SSM Deploy
 
-# on:
-#   push:
-#     branches:
-#       - prod
-
-# jobs:
-#   deploy:
-#     runs-on: ubuntu-latest
-
-#     steps:
-#       - name: Deploy via SSH
-#         uses: appleboy/ssh-action@v1.0.3
-#         with:
-#           host: ${{ secrets.EC2_HOST }}
-#           username: ${{ secrets.EC2_USER }}
-#           key: ${{ secrets.EC2_SSH_KEY }}
-#           script: |
-#             cd ~/test_park
-#             git pull origin prod
-#             ./deploy.sh
-
-name: Deploy to EC2 (legacy SSH — manual fallback)
-
-# LEGACY single-host SSH deploy. Superseded by deploy-prod.yml (ECR + SSM), which
-# deploys the whole ASG instead of one instance. Kept as a manual-only fallback.
-# The auto push-to-prod trigger is disabled so it doesn't run alongside the new
-# pipeline. Delete this file once deploy-prod.yml is validated in production.
 on:
-  # push:
-  #   branches:
-  #     - prod
+  push:
+    branches:
+      - prod
   workflow_dispatch:
 
 jobs:
-  deploy:
+  build-and-deploy:
     runs-on: ubuntu-latest
 
     steps:
-      - name:  Deploy via SSH
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          script: |
-            cd ~/test_park
+    - name: Checkout Code
+      uses: actions/checkout@v4
 
-            echo "📥 Updating code..."
-            git fetch origin
-            git reset --hard origin/prod
+    - name: Configure AWS Credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
 
-            echo "🚀 Running deploy script..."
-            chmod +x deploy.sh
-            ./deploy.sh
+    - name: Log in to Amazon ECR
+      id: login-ecr
+      uses: aws-actions/amazon-ecr-login@v2
 
-            echo " Deployment complete"
+    - name: Build and Push Backend Image
+      env:
+        ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY_BACKEND || 'parkyourvehicle-backend' }}
+        IMAGE_TAG: ${{ github.sha }}
+      run: |
+        docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -t $ECR_REGISTRY/$ECR_REPOSITORY:latest ./backend
+        docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+        docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+
+    - name: Deploy to EC2 via AWS SSM
+      env:
+        INSTANCE_IDS: ${{ vars.EC2_INSTANCE_IDS }}
+      run: |
+        # Command run directly on EC2 instances by SSM
+        COMMANDS=$(cat << 'EOF'
+        # 1. Go to project root and pull latest code (for docker-compose and frontend)
+        cd ~/test_park || exit 1
+        git fetch origin
+        git reset --hard origin/prod
+
+        # 2. Login Docker to ECR (dynamically fetching region and account)
+        REGION=$(curl -s http://169.254.169.254/latest/meta-data/placement/region)
+        ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+        aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $ACCOUNT.dkr.ecr.$REGION.amazonaws.com
+        
+        # 3. Reconstruct backend/.env from SSM
+        mkdir -p backend
+        aws ssm get-parameter --name "/parkfinder/prod/env-main" --with-decryption --query "Parameter.Value" --output text --region $REGION > backend/.env
+        echo -e "\nFIREBASE_PRIVATE_KEY=\"$(aws ssm get-parameter --name "/parkfinder/prod/firebase-key" --with-decryption --query "Parameter.Value" --output text --region $REGION)\"" >> backend/.env
+
+        # 4. Pull latest ECR image and restart containers
+        export BACKEND_IMAGE="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com/parkyourvehicle-backend:latest"
+        docker pull $BACKEND_IMAGE
+        
+        # Use BACKEND_IMAGE as an environment variable in docker-compose
+        export COMPOSE="docker compose -f docker-compose.prod.yml"
+        $COMPOSE down || true
+        # Build only the frontend from source (backend uses pulled image)
+        $COMPOSE build frontend
+        $COMPOSE up -d
+        
+        # 5. Clean up unused images
+        docker image prune -f >/dev/null 2>&1 || true
+        EOF
+        )
+
+        # Send command to instances
+        aws ssm send-command \
+          --instance-ids ${INSTANCE_IDS//,/ } \
+          --document-name "AWS-RunShellScript" \
+          --parameters "commands=[$COMMANDS]" \
+          --comment "Deploying backend update" \
+          --region ${{ vars.AWS_REGION || 'ap-south-1' }}
