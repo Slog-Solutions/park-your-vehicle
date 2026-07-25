@@ -11,11 +11,11 @@ interface HoldModalProps {
 }
 
 export default function HoldModal({ isOpen, onClose, onConfirm, vehicleName, amount, isSubmitting = false }: HoldModalProps) {
-  const [timeLeft, setTimeLeft] = useState(90);
+  const [timeLeft, setTimeLeft] = useState(180); // 3 min hold window (backend HOLD_WINDOW_MS)
 
   useEffect(() => {
     if (!isOpen) return;
-    setTimeLeft(90);
+    setTimeLeft(180);
     const interval = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -34,7 +34,7 @@ export default function HoldModal({ isOpen, onClose, onConfirm, vehicleName, amo
 
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
-  const isDanger = timeLeft <= 30;
+  const isDanger = timeLeft <= 60;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">

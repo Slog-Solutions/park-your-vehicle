@@ -153,8 +153,12 @@ export default function SellerPayoutPanel() {
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatBox label="Gross Revenue" value={money(panel?.revenue?.totalGenerated)} icon={IndianRupee} />
-        <StatBox label="Weekly Revenue" value={money(panel?.revenue?.thisWeekGenerated)} icon={CalendarDays} />
+        {/* Revenue is recognized on session COMPLETION (matches the payout
+            engine that actually settles these amounts), not at payment time —
+            labelled explicitly so a paid-but-in-progress booking not yet
+            counted here doesn't read as a "frozen" or missing figure. */}
+        <StatBox label="Completed Revenue" value={money(panel?.revenue?.totalGenerated)} icon={IndianRupee} />
+        <StatBox label="Completed (This Week)" value={money(panel?.revenue?.thisWeekGenerated)} icon={CalendarDays} />
         <StatBox label="Received Payouts" value={money(panel?.payout?.totalReceived)} icon={WalletCards} />
         <StatBox label="Weekly Received" value={money(panel?.payout?.thisWeekReceived)} icon={Banknote} />
       </div>
