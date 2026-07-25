@@ -61,6 +61,76 @@ const razorpay = new Razorpay({
   key_secret: RAZORPAY_KEY_SECRET,
 });
 
+// Customer-facing copy for a payment that captured AFTER the slot was released.
+const LATE_PAYMENT_REFUND_MESSAGE =
+  "Funds were deducted but your slot was not reserved in time — your payment will be automatically refunded within 2-3 working days.";
+
+// Called from the webhook / verify-payment when a payment is captured for a
+// booking that was ALREADY auto-cancelled (its hold/payment window expired and
+// the slot was released). We must NOT resurrect the dead booking — the slot may
+// now belong to another buyer — so we refund the captured money and tell the
+// user. Idempotent: safe to call once per late capture.
+async function refundExpiredCapture({ booking, paymentId, amountPaise, record }) {
+  let refund = null;
+  try {
+    refund = await razorpay.payments.refund(paymentId, {
+      amount: amountPaise,
+      speed: 'optimum',
+      notes: { reason: 'slot_expired_before_payment', bookingId: String(booking._id) },
+    });
+  } catch (e) {
+    // Razorpay rejects an over-refund, so a double-fire here safely no-ops.
+    console.error('[late-payment refund] razorpay refund failed:', e?.message || e);
+  }
+
+  booking.paymentStatus = 'refunded';
+  booking.status = 'cancelled';
+  booking.paymentId = paymentId;
+  booking.refund = {
+    ...(booking.refund ? (booking.refund.toObject ? booking.refund.toObject() : booking.refund) : {}),
+    amount: amountPaise / 100,
+    razorpayRefundId: refund?.id || null,
+    status: refund ? 'pending' : 'failed',
+    refundRequestedAt: new Date(),
+    reason: 'slot_expired_before_payment',
+    message: LATE_PAYMENT_REFUND_MESSAGE,
+  };
+  await booking.save();
+
+  if (record) {
+    record.status = 'refund_pending';
+    record.razorpayPaymentId = paymentId;
+    record.webhookProcessed = true;
+    record.verifyProcessed = true;
+    await record.save();
+  }
+
+  try {
+    await AuditLog.create({
+      entityType: 'booking',
+      entityId: booking._id,
+      action: 'late_payment_auto_refund',
+      previousState: { status: 'cancelled', paymentStatus: 'pending' },
+      newState: { status: 'cancelled', paymentStatus: 'refunded' },
+      source: 'webhook',
+    });
+  } catch (e) { /* audit is best-effort */ }
+
+  try {
+    if (global.io) {
+      const populated = await Booking.findById(booking._id)
+        .populate('parkingSpace')
+        .populate('user', 'name email phone');
+      global.io.emit('booking-updated', { booking: populated });
+      const uid = populated?.user?._id?.toString() || populated?.user?.toString();
+      if (uid) global.io.to(`user-${uid}`).emit('booking-updated', { booking: populated });
+    }
+    await sendNotificationToUser(booking, 'Refund initiated', LATE_PAYMENT_REFUND_MESSAGE);
+  } catch (e) {
+    console.warn('[late-payment refund] notify failed:', e?.message || e);
+  }
+}
+
 const getActiveSlotAvailability = async (parkingSpaceId, vehicleType = null) => {
   const parking = await ParkingSpace.findById(parkingSpaceId);
   if (!parking) return null;
@@ -246,12 +316,37 @@ router.post("/webhook", async (req, res) => {
     return res.status(200).json({ received: true });
   }
 
+  // Pay-after-expiry guard: the booking's window already elapsed and the cron
+  // released the slot (status 'cancelled'), or it was already refunded. Do NOT
+  // resurrect it — refund the captured money and notify. ('fine' is paid on an
+  // active/overdue booking, never this path.)
+  if (type !== "fine" && (booking.status === "cancelled" || booking.paymentStatus === "refunded")) {
+    if (booking.paymentStatus !== "refunded") {
+      await refundExpiredCapture({ booking, paymentId: payment.id, amountPaise: payment.amount, record });
+    } else if (record && !record.webhookProcessed) {
+      record.webhookProcessed = true;
+      record.status = 'refund_pending';
+      await record.save();
+    }
+    return res.status(200).json({ received: true });
+  }
+
   const lockKey = `lock:parking:${booking.parkingSpace}:${booking.vehicleType || 'all'}`;
+  let lateCaptureRefund = false;
 
   try {
     await withLock(lockKey, 10000, async () => {
       const lockedBooking = await Booking.findById(bookingId);
       if (lockedBooking.paymentStatus === 'paid' && type !== 'fine') return;
+
+      // Race guard: the cron may have cancelled this booking while we waited for
+      // the lock. If so, don't mark paid here — flag for refund after the lock.
+      if (type !== 'fine' && (lockedBooking.status === 'cancelled' || lockedBooking.paymentStatus === 'refunded')) {
+        lateCaptureRefund = lockedBooking.paymentStatus !== 'refunded';
+        Object.assign(booking, lockedBooking.toObject());
+        booking.isNew = false;
+        return;
+      }
 
       // Payment already captured by Razorpay — ALWAYS confirm the booking.
       // Capacity is enforced earlier (reservation hold + pre-order check), so we
@@ -265,10 +360,15 @@ router.post("/webhook", async (req, res) => {
       Object.assign(booking, lockedBooking.toObject());
       booking.isNew = false;
     });
+
+    if (lateCaptureRefund) {
+      await refundExpiredCapture({ booking, paymentId: payment.id, amountPaise: payment.amount, record });
+      return res.status(200).json({ received: true });
+    }
     
     try {
       await AuditLog.create({
-        entityType: 'Booking',
+        entityType: 'booking',
         entityId: booking._id,
         action: 'payment_captured',
         previousState: { paymentStatus: 'pending' },
@@ -826,12 +926,41 @@ router.post('/verify-payment', protect, async (req, res) => {
       return res.status(400).json({ success: false, message: 'endTime must be after startTime' });
     }
 
+    // Pay-after-expiry guard (same as the webhook): an INITIAL booking payment
+    // that captured after the slot was released must be refunded, not
+    // resurrected. Fine/extension payments run on an already-active booking and
+    // are unaffected.
+    const isInitialPayment =
+      !(fine === true || fine === 'true' || fine === 1) &&
+      !(extend === true || extend === 'true' || extend === 1);
+    if (isInitialPayment && (booking.status === 'cancelled' || booking.paymentStatus === 'refunded')) {
+      if (booking.paymentStatus !== 'refunded') {
+        await refundExpiredCapture({ booking, paymentId: razorpay_payment_id, amountPaise: paidPaise, record });
+      }
+      return res.status(200).json({
+        success: false,
+        refunded: true,
+        message: LATE_PAYMENT_REFUND_MESSAGE,
+        booking,
+      });
+    }
+
     const lockKey = `lock:parking:${booking.parkingSpace}:${booking.vehicleType || 'all'}`;
-    
+    let lateCaptureRefund = false;
+
     await withLock(lockKey, 10000, async () => {
       // Re-fetch booking inside lock to ensure we have latest state
       const lockedBooking = await Booking.findById(bookingId);
       if (lockedBooking.paymentStatus === 'paid') return; // Already processed by another concurrent request
+
+      // Race guard: cron may have cancelled the booking while we waited for the
+      // lock. If so, don't mark paid — flag for refund after the lock.
+      if (isInitialPayment && (lockedBooking.status === 'cancelled' || lockedBooking.paymentStatus === 'refunded')) {
+        lateCaptureRefund = lockedBooking.paymentStatus !== 'refunded';
+        Object.assign(booking, lockedBooking.toObject());
+        booking.isNew = false;
+        return;
+      }
 
       // Payment is already captured by Razorpay — ALWAYS honor it. Capacity is
       // enforced earlier (reservation hold at booking + pre-order check in
@@ -844,8 +973,18 @@ router.post('/verify-payment', protect, async (req, res) => {
 
       // Ensure modifications apply to main booking object for rest of the route
       Object.assign(booking, lockedBooking.toObject());
-      booking.isNew = false; 
+      booking.isNew = false;
     });
+
+    if (lateCaptureRefund) {
+      await refundExpiredCapture({ booking, paymentId: razorpay_payment_id, amountPaise: paidPaise, record });
+      return res.status(200).json({
+        success: false,
+        refunded: true,
+        message: LATE_PAYMENT_REFUND_MESSAGE,
+        booking,
+      });
+    }
 
     if (record) {
       record.verifyProcessed = true;

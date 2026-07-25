@@ -16,6 +16,7 @@ import { AuditLog } from '../models/AuditLog.js';
 import { withLock } from '../services/lockService.js';
 import { getCapacity } from '../services/inventoryService.js';
 import SystemConfig from '../models/SystemConfig.js';
+import { HOLD_WINDOW_MS, PAYMENT_WINDOW_MS } from '../config/timings.js';
 
 const bookingTimers = new Map();
 const activeOccupancyStatuses = ['active', 'overdue'];
@@ -234,7 +235,7 @@ export const holdSlot = async (req, res) => {
         throw new Error("No slots available for the selected time interval");
       }
 
-      const expiresAt = new Date(Date.now() + 90 * 1000);
+      const expiresAt = new Date(Date.now() + HOLD_WINDOW_MS);
       const resv = await Reservation.create({
         user: req.user._id,
         parkingSpace: parkingSpaceId,
@@ -396,7 +397,7 @@ export const createBooking = async (req, res) => {
             {
               status: { $in: ['pending', 'accepted', 'confirmed', 'active'] },
               paymentStatus: 'pending',
-              createdAt: { $gt: new Date(Date.now() - 90 * 1000) },
+              createdAt: { $gt: new Date(Date.now() - PAYMENT_WINDOW_MS) },
               startTime: { $lt: searchEnd },
               sessionEndAt: { $gt: parsedStart },
             },
@@ -548,7 +549,7 @@ if (durationType === "pass") {
       if (consumedReservation) {
         await Reservation.findByIdAndUpdate(consumedReservation._id, {
           status: 'held_soft',
-          expiresAt: new Date(Date.now() + 90 * 1000),
+          expiresAt: new Date(Date.now() + HOLD_WINDOW_MS),
         }).catch(() => {});
       }
       throw saveErr;
@@ -1227,11 +1228,16 @@ const autoCancelUnpaidBookings = async () => {
     });
 
     for (const booking of bookings) {
-        if (booking.status === "cancelled") continue;
-      booking.status = "cancelled";
-      booking.cancelledAt = new Date();
+      // Atomic + conditional: only cancel if it is STILL unpaid, so a payment
+      // captured in the same tick is never clobbered back to cancelled (the
+      // pay-after-expiry resurrect/double-book bug). No-op returns null -> skip.
+      const cancelled = await Booking.findOneAndUpdate(
+        { _id: booking._id, paymentStatus: { $ne: "paid" }, status: { $in: ["pending", "accepted", "confirmed"] } },
+        { status: "cancelled", cancelledAt: new Date() },
+        { new: true }
+      );
+      if (!cancelled) continue;
 
-      await booking.save();
       await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
 
       console.log(`Auto cancelled unpaid booking ${booking._id}`);
@@ -1583,7 +1589,7 @@ export const updateBookingStatus = async (req, res) => {
     
     try {
       await AuditLog.create({
-        entityType: 'Booking',
+        entityType: 'booking',
         entityId: booking._id,
         action: 'status_update',
         previousState: { status: previousStatus },
@@ -1759,7 +1765,14 @@ export const deleteById = async (req, res) => {
     // deduct Razorpay fee
     refundAmount = Math.max(0, refundAmount - 10);
 
+    // Attempt the Razorpay refund, but NEVER let its failure abort the cancel.
+    // Decoupling: a transient Razorpay error must not leave the user with an
+    // un-cancelled booking and a stuck button. If the refund fails, we still
+    // cancel + free the slot and mark the refund 'pending' for follow-up
+    // (surfaced in the admin refund panel), returning 200 so the user isn't
+    // blocked. The retained slot cannot be double-booked once cancelled.
     let razorpayRefund = null;
+    let refundError = null;
 
     try {
       if (
@@ -1768,7 +1781,6 @@ export const deleteById = async (req, res) => {
         booking.paymentId &&
         refundAmount > 0
       ) {
-        // 🔥 Razorpay API
         const response = await axios.post(
           `https://api.razorpay.com/v1/payments/${booking.paymentId}/refund`,
           {
@@ -1786,37 +1798,29 @@ export const deleteById = async (req, res) => {
         razorpayRefund = response.data;
       }
     } catch (err) {
-      console.error("❌ FULL REFUND ERROR:", err?.response?.data || err);
-
-      booking.refund = {
-        percent: refundPercent,
-        amount: refundAmount,
-        razorpayRefundId: null,
-        status: "failed",
-        processedAt: new Date(),
-        refundedBy: requesterId,
-      };
-
-      await booking.save();
-
-      return res.status(500).json({
-        message: "Refund failed",
-        error: err?.response?.data || err.message,
-      });
+      refundError = err?.response?.data || err.message;
+      console.error("❌ REFUND ERROR (cancel still proceeds, refund marked pending):", refundError);
     }
 
-    // ✅ update booking
+    // ✅ Cancel the booking REGARDLESS of refund outcome.
     booking.status = "cancelled";
     booking.cancelledAt = new Date();
     booking.cancelledBy = requesterId;
 
+    const refundInitiated = booking.paymentMethod === "razorpay" && booking.paymentStatus === "paid" && refundAmount > 0;
     booking.refund = {
       percent: refundPercent,
       amount: refundAmount,
       razorpayRefundId: razorpayRefund?.id || null,
-      status: razorpayRefund ? razorpayRefund.status : "failed",
-      processedAt: new Date(),
+      status: razorpayRefund
+        ? (razorpayRefund.status === "processed" ? "processed" : "pending")
+        : (refundInitiated ? "pending" : "not_applicable"),
+      processedAt: razorpayRefund ? new Date() : null,
       refundedBy: requesterId,
+      reason: "user_cancellation",
+      message: refundError
+        ? "Booking cancelled. Your refund is being processed and will reflect within 2-3 working days."
+        : null,
     };
 
     if (razorpayRefund && razorpayRefund.status === "processed") {
@@ -1872,14 +1876,19 @@ export const deleteById = async (req, res) => {
     }
 
     return res.status(200).json({
-      message: "Booking cancelled & refund processed",
+      success: true,
+      message: refundError
+        ? "Booking cancelled. Your refund is being processed and will reflect within 2-3 working days."
+        : "Booking cancelled and refund initiated.",
       refund: booking.refund,
+      booking,
     });
 
   } catch (err) {
     console.error("deleteById error:", err);
 
     return res.status(500).json({
+      success: false,
       message: "Failed to cancel booking",
       error: err.message,
     });

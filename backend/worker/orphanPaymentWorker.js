@@ -58,6 +58,15 @@ const rescueBooking = async (booking, type, capturedPayment) => {
 
 const refundOrphan = async (booking, capturedPayment, reasonBookingId) => {
   try {
+    // Do NOT full-refund a booking that already has a refund initiated — e.g. a
+    // user cancellation, which is a PARTIAL (policy %) refund. Over-refunding
+    // here would pay the customer more than the cancellation policy allows.
+    // These pending refunds are followed up via the admin refund panel instead.
+    if (booking?.refund && (booking.refund.razorpayRefundId || ['pending', 'processed'].includes(booking.refund.status))) {
+      console.log(`[Reconciler] skip orphan refund for ${capturedPayment.id} — refund already initiated on booking ${booking._id}`);
+      return;
+    }
+
     const refund = await razorpay.payments.refund(capturedPayment.id, {
       amount: capturedPayment.amount,
       speed: 'optimum',
