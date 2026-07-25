@@ -21,13 +21,16 @@
 #             git pull origin prod
 #             ./deploy.sh
 
-name: Deploy to EC2
+name: Deploy to EC2 (legacy SSH — manual fallback)
 
+# LEGACY single-host SSH deploy. Superseded by deploy-prod.yml (ECR + SSM), which
+# deploys the whole ASG instead of one instance. Kept as a manual-only fallback.
+# The auto push-to-prod trigger is disabled so it doesn't run alongside the new
+# pipeline. Delete this file once deploy-prod.yml is validated in production.
 on:
-  push:
-    branches:
-      - prod
-
+  # push:
+  #   branches:
+  #     - prod
   workflow_dispatch:
 
 jobs:
