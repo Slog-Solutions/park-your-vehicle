@@ -38,12 +38,19 @@ jobs:
     - name: Deploy to EC2 via AWS SSM
       env:
         INSTANCE_IDS: ${{ vars.EC2_INSTANCE_IDS }}
+        AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
       run: |
-        # Command run directly on EC2 instances by SSM
-        # Save the script to a file to avoid bash string interpolation issues
+        # Command run directly on EC2 instances by SSM.
+        # `set -e` here is what makes a failed git fetch / docker pull / compose
+        # up actually FAIL this script instead of silently no-opping and leaving
+        # the previous containers running — which is what happened before this
+        # existed: `aws ssm send-command` only confirms the command was sent, it
+        # never proves the remote script succeeded, so this job could go green
+        # while the EC2s kept serving stale code.
         cat << 'EOF' > run_deploy.sh
+        set -e
         # 1. Go to project root and pull latest code (for docker-compose and frontend)
-        cd ~/test_park || exit 1
+        cd ~/test_park
         git fetch origin
         git reset --hard origin/prod
 
@@ -51,7 +58,7 @@ jobs:
         REGION=$(curl -s http://169.254.169.254/latest/meta-data/placement/region)
         ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
         aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $ACCOUNT.dkr.ecr.$REGION.amazonaws.com
-        
+
         # 3. Reconstruct backend/.env from SSM
         mkdir -p backend
         aws ssm get-parameter --name "/parkfinder/prod/env-main" --with-decryption --query "Parameter.Value" --output text --region $REGION > backend/.env
@@ -60,25 +67,89 @@ jobs:
         # 4. Pull latest ECR image and restart containers
         export BACKEND_IMAGE="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com/parkyourvehicle-backend:latest"
         docker pull $BACKEND_IMAGE
-        
+
         # Use BACKEND_IMAGE as an environment variable in docker-compose
         export COMPOSE="docker compose -f docker-compose.prod.yml"
         $COMPOSE down || true
         # Build only the frontend from source (backend uses pulled image)
         $COMPOSE build frontend
         $COMPOSE up -d
-        
-        # 5. Clean up unused images
+
+        # 5. Wait for both containers to report healthy before declaring success —
+        # a container that starts but crash-loops must still fail this deploy.
+        for i in $(seq 1 24); do
+          BACKEND_STATUS=$(docker inspect -f '{{.State.Health.Status}}' parkfinder_backend_prod 2>/dev/null || echo "starting")
+          FRONTEND_STATUS=$(docker inspect -f '{{.State.Health.Status}}' parkfinder_frontend_prod 2>/dev/null || echo "starting")
+          if [ "$BACKEND_STATUS" = "healthy" ] && [ "$FRONTEND_STATUS" = "healthy" ]; then
+            echo "Both containers healthy."
+            break
+          fi
+          if [ "$i" = "24" ]; then
+            echo "Containers did not become healthy in time (backend=$BACKEND_STATUS frontend=$FRONTEND_STATUS)"
+            $COMPOSE logs --tail=50
+            exit 1
+          fi
+          sleep 5
+        done
+
+        # 6. Clean up unused images
         docker image prune -f >/dev/null 2>&1 || true
+
+        # Print the deployed commit so it's visible in the SSM output for verification.
+        echo "Deployed commit: $(git rev-parse HEAD)"
         EOF
 
         # Convert the script to a proper JSON parameter payload using jq
         jq -n --arg cmd "$(cat run_deploy.sh)" '{"commands":[$cmd]}' > ssm_params.json
 
         # Send command to instances
-        aws ssm send-command \
+        COMMAND_ID=$(aws ssm send-command \
           --instance-ids ${INSTANCE_IDS//,/ } \
           --document-name "AWS-RunShellScript" \
           --parameters file://ssm_params.json \
           --comment "Deploying backend update" \
-          --region ${{ vars.AWS_REGION || 'ap-south-1' }}
+          --region $AWS_REGION \
+          --query "Command.CommandId" --output text)
+
+        echo "SSM CommandId: $COMMAND_ID"
+
+        # `send-command` only confirms delivery, not success — poll every instance
+        # until it finishes, then fail this job if ANY of them didn't succeed.
+        FAILED=0
+        for INSTANCE_ID in ${INSTANCE_IDS//,/ }; do
+          echo "::group::Waiting on $INSTANCE_ID"
+          for i in $(seq 1 60); do
+            STATUS=$(aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" \
+              --instance-id "$INSTANCE_ID" \
+              --region $AWS_REGION \
+              --query "Status" --output text 2>/dev/null || echo "Pending")
+            if [ "$STATUS" != "Pending" ] && [ "$STATUS" != "InProgress" ] && [ "$STATUS" != "Delayed" ]; then
+              break
+            fi
+            sleep 5
+          done
+
+          echo "Final status on $INSTANCE_ID: $STATUS"
+          aws ssm get-command-invocation \
+            --command-id "$COMMAND_ID" \
+            --instance-id "$INSTANCE_ID" \
+            --region $AWS_REGION \
+            --query "StandardOutputContent" --output text || true
+
+          if [ "$STATUS" != "Success" ]; then
+            echo "::error::Deploy FAILED on $INSTANCE_ID (status: $STATUS)"
+            aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" \
+              --instance-id "$INSTANCE_ID" \
+              --region $AWS_REGION \
+              --query "StandardErrorContent" --output text || true
+            FAILED=1
+          fi
+          echo "::endgroup::"
+        done
+
+        if [ "$FAILED" = "1" ]; then
+          echo "One or more instances failed to deploy — see logs above."
+          exit 1
+        fi
