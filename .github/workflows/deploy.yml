@@ -1,4 +1,4 @@
-name: Build, Push, and SSM Deploy
+name: Deploy to  Prod (ALB,EC2,ECR)
 
 on:
   push:
