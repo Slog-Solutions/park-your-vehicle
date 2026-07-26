@@ -73,10 +73,15 @@ jobs:
           exit 1
         fi
 
-        # 1. Go to project root and pull latest code (docker-compose + frontend src)
+        # 1. Go to project root and pull latest code (docker-compose + frontend src).
+        #    Fetch the prod branch EXPLICITLY and reset to FETCH_HEAD instead of
+        #    relying on a refs/remotes/origin/prod ref — the EC2s were cloned
+        #    single-branch (devops only), so `origin/prod` doesn't exist on them
+        #    and `reset --hard origin/prod` would fail. Fetching by name works
+        #    no matter how the box's refspec is configured.
         cd "$APP_DIR"
-        git fetch origin
-        git reset --hard origin/prod
+        git fetch origin prod
+        git reset --hard FETCH_HEAD
 
         # 2. Login Docker to ECR (region + account resolved from instance metadata/STS)
         REGION=$(curl -s http://169.254.169.254/latest/meta-data/placement/region)
