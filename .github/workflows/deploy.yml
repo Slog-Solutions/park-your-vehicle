@@ -39,44 +39,68 @@ jobs:
       env:
         INSTANCE_IDS: ${{ vars.EC2_INSTANCE_IDS }}
         AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+        # Where the repo is checked out ON THE EC2. This was the silent
+        # killer: it used to be hardcoded to ~/test_park, but the box has it
+        # at /home/ubuntu/apps, so `cd` failed with exit 2 on line 1 and the
+        # ENTIRE deploy no-opped every time — image built and pushed to ECR,
+        # never pulled. Set the PROD_APP_DIR repo variable if it ever moves.
+        APP_DIR: ${{ vars.PROD_APP_DIR || '/home/ubuntu/apps' }}
+        ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY_BACKEND || 'parkyourvehicle-backend' }}
+        # Deploy the EXACT image this run just built (immutable, per-commit),
+        # not a floating :latest that a concurrent build could move underneath
+        # a half-finished 2-instance rollout.
+        IMAGE_TAG: ${{ github.sha }}
       run: |
-        # Command run directly on EC2 instances by SSM.
-        # `set -e` here is what makes a failed git fetch / docker pull / compose
-        # up actually FAIL this script instead of silently no-opping and leaving
-        # the previous containers running — which is what happened before this
-        # existed: `aws ssm send-command` only confirms the command was sent, it
-        # never proves the remote script succeeded, so this job could go green
-        # while the EC2s kept serving stale code.
-        cat << 'EOF' > run_deploy.sh
+        # The values above are injected as the first lines of the remote script
+        # so the quoted heredoc body stays literal (no accidental expansion of
+        # $ACCOUNT etc. on the runner). Everything after runs ON the EC2.
+        {
+          echo "APP_DIR='${APP_DIR}'"
+          echo "ECR_REPOSITORY='${ECR_REPOSITORY}'"
+          echo "IMAGE_TAG='${IMAGE_TAG}'"
+        } > run_deploy.sh
+
+        # `set -e` is what makes a failed git fetch / docker pull / compose up
+        # actually FAIL this script instead of silently continuing and leaving
+        # the previous containers running.
+        cat << 'EOF' >> run_deploy.sh
         set -e
-        # 1. Go to project root and pull latest code (for docker-compose and frontend)
-        cd ~/test_park
+
+        # 0. Preflight: the app dir must exist AND be a git repo. Fail loudly
+        #    with an actionable message instead of a bare `cd` exit code.
+        if [ ! -d "$APP_DIR/.git" ]; then
+          echo "FATAL: $APP_DIR is not a git checkout. Set the PROD_APP_DIR repo variable to the real path." >&2
+          exit 1
+        fi
+
+        # 1. Go to project root and pull latest code (docker-compose + frontend src)
+        cd "$APP_DIR"
         git fetch origin
         git reset --hard origin/prod
 
-        # 2. Login Docker to ECR (dynamically fetching region and account)
+        # 2. Login Docker to ECR (region + account resolved from instance metadata/STS)
         REGION=$(curl -s http://169.254.169.254/latest/meta-data/placement/region)
         ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-        aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $ACCOUNT.dkr.ecr.$REGION.amazonaws.com
+        aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
 
-        # 3. Reconstruct backend/.env from SSM
+        # 3. Reconstruct backend/.env from SSM Parameter Store (split in two because
+        #    the whole file exceeds the 4KB Standard-tier limit — see README).
         mkdir -p backend
-        aws ssm get-parameter --name "/parkfinder/prod/env-main" --with-decryption --query "Parameter.Value" --output text --region $REGION > backend/.env
-        echo -e "\nFIREBASE_PRIVATE_KEY=\"$(aws ssm get-parameter --name "/parkfinder/prod/firebase-key" --with-decryption --query "Parameter.Value" --output text --region $REGION)\"" >> backend/.env
+        aws ssm get-parameter --name "/parkfinder/prod/env-main" --with-decryption --query "Parameter.Value" --output text --region "$REGION" > backend/.env
+        echo -e "\nFIREBASE_PRIVATE_KEY=\"$(aws ssm get-parameter --name "/parkfinder/prod/firebase-key" --with-decryption --query "Parameter.Value" --output text --region "$REGION")\"" >> backend/.env
 
-        # 4. Pull latest ECR image and restart containers
-        export BACKEND_IMAGE="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com/parkyourvehicle-backend:latest"
-        docker pull $BACKEND_IMAGE
+        # 4. Pull the exact per-commit backend image and (re)start containers.
+        export BACKEND_IMAGE="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com/$ECR_REPOSITORY:$IMAGE_TAG"
+        docker pull "$BACKEND_IMAGE"
 
-        # Use BACKEND_IMAGE as an environment variable in docker-compose
         export COMPOSE="docker compose -f docker-compose.prod.yml"
         $COMPOSE down || true
-        # Build only the frontend from source (backend uses pulled image)
+        # Backend uses the pulled image; only the frontend is built from source here.
         $COMPOSE build frontend
         $COMPOSE up -d
 
         # 5. Wait for both containers to report healthy before declaring success —
-        # a container that starts but crash-loops must still fail this deploy.
+        #    a container that starts but crash-loops must still fail this deploy.
         for i in $(seq 1 24); do
           BACKEND_STATUS=$(docker inspect -f '{{.State.Health.Status}}' parkfinder_backend_prod 2>/dev/null || echo "starting")
           FRONTEND_STATUS=$(docker inspect -f '{{.State.Health.Status}}' parkfinder_frontend_prod 2>/dev/null || echo "starting")
