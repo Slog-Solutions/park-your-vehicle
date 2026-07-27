@@ -79,9 +79,12 @@ jobs:
         #    single-branch (devops only), so `origin/prod` doesn't exist on them
         #    and `reset --hard origin/prod` would fail. Fetching by name works
         #    no matter how the box's refspec is configured.
+        sudo -u ubuntu git -C "$APP_DIR" fetch origin prod
+        sudo -u ubuntu git -C "$APP_DIR" reset --hard FETCH_HEAD
+
+        echo "Repository commit after update:"
+        sudo -u ubuntu git -C "$APP_DIR" rev-parse HEAD
         cd "$APP_DIR"
-        git fetch origin prod
-        git reset --hard FETCH_HEAD
 
         # 2. Login Docker to ECR (region + account resolved from instance metadata/STS)
         REGION=$(curl -s http://169.254.169.254/latest/meta-data/placement/region)
