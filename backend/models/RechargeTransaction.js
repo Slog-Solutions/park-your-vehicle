@@ -11,7 +11,8 @@ const rechargeTransactionSchema = new mongoose.Schema(
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      required: false,
+      default: null,
       index: true,
     },
     // Our unique order_id (max 14 alphanumeric — KwikAPI limit)

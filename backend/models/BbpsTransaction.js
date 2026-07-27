@@ -7,7 +7,8 @@ const bbpsTransactionSchema = new mongoose.Schema(
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      required: false,
+      default: null,
       index: true,
     },
     // Our unique order ID sent to KwikAPI (1-20 digit string)

@@ -61,7 +61,7 @@ export default function PublicLanding() {
               Unified Ecosystem for Drivers & Space Owners
             </div>
             <h1 className="mt-5 text-4xl font-black tracking-[-0.04em] sm:text-6xl lg:text-7xl">
-              Park smarter. rajeev <br />
+              Park smarter. <br />
               <span className="bg-gradient-to-r from-rose-400 via-amber-300 to-teal-400 bg-clip-text text-transparent">
                 Monetize your space.
               </span>
