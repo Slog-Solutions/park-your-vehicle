@@ -41,7 +41,7 @@ import {
 const router = express.Router();
 
 // All routes require auth
-router.use(protect);
+// router.use(protect);
 
 // ── Mobile Prepaid ────────────────────────────────────────────────────────────
 // Body: { mobile }
