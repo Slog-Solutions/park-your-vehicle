@@ -310,7 +310,8 @@ export const createBooking = async (req, res) => {
       chassisNumber,
       durationType, // "hourly" | "day" | "pass"
       passType,     // "weekly" | "monthly"
-      reservationId // hold produced by holdSlot; consumed atomically below
+      reservationId, // hold produced by holdSlot; consumed atomically below
+      bookingType
     } = req.body;
 
     if (!parkingSpaceId) return res.status(400).json({ message: 'parkingSpaceId required' });
@@ -518,8 +519,9 @@ const priceAfterDiscount = totalPrice - discountAmount;
       chassisNumber,
       providerId: parkingSpace.owner,
       status: 'accepted',
-      paymentStatus: 'pending',
-      bookingType:"buyer",
+      paymentStatus: bookingType === 'fastag' ? 'paid' : 'pending',
+      paymentMethod: bookingType === 'fastag' ? 'fastag' : null,
+      bookingType: bookingType || "buyer",
       overdueFinePaid: false,
       checkinReminderSent: false,
     checkoutReminderSent: false,

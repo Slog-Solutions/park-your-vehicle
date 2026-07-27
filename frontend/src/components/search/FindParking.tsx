@@ -37,7 +37,7 @@ function hasValidCoordinates(space: ParkingLike) {
 function isVisibleSpace(space: ParkingLike) {
   const status = String(space?.status || '').toLowerCase();
   const isOnline = typeof space?.isOnline === 'boolean' ? space.isOnline : true;
-  const isApproved = !status || status === 'submitted';
+  const isApproved = !status || ['submitted', 'approved', 'active'].includes(status);
   return isApproved && isOnline && hasValidCoordinates(space);
 }
 
@@ -262,14 +262,21 @@ export default function FindParking() {
                             }`}
                           >
                             <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0">
-                                <p className="truncate text-base font-black text-[#171717]">{getSpaceTitle(space)}</p>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2">
+                                  <p className="truncate text-base font-black text-[#171717]">{getSpaceTitle(space)}</p>
+                                  {space.fastagEnabled && (
+                                    <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-[9px] font-black text-emerald-800 uppercase tracking-wider scale-95 shrink-0 origin-left">
+                                      FASTag
+                                    </span>
+                                  )}
+                                </div>
                                 <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-black/55">
                                   <MdLocationOn className="shrink-0 text-[#ff3b30]" />
                                   <span className="truncate">{getSpaceAddress(space)}</span>
                                 </div>
                               </div>
-                              <div className="rounded-full bg-[#171717] px-3 py-1 text-[11px] font-bold text-white">
+                              <div className="rounded-full bg-[#171717] px-3 py-1 text-[11px] font-bold text-white shrink-0">
                                 {available}/{total || '?'} free
                               </div>
                             </div>

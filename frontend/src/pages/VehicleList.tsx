@@ -1,13 +1,14 @@
 // src/pages/VehicleList.tsx
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
   MdArrowBackIosNew, MdAddCircle, MdDirectionsCar, MdTwoWheeler,
   MdLocalShipping, MdCalendarToday, MdNumbers, MdVerified,
   MdErrorOutline, MdDeleteOutline,
 } from 'react-icons/md';
+import { UserFastagSection } from '../components/fastag/UserFastagSection';
 
 const API_BASE = import.meta.env.VITE_BASE_URL || '';
 
@@ -37,7 +38,7 @@ function fmtDate(dateStr?: string) {
 
 // ── VehicleCard ───────────────────────────────────────────────────────────────
 
-function VehicleCard({ vehicle, onDelete }: { vehicle: any; onDelete: (id: string) => void }) {
+function VehicleCard({ vehicle, onDelete, selected, onClick }: { vehicle: any; onDelete: (id: string) => void; selected: boolean; onClick: () => void }) {
   const type = getVehicleType(vehicle);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -45,10 +46,11 @@ function VehicleCard({ vehicle, onDelete }: { vehicle: any; onDelete: (id: strin
 
   return (
     <div
-      className="bg-white rounded-[18px] overflow-hidden flex flex-col"
+      onClick={onClick}
+      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[18px] overflow-hidden flex flex-col cursor-pointer transition-all duration-200"
       style={{
-        border: '1.2px solid #E9EBF0',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
+        border: selected ? '2.5px solid #DC2626' : undefined,
+        boxShadow: selected ? '0 4px 16px rgba(220,38,38,0.15)' : '0 2px 8px rgba(0,0,0,0.06)',
       }}
     >
       {/* Icon area */}
@@ -57,7 +59,7 @@ function VehicleCard({ vehicle, onDelete }: { vehicle: any; onDelete: (id: strin
       </div>
 
       {/* Make name */}
-      <p className="text-center text-[13px] font-black px-3 truncate" style={{ color: '#1C1C2E' }}>
+      <p className="text-center text-[13px] font-black px-3 truncate text-slate-850 dark:text-white mt-2">
         {vehicle.make} {vehicle.model}
       </p>
 
@@ -72,8 +74,7 @@ function VehicleCard({ vehicle, onDelete }: { vehicle: any; onDelete: (id: strin
 
       {/* Detail strip */}
       <div
-        className="mx-3 mb-3 rounded-[10px] px-2.5 py-2 flex flex-col gap-1"
-        style={{ backgroundColor: '#F6F7F9' }}
+        className="mx-3 mb-3 rounded-[10px] px-2.5 py-2 flex flex-col gap-1 bg-[#F6F7F9] dark:bg-slate-800/40"
       >
         {[
           { Icon: MdCalendarToday, label: 'Year', value: vehicle.year?.toString() || '—' },
@@ -81,16 +82,16 @@ function VehicleCard({ vehicle, onDelete }: { vehicle: any; onDelete: (id: strin
           { Icon: MdVerified, label: 'Reg.', value: fmtDate(vehicle.registrationDate) },
         ].map(({ Icon, label, value }) => (
           <div key={label} className="flex items-center gap-1">
-            <Icon className="text-[10px] flex-shrink-0" style={{ color: '#B0B7C3' }} />
-            <span className="text-[10px] font-medium" style={{ color: '#9CA3AF' }}>{label}</span>
-            <span className="ml-auto text-[10px] font-bold truncate max-w-[70px] text-right" style={{ color: '#1C1C2E' }}>{value}</span>
+            <Icon className="text-[10px] flex-shrink-0" style={{ color: '#7E8594' }} />
+            <span className="text-[10px] font-semibold text-slate-550 dark:text-slate-400">{label}</span>
+            <span className="ml-auto text-[10px] font-black truncate max-w-[70px] text-right text-slate-800 dark:text-slate-200">{value}</span>
           </div>
         ))}
       </div>
 
       {/* Delete button */}
       {confirmDelete ? (
-        <div className="mx-3 mb-3 flex gap-1.5">
+        <div className="mx-3 mb-3 flex gap-1.5" onClick={(e) => e.stopPropagation()}>
           <button
             onClick={() => setConfirmDelete(false)}
             className="flex-1 h-8 rounded-[8px] text-[11px] font-bold border border-gray-200 text-gray-500"
@@ -107,7 +108,7 @@ function VehicleCard({ vehicle, onDelete }: { vehicle: any; onDelete: (id: strin
         </div>
       ) : (
         <button
-          onClick={() => setConfirmDelete(true)}
+          onClick={(e) => { e.stopPropagation(); setConfirmDelete(true); }}
           className="mx-3 mb-3 h-8 rounded-[8px] flex items-center justify-center gap-1 border border-gray-100 text-[11px] font-bold text-gray-400 hover:border-red-200 hover:text-[#DC2626] transition-colors"
         >
           <MdDeleteOutline className="text-sm" />
@@ -136,7 +137,7 @@ function EmptyState({ onAdd }: { onAdd: () => void }) {
       <h3 className="text-[20px] font-black mb-2" style={{ color: '#1C1C2E', letterSpacing: -0.3 }}>
         No Vehicles Yet
       </h3>
-      <p className="text-[13px] font-medium text-center leading-relaxed mb-6" style={{ color: '#9CA3AF' }}>
+      <p className="text-[13px] font-semibold text-center leading-relaxed mb-6" style={{ color: '#5A6170' }}>
         Add your first vehicle to start parking with ease.
       </p>
       <button
@@ -197,6 +198,12 @@ export default function VehicleList() {
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const location = useLocation();
+  const queryParams = new URLSearchParams(location.search);
+  const verifyParam = queryParams.get('verify') === 'true';
+  const vehicleNumberParam = queryParams.get('vehicleNumber');
 
   const fetchVehicles = async () => {
     setLoading(true); setError('');
@@ -215,6 +222,16 @@ export default function VehicleList() {
 
   useEffect(() => { fetchVehicles(); }, []);
 
+  // Auto-select the unverified vehicle for linking when redirected from booking
+  useEffect(() => {
+    if (vehicles.length > 0 && verifyParam && vehicleNumberParam) {
+      const match = vehicles.find((v) => v.licensePlate === vehicleNumberParam);
+      if (match) {
+        setSelectedId(match._id);
+      }
+    }
+  }, [vehicles, location.search]);
+
   const handleDelete = async (vehicleId: string) => {
     try {
       const token = localStorage.getItem('token');
@@ -228,9 +245,22 @@ export default function VehicleList() {
     }
   };
 
+  const handleLinkUpdated = () => {
+    fetchVehicles();
+    if (queryParams.get('redirectBack') === 'true') {
+      const redirectState = location.state;
+      toast.success('FASTag linked successfully! Returning to booking...');
+      setTimeout(() => {
+        navigate(`/vehicle-details?verified=true&vehicleNumber=${vehicleNumberParam}`, {
+          state: redirectState
+        });
+      }, 1000);
+    }
+  };
+
   return (
     <div
-      className="min-h-screen flex flex-col bg-[#F2F4F8] md:pb-0 pb-28"
+      className="min-h-screen flex flex-col bg-[#F2F4F8] dark:bg-slate-950 text-slate-800 dark:text-white md:pb-0 pb-28"
       style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}
     >
       {/* ── Header ──────────────────────────────────────────────────────── */}
@@ -287,11 +317,30 @@ export default function VehicleList() {
       ) : vehicles.length === 0 ? (
         <EmptyState onAdd={() => navigate('/add-vehicle')} />
       ) : (
-        <div className="grid grid-cols-2 gap-3 p-4">
-          {vehicles.map((vehicle) => (
-            <VehicleCard key={vehicle._id} vehicle={vehicle} onDelete={handleDelete} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-3 p-4">
+            {vehicles.map((vehicle) => (
+              <VehicleCard
+                key={vehicle._id}
+                vehicle={vehicle}
+                onDelete={handleDelete}
+                selected={selectedId === vehicle._id}
+                onClick={() => setSelectedId(selectedId === vehicle._id ? null : vehicle._id)}
+              />
+            ))}
+          </div>
+          {selectedId && (() => {
+            const selVehicle = vehicles.find((v) => v._id === selectedId);
+            return selVehicle ? (
+              <div className="px-4 pb-6">
+                <UserFastagSection
+                  vehicleNumber={selVehicle.licensePlate}
+                  onLinkUpdated={handleLinkUpdated}
+                />
+              </div>
+            ) : null;
+          })()}
+        </>
       )}
     </div>
   );

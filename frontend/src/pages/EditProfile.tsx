@@ -130,7 +130,8 @@ export default function EditProfile() {
   const displayName = (user as any)?.name || '';
 
   return (
-    <div className="space-y-6 pb-24 max-w-4xl mx-auto min-h-screen">
+    <div className="min-h-screen bg-[#F2F4F8] dark:bg-slate-950 text-slate-800 dark:text-white px-4 py-8">
+      <div className="space-y-6 pb-24 max-w-4xl mx-auto">
       
       {/* Header Banner */}
       <div className="glass-panel rounded-3xl p-6 sm:p-8 shadow-xl border border-white/60 dark:border-white/10 flex items-center justify-between gap-6">
@@ -283,6 +284,7 @@ export default function EditProfile() {
         </Button>
       </div>
 
+      </div>
     </div>
   );
 }

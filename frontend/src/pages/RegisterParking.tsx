@@ -934,6 +934,7 @@ interface ParkingFormData {
   pricingOverrides: PricingOverride[];
   slotOverrides: SlotOverride[];
   walkInReservePercent: string;
+  fastagEnabled?: boolean;
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -1000,6 +1001,7 @@ export default function RegisterParking() {
     pricingOverrides: [],
     slotOverrides: [],
     walkInReservePercent: '10',
+    fastagEnabled: false,
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -1143,7 +1145,11 @@ export default function RegisterParking() {
     if (!validationResult.success) {
       validationResult.error.errors.forEach((err) => {
         const path = err.path.join('.');
-        newErrors[path] = err.message;
+        if (path === 'latitude' || path === 'longitude') {
+          newErrors['location'] = 'Please pick a valid location on the map.';
+        } else {
+          newErrors[path] = err.message;
+        }
       });
     }
 
@@ -1223,6 +1229,7 @@ export default function RegisterParking() {
       data.append('pricingOverrides', JSON.stringify(formData.pricingOverrides));
       data.append('slotOverrides', JSON.stringify(formData.slotOverrides));
       data.append('walkInReservePercent', formData.walkInReservePercent);
+      data.append('fastagEnabled', String(formData.fastagEnabled || false));
 
       // Photos
       if (formData.photos) {
@@ -1347,6 +1354,20 @@ export default function RegisterParking() {
                     <p className="text-xs text-gray-500 mt-1">Leave empty to use global default (10%)</p>
                   </div>
 
+                  <div className="flex items-center h-full pt-6">
+                    <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={formData.fastagEnabled || false}
+                        onChange={e => setField('fastagEnabled', e.target.checked)}
+                        className="h-5 w-5 rounded border-gray-300 text-teal-600 focus:ring-teal-500"
+                      />
+                      <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                        FASTag Enabled Parking
+                      </span>
+                    </label>
+                  </div>
+
                   <div className="md:col-span-3">
                     <label className={labelCls}>Description</label>
                     <textarea rows={4} className={inputCls} value={formData.description}
@@ -1442,14 +1463,22 @@ export default function RegisterParking() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+                  <div>
+                    <label className={labelCls}>Base Price per Hour (₹)</label>
+                    <input type="number" required min="0" step="0.01" className={inputCls} value={String(formData.priceParking)}
+                      onChange={e => { const v = parseFloat(normalizeNumericString(e.target.value, true) || '0'); setField('priceParking', isNaN(v) ? 0 : v); }}
+                      placeholder="Base rate per hour" />
+                    {errors.priceParking && <div className={errorCls}>{errors.priceParking}</div>}
+                  </div>
 
                   <div>
                     <label className={labelCls}>Late Fee per Hour (₹)</label>
                     <input type="number" required min="0" step="0.01" className={inputCls} value={String(formData.lateFeePerHour)}
                       onChange={e => { const v = parseFloat(normalizeNumericString(e.target.value, true) || '0'); setField('lateFeePerHour', isNaN(v) ? 0 : v); }}
                       placeholder="Additional charge for overtime" />
-                    {errors.lateFeePerHour && <div className={errorCls}>{errors.lateFeePerHour}</div>}
+                    {errors.pricePerHour && <div className={errorCls}>{errors.pricePerHour}</div>}
                   </div>
 
                   <div>

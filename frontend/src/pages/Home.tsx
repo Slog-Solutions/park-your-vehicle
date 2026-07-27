@@ -66,6 +66,7 @@ export default function Home() {
   const [showOffersOnly, setShowOffersOnly] = useState(false);
   const [showAvailableOnly, setShowAvailableOnly] = useState(false);
   const [showPinkParkingOnly, setShowPinkParkingOnly] = useState(false);
+  const [showFastagOnly, setShowFastagOnly] = useState(false);
   const [imageModal, setImageModal] = useState<{
     images: string[];
     index: number;
@@ -371,6 +372,7 @@ export default function Home() {
     if (showOffersOnly) spaces = spaces.filter((s: any) => (s as any).__price?.hasDiscount);
     if (showAvailableOnly) spaces = spaces.filter((s: any) => Number(s.availableSpots ?? 0) > 0);
     if (showPinkParkingOnly) spaces = spaces.filter((s: any) => s.pinkParking === true);
+    if (showFastagOnly) spaces = spaces.filter((s: any) => s.fastagEnabled === true);
     if (nearbyOrigin && nearbyRadiusKm != null) {
       spaces = spaces.filter((s: any) => {
         const coords = s.location?.coordinates;
@@ -379,7 +381,7 @@ export default function Home() {
       });
     }
     setFilteredSpaces(spaces);
-  }, [parkingSpaces, showHighRatedOnly, showOffersOnly, showAvailableOnly, showPinkParkingOnly, nearbyOrigin, nearbyRadiusKm]);
+  }, [parkingSpaces, showHighRatedOnly, showOffersOnly, showAvailableOnly, showPinkParkingOnly, showFastagOnly, nearbyOrigin, nearbyRadiusKm]);
 
   useEffect(() => {
     if (location.state?.nearby) {
@@ -1213,10 +1215,10 @@ export default function Home() {
     `flex-shrink-0 inline-flex min-h-10 items-center gap-2 rounded-full border px-4 py-2 text-xs font-extrabold shadow-md backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 ${
       active
         ? 'border-rose-500 bg-rose-500 text-white shadow-rose-500/30'
-        : 'border-white/60 bg-white/80 text-slate-700 hover:bg-white dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:bg-slate-800'
+        : 'border-slate-200 bg-white/80 text-slate-700 hover:bg-white dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:bg-slate-800'
     }`;
   const panelClass =
-    'glass-panel rounded-3xl border border-white/60 dark:border-white/10 shadow-2xl backdrop-blur-xl';
+    'glass-panel rounded-3xl border border-slate-200/80 dark:border-white/10 shadow-2xl backdrop-blur-xl';
   const inputClass =
     'w-full glass-input rounded-2xl px-4 py-3 text-sm font-semibold text-slate-900 dark:text-white placeholder-slate-450 focus:outline-none transition-all';
 
@@ -1367,6 +1369,15 @@ export default function Home() {
             >
               <span className="text-[12px] font-black">♀</span>
               Pink Parking
+            </button>
+            <button type="button" onClick={() => setShowFastagOnly(!showFastagOnly)}
+              className={showFastagOnly 
+                ? 'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition bg-emerald-500 text-white border border-emerald-500 shadow-[0_2px_8px_rgba(16,185,129,0.3)] shrink-0'
+                : 'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition bg-white text-slate-800 border border-slate-200 hover:bg-slate-50 dark:bg-slate-850 dark:text-slate-200 dark:border-slate-800 shrink-0'
+              }
+            >
+              <span className="text-[12px] font-black text-emerald-500 dark:text-emerald-400">⚡</span>
+              FASTag Parking
             </button>
             <button type="button" onClick={() => setShowTimeFilter(!showTimeFilter)} className={chipClass(Boolean(startTime || endTime))}>
               <MdSchedule className="text-sm" />
@@ -1591,15 +1602,16 @@ export default function Home() {
                       { label: 'EV Charging', active: filters.amenities.charging, onTap: () => handleFilterToggle('charging') },
                       { label: 'Offers', active: showOffersOnly, onTap: () => setShowOffersOnly(!showOffersOnly) },
                       { label: 'Pink Parking (Women Only)', active: showPinkParkingOnly, onTap: () => setShowPinkParkingOnly(!showPinkParkingOnly) },
+                      { label: 'FASTag Parking', active: showFastagOnly, onTap: () => setShowFastagOnly(!showFastagOnly) },
                     ].map(({ label, active, onTap }) => (
                       <button
                         key={label}
                         onClick={onTap}
                         className="flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition"
                         style={{
-                          backgroundColor: active ? '#E23744' : '#F5F5F5',
+                          backgroundColor: active ? (label === 'FASTag Parking' ? '#10B981' : '#E23744') : '#F5F5F5',
                           color: active ? '#fff' : '#1A1A1A',
-                          borderColor: active ? '#E23744' : 'transparent',
+                          borderColor: active ? (label === 'FASTag Parking' ? '#10B981' : '#E23744') : 'transparent',
                         }}
                       >
                         {label}

@@ -322,9 +322,16 @@ export default function ParkingSpaceList({
               <div className="flex-1 min-w-0 flex flex-col gap-1 p-2.5">
                 {/* Title + rating pill */}
                 <div className="flex items-start gap-1.5">
-                  <p className="flex-1 min-w-0 truncate text-[13px] font-semibold text-[#1A1A1A] leading-tight">
-                    {space.title || 'Parking Space'}
-                  </p>
+                  <div className="flex-1 min-w-0">
+                    <p className="truncate text-[13px] font-semibold text-[#1A1A1A] leading-tight">
+                      {space.title || 'Parking Space'}
+                    </p>
+                    {space.fastagEnabled && (
+                      <span className="inline-flex mt-0.5 items-center gap-0.5 rounded-full bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 text-[8px] font-black text-emerald-700 uppercase tracking-wider scale-95 origin-left">
+                        FASTag
+                      </span>
+                    )}
+                  </div>
                   <span className="shrink-0 flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium"
                     style={{
                       background: ratingVal > 0 ? (isGoodRating ? '#1D9E75' : '#BA7517') : '#9CA3AF',

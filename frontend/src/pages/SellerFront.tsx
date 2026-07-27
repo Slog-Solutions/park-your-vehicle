@@ -19,9 +19,11 @@ import {
   UsersRound,
   Send,
   Mail,
+  AlertTriangle,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import api from "../utils/api";
+import { fastagMockService } from "../services/fastagMockService";
 
 type Action = {
   label: string;
@@ -87,6 +89,7 @@ export default function SellerFront() {
   }>({});
   const [activities, setActivities] = useState<LiveActivityItem[]>([]);
   const [loadingActivities, setLoadingActivities] = useState(true);
+  const [fastagEarnings, setFastagEarnings] = useState(0);
 
   useEffect(() => {
     const loadStatsAndActivities = async () => {
@@ -100,11 +103,18 @@ export default function SellerFront() {
           setStats(statsRes.value.data);
         }
 
+        // Load FASTag stats
+        const fastagPast = fastagMockService.getPastSessions();
+        const fastagPayouts = fastagPast.reduce((sum, s) => sum + s.feeSplit.sellerPayout, 0);
+        setFastagEarnings(fastagPayouts);
+
+        let mapped: LiveActivityItem[] = [];
+
         if (bookingsRes.status === 'fulfilled' && bookingsRes.value.data?.bookings) {
           const list: any[] = bookingsRes.value.data.bookings;
           const sorted = [...list].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
-          const mapped: LiveActivityItem[] = sorted.slice(0, 4).map((b) => {
+          mapped = sorted.slice(0, 4).map((b) => {
             const isWalkin = b.bookingType === 'walkin';
             const isPaid = b.paymentStatus === 'paid';
             const spaceName = b.parkingSpace?.title || b.parkingSpace?.name || 'Parking Space';
@@ -124,9 +134,35 @@ export default function SellerFront() {
               tone
             };
           });
-
-          setActivities(mapped);
         }
+
+        // Inject unresolved FASTag anomalies/threat alerts
+        const anomalies = fastagMockService.getAnomalies();
+        anomalies.forEach((anom: any) => {
+          if (!anom.resolved) {
+            mapped.unshift({
+              id: anom.id,
+              title: `FASTag Alert: ${anom.type}`,
+              detail: `${anom.message}`,
+              icon: AlertTriangle,
+              tone: 'bg-red-500/20 text-red-650 dark:text-red-400 border-red-500/30 font-black animate-pulse'
+            });
+          }
+        });
+
+        // Inject active FASTag entry scan if any
+        const activeSess = fastagMockService.getActiveSession();
+        if (activeSess) {
+          mapped.unshift({
+            id: activeSess.sessionId,
+            title: `FASTag Entry Detected (${activeSess.vehicleNumber})`,
+            detail: `${activeSess.parkingSpaceName} · RFID Entry scan successful`,
+            icon: DoorOpen,
+            tone: 'bg-red-500/10 text-red-450 border-red-500/20'
+          });
+        }
+
+        setActivities(mapped);
       } catch (err) {
         console.error('Failed to load seller activity:', err);
       } finally {
@@ -138,7 +174,7 @@ export default function SellerFront() {
   }, []);
 
   const realOccupancy = stats.utilization ?? 0;
-  const realEarnings = stats.totalEarnings ?? 0;
+  const realEarnings = (stats.totalEarnings ?? 0) + fastagEarnings;
   const realArrivals = stats.activeBookings ?? 0;
   const realSpaces = stats.totalSpaces ?? 0;
 
@@ -267,7 +303,7 @@ export default function SellerFront() {
           className="grid overflow-hidden rounded-3xl border border-slate-200 bg-white p-2 shadow-xl sm:grid-cols-3 gap-2"
         >
           {[
-            { label: "Total Revenue", value: `₹${earnings.toLocaleString("en-IN")}`, hint: "Calculated seller earnings", icon: CircleDollarSign, color: "text-emerald-600 bg-emerald-50 border-emerald-100" },
+            { label: "Total Revenue", value: `₹${earnings.toLocaleString("en-IN")}`, hint: `Includes ₹${fastagEarnings.toFixed(2)} FASTag daily collection`, icon: CircleDollarSign, color: "text-emerald-600 bg-emerald-50 border-emerald-100" },
             { label: "Active Parkings", value: arrivals.toString(), hint: "Current active reservations", icon: ParkingSquare, color: "text-indigo-600 bg-indigo-50 border-indigo-100" },
             { label: "Space Utilisation", value: `${occupancy}%`, hint: "Live slot occupancy rate", icon: BarChart3, color: "text-sky-600 bg-sky-50 border-sky-100" },
           ].map((stat, index) => {

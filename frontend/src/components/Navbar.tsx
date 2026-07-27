@@ -7,6 +7,8 @@ import {
   Calendar,
   LayoutDashboard,
   Bell,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { MdCalendarMonth, MdDashboard, MdHome, MdMap, MdPerson } from "react-icons/md";
 import { useRole } from "../context/RoleContext";
@@ -35,6 +37,25 @@ export default function Navbar() {
   };
   const location = useLocation();
   const navigate = useNavigate(); // ✅ NEW
+
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      return localStorage.getItem("darkMode") === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (darkMode) {
+      document.documentElement.classList.add("dark");
+      try { localStorage.setItem("darkMode", "true"); } catch {}
+    } else {
+      document.documentElement.classList.remove("dark");
+      try { localStorage.setItem("darkMode", "false"); } catch {}
+    }
+  }, [darkMode]);
+
   const isSeller = role === "seller" || user?.role === "seller" || (user as any)?.isSeller === true || location.pathname.includes('/seller') || location.pathname.includes('/dashboard');
 
   const isAdminUser = Boolean((user as any)?.isAdmin || (user as any)?.isSuperAdmin);
@@ -363,6 +384,16 @@ export default function Navbar() {
                     <MdPerson className="h-4 w-4 text-red-600" />
                     <span>{(user as any)?.name || "Profile"}</span>
                   </Link>
+
+                  {/* Theme Toggle */}
+                  <button
+                    type="button"
+                    onClick={() => setDarkMode(!darkMode)}
+                    aria-label="Toggle dark mode"
+                    className="relative flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 transition hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    {darkMode ? <Sun size={17} className="text-amber-500" /> : <Moon size={17} className="text-slate-700" />}
+                  </button>
 
                   {/* Notifications Bell */}
                   <button

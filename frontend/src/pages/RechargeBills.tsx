@@ -217,6 +217,37 @@ export default function RechargeBills() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedService, setSelectedService] = useState<string | null>(null);
 
+  // FASTag Tab state
+  const [fastagTab, setFastagTab] = useState<'recharge' | 'verification'>('recharge');
+  const [verificationId, setVerificationId] = useState('');
+  const [verificationLoading, setVerificationLoading] = useState(false);
+  const [verificationResult, setVerificationResult] = useState<any | null>(null);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
+
+  const handleVerifyFastag = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!verificationId || !verificationId.trim()) {
+      setVerificationError("Please enter a FASTag ID.");
+      return;
+    }
+    setVerificationLoading(true);
+    setVerificationError(null);
+    setVerificationResult(null);
+    try {
+      const response = await api.post('/fastag/verify', { fastagId: verificationId.trim() });
+      if (response.data && response.data.success) {
+        setVerificationResult(response.data);
+      } else {
+        setVerificationError(response.data?.message || 'Verification failed');
+      }
+    } catch (err: any) {
+      console.error(err);
+      setVerificationError(err.response?.data?.message || 'Failed to verify FASTag. Please try again.');
+    } finally {
+      setVerificationLoading(false);
+    }
+  };
+
   // Lists
   const [billers, setBillers] = useState<any[]>([]);
   const [filteredBillers, setFilteredBillers] = useState<any[]>([]);
@@ -591,12 +622,93 @@ export default function RechargeBills() {
     }
   };
 
+  const renderFastagVerification = () => {
+    return (
+      <div className="space-y-4 pt-2">
+        <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-3xl p-5 shadow-sm space-y-4">
+          <form onSubmit={handleVerifyFastag} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-600 dark:text-slate-400">FASTag ID</label>
+              <input
+                type="text"
+                placeholder="Enter 10-Digit FASTag ID"
+                value={verificationId}
+                onChange={e => {
+                  setVerificationId(e.target.value);
+                  setVerificationError(null);
+                }}
+                className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all"
+              />
+              {verificationError && (
+                <p className="text-[10px] text-rose-500 font-semibold">{verificationError}</p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={verificationLoading}
+              className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-450 text-white font-bold rounded-2xl text-xs transition active:scale-[0.99] shadow-md cursor-pointer"
+            >
+              {verificationLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Verifying...</span>
+                </>
+              ) : (
+                <span>Verify FASTag</span>
+              )}
+            </button>
+          </form>
+        </div>
+
+        {verificationResult && (
+          <div className="bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40 rounded-3xl p-5 space-y-3">
+            <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-extrabold text-sm">
+              <CheckCircle2 className="w-5 h-5" />
+              <span>FASTag Verified ✅</span>
+            </div>
+            
+            <div className="border-t border-emerald-100/50 dark:border-emerald-900/20 pt-3 space-y-2">
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-500 dark:text-slate-400 font-semibold">FASTag ID:</span>
+                <span className="font-extrabold text-slate-800 dark:text-white">{verificationResult.fastagId}</span>
+              </div>
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-500 dark:text-slate-400 font-semibold">Vehicle Number:</span>
+                <span className="font-extrabold text-slate-800 dark:text-white">{verificationResult.vehicleNumber}</span>
+              </div>
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-500 dark:text-slate-400 font-semibold">Owner:</span>
+                <span className="font-extrabold text-slate-800 dark:text-white">{verificationResult.ownerName}</span>
+              </div>
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-500 dark:text-slate-400 font-semibold">Issuer Bank:</span>
+                <span className="font-extrabold text-slate-800 dark:text-white">{verificationResult.issuerBank}</span>
+              </div>
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-500 dark:text-slate-400 font-semibold">Status:</span>
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700 uppercase tracking-wider">
+                  {verificationResult.status}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const handleCloseWizard = () => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
     setSelectedService(null); setSelectedBiller(null); setBillerSearch(''); setStep(1);
     setReceiptData(null); setBbpsOrderId(''); setPollingStatus(null); setBillData(null);
     setManualAmount(''); setParamInputs({}); setMobileNumber('');
     setDetectedOperator(null); setSelectedPlan(null); setPlansByCategory({});
+    setFastagTab('recharge');
+    setVerificationId('');
+    setVerificationLoading(false);
+    setVerificationResult(null);
+    setVerificationError(null);
   };
 
   // --- Render Plan category tabs ---
@@ -704,24 +816,36 @@ export default function RechargeBills() {
           <div className="p-6 space-y-5">
             {/* Header */}
             <div className="flex items-center space-x-3">
-              <button type="button" onClick={() => { if (step === 1) handleCloseWizard(); else setStep((step - 1) as any); }}
+              <button type="button" onClick={() => { if (step === 1 || (selectedService === 'Fastag' && fastagTab === 'verification')) handleCloseWizard(); else setStep((step - 1) as any); }}
                 className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 transition">
                 <ArrowLeft className="w-5 h-5" />
               </button>
               <div>
-                <h1 className="text-base font-black text-gray-900 dark:text-white">{selectedService} Payment</h1>
-                <p className="text-[10px] text-slate-400">Step {step} of 4</p>
+                <h1 className="text-base font-black text-gray-900 dark:text-white">
+                  {selectedService === 'Fastag' && fastagTab === 'verification' ? 'FASTag Verification' : `${selectedService} Payment`}
+                </h1>
+                {!(selectedService === 'Fastag' && fastagTab === 'verification') && (
+                  <p className="text-[10px] text-slate-400">Step {step} of 4</p>
+                )}
               </div>
             </div>
 
-            <div className="flex gap-1.5">
-              {[1,2,3,4].map(s => (
-                <div key={s} className={`h-1 flex-1 rounded-full transition-all ${s <= step ? 'bg-emerald-500' : 'bg-slate-100 dark:bg-slate-800'}`} />
-              ))}
-            </div>
 
-            {/* STEP 1: Prepaid/DTH Operators Selection & Credentials */}
-            {step === 1 && (
+
+            {!(selectedService === 'Fastag' && fastagTab === 'verification') && (
+              <div className="flex gap-1.5">
+                {[1,2,3,4].map(s => (
+                  <div key={s} className={`h-1 flex-1 rounded-full transition-all ${s <= step ? 'bg-emerald-500' : 'bg-slate-100 dark:bg-slate-800'}`} />
+                ))}
+              </div>
+            )}
+
+            {selectedService === 'Fastag' && fastagTab === 'verification' ? (
+              renderFastagVerification()
+            ) : (
+              <>
+                {/* STEP 1: Prepaid/DTH Operators Selection & Credentials */}
+                {step === 1 && (
               <div className="space-y-4">
                 {selectedService === 'Prepaid' ? (
                   // Mobile Prepaid number input first
@@ -1123,6 +1247,8 @@ export default function RechargeBills() {
                   </button>
                 </div>
               </div>
+            )}
+              </>
             )}
           </div>
         ) : (

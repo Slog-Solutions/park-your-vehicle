@@ -476,8 +476,8 @@ const Field = React.forwardRef<HTMLInputElement, any>(
 
     return (
       <div className="mb-3">
-        <span className="text-[11px] font-bold text-gray-400 mb-1 block">
-          {label} {required && <span className="text-red-600">*</span>}
+        <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5 block">
+          {label} {required && <span className="text-red-650">*</span>}
         </span>
 
         <div
@@ -502,7 +502,8 @@ const Field = React.forwardRef<HTMLInputElement, any>(
               rest.onBlur?.(e);
             }}
             placeholder={placeholder}
-            className="flex-1 bg-transparent outline-none"
+            className="flex-1 bg-transparent outline-none font-semibold text-sm placeholder-slate-400"
+            style={{ color: '#1C1C2E' }}
           />
         </div>
       </div>
@@ -513,10 +514,12 @@ Field.displayName = 'Field';
 
 function SectionCard({ title, subtitle, children }: any) {
   return (
-    <div className="bg-white rounded-[20px] p-4 mb-4 border">
-      <p className="font-bold">{title}</p>
-      <p className="text-sm text-gray-400 mb-3">{subtitle}</p>
-      {children}
+    <div className="bg-white dark:bg-slate-900 rounded-[20px] p-5 mb-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+      <p className="font-extrabold text-sm text-slate-850 dark:text-white">{title}</p>
+      <p className="text-[11px] text-slate-450 dark:text-slate-500 mb-4">{subtitle}</p>
+      <div className="text-slate-800 dark:text-slate-200 text-xs space-y-1.5 font-semibold">
+        {children}
+      </div>
     </div>
   );
 }
@@ -656,7 +659,7 @@ export default function AddVehicle() {
   /* ---------------- UI ---------------- */
 
   return (
-    <div className=" min-h-screen bg-[#F2F4F8] md:pb-0 pb-24">
+    <div className="min-h-screen bg-[#F2F4F8] dark:bg-slate-950 text-slate-800 dark:text-white md:pb-0 pb-24">
 
       {/* HEADER */}
       <div className="bg-red-600 text-white p-4 flex items-center gap-3">

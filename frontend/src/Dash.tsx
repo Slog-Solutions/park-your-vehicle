@@ -15,6 +15,7 @@ import { ProviderDashboard } from './components/dashboard/Deatils';
 import { Profile } from './components/dashboard/Profile';
 
 import RegisterParking from './pages/RegisterParking';
+import SellerLiveFastag from './components/fastag/SellerLiveFastag';
 import ProviderLocations from './components/dashboard/ProviderSpaces';
 import { BookingManagement } from './components/dashboard/BookingManagement';
 import BookedSlots from './components/dashboard/BookedSlot';
@@ -183,7 +184,7 @@ function Dash() {
 
         {currentPage === 'spaces' && (
           <div className="p-6 max-w-7xl mx-auto">
-            <ProviderLocations />
+            <ProviderLocations onNavigate={handleNavigate} />
           </div>
         )}
 
@@ -229,6 +230,10 @@ function Dash() {
 
         {currentPage === 'pay-out' && (
           <SellerPayoutPanel />
+        )}
+
+        {currentPage === 'fastag-sessions' && (
+          <SellerLiveFastag />
         )}
 
         {currentPage === 'ProviderDash' && <ProviderDashboard />}

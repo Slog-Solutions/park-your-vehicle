@@ -133,12 +133,12 @@ chargesApplied: { type: Boolean, default: false },
   },
   paymentMethod:{
     type:String,
-    enum:['razorpay','cash'],
+    enum:['razorpay','cash','fastag'],
     default:null
   },
   bookingType:{
     type:String,
-    enum:["buyer","walkin"],
+    enum:["buyer","walkin","fastag"],
     default:"buyer"
   },
   cashCollectedBy: {
