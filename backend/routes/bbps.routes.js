@@ -41,7 +41,7 @@ const router = express.Router();
 router.post('/webhook', bbpsWebhook);
 
 // All routes below require authentication
-router.use(protect);
+// router.use(protect);
 
 // ── Category & Biller (read from DB) ─────────────────────────────────────────
 router.get('/categories', getCategories);
