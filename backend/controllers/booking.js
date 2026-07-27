@@ -1936,14 +1936,14 @@ export const generateOTP = async (req, res) => {
       booking.secondOtpPhone = normalizePhoneNumber(targetPhone) || null;
       await booking.save();
 
-      const smsDelivery = await sendBookingOtpSms({
-        to: targetPhone,
-        otp,
-      });
-      console.log("[generateOTP] checkout otp sms result", {
-        bookingId: booking._id.toString(),
-        sent: Boolean(smsDelivery),
-      });
+      // const smsDelivery = await sendBookingOtpSms({
+      //   to: targetPhone,
+      //   otp,
+      // });
+      // console.log("[generateOTP] checkout otp sms result", {
+      //   bookingId: booking._id.toString(),
+      //   sent: Boolean(smsDelivery),
+      // });
 
       try {
         if (global.io) {
@@ -1980,14 +1980,14 @@ export const generateOTP = async (req, res) => {
       booking.otpPhone = normalizePhoneNumber(targetPhone) || null;
       await booking.save();
 
-      const smsDelivery = await sendBookingOtpSms({
-        to: targetPhone,
-        otp,
-      });
-      console.log("[generateOTP] checkin otp sms result", {
-        bookingId: booking._id.toString(),
-        sent: Boolean(smsDelivery),
-      });
+      // const smsDelivery = await sendBookingOtpSms({
+      //   to: targetPhone,
+      //   otp,
+      // });
+      // console.log("[generateOTP] checkin otp sms result", {
+      //   bookingId: booking._id.toString(),
+      //   sent: Boolean(smsDelivery),
+      // });
 
       try {
         if (global.io) {
