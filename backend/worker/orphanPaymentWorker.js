@@ -67,8 +67,28 @@ const refundOrphan = async (booking, capturedPayment, reasonBookingId) => {
       return;
     }
 
+    // Don't trust the local booking.refund flag as the ONLY source of truth —
+    // it can be out of sync with Razorpay (a dashboard refund, a webhook that
+    // updated paymentStatus but not this subfield, a prior reconciler run that
+    // saved the refund but crashed before .save() landed, ...). Razorpay's own
+    // amount_refunded on the payment is authoritative for how much is actually
+    // left. Refunding the full original amount when part (or all) of it is
+    // already gone is exactly what produced "total refund amount is greater
+    // than the refund payment amount" in prod.
+    const alreadyRefundedPaise = capturedPayment.amount_refunded || 0;
+    const remainingPaise = capturedPayment.amount - alreadyRefundedPaise;
+    if (remainingPaise <= 0) {
+      console.log(`[Reconciler] skip orphan refund for ${capturedPayment.id} — already fully refunded on Razorpay's side (amount_refunded=${alreadyRefundedPaise})`);
+      if (booking && booking.paymentStatus !== 'refunded') {
+        booking.paymentStatus = 'refunded';
+        booking.status = 'cancelled';
+        await booking.save();
+      }
+      return;
+    }
+
     const refund = await razorpay.payments.refund(capturedPayment.id, {
-      amount: capturedPayment.amount,
+      amount: remainingPaise,
       speed: 'optimum',
       notes: { reason: 'auto_refund_orphan_payment', bookingId: String(reasonBookingId) },
     });
@@ -100,6 +120,12 @@ const findCapturedPayment = async (orderId) => {
 
 // Find the captured payment (if any) against a Razorpay QR code.
 const findCapturedQrPayment = async (qrCodeId) => {
+  // "local_<id>" is the raw-UPI-intent fallback create-buyer-qr/create-fine-qr
+  // use when Razorpay's QR Code API and Payment Link API are both unavailable
+  // (see payment.js) — it was never registered with Razorpay, so there is no
+  // payment to fetch. Calling the API for it fails every single reconciler
+  // run, forever, for as long as the booking stays unpaid; skip it entirely.
+  if (String(qrCodeId).startsWith('local_')) return null;
   try {
     const res = await razorpay.qrCode.fetchAllPayments(qrCodeId);
     const items = res?.items || [];

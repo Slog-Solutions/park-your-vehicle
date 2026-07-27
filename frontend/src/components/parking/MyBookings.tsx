@@ -3134,10 +3134,18 @@ const MyBookings: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setChatModalBooking(booking)}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-all shadow-sm"
+                      className="relative flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-all shadow-sm"
                       style={{ background: 'linear-gradient(135deg, #0284C7, #0EA5E9)' }}
                     >
                       <FaComments size={12} /> Talk to Seller
+                      {!!chatUnreadByBooking[booking._id] && (
+                        <span
+                          className="absolute -top-1.5 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-extrabold leading-none text-white ring-2 ring-white"
+                          aria-label={`${chatUnreadByBooking[booking._id]} unread messages`}
+                        >
+                          {chatUnreadByBooking[booking._id] > 9 ? '9+' : chatUnreadByBooking[booking._id]}
+                        </span>
+                      )}
                     </button>
                   )}
 
