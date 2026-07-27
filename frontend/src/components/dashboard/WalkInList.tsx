@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import api from "../../utils/api";
 import { useSocket } from "../../context/SocketContext";
 
@@ -111,11 +112,47 @@ const defaultCollect = (): CollectState => ({
 
 /* ═══════════════════════════════════════════════════ */
 const WalkInList = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Parse state from URL search params or default
+  const dateParam = searchParams.get("date");
+  const initialDate = dateParam ? new Date(dateParam) : new Date();
+  const [selectedDate, setSelectedDate] = useState<Date>(
+    isNaN(initialDate.getTime()) ? new Date() : initialDate
+  );
+
+  const statusParam = searchParams.get("status") as StatusFilter;
+  const [filter, setFilter] = useState<StatusFilter>(
+    STATUS_FILTERS.includes(statusParam) ? statusParam : "all"
+  );
+
+  const sortParam = searchParams.get("sort") as SortKey;
+  const [sortKey, setSortKey] = useState<SortKey>(
+    ["checkin", "checkout", "created"].includes(sortParam) ? sortParam : "checkin"
+  );
+
+  const [searchVal, setSearchVal] = useState(searchParams.get("search") || "");
+  const [debouncedSearch, setDebouncedSearch] = useState(searchParams.get("search") || "");
+
+  const pageParam = parseInt(searchParams.get("p") || "1", 10);
+  const [currentPage, setCurrentPage] = useState<number>(isNaN(pageParam) ? 1 : pageParam);
+
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<StatusFilter>("all");
-  const [sortKey, setSortKey] = useState<SortKey>("checkin");
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [error, setError] = useState<string | null>(null);
+  const [pagination, setPagination] = useState<any>(null);
+
+  const [counts, setCounts] = useState<Record<string, number>>({
+    all: 0,
+    active: 0,
+    accepted: 0,
+    completed: 0,
+    overdue: 0,
+    cancelled: 0,
+    pending: 0,
+    rejected: 0,
+    confirmed: 0
+  });
 
   const calendarDays = React.useMemo(() => {
     const days = [];
@@ -147,16 +184,79 @@ const WalkInList = () => {
   const qrTimers = useRef<Record<string, ReturnType<typeof setInterval>>>({});
   const otpInputRef = useRef<HTMLInputElement>(null);
   const socket = useSocket();
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  // Debouncing search value (400ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchVal);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [searchVal]);
+
+  // Reset page to 1 on filter/search/sort change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedDate, filter, sortKey, debouncedSearch]);
+
+  // Sync state back to URL parameters
+  useEffect(() => {
+    const params: Record<string, string> = {};
+    params.page = "walkin-list"; // MUST preserve the dashboard tab route!
+    const yyyy = selectedDate.getFullYear();
+    const mm = String(selectedDate.getMonth() + 1).padStart(2, "0");
+    const dd = String(selectedDate.getDate()).padStart(2, "0");
+    params.date = `${yyyy}-${mm}-${dd}`;
+    params.status = filter;
+    params.sort = sortKey;
+    if (debouncedSearch.trim()) {
+      params.search = debouncedSearch.trim();
+    }
+    params.p = String(currentPage);
+
+    setSearchParams(params, { replace: true });
+  }, [selectedDate, filter, sortKey, debouncedSearch, currentPage, setSearchParams]);
 
   /* ── fetch ── */
   const fetchBookings = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
-      const res = await api.get("/booking/provider-bookings");
-      const walkins = (res.data.bookings ?? []).filter(
-        (b: any) => b.bookingType === "walkin"
-      );
-      // setBookings(walkins);
+      const yyyy = selectedDate.getFullYear();
+      const mm = String(selectedDate.getMonth() + 1).padStart(2, "0");
+      const dd = String(selectedDate.getDate()).padStart(2, "0");
+      const dateStr = `${yyyy}-${mm}-${dd}`;
+
+      const res = await api.get("/booking/provider-bookings", {
+        params: {
+          bookingType: "walkin",
+          date: dateStr,
+          status: filter,
+          search: debouncedSearch.trim(),
+          sort: sortKey,
+          page: currentPage,
+          limit: 12
+        },
+        signal: controller.signal
+      });
+
+      const walkins = res.data.bookings ?? [];
       setBookings(walkins);
+
+      if (res.data.statusCounts) {
+        setCounts(res.data.statusCounts);
+      }
+
+      if (res.data.pagination) {
+        setPagination(res.data.pagination);
+      }
 
       // auto show input for walkin cash active bookings
       const initialOtpState: any = {};
@@ -178,16 +278,31 @@ const WalkInList = () => {
         ...prev,
         ...initialOtpState
       }));
-    } catch (err) {
+    } catch (err: any) {
+      if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') {
+        // Ignored: request was cancelled by subsequent request
+        return;
+      }
       console.error(err);
+      setError(err?.response?.data?.message || "Failed to fetch bookings.");
     } finally {
-      setLoading(false);
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [selectedDate, filter, sortKey, debouncedSearch, currentPage]);
 
   useEffect(() => {
     fetchBookings();
-    return () => { Object.values(qrTimers.current).forEach(clearInterval); };
+  }, [fetchBookings]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(qrTimers.current).forEach(clearInterval);
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
   }, []);
 
   /* ── socket ── */
@@ -390,41 +505,7 @@ const WalkInList = () => {
   };
 
   /* ── derived ── */
-  const filtered = bookings
-    .filter((b) => {
-      // 1. Status Filter
-      if (filter !== "all" && b.status !== filter) return false;
-
-      // 2. Date Filter
-      const bDate = b.startTime ? new Date(b.startTime) : new Date(b.createdAt);
-      return (
-        bDate.getDate() === selectedDate.getDate() &&
-        bDate.getMonth() === selectedDate.getMonth() &&
-        bDate.getFullYear() === selectedDate.getFullYear()
-      );
-    })
-    .sort((a, b) => {
-      if (sortKey === "checkin") return new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
-      if (sortKey === "checkout") return new Date(a.endTime).getTime() - new Date(b.endTime).getTime();
-      return new Date(b.createdAt ?? b.startTime).getTime() - new Date(a.createdAt ?? a.startTime).getTime();
-    });
-
-  const counts = STATUS_FILTERS.reduce(
-    (acc, f) => {
-      const statusBookings = bookings.filter((b) => {
-        const bDate = b.startTime ? new Date(b.startTime) : new Date(b.createdAt);
-        const matchesDate = (
-          bDate.getDate() === selectedDate.getDate() &&
-          bDate.getMonth() === selectedDate.getMonth() &&
-          bDate.getFullYear() === selectedDate.getFullYear()
-        );
-        if (!matchesDate) return false;
-        return f === "all" ? true : b.status === f;
-      });
-      return { ...acc, [f]: statusBookings.length };
-    },
-    {} as Record<string, number>
-  );
+  const filtered = bookings;
 
   const modalBooking = bookings.find((b) => b._id === modal.bookingId);
   const modalFine = fineMap[modal.bookingId] ?? defaultFine();
@@ -434,14 +515,6 @@ const WalkInList = () => {
   const closeModal = () => setModal({ type: "none", bookingId: "" });
 
   /* ═══════════════════════ RENDER ═══════════════════════ */
-  if (loading)
-    return (
-      <div className="min-h-[300px] flex flex-col items-center justify-center gap-3 text-gray-500 dark:text-gray-400">
-        <div className="w-10 h-10 border-[3px] border-gray-200 dark:border-gray-700 border-t-teal-500 rounded-full animate-spin" />
-        <span className="text-sm font-medium">Loading walk-in bookings…</span>
-      </div>
-    );
-
   return (
     <div className="space-y-5">
 
@@ -454,7 +527,9 @@ const WalkInList = () => {
           <div>
             <h2 className="text-xl font-extrabold text-gray-900 dark:text-gray-100 dark:text-white flex items-center gap-2">
               Walk-in Bookings
-              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/30 text-teal-700 dark:text-teal-400 border border-teal-200 dark:border-teal-900/50">{filtered.length}</span>
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/30 text-teal-700 dark:text-teal-400 border border-teal-200 dark:border-teal-900/50">
+                {pagination ? pagination.totalRecords : filtered.length}
+              </span>
             </h2>
           </div>
         </div>
@@ -463,11 +538,12 @@ const WalkInList = () => {
           {(["checkin", "checkout", "created"] as SortKey[]).map((k) => (
             <button
               key={k}
+              disabled={loading}
               onClick={() => setSortKey(k)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
                 sortKey === k
                   ? "bg-teal-600 text-white border-teal-600"
-                  : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-teal-300"
+                  : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-teal-300 disabled:opacity-50"
               }`}
             >
               {k === "checkin" ? "↓ Check-in" : k === "checkout" ? "↓ Check-out" : "↓ Created"}
@@ -482,14 +558,15 @@ const WalkInList = () => {
           {calendarDays.map((d, index) => {
             const isActive = d.toDateString() === selectedDate.toDateString();
             return (
-              <div
+              <button
                 key={index}
                 ref={isActive ? activeDayRef : undefined}
+                disabled={loading}
                 onClick={() => setSelectedDate(d)}
                 className={`flex-shrink-0 w-[72px] py-3 px-1 rounded-xl border text-center cursor-pointer transition-all ${
                   isActive
                     ? "border-teal-500 bg-white dark:bg-gray-900 shadow-md shadow-teal-500/10 border-2"
-                    : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:border-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/20"
+                    : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:border-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/20 disabled:opacity-50"
                 }`}
               >
                 <span className={`block text-[10px] uppercase font-bold mb-1 ${ isActive ? 'text-teal-600 dark:text-teal-400' : 'text-gray-400' }`}>
@@ -501,7 +578,7 @@ const WalkInList = () => {
                 <span className="block text-[10px] text-gray-400 font-medium mt-0.5">
                   {d.toLocaleDateString("en-US", { month: "short" })}
                 </span>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -510,7 +587,8 @@ const WalkInList = () => {
           <span className="text-xl pointer-events-none">📅</span>
           <input
             type="date"
-            className="absolute inset-0 opacity-0 cursor-pointer w-full h-full rounded-xl"
+            disabled={loading}
+            className="absolute inset-0 opacity-0 cursor-pointer w-full h-full rounded-xl disabled:cursor-not-allowed"
             value={(() => {
               const yyyy = selectedDate.getFullYear();
               const mm = String(selectedDate.getMonth() + 1).padStart(2, "0");
@@ -529,33 +607,94 @@ const WalkInList = () => {
         </div>
       </div>
 
+      {/* Search box */}
+      <div className="relative w-full max-w-md">
+        <input
+          type="text"
+          value={searchVal}
+          onChange={(e) => setSearchVal(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setSearchVal("");
+              setDebouncedSearch("");
+            } else if (e.key === "Enter") {
+              setDebouncedSearch(searchVal);
+            }
+          }}
+          placeholder="Search by Phone Number or Vehicle Number"
+          className="w-full pl-10 pr-10 py-3 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-semibold text-gray-800 dark:text-gray-200 bg-white dark:bg-gray-900 focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-all placeholder-gray-400"
+        />
+        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400">🔍</span>
+        {searchVal && (
+          <button
+            onClick={() => {
+              setSearchVal("");
+              setDebouncedSearch("");
+            }}
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-400 hover:text-gray-600 transition"
+          >
+            ✕
+          </button>
+        )}
+      </div>
+
       {/* Filter tabs */}
       <div className="flex gap-2 flex-wrap">
         {STATUS_FILTERS.map((f) => (
           <button
             key={f}
+            disabled={loading}
             onClick={() => setFilter(f)}
             className={`px-4 py-1.5 rounded-full text-sm font-semibold border transition-all ${
               filter === f
                 ? "bg-teal-600 text-white border-teal-600"
-                : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-teal-300"
+                : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-teal-300 disabled:opacity-50"
             }`}
           >
-            {f.charAt(0).toUpperCase() + f.slice(1)} ({counts[f]})
+            {f.charAt(0).toUpperCase() + f.slice(1)} ({counts[f] || 0})
           </button>
         ))}
       </div>
 
       {/* Cards grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {filtered.length === 0 ? (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 relative min-h-[250px]">
+        {loading ? (
+          <div className="col-span-full flex flex-col items-center justify-center py-20 text-gray-500 dark:text-gray-400">
+            <div className="w-8 h-8 border-2 border-gray-200 dark:border-gray-700 border-t-teal-500 rounded-full animate-spin" />
+            <span className="text-xs font-semibold mt-3">Loading walk-in bookings…</span>
+          </div>
+        ) : error ? (
+          <div className="col-span-full flex flex-col items-center justify-center py-16 text-center">
+            <div className="text-red-500 text-4xl mb-4">⚠️</div>
+            <h3 className="text-base font-extrabold text-gray-800 dark:text-gray-200 mb-1.5">
+              Failed to load bookings
+            </h3>
+            <p className="text-xs text-gray-500 max-w-xs mb-4">
+              {error}
+            </p>
+            <button
+              onClick={fetchBookings}
+              className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl transition shadow-md"
+            >
+              Retry
+            </button>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="col-span-full flex flex-col items-center justify-center py-16 text-center">
             <div className="w-20 h-20 rounded-2xl bg-teal-50 dark:bg-teal-950/20 border border-teal-100 dark:border-teal-900/30 flex items-center justify-center mb-5 text-4xl">🚶</div>
             <h3 className="text-lg font-extrabold text-gray-800 dark:text-gray-200 mb-1.5">
-              No Bookings on {selectedDate.toLocaleDateString("en-US", { day: 'numeric', month: 'short' })}
+              {debouncedSearch 
+                ? "No booking matches your search" 
+                : filter !== "all" 
+                ? `No ${filter.charAt(0).toUpperCase() + filter.slice(1)} bookings found`
+                : `No Bookings on ${selectedDate.toLocaleDateString("en-US", { day: 'numeric', month: 'short' })}`}
             </h3>
             <p className="text-sm text-gray-400 max-w-xs leading-relaxed">
-              {selectedDate.toDateString() === new Date().toDateString()
+              {debouncedSearch 
+                ? "Try searching for a different phone number or vehicle number."
+                : filter !== "all"
+                ? `No ${filter} bookings exist for the selected date.`
+                : selectedDate.toDateString() === new Date().toDateString()
                 ? "Walk-in bookings for today will appear here once customers arrive."
                 : "No walk-in bookings recorded for this date."}
             </p>
@@ -677,6 +816,31 @@ const WalkInList = () => {
           })
         )}
       </div>
+
+      {/* Pagination Bar */}
+      {pagination && pagination.totalPages > 1 && (
+        <div className="flex items-center justify-between border-t border-gray-200 dark:border-gray-800 pt-5 mt-4">
+          <span className="text-xs text-gray-500 dark:text-gray-400 font-semibold">
+            Showing page <strong>{pagination.currentPage}</strong> of <strong>{pagination.totalPages}</strong> ({pagination.totalRecords} total bookings)
+          </span>
+          <div className="flex gap-2">
+            <button
+              disabled={!pagination.hasPreviousPage || loading}
+              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+              className="px-3.5 py-2 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-bold text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-gray-900 transition"
+            >
+              Previous
+            </button>
+            <button
+              disabled={!pagination.hasNextPage || loading}
+              onClick={() => setCurrentPage(prev => prev + 1)}
+              className="px-3.5 py-2 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-bold text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-gray-900 transition"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* MODAL OVERLAY */}
       {modal.type !== "none" && modalBooking && (
