@@ -17,6 +17,16 @@
 
 import express from 'express';
 import { protect, adminOnly } from '../middleware/auth.js';
+import { validate } from '../middleware/validation.js';
+import {
+  billersQuerySchema,
+  billerDetailQuerySchema,
+  billFetchSchema,
+  initiateBbpsPaymentSchema,
+  verifyBbpsPaymentSchema,
+  createBbpsQrSchema,
+  getTransactionStatusSchema
+} from '../schemas/bbps/index.js';
 import {
   getCategories,
   getBillersByService,
@@ -45,21 +55,21 @@ router.post('/webhook', bbpsWebhook);
 
 // ── Category & Biller (read from DB) ─────────────────────────────────────────
 router.get('/categories', getCategories);
-router.get('/billers/:service', getBillersByService);
-router.get('/biller/:opid', getBillerById);
+router.get('/billers/:service', validate({ params: billersQuerySchema }), getBillersByService);
+router.get('/biller/:opid', validate({ params: billerDetailQuerySchema }), getBillerById);
 
 // ── Bill Fetch (optional) ─────────────────────────────────────────────────────
-router.post('/bill-fetch', billFetch);
+router.post('/bill-fetch', validate({ body: billFetchSchema }), billFetch);
 
 // ── Razorpay Checkout Flow ────────────────────────────────────────────────────
-router.post('/initiate-payment', initiatePayment);
-router.post('/verify-and-pay', verifyAndPay);
+router.post('/initiate-payment', validate({ body: initiateBbpsPaymentSchema }), initiatePayment);
+router.post('/verify-and-pay', validate({ body: verifyBbpsPaymentSchema }), verifyAndPay);
 
 // ── QR Code Flow ──────────────────────────────────────────────────────────────
-router.post('/create-qr', createBbpsQR);
+router.post('/create-qr', validate({ body: createBbpsQrSchema }), createBbpsQR);
 
 // ── Status & History ──────────────────────────────────────────────────────────
-router.get('/transaction/:order_id', getTransactionStatus);
+router.get('/transaction/:order_id', validate({ params: getTransactionStatusSchema }), getTransactionStatus);
 router.get('/my-transactions', getMyTransactions);
 
 // ── Admin ─────────────────────────────────────────────────────────────────────

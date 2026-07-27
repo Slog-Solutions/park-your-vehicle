@@ -4,7 +4,7 @@ const serviceAccount = {
   type: process.env.FIREBASE_TYPE,
   project_id: process.env.FIREBASE_PROJECT_ID,
   private_key_id: process.env.FIREBASE_PRIVATE_KEY_ID,
-  private_key: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n"),
+  private_key: process.env.FIREBASE_PRIVATE_KEY ? process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n") : undefined,
   client_email: process.env.FIREBASE_CLIENT_EMAIL,
   client_id: process.env.FIREBASE_CLIENT_ID,
   auth_uri: process.env.FIREBASE_AUTH_URI,
@@ -17,12 +17,22 @@ const serviceAccount = {
 
 let firebaseApp;
 
-if (!admin.apps.length) {
-  firebaseApp = admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount),
-  });
+const hasFirebaseConfig = serviceAccount.project_id && serviceAccount.private_key && serviceAccount.client_email;
+
+if (hasFirebaseConfig) {
+  try {
+    if (!admin.apps.length) {
+      firebaseApp = admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount),
+      });
+    } else {
+      firebaseApp = admin.app();
+    }
+  } catch (err) {
+    console.error("❌ Failed to initialize Firebase Admin SDK:", err.message);
+  }
 } else {
-  firebaseApp = admin.app();
+  console.warn("⚠️ Firebase configurations are missing; Firebase functionality disabled.");
 }
 
 export { firebaseApp };

@@ -22,6 +22,17 @@
 
 import express from 'express';
 import { protect, adminOnly } from '../middleware/auth.js';
+import { validate } from '../middleware/validation.js';
+import {
+  detectOperatorSchema,
+  mobilePlansQuerySchema,
+  initiateMobileRechargeSchema,
+  verifyMobileRechargeSchema,
+  dthPlansParamsSchema,
+  initiateDthRechargeSchema,
+  verifyDthRechargeSchema,
+  getRechargeTransactionStatusSchema
+} from '../schemas/recharge/index.js';
 import {
   mobileDetectOperator,
   getMobilePlans,
@@ -45,31 +56,31 @@ const router = express.Router();
 
 // ── Mobile Prepaid ────────────────────────────────────────────────────────────
 // Body: { mobile }
-router.post('/mobile/detect-operator', mobileDetectOperator);
+router.post('/mobile/detect-operator', validate({ body: detectOperatorSchema }), mobileDetectOperator);
 
 // Query: ?opid=1617&circle_code=4
-router.get('/mobile/plans', getMobilePlans);
+router.get('/mobile/plans', validate({ query: mobilePlansQuerySchema }), getMobilePlans);
 
 // Body: { mobile, opid, circle_code, amount, plan_type?, plan_desc?, plan_validity? }
-router.post('/mobile/initiate', mobileInitiatePayment);
+router.post('/mobile/initiate', validate({ body: initiateMobileRechargeSchema }), mobileInitiatePayment);
 
 // Body: { razorpay_order_id, razorpay_payment_id, razorpay_signature, order_id }
-router.post('/mobile/verify-and-pay', mobileVerifyAndPay);
+router.post('/mobile/verify-and-pay', validate({ body: verifyMobileRechargeSchema }), mobileVerifyAndPay);
 
 // ── DTH ───────────────────────────────────────────────────────────────────────
 router.get('/dth/operators', getDthOperators);
 
 // Params: :opid
-router.get('/dth/plans/:opid', getDthPlans);
+router.get('/dth/plans/:opid', validate({ params: dthPlansParamsSchema }), getDthPlans);
 
 // Body: { subscriber_id, opid, amount, plan_type?, plan_desc?, plan_validity? }
-router.post('/dth/initiate', dthInitiatePayment);
+router.post('/dth/initiate', validate({ body: initiateDthRechargeSchema }), dthInitiatePayment);
 
 // Body: { razorpay_order_id, razorpay_payment_id, razorpay_signature, order_id }
-router.post('/dth/verify-and-pay', dthVerifyAndPay);
+router.post('/dth/verify-and-pay', validate({ body: verifyDthRechargeSchema }), dthVerifyAndPay);
 
 // ── Shared ────────────────────────────────────────────────────────────────────
-router.get('/transaction/:order_id', getRechargeTransactionStatus);
+router.get('/transaction/:order_id', validate({ params: getRechargeTransactionStatusSchema }), getRechargeTransactionStatus);
 
 // Query: ?service_type=Prepaid&status=SUCCESS&page=1&limit=20
 router.get('/my-transactions', getMyRechargeTransactions);

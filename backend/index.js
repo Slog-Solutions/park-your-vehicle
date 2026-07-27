@@ -520,9 +520,50 @@ app.use((req, res, next) => {
 // Centralized error handler
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
-  console.error('[Error Handler]', err.message || err);
+  console.error('[Error Handler]', err.stack || err.message || err);
+
+  // 1. Zod Validation Errors
+  if (err.name === 'ZodError' || err.constructor?.name === 'ZodError') {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Validation failed',
+        fields: err.issues?.map(issue => ({
+          field: issue.path.join('.'),
+          message: issue.message
+        })) || []
+      }
+    });
+  }
+
+  // 2. Authentication Errors (e.g. JWT invalid/expired)
+  if (err.name === 'UnauthorizedError' || err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+    return res.status(401).json({
+      success: false,
+      message: err.message || 'Authentication failed'
+    });
+  }
+
+  // 3. Authorization / Permission Errors
+  if (err.status === 403 || err.message?.toLowerCase().includes('access denied') || err.message?.toLowerCase().includes('forbidden')) {
+    return res.status(403).json({
+      success: false,
+      message: err.message || 'Forbidden'
+    });
+  }
+
+  // 4. Resource Not Found Errors
+  if (err.status === 404 || err.message?.toLowerCase().includes('not found')) {
+    return res.status(404).json({
+      success: false,
+      message: err.message || 'Not Found'
+    });
+  }
+
   const status = err.status || 500;
   res.status(status).json({
+    success: false,
     message: err.message || 'Server Error',
     status,
   });

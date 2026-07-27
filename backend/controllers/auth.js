@@ -1,6 +1,5 @@
 // backend/controllers/auth.js
 import jwt from 'jsonwebtoken';
-import { validationResult } from 'express-validator';
 import { OAuth2Client } from 'google-auth-library';
 import crypto from 'crypto';
 import User from '../models/User.js';
@@ -38,12 +37,6 @@ const generateToken = (user) => {
 };
 //for easy Register 
 export const register = async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    console.log("Validation errors:", errors.array());
-    return res.status(400).json({ errors: errors.array() });
-  }
-
   try {
     const { name, email, password } = req.body;
     console.log("Registering user:", email);
@@ -237,23 +230,22 @@ export const resendVerification = async (req, res) => {
 };
 
 export const login = async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ errors: errors.array() });
-  }
-
   try {
     const { email, password } = req.body;
     const user = await User.findOne({ email });
     console.log("user found", user)
 
-    if (user.isDeletedAccount) {
-  return res.status(403).json({
-    message: "Account has been deleted. Contact support."
-  });
-}
+    if (!user) {
+      return res.status(401).json({ message: 'Invalid credentials' });
+    }
 
-    if (!user || !(await user.comparePassword(password))) {
+    if (user.isDeletedAccount) {
+      return res.status(403).json({
+        message: "Account has been deleted. Contact support."
+      });
+    }
+
+    if (!(await user.comparePassword(password))) {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 

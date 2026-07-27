@@ -18,6 +18,7 @@
  */
 
 import crypto from 'crypto';
+import { webhookBodySchema } from '../schemas/payment/index.js';
 import razorpay from '../config/razorpay.js';
 import BbpsCategory from '../models/BbpsCategory.js';
 import BbpsBiller from '../models/BbpsBiller.js';
@@ -441,6 +442,14 @@ export async function bbpsWebhook(req, res) {
     }
 
     const event = JSON.parse(req.body.toString());
+
+    // (b) only then parse/validate the payload shape with Zod.
+    const validationResult = webhookBodySchema.safeParse(event);
+    if (!validationResult.success) {
+      console.warn('[BBPS Webhook] Invalid webhook payload structure');
+      return res.status(400).json({ success: false, error: 'Invalid webhook payload structure' });
+    }
+
     console.log('[BBPS Webhook] Event received:', event.event);
 
     // Only handle payment.captured for QR payments

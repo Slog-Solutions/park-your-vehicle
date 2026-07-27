@@ -22,14 +22,16 @@
 import express from "express";
 import { protect } from "../middleware/auth.js";
 import { saveToken, deleteToken } from "../controllers/userToken.js";
+import { validate } from "../middleware/validation.js";
+import { saveTokenSchema, deleteTokenSchema } from "../schemas/user/index.js";
 
 const router = express.Router();
 
 // save token (POST) - user must be authenticated
-router.post("/save-token", protect, saveToken);
+router.post("/save-token", protect, validate({ body: saveTokenSchema }), saveToken);
 
 // delete token (POST) - pass { fcmToken } in body to remove specific token
 // or pass { userId } in body (or rely on req.user) to remove all tokens for that user
-router.post("/delete-token", protect, deleteToken);
+router.post("/delete-token", protect, validate({ body: deleteTokenSchema }), deleteToken);
 
 export default router;

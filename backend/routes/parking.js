@@ -25,6 +25,19 @@
 
 import express from 'express';
 import { protect } from '../middleware/auth.js';
+import { validate } from '../middleware/validation.js';
+import { z } from 'zod';
+import { objectIdSchema } from '../schemas/common/objectId.js';
+import {
+  registerParkingSpaceSchema,
+  updateParkingSpaceSchema,
+  getParkingSpaceAvailabilitySchema,
+  getParkingSpaceByIdSchema,
+  toggleOnlineStatusSchema,
+  updateParkingSlotsSchema,
+  deleteParkingSpaceSchema,
+  getParkingSpacesQuerySchema
+} from '../schemas/parking/index.js';
 import {
   registerParkingSpace,
   updateParkingSpace,
@@ -60,19 +73,19 @@ export const upload = multer({
 
 const router = express.Router();
 
-router.post('/', protect, upload.array('photos', 5), registerParkingSpace);
-router.put('/:id', protect, upload.array('photos', 5), updateParkingSpace);
+router.post('/', protect, upload.array('photos', 5), validate({ body: registerParkingSpaceSchema }), registerParkingSpace);
+router.put('/:id', protect, upload.array('photos', 5), validate({ params: z.object({ id: objectIdSchema }), body: updateParkingSpaceSchema }), updateParkingSpace);
 
 // Specific routes before parameterized ones
 router.get('/my-spaces', protect, getMyParkingSpaces);
-router.get('/:id/availability', protect, getParkingSpaceAvailability);
-router.get('/:id', getParkingSpaceById);
+router.get('/:id/availability', protect, validate(getParkingSpaceAvailabilitySchema), getParkingSpaceAvailability);
+router.get('/:id', validate({ params: getParkingSpaceByIdSchema }), getParkingSpaceById);
 
 // New route: toggle per-space online status
-router.patch('/:id/online', protect, setOnlineStatus);
+router.patch('/:id/online', protect, validate(toggleOnlineStatusSchema), setOnlineStatus);
 
-router.patch('/:id/slots', protect, updateParkingSlots); 
-router.delete('/:id', protect, deleteParkingSpace);
-router.get('/', getParkingSpaces);
+router.patch('/:id/slots', protect, validate(updateParkingSlotsSchema), updateParkingSlots); 
+router.delete('/:id', protect, validate({ params: deleteParkingSpaceSchema }), deleteParkingSpace);
+router.get('/', validate({ query: getParkingSpacesQuerySchema }), getParkingSpaces);
 
 export default router;
