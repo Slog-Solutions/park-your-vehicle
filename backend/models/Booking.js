@@ -303,6 +303,23 @@ invoiceGenerated:{
     type: Date,
     default: Date.now,
   },
+}, {
+  // Mongoose's default .save() re-validates EVERY path on the document, not
+  // just the ones this call actually changed. There are legacy documents in
+  // this collection with stale/invalid values in bookingType/paymentMethod
+  // (e.g. "fastag" — never a valid value for either enum, predating a schema
+  // tightening or written by a since-removed path). Loading one of those and
+  // calling .save() to update something unrelated (invoice fields, status,
+  // OTPs, ...) throws a ValidationError for a field nobody touched.
+  // That isn't just the /invoice endpoint's problem: verify-payment also
+  // calls booking.save() after confirming a captured Razorpay payment — if
+  // that booking happens to carry legacy bad data, the payment would be
+  // captured by Razorpay and the confirmation save would still throw,
+  // returning "Payment verification failed" to a customer who was actually
+  // charged. validateModifiedOnly makes every .save() across the codebase
+  // validate only the paths it actually modified, closing that off, with
+  // no change to any business logic.
+  validateModifiedOnly: true,
 });
 
 bookingSchema.index({

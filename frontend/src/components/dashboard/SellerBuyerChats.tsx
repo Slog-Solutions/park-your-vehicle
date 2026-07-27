@@ -264,6 +264,21 @@ export default function SellerBuyerChats({ provider, darkMode }: Props) {
       fetchMyChats();
     });
 
+    // `booking_chat_message` is room-scoped to whichever single conversation
+    // is currently open (join_booking_chat / leave_booking_chat below) — a
+    // message on any OTHER buyer's thread never reaches this socket at all,
+    // so the list only ever refreshed for whichever chat happened to be open.
+    // `booking_chat_unread_count`, in contrast, is broadcast to `seller-{id}`
+    // for EVERY incoming message regardless of which room is joined (see
+    // emitBookingChatUnreadCounts on the backend) — this socket is already in
+    // that room via `join-seller` above, so listening here is enough to make
+    // the whole list (badges + last-message preview) live for every thread,
+    // not just the one that's open.
+    sock.on("booking_chat_unread_count", ({ role }: any) => {
+      if (role !== "seller") return;
+      fetchMyChats();
+    });
+
     sock.on("booking_chat_typing", ({ bookingId, isTyping, senderId }: any) => {
       if (String(senderId) === String(sellerId)) return;
       if (activeBookingIdRef.current && String(bookingId) === String(activeBookingIdRef.current)) {
