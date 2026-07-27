@@ -88,14 +88,14 @@ jobs:
 
         # 2. Login Docker to ECR (region + account resolved from instance metadata/STS)
         REGION=$(curl -s http://169.254.169.254/latest/meta-data/placement/region)
-        ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-        aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
+        ACCOUNT=$(/usr/local/bin/aws sts get-caller-identity --query Account --output text)
+        /usr/local/bin/aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
 
         # 3. Reconstruct backend/.env from SSM Parameter Store (split in two because
         #    the whole file exceeds the 4KB Standard-tier limit — see README).
         mkdir -p backend
-        aws ssm get-parameter --name "/parkfinder/prod/env-main" --with-decryption --query "Parameter.Value" --output text --region "$REGION" > backend/.env
-        echo -e "\nFIREBASE_PRIVATE_KEY=\"$(aws ssm get-parameter --name "/parkfinder/prod/firebase-key" --with-decryption --query "Parameter.Value" --output text --region "$REGION")\"" >> backend/.env
+        /usr/local/bin/aws ssm get-parameter --name "/parkfinder/prod/env-main" --with-decryption --query "Parameter.Value" --output text --region "$REGION" > backend/.env
+        echo -e "\nFIREBASE_PRIVATE_KEY=\"$(/usr/local/bin/aws ssm get-parameter --name "/parkfinder/prod/firebase-key" --with-decryption --query "Parameter.Value" --output text --region "$REGION")\"" >> backend/.env
 
         # 4. Pull the exact per-commit backend image and (re)start containers.
         export BACKEND_IMAGE="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com/$ECR_REPOSITORY:$IMAGE_TAG"
