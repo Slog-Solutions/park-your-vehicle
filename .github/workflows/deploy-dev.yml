@@ -1,4 +1,4 @@
-# Deployed on VPS 
+# Deployed on VPS
 name: Deploy to Dev VPS
 
 on:
@@ -19,6 +19,36 @@ jobs:
     runs-on: ubuntu-latest
     environment: dev-parkyourvehicle
     steps:
+      - name: Preflight — is the VPS even reachable?
+        # A bare "dial tcp ***:*** i/o timeout" from the SSH step tells you
+        # NOTHING about why — could be the VPS is down, sshd crashed, a
+        # firewall/fail2ban rule is blocking this port, or the host/port
+        # secret changed. This step isolates that: pure TCP reachability,
+        # no SSH/auth involved, with retries so a momentary blip (this VPS
+        # runs several other unrelated services and can be briefly slow to
+        # accept connections under load) doesn't fail the whole deploy.
+        run: |
+          HOST="${{ secrets.DEV_VPS_HOST }}"
+          PORT="${{ secrets.DEV_VPS_PORT || 22 }}"
+          echo "Checking TCP reachability to the VPS on port $PORT..."
+          for i in 1 2 3 4 5 6; do
+            if timeout 10 bash -c "echo > /dev/tcp/$HOST/$PORT" 2>/dev/null; then
+              echo "✅ Port $PORT is open (attempt $i/6)."
+              exit 0
+            fi
+            echo "Attempt $i/6: no TCP connection yet."
+            [ "$i" -lt 6 ] && sleep 10
+          done
+          echo "::error::Could not open a TCP connection to the VPS on port $PORT after 6 attempts over 60s."
+          echo "This is a NETWORK-level failure, not an SSH auth problem — the SSH step never even ran. Check, in order:"
+          echo "  1. Is the VPS actually up? (check your hosting provider's console/panel)"
+          echo "  2. Is sshd running on it? ('systemctl status ssh' if you can reach it another way)"
+          echo "  3. Is a firewall/security-group/fail2ban rule blocking this port right now?"
+          echo "     (fail2ban is a common culprit — GitHub Actions runner IPs are shared across ALL"
+          echo "      GitHub users, so a ban triggered by someone else's traffic can affect this job too)"
+          echo "  4. Did the DEV_VPS_HOST or DEV_VPS_PORT secret change recently?"
+          exit 1
+
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -26,13 +56,11 @@ jobs:
           username: ${{ secrets.DEV_VPS_USER }}
           key: ${{ secrets.DEV_VPS_SSH_KEY }}
           port: ${{ secrets.DEV_VPS_PORT || 22 }}
-          # Defaults are 30s to dial the TCP connection and 10m for the whole
-          # remote script. A busy VPS (this one runs several other unrelated
-          # services) can briefly not accept new SSH connections under load,
-          # and a full `npm install` for both apps (INSTALL_MODE=install) can
-          # genuinely take a while on a modest box — give both real headroom
-          # instead of failing fast on a VPS that's just momentarily busy.
-          timeout: 60s
+          # Preflight above already proved the port is open, so a short dial
+          # timeout here is fine — this no longer needs to absorb "is the VPS
+          # up at all" uncertainty. The remote script itself (git pull + full
+          # docker build) is the slow part, so that timeout stays generous.
+          timeout: 30s
           command_timeout: 20m
           script: |
             set -e
@@ -51,3 +79,30 @@ jobs:
             ./deploy-dev.sh
 
             echo "✅ Deployment complete"
+        id: ssh_deploy
+        continue-on-error: true
+
+      - name: Retry once if the SSH step failed
+        # One retry only, and only here (not the preflight) — if we got past
+        # preflight but THIS still failed, it's more likely an SSH-handshake
+        # hiccup or the VPS being mid-reboot than a hard outage, and is worth
+        # one automatic second attempt before making a human look at it.
+        if: steps.ssh_deploy.outcome == 'failure'
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEV_VPS_HOST }}
+          username: ${{ secrets.DEV_VPS_USER }}
+          key: ${{ secrets.DEV_VPS_SSH_KEY }}
+          port: ${{ secrets.DEV_VPS_PORT || 22 }}
+          timeout: 30s
+          command_timeout: 20m
+          script: |
+            set -e
+            cd ${{ secrets.DEV_VPS_DEPLOY_PATH }}
+            echo "📥 Updating code (retry)..."
+            git fetch origin
+            git reset --hard origin/dev
+            echo "🚀 Building and starting containers (retry)..."
+            chmod +x deploy-dev.sh
+            ./deploy-dev.sh
+            echo "✅ Deployment complete (retry)"
