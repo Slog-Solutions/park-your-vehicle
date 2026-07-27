@@ -58,6 +58,7 @@ jobs:
           echo "APP_DIR='${APP_DIR}'"
           echo "ECR_REPOSITORY='${ECR_REPOSITORY}'"
           echo "IMAGE_TAG='${IMAGE_TAG}'"
+          echo "AWS_REGION='${AWS_REGION}'"
         } > run_deploy.sh
 
         # `set -e` is what makes a failed git fetch / docker pull / compose up
@@ -87,7 +88,7 @@ jobs:
         cd "$APP_DIR"
 
         # 2. Login Docker to ECR (region + account resolved from instance metadata/STS)
-        REGION=$(curl -s http://169.254.169.254/latest/meta-data/placement/region)
+        REGION="$AWS_REGION"
         ACCOUNT=$(/usr/local/bin/aws sts get-caller-identity --query Account --output text)
         /usr/local/bin/aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
 
@@ -128,7 +129,7 @@ jobs:
         docker image prune -f >/dev/null 2>&1 || true
 
         # Print the deployed commit so it's visible in the SSM output for verification.
-        echo "Deployed commit: $(git rev-parse HEAD)"
+        echo "Deployed commit: $(sudo -u ubuntu git -C "$APP_DIR" rev-parse HEAD)"
         EOF
 
         # Convert the script to a proper JSON parameter payload using jq
