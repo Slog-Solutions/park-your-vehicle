@@ -1548,7 +1548,7 @@ const RZP_KEY = import.meta.env.VITE_RAZORPAY_KEY;
 
 const PaymentPendingTimer: React.FC<{ booking: Booking; onExpire: () => void }> = ({ booking, onExpire }) => {
   const [timeLeft, setTimeLeft] = useState(() => {
-    const expiresAt = new Date(booking.createdAt || Date.now()).getTime() + 90 * 1000;
+    const expiresAt = new Date(booking.createdAt || Date.now()).getTime() + 180 * 1000; // 3 min payment window (backend PAYMENT_WINDOW_MS)
     return Math.max(0, expiresAt - Date.now());
   });
 
@@ -1558,7 +1558,7 @@ const PaymentPendingTimer: React.FC<{ booking: Booking; onExpire: () => void }> 
       return;
     }
     const timer = setInterval(() => {
-      const expiresAt = new Date(booking.createdAt || Date.now()).getTime() + 90 * 1000;
+      const expiresAt = new Date(booking.createdAt || Date.now()).getTime() + 180 * 1000; // 3 min payment window (backend PAYMENT_WINDOW_MS)
       const ms = Math.max(0, expiresAt - Date.now());
       setTimeLeft(ms);
       if (ms <= 0) {
@@ -1599,6 +1599,8 @@ const MyBookings: React.FC = () => {
   const [error, setError] = useState("");
   const navigate = useNavigate();
   const socketRef = useRef<any>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null); // booking id being cancelled (disables its button)
+  const cancellingRef = useRef<string | null>(null); // synchronous double-submit guard
   const [activeTab, setActiveTab] = useState("all");
   const [expiredBookings, setExpiredBookings] = useState<Record<string, boolean>>({});
 
@@ -1917,13 +1919,26 @@ const MyBookings: React.FC = () => {
     return (startTs - Date.now()) / (1000 * 60 * 60);
   };
 
-  const getCancelRefundPercent = (booking: Booking) => {
-    const hoursUntil = getHoursUntilStart(booking);
-    if (hoursUntil > 3) return 60;
-    if (hoursUntil > 2) return 40;
-    if (hoursUntil > 1) return 10;
-    return 0;
+  // Flat processing fee the backend deducts from every cancellation refund.
+  const REFUND_FEE = 10;
+
+  // Mirrors the backend cancellation policy EXACTLY (controllers/booking.js
+  // deleteById) so the amount shown on the button/dialog always equals the
+  // amount actually refunded. Tiers by hours-until-start: <=24h 40%, <=72h 60%,
+  // else 85%; minus a flat Rs.10 fee; blocked within 1h of start or when the
+  // paid amount is <= Rs.30.
+  const getRefundQuote = (booking: Booking) => {
+    const hrs = getHoursUntilStart(booking);
+    const paid = Number(booking.totalPrice || 0);
+    const eligible = hrs > 1 && paid > 30;
+    let percent = 85;
+    if (hrs <= 24) percent = 40;
+    else if (hrs <= 72) percent = 60;
+    const refundAmount = eligible ? Math.max(0, (paid * percent) / 100 - REFUND_FEE) : 0;
+    return { eligible, percent, paid, fee: REFUND_FEE, refundAmount };
   };
+
+  const getCancelRefundPercent = (booking: Booking) => getRefundQuote(booking).percent;
 
   const formatAddress = (address: any): string => {
     if (!address) return "Location not specified";
@@ -1949,7 +1964,8 @@ const MyBookings: React.FC = () => {
   };
 
   const canCancel = (booking: Booking) => {
-    return getHoursUntilStart(booking) > 1;
+    // Matches the backend guards: > 1h before start AND paid amount > Rs.30.
+    return getRefundQuote(booking).eligible;
   };
 
   // ---------------- actions ----------------
@@ -2084,41 +2100,58 @@ const MyBookings: React.FC = () => {
   };
 
   const handleCancelBooking = async (booking: Booking) => {
-    try {
-      const totals = computeTotalsForBooking(booking);
-      const paidAmount = Number(booking.totalPrice ?? booking.totalPrice ?? totals.originalTotal ?? 0);
-      const refundPercent = getCancelRefundPercent(booking);
+    // Synchronous double-submit guard: a slow Razorpay refund round-trip makes
+    // users tap twice; without this, two concurrent DELETEs both attempt the
+    // refund (2nd rejected) and surface a confusing error.
+    if (cancellingRef.current) return;
 
-      if (refundPercent <= 0) {
-        alert("Cancellation not allowed within 1 hour of start time.");
+    const isPaid = booking.paymentStatus === "paid";
+    let confirmMsg: string;
+    if (isPaid) {
+      const q = getRefundQuote(booking);
+      if (!q.eligible) {
+        alert(
+          q.paid <= 30
+            ? "This booking isn't eligible for a refund (paid amount is ₹30 or less)."
+            : "Cancellation isn't allowed within 1 hour of the start time."
+        );
         return;
       }
+      const gross = +((q.paid * q.percent) / 100).toFixed(2);
+      confirmMsg =
+        `Cancel booking?\n\n` +
+        `Paid: ₹${q.paid.toFixed(2)}\n` +
+        `Refund (${q.percent}%): ₹${gross.toFixed(2)}\n` +
+        `Processing fee: −₹${q.fee.toFixed(2)}\n` +
+        `You will receive: ₹${q.refundAmount.toFixed(2)}\n\n` +
+        `Refunds reflect within 2-3 working days. Proceed?`;
+    } else {
+      confirmMsg = "Cancel this unpaid booking?";
+    }
+    if (!window.confirm(confirmMsg)) return;
 
-      const refundAmount = +(paidAmount * (refundPercent / 100));
-      const retainedAmount = +(paidAmount - refundAmount);
-
-      const confirmMsg = `Cancel booking?\n\nPaid: ₹${paidAmount.toFixed(2)}\nRefund: ₹${refundAmount.toFixed(2)} (${refundPercent}%)\nRetained by provider: ₹${retainedAmount.toFixed(2)}\n\nProceed with cancellation?`;
-      if (!window.confirm(confirmMsg)) return;
-
+    cancellingRef.current = booking._id;
+    setCancellingId(booking._id);
+    try {
       const response = await axios.delete(`${API_BASE}/api/booking/${booking._id}`, {
-        data: { refundPercent },
         headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
       });
 
       if (response?.data?.booking) {
         const returned = response.data.booking;
         setBookings((prev) => prev.map((b) => (b._id === returned._id ? returned : b)));
-      } else if (response?.data?.success === false) {
-        alert(response.data.message || "Cancellation failed on server");
       } else {
         setBookings((prev) => prev.filter((b) => b._id !== booking._id));
       }
-
-      alert(`Booking cancelled. Refund: ₹${refundAmount.toFixed(2)} (${refundPercent}%).`);
+      alert(response?.data?.message || "Booking cancelled.");
     } catch (err: any) {
       console.error("cancel booking error:", err);
-      const msg = err?.response?.data?.message ?? "Failed to cancel booking";
-      alert(msg);
+      // Keep the card and re-enable the button so the user can retry. The card's
+      // own socket 'booking-updated' listener keeps its state fresh.
+      alert(err?.response?.data?.message ?? "Couldn't cancel right now. Please try again.");
+    } finally {
+      cancellingRef.current = null;
+      setCancellingId(null);
     }
   };
 
@@ -2642,9 +2675,10 @@ const MyBookings: React.FC = () => {
               !['completed', 'cancelled'].includes(booking.status || '') &&
               !booking.finePaid;
 
-            const refundPercent = getCancelRefundPercent(booking);
-            const paidAmount = Number(booking.totalPrice ?? booking.totalPrice ?? totals.originalTotal ?? 0);
-            const refundAmount = +(paidAmount * (refundPercent / 100));
+            const refundQuote = getRefundQuote(booking);
+            const refundPercent = refundQuote.percent;
+            const paidAmount = refundQuote.paid;
+            const refundAmount = refundQuote.refundAmount; // exact amount backend will refund (after Rs.10 fee)
             const hasRefund = !!(booking.refund?.amount && booking.refund.amount > 0) || booking.paymentStatus === 'refunded';
 
             const msLeft = !isNaN(endTs) ? Math.max(0, endTs - now) : 0;
@@ -3064,17 +3098,21 @@ const MyBookings: React.FC = () => {
 
                   {['pending','accepted','confirmed'].includes(booking.status ?? '') && booking.paymentStatus === 'paid' && canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
                     <button type="button" onClick={() => handleCancelBooking(booking)}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-100 bg-red-50 py-2 text-[11px] font-bold text-red-600 hover:bg-red-100 active:scale-[0.98] transition-all">
+                      disabled={cancellingId === booking._id}
+                      className={`flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-100 bg-red-50 py-2 text-[11px] font-bold text-red-600 transition-all ${cancellingId === booking._id ? 'opacity-60 cursor-not-allowed' : 'hover:bg-red-100 active:scale-[0.98]'}`}>
                       <FaTimesCircle className="text-xs" />
-                      Cancel — Refund ₹{refundAmount.toFixed(2)} ({refundPercent}%)
+                      {cancellingId === booking._id
+                        ? 'Cancelling…'
+                        : `Cancel — Get ₹${refundAmount.toFixed(2)} (${refundPercent}% − ₹${REFUND_FEE} fee)`}
                     </button>
                   )}
-                  
+
                   {booking.paymentStatus === 'pending' && ['pending','accepted','confirmed'].includes(booking.status ?? '') && !expiredBookings[booking._id] && (
                     <button type="button" onClick={() => handleCancelBooking(booking)}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 bg-red-50 py-3 text-[13px] font-bold text-red-600 hover:bg-red-100 active:scale-[0.98] transition-all">
+                      disabled={cancellingId === booking._id}
+                      className={`flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 bg-red-50 py-3 text-[13px] font-bold text-red-600 transition-all ${cancellingId === booking._id ? 'opacity-60 cursor-not-allowed' : 'hover:bg-red-100 active:scale-[0.98]'}`}>
                       <FaTimesCircle className="text-xs" />
-                      Cancel Booking
+                      {cancellingId === booking._id ? 'Cancelling…' : 'Cancel Booking'}
                     </button>
                   )}
 

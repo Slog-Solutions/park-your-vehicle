@@ -18,6 +18,8 @@ const refundSchema = new mongoose.Schema({
 },
   processedAt: { type: Date, default: null }, // when refund was recorded / processed
   refundedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'ParkFinderSecondUser', default: null }, // optional actor who processed refund
+  reason: { type: String, default: null },   // internal reason code (e.g. slot_expired_before_payment, user_cancellation)
+  message: { type: String, default: null },  // customer-facing explanation shown in the app
 }, { _id: false });
 
 const bookingSchema = new mongoose.Schema({

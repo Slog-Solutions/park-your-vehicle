@@ -31,7 +31,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    image: parkfinder-backend:prod
+    image: ${BACKEND_IMAGE:-parkfinder-backend:prod}
     container_name: parkfinder_backend_prod
     expose:
       - "5000"                      # Internal only — NOT exposed directly to internet

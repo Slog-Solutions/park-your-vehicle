@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import Booking from './models/Booking.js';
 import UserToken from './models/UserToken.js';
 import NotificationService from './services/NotificationService.js';
+import { PAYMENT_WINDOW_MS } from './config/timings.js';
 
 
 export const sendNotificationToUser = async (booking, title, body) => {
@@ -131,22 +132,30 @@ export const startBookingReminderCron = () => {
         }
 
         // =========================
-        // ✅ AUTO CANCEL PENDING PAYMENTS (90s TTL)
+        // ✅ AUTO CANCEL PENDING PAYMENTS (payment window TTL)
         // =========================
         if (booking.paymentStatus === "pending") {
           const createdMs = new Date(booking.createdAt).getTime();
-          if (now.getTime() - createdMs > 90 * 1000) {
-            // 90 seconds passed, abandon
-            booking.status = "cancelled";
-            booking.cancelledAt = new Date();
-            await booking.save();
-            console.log(`[Cron] Auto cancelled abandoned pending booking: ${booking._id}`);
-            
-            if (global.io) {
-              global.io.emit('slot-freed', { 
-                parkingSpaceId: booking.parkingSpace, 
-                vehicleType: booking.vehicleType 
-              });
+          if (now.getTime() - createdMs > PAYMENT_WINDOW_MS) {
+            // Payment window elapsed with no payment — release the slot.
+            // Atomic + conditional: only cancel if it is STILL pending, so a
+            // payment that landed in this same tick (webhook/verify flipped it
+            // to 'paid') is never clobbered back to cancelled. This is one half
+            // of the pay-after-expiry fix — the other half (refund a capture
+            // that arrives AFTER this cancel) lives in the webhook/verify path.
+            const cancelled = await Booking.findOneAndUpdate(
+              { _id: booking._id, paymentStatus: 'pending', status: { $in: ['pending', 'accepted', 'confirmed'] } },
+              { status: 'cancelled', cancelledAt: new Date() },
+              { new: true }
+            );
+            if (cancelled) {
+              console.log(`[Cron] Auto cancelled abandoned pending booking: ${booking._id}`);
+              if (global.io) {
+                global.io.emit('slot-freed', {
+                  parkingSpaceId: booking.parkingSpace,
+                  vehicleType: booking.vehicleType,
+                });
+              }
             }
           }
           continue; // Don't process other reminders for pending bookings

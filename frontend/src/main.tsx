@@ -2,8 +2,14 @@ import { createRoot } from 'react-dom/client';
 import { HelmetProvider } from 'react-helmet-async';
 import { envSchema } from './schemas/env.schema';
 
-// Validate environment variables on startup (fail fast)
-envSchema.parse(import.meta.env);
+// Validate environment variables on startup, visibly but non-fatally.
+// A missing/misconfigured value (e.g. no Mapbox token in a fresh dev
+// environment) should degrade that one feature, not take down login,
+// booking, and payment along with it — so this warns instead of throwing.
+const envCheck = envSchema.safeParse(import.meta.env);
+if (!envCheck.success) {
+  console.warn('[env] Some environment variables are missing or invalid — related features may not work:', envCheck.error.issues);
+}
 
 import App from './App.tsx';
 import './index.css';

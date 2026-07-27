@@ -11,7 +11,13 @@ WORKDIR /app
 
 # Install deps first for better layer caching
 COPY package*.json ./
-RUN npm ci
+# INSTALL_MODE=ci (default, used by prod): npm ci — strict, fails if the
+# lock file isn't perfectly in sync with package.json.
+# INSTALL_MODE=install (set by docker-compose.dev.yml): npm install —
+# reconciles a newly added/changed dependency automatically instead of
+# hard-failing the dev build. See backend/Dockerfile for the full rationale.
+ARG INSTALL_MODE=ci
+RUN if [ "$INSTALL_MODE" = "ci" ]; then npm ci; else npm install; fi
 
 # Declare build-time env vars — Vite inlines these into the JS bundle.
 # Pass them with: docker build --build-arg VITE_API_URL=https://yourdomain.com/api
