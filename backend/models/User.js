@@ -102,6 +102,26 @@ termsAcceptedAt: {
     default:false
   },
 
+  isPolice: {
+    type: Boolean,
+    default: false,
+    index: true,
+  },
+
+  policeData: {
+    badgeId: { type: String, default: null },
+    status: {
+      type: String,
+      enum: ['available', 'patrolling', 'busy', 'offline'],
+      default: 'available',
+    },
+    lastLocation: {
+      type: { type: String, enum: ['Point'], default: 'Point' },
+      coordinates: { type: [Number], default: [0, 0] }, // [longitude, latitude]
+    },
+    lastLocationAt: { type: Date, default: null },
+  },
+
   // Add below region or anywhere logical
 
 userAddress: {
@@ -405,6 +425,8 @@ userSchema.index({ kycStatus: 1 });
 userSchema.index({ "kycData.state": 1 });
 userSchema.index({ "kycData.city": 1 });
 userSchema.index({ region: 1 });
+userSchema.index({ isPolice: 1 });
+userSchema.index({ "policeData.lastLocation": "2dsphere" });
 
 const User =  mongoose.model('ParkFinderSecondUser', userSchema);
 export default User

@@ -64,4 +64,4 @@ router.post('/admin/sync-categories', protect, adminOnly, adminSyncCategories);
 router.post('/admin/sync-billers', protect, adminOnly, adminSyncBillers);
 router.post('/admin/sync-details', protect, adminOnly, adminSyncBillerDetails);
 
-export default router;
+export default router;

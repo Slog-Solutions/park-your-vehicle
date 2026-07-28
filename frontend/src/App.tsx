@@ -1,7 +1,7 @@
 import React, { useState, useEffect, Suspense } from "react";
 import { OrganizationSchema } from "./components/SchemaMarkup";
 import { RoleProvider, useRole } from "./context/RoleContext";
-import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -49,6 +49,7 @@ const FindParking = React.lazy(() => import("./components/search/FindParking"));
 const Profile = React.lazy(() => import("./pages/Profile"));
 const EditProfile = React.lazy(() => import("./pages/EditProfile"));
 const CaptainDashboard = React.lazy(() => import("./pages/CaptainDashboard"));
+const PoliceDashboard = React.lazy(() => import("./pages/PoliceDashboard"));
 const SuperAdminDashboard = React.lazy(() => import("./pages/SuperAdminDashboard"));
 const NotificationsScreen = React.lazy(() => import("./pages/NotificationsScreen"));
 const DeleteAccount = React.lazy(() => import("./pages/DeleteAccount"));
@@ -122,6 +123,11 @@ function HomeOrFront() {
   // The public route deliberately stays focused on discovery and account entry.
   // Feature workspaces are entered only after authentication and role selection.
   if (!user || role === "none") return <PublicLanding />;
+
+  // Police users should always be redirected to /police command center
+  if ((user as any).isPolice) {
+    return <Navigate to="/police" replace />;
+  }
 
   try {
     if (role === 'seller') {
@@ -232,6 +238,7 @@ function AppRoutes() {
           {/* Role-protected */}
           <Route path="/captain" element={<RequireAuth role="captain"><CaptainDashboard /></RequireAuth>} />
           <Route path="/admin" element={<RequireAuth role="admin"><AdminPanel /></RequireAuth>} />
+          <Route path="/police" element={<RequireAuth role="police"><PoliceDashboard /></RequireAuth>} />
 
           {/* Seller ops */}
           <Route path="/provider-bookings" element={<ProtectedRoute><ProviderBookings /></ProtectedRoute>} />

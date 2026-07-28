@@ -176,6 +176,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       dispatch({ type: 'LOGIN_SUCCESS', payload: data.user });
       setGlobalUserForRN(data.user);
       sendUserToRN(data.user);
+      return data.user;
     } catch (error: any) {
       console.warn('[WEB DEBUG] login failed:', error);
       const message = error.response?.data?.message || 'Login failed';
