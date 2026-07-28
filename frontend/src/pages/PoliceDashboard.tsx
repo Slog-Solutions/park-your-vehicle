@@ -112,6 +112,12 @@ export default function PoliceDashboard() {
   const [filterMode, setFilterMode] = useState<'all' | 'critical' | 'filling'>('all');
   const [selectedVehicleType, setSelectedVehicleType] = useState<'all' | 'twoWheeler' | 'fourWheeler' | 'heavyWheeler'>('all');
   const [searchFocused, setSearchFocused] = useState<boolean>(false);
+  const [currentTime, setCurrentTime] = useState<Date>(new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState<string>('');
