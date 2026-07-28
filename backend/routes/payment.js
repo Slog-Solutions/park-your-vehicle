@@ -31,7 +31,6 @@ import { protect, superAdminOnly } from '../middleware/auth.js';
 import Booking from '../models/Booking.js';
 import { scheduleBookingEndReminders } from '../utils/notificationScheduler.js';
 import ParkingSpace from '../models/ParkingSpace.js';
-import SystemConfig from '../models/SystemConfig.js';
 import { Coupon } from '../models/coupon.model.js';
 import { sendNotificationToUser } from '../cronjob.js';
 import { markCouponUsed } from '../controllers/coupon.controller.js';
@@ -42,7 +41,7 @@ import { sendBulkSms } from '../utils/sendBulkSms.js';
 import { sendInvoiceEmail } from '../config/mail.config.js';
 import { generateInvoicePdf } from '../utils/generateInvovicePdf.js';
 import { PaymentRecord } from '../models/PaymentRecord.js';
-import { getCapacity } from '../services/inventoryService.js';
+import { getAvailability } from '../services/availabilityService.js';
 import { withLock } from '../services/lockService.js';
 import { AuditLog } from '../models/AuditLog.js';
 
@@ -131,52 +130,18 @@ async function refundExpiredCapture({ booking, paymentId, amountPaise, record })
   }
 }
 
+// Thin wrapper kept for call-site compatibility (all 3 call sites below are
+// gated on skipDecrement / isPayOutWalkIn — walk-in pay-out contexts — and
+// destructure { parking, availableSpots }). The actual computation used to
+// be duplicated here (and in controllers/parking.js, controllers/booking.js,
+// each slightly differently); it now all goes through
+// services/availabilityService.js. Walk-ins deliberately see
+// availableForWalkIn (no reserve subtracted) — they're meant to be able to
+// consume the walk-in reserve.
 const getActiveSlotAvailability = async (parkingSpaceId, vehicleType = null) => {
-  const parking = await ParkingSpace.findById(parkingSpaceId);
-  if (!parking) return null;
-  const allowedVehicleTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
-  const normalizedVehicleType = allowedVehicleTypes.includes(vehicleType) ? vehicleType : null;
-
-  const baseAvailable =
-    normalizedVehicleType && parking.availableVehicleSpots?.[normalizedVehicleType] !== undefined
-      ? Number(parking.availableVehicleSpots[normalizedVehicleType])
-      : Number(parking.availableSpots ?? parking.totalSpots ?? 0);
-
-  const activePayOutCount = await Booking.countDocuments({
-    parkingSpace: parking._id,
-    ...(normalizedVehicleType ? { vehicleType: normalizedVehicleType } : {}),
-    bookingType: "walkin",
-    paymentMode: "pay_out",
-    status: "active",
-  });
-
-  // Calculate walk-in reserved slots
-  let reservedSlots = 0;
-  const currentTotalSpots = normalizedVehicleType && parking.vehicleSpots?.[normalizedVehicleType] !== undefined
-    ? Number(parking.vehicleSpots[normalizedVehicleType])
-    : Number(parking.totalSpots ?? 1);
-
-  if (currentTotalSpots > 1) { // Only reserve if there's more than 1 spot total
-    let reservePercent = parking.walkInReservePercent;
-    let minSlots = 1;
-    
-    if (reservePercent === null || reservePercent === undefined) {
-      const config = await SystemConfig.findOne();
-      reservePercent = config ? config.globalWalkInReservePercent : 10;
-      minSlots = config ? config.globalWalkInReserveMinSlots : 1;
-    }
-    
-    if (reservePercent > 0) {
-      reservedSlots = Math.max(minSlots, Math.round(currentTotalSpots * (reservePercent / 100)));
-    }
-  }
-
-  const finalAvailable = Math.max(0, baseAvailable - activePayOutCount - reservedSlots);
-
-  return {
-    parking,
-    availableSpots: finalAvailable,
-  };
+  const avail = await getAvailability(parkingSpaceId, { vehicleType });
+  if (!avail) return null;
+  return { parking: avail.parking, availableSpots: avail.availableForWalkIn };
 };
 
 function normalizeToPaise(amount, opts = { isPaise: undefined }) {
@@ -186,7 +151,7 @@ function normalizeToPaise(amount, opts = { isPaise: undefined }) {
   return Math.round(parsed * 100);
 }
 
-const calculateFee = (fee) => {
+export const calculateFee = (fee) => {
   if (!fee) {
     return {
       originalAmount: 0,
@@ -813,26 +778,23 @@ router.post('/initiate-payment', protect, async (req, res) => {
       });
     }
 
-    const capacity = getCapacity(parking, booking.vehicleType);
-
-    // 🔥 TIME-BASED CHECK
-    // Count paid AND pending-payment bookings (mirrors holdSlot's capacity
-    // gate) so this pre-check doesn't miss slots already claimed by another
-    // buyer's in-flight payment. Excludes this booking's own id since it is
-    // itself pending at this point. This is an early, friendly rejection only
-    // — once a payment is actually captured it is always honored (see
-    // verify-payment / webhook), so this check never causes a paid customer
-    // to be denied a confirmed booking.
-    const overlappingCount = await Booking.countDocuments({
-      _id: { $ne: booking._id },
-      parkingSpace: booking.parkingSpace,
-      startTime: { $lt: booking.endTime },
-      endTime: { $gt: booking.startTime },
-      status: { $in: ["accepted", "active", "overdue"] },
-      paymentStatus: { $in: ["paid", "pending"] },
+    // 🔥 TIME-BASED CHECK — mirrors holdSlot's capacity gate (same
+    // availabilityService) so this pre-check doesn't miss slots already
+    // claimed by another buyer's in-flight payment. Excludes this booking's
+    // own id since it is itself pending at this point. This is an early,
+    // friendly rejection only — once a payment is actually captured it is
+    // always honored (see verify-payment / webhook), so this check never
+    // causes a paid customer to be denied a confirmed booking. Uses
+    // availableForWalkIn (no reserve) since this booking already exists and
+    // already passed the reserve check once, at creation time.
+    const avail = await getAvailability(parking, {
+      vehicleType: booking.vehicleType,
+      start: booking.startTime,
+      end: booking.endTime,
+      excludeBookingId: booking._id,
     });
 
-    if (overlappingCount >= capacity) {
+    if (!avail || avail.availableForWalkIn <= 0) {
       return res.status(400).json({
         success: false,
         message: "No slots available"
@@ -1386,54 +1348,51 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
       });
     }
 
-    let parking;
+    let parking = await ParkingSpace.findById(booking.parkingSpace);
+    if (!parking) {
+      return res.status(404).json({
+        success: false,
+        message: "Parking space not found"
+      });
+    }
 
+    let currentAvailable = null;
     if (!skipDecrement) {
-      parking = await ParkingSpace.findOneAndUpdate(
-        {
-          _id: booking.parkingSpace,
-          availableSpots: { $gt: 0 }
-        },
-        {
-          $inc: { availableSpots: -1 }
-        },
-        { new: true }
-      );
-
-      if (!parking) {
+      // This booking already exists and already passed its capacity gate at
+      // creation — this is a sanity re-check at cash-collection time, not the
+      // primary gate. availableSpots is no longer decremented/stored here;
+      // availability is always derived live.
+      const avail = await getAvailability(parking, {
+        vehicleType: booking.vehicleType,
+        start: booking.startTime,
+        end: booking.endTime,
+        excludeBookingId: booking._id,
+      });
+      if (!avail || avail.available <= 0) {
         return res.status(400).json({
           success: false,
           message: "Parking full"
         });
       }
-    } else {
-      parking = await ParkingSpace.findById(booking.parkingSpace);
-      if (!parking) {
-        return res.status(404).json({
-          success: false,
-          message: "Parking space not found"
-        });
-      }
+      currentAvailable = avail.available;
     }
 
     if (!skipDecrement && global.io) {
       try {
         global.io.emit("parking-updated", {
           parkingId: parking._id.toString(),
-          availableSpots: parking.availableSpots
+          availableSpots: currentAvailable,
         });
       } catch (socketErr) {
         console.warn("Socket emit error:", socketErr);
       }
     }
 
-
-
     return res.status(200).json({
       success: true,
       message: "Cash payment recorded successfully",
       booking: populated,
-      availableSpots: parking.availableSpots
+      availableSpots: currentAvailable
     });
 
   } catch (err) {
