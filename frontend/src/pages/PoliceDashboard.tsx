@@ -111,6 +111,7 @@ export default function PoliceDashboard() {
   const [statusDropdownOpen, setStatusDropdownOpen] = useState<boolean>(false);
   const [filterMode, setFilterMode] = useState<'all' | 'critical' | 'filling'>('all');
   const [selectedVehicleType, setSelectedVehicleType] = useState<'all' | 'twoWheeler' | 'fourWheeler' | 'heavyWheeler'>('fourWheeler');
+  const [displayMode, setDisplayMode] = useState<'available' | 'occupied'>('available');
   const [searchFocused, setSearchFocused] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<Date>(new Date());
 
@@ -509,7 +510,7 @@ export default function PoliceDashboard() {
                           </p>
                         </div>
                         <span className={`text-[11px] font-bold px-2 py-0.5 rounded-lg ${color.badgeBg} ${color.text}`}>
-                          🚗 {metric.available}/{metric.total}
+                          {displayMode === 'occupied' ? `🔴 ${metric.occupied}/${metric.total}` : `🚗 ${metric.available}/${metric.total}`}
                         </span>
                       </button>
                     );
@@ -572,6 +573,24 @@ export default function PoliceDashboard() {
               <option value="fourWheeler">🚙 4-Wheeler (4W)</option>
               <option value="heavyWheeler">🚚 Heavy Wheeler (HW)</option>
             </select>
+
+            {/* Available / Occupied Toggle */}
+            <div className="flex bg-slate-800/80 rounded-xl p-0.5 border border-slate-700">
+              <button
+                type="button"
+                onClick={() => setDisplayMode('available')}
+                className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors ${displayMode === 'available' ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:text-white'}`}
+              >
+                ✅ Available
+              </button>
+              <button
+                type="button"
+                onClick={() => setDisplayMode('occupied')}
+                className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors ${displayMode === 'occupied' ? 'bg-rose-600 text-white' : 'text-slate-300 hover:text-white'}`}
+              >
+                🔴 Occupied
+              </button>
+            </div>
 
             {/* My Location Pin Reset Button */}
             <button
@@ -862,7 +881,7 @@ export default function PoliceDashboard() {
                           </span>
                         </div>
                         <p className="text-xs text-slate-400 mt-0.5">
-                          {space.address?.city || 'Dehradun'} • {metric.available} / {metric.total} spots free
+                          {space.address?.city || 'Dehradun'} • {displayMode === 'occupied' ? `${metric.occupied} / ${metric.total} occupied` : `${metric.available} / ${metric.total} spots free`}
                         </p>
                       </div>
 
@@ -870,7 +889,7 @@ export default function PoliceDashboard() {
                       <div
                         className={`px-3 py-1.5 rounded-xl border text-sm font-black flex items-center justify-center ${color.badgeBg} ${color.text} ${color.border}`}
                       >
-                        🚗 {metric.available}/{metric.total}
+                        {displayMode === 'occupied' ? `🔴 ${metric.occupied}/${metric.total}` : `🚗 ${metric.available}/${metric.total}`}
                       </div>
                     </div>
 
@@ -1096,7 +1115,7 @@ export default function PoliceDashboard() {
                   <div
                     className={`px-2.5 py-1 rounded-full border-2 text-white font-extrabold text-xs shadow-2xl flex items-center gap-1 transition-transform hover:scale-110 ${markerColor}`}
                   >
-                    <span>🚗 {metric.available}/{metric.total}</span>
+                    <span>{displayMode === 'occupied' ? `🔴 ${metric.occupied}/${metric.total}` : `🚗 ${metric.available}/${metric.total}`}</span>
                   </div>
                 </div>
               </Marker>
@@ -1182,9 +1201,9 @@ export default function PoliceDashboard() {
                       </div>
 
                       <div className="flex justify-between">
-                        <span className="text-slate-400">Available:</span>
+                        <span className="text-slate-400">{displayMode === 'occupied' ? 'Occupied:' : 'Available:'}</span>
                         <span className="font-semibold text-white">
-                          🚗 {popupMetric.available} / {popupMetric.total} spots
+                          {displayMode === 'occupied' ? `🔴 ${popupMetric.occupied} / ${popupMetric.total} spots` : `🚗 ${popupMetric.available} / ${popupMetric.total} spots`}
                         </span>
                       </div>
 
