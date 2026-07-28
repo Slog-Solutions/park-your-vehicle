@@ -1,7 +1,7 @@
 import React, { useState, useEffect, Suspense } from "react";
 import { OrganizationSchema } from "./components/SchemaMarkup";
 import { RoleProvider, useRole } from "./context/RoleContext";
-import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -123,6 +123,11 @@ function HomeOrFront() {
   // The public route deliberately stays focused on discovery and account entry.
   // Feature workspaces are entered only after authentication and role selection.
   if (!user || role === "none") return <PublicLanding />;
+
+  // Police users should always be redirected to /police command center
+  if ((user as any).isPolice) {
+    return <Navigate to="/police" replace />;
+  }
 
   try {
     if (role === 'seller') {

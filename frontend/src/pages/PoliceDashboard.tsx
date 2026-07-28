@@ -110,7 +110,7 @@ export default function PoliceDashboard() {
   const [myStatus, setMyStatus] = useState<string>('available');
   const [statusDropdownOpen, setStatusDropdownOpen] = useState<boolean>(false);
   const [filterMode, setFilterMode] = useState<'all' | 'critical' | 'filling'>('all');
-  const [selectedVehicleType, setSelectedVehicleType] = useState<'all' | 'twoWheeler' | 'fourWheeler' | 'heavyWheeler'>('all');
+  const [selectedVehicleType, setSelectedVehicleType] = useState<'all' | 'twoWheeler' | 'fourWheeler' | 'heavyWheeler'>('fourWheeler');
   const [searchFocused, setSearchFocused] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<Date>(new Date());
 
@@ -509,7 +509,7 @@ export default function PoliceDashboard() {
                           </p>
                         </div>
                         <span className={`text-[11px] font-bold px-2 py-0.5 rounded-lg ${color.badgeBg} ${color.text}`}>
-                          {metric.capacityPercent}%
+                          🚗 {metric.available}/{metric.total}
                         </span>
                       </button>
                     );
@@ -583,14 +583,14 @@ export default function PoliceDashboard() {
               <span>📍 My Location</span>
             </button>
 
-            {(searchQuery || pincodeQuery || radiusKm !== 1000 || myLocation || selectedVehicleType !== 'all') && (
+            {(searchQuery || pincodeQuery || radiusKm !== 1000 || myLocation || selectedVehicleType !== 'fourWheeler') && (
               <button
                 onClick={() => {
                   setSearchQuery('');
                   setPincodeQuery('');
                   setRadiusKm(1000);
                   setMyLocation(null);
-                  setSelectedVehicleType('all');
+                  setSelectedVehicleType('fourWheeler');
                 }}
                 className="px-2 py-1 bg-slate-800 hover:bg-rose-900/50 text-slate-300 hover:text-rose-300 rounded-lg text-xs font-medium transition-colors"
                 title="Reset all search filters"
@@ -866,11 +866,11 @@ export default function PoliceDashboard() {
                         </p>
                       </div>
 
-                      {/* Radial Meter Percentage Badge */}
+                      {/* Available Slots Badge */}
                       <div
                         className={`px-3 py-1.5 rounded-xl border text-sm font-black flex items-center justify-center ${color.badgeBg} ${color.text} ${color.border}`}
                       >
-                        {metric.capacityPercent}%
+                        🚗 {metric.available}/{metric.total}
                       </div>
                     </div>
 
@@ -1067,11 +1067,13 @@ export default function PoliceDashboard() {
             const [lng, lat] = space.location?.coordinates || [0, 0];
             if (!lng || !lat) return null;
 
-            const isCritical = space.capacityPercent >= 85;
+            const metric = getVehicleTypeMetric(space, selectedVehicleType);
+            const color = getOccupancyColor(metric.capacityPercent);
+            const isCritical = metric.capacityPercent >= 70;
             const markerColor =
-              space.capacityPercent >= 85
+              metric.capacityPercent >= 70
                 ? 'bg-rose-600 border-rose-300'
-                : space.capacityPercent >= 60
+                : metric.capacityPercent >= 30
                 ? 'bg-amber-600 border-amber-300'
                 : 'bg-emerald-600 border-emerald-300';
 
@@ -1094,7 +1096,7 @@ export default function PoliceDashboard() {
                   <div
                     className={`px-2.5 py-1 rounded-full border-2 text-white font-extrabold text-xs shadow-2xl flex items-center gap-1 transition-transform hover:scale-110 ${markerColor}`}
                   >
-                    <span>{space.capacityPercent}%</span>
+                    <span>🚗 {metric.available}/{metric.total}</span>
                   </div>
                 </div>
               </Marker>
@@ -1167,38 +1169,48 @@ export default function PoliceDashboard() {
                   </button>
                 </div>
 
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Status:</span>
-                    <span
-                      className={`font-bold ${
-                        selectedParking.capacityPercent >= 85
-                          ? 'text-rose-400'
-                          : selectedParking.capacityPercent >= 60
-                          ? 'text-amber-400'
-                          : 'text-emerald-400'
-                      }`}
-                    >
-                      {selectedParking.capacityPercent}% Occupied
-                    </span>
-                  </div>
+                {(() => {
+                  const popupMetric = getVehicleTypeMetric(selectedParking, selectedVehicleType);
+                  const popupColor = getOccupancyColor(popupMetric.capacityPercent);
+                  return (
+                    <div className="space-y-1.5 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Status:</span>
+                        <span className={`font-bold ${popupColor.text}`}>
+                          {popupMetric.capacityPercent}% Occupied
+                        </span>
+                      </div>
 
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Available:</span>
-                    <span className="font-semibold text-white">
-                      {selectedParking.availableSpots} / {selectedParking.totalSpots} spots
-                    </span>
-                  </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Available:</span>
+                        <span className="font-semibold text-white">
+                          🚗 {popupMetric.available} / {popupMetric.total} spots
+                        </span>
+                      </div>
 
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Full Time Est:</span>
-                    <span className="font-semibold text-amber-300">
-                      {selectedParking.estimatedFullMinutes
-                        ? `~${selectedParking.estimatedFullMinutes} mins`
-                        : 'Not filling'}
-                    </span>
-                  </div>
-                </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Full Time Est:</span>
+                        <span className="font-semibold text-amber-300">
+                          {popupMetric.estimatedFullMinutes && popupMetric.estimatedFullMinutes > 0
+                            ? formatPredictionTime(popupMetric.estimatedFullMinutes)
+                            : popupMetric.available <= 0
+                            ? 'FULL'
+                            : 'Not filling'}
+                        </span>
+                      </div>
+
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Filter:</span>
+                        <span className="font-medium text-slate-300">
+                          {selectedVehicleType === 'all' ? 'All Vehicles'
+                            : selectedVehicleType === 'twoWheeler' ? '2-Wheeler'
+                            : selectedVehicleType === 'fourWheeler' ? '4-Wheeler'
+                            : 'Heavy Wheeler'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </Popup>
           )}
