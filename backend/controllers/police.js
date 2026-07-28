@@ -58,9 +58,9 @@ export const getPoliceDashboard = async (req, res) => {
         vehicleAvailability: { twoWheeler: 0, fourWheeler: 0, heavyWheeler: 0 },
       };
 
-      const capacity = avail.capacity || 1;
-      const occupied = avail.occupied || 0;
-      const available = avail.available || 0;
+      const capacity = getCapacity(p, null) || p.totalSpots || 1;
+      const available = avail.available !== undefined ? avail.available : capacity;
+      const occupied = Math.max(0, capacity - available);
       const capacityPercent = Math.min(100, Math.max(0, Math.round((occupied / capacity) * 100)));
 
       // Calculate fill time prediction

@@ -106,6 +106,7 @@ export default function PoliceDashboard() {
   const [filterMode, setFilterMode] = useState<'all' | 'critical' | 'filling'>('all');
 
   // Map state
+  const [mapStyle, setMapStyle] = useState<string>('mapbox://styles/mapbox/streets-v11');
   const [viewState, setViewState] = useState({
     longitude: 78.0322,
     latitude: 30.3165,
@@ -347,12 +348,46 @@ export default function PoliceDashboard() {
         <div className="lg:col-span-2 flex flex-col space-y-6">
           {/* Mapbox Command Map */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl h-[450px] relative">
+            {/* Map Style Selector */}
+            <div className="absolute top-4 right-4 z-10 flex bg-slate-900/90 backdrop-blur border border-slate-700 rounded-lg p-1 shadow-lg space-x-1">
+              <button
+                onClick={() => setMapStyle('mapbox://styles/mapbox/streets-v11')}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
+                  mapStyle === 'mapbox://styles/mapbox/streets-v11'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                🗺️ Streets
+              </button>
+              <button
+                onClick={() => setMapStyle('mapbox://styles/mapbox/dark-v11')}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
+                  mapStyle === 'mapbox://styles/mapbox/dark-v11'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                🌙 Dark
+              </button>
+              <button
+                onClick={() => setMapStyle('mapbox://styles/mapbox/satellite-streets-v12')}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
+                  mapStyle === 'mapbox://styles/mapbox/satellite-streets-v12'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                🛰️ Satellite
+              </button>
+            </div>
+
             <Map
               {...viewState}
               onMove={(evt) => setViewState(evt.viewState)}
               style={{ width: '100%', height: '100%' }}
-              mapStyle="mapbox://styles/mapbox/dark-v11"
-              mapboxAccessToken={env.MAPBOX_TOKEN}
+              mapStyle={mapStyle}
+              mapboxAccessToken={env.MAPBOX_TOKEN || 'pk.eyJ1IjoicGFya2Vhc2UxIiwiYSI6ImNtNGN1M3pmZzBkdWoya3M4OGFydjgzMzUifQ.wbsW51a7zFMq0yz0SeV6_A'}
             >
               {/* Parking Markers */}
               {parkings.map((space) => {
