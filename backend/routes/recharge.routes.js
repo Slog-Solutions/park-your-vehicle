@@ -51,7 +51,7 @@ import {
 
 const router = express.Router();
 
-// ── Mobile Prepaid ────────────────────────────────────────────────────────────
+// ── Mobile Prepaid (optional auth — no login required) ────────────────────────
 // Body: { mobile }
 router.post('/mobile/detect-operator', optionalAuth, validate({ body: detectOperatorBodySchema }), mobileDetectOperator);
 

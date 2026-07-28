@@ -51,6 +51,7 @@ const FindParking = React.lazy(() => import("./components/search/FindParking"));
 const Profile = React.lazy(() => import("./pages/Profile"));
 const EditProfile = React.lazy(() => import("./pages/EditProfile"));
 const CaptainDashboard = React.lazy(() => import("./pages/CaptainDashboard"));
+const PoliceDashboard = React.lazy(() => import("./pages/PoliceDashboard"));
 const SuperAdminDashboard = React.lazy(() => import("./pages/SuperAdminDashboard"));
 const NotificationsScreen = React.lazy(() => import("./pages/NotificationsScreen"));
 const DeleteAccount = React.lazy(() => import("./pages/DeleteAccount"));
@@ -256,6 +257,7 @@ function AppRoutes() {
           {/* Role-protected */}
           <Route path="/captain" element={<RequireAuth role="captain"><CaptainDashboard /></RequireAuth>} />
           <Route path="/admin" element={<RequireAuth role="admin"><AdminPanel /></RequireAuth>} />
+          <Route path="/police" element={<RequireAuth role="police"><PoliceDashboard /></RequireAuth>} />
 
           {/* Seller ops */}
           <Route path="/provider-bookings" element={<ProtectedRoute><ProviderBookings /></ProtectedRoute>} />

@@ -43,6 +43,7 @@ import paymentRoutes from './routes/payment.js';
 import adminRoutes from './routes/admin.js';
 import userTokensRouter from './routes/userTokenRoutes.js';
 import captainRoutes from './routes/captain.js';
+import policeRoutes from './routes/police.js';
 import ratingRoutes from './routes/ratings.js';
 import dashboardRoutes from './routes/dashboard.js';
 import sellerToBuyerRatingRoutes from './routes/sellerToBuyerRatingRoutes.js';
@@ -236,6 +237,7 @@ app.use('/api/bbps', bbpsRoutes);
 app.use('/api/recharge', rechargeRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/captain', captainRoutes);
+app.use('/api/police', policeRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/payouts', payoutRoutes);
 

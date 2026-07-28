@@ -135,3 +135,7 @@ export const getPassHistoryParamsSchema = z.object({
 export const getBookingByIdParamsSchema = z.object({
   id: objectIdSchema
 });
+
+export const forceCheckoutParamsSchema = z.object({
+  id: objectIdSchema
+});

@@ -42,7 +42,8 @@ import {
   deleteVehicleParamsSchema,
   passCheckBodySchema,
   getPassHistoryParamsSchema,
-  getBookingByIdParamsSchema
+  getBookingByIdParamsSchema,
+  forceCheckoutParamsSchema
 } from '../schemas/booking/index.js';
 import {
   createBooking,
@@ -68,6 +69,7 @@ import {
   holdSlot,
   releaseSlot
 } from '../controllers/booking.js';
+import { getOverdueBookings, forceCheckoutBooking } from '../controllers/overdue.js';
 import User from '../models/User.js';
 import Booking from '../models/Booking.js';
 
@@ -76,6 +78,10 @@ const router = express.Router();
 // Booking CRUD & listing
 router.post('/hold-slot', protect, validate({ body: holdSlotBodySchema }), holdSlot);
 router.delete('/hold-slot/:id', protect, validate({ params: releaseSlotParamsSchema }), releaseSlot);
+
+// Registered before the generic '/:id' GET route further below — 'overdue'
+// would otherwise be swallowed as an :id value.
+router.get('/overdue', protect, getOverdueBookings);
 
 router.post('/', protect, validate({ body: createBookingBodySchema }), createBooking);
 router.post('/seller/walk-in', protect, validate({ body: createWalkInBodySchema }), createSellerWalkInBooking);
@@ -108,6 +114,10 @@ router.delete('/:bookingId', protect, validate(deleteBookingSchema), deleteById)
 
 // Extend route (payment flow may call this, kept for compatibility)
 router.post('/:id/extend', protect, validate(extendBookingSchema), extendBooking);
+
+// Explicit, human-confirmed "the car has actually left" action for a booking
+// stuck 'overdue' — never automatic (see controllers/overdue.js for why).
+router.post('/:id/force-checkout', protect, validate({ params: forceCheckoutParamsSchema }), forceCheckoutBooking);
 
 // Payment status update (Secured & Hardened)
 router.put("/:id/update-payment-status", protect, validate(updatePaymentStatusSchema), async (req, res) => {

@@ -45,13 +45,19 @@ export default function Login() {
 
     if (user.isSuperAdmin) {
       navigate("/super-admin", { replace: true });
+    } else if (user.isPolice) {
+      navigate("/police", { replace: true });
+    } else if (user.isAdmin) {
+      navigate("/admin", { replace: true });
+    } else {
+      navigate("/", { replace: true });
     }
   }, [user, navigate]);
 
   const onSubmit = async (data: LoginInput) => {
     setLoading(true);
     try {
-      await login(data.email, data.password);
+      const loggedInUser: any = await login(data.email, data.password);
 
       // Persist preference + email locally
       localStorage.setItem('rememberMe', String(rememberMe));
@@ -62,7 +68,15 @@ export default function Login() {
       }
 
       toast.success('Login successful!');
-      navigate('/', { replace: true });
+      if (loggedInUser?.isSuperAdmin) {
+        navigate("/super-admin", { replace: true });
+      } else if (loggedInUser?.isPolice) {
+        navigate("/police", { replace: true });
+      } else if (loggedInUser?.isAdmin) {
+        navigate("/admin", { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
     } catch (error: any) {
       const message =
         error?.response?.data?.message || // axios case

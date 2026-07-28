@@ -61,6 +61,13 @@ export const superAdminOnly = (req, res, next) => {
   next();
 };
 
+export const policeOnly = (req, res, next) => {
+  if (req.user && req.user.isPolice) {
+    return next();
+  }
+  return res.status(403).json({ message: 'Access denied, police only' });
+};
+
 export const optionalAuth = async (req, res, next) => {
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
     try {
