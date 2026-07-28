@@ -142,12 +142,27 @@ const getActiveSlotAvailability = async (parkingSpaceId, vehicleType = null) => 
       ? Number(parking.availableVehicleSpots[normalizedVehicleType])
       : Number(parking.availableSpots ?? parking.totalSpots ?? 0);
 
-  const activePayOutCount = await Booking.countDocuments({
+  // Counts everything currently occupying a spot right now — 'overdue'
+  // unconditionally (never checked out, still physically occupying no
+  // matter how stale the scheduled endTime is), active walk-in pay-outs, and
+  // accepted/active scheduled bookings whose window covers right now. See
+  // the matching fix in controllers/booking.js and controllers/parking.js
+  // for why the old activePayOutCount-only count under-occupied the listing
+  // display relative to what holdSlot actually enforces.
+  const now = new Date();
+  const occupiedCount = await Booking.countDocuments({
     parkingSpace: parking._id,
     ...(normalizedVehicleType ? { vehicleType: normalizedVehicleType } : {}),
-    bookingType: "walkin",
-    paymentMode: "pay_out",
-    status: "active",
+    $or: [
+      { status: "overdue" },
+      { bookingType: "walkin", paymentMode: "pay_out", status: "active" },
+      {
+        status: { $in: ["accepted", "active"] },
+        paymentStatus: { $in: ["paid", "pending"] },
+        startTime: { $lte: now },
+        endTime: { $gte: now },
+      },
+    ],
   });
 
   // Calculate walk-in reserved slots
@@ -159,19 +174,19 @@ const getActiveSlotAvailability = async (parkingSpaceId, vehicleType = null) => 
   if (currentTotalSpots > 1) { // Only reserve if there's more than 1 spot total
     let reservePercent = parking.walkInReservePercent;
     let minSlots = 1;
-    
+
     if (reservePercent === null || reservePercent === undefined) {
       const config = await SystemConfig.findOne();
       reservePercent = config ? config.globalWalkInReservePercent : 10;
       minSlots = config ? config.globalWalkInReserveMinSlots : 1;
     }
-    
+
     if (reservePercent > 0) {
       reservedSlots = Math.max(minSlots, Math.round(currentTotalSpots * (reservePercent / 100)));
     }
   }
 
-  const finalAvailable = Math.max(0, baseAvailable - activePayOutCount - reservedSlots);
+  const finalAvailable = Math.max(0, baseAvailable - occupiedCount - reservedSlots);
 
   return {
     parking,

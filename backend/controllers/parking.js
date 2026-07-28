@@ -85,12 +85,30 @@ const getActiveSlotAvailability = async (parkingSpace, vehicleType = null, total
       ? Number(parkingSpace.availableVehicleSpots[normalizedVehicleType])
       : Number(parkingSpace.availableSpots ?? totalSpotsOverride ?? parkingSpace.totalSpots ?? 0);
 
-  const activePayOutCount = await Booking.countDocuments({
+  // Counts everything currently occupying a spot right now:
+  //  - 'overdue' bookings unconditionally — never checked out, so still
+  //    physically occupying regardless of how stale the scheduled endTime
+  //    is. This is the case that was missing here: this function drives the
+  //    listing/search-card display, and a booking stuck overdue for days was
+  //    previously invisible to it entirely — the card would show open slots
+  //    that a real booking attempt (holdSlot, which does count 'overdue')
+  //    would correctly reject as full.
+  //  - active walk-in pay-outs (as before).
+  //  - accepted/active scheduled bookings whose window covers right now.
+  const now = new Date();
+  const occupiedCount = await Booking.countDocuments({
     parkingSpace: parkingSpace._id,
     ...(normalizedVehicleType ? { vehicleType: normalizedVehicleType } : {}),
-    bookingType: 'walkin',
-    paymentMode: 'pay_out',
-    status: 'active',
+    $or: [
+      { status: 'overdue' },
+      { bookingType: 'walkin', paymentMode: 'pay_out', status: 'active' },
+      {
+        status: { $in: ['accepted', 'active'] },
+        paymentStatus: { $in: ['paid', 'pending'] },
+        startTime: { $lte: now },
+        endTime: { $gte: now },
+      },
+    ],
   });
 
   // Calculate walk-in reserved slots
@@ -113,7 +131,7 @@ const getActiveSlotAvailability = async (parkingSpace, vehicleType = null, total
     }
   }
 
-  return Math.max(0, baseAvailable - activePayOutCount - reservedSlots);
+  return Math.max(0, baseAvailable - occupiedCount - reservedSlots);
 };
 
 /**

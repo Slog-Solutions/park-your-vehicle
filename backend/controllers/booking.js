@@ -31,12 +31,29 @@ const getActiveSlotAvailability = async (parkingSpace, vehicleType) => {
       ? Number(parkingSpace.availableVehicleSpots[normalizedVehicleType])
       : Number(parkingSpace.availableSpots ?? parkingSpace.totalSpots ?? 1);
 
-  const activePayOutCount = await Booking.countDocuments({
+  // Counts everything currently occupying a spot right now:
+  //  - 'overdue' bookings unconditionally — the buyer never checked out, so
+  //    the slot is still physically taken no matter how stale the booking's
+  //    own scheduled endTime is. This was the missing case: a booking stuck
+  //    overdue for days was previously invisible to this count entirely,
+  //    which is why the display could show open slots a real booking attempt
+  //    (holdSlot, which does count 'overdue') would correctly reject as full.
+  //  - active walk-in pay-outs (as before).
+  //  - accepted/active scheduled bookings whose window covers right now.
+  const now = new Date();
+  const occupiedCount = await Booking.countDocuments({
     parkingSpace: parkingSpace._id,
     ...(normalizedVehicleType ? { vehicleType: normalizedVehicleType } : {}),
-    bookingType: 'walkin',
-    paymentMode: 'pay_out',
-    status: 'active',
+    $or: [
+      { status: 'overdue' },
+      { bookingType: 'walkin', paymentMode: 'pay_out', status: 'active' },
+      {
+        status: { $in: ['accepted', 'active'] },
+        paymentStatus: { $in: ['paid', 'pending'] },
+        startTime: { $lte: now },
+        endTime: { $gte: now },
+      },
+    ],
   });
 
   // Calculate walk-in reserved slots
@@ -48,19 +65,19 @@ const getActiveSlotAvailability = async (parkingSpace, vehicleType) => {
   if (currentTotalSpots > 1) { // Only reserve if there's more than 1 spot total
     let reservePercent = parkingSpace.walkInReservePercent;
     let minSlots = 1;
-    
+
     if (reservePercent === null || reservePercent === undefined) {
       const config = await SystemConfig.findOne();
       reservePercent = config ? config.globalWalkInReservePercent : 10;
       minSlots = config ? config.globalWalkInReserveMinSlots : 1;
     }
-    
+
     if (reservePercent > 0) {
       reservedSlots = Math.max(minSlots, Math.round(currentTotalSpots * (reservePercent / 100)));
     }
   }
 
-  return Math.max(0, baseAvailable - activePayOutCount - reservedSlots);
+  return Math.max(0, baseAvailable - occupiedCount - reservedSlots);
 };
 
 const calculatePrice = ({

@@ -133,12 +133,16 @@ chargesApplied: { type: Boolean, default: false },
   },
   paymentMethod:{
     type:String,
-    enum:['razorpay','cash'],
+    // 'fastag' added because existing documents already carry it (from
+    // before this enum existed / a since-removed code path) — any .save()
+    // on those bookings was failing Mongoose validation, e.g. invoice
+    // regeneration at routes/payment.js's invoice endpoint.
+    enum:['razorpay','cash','fastag'],
     default:null
   },
   bookingType:{
     type:String,
-    enum:["buyer","walkin"],
+    enum:["buyer","walkin","fastag"],
     default:"buyer"
   },
   cashCollectedBy: {
