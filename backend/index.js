@@ -24,7 +24,7 @@ import { connectRedis } from './config/redis.js';
 import { swaggerSpec } from './swagger.js';
 
 // Cron jobs
-import { startBookingReminderCron, startBbpsSyncCron, startRechargeSyncCron, startStuckBookingCleanupCron } from './cronjob.js';
+import { startBookingReminderCron, startBbpsSyncCron, startRechargeSyncCron } from './cronjob.js';
 import { startOrphanPaymentWorker } from './worker/orphanPaymentWorker.js';
 
 // Middleware
@@ -541,12 +541,6 @@ try {
   startBookingReminderCron();
 } catch (e) {
   console.error('[Cron] Failed to start booking reminder cron:', e.message);
-}
-
-try {
-  startStuckBookingCleanupCron();
-} catch (e) {
-  console.error('[Cron] Failed to start stuck-booking cleanup cron:', e.message);
 }
 
 try {

@@ -9,6 +9,7 @@ import BookedSlot from '../models/BookedSlot.js';
 import Rating from '../models/Rating.js';
 import Booking from '../models/Booking.js';
 import SystemConfig from '../models/SystemConfig.js';
+import { getAvailability, getAvailabilityForSpaces, VEHICLE_TYPES } from '../services/availabilityService.js';
 
 // for slot and price override
 function getApplicablePricing(parking, date) {
@@ -61,78 +62,12 @@ function getApplicableSpots(parking, date) {
   return parking.totalSpots;
 }
 
-const getReservedSlots = (parkingSpace, capacity, config) => {
-  if (capacity <= 1) return 0;
-  let reservePercent = parkingSpace.walkInReservePercent;
-  let minSlots = 1;
-  if (reservePercent === null || reservePercent === undefined) {
-    reservePercent = config ? config.globalWalkInReservePercent : 10;
-    minSlots = config ? config.globalWalkInReserveMinSlots : 1;
-  }
-  if (reservePercent > 0) {
-    return Math.max(minSlots, Math.round(capacity * (reservePercent / 100)));
-  }
-  return 0;
-};
-
-const getActiveSlotAvailability = async (parkingSpace, vehicleType = null, totalSpotsOverride = null, config = null) => {
-  if (!parkingSpace?._id) return 0;
-  const allowedVehicleTypes = ['twoWheeler', 'fourWheeler', 'heavyWheeler'];
-  const normalizedVehicleType = allowedVehicleTypes.includes(vehicleType) ? vehicleType : null;
-
-  const baseAvailable =
-    normalizedVehicleType && parkingSpace.availableVehicleSpots?.[normalizedVehicleType] !== undefined
-      ? Number(parkingSpace.availableVehicleSpots[normalizedVehicleType])
-      : Number(parkingSpace.availableSpots ?? totalSpotsOverride ?? parkingSpace.totalSpots ?? 0);
-
-  // Counts everything currently occupying a spot right now:
-  //  - 'overdue' bookings unconditionally — never checked out, so still
-  //    physically occupying regardless of how stale the scheduled endTime
-  //    is. This is the case that was missing here: this function drives the
-  //    listing/search-card display, and a booking stuck overdue for days was
-  //    previously invisible to it entirely — the card would show open slots
-  //    that a real booking attempt (holdSlot, which does count 'overdue')
-  //    would correctly reject as full.
-  //  - active walk-in pay-outs (as before).
-  //  - accepted/active scheduled bookings whose window covers right now.
-  const now = new Date();
-  const occupiedCount = await Booking.countDocuments({
-    parkingSpace: parkingSpace._id,
-    ...(normalizedVehicleType ? { vehicleType: normalizedVehicleType } : {}),
-    $or: [
-      { status: 'overdue' },
-      { bookingType: 'walkin', paymentMode: 'pay_out', status: 'active' },
-      {
-        status: { $in: ['accepted', 'active'] },
-        paymentStatus: { $in: ['paid', 'pending'] },
-        startTime: { $lte: now },
-        endTime: { $gte: now },
-      },
-    ],
-  });
-
-  // Calculate walk-in reserved slots
-  let reservedSlots = 0;
-  const currentTotalSpots = Number(totalSpotsOverride ?? parkingSpace.totalSpots ?? 1);
-  if (currentTotalSpots > 1) { // Only reserve if there's more than 1 spot total
-    let reservePercent = parkingSpace.walkInReservePercent;
-    let minSlots = 1;
-
-    if (reservePercent === null || reservePercent === undefined) {
-      if (!config) {
-        config = await SystemConfig.findOne();
-      }
-      reservePercent = config ? config.globalWalkInReservePercent : 10;
-      minSlots = config ? config.globalWalkInReserveMinSlots : 1;
-    }
-
-    if (reservePercent > 0) {
-      reservedSlots = Math.max(minSlots, Math.round(currentTotalSpots * (reservePercent / 100)));
-    }
-  }
-
-  return Math.max(0, baseAvailable - occupiedCount - reservedSlots);
-};
+// getReservedSlots / getActiveSlotAvailability used to be defined here — they,
+// and two more independent copies in controllers/booking.js and
+// routes/payment.js, all computed availability differently and one of them
+// double-counted a stored counter field on top of a live count. All slot
+// availability now goes through services/availabilityService.js, the single
+// source of truth used by both this display and the booking capacity gates.
 
 /**
  * Helper to make accessible photo URL from multer file object or stored filename.
@@ -690,33 +625,11 @@ export const updateParkingSpace = async (req, res) => {
     }
 
 
-    const vehicleTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
-
-    let bookedMap = {};
-
-    for (const type of vehicleTypes) {
-      bookedMap[type] = await Booking.countDocuments({
-        parkingSpace: parkingSpace._id,
-        vehicleType: type,
-        paymentStatus: "paid",
-        status: { $in: ['pending', 'accepted', 'confirmed', 'active', 'overdue'] }
-      });
-    }
-
-    if (req.body.vehicleSpots) {
-      const newVehicleSpots = req.body.vehicleSpots;
-
-      let updatedAvailable = {};
-
-      for (const type of vehicleTypes) {
-        const total = newVehicleSpots[type] || 0;
-        const booked = bookedMap[type] || 0;
-
-        updatedAvailable[type] = Math.max(0, total - booked);
-      }
-
-      req.body.availableVehicleSpots = updatedAvailable;
-    }
+    // availableVehicleSpots used to be recomputed and persisted here whenever
+    // vehicleSpots (capacity) changed. It no longer needs to be — availability
+    // is always derived live (services/availabilityService.js) from capacity,
+    // never read from this stored field, so keeping it in sync here served no
+    // purpose and was actually part of how it drifted out of sync elsewhere.
 
     // ===============================
     // UPDATE DB (UNCHANGED)
@@ -914,6 +827,33 @@ export const getParkingSpaces = async (req, res) => {
 
     const config = await SystemConfig.findOne();
 
+    // Normalize once, outside the per-space loop — it only depends on the
+    // query string, so re-deriving it on every iteration (the old code did)
+    // was pointless and mutated a shared outer variable from inside a map().
+    if (!vehicleType || ["undefined", "null", ""].includes(vehicleType)) {
+      vehicleType = null;
+    }
+    if (vehicleType && !VEHICLE_TYPES.includes(vehicleType)) {
+      vehicleType = null;
+    }
+
+    // Availability for every space in ONE batch call instead of the ~3
+    // queries-per-space-per-vehicle-type the old code ran. getApplicableSpots
+    // (the date-based slot-count override) still needs evaluating per space
+    // first, since it can differ per space for the same checkDate — feed the
+    // adjusted totalSpots in via a shallow clone rather than teaching the
+    // availability service about slot overrides.
+    const checkDateForOverrides = parsedStart || new Date();
+    const adjustedSpaces = parkings.map((p) => {
+      const appliedSpots = getApplicableSpots(p, checkDateForOverrides);
+      return appliedSpots === p.totalSpots ? p : { ...p, totalSpots: appliedSpots };
+    });
+    const availabilityMap = await getAvailabilityForSpaces(adjustedSpaces, {
+      start: parsedStart || undefined,
+      end: parsedEnd || undefined,
+      config,
+    });
+
     const results = await Promise.all(
       parkings.map(async (p) => {
         const out = { ...p };
@@ -935,15 +875,13 @@ export const getParkingSpaces = async (req, res) => {
           out.isExpired = true;
         }
 
-        let totalSpots = Number(p.totalSpots ?? p.total_spots ?? p.slots ?? p.capacity ?? 0) || 0;
-
         // ✅ APPLY SLOT OVERRIDE (CORE FIX)
-        const checkDate = parsedStart || new Date();
+        // Same checkDateForOverrides used to build adjustedSpaces above, so
+        // the displayed dynamicTotalSpots always matches what availability
+        // was actually computed against.
+        const appliedPricing = getApplicablePricing(p, checkDateForOverrides);
 
-        // ✅ apply dynamic pricing
-        const appliedPricing = getApplicablePricing(p, checkDate);
-
-        const appliedSpots = getApplicableSpots(p, checkDate);
+        const appliedSpots = getApplicableSpots(p, checkDateForOverrides);
 
         // ✅ DO NOT overwrite original
         out.pricing = appliedPricing;
@@ -954,143 +892,24 @@ export const getParkingSpaces = async (req, res) => {
         // new field for override
         out.dynamicTotalSpots = appliedSpots;
 
-        if (parsedStart && parsedEnd) {
+        // Same availabilityService result feeds both the "search a future
+        // window" case and the "just browsing, right now" case — the service
+        // defaults start/end to "now" when parsedStart/parsedEnd are absent,
+        // so there is no longer a separate code path per case.
+        const avail = availabilityMap.get(p._id.toString());
+        out.vehicleAvailability = avail ? { ...avail.vehicleAvailability } : { twoWheeler: 0, fourWheeler: 0, heavyWheeler: 0 };
+        out.availableVehicleSpots = out.vehicleAvailability;
 
-          const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active', 'overdue'];
-
-          const overlappingCount = await Booking.countDocuments({
-            parkingSpace: p._id,
-            $or: [
-              {
-                status: 'overdue'
-              },
-              {
-                bookingType: 'walkin',
-                paymentMode: 'pay_out',
-                status: 'active'
-              },
-              {
-                paymentStatus: "paid",
-                status: { $in: overlappingStatuses },
-                startTime: { $lt: parsedEnd },
-                sessionEndAt: { $gt: parsedStart }
-              }
-            ]
-          });
-
-          const vehicleTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
-          out.vehicleAvailability = {};
-          out.availableVehicleSpots = out.vehicleAvailability;
-
-          for (const type of vehicleTypes) {
-            const total = p.vehicleSpots?.[type] || 0;
-            if (!total) {
-              out.vehicleAvailability[type] = 0;
-              continue;
-            }
-
-            const booked = await Booking.countDocuments({
-              parkingSpace: p._id,
-              vehicleType: type,
-              $or: [
-                { status: 'overdue' },
-                {
-                  bookingType: 'walkin',
-                  paymentMode: 'pay_out',
-                  status: 'active',
-                },
-                {
-                  paymentStatus: "paid",
-                  status: { $in: ['pending', 'accepted', 'confirmed', 'active', 'overdue'] },
-                  startTime: { $lt: parsedEnd },
-                  sessionEndAt: { $gt: parsedStart },
-                },
-              ]
-            });
-
-            const reservedForType = getReservedSlots(p, total, config);
-            out.vehicleAvailability[type] = Math.max(0, total - booked - reservedForType);
-          }
-
-          // ✅ vehicle-wise logic (if exists)
-          if (
-            !vehicleType ||
-            vehicleType === "undefined" ||
-            vehicleType === "null" ||
-            vehicleType === ""
-          ) {
-            vehicleType = null;
-          }
-
-          const allowedTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
-
-          if (vehicleType && !allowedTypes.includes(vehicleType)) {
-            vehicleType = null;
-          }
-
-          // ✅ vehicle-wise logic (if exists)
-          if (p.vehicleSpots && Object.keys(p.vehicleSpots).length > 0) {
-
-            // 👉 CASE 1: vehicleType PROVIDED
-            if (vehicleType && p.vehicleSpots && p.vehicleSpots[vehicleType]) {
-              const baseVehicleSpots = p.vehicleSpots[vehicleType];
-
-              const bookedCount = await Booking.countDocuments({
-                parkingSpace: p._id,
-                vehicleType: vehicleType,
-                $or: [
-                  { status: 'overdue' },
-                  {
-                    bookingType: 'walkin',
-                    paymentMode: 'pay_out',
-                    status: 'active',
-                  },
-                  {
-                    status: { $in: ['pending', 'accepted', 'confirmed', 'active', 'overdue'] },
-                    paymentStatus: "paid",
-                    startTime: { $lt: parsedEnd },
-                    sessionEndAt: { $gt: parsedStart },
-                  },
-                ]
-              });
-
-              const reservedForType = getReservedSlots(p, baseVehicleSpots, config);
-              out.availableSpots = Math.max(0, baseVehicleSpots - bookedCount - reservedForType);
-
-              out.selectedVehicleType = vehicleType;
-              out.totalVehicleSpots = baseVehicleSpots;
-            }
-            // 👉 CASE 2: NO vehicleType → RETURN TOTAL
-            else {
-              const reservedForTotal = getReservedSlots(p, appliedSpots, config);
-              out.availableSpots = Math.max(0, appliedSpots - overlappingCount - reservedForTotal);
-
-              out.selectedVehicleType = null;
-              out.totalVehicleSpots = null;
-            }
-
-          } else {
-            // ✅ fallback old system
-            const reservedForTotal = getReservedSlots(p, appliedSpots, config);
-            out.availableSpots = Math.max(0, appliedSpots - overlappingCount - reservedForTotal);
-          }
-
+        if (vehicleType && p.vehicleSpots && p.vehicleSpots[vehicleType]) {
+          out.availableSpots = out.vehicleAvailability[vehicleType] ?? 0;
+          out.selectedVehicleType = vehicleType;
+          out.totalVehicleSpots = p.vehicleSpots[vehicleType];
         } else {
-          out.availableSpots = await getActiveSlotAvailability(p, null, totalSpots, config);
-
-          // ✅ Dynamically populate vehicle-wise availability when parsedStart and parsedEnd are not provided
-          const vehicleTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
-          out.vehicleAvailability = {};
-          out.availableVehicleSpots = out.vehicleAvailability;
-          for (const type of vehicleTypes) {
-            const total = p.vehicleSpots?.[type] || 0;
-            if (!total) {
-              out.vehicleAvailability[type] = 0;
-              continue;
-            }
-            out.vehicleAvailability[type] = await getActiveSlotAvailability(p, type, total, config);
-          }
+          out.availableSpots = avail ? avail.available : 0;
+          out.selectedVehicleType = null;
+          out.totalVehicleSpots = null;
         }
+
         if (Array.isArray(out.photos)) {
           out.photos = out.photos.map(ph =>
             typeof ph === 'string'
@@ -1192,18 +1011,18 @@ export const getParkingSpaceById = async (req, res) => {
 
     // ✅ Dynamically calculate available spots and available vehicle spots (excluding reserved percentage)
     const config = await SystemConfig.findOne();
-    const totalSpots = Number(parkingSpace.totalSpots ?? 1);
-    obj.availableSpots = await getActiveSlotAvailability(parkingSpace, null, totalSpots, config);
+    const totalAvail = await getAvailability(parkingSpace, { config });
+    obj.availableSpots = totalAvail ? totalAvail.available : 0;
 
-    const vehicleTypes = ["twoWheeler", "fourWheeler", "heavyWheeler"];
     obj.availableVehicleSpots = {};
-    for (const type of vehicleTypes) {
+    for (const type of VEHICLE_TYPES) {
       const total = parkingSpace.vehicleSpots?.[type] || 0;
       if (!total) {
         obj.availableVehicleSpots[type] = 0;
         continue;
       }
-      obj.availableVehicleSpots[type] = await getActiveSlotAvailability(parkingSpace, type, total, config);
+      const typeAvail = await getAvailability(parkingSpace, { vehicleType: type, config });
+      obj.availableVehicleSpots[type] = typeAvail ? typeAvail.available : 0;
     }
 
     res.json(obj);
@@ -1365,14 +1184,6 @@ export const getMyParkingSpaces = async (req, res) => {
         const appliedSpots = getApplicableSpots(ps, checkDate);
 
         // ✅ Decide total spots (vehicle-wise or fallback)
-        // let totalSpots;
-
-        // if (ps.vehicleSpots && ps.vehicleSpots[vehicleType]) {
-        //   totalSpots = ps.vehicleSpots[vehicleType];
-        // } else {
-        //   totalSpots = appliedSpots || Number(ps.totalSpots || 0);
-        // }
-
         let totalSpots;
 
         if (vehicleType && ps.vehicleSpots && ps.vehicleSpots[vehicleType]) {
@@ -1383,35 +1194,19 @@ export const getMyParkingSpaces = async (req, res) => {
           totalSpots = appliedSpots || Number(ps.totalSpots || 0);
         }
 
-        if (parsedStart && parsedEnd) {
-
-          const bookedCount = await Booking.countDocuments({
-            parkingSpace: ps._id,
-            vehicleType: vehicleType, // ✅ vehicle-based filtering
-            $or: [
-              {
-                status: 'overdue'
-              },
-              {
-                bookingType: 'walkin',
-                paymentMode: 'pay_out',
-                status: 'active'
-              },
-              {
-                status: { $in: ["accepted", "confirmed", "active", "overdue", "pending"] },
-                paymentStatus: "paid",
-                startTime: { $lt: parsedEnd },
-                sessionEndAt: { $gt: parsedStart }
-              },
-            ]
-          });
-
-          obj.availableSpots = Math.max(0, totalSpots - bookedCount);
-
-        } else {
-          // ✅ fallback old logic
-          obj.availableSpots = await getActiveSlotAvailability(ps, vehicleType || null, totalSpots);
-        }
+        // This is the provider's OWN dashboard, so it deliberately does not
+        // subtract the walk-in reserve (a provider walking in a car isn't
+        // blocked by it) — availableForWalkIn preserves that, same as the
+        // original no-reserve behaviour here.
+        const overrideBase = appliedSpots === Number(ps.totalSpots)
+          ? ps
+          : { ...ps.toObject(), totalSpots: appliedSpots };
+        const avail = await getAvailability(overrideBase, {
+          vehicleType: vehicleType || null,
+          start: parsedStart || undefined,
+          end: parsedEnd || undefined,
+        });
+        obj.availableSpots = avail ? avail.availableForWalkIn : 0;
 
         // ✅ extra info for frontend
         obj.selectedVehicleType = vehicleType;
@@ -1495,10 +1290,9 @@ export const updateParkingSlots = async (req, res) => {
       });
     }
 
-    // Update totalSpots and availableSpots
+    // Update totalSpots. availableSpots is no longer stored/recalculated here —
+    // availability is always derived live (services/availabilityService.js).
     parkingSpace.totalSpots = totalSpots;
-    // Recalculate availableSpots based on the new total and current bookings
-    parkingSpace.availableSpots = Math.max(0, totalSpots - bookedCount);
 
     await parkingSpace.save();
 

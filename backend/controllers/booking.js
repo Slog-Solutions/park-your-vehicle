@@ -15,70 +15,17 @@ import { Reservation } from '../models/Reservation.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { withLock } from '../services/lockService.js';
 import { getCapacity } from '../services/inventoryService.js';
-import SystemConfig from '../models/SystemConfig.js';
+import { getAvailability } from '../services/availabilityService.js';
 import { HOLD_WINDOW_MS, PAYMENT_WINDOW_MS } from '../config/timings.js';
 
 const bookingTimers = new Map();
-const activeOccupancyStatuses = ['active', 'overdue'];
 
-const getActiveSlotAvailability = async (parkingSpace, vehicleType) => {
-  if (!parkingSpace?._id) return null;
-  const allowedVehicleTypes = ['twoWheeler', 'fourWheeler', 'heavyWheeler'];
-  const normalizedVehicleType = allowedVehicleTypes.includes(vehicleType) ? vehicleType : null;
-
-  const baseAvailable =
-    normalizedVehicleType && parkingSpace.availableVehicleSpots?.[normalizedVehicleType] !== undefined
-      ? Number(parkingSpace.availableVehicleSpots[normalizedVehicleType])
-      : Number(parkingSpace.availableSpots ?? parkingSpace.totalSpots ?? 1);
-
-  // Counts everything currently occupying a spot right now:
-  //  - 'overdue' bookings unconditionally — the buyer never checked out, so
-  //    the slot is still physically taken no matter how stale the booking's
-  //    own scheduled endTime is. This was the missing case: a booking stuck
-  //    overdue for days was previously invisible to this count entirely,
-  //    which is why the display could show open slots a real booking attempt
-  //    (holdSlot, which does count 'overdue') would correctly reject as full.
-  //  - active walk-in pay-outs (as before).
-  //  - accepted/active scheduled bookings whose window covers right now.
-  const now = new Date();
-  const occupiedCount = await Booking.countDocuments({
-    parkingSpace: parkingSpace._id,
-    ...(normalizedVehicleType ? { vehicleType: normalizedVehicleType } : {}),
-    $or: [
-      { status: 'overdue' },
-      { bookingType: 'walkin', paymentMode: 'pay_out', status: 'active' },
-      {
-        status: { $in: ['accepted', 'active'] },
-        paymentStatus: { $in: ['paid', 'pending'] },
-        startTime: { $lte: now },
-        endTime: { $gte: now },
-      },
-    ],
-  });
-
-  // Calculate walk-in reserved slots
-  let reservedSlots = 0;
-  const currentTotalSpots = normalizedVehicleType && parkingSpace.vehicleSpots?.[normalizedVehicleType] !== undefined
-    ? Number(parkingSpace.vehicleSpots[normalizedVehicleType])
-    : Number(parkingSpace.totalSpots ?? 1);
-
-  if (currentTotalSpots > 1) { // Only reserve if there's more than 1 spot total
-    let reservePercent = parkingSpace.walkInReservePercent;
-    let minSlots = 1;
-
-    if (reservePercent === null || reservePercent === undefined) {
-      const config = await SystemConfig.findOne();
-      reservePercent = config ? config.globalWalkInReservePercent : 10;
-      minSlots = config ? config.globalWalkInReserveMinSlots : 1;
-    }
-
-    if (reservePercent > 0) {
-      reservedSlots = Math.max(minSlots, Math.round(currentTotalSpots * (reservePercent / 100)));
-    }
-  }
-
-  return Math.max(0, baseAvailable - occupiedCount - reservedSlots);
-};
+// getActiveSlotAvailability used to be defined here — this was one of three
+// hand-duplicated copies (controllers/parking.js, routes/payment.js were the
+// other two) with slightly different logic. All availability now goes
+// through services/availabilityService.js, the single source of truth used
+// by both the display and the capacity gates below (holdSlot, createBooking,
+// createSellerWalkInBooking, extendBooking, passCheckin).
 
 const calculatePrice = ({
   parking,
@@ -199,56 +146,21 @@ export const holdSlot = async (req, res) => {
       const parking = await ParkingSpace.findById(parkingSpaceId);
       if (!parking) throw new Error("Parking space not found");
 
-      let capacity = getCapacity(parking, vehicleType);
-
-      // Walk-in reservation logic for online holdSlot
-      if (capacity > 1) { // Only reserve if there's more than 1 spot total for this category
-        let reservePercent = parking.walkInReservePercent;
-        let minSlots = 1;
-        
-        if (reservePercent === null || reservePercent === undefined) {
-          const config = await SystemConfig.findOne();
-          reservePercent = config ? config.globalWalkInReservePercent : 10;
-          minSlots = config ? config.globalWalkInReserveMinSlots : 1;
-        }
-        
-        if (reservePercent > 0) {
-          const reservedSlots = Math.max(minSlots, Math.round(capacity * (reservePercent / 100)));
-          capacity = Math.max(0, capacity - reservedSlots);
-        }
-      }
-
-      console.log(`[holdSlot] 🅿 parking="${parking.title}" vehicleType=${vehicleType} capacityForOnline=${capacity}`);
-      console.log(`[holdSlot]   vehicleSpots=`, JSON.stringify(parking.vehicleSpots));
-
+      // +60s buffer on the search window, same as before: gives a just-ending
+      // adjacent booking a little breathing room rather than making a new
+      // hold race it to the second.
       const bufferMs = 60 * 1000;
       const searchEnd = new Date(parsedEnd.getTime() + bufferMs);
 
-      const bookingOverlaps = await Booking.countDocuments({
-        parkingSpace: parkingSpaceId,
-        startTime: { $lt: searchEnd },
-        endTime: { $gt: parsedStart },
-        status: { $in: ["accepted", "active", "overdue"] },
-        // Count paid AND pending-payment bookings. createBooking confirms a
-        // reservation into a real (unpaid) booking the instant the hold is
-        // consumed — before payment completes. Counting only "paid" left that
-        // window invisible to capacity checks, letting a second buyer hold +
-        // book + pay the same slot while the first payment was in flight. The
-        // 90s auto-cancel cron (cronjob.js) reliably frees anything abandoned.
-        paymentStatus: { $in: ["paid", "pending"] }
+      const avail = await getAvailability(parking, {
+        vehicleType,
+        start: parsedStart,
+        end: searchEnd,
       });
 
-      const activeReservations = await Reservation.countDocuments({
-        parkingSpace: parkingSpaceId,
-        startTime: { $lt: searchEnd },
-        endTime: { $gt: parsedStart },
-        status: { $in: ["held_soft", "held_hard"] },
-        expiresAt: { $gt: new Date() }
-      });
+      console.log(`[holdSlot] 🅿 parking="${parking.title}" vehicleType=${vehicleType} capacity=${avail.capacity} occupied=${avail.occupied} reserved=${avail.reserved} available=${avail.available}`);
 
-      console.log(`[holdSlot]   bookingOverlaps=${bookingOverlaps} activeReservations=${activeReservations} capacity=${capacity} → isFull=${bookingOverlaps + activeReservations >= capacity}`);
-
-      if (bookingOverlaps + activeReservations >= capacity) {
+      if (avail.available <= 0) {
         throw new Error("No slots available for the selected time interval");
       }
 
@@ -350,8 +262,6 @@ export const createBooking = async (req, res) => {
       return res.status(400).json({ message: 'endTime must be after startTime' });
     }
 
-    const capacity = getCapacity(parkingSpace, vehicleType);
-
     // ── Idempotent slot allocation ───────────────────────────────────────────
     // The buyer flow first holds a slot (holdSlot -> Reservation) and passes the
     // reservationId here. We atomically flip that hold held -> confirmed so a
@@ -399,38 +309,27 @@ export const createBooking = async (req, res) => {
         const bufferMs = 60 * 1000;
         const searchEnd = new Date(parsedEnd.getTime() + bufferMs);
 
-        const overlappingCount = await Booking.countDocuments({
-          parkingSpace: parkingSpace._id,
-          vehicleType: vehicleType,
-          $or: [
-            { status: 'overdue' },
-            { bookingType: 'walkin', paymentMode: 'pay_out', status: 'active' },
-            {
-              status: { $in: ['pending', 'accepted', 'confirmed', 'active'] },
-              paymentStatus: 'paid',
-              startTime: { $lt: searchEnd },
-              sessionEndAt: { $gt: parsedStart },
-            },
-            {
-              status: { $in: ['pending', 'accepted', 'confirmed', 'active'] },
-              paymentStatus: 'pending',
-              createdAt: { $gt: new Date(Date.now() - PAYMENT_WINDOW_MS) },
-              startTime: { $lt: searchEnd },
-              sessionEndAt: { $gt: parsedStart },
-            },
-          ],
+        const avail = await getAvailability(parkingSpace, {
+          vehicleType,
+          start: parsedStart,
+          end: searchEnd,
         });
 
-        const activeReservations = await Reservation.countDocuments({
+        // getAvailability's occupied count includes every user's held
+        // reservations, but a caller reaching this legacy no-reservationId
+        // path shouldn't be blocked by a *different* hold of their own — add
+        // back whatever share of the count belongs to this user.
+        const ownHeldCount = await Reservation.countDocuments({
           parkingSpace: parkingSpace._id,
+          ...(vehicleType ? { vehicleType } : {}),
           startTime: { $lt: searchEnd },
           endTime: { $gt: parsedStart },
-          status: { $in: ["held_soft", "held_hard"] },
+          status: { $in: ['held_soft', 'held_hard'] },
           expiresAt: { $gt: new Date() },
-          user: { $ne: req.user._id } // exclude user's own reservation from count
+          user: req.user._id,
         });
 
-        if (overlappingCount + activeReservations >= capacity) {
+        if (avail.available + ownHeldCount <= 0) {
           throw new Error('No slots available for the selected time interval');
         }
       });
@@ -791,44 +690,18 @@ if (durationType === "pass") {
       return res.status(400).json({ message: 'endTime must be after startTime' });
     }
 
-    const overlappingStatuses = ['pending', 'accepted', 'confirmed', 'active', 'overdue'];
-    const overlappingCount = isPayOut
-      ? await Booking.countDocuments({
-          parkingSpace: parkingSpace._id,
-          vehicleType: vehicleType,
-          status: { $in: activeOccupancyStatuses },
-        })
-      : await Booking.countDocuments({
-          parkingSpace: parkingSpace._id,
-          vehicleType: vehicleType,
-          $or: [
-            {
-              status: 'overdue',
-            },
-            {
-              bookingType: 'walkin',
-              paymentMode: 'pay_out',
-              status: 'active',
-            },
-            {
-              status: { $in: overlappingStatuses },
-              paymentStatus: "paid",
-              startTime: { $lt: parsedEnd },
-              sessionEndAt: { $gt: parsedStart },
-            },
-          ],
-        });
+    // Walk-ins are meant to be able to consume the walk-in reserve, so this
+    // uses availableForWalkIn (no reserve subtracted) — same reasoning as the
+    // pay-out socket emit above. pay_out has no fixed window (open-ended, pay
+    // on exit) so it checks "right now" (the service's default); pay_in has
+    // an explicit start/end.
+    const walkInAvail = await getAvailability(parkingSpace, {
+      vehicleType,
+      start: isPayOut ? undefined : parsedStart,
+      end: isPayOut ? undefined : parsedEnd,
+    });
 
-    // const totalSpots = Number(parkingSpace.totalSpots ?? 1);
-    let totalSpots;
-
-if (vehicleType && parkingSpace.vehicleSpots?.[vehicleType]) {
-  totalSpots = parkingSpace.vehicleSpots[vehicleType]; // ✅ vehicle-based
-} else {
-  totalSpots = Number(parkingSpace.totalSpots ?? 1); // fallback
-}
-
-    if (overlappingCount >= totalSpots) {
+    if (!walkInAvail || walkInAvail.availableForWalkIn <= 0) {
       return res.status(400).json({ message: 'No slots available for the selected time interval' });
     }
 
@@ -962,10 +835,10 @@ if (!isPayOut) {
         const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
         global.io.emit('booking-created', { booking: populated });
         if (isPayOut) {
-          const availableSpots = await getActiveSlotAvailability(parkingSpace, vehicleType);
+          const avail = await getAvailability(parkingSpace, { vehicleType });
           global.io.emit('parking-updated', {
             parkingId: parkingSpace._id.toString(),
-            availableSpots,
+            availableSpots: avail ? avail.availableForWalkIn : 0,
           });
         }
 
@@ -2035,23 +1908,6 @@ export const generateOTP = async (req, res) => {
   }
 };
 
-export const decrementParkingAvailable = async (parkingId) => {
-  if (!parkingId) return null;
-  const updated = await ParkingSpace.findOneAndUpdate(
-    { _id: parkingId, $expr: { $gt: ['$availableSpots', 0] } },
-    { $inc: { availableSpots: -1 } },
-    { new: true }
-  );
-  if (updated && global.io) {
-    try {
-      global.io.emit('parking-updated', { parkingId: updated._id.toString(), availableSpots: updated.availableSpots });
-    } catch (e) {
-      console.warn('socket emit error (parking-updated)', e);
-    }
-  }
-  return updated;
-};
-
 export const verifyOTP = async (req, res) => {
   try {
     const bookingId = req.params.id;
@@ -2133,15 +1989,6 @@ if (booking.otp.toString().trim() !== otp) {
       booking.otpProvider = 'local';
       booking.otpPhone = null;
       booking.otpExpires = null;
-
-      try {
-  // if (booking.paymentMethod !== "cash") {
-  //   await decrementParkingAvailable(booking.parkingSpace);
-  // } 
-
-} catch (e) {
-        console.warn('decrementParkingAvailable failed', e);
-      }
 
       await booking.save();
 
@@ -2332,36 +2179,20 @@ export const extendBooking = async (req, res) => {
       const parking = await ParkingSpace.findById(booking.parkingSpace);
       if (!parking) throw new Error("Parking space not found");
 
-      const capacity = getCapacity(parking, booking.vehicleType);
       const bufferMs = 60 * 1000;
       const searchEnd = new Date(newEnd.getTime() + bufferMs);
 
-      // Check overlaps for the newly added time window
-      const overlappingCount = await Booking.countDocuments({
-        _id: { $ne: booking._id },
-        parkingSpace: booking.parkingSpace,
+      // Check overlaps for the newly added time window only (currentEnd -> new
+      // end) — this booking's own current window isn't re-checked against
+      // itself, hence excludeBookingId.
+      const avail = await getAvailability(parking, {
         vehicleType: booking.vehicleType,
-        $or: [
-          { status: 'overdue' },
-          { bookingType: 'walkin', paymentMode: 'pay_out', status: 'active' },
-          {
-            status: { $in: ['pending', 'accepted', 'confirmed', 'active'] },
-            paymentStatus: { $in: ['pending', 'paid'] },
-            startTime: { $lt: searchEnd },
-            sessionEndAt: { $gt: currentEnd },
-          },
-        ],
+        start: currentEnd,
+        end: searchEnd,
+        excludeBookingId: booking._id,
       });
 
-      const activeReservations = await Reservation.countDocuments({
-        parkingSpace: booking.parkingSpace,
-        startTime: { $lt: searchEnd },
-        endTime: { $gt: currentEnd },
-        status: { $in: ["held_soft", "held_hard"] },
-        expiresAt: { $gt: new Date() }
-      });
-
-      if (overlappingCount + activeReservations >= capacity) {
+      if (avail.available <= 0) {
         throw new Error('No slots available to extend for the requested time');
       }
 
