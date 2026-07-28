@@ -168,7 +168,7 @@ export async function mobileInitiatePayment(req, res) {
     });
 
     await RechargeTransaction.create({
-      user: req.user._id,
+      user: req.user?._id || null,
       order_id,
       service_type: 'Prepaid',
       opid,
@@ -398,7 +398,7 @@ export async function dthInitiatePayment(req, res) {
     });
 
     await RechargeTransaction.create({
-      user: req.user._id,
+      user: req.user?._id || null,
       order_id,
       service_type: 'DTH',
       opid,

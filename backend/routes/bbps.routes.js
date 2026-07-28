@@ -16,16 +16,16 @@
  */
 
 import express from 'express';
-import { protect, adminOnly } from '../middleware/auth.js';
+import { protect, optionalAuth, adminOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validation.js';
 import {
-  billersQuerySchema,
-  billerDetailQuerySchema,
-  billFetchSchema,
-  initiateBbpsPaymentSchema,
-  verifyBbpsPaymentSchema,
-  createBbpsQrSchema,
-  getTransactionStatusSchema
+  billersParamsSchema,
+  billerDetailParamsSchema,
+  billFetchBodySchema,
+  initiateBbpsPaymentBodySchema,
+  verifyBbpsPaymentBodySchema,
+  createBbpsQrBodySchema,
+  getTransactionStatusParamsSchema
 } from '../schemas/bbps/index.js';
 import {
   getCategories,
@@ -50,31 +50,28 @@ const router = express.Router();
 // app.use('/api/bbps/webhook', express.raw({ type: 'application/json' }));
 router.post('/webhook', bbpsWebhook);
 
-// All routes below require authentication
-// router.use(protect);
+// ── Category & Biller (public/optional auth) ─────────────────────────────────
+router.get('/categories', optionalAuth, getCategories);
+router.get('/billers/:service', optionalAuth, validate({ params: billersParamsSchema }), getBillersByService);
+router.get('/biller/:opid', optionalAuth, validate({ params: billerDetailParamsSchema }), getBillerById);
 
-// ── Category & Biller (read from DB) ─────────────────────────────────────────
-router.get('/categories', getCategories);
-router.get('/billers/:service', validate({ params: billersQuerySchema }), getBillersByService);
-router.get('/biller/:opid', validate({ params: billerDetailQuerySchema }), getBillerById);
+// ── Bill Fetch (optional auth) ────────────────────────────────────────────────
+router.post('/bill-fetch', optionalAuth, validate({ body: billFetchBodySchema }), billFetch);
 
-// ── Bill Fetch (optional) ─────────────────────────────────────────────────────
-router.post('/bill-fetch', validate({ body: billFetchSchema }), billFetch);
+// ── Razorpay Checkout Flow (optional auth — no login required) ────────────────
+router.post('/initiate-payment', optionalAuth, validate({ body: initiateBbpsPaymentBodySchema }), initiatePayment);
+router.post('/verify-and-pay', optionalAuth, validate({ body: verifyBbpsPaymentBodySchema }), verifyAndPay);
 
-// ── Razorpay Checkout Flow ────────────────────────────────────────────────────
-router.post('/initiate-payment', validate({ body: initiateBbpsPaymentSchema }), initiatePayment);
-router.post('/verify-and-pay', validate({ body: verifyBbpsPaymentSchema }), verifyAndPay);
-
-// ── QR Code Flow ──────────────────────────────────────────────────────────────
-router.post('/create-qr', validate({ body: createBbpsQrSchema }), createBbpsQR);
+// ── QR Code Flow (optional auth — no login required) ──────────────────────────
+router.post('/create-qr', optionalAuth, validate({ body: createBbpsQrBodySchema }), createBbpsQR);
 
 // ── Status & History ──────────────────────────────────────────────────────────
-router.get('/transaction/:order_id', validate({ params: getTransactionStatusSchema }), getTransactionStatus);
-router.get('/my-transactions', getMyTransactions);
+router.get('/transaction/:order_id', optionalAuth, validate({ params: getTransactionStatusParamsSchema }), getTransactionStatus);
+router.get('/my-transactions', protect, getMyTransactions);
 
 // ── Admin ─────────────────────────────────────────────────────────────────────
-router.post('/admin/sync-categories', adminOnly, adminSyncCategories);
-router.post('/admin/sync-billers', adminOnly, adminSyncBillers);
-router.post('/admin/sync-details', adminOnly, adminSyncBillerDetails);
+router.post('/admin/sync-categories', protect, adminOnly, adminSyncCategories);
+router.post('/admin/sync-billers', protect, adminOnly, adminSyncBillers);
+router.post('/admin/sync-details', protect, adminOnly, adminSyncBillerDetails);
 
 export default router;

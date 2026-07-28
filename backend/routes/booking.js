@@ -26,23 +26,23 @@ import { validate } from '../middleware/validation.js';
 import { z } from 'zod';
 import { objectIdSchema } from '../schemas/common/objectId.js';
 import {
-  holdSlotSchema,
-  releaseSlotSchema,
-  createBookingSchema,
-  createWalkInSchema,
-  generateOtpSchema,
+  holdSlotBodySchema,
+  releaseSlotParamsSchema,
+  createBookingBodySchema,
+  createWalkInBodySchema,
+  generateOtpParamsSchema,
   verifyOtpSchema,
   verifySecondOtpSchema,
-  getSellerCheckoutReadinessSchema,
+  getSellerCheckoutReadinessParamsSchema,
   updateBookingStatusSchema,
   deleteBookingSchema,
   extendBookingSchema,
   updatePaymentStatusSchema,
-  addVehicleSchema,
-  deleteVehicleSchema,
-  passCheckSchema,
-  getPassHistorySchema,
-  getBookingByIdSchema
+  addVehicleBodySchema,
+  deleteVehicleParamsSchema,
+  passCheckBodySchema,
+  getPassHistoryParamsSchema,
+  getBookingByIdParamsSchema
 } from '../schemas/booking/index.js';
 import {
   createBooking,
@@ -74,28 +74,28 @@ import Booking from '../models/Booking.js';
 const router = express.Router();
 
 // Booking CRUD & listing
-router.post('/hold-slot', protect, validate({ body: holdSlotSchema }), holdSlot);
-router.delete('/hold-slot/:id', protect, validate({ params: releaseSlotSchema }), releaseSlot);
+router.post('/hold-slot', protect, validate({ body: holdSlotBodySchema }), holdSlot);
+router.delete('/hold-slot/:id', protect, validate({ params: releaseSlotParamsSchema }), releaseSlot);
 
-router.post('/', protect, validate({ body: createBookingSchema }), createBooking);
-router.post('/seller/walk-in', protect, validate({ body: createWalkInSchema }), createSellerWalkInBooking);
-router.post('/seller/:id/otp/send', protect, validate({ params: generateOtpSchema }), (req, res, next) => {
+router.post('/', protect, validate({ body: createBookingBodySchema }), createBooking);
+router.post('/seller/walk-in', protect, validate({ body: createWalkInBodySchema }), createSellerWalkInBooking);
+router.post('/seller/:id/otp/send', protect, validate({ params: generateOtpParamsSchema }), (req, res, next) => {
   console.log('[booking-route] legacy seller otp/send hit', {
     bookingId: req.params.id,
     userId: req.user?._id?.toString?.(),
   });
   return sendSellerCheckoutOtp(req, res, next);
 });
-router.post('/seller/:id/checkin-otp/send', protect, validate({ params: generateOtpSchema }), sendSellerCheckinOtp);
+router.post('/seller/:id/checkin-otp/send', protect, validate({ params: generateOtpParamsSchema }), sendSellerCheckinOtp);
 router.post('/seller/:id/checkin-otp/verify', protect, validate(verifyOtpSchema), verifyOTP);
-router.get('/seller/:id/checkout-readiness', protect, validate({ params: getSellerCheckoutReadinessSchema }), getSellerCheckoutReadiness);
-router.post('/seller/:id/checkout-otp/send', protect, validate({ params: generateOtpSchema }), sendSellerCheckoutOtp);
+router.get('/seller/:id/checkout-readiness', protect, validate({ params: getSellerCheckoutReadinessParamsSchema }), getSellerCheckoutReadiness);
+router.post('/seller/:id/checkout-otp/send', protect, validate({ params: generateOtpParamsSchema }), sendSellerCheckoutOtp);
 router.post('/seller/:id/checkout-otp/verify', protect, validate(verifySecondOtpSchema), verifySecondOtp);
 router.get('/my-bookings', protect, getMyBookings);
 router.get('/provider-bookings', protect, getProviderBookings);
 
 // OTP endpoints
-router.post('/:id/generate-otp', protect, validate({ params: generateOtpSchema }), generateOTP);
+router.post('/:id/generate-otp', protect, validate({ params: generateOtpParamsSchema }), generateOTP);
 router.post('/:id/verify-otp', protect, validate(verifyOtpSchema), verifyOTP);
 router.post('/:id/verify-second-otp', protect, validate(verifySecondOtpSchema), verifySecondOtp);
 
@@ -145,7 +145,7 @@ router.put("/:id/update-payment-status", protect, validate(updatePaymentStatusSc
 });
 
 // Vehicle routes kept as-is in original file (if needed)
-router.post('/add-vehicle', protect, validate({ body: addVehicleSchema }), async (req, res) => {
+router.post('/add-vehicle', protect, validate({ body: addVehicleBodySchema }), async (req, res) => {
   const {
     make,
     model,
@@ -256,7 +256,7 @@ router.get('/data/vehicles', protect, async (req, res) => {
 //   }
 // // });
 
-router.delete('/data/vehicles/:vehicleId', protect, validate({ params: deleteVehicleSchema }), async (req, res) => {
+router.delete('/data/vehicles/:vehicleId', protect, validate({ params: deleteVehicleParamsSchema }), async (req, res) => {
   const { vehicleId } = req.params;
 
   try {
@@ -320,10 +320,10 @@ router.get('/user-pass-details/:id',protect, validate({ params: z.object({ id: o
 router.get("/seller/pass-booking-data",protect,getProviderPassBookings)
 
 // it give only history for seller
-router.get('/seller/pass-history/:id',protect, validate({ params: getPassHistorySchema }), getPassHistory)
-router.post('/seller/pass-check-in', protect, validate({ body: passCheckSchema }), passCheckin)
-router.post('/seller/pass-check-out',protect, validate({ body: passCheckSchema }), passCheckOut)
+router.get('/seller/pass-history/:id',protect, validate({ params: getPassHistoryParamsSchema }), getPassHistory)
+router.post('/seller/pass-check-in', protect, validate({ body: passCheckBodySchema }), passCheckin)
+router.post('/seller/pass-check-out',protect, validate({ body: passCheckBodySchema }), passCheckOut)
 
-router.get('/:id', protect, validate({ params: getBookingByIdSchema }), getBookingById);
+router.get('/:id', protect, validate({ params: getBookingByIdParamsSchema }), getBookingById);
 
 export default router;

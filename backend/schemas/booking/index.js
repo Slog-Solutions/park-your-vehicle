@@ -3,43 +3,56 @@ import { objectIdSchema } from '../common/objectId.js';
 import { vehicleNumberSchema } from '../common/vehicle.js';
 import { positiveAmountSchema } from '../common/amount.js';
 
-export const holdSlotSchema = z.object({
-  spaceId: objectIdSchema,
-  slotIndex: z.coerce.number().int().nonnegative(),
-  date: z.string().min(1, { message: 'Date is required' }),
-  hours: z.coerce.number().positive()
+export const holdSlotBodySchema = z.object({
+  parkingSpaceId: objectIdSchema,
+  vehicleType: z.enum(['twoWheeler', 'fourWheeler', 'heavyWheeler']),
+  startTime: z.string().min(1, { message: 'Start time is required' }),
+  endTime: z.string().min(1, { message: 'End time is required' })
 }).strict();
 
-export const releaseSlotSchema = z.object({
+export const releaseSlotParamsSchema = z.object({
   id: objectIdSchema
 });
 
-export const createBookingSchema = z.object({
-  spaceId: objectIdSchema,
-  spaceName: z.string().min(1, { message: 'Space Name is required' }),
-  slotIndex: z.coerce.number().int().nonnegative(),
-  date: z.string().min(1, { message: 'Date is required' }),
+export const createBookingBodySchema = z.object({
+  parkingSpaceId: objectIdSchema,
+  userId: z.string().optional(),
   startTime: z.string().min(1, { message: 'Start time is required' }),
   endTime: z.string().min(1, { message: 'End time is required' }),
-  paymentMethod: z.string().min(1, { message: 'Payment method is required' }),
-  amount: positiveAmountSchema,
-  vehicleNumber: vehicleNumberSchema
-}).strict();
-
-export const createWalkInSchema = z.object({
-  spaceId: objectIdSchema,
   vehicleNumber: vehicleNumberSchema,
-  checkinTime: z.string().min(1, { message: 'Checkin time is required' }),
-  expectedHours: z.coerce.number().positive()
+  vehicleType: z.enum(['twoWheeler', 'fourWheeler', 'heavyWheeler']),
+  vehicleModel: z.string().optional(),
+  contactNumber: z.string().optional(),
+  chassisNumber: z.string().optional(),
+  durationType: z.enum(['hourly', 'day', 'pass']).optional(),
+  passType: z.enum(['weekly', 'monthly']).optional(),
+  status: z.string().optional(),
+  reservationId: objectIdSchema.optional()
 }).strict();
 
-export const generateOtpSchema = z.object({
+export const createWalkInBodySchema = z.object({
+  parkingSpaceId: objectIdSchema,
+  customerName: z.string().optional(),
+  mobileNumber: z.string().min(1, { message: 'Mobile number is required' }),
+  startTime: z.string().optional(),
+  endTime: z.string().optional(),
+  paymentMode: z.enum(['pay_in', 'pay_out']).optional(),
+  vehicleNumber: z.string().optional(),
+  vehicleType: z.enum(['twoWheeler', 'fourWheeler', 'heavyWheeler']),
+  durationType: z.enum(['hourly', 'day', 'pass']),
+  passType: z.enum(['weekly', 'monthly']).optional(),
+  vehicleModel: z.string().optional(),
+  chassisNumber: z.string().optional(),
+  autoGenerateOtp: z.boolean().optional()
+}).strict();
+
+export const generateOtpParamsSchema = z.object({
   id: objectIdSchema
 });
 
 export const verifyOtpSchema = z.object({
   body: z.object({
-    otp: z.string().length(6, { message: 'OTP must be exactly 6 characters' })
+    otp: z.union([z.string(), z.number()]).transform(val => String(val)).refine(val => val.length === 6, { message: 'OTP must be exactly 6 characters' })
   }).strict(),
   params: z.object({
     id: objectIdSchema
@@ -48,14 +61,14 @@ export const verifyOtpSchema = z.object({
 
 export const verifySecondOtpSchema = z.object({
   body: z.object({
-    otp: z.string().length(6, { message: 'OTP must be exactly 6 characters' })
+    otp: z.union([z.string(), z.number()]).transform(val => String(val)).refine(val => val.length === 6, { message: 'OTP must be exactly 6 characters' })
   }).strict(),
   params: z.object({
     id: objectIdSchema
   }).strict()
 });
 
-export const getSellerCheckoutReadinessSchema = z.object({
+export const getSellerCheckoutReadinessParamsSchema = z.object({
   id: objectIdSchema
 });
 
@@ -96,7 +109,7 @@ export const updatePaymentStatusSchema = z.object({
   }).strict()
 });
 
-export const addVehicleSchema = z.object({
+export const addVehicleBodySchema = z.object({
   make: z.string().min(1, { message: 'Make is required' }),
   model: z.string().min(1, { message: 'Model is required' }),
   year: z.coerce.number().int().min(1900).max(new Date().getFullYear() + 2),
@@ -106,18 +119,19 @@ export const addVehicleSchema = z.object({
   vehicleType: z.string().min(1, { message: 'Vehicle Type is required' })
 }).strict();
 
-export const deleteVehicleSchema = z.object({
+export const deleteVehicleParamsSchema = z.object({
   vehicleId: objectIdSchema
 });
 
-export const passCheckSchema = z.object({
-  passId: objectIdSchema
+export const passCheckBodySchema = z.object({
+  bookingId: objectIdSchema,
+  passCode: z.string().min(1, { message: 'Pass code is required' })
 }).strict();
 
-export const getPassHistorySchema = z.object({
+export const getPassHistoryParamsSchema = z.object({
   id: objectIdSchema
 });
 
-export const getBookingByIdSchema = z.object({
+export const getBookingByIdParamsSchema = z.object({
   id: objectIdSchema
 });

@@ -215,7 +215,7 @@ export async function initiatePayment(req, res) {
     });
 
     await BbpsTransaction.create({
-      user: req.user._id,
+      user: req.user?._id || null,
       order_id,
       opid,
       operator_name: biller.operator_name,
@@ -248,7 +248,7 @@ export async function initiatePayment(req, res) {
       service_type: biller.service_type,
     });
   } catch (err) {
-    console.error('[BBPS] initiatePayment error:', err);
+    console.error('[BBPS] initiatePayment error:', err.message, err.stack);
     return res.status(500).json({ success: false, message: 'Failed to create payment order', error: err.message });
   }
 }
@@ -382,7 +382,7 @@ export async function createQr(req, res) {
 
     // Save transaction with QR details
     await BbpsTransaction.create({
-      user: req.user._id,
+      user: req.user?._id || null,
       order_id,
       opid,
       operator_name: biller.operator_name,
@@ -415,7 +415,7 @@ export async function createQr(req, res) {
       service_type: biller.service_type,
     });
   } catch (err) {
-    console.error('[BBPS] createQr error:', err);
+    console.error('[BBPS] createQr error:', err.message, err.stack);
     return res.status(500).json({ success: false, message: 'QR creation failed', error: err.message });
   }
 }
@@ -647,6 +647,10 @@ export async function getTransactionStatus(req, res) {
 
 export async function getMyTransactions(req, res) {
   try {
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ success: false, message: 'Not authorized, user not found' });
+    }
+
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const limit = Math.min(50, parseInt(req.query.limit) || 20);
     const skip = (page - 1) * limit;
@@ -668,7 +672,7 @@ export async function getMyTransactions(req, res) {
 
     return res.json({ success: true, total, page, pages: Math.ceil(total / limit), transactions: txns });
   } catch (err) {
-    console.error('[BBPS] getMyTransactions error:', err);
+    console.error('[BBPS] getMyTransactions error:', err.message, err.stack);
     return res.status(500).json({ success: false, message: 'Failed to fetch transactions' });
   }
 }
@@ -768,7 +772,7 @@ export async function createBbpsQR(req, res) {
     });
 
     await BbpsTransaction.create({
-      user: req.user._id,
+      user: req.user?._id || null,
       order_id,
       opid,
       operator_name: biller.operator_name,
@@ -800,7 +804,7 @@ export async function createBbpsQR(req, res) {
       expires_in_minutes: 10,
     });
   } catch (err) {
-    console.error('[BBPS] createBbpsQR error:', err);
+    console.error('[BBPS] createBbpsQR error:', err.message, err.stack);
     return res.status(500).json({ success: false, message: 'QR creation failed', error: err.message });
   }
 }
