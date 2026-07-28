@@ -13,7 +13,8 @@ import PaymentDetail from "./superadmin/PaymentDetail";
 import Partners from "./superadmin/Partners";
 import TermsManagement from "./superadmin/TermsManagement";
 
-import {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, StatCard} from "../card/admin/UserCard";
+import {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, sidebarSections, StatCard} from "../card/admin/UserCard";
+import BannerUpload from "./BannerUpload";
 
 
 export default function AdminDashboard() {
@@ -30,13 +31,38 @@ const [disableDuration, setDisableDuration] = useState("");
   })();
   const isSuperAdmin = Boolean(currentUser?.isSuperAdmin);
 
-  const superAdminOnlyTabs = ["banners", "statepricing", "action", "makecaptain", "payin", "paymentdetail", "partners"];
+  const superAdminOnlyTabs = ["banners", "partnershipbanners", "statepricing", "action", "makecaptain", "payin", "paymentdetail", "partners"];
   const visibleSidebarItems = sidebarItems.filter((item) => {
     if (superAdminOnlyTabs.includes(item.id)) {
       return isSuperAdmin;
     }
     return true;
   });
+
+  const visibleSidebarSections = sidebarSections.map((sec) => ({
+    ...sec,
+    items: sec.items.filter((item) => {
+      if (superAdminOnlyTabs.includes(item.id)) {
+        return isSuperAdmin;
+      }
+      return true;
+    }),
+  })).filter((sec) => sec.items.length > 0);
+
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
+    Overview: true,
+    "User Management": true,
+    Operations: true,
+    Finance: true,
+    "Content & System": true,
+  });
+
+  const toggleSection = (section: string) => {
+    setExpandedSections((prev) => ({
+      ...prev,
+      [section]: !prev[section],
+    }));
+  };
 
   const [tab, setTab] = useState("dashboard");
   const [users, setUsers] = useState<any[]>([]);
@@ -183,15 +209,22 @@ const fetchUsers = async () => {
     }
   };
 
-  // Fetch when tab changes
+  // Reset search & selections only when switching tabs — keeps UI consistent.
+  // This must NOT run on every searchTerm change: it used to share one effect
+  // with the fetch below and depend on searchTerm too, so typing a character
+  // re-triggered this same effect, which immediately called setSearchTerm("")
+  // and wiped out whatever was just typed.
   useEffect(() => {
-    // Clear search & selections when switching tabs — keeps UI consistent
     setSearchTerm("");
     setSelectedUsers([]);
     setSelectedCaptains([]);
     setSelectedBookings([]);
     setSelectedSpaces([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
 
+  // Fetch when tab, page, search term, or filters change
+  useEffect(() => {
     if (tab === "users" || tab === "captains") {
       fetchUsers();
     } else if (tab === "bookings") {
@@ -367,6 +400,16 @@ const handleEnableUser = async (userId: string) => {
   }
 };
 
+const handleTogglePolice = async (userId: string, isPolice: boolean) => {
+  try {
+    await api.put(`/admin/users/${userId}`, { isPolice });
+    alert(isPolice ? "User marked as Police" : "Police role removed");
+    fetchUsers();
+  } catch (err) {
+    alert("Failed to update police status");
+  }
+};
+
   // -------------------------
   // Filter helper functions
   // -------------------------
@@ -504,7 +547,7 @@ const handleEnableUser = async (userId: string) => {
     return (
       <div className="space-y-8">
         {/* Hero banner */}
-        <div className="bg-gradient-to-br from-blue-600 to-purple-700 rounded-2xl shadow-lg p-8 text-white">
+        <div className="bg-gradient-to-br from-red-600 to-rose-700 rounded-2xl shadow-lg p-8 text-white">
           <h1 className="text-3xl font-bold mb-2">Welcome back, Admin</h1>
           <p className="text-blue-100 text-lg mb-6">
             Here's what's happening with your parking platform today.
@@ -838,7 +881,8 @@ const handleEnableUser = async (userId: string) => {
   toggleSelection={toggleUserSelection}
   onEdit={(item: any) => setSelectedUser(item)}
   emptyMessage="No users found matching your criteria"
-  onDisable={(item: any) => setDisableUserModal(item)}   // ✅ already added (GOOD)
+  onDisable={(item: any) => setDisableUserModal(item)}
+  onTogglePolice={handleTogglePolice}
  />
           </div>
         );
@@ -1249,6 +1293,9 @@ const handleEnableUser = async (userId: string) => {
       case "banners":
         return <Banners />;
 
+      case "partnershipbanners":
+        return <BannerUpload />;
+
       case "statepricing":
         return <StatePricing />;
 
@@ -1290,46 +1337,70 @@ const handleEnableUser = async (userId: string) => {
       <div
         className={`${
           sidebarCollapsed ? "w-20" : "w-64"
-        } transition-all duration-300 ease-in-out bg-white shadow-lg border-r border-gray-200`}
+        } transition-all duration-300 ease-in-out bg-slate-900 text-white shadow-xl border-r border-slate-800 flex flex-col`}
       >
         <div className="flex flex-col h-full">
-          <div className="p-6 border-b border-gray-200">
+          <div className="p-6 border-b border-slate-800">
             <div className="flex items-center">
-              <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-purple-600 rounded-xl flex items-center justify-center text-white font-semibold">
+              <div className="w-10 h-10 bg-gradient-to-br from-red-600 to-rose-600 rounded-xl flex items-center justify-center text-white font-semibold shadow-md">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5" />
                 </svg>
               </div>
               {!sidebarCollapsed && (
                 <div className="ml-3">
-                  <h2 className="text-lg font-bold text-gray-900">ParkAdmin</h2>
-                  <p className="text-sm text-gray-500">Control Panel</p>
+                  <h2 className="text-lg font-bold text-white">ParkAdmin</h2>
+                  <p className="text-sm text-slate-400">Control Panel</p>
                 </div>
               )}
             </div>
           </div>
-          <nav className="flex-1 px-4 py-6">
-            <div className="space-y-2">
-              {visibleSidebarItems.map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => setTab(item.id)}
-                  className={`w-full flex items-center px-4 py-3 text-left rounded-xl transition-all duration-200 ${
-                    tab === item.id
-                      ? `bg-gradient-to-r ${item.gradient} text-white shadow-lg`
-                      : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
-                  }`}
-                >
-                  <span className={tab === item.id ? "text-white" : "text-gray-400"}>{item.icon}</span>
-                  {!sidebarCollapsed && <span className="ml-3 font-medium">{item.label}</span>}
-                </button>
-              ))}
-            </div>
+          <nav className="flex-1 px-3 py-4 overflow-y-auto space-y-4">
+            {visibleSidebarSections.map((sec) => (
+              <div key={sec.section} className="space-y-1">
+                {!sidebarCollapsed && (
+                  <button
+                    onClick={() => toggleSection(sec.section)}
+                    className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-slate-400 hover:text-white transition-colors"
+                  >
+                    <span>{sec.section}</span>
+                    <svg
+                      className={`w-4 h-4 transform transition-transform duration-200 ${
+                        expandedSections[sec.section] !== false ? "rotate-180" : ""
+                      }`}
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+                )}
+                {(sidebarCollapsed || expandedSections[sec.section] !== false) && (
+                  <div className="space-y-1">
+                    {sec.items.map((item) => (
+                      <button
+                        key={item.id}
+                        onClick={() => setTab(item.id)}
+                        className={`w-full flex items-center px-3 py-2.5 text-left rounded-xl transition-all duration-200 ${
+                          tab === item.id
+                            ? "bg-gradient-to-r from-red-600 to-rose-700 text-white shadow-lg font-semibold"
+                            : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                        }`}
+                      >
+                        <span className={tab === item.id ? "text-white" : "text-slate-400"}>{item.icon}</span>
+                        {!sidebarCollapsed && <span className="ml-3 font-medium text-sm">{item.label}</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
           </nav>
-          <div className="p-4 border-t border-gray-200">
+          <div className="p-4 border-t border-slate-800">
             <button
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className="w-full flex items-center justify-center p-3 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-xl transition-all duration-200"
+              className="w-full flex items-center justify-center p-3 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all duration-200"
             >
               <svg
                 className={`w-5 h-5 transform transition-transform ${sidebarCollapsed ? "rotate-180" : ""}`}

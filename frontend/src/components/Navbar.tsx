@@ -7,6 +7,7 @@ import {
   Calendar,
   LayoutDashboard,
   Bell,
+  Shield,
 } from "lucide-react";
 import { MdCalendarMonth, MdDashboard, MdHome, MdMap, MdPerson } from "react-icons/md";
 import { useRole } from "../context/RoleContext";
@@ -40,6 +41,7 @@ export default function Navbar() {
   const isAdminUser = Boolean((user as any)?.isAdmin || (user as any)?.isSuperAdmin);
   const isSuperAdminUser = Boolean((user as any)?.isSuperAdmin);
   const isCaptainUser = Boolean(user?.isCaptain);
+  const isPoliceUser = Boolean((user as any)?.isPolice);
 
 
   useEffect(() => {
@@ -200,6 +202,17 @@ export default function Navbar() {
                 </Link>
               )}
 
+              {/* Police Dashboard */}
+              {isPoliceUser && (
+                <Link
+                  to="/police"
+                  className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/police") ? "bg-slate-100 text-blue-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
+                >
+                  <Shield className="h-5 w-5 text-blue-600" />
+                  <span className="text-[10px] font-bold mt-0.5">Police</span>
+                </Link>
+              )}
+
               {/* Profile */}
               <Link
                 to="/profileuser"
@@ -355,6 +368,14 @@ export default function Navbar() {
                     <Link to="/super-admin" className={getNavItemClass("/super-admin")}>
                       <LayoutDashboard className="h-4 w-4 text-indigo-600" />
                       <span>Super Admin</span>
+                    </Link>
+                  )}
+
+                  {/* Police Dashboard Link */}
+                  {(user as any)?.isPolice && (
+                    <Link to="/police" className={getNavItemClass("/police")}>
+                      <Shield className="h-4 w-4 text-blue-600" />
+                      <span>Police Command</span>
                     </Link>
                   )}
 
