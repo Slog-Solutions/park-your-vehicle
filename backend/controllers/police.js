@@ -37,15 +37,26 @@ export const getPoliceDashboard = async (req, res) => {
       },
       {
         $group: {
-          _id: '$parkingSpace',
+          _id: {
+            space: '$parkingSpace',
+            vehicleType: '$vehicleType',
+          },
           count: { $sum: 1 },
         },
       },
     ]);
 
     const rateMap = {};
+    const rateMapByVehicle = {};
     recentBookings.forEach((r) => {
-      rateMap[r._id.toString()] = r.count;
+      const spaceId = r._id.space?.toString();
+      const vt = r._id.vehicleType;
+      if (!spaceId) return;
+      rateMap[spaceId] = (rateMap[spaceId] || 0) + r.count;
+      if (vt) {
+        if (!rateMapByVehicle[spaceId]) rateMapByVehicle[spaceId] = {};
+        rateMapByVehicle[spaceId][vt] = r.count;
+      }
     });
 
     const enrichedParkings = parkings.map((p) => {
@@ -58,12 +69,52 @@ export const getPoliceDashboard = async (req, res) => {
         vehicleAvailability: { twoWheeler: 0, fourWheeler: 0, heavyWheeler: 0 },
       };
 
-      const capacity = getCapacity(p, null) || p.totalSpots || 1;
-      const available = avail.available !== undefined ? avail.available : capacity;
+      // Per-vehicle capacity breakdown with accurate per-vehicle prediction
+      const vehicleBreakdown = {};
+      let totalOccupiedSum = 0;
+      let totalCapacitySum = 0;
+      let totalAvailableSum = 0;
+
+      for (const vt of VEHICLE_TYPES) {
+        const totalVt = getCapacity(p, vt) || 0;
+        const availableVt = avail.vehicleAvailability?.[vt] !== undefined ? avail.vehicleAvailability[vt] : totalVt;
+        const occupiedVt = Math.max(0, totalVt - availableVt);
+        const capacityPercentVt = totalVt > 0 ? Math.min(100, Math.max(0, Math.round((occupiedVt / totalVt) * 100))) : 0;
+
+        // Per-vehicle prediction
+        const rateVt = rateMapByVehicle[spaceId]?.[vt] || 0;
+        let estMinutesVt = null;
+        let statusTextVt = 'Not Filling';
+
+        if (totalVt > 0 && availableVt <= 0) {
+          estMinutesVt = 0;
+          statusTextVt = 'FULL';
+        } else if (rateVt > 0 && availableVt > 0) {
+          estMinutesVt = Math.max(1, Math.round((availableVt / rateVt) * 60));
+          statusTextVt = `Likely Full in ${estMinutesVt} min`;
+        }
+
+        vehicleBreakdown[vt] = {
+          total: totalVt,
+          available: availableVt,
+          occupied: occupiedVt,
+          capacityPercent: capacityPercentVt,
+          estimatedFullMinutes: estMinutesVt,
+          statusText: statusTextVt,
+        };
+
+        totalOccupiedSum += occupiedVt;
+        totalCapacitySum += totalVt;
+        totalAvailableSum += availableVt;
+      }
+
+      // Accurate overall capacity: use sum of vehicle spots if greater than stored totalSpots
+      const capacity = Math.max(getCapacity(p, null) || 0, totalCapacitySum, p.totalSpots || 1);
+      const available = totalCapacitySum > 0 ? totalAvailableSum : (avail.available !== undefined ? avail.available : capacity);
       const occupied = Math.max(0, capacity - available);
       const capacityPercent = Math.min(100, Math.max(0, Math.round((occupied / capacity) * 100)));
 
-      // Calculate fill time prediction
+      // Calculate overall fill time prediction
       const recentRate = rateMap[spaceId] || 0; // bookings per hour
       let estimatedFullMinutes = null;
       let statusText = 'Not Filling';
@@ -72,21 +123,8 @@ export const getPoliceDashboard = async (req, res) => {
         estimatedFullMinutes = 0;
         statusText = 'FULL';
       } else if (recentRate > 0) {
-        // available slots / (bookings per hour) * 60 minutes
         estimatedFullMinutes = Math.max(1, Math.round((available / recentRate) * 60));
         statusText = `Likely Full in ${estimatedFullMinutes} min`;
-      }
-
-      // Per-vehicle capacity breakdown
-      const vehicleBreakdown = {};
-      for (const vt of VEHICLE_TYPES) {
-        const totalVt = getCapacity(p, vt) || 0;
-        const availableVt = avail.vehicleAvailability?.[vt] || 0;
-        vehicleBreakdown[vt] = {
-          total: totalVt,
-          available: availableVt,
-          occupied: Math.max(0, totalVt - availableVt),
-        };
       }
 
       return {
