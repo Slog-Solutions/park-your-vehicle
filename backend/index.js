@@ -27,7 +27,7 @@ import { startBookingReminderCron, startBbpsSyncCron, startRechargeSyncCron } fr
 import { startOrphanPaymentWorker } from './worker/orphanPaymentWorker.js';
 
 // Middleware
-import { protect } from './middleware/auth.js';
+import { protect, adminOnly } from './middleware/auth.js';
 
 // Models used by socket handlers
 import ParkfindersecondParkingSpace from './models/ParkingSpace.js';
@@ -62,6 +62,7 @@ import sellerTerms from './routes/sellerTerm.js';
 import userTerms from './routes/userTerm.js';
 import partnershipBanner from './routes/partnershipBanner.route.js';
 import termsConditionsRoutes from './routes/termsConditions.routes.js';
+import posthogRoutes from './services/posthog/posthog.routes.js';
 
 // Chat support routes
 import ticketRoutes from './modules/chatsupport/ticket/ticket.routes.js';
@@ -264,6 +265,7 @@ app.use('/api/statepricing', statePricingRoutes);
 app.use('/api/user-term', userTerms);
 app.use('/api/seller-term', sellerTerms);
 app.use('/api/terms-conditions', termsConditionsRoutes);
+app.use('/api/admin/analytics', protect, adminOnly, posthogRoutes);
 
 // ------------------------------
 // Multer (initialize ONLY if/when needed for multipart endpoints)

@@ -3,6 +3,7 @@ import React, { createContext, useContext, useReducer, useEffect } from 'react';
 import { AuthState, User } from '../types/auth';
 import { authService } from '../services/auth.service';
 import api from '../utils/api';
+import { identifyUser, resetUser } from '../analytics/identify';
 
 interface AuthContextType extends AuthState {
   login: (email: string, password: string) => Promise<void>;
@@ -151,6 +152,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const user = (await authService.getMe()) as any;
           console.log('[WEB DEBUG] authService.getMe() returned:', user);
           dispatch({ type: 'LOGIN_SUCCESS', payload: { ...user, phoneVerified: !!user.phoneVerified } });
+          identifyUser(user);
 
           setGlobalUserForRN(user); // <- expose on window for RN
           sendUserToRN(user); // attempt immediate send
@@ -174,6 +176,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.log('[WEB DEBUG] login response data:', data);
       localStorage.setItem('token', data.token);
       dispatch({ type: 'LOGIN_SUCCESS', payload: data.user });
+      identifyUser(data.user);
       setGlobalUserForRN(data.user);
       sendUserToRN(data.user);
     } catch (error: any) {
@@ -191,6 +194,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.log('[WEB DEBUG] register response:', data);
       if (data?.user) {
         dispatch({ type: 'LOGIN_SUCCESS', payload: data.user });
+        identifyUser(data.user);
         setGlobalUserForRN(data.user);
         sendUserToRN(data.user);
       } else {
@@ -213,6 +217,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.log('[WEB DEBUG] googleLogin response:', data);
       localStorage.setItem('token', data.token);
       dispatch({ type: 'LOGIN_SUCCESS', payload: data.user });
+      identifyUser(data.user);
       setGlobalUserForRN(data.user);
       sendUserToRN(data.user);
     } catch (error: any) {
@@ -259,6 +264,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // remove auth/session token
     localStorage.removeItem("token");
+    resetUser();
 
     // update state/context
     dispatch({ type: "LOGOUT" });
@@ -281,6 +287,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const setUser = (user: User | null) => {
   if (user) {
     dispatch({ type: 'LOGIN_SUCCESS', payload: user });
+    identifyUser(user);
     setGlobalUserForRN(user);
     sendUserToRN(user);
   } else {
@@ -301,6 +308,7 @@ const refreshUser = async () => {
     const user = (await authService.getMe()) as any;
     console.log('[WEB DEBUG] refreshUser getMe returned:', user);
     dispatch({ type: 'LOGIN_SUCCESS', payload: user });
+    identifyUser(user);
     setGlobalUserForRN(user);
     sendUserToRN(user);
   } catch (error) {
