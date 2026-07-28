@@ -140,53 +140,70 @@ router.post('/add-vehicle', protect, async (req, res) => {
     licensePlate,
     chassisNumber,
     registrationDate,
-    vehicleType
+    vehicleType,
+    vehicleNumber,
+    plateNumber,
+    regNo,
+    type
   } = req.body;
 
-  if (!make || !model || !year || !licensePlate || !vehicleType) {
+  const resolvedPlate = (
+    licensePlate ||
+    vehicleNumber ||
+    plateNumber ||
+    regNo ||
+    req.body.number ||
+    ""
+  ).toString().trim();
+
+  if (!resolvedPlate) {
     return res.status(400).json({
-      message: "All required fields must be filled."
+      message: "Vehicle number / license plate is required."
     });
   }
+
+  const resolvedMake = (make || "Generic").toString().trim() || "Generic";
+  const resolvedModel = (model || "Vehicle").toString().trim() || "Vehicle";
+  const resolvedYear = Number(year) || new Date().getFullYear();
+  const resolvedType = vehicleType || type || "fourWheeler";
 
   try {
     const user = await User.findById(req.user.id);
 
     if (!user) {
       return res.status(404).json({
-        message:"User not found"
+        message: "User not found"
       });
     }
 
     // normalize vehicle number
-    const normalizedPlate = licensePlate
-      .trim()
+    const normalizedPlate = resolvedPlate
       .toUpperCase()
-      .replace(/\s+/g,'');
+      .replace(/\s+/g, '');
 
     // 🚫 prevent same user adding duplicate vehicle
     const alreadyExists = user.vehicles.some(
       v =>
-       v.licensePlate
-        ?.trim()
-        .toUpperCase()
-        .replace(/\s+/g,'') === normalizedPlate
+        v.licensePlate
+          ?.trim()
+          .toUpperCase()
+          .replace(/\s+/g, '') === normalizedPlate
     );
 
     if (alreadyExists) {
       return res.status(400).json({
-        message:"This vehicle already exists in your account"
+        message: "This vehicle already exists in your account"
       });
     }
 
     user.vehicles.push({
-      make,
-      model,
-      year,
+      make: resolvedMake,
+      model: resolvedModel,
+      year: resolvedYear,
       licensePlate: normalizedPlate,
       chassisNumber,
       registrationDate,
-      vehicleType
+      vehicleType: resolvedType
     });
 
     await user.save();
