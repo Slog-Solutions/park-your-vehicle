@@ -46,6 +46,7 @@ import {
   holdSlot,
   releaseSlot
 } from '../controllers/booking.js';
+import { getOverdueBookings, forceCheckoutBooking } from '../controllers/overdue.js';
 import User from '../models/User.js';
 import Booking from '../models/Booking.js';
 
@@ -54,6 +55,10 @@ const router = express.Router();
 // Booking CRUD & listing
 router.post('/hold-slot', protect, holdSlot);
 router.delete('/hold-slot/:id', protect, releaseSlot);
+
+// Registered before the generic '/:id' GET route further below — 'overdue'
+// would otherwise be swallowed as an :id value.
+router.get('/overdue', protect, getOverdueBookings);
 
 router.post('/', protect, createBooking);
 router.post('/seller/walk-in', protect, createSellerWalkInBooking);
@@ -86,6 +91,10 @@ router.delete('/:bookingId', protect, deleteById);
 
 // Extend route (payment flow may call this, kept for compatibility)
 router.post('/:id/extend', protect, extendBooking);
+
+// Explicit, human-confirmed "the car has actually left" action for a booking
+// stuck 'overdue' — never automatic (see controllers/overdue.js for why).
+router.post('/:id/force-checkout', protect, forceCheckoutBooking);
 
 // Payment status update (Secured & Hardened)
 router.put("/:id/update-payment-status", protect, async (req, res) => {

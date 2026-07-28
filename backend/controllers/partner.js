@@ -7,14 +7,13 @@ import ParkingSpace from '../models/ParkingSpace.js';
 import User from '../models/User.js';
 import PartnerIdempotency from '../models/PartnerIdempotency.js';
 import PartnerWebhookSubscription from '../models/PartnerWebhookSubscription.js';
+import { getAvailability } from '../services/availabilityService.js';
 
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || '';
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
 const razorpay = RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET
   ? new Razorpay({ key_id: RAZORPAY_KEY_ID, key_secret: RAZORPAY_KEY_SECRET })
   : null;
-
-const OCCUPIED_STATUSES = ['pending', 'accepted', 'confirmed', 'active', 'overdue'];
 
 const hash = (value) =>
   crypto.createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex');
@@ -31,14 +30,20 @@ const normalizePhotoUrl = (req, value) => {
   return `${req.protocol}://${req.get('host')}/uploads/${value}`;
 };
 
+// Delegates to the shared availabilityService (also used by the buyer/seller
+// APIs) instead of the partner API's own booking-count query, which missed
+// 'overdue' and open-ended walk-in pay-out bookings whenever their own
+// scheduled endTime had already passed — the same root cause as the
+// buyer-facing "shows available but is actually full" bug. Kept as a thin
+// wrapper (same signature: parkingId, start, end -> occupied count) so every
+// call site below is unchanged. Deliberately does NOT apply the walk-in
+// reserve or vehicleType scoping — the partner API has never had either, and
+// changing that now would be a behavior change for a live external
+// integration, not a bug fix.
 const computeBookedCount = async (parkingId, start, end) => {
   if (!start || !end) return 0;
-  return Booking.countDocuments({
-    parkingSpace: parkingId,
-    status: { $in: OCCUPIED_STATUSES },
-    startTime: { $lt: end },
-    endTime: { $gt: start },
-  });
+  const avail = await getAvailability(parkingId, { start, end });
+  return avail ? avail.occupied : 0;
 };
 
 const computePrice = (parkingSpace, start, end) => {
@@ -188,14 +193,17 @@ export const getPartnerParkingSpaces = async (req, res) => {
     const parsedStart = startTime ? new Date(startTime) : null;
     const parsedEnd = endTime ? new Date(endTime) : null;
 
+    const hasWindow = parsedStart && parsedEnd && parsedEnd > parsedStart;
     const out = [];
     for (const p of items) {
       const totalSpots = toNum(p.totalSpots, 1);
-      let availableSpots = toNum(p.availableSpots, totalSpots);
-      if (parsedStart && parsedEnd && parsedEnd > parsedStart) {
-        const booked = await computeBookedCount(p._id, parsedStart, parsedEnd);
-        availableSpots = Math.max(0, totalSpots - booked);
-      }
+      // Always computed live — never falls back to the stored availableSpots
+      // field, which drifts (see availabilityService.js for why).
+      const avail = await getAvailability(p, {
+        start: hasWindow ? parsedStart : undefined,
+        end: hasWindow ? parsedEnd : undefined,
+      });
+      const availableSpots = avail ? avail.availableForWalkIn : totalSpots;
       if (onlyAvailable === 'true' && availableSpots <= 0) continue;
 
       out.push({
@@ -229,6 +237,8 @@ export const getPartnerParkingSpaceById = async (req, res) => {
     const space = await ParkingSpace.findById(req.params.spaceId).populate('owner', 'name email').lean();
     if (!space || space.isDeleted) return res.status(404).json({ message: 'Parking space not found' });
 
+    const avail = await getAvailability(space, {});
+
     return res.status(200).json({
       id: space._id,
       title: space.title,
@@ -236,7 +246,7 @@ export const getPartnerParkingSpaceById = async (req, res) => {
       location: space.location,
       address: space.address || {},
       totalSpots: toNum(space.totalSpots, 1),
-      availableSpots: toNum(space.availableSpots, toNum(space.totalSpots, 1)),
+      availableSpots: avail ? avail.availableForWalkIn : toNum(space.totalSpots, 1),
       pricePerHour: space.pricePerHour,
       priceParking: space.priceParking,
       discount: space.discount || 0,
@@ -261,10 +271,11 @@ export const getPartnerParkingAvailability = async (req, res) => {
 
     const totalSpots = toNum(space.totalSpots, 1);
     if (!startTime || !endTime) {
+      const avail = await getAvailability(space, {});
       return res.status(200).json({
         spaceId,
         totalSpots,
-        availableSpots: toNum(space.availableSpots, totalSpots),
+        availableSpots: avail ? avail.availableForWalkIn : totalSpots,
         window: null,
       });
     }
@@ -575,15 +586,13 @@ export const extendPartnerBooking = async (req, res) => {
     const currentEnd = booking.endTime ? new Date(booking.endTime) : new Date();
     const nextEnd = new Date(currentEnd.getTime() + hours * 60 * 60 * 1000);
 
-    const overlapping = await Booking.countDocuments({
-      parkingSpace: booking.parkingSpace._id,
-      _id: { $ne: booking._id },
-      status: { $in: OCCUPIED_STATUSES },
-      startTime: { $lt: nextEnd },
-      endTime: { $gt: booking.startTime },
+    const avail = await getAvailability(booking.parkingSpace, {
+      start: booking.startTime,
+      end: nextEnd,
+      excludeBookingId: booking._id,
     });
 
-    if (overlapping >= toNum(booking.parkingSpace.totalSpots, 1)) {
+    if (!avail || avail.availableForWalkIn <= 0) {
       return res.status(400).json({ message: 'Cannot extend due to capacity conflicts' });
     }
 
@@ -652,13 +661,8 @@ export const verifyPartnerCheckinOtp = async (req, res) => {
     booking.otpExpires = null;
     booking.otpVerified = true;
     await booking.save();
-
-    if (booking.parkingSpace) {
-      await ParkingSpace.findOneAndUpdate(
-        { _id: booking.parkingSpace, $expr: { $gt: ['$availableSpots', 0] } },
-        { $inc: { availableSpots: -1 } }
-      ).catch(() => {});
-    }
+    // availableSpots is no longer decremented/stored here — the booking's
+    // status ('active') is what availability is now derived from live.
 
     const full = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email phone');
     return res.status(200).json({ message: 'Check-in OTP verified', booking: serializeBooking(full) });
@@ -720,16 +724,8 @@ export const verifyPartnerCheckoutOtp = async (req, res) => {
     booking.secondOtp = null;
     booking.secondOtpExpires = null;
     await booking.save();
-
-    if (booking.parkingSpace) {
-      const ps = await ParkingSpace.findById(booking.parkingSpace);
-      if (ps) {
-        const current = toNum(ps.availableSpots, 0);
-        const total = toNum(ps.totalSpots, current + 1);
-        ps.availableSpots = Math.min(total, current + 1);
-        await ps.save();
-      }
-    }
+    // availableSpots is no longer stored/incremented here — the booking's
+    // status ('completed') is what availability is now derived from live.
 
     const full = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email phone');
     emitPartnerWebhook(req.partner.id, 'booking.completed', {
