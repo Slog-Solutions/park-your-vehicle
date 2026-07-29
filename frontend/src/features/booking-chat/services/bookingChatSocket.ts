@@ -8,7 +8,7 @@ const SOCKET_URL = (() => {
   const raw = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_BASE_URL;
   if (raw) return raw;
   // Same-origin fallback (works behind Nginx/ALB on any port) — matches the
-  // pattern used everywhere else in the app (chatsupport/services/socket.ts,
+  // pattern used everywhere else in the app (features/support-chat/services/supportChatSocket.ts,
   // SocketContext.tsx, Dash.tsx). A hardcoded :5000 here would bypass nginx's
   // /socket.io/ proxy entirely and fail on any deployment that doesn't expose
   // the backend container's port directly to the host.
