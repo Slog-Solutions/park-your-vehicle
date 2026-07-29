@@ -1175,6 +1175,12 @@ export const getMyParkingSpaces = async (req, res) => {
       }
     }
 
+    // Fetched once and passed into every getAvailability call below instead
+    // of leaving each one to fetch it independently — same fix as the police
+    // dashboard N+1 (see availabilityService.js's resolveReserve): with M
+    // spaces this is 1 query instead of M.
+    const config = await SystemConfig.findOne();
+
     let normalized = await Promise.all(
       parkingSpaces.map(async (ps) => {
         const obj = ps.toObject();
@@ -1205,6 +1211,7 @@ export const getMyParkingSpaces = async (req, res) => {
           vehicleType: vehicleType || null,
           start: parsedStart || undefined,
           end: parsedEnd || undefined,
+          config,
         });
         obj.availableSpots = avail ? avail.availableForWalkIn : 0;
 

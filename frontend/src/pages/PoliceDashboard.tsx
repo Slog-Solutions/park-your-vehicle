@@ -730,7 +730,7 @@ export default function PoliceDashboard() {
 
         {/* Floating Overlay: Summary Metrics Bar */}
         {showMetrics && (
-          <div className="absolute top-30 left-4 right-4 z-10 pointer-events-none">
+          <div className="absolute top-40 left-4 right-4 z-10 pointer-events-none">
             <section className="flex flex-wrap items-stretch gap-x-5 gap-y-3 bg-white/95 backdrop-blur-md border border-line rounded-2xl shadow-panel px-5 py-3.5 pointer-events-auto">
               <div className="flex items-center gap-2.5 pr-5 border-r border-line last:border-r-0 last:pr-0">
                 <div className="p-2 bg-paper rounded-xl">
