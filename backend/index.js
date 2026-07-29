@@ -19,7 +19,6 @@ import multer from 'multer';
 
 // Config & DB
 import connectDB from './config/db.js';
-import { validateEnv } from './config/envValidation.js';
 import { connectRedis } from './config/redis.js';
 import { swaggerSpec } from './swagger.js';
 
@@ -28,7 +27,7 @@ import { startBookingReminderCron, startBbpsSyncCron, startRechargeSyncCron } fr
 import { startOrphanPaymentWorker } from './worker/orphanPaymentWorker.js';
 
 // Middleware
-import { protect } from './middleware/auth.js';
+import { protect, adminOnly } from './middleware/auth.js';
 
 // Models used by socket handlers
 import ParkfindersecondParkingSpace from './models/ParkingSpace.js';
@@ -64,6 +63,7 @@ import sellerTerms from './routes/sellerTerm.js';
 import userTerms from './routes/userTerm.js';
 import partnershipBanner from './routes/partnershipBanner.route.js';
 import termsConditionsRoutes from './routes/termsConditions.routes.js';
+import posthogRoutes from './services/posthog/posthog.routes.js';
 
 // Chat support routes
 import ticketRoutes from './modules/chatsupport/ticket/ticket.routes.js';
@@ -87,7 +87,6 @@ import {
 // ------------------------------
 // Environment
 dotenv.config();
-validateEnv();
 
 // Global process safeguards — never crash silently
 process.on('unhandledRejection', (reason, promise) => {
@@ -268,6 +267,7 @@ app.use('/api/statepricing', statePricingRoutes);
 app.use('/api/user-term', userTerms);
 app.use('/api/seller-term', sellerTerms);
 app.use('/api/terms-conditions', termsConditionsRoutes);
+app.use('/api/admin/analytics', protect, adminOnly, posthogRoutes);
 
 // ------------------------------
 // Multer (initialize ONLY if/when needed for multipart endpoints)
@@ -522,9 +522,50 @@ app.use((req, res, next) => {
 // Centralized error handler
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
-  console.error('[Error Handler]', err.message || err);
+  console.error('[Error Handler]', err.stack || err.message || err);
+
+  // 1. Zod Validation Errors
+  if (err.name === 'ZodError' || err.constructor?.name === 'ZodError') {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Validation failed',
+        fields: err.issues?.map(issue => ({
+          field: issue.path.join('.'),
+          message: issue.message
+        })) || []
+      }
+    });
+  }
+
+  // 2. Authentication Errors (e.g. JWT invalid/expired)
+  if (err.name === 'UnauthorizedError' || err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+    return res.status(401).json({
+      success: false,
+      message: err.message || 'Authentication failed'
+    });
+  }
+
+  // 3. Authorization / Permission Errors
+  if (err.status === 403 || err.message?.toLowerCase().includes('access denied') || err.message?.toLowerCase().includes('forbidden')) {
+    return res.status(403).json({
+      success: false,
+      message: err.message || 'Forbidden'
+    });
+  }
+
+  // 4. Resource Not Found Errors
+  if (err.status === 404 || err.message?.toLowerCase().includes('not found')) {
+    return res.status(404).json({
+      success: false,
+      message: err.message || 'Not Found'
+    });
+  }
+
   const status = err.status || 500;
   res.status(status).json({
+    success: false,
     message: err.message || 'Server Error',
     status,
   });

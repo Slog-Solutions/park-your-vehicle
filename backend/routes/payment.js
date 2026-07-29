@@ -44,6 +44,22 @@ import { PaymentRecord } from '../models/PaymentRecord.js';
 import { getAvailability } from '../services/availabilityService.js';
 import { withLock } from '../services/lockService.js';
 import { AuditLog } from '../models/AuditLog.js';
+import { validate } from '../middleware/validation.js';
+import {
+  webhookBodySchema,
+  createQrSchema,
+  initiatePaymentSchema,
+  verifyPaymentSchema,
+  cashPaymentParamsSchema,
+  cashPaymentBodySchema,
+  paymentDetailsQuerySchema,
+  createBuyerQrSchema,
+  createFineQrSchema,
+  chargeFeeSchema,
+  adminPaymentsQuerySchema,
+  adminCaptainsQuerySchema,
+  invoiceParamsSchema
+} from '../schemas/payment/index.js';
 
 const router = express.Router();
 
@@ -227,11 +243,8 @@ const calculatePrice = ({
 
 router.post("/webhook", async (req, res) => {
   try {
-
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
-
     const signature = req.headers["x-razorpay-signature"];
-
     const expectedSignature = crypto
       .createHmac("sha256", secret)
       .update(req.body.toString())
@@ -243,6 +256,13 @@ router.post("/webhook", async (req, res) => {
     }
 
     const event = JSON.parse(req.body.toString());
+
+    // (b) only then parse/validate the payload shape with Zod.
+    const validationResult = webhookBodySchema.safeParse(event);
+    if (!validationResult.success) {
+      console.log("Invalid webhook payload structure");
+      return res.status(400).json({ success: false, error: "Invalid webhook payload structure" });
+    }
     
     // qr_code.credited fires for UPI QR payments (no Razorpay order involved).
     // Its notes live on the QR CODE entity, not the payment entity — Razorpay
@@ -551,7 +571,7 @@ if (event.event === "refund.processed" || event.event === "refund.failed") {
 });
 
 
-router.post("/create-qr", protect, async (req, res) => {
+router.post("/create-qr", protect, validate({ body: createQrSchema }), async (req, res) => {
   try {
 
     const { bookingId, endTime } = req.body;
@@ -718,7 +738,7 @@ router.post("/create-qr", protect, async (req, res) => {
   }
 });
 
-router.post('/initiate-payment', protect, async (req, res) => {
+router.post('/initiate-payment', protect, validate({ body: initiatePaymentSchema }), async (req, res) => {
   try {
     const { bookingId, amount, isPaise, extend, fine } = req.body;
 
@@ -827,7 +847,7 @@ router.post('/initiate-payment', protect, async (req, res) => {
 });
 
 
-router.post('/verify-payment', protect, async (req, res) => {
+router.post('/verify-payment', protect, validate({ body: verifyPaymentSchema }), async (req, res) => {
   try {
     const { bookingId, razorpay_order_id, razorpay_payment_id, razorpay_signature, extend, fine, endTime } = req.body;
     const { couponId, discount, vehicleNumber } = req.body;
@@ -1135,7 +1155,7 @@ await sendNotificationToUser(
 
 
 
-router.post('/cash-payment/:bookingId', protect, async (req, res) => {
+router.post('/cash-payment/:bookingId', protect, validate({ params: cashPaymentParamsSchema, body: cashPaymentBodySchema }), async (req, res) => {
   try {
 
     const { bookingId } = req.params;
@@ -1409,7 +1429,7 @@ router.post('/cash-payment/:bookingId', protect, async (req, res) => {
 });
 
 
-router.get("/details", protect, async (req, res) => {
+router.get("/details", protect, validate({ query: paymentDetailsQuerySchema }), async (req, res) => {
   try {
     const {
       page = 1,
@@ -1570,7 +1590,7 @@ router.get("/details", protect, async (req, res) => {
 });
 
 // create qr buyer
-router.post("/create-buyer-qr", protect, async (req, res) => {
+router.post("/create-buyer-qr", protect, validate({ body: createBuyerQrSchema }), async (req, res) => {
   try {
 
     const { bookingId, totalAmout } = req.body;
@@ -1679,7 +1699,7 @@ router.post("/create-buyer-qr", protect, async (req, res) => {
 });
 
 
-router.post("/create-fine-qr", protect, async (req, res) => {
+router.post("/create-fine-qr", protect, validate({ body: createFineQrSchema }), async (req, res) => {
   try {
     console.log("🔥 API HIT /create-fine-qr");
 
@@ -1830,7 +1850,7 @@ router.post("/create-fine-qr", protect, async (req, res) => {
   }
 });
 
-router.post("/charge-fee", protect, async (req, res) => {
+router.post("/charge-fee", protect, validate({ body: chargeFeeSchema }), async (req, res) => {
   try {
     const { bookingId, parkingSpaceId, endTime } = req.body;
 
@@ -2041,7 +2061,7 @@ booking.chargesApplied = true;
   }
 });
 
-router.get("/admin/payments", protect, superAdminOnly, async (req, res) => {
+router.get("/admin/payments", protect, superAdminOnly, validate({ query: adminPaymentsQuerySchema }), async (req, res) => {
   try {
     const {
       page = 1,
@@ -2298,7 +2318,7 @@ router.get("/admin/payments", protect, superAdminOnly, async (req, res) => {
   }
 });
 
-router.get("/admin/captains", protect, superAdminOnly, async (req, res) => {
+router.get("/admin/captains", protect, superAdminOnly, validate({ query: adminCaptainsQuerySchema }), async (req, res) => {
   try {
     const captains = await User.find({ isCaptain: true })
       .select("_id name email phone")
@@ -2339,6 +2359,7 @@ router.get("/admin/captains", protect, superAdminOnly, async (req, res) => {
 router.get(
 "/invoice/:bookingId",
 protect,
+validate({ params: invoiceParamsSchema }),
 async(req,res)=>{
 try{
 
