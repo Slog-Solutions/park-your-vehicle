@@ -2554,7 +2554,7 @@ const MyBookings: React.FC = () => {
   if (error) {
     return (
       <div className="min-h-screen bg-[#F0F2F8] flex flex-col">
-        <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)' }}>
+        <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #DC2626 0%, #E11D48 100%)' }}>
           <div className="relative px-5 pb-8 pt-12">
             <button type="button" onClick={() => navigate(-1)}
               className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/20 border border-white/30 text-white mb-4">
@@ -2583,7 +2583,7 @@ const MyBookings: React.FC = () => {
     <div className="min-h-screen bg-[#F0F2F8] md:pb-0 pb-24">
 
       {/* ── Header with embedded stats ── */}
-      <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #0f0f0fff 0%, #3a0404ff 100%)' }}>
+      <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #5C0612 0%, #991B1B 100%)' }}>
         <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/[0.07]" />
         <div className="pointer-events-none absolute -bottom-8 left-20 h-28 w-28 rounded-full bg-white/[0.05]" />
         <div className="pointer-events-none absolute right-28 top-10 h-16 w-16 rounded-full bg-white/[0.04]" />
@@ -2603,10 +2603,10 @@ const MyBookings: React.FC = () => {
           {/* Stats in header */}
           <div className="grid grid-cols-4 gap-2">
             {([
-              { label: 'Upcoming', count: statCounts.upcoming, color: '#A5B4FC' },
-              { label: 'Active', count: statCounts.active, color: '#6EE7B7' },
-              { label: 'Overdue', count: statCounts.overdue, color: '#FCA5A5' },
-              { label: 'Done', count: statCounts.completed, color: '#DDD6FE' },
+              { label: 'Upcoming', count: statCounts.upcoming, color: '#FECDD3' },
+              { label: 'Active', count: statCounts.active, color: '#FDA4AF' },
+              { label: 'Overdue', count: statCounts.overdue, color: '#EF4444' },
+              { label: 'Done', count: statCounts.completed, color: '#F43F5E' },
             ] as { label: string; count: number; color: string }[]).map((s) => (
               <div key={s.label} className="flex flex-col items-center gap-1 rounded-2xl bg-white/[0.12] border border-white/[0.18] py-3 px-2">
                 <span className="text-xl font-black leading-none" style={{ color: s.color }}>{s.count}</span>
@@ -2624,7 +2624,7 @@ const MyBookings: React.FC = () => {
           return (
             <button key={f.id} type="button" onClick={() => setActiveTab(f.id)}
               className={`shrink-0 rounded-full px-4 py-2 text-[12px] font-bold transition-all duration-200 ${isActive
-                ? 'bg-[#4F46E5] text-white shadow-md shadow-indigo-200/60'
+                ? 'bg-red-600 text-white shadow-md shadow-red-200/60'
                 : 'bg-white text-[#6B7280] border border-gray-100 shadow-sm'
                 }`}>
               {f.label}
@@ -2637,8 +2637,8 @@ const MyBookings: React.FC = () => {
       <div className="px-4 pb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 items-start">
         {displayedBookings.length === 0 ? (
           <div className="col-span-full flex flex-col items-center gap-4 rounded-3xl bg-white py-16 px-8 text-center shadow-sm border border-gray-100">
-            <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-indigo-50">
-              <FaParking className="text-[#4F46E5] text-3xl" />
+            <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-red-50">
+              <FaParking className="text-red-600 text-3xl" />
             </div>
             <div>
               <p className="text-lg font-black text-[#1C1C2E]">No bookings found</p>
@@ -2794,15 +2794,15 @@ const MyBookings: React.FC = () => {
                     className="flex w-full items-center justify-between rounded-lg bg-[#F8FAFC] border border-[#F1F5F9] px-3 py-1.5 transition-all hover:bg-[#F1F5F9]"
                   >
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-black text-[#4F46E5] uppercase tracking-wider">
+                      <span className="text-[10px] font-black text-red-600 uppercase tracking-wider">
                         PRICE BREAKDOWN
                       </span>
-                      <span className="rounded-full bg-[#EEF2FF] px-1.5 py-0.5 text-[9px] font-extrabold text-[#4F46E5]">
+                      <span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[9px] font-extrabold text-red-600">
                         ₹{(booking.totalPrice || 0).toFixed(2)}
                       </span>
                     </div>
                     <span
-                      className="text-[#4F46E5] text-[8px] transition-transform duration-200"
+                      className="text-red-600 text-[8px] transition-transform duration-200"
                       style={{ display: "inline-block", transform: showPriceBreakdown[booking._id] ? "rotate(180deg)" : "rotate(0deg)" }}
                     >
                       ▼
@@ -2836,7 +2836,7 @@ const MyBookings: React.FC = () => {
                       <div className="border-t border-dashed border-[#E5E7EB]" />
                       <div className="flex justify-between items-center">
                         <span className="text-[12px] font-extrabold text-[#1C1C2E]">Total Amount</span>
-                        <span className="text-[14px] font-black text-[#4F46E5]">
+                        <span className="text-[14px] font-black text-red-600">
                           ₹{(booking.totalPrice || 0).toFixed(2)}
                         </span>
                       </div>
@@ -2857,12 +2857,12 @@ const MyBookings: React.FC = () => {
                     className="flex w-full items-center justify-between rounded-lg bg-[#F8FAFC] border border-[#F1F5F9] px-3 py-1.5 transition-all hover:bg-[#F1F5F9] dark:bg-slate-800 dark:border-slate-700"
                   >
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-black text-[#64748B] dark:text-slate-300 uppercase tracking-wider">
+                      <span className="text-[10px] font-black text-red-600 dark:text-red-400 uppercase tracking-wider">
                         BOOKING DETAILS
                       </span>
                     </div>
                     <span
-                      className="text-[#64748B] text-[8px] transition-transform duration-200"
+                      className="text-red-600 dark:text-red-400 text-[8px] transition-transform duration-200"
                       style={{ display: "inline-block", transform: showBookingDetails[booking._id] ? "rotate(180deg)" : "rotate(0deg)" }}
                     >
                       ▼
@@ -2956,12 +2956,12 @@ const MyBookings: React.FC = () => {
 
                 {/* ── OTP section ── */}
                 {generated && booking.status !== "completed" && (
-                  <div className="mx-5 mb-3 rounded-xl border border-dashed border-[#6366F1]/30 overflow-hidden"
-                    style={{ background: 'linear-gradient(135deg, #EEEEFF 0%, #F3EEFF 100%)' }}>
+                  <div className="mx-5 mb-3 rounded-xl border border-dashed border-red-500/30 overflow-hidden"
+                    style={{ background: 'linear-gradient(135deg, #FEF2F2 0%, #FFF1F2 100%)' }}>
                     <div className="flex items-center justify-between px-4 py-3">
                       <div>
-                        <p className="text-[8px] font-extrabold uppercase tracking-widest text-[#6366F1]/50">Checkout OTP</p>
-                        <p className="mt-1.5 text-[24px] font-black tracking-[8px] text-[#4F46E5]">{generated.otp}</p>
+                        <p className="text-[8px] font-extrabold uppercase tracking-widest text-red-500/50">Checkout OTP</p>
+                        <p className="mt-1.5 text-[24px] font-black tracking-[8px] text-red-600">{generated.otp}</p>
                         {generated.expiresAt && (
                           <div className="flex items-center gap-1 mt-0.5">
                             <MdTimer className="text-[#9CA3AF] text-xs shrink-0" />
@@ -2973,7 +2973,7 @@ const MyBookings: React.FC = () => {
                       </div>
                       <button type="button"
                         onClick={() => { navigator.clipboard?.writeText(generated.otp); alert('OTP copied'); }}
-                        className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#4F46E5] text-white shadow-lg shadow-indigo-200 active:scale-95 transition-transform">
+                        className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-600 text-white shadow-lg shadow-red-200 active:scale-95 transition-transform">
                         <FaClipboard className="text-xs" />
                       </button>
                     </div>
@@ -2987,7 +2987,7 @@ const MyBookings: React.FC = () => {
                   {showPayNow && (
                     <button type="button" onClick={() => handlePayNow(booking)}
                       className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white shadow-sm active:scale-[0.98] transition-transform"
-                      style={{ background: 'linear-gradient(135deg, #4F46E5, #7C3AED)' }}>
+                      style={{ background: 'linear-gradient(135deg, #EF4444, #E11D48)' }}>
                       <MdPayment className="text-sm" /> Pay Now — ₹{(booking.totalPrice || 0).toFixed(2)}
                     </button>
                   )}
@@ -3002,14 +3002,14 @@ const MyBookings: React.FC = () => {
                         </button>
                         <button type="button" onClick={() => handleTrackNow(booking)}
                           className="flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
-                          style={{ background: 'linear-gradient(135deg, #4F46E5, #6366F1)' }}>
+                          style={{ background: 'linear-gradient(135deg, #EF4444, #F87171)' }}>
                           <MdDirectionsCar size={12} /> Track
                         </button>
                       </div>
 
                       <button type="button" onClick={() => handleExtendAndPay(booking)}
                         className="flex w-full items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
-                        style={{ background: 'linear-gradient(135deg, #7C3AED, #A855F7)' }}>
+                        style={{ background: 'linear-gradient(135deg, #DC2626, #EF4444)' }}>
                         Extend 1 Hour — ₹{extensionAmount}
                       </button>
                     </div>
@@ -3135,7 +3135,7 @@ const MyBookings: React.FC = () => {
                       type="button"
                       onClick={() => setChatModalBooking(booking)}
                       className="relative flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-all shadow-sm"
-                      style={{ background: 'linear-gradient(135deg, #0284C7, #0EA5E9)' }}
+                      style={{ background: 'linear-gradient(135deg, #EF4444, #F87171)' }}
                     >
                       <FaComments size={12} /> Talk to Seller
                       {!!chatUnreadByBooking[booking._id] && (
@@ -3152,7 +3152,7 @@ const MyBookings: React.FC = () => {
                   {booking.status === 'completed' && !booking.buyerRatedSeller && (
                     <button type="button" onClick={() => openRatingFor(booking)}
                       className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white shadow-sm active:scale-[0.98] transition-transform"
-                      style={{ background: 'linear-gradient(135deg, #4F46E5, #7C3AED)' }}>
+                      style={{ background: 'linear-gradient(135deg, #DC2626, #EF4444)' }}>
                       <FaStar className="text-yellow-300 text-xs" /> Rate Provider
                     </button>
                   )}
@@ -3168,7 +3168,7 @@ const MyBookings: React.FC = () => {
                       type="button"
                       onClick={() => handleDownloadInvoice(booking._id)}
                       className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
-                      style={{ background: 'linear-gradient(135deg,#0f766e,#14b8a6)' }}
+                      style={{ background: 'linear-gradient(135deg, #991B1B, #DC2626)' }}
                     >
                       <FaFileInvoice size={11} />
                       Download Invoice PDF
@@ -3219,17 +3219,17 @@ const MyBookings: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handlePayViaRazorpay(payMethodModal.booking!._id, payMethodModal.booking!.totalPrice || 0)}
-                className="flex w-full items-center gap-4 rounded-2xl border-2 border-[#EEF2FF] bg-[#F8F9FF] px-5 py-4 text-left transition-all hover:border-[#6366F1]/40 hover:bg-[#EEEEFF] active:scale-[0.98]"
+                className="flex w-full items-center gap-4 rounded-2xl border-2 border-red-100 bg-red-50/20 px-5 py-4 text-left transition-all hover:border-red-500/40 hover:bg-red-50 active:scale-[0.98]"
               >
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white shadow-lg"
-                  style={{ background: 'linear-gradient(135deg, #4F46E5, #7C3AED)' }}>
+                  style={{ background: 'linear-gradient(135deg, #DC2626, #EF4444)' }}>
                   <FaCreditCard className="text-lg" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-[14px] font-extrabold text-[#1C1C2E]">UPI / Card / Net Banking</p>
                   <p className="text-[11px] text-[#9CA3AF] mt-0.5">Pay securely via Razorpay</p>
                 </div>
-                <span className="text-[#6366F1] text-lg">›</span>
+                <span className="text-red-600 text-lg">›</span>
               </button>
 
               {/* Option 2: QR Code */}
@@ -3473,7 +3473,7 @@ const MyBookings: React.FC = () => {
             <textarea
               value={ratingComment}
               onChange={(e) => setRatingComment(e.target.value)}
-              className="w-full rounded-2xl border border-[#E8ECFF] bg-[#F8F9FF] p-4 text-sm mb-5 outline-none resize-none focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/10 transition-all"
+              className="w-full rounded-2xl border border-red-100 bg-red-50/10 p-4 text-sm mb-5 outline-none resize-none focus:border-red-500 focus:ring-2 focus:ring-red-500/10 transition-all"
               rows={3}
               placeholder="Share your experience (optional)..."
             />
@@ -3484,8 +3484,8 @@ const MyBookings: React.FC = () => {
                 Cancel
               </button>
               <button type="button" onClick={submitRating} disabled={ratingSubmitting}
-                className="rounded-2xl py-3.5 text-[13px] font-extrabold text-white shadow-md shadow-indigo-100 disabled:opacity-60 transition-all active:scale-[0.98]"
-                style={{ background: 'linear-gradient(135deg, #4F46E5, #7C3AED)' }}>
+                className="rounded-2xl py-3.5 text-[13px] font-extrabold text-white shadow-md shadow-red-100 disabled:opacity-60 transition-all active:scale-[0.98]"
+                style={{ background: 'linear-gradient(135deg, #DC2626, #EF4444)' }}>
                 {ratingSubmitting ? 'Sending…' : 'Submit Rating'}
               </button>
             </div>
