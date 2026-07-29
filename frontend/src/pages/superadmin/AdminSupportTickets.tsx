@@ -1,5 +1,5 @@
 import React from "react";
-import SellerChatSupport from "@/components/dashboard/SellerChatSupport";
+import { SellerChatSupport } from "@/features/support-chat";
 
 export default function AdminSupportTickets() {
   const adminUser = (() => {

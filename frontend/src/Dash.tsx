@@ -3,7 +3,22 @@ import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { io, Socket } from 'socket.io-client';
-import { Dashboard } from '@/components/dashboard/Dashboard';
+import { 
+  Dashboard, 
+  ProviderDashboard, 
+  Profile, 
+  ProviderLocations, 
+  BookingManagement, 
+  BookedSlots, 
+  WalkInBooking, 
+  WalkInSlotBooking, 
+  WalkInList, 
+  Pass, 
+  SellerPayoutPanel 
+} from '@/features/dashboard';
+import { SellerBuyerChats, getMyBookingChats } from '@/features/booking-chat';
+import { SellerSupportTicket } from '@/features/ticket';
+import { ticketApi } from '@/features/support-chat';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { BottomNav } from '@/components/layout/BottomNav';
 import { MobileDrawer } from '@/components/layout/MobileDrawer';
@@ -11,22 +26,7 @@ import { Menu } from 'lucide-react';
 import Requests from '@/pages/Requests';
 import LoadingScreen from '@/pages/LoadingScreen';
 import { Provider, Booking } from '@/types/index';
-import { ProviderDashboard } from '@/components/dashboard/Details';
-import { Profile } from '@/components/dashboard/Profile';
-
 import RegisterParking from '@/pages/RegisterParking';
-import ProviderLocations from '@/components/dashboard/ProviderSpaces';
-import { BookingManagement } from '@/components/dashboard/BookingManagement';
-import BookedSlots from '@/components/dashboard/BookedSlot';
-import WalkInBooking from '@/components/dashboard/WalkInBooking';
-import WalkInSlotBooking from '@/components/dashboard/WalkInSlotBooking';
-import WalkInList from '@/components/dashboard/WalkInList';
-import Pass from '@/components/dashboard/Pass';
-import SellerBuyerChats from '@/components/dashboard/SellerBuyerChats';
-import SellerSupportTicket from '@/components/dashboard/SellerSupportTicket';
-import SellerPayoutPanel from '@/components/dashboard/SellerPayoutPanel';
-import { ticketApi } from '@/features/support-chat';
-import { getMyBookingChats } from "@/features/booking-chat";
 
 function Dash() {
   const navigate = useNavigate();

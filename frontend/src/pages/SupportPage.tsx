@@ -7,7 +7,7 @@ import ChatWindow from "@/features/support-chat/components/ChatWindow";
 import AiChatWindow from "@/features/ai-chat/components/AiChatWindow";
 import { useAuth } from "@/context/AuthContext";
 import { useRole } from "@/context/RoleContext";
-import HelpSupport from "@/components/dashboard/HelpSupport";
+import { HelpSupport } from "@/features/support-chat";
 
 type ViewType = "list" | "create" | "chat" | "ai-chat" | "ticket-list";
 

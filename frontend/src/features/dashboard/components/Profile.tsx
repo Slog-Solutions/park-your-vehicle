@@ -1,11 +1,11 @@
 // src/components/dashboard/Profile.tsx
 import React, { useEffect, useState, useMemo } from "react";
-import ProviderLocations from "@/components/dashboard/ProviderSpaces";
-import BookedSlots from "@/components/dashboard/BookedSlot";
+import ProviderLocations from "./ProviderSpaces";
+import BookedSlots from "./BookedSlot";
 import axios from "axios";
 import LoadingScreen from "@/pages/LoadingScreen";
-import { Wallet } from "@/components/dashboard/Wallet";
-import { Settings } from "@/components/dashboard/Settings";
+import { Wallet } from "./Wallet";
+import { Settings } from "./Settings";
 import type { Booking, Provider } from "@/types/index";
 import { useRole } from "@/context/RoleContext"; // <- added
 import { useAuth } from "@/context/AuthContext"; // <- added to prefer auth.user for instant display

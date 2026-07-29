@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import { UserCheck, MapPin, Calendar } from 'lucide-react';
 import { Booking, Provider } from '@/types/index';
-import ProviderLocations from '@/components/dashboard/ProviderSpaces';
-import BookedSlots from '@/components/dashboard/BookedSlot';
+import ProviderLocations from './ProviderSpaces';
+import BookedSlots from './BookedSlot';
 import axios from 'axios';
 import LoadingScreen from '@/pages/LoadingScreen';
 

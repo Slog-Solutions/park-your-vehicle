@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import LoadingScreen from '@/pages/LoadingScreen';
 import parkingService from '@/services/parking.service';
-import SlotManagementModal from '@/components/dashboard/SlotManagementModal';
+import SlotManagementModal from './SlotManagementModal';
 import {
   MapPin,
   Star,
