@@ -1280,7 +1280,6 @@ export default function Home() {
                   <MdSearch className="text-lg text-black/42 dark:text-white/42" />
                 </div>
                 <input
-                  // eslint-disable-next-line jsx-a11y/no-autofocus
                   autoFocus
                   type="text"
                   placeholder="Search locations, areas…"
