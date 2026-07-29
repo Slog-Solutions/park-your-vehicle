@@ -9,19 +9,26 @@ import {
   Users,
   Car,
   AlertTriangle,
-  CheckCircle,
   RefreshCw,
   Activity,
-  Navigation,
   Radio,
   ChevronDown,
-  Filter,
   TrendingUp,
   Search,
   X,
   LocateFixed,
-  Layers,
 } from 'lucide-react';
+import {
+  MdDirectionsCar,
+  MdBarChart,
+  MdAssignment,
+  MdLocalPolice,
+  MdMap,
+  MdDarkMode,
+  MdSatelliteAlt,
+  MdCheckCircle,
+  MdCancel,
+} from 'react-icons/md';
 import api from '../utils/api';
 import { env } from '../config/env';
 import { useAuth } from '../context/AuthContext';
@@ -74,29 +81,42 @@ interface Officer {
   lastLocationAt: string | null;
 }
 
+const VEHICLE_TYPES = ['twoWheeler', 'fourWheeler', 'heavyWheeler'] as const;
+const VEHICLE_TYPE_LABELS: Record<(typeof VEHICLE_TYPES)[number], string> = {
+  twoWheeler: '2-Wheeler (2W)',
+  fourWheeler: '4-Wheeler (4W)',
+  heavyWheeler: 'Heavy Wheeler (HW)',
+};
+
+// Officer status is its own 4-state system, distinct from parking availability
+// (which uses the app's signal-* tokens) — deliberately kept on plain
+// emerald/amber/brand/ink rather than reusing signal-*, so the two concepts
+// never look interchangeable. "busy" reuses the brand red on purpose: it's
+// the same value as signal.full, so red consistently means "needs attention"
+// everywhere on this page, whether that's a full parking or a busy officer.
 const OFFICER_STATUS_COLORS: Record<string, { bg: string; text: string; dot: string; label: string }> = {
   available: {
-    bg: 'bg-emerald-500/20 border-emerald-500/30',
-    text: 'text-emerald-400',
+    bg: 'bg-emerald-50 border-emerald-200',
+    text: 'text-emerald-700',
     dot: 'bg-emerald-500',
     label: 'Available',
   },
   patrolling: {
-    bg: 'bg-amber-500/20 border-amber-500/30',
-    text: 'text-amber-400',
+    bg: 'bg-amber-50 border-amber-200',
+    text: 'text-amber-700',
     dot: 'bg-amber-500',
     label: 'Patrolling',
   },
   busy: {
-    bg: 'bg-rose-500/20 border-rose-500/30',
-    text: 'text-rose-400',
-    dot: 'bg-rose-500',
+    bg: 'bg-brand-50 border-brand-200',
+    text: 'text-brand-700',
+    dot: 'bg-brand-500',
     label: 'Busy',
   },
   offline: {
-    bg: 'bg-slate-700/50 border-slate-600',
-    text: 'text-slate-400',
-    dot: 'bg-slate-500',
+    bg: 'bg-ink/5 border-line',
+    text: 'text-ink-400',
+    dot: 'bg-ink-400',
     label: 'Offline',
   },
 };
@@ -162,8 +182,8 @@ export default function PoliceDashboard() {
       const available = b.available || 0;
       const occupied = b.occupied || 0;
       const capacityPercent =
-        b.capacityPercent !== undefined
-          ? b.capacityPercent
+        (b as any).capacityPercent !== undefined
+          ? (b as any).capacityPercent
           : total > 0
           ? Math.min(100, Math.max(0, Math.round((occupied / total) * 100)))
           : 0;
@@ -172,37 +192,40 @@ export default function PoliceDashboard() {
         available,
         occupied,
         capacityPercent,
-        estimatedFullMinutes: b.estimatedFullMinutes !== undefined ? b.estimatedFullMinutes : space.estimatedFullMinutes,
-        statusText: b.statusText || space.statusText || 'Not Filling',
+        estimatedFullMinutes: (b as any).estimatedFullMinutes !== undefined ? (b as any).estimatedFullMinutes : space.estimatedFullMinutes,
+        statusText: (b as any).statusText || space.statusText || 'Not Filling',
       };
     },
     []
   );
 
-  // Helper: Get occupancy color thresholds (< 30% green, 30-69% amber/yellow, >= 70% red)
+  // Helper: Get occupancy status colors — the ONLY place green/amber/red are
+  // used to mean availability on this page. Maps directly onto the app's
+  // signal-* tokens (signal.full === brand-500, so "critical" and "brand" are
+  // literally the same red, not two competing accents).
   const getOccupancyColor = useCallback((capacityPercent: number) => {
     if (capacityPercent >= 70) {
       return {
-        bg: 'bg-rose-600',
-        text: 'text-rose-400',
-        border: 'border-rose-500/40',
-        badgeBg: 'bg-rose-500/20',
+        bg: 'bg-signal-full',
+        text: 'text-signal-full',
+        border: 'border-signal-full/40',
+        badgeBg: 'bg-signal-full/10',
         label: 'High / Full',
       };
     } else if (capacityPercent >= 30) {
       return {
-        bg: 'bg-amber-600',
-        text: 'text-amber-400',
-        border: 'border-amber-500/40',
-        badgeBg: 'bg-amber-500/20',
+        bg: 'bg-signal-limited',
+        text: 'text-signal-limited',
+        border: 'border-signal-limited/40',
+        badgeBg: 'bg-signal-limited/10',
         label: 'Medium / Filling',
       };
     } else {
       return {
-        bg: 'bg-emerald-600',
-        text: 'text-emerald-400',
-        border: 'border-emerald-500/30',
-        badgeBg: 'bg-emerald-500/20',
+        bg: 'bg-signal-available',
+        text: 'text-signal-available',
+        border: 'border-signal-available/40',
+        badgeBg: 'bg-signal-available/10',
         label: 'Normal / Available',
       };
     }
@@ -235,6 +258,7 @@ export default function PoliceDashboard() {
   const fetchDashboardData = useCallback(
     async (silent = false) => {
       if (!silent) setLoading(true);
+      else setRefreshing(true);
       try {
         const [parkRes, offRes] = await Promise.all([api.get('/police/dashboard'), api.get('/police/officers')]);
         if (parkRes.data?.success) {
@@ -248,6 +272,7 @@ export default function PoliceDashboard() {
         if (!silent) toast.error('Failed to update police traffic telemetry');
       } finally {
         if (!silent) setLoading(false);
+        else setRefreshing(false);
       }
     },
     [setLoading]
@@ -345,26 +370,32 @@ export default function PoliceDashboard() {
     });
   }, [parkings, filterMode, searchQuery, pincodeQuery, myLocation, radiusKm, selectedVehicleType, calculateDistanceKm, getVehicleTypeMetric]);
 
-  // Compute summary stats
+  // Compute summary stats — driven by filteredParkings, NOT the raw list, so
+  // the metric bar actually reflects whatever search/filters are active
+  // instead of always showing the unfiltered totals.
   const summaryStats = useMemo(() => {
     const totalMonitored = parkings.length;
+    const visibleCount = filteredParkings.length;
     const avgOccupancy =
-      totalMonitored > 0
+      visibleCount > 0
         ? Math.round(
-            parkings.reduce((sum, p) => sum + getVehicleTypeMetric(p, selectedVehicleType).capacityPercent, 0) /
-              totalMonitored
+            filteredParkings.reduce((sum, p) => sum + getVehicleTypeMetric(p, selectedVehicleType).capacityPercent, 0) /
+              visibleCount
           )
         : 0;
-    const criticalCount = parkings.filter((p) => getVehicleTypeMetric(p, selectedVehicleType).capacityPercent >= 70).length;
+    const criticalCount = filteredParkings.filter((p) => getVehicleTypeMetric(p, selectedVehicleType).capacityPercent >= 70).length;
     const onlineOfficers = officers.filter((o) => o.status !== 'offline').length;
 
     return {
       totalMonitored,
+      visibleCount,
       avgOccupancy,
       criticalCount,
       onlineOfficers,
     };
-  }, [parkings, officers, selectedVehicleType, getVehicleTypeMetric]);
+  }, [parkings, filteredParkings, officers, selectedVehicleType, getVehicleTypeMetric]);
+
+  const isFiltered = summaryStats.visibleCount !== summaryStats.totalMonitored;
 
   const formatLastSeen = (timestamp: string | null) => {
     if (!timestamp) return 'Never';
@@ -376,89 +407,30 @@ export default function PoliceDashboard() {
     return `${hours}h ago`;
   };
 
+  // Height match: the Navbar every route renders under is h-16 (4rem). Using
+  // that instead of a scrolling min-h-screen + a hardcoded header-height
+  // subtraction is what fixes the black strip below the map — see the plan
+  // for the full root-cause writeup.
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-white">
-        <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4" />
-        <p className="text-slate-400 font-medium">Initializing Traffic Command Center...</p>
+      <div className="h-[calc(100vh-4rem)] bg-paper flex flex-col items-center justify-center text-ink">
+        <div className="w-12 h-12 border-4 border-brand-500 border-t-transparent rounded-full animate-spin mb-4" />
+        <p className="text-ink-400 font-medium">Initializing Traffic Command Center...</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
-      {/* Top Command Bar */}
-      <header className="bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 border-b border-slate-800 px-6 py-4 flex flex-wrap items-center justify-between gap-4 shadow-xl sticky top-0 z-40 backdrop-blur-md bg-opacity-95">
-        <div className="flex items-center space-x-3">
-          <div className="p-2.5 bg-blue-600/20 border border-blue-500/40 rounded-xl shadow-inner">
-            <Shield className="w-7 h-7 text-blue-400" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
-              Traffic Command Center
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30">
-                POLICE OPS
-              </span>
-            </h1>
-            <p className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-              <Clock className="w-3.5 h-3.5 text-slate-500" />
-              {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })} • Live Telemetry
-            </p>
-          </div>
-        </div>
-
-        {/* Action Controls & My Status */}
-        <div className="flex items-center space-x-4">
-          {/* Status Dropdown */}
-          <div className="relative">
-            <button
-              onClick={() => setStatusDropdownOpen(!statusDropdownOpen)}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium border transition-all shadow-md ${
-                OFFICER_STATUS_COLORS[myStatus]?.bg || OFFICER_STATUS_COLORS.available.bg
-              } ${OFFICER_STATUS_COLORS[myStatus]?.text || OFFICER_STATUS_COLORS.available.text}`}
-            >
-              <span className={`w-2.5 h-2.5 rounded-full animate-pulse ${OFFICER_STATUS_COLORS[myStatus]?.dot || 'bg-emerald-500'}`} />
-              <span>Status: {OFFICER_STATUS_COLORS[myStatus]?.label || 'Available'}</span>
-              <ChevronDown className="w-4 h-4 ml-1 opacity-70" />
-            </button>
-
-            {statusDropdownOpen && (
-              <div className="absolute right-0 mt-2 w-44 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-1.5 z-50 backdrop-blur-lg">
-                {Object.entries(OFFICER_STATUS_COLORS).map(([key, config]) => (
-                  <button
-                    key={key}
-                    onClick={() => handleStatusChange(key)}
-                    className="w-full text-left px-4 py-2 text-sm flex items-center gap-2.5 hover:bg-slate-800 transition-colors"
-                  >
-                    <span className={`w-2 h-2 rounded-full ${config.dot}`} />
-                    <span className={config.text}>{config.label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Manual Refresh */}
-          <button
-            onClick={() => fetchDashboardData(true)}
-            disabled={refreshing}
-            className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-slate-300 hover:text-white transition-all shadow-md disabled:opacity-50"
-            title="Refresh telemetry"
-          >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-      </header>
-
+    <div className="h-[calc(100vh-4rem)] overflow-hidden bg-paper text-ink flex flex-col font-sans">
       {/* Full-Screen Immersive Map Viewport */}
-      <div className="relative w-full h-[calc(100vh-73px)] bg-slate-950 overflow-hidden">
+      <div className="relative w-full h-full bg-paper overflow-hidden">
         {/* Top Floating Command Bar (Search + Radius + My Location + Toggle Buttons) */}
         <div className="absolute top-4 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
           {/* Left: Searching & Location Controls */}
-          <div className="flex items-center gap-2 flex-wrap bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-2 shadow-2xl pointer-events-auto relative">
+          <div className="flex items-center gap-2 flex-wrap bg-white/95 backdrop-blur-md border border-line rounded-2xl p-2 shadow-panel pointer-events-auto relative">
             {/* Title / City Search Input with Autocomplete Suggestions */}
             <div className="relative flex items-center">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3" />
+              <Search className="w-4 h-4 text-ink-400 absolute left-3" />
               <input
                 type="text"
                 placeholder="Search parking name, city, address..."
@@ -466,7 +438,7 @@ export default function PoliceDashboard() {
                 onFocus={() => setSearchFocused(true)}
                 onBlur={() => setTimeout(() => setSearchFocused(false), 200)}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 pr-7 py-1.5 bg-slate-800/80 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-400 focus:outline-none focus:border-blue-500 w-52 sm:w-64 transition-all"
+                className="pl-9 pr-7 py-1.5 bg-paper border border-line rounded-xl text-xs text-ink placeholder-ink-400 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 w-52 sm:w-64 transition-all"
               />
               {searchQuery && (
                 <button
@@ -475,7 +447,8 @@ export default function PoliceDashboard() {
                     e.stopPropagation();
                     setSearchQuery('');
                   }}
-                  className="absolute right-2 text-slate-400 hover:text-white p-0.5 rounded"
+                  className="absolute right-2 text-ink-400 hover:text-ink p-0.5 rounded"
+                  aria-label="Clear search"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -483,7 +456,7 @@ export default function PoliceDashboard() {
 
               {/* Autocomplete Suggestions Dropdown */}
               {searchFocused && searchQuery.trim().length > 0 && (
-                <div className="absolute top-full left-0 mt-2 w-72 max-h-72 bg-slate-900/95 backdrop-blur-xl border border-slate-700/90 rounded-2xl shadow-2xl overflow-y-auto z-50 p-2 space-y-1">
+                <div className="absolute top-full left-0 mt-2 w-72 max-h-72 bg-white/98 backdrop-blur-xl border border-line rounded-2xl shadow-panel overflow-y-auto z-50 p-2 space-y-1">
                   {filteredParkings.slice(0, 6).map((sp) => {
                     const metric = getVehicleTypeMetric(sp, selectedVehicleType);
                     const color = getOccupancyColor(metric.capacityPercent);
@@ -501,24 +474,23 @@ export default function PoliceDashboard() {
                             setSelectedParking(sp);
                           }
                         }}
-                        className="w-full text-left p-2.5 rounded-xl hover:bg-slate-800/80 transition-colors flex items-center justify-between group"
+                        className="w-full text-left p-2.5 rounded-xl hover:bg-paper transition-colors flex items-center justify-between group"
                       >
                         <div>
-                          <p className="text-xs font-bold text-white group-hover:text-blue-400">{sp.title}</p>
-                          <p className="text-[10px] text-slate-400">
+                          <p className="text-xs font-semibold text-ink group-hover:text-brand-600">{sp.title}</p>
+                          <p className="text-[10px] text-ink-400">
                             {sp.address?.city || 'Dehradun'} • {metric.available} spots free
                           </p>
                         </div>
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-lg ${color.badgeBg} ${color.text}`}>
-                          {displayMode === 'occupied' ? `🔴 ${metric.occupied}/${metric.total}` : `🚗 ${metric.available}/${metric.total}`}
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-lg tabular-nums flex items-center gap-1 ${color.badgeBg} ${color.text}`}>
+                          {displayMode === 'occupied' ? <MdCancel className="w-3 h-3" /> : <MdDirectionsCar className="w-3 h-3" />}
+                          {displayMode === 'occupied' ? `${metric.occupied}/${metric.total}` : `${metric.available}/${metric.total}`}
                         </span>
                       </button>
                     );
                   })}
                   {filteredParkings.length === 0 && (
-                    <div className="p-3 text-center text-xs text-slate-400">
-                      No matching parking spots or cities found
-                    </div>
+                    <div className="p-3 text-center text-xs text-ink-400">No matching parking spots or cities found</div>
                   )}
                 </div>
               )}
@@ -526,13 +498,13 @@ export default function PoliceDashboard() {
 
             {/* Pincode & Radius Search */}
             <div className="relative flex items-center">
-              <MapPin className="w-4 h-4 text-slate-400 absolute left-3" />
+              <MapPin className="w-4 h-4 text-ink-400 absolute left-3" />
               <input
                 type="text"
                 placeholder="Pincode / area..."
                 value={pincodeQuery}
                 onChange={(e) => setPincodeQuery(e.target.value)}
-                className="pl-9 pr-7 py-1.5 bg-slate-800/80 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-400 focus:outline-none focus:border-blue-500 w-36 sm:w-44 transition-all"
+                className="pl-9 pr-7 py-1.5 bg-paper border border-line rounded-xl text-xs text-ink placeholder-ink-400 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 w-36 sm:w-44 transition-all"
               />
               {pincodeQuery && (
                 <button
@@ -541,7 +513,8 @@ export default function PoliceDashboard() {
                     e.stopPropagation();
                     setPincodeQuery('');
                   }}
-                  className="absolute right-2 text-slate-400 hover:text-white p-0.5 rounded"
+                  className="absolute right-2 text-ink-400 hover:text-ink p-0.5 rounded"
+                  aria-label="Clear pincode search"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -552,7 +525,7 @@ export default function PoliceDashboard() {
             <select
               value={radiusKm}
               onChange={(e) => setRadiusKm(Number(e.target.value))}
-              className="bg-slate-800/80 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500 font-medium"
+              className="bg-paper border border-line rounded-xl px-2.5 py-1.5 text-xs text-ink-600 focus:outline-none focus:border-brand-500 font-medium"
             >
               <option value={1000}>All Distances</option>
               <option value={5}>Within 5 km</option>
@@ -565,41 +538,47 @@ export default function PoliceDashboard() {
             <select
               value={selectedVehicleType}
               onChange={(e) => setSelectedVehicleType(e.target.value as any)}
-              className="bg-slate-800/80 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500 font-medium"
+              className="bg-paper border border-line rounded-xl px-2.5 py-1.5 text-xs text-ink-600 focus:outline-none focus:border-brand-500 font-medium"
               title="Filter meter and prediction by vehicle type"
             >
-              <option value="all">🚗 All Vehicles</option>
-              <option value="twoWheeler">🛵 2-Wheeler (2W)</option>
-              <option value="fourWheeler">🚙 4-Wheeler (4W)</option>
-              <option value="heavyWheeler">🚚 Heavy Wheeler (HW)</option>
+              <option value="all">All Vehicles</option>
+              <option value="twoWheeler">2-Wheeler (2W)</option>
+              <option value="fourWheeler">4-Wheeler (4W)</option>
+              <option value="heavyWheeler">Heavy Wheeler (HW)</option>
             </select>
 
             {/* Available / Occupied Toggle */}
-            <div className="flex bg-slate-800/80 rounded-xl p-0.5 border border-slate-700">
+            <div className="flex bg-paper rounded-xl p-0.5 border border-line">
               <button
                 type="button"
                 onClick={() => setDisplayMode('available')}
-                className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors ${displayMode === 'available' ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:text-white'}`}
+                className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors ${
+                  displayMode === 'available' ? 'bg-signal-available text-white' : 'text-ink-600 hover:text-ink'
+                }`}
               >
-                ✅ Available
+                <MdCheckCircle className="w-3.5 h-3.5" />
+                Available
               </button>
               <button
                 type="button"
                 onClick={() => setDisplayMode('occupied')}
-                className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors ${displayMode === 'occupied' ? 'bg-rose-600 text-white' : 'text-slate-300 hover:text-white'}`}
+                className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors ${
+                  displayMode === 'occupied' ? 'bg-signal-full text-white' : 'text-ink-600 hover:text-ink'
+                }`}
               >
-                🔴 Occupied
+                <MdCancel className="w-3.5 h-3.5" />
+                Occupied
               </button>
             </div>
 
             {/* My Location Pin Reset Button */}
             <button
               onClick={handleMyLocation}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600/90 hover:bg-blue-600 text-white rounded-xl text-xs font-semibold shadow-md transition-all border border-blue-400/30"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-xl text-xs font-semibold shadow-sm transition-all"
               title="Center map to your GPS location"
             >
               <LocateFixed className="w-3.5 h-3.5" />
-              <span>📍 My Location</span>
+              <span>My Location</span>
             </button>
 
             {(searchQuery || pincodeQuery || radiusKm !== 1000 || myLocation || selectedVehicleType !== 'fourWheeler') && (
@@ -611,7 +590,7 @@ export default function PoliceDashboard() {
                   setMyLocation(null);
                   setSelectedVehicleType('fourWheeler');
                 }}
-                className="px-2 py-1 bg-slate-800 hover:bg-rose-900/50 text-slate-300 hover:text-rose-300 rounded-lg text-xs font-medium transition-colors"
+                className="px-2.5 py-1.5 bg-paper hover:bg-signal-full/10 text-ink-600 hover:text-signal-full border border-line rounded-lg text-xs font-medium transition-colors"
                 title="Reset all search filters"
               >
                 Reset
@@ -619,132 +598,186 @@ export default function PoliceDashboard() {
             )}
           </div>
 
-          {/* Right: Floating Overlay Panel Toggle Buttons & Map Style */}
-          <div className="flex items-center gap-2 flex-wrap bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-2 shadow-2xl pointer-events-auto">
-            {/* Toggle Summary Metrics Card Ribbon */}
+          {/* Right: Floating Overlay Panel Toggle Buttons, Map Style, Officer Status, Refresh */}
+          <div className="flex items-center gap-2 flex-wrap bg-white/95 backdrop-blur-md border border-line rounded-2xl p-2 shadow-panel pointer-events-auto">
+            {/* Toggle Summary Metrics Bar */}
             <button
               onClick={() => setShowMetrics(!showMetrics)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shadow-sm border ${
-                showMetrics
-                  ? 'bg-blue-600 text-white border-blue-400/40'
-                  : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border ${
+                showMetrics ? 'bg-brand-500 text-white border-brand-500' : 'bg-white text-ink-600 border-line hover:text-ink'
               }`}
             >
-              <Car className="w-3.5 h-3.5" />
-              <span>📊 Metrics</span>
+              <MdBarChart className="w-3.5 h-3.5" />
+              <span>Metrics</span>
             </button>
 
             {/* Toggle Live Telemetry Panel */}
             <button
               type="button"
               onClick={() => setShowTelemetry(!showTelemetry)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shadow-sm border ${
-                showTelemetry
-                  ? 'bg-blue-600 text-white border-blue-400/40'
-                  : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border ${
+                showTelemetry ? 'bg-brand-500 text-white border-brand-500' : 'bg-white text-ink-600 border-line hover:text-ink'
               }`}
             >
-              <TrendingUp className="w-3.5 h-3.5" />
-              <span>📋 Live Telemetry ({filteredParkings.length})</span>
+              <MdAssignment className="w-3.5 h-3.5" />
+              <span className="tabular-nums">Live Telemetry ({filteredParkings.length})</span>
             </button>
 
             {/* Toggle Active Patrols Panel */}
             <button
               type="button"
               onClick={() => setShowOfficers(!showOfficers)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shadow-sm border ${
-                showOfficers
-                  ? 'bg-purple-600 text-white border-purple-400/40'
-                  : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border ${
+                showOfficers ? 'bg-ink text-white border-ink' : 'bg-white text-ink-600 border-line hover:text-ink'
               }`}
             >
-              <Users className="w-3.5 h-3.5" />
-              <span>👮 Patrols ({summaryStats.onlineOfficers})</span>
+              <MdLocalPolice className="w-3.5 h-3.5" />
+              <span className="tabular-nums">Patrols ({summaryStats.onlineOfficers})</span>
             </button>
 
             {/* Divider */}
-            <div className="h-5 w-[1px] bg-slate-700 mx-0.5" />
+            <div className="h-5 w-[1px] bg-line mx-0.5" />
 
             {/* Map Style Switcher */}
-            <div className="flex bg-slate-800/80 rounded-xl p-0.5 border border-slate-700">
+            <div className="flex bg-paper rounded-xl p-0.5 border border-line">
               <button
                 type="button"
                 onClick={() => setMapStyle('mapbox://styles/mapbox/streets-v11')}
-                className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors ${
-                  mapStyle === 'mapbox://styles/mapbox/streets-v11'
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-300 hover:text-white'
+                className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors ${
+                  mapStyle === 'mapbox://styles/mapbox/streets-v11' ? 'bg-brand-500 text-white' : 'text-ink-600 hover:text-ink'
                 }`}
               >
-                🗺️ Streets
+                <MdMap className="w-3.5 h-3.5" />
+                Streets
               </button>
               <button
                 type="button"
                 onClick={() => setMapStyle('mapbox://styles/mapbox/dark-v11')}
-                className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors ${
-                  mapStyle === 'mapbox://styles/mapbox/dark-v11'
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-300 hover:text-white'
+                className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors ${
+                  mapStyle === 'mapbox://styles/mapbox/dark-v11' ? 'bg-brand-500 text-white' : 'text-ink-600 hover:text-ink'
                 }`}
               >
-                🌙 Dark
+                <MdDarkMode className="w-3.5 h-3.5" />
+                Dark
               </button>
               <button
                 type="button"
                 onClick={() => setMapStyle('mapbox://styles/mapbox/satellite-streets-v12')}
-                className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors ${
-                  mapStyle === 'mapbox://styles/mapbox/satellite-streets-v12'
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-300 hover:text-white'
+                className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors ${
+                  mapStyle === 'mapbox://styles/mapbox/satellite-streets-v12' ? 'bg-brand-500 text-white' : 'text-ink-600 hover:text-ink'
                 }`}
               >
-                🛰️ Satellite
+                <MdSatelliteAlt className="w-3.5 h-3.5" />
+                Satellite
               </button>
             </div>
+
+            {/* Divider */}
+            <div className="h-5 w-[1px] bg-line mx-0.5" />
+
+            {/* Live Clock */}
+            <div className="hidden md:flex items-center gap-1.5 px-2 text-xs font-semibold text-ink-600 tabular-nums">
+              <Clock className="w-3.5 h-3.5 text-ink-400" />
+              {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+            </div>
+
+            {/* Officer Status Selector (relocated from the old top header) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setStatusDropdownOpen(!statusDropdownOpen)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                  OFFICER_STATUS_COLORS[myStatus]?.bg || OFFICER_STATUS_COLORS.available.bg
+                } ${OFFICER_STATUS_COLORS[myStatus]?.text || OFFICER_STATUS_COLORS.available.text}`}
+              >
+                <span className={`w-2 h-2 rounded-full animate-pulse ${OFFICER_STATUS_COLORS[myStatus]?.dot || 'bg-emerald-500'}`} />
+                <span>{OFFICER_STATUS_COLORS[myStatus]?.label || 'Available'}</span>
+                <ChevronDown className="w-3.5 h-3.5 opacity-60" />
+              </button>
+
+              {statusDropdownOpen && (
+                <div className="absolute right-0 mt-2 w-40 bg-white border border-line rounded-xl shadow-panel py-1.5 z-50">
+                  {Object.entries(OFFICER_STATUS_COLORS).map(([key, config]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        handleStatusChange(key as any);
+                        setStatusDropdownOpen(false);
+                      }}
+                      className="w-full text-left px-3.5 py-2 text-xs flex items-center gap-2 hover:bg-paper transition-colors"
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${config.dot}`} />
+                      <span className={config.text}>{config.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Refresh Button (relocated from the old top header) */}
+            <button
+              onClick={() => fetchDashboardData(true)}
+              disabled={refreshing}
+              className="p-2 bg-white hover:bg-paper border border-line rounded-xl text-ink-600 hover:text-ink transition-all disabled:opacity-50"
+              title="Refresh telemetry"
+              aria-label="Refresh telemetry"
+            >
+              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
           </div>
         </div>
 
-        {/* Floating Overlay: Summary Metrics Cards Ribbon */}
+        {/* Floating Overlay: Summary Metrics Bar */}
         {showMetrics && (
-          <div className="absolute top-20 left-4 right-4 z-10 transition-all duration-300 pointer-events-none">
-            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pointer-events-auto">
-              <div className="bg-slate-900/85 border border-slate-800 rounded-2xl p-4 flex items-center justify-between shadow-xl backdrop-blur-md">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Parkings</p>
-                  <p className="text-3xl font-bold text-white mt-1">{summaryStats.totalMonitored}</p>
+          <div className="absolute top-30 left-4 right-4 z-10 pointer-events-none">
+            <section className="flex flex-wrap items-stretch gap-x-5 gap-y-3 bg-white/95 backdrop-blur-md border border-line rounded-2xl shadow-panel px-5 py-3.5 pointer-events-auto">
+              <div className="flex items-center gap-2.5 pr-5 border-r border-line last:border-r-0 last:pr-0">
+                <div className="p-2 bg-paper rounded-xl">
+                  <Car className="w-5 h-5 text-ink-600" />
                 </div>
-                <div className="p-3 bg-blue-500/10 border border-blue-500/20 rounded-xl">
-                  <Car className="w-6 h-6 text-blue-400" />
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">Parkings</p>
+                  <p className="text-2xl font-display font-extrabold text-ink tabular-nums leading-none mt-0.5">
+                    {summaryStats.visibleCount}
+                    {isFiltered && <span className="text-xs font-sans font-medium text-ink-400"> / {summaryStats.totalMonitored}</span>}
+                  </p>
                 </div>
               </div>
 
-              <div className="bg-slate-900/85 border border-slate-800 rounded-2xl p-4 flex items-center justify-between shadow-xl backdrop-blur-md">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Avg Occupancy</p>
-                  <p className="text-3xl font-bold text-white mt-1">{summaryStats.avgOccupancy}%</p>
+              <div className="flex items-center gap-2.5 pr-5 border-r border-line last:border-r-0 last:pr-0">
+                <div className="p-2 bg-paper rounded-xl">
+                  <Activity className="w-5 h-5 text-ink-600" />
                 </div>
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl">
-                  <Activity className="w-6 h-6 text-emerald-400" />
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">Avg Occupancy</p>
+                  <p className="text-2xl font-display font-extrabold text-ink tabular-nums leading-none mt-0.5">{summaryStats.avgOccupancy}%</p>
                 </div>
               </div>
 
-              <div className="bg-slate-900/85 border border-slate-800 rounded-2xl p-4 flex items-center justify-between shadow-xl backdrop-blur-md">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Near Full (&gt;70%)</p>
-                  <p className="text-3xl font-bold text-rose-400 mt-1">{summaryStats.criticalCount}</p>
+              <div className="flex items-center gap-2.5 pr-5 border-r border-line last:border-r-0 last:pr-0">
+                <div className={`p-2 rounded-xl ${summaryStats.criticalCount > 0 ? 'bg-signal-full/10' : 'bg-paper'}`}>
+                  <AlertTriangle className={`w-5 h-5 ${summaryStats.criticalCount > 0 ? 'text-signal-full' : 'text-ink-600'}`} />
                 </div>
-                <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl">
-                  <AlertTriangle className="w-6 h-6 text-rose-400 animate-pulse" />
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">Near Full (&gt;70%)</p>
+                  <p
+                    className={`text-2xl font-display font-extrabold tabular-nums leading-none mt-0.5 ${
+                      summaryStats.criticalCount > 0 ? 'text-signal-full' : 'text-ink'
+                    }`}
+                  >
+                    {summaryStats.criticalCount}
+                  </p>
                 </div>
               </div>
 
-              <div className="bg-slate-900/85 border border-slate-800 rounded-2xl p-4 flex items-center justify-between shadow-xl backdrop-blur-md">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Officers Online</p>
-                  <p className="text-3xl font-bold text-white mt-1">{summaryStats.onlineOfficers}</p>
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-paper rounded-xl">
+                  <Users className="w-5 h-5 text-ink-600" />
                 </div>
-                <div className="p-3 bg-purple-500/10 border border-purple-500/20 rounded-xl">
-                  <Users className="w-6 h-6 text-purple-400" />
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">Officers Online</p>
+                  <p className="text-2xl font-display font-extrabold text-ink tabular-nums leading-none mt-0.5">{summaryStats.onlineOfficers}</p>
                 </div>
               </div>
             </section>
@@ -753,33 +786,34 @@ export default function PoliceDashboard() {
 
         {/* Floating Overlay: Live Parking Telemetry Sidebar Panel */}
         {showTelemetry && (
-          <div className="absolute top-20 right-4 bottom-4 w-96 z-10 transition-all duration-300 bg-slate-900/95 backdrop-blur-xl border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+          <div className="absolute top-20 right-4 bottom-4 w-96 z-10 bg-white/97 backdrop-blur-xl border border-line rounded-2xl shadow-panel flex flex-col overflow-hidden">
             {/* Header */}
-            <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
+            <div className="p-4 border-b border-line flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <TrendingUp className="w-5 h-5 text-blue-400" />
-                <h3 className="text-md font-bold text-white">Live Parking Telemetry</h3>
+                <TrendingUp className="w-5 h-5 text-brand-500" />
+                <h3 className="text-sm font-display font-bold text-ink">Live Parking Telemetry</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowTelemetry(false)}
-                className="p-1 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white transition-colors"
+                className="p-1 hover:bg-paper rounded-lg text-ink-400 hover:text-ink transition-colors"
                 title="Close telemetry panel"
+                aria-label="Close telemetry panel"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Filter Pills and Vehicle Type Pills */}
-            <div className="px-4 py-2 border-b border-slate-800/80 bg-slate-900/30 flex flex-col gap-2">
+            <div className="px-4 py-3 border-b border-line bg-paper/60 flex flex-col gap-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-400 font-medium">Status:</span>
-                <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs">
+                <span className="text-[11px] uppercase tracking-wider font-semibold text-ink-400">Status</span>
+                <div className="flex items-center bg-white border border-line rounded-xl p-1 text-xs">
                   <button
                     type="button"
                     onClick={() => setFilterMode('all')}
-                    className={`px-2 py-0.5 rounded-lg font-medium transition-colors ${
-                      filterMode === 'all' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                    className={`px-2.5 py-1 rounded-lg font-semibold transition-colors ${
+                      filterMode === 'all' ? 'bg-brand-500 text-white' : 'text-ink-600 hover:text-ink'
                     }`}
                   >
                     All
@@ -787,8 +821,8 @@ export default function PoliceDashboard() {
                   <button
                     type="button"
                     onClick={() => setFilterMode('critical')}
-                    className={`px-2 py-0.5 rounded-lg font-medium transition-colors ${
-                      filterMode === 'critical' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                    className={`px-2.5 py-1 rounded-lg font-semibold transition-colors ${
+                      filterMode === 'critical' ? 'bg-signal-full text-white' : 'text-ink-600 hover:text-ink'
                     }`}
                   >
                     Critical
@@ -796,8 +830,8 @@ export default function PoliceDashboard() {
                   <button
                     type="button"
                     onClick={() => setFilterMode('filling')}
-                    className={`px-2 py-0.5 rounded-lg font-medium transition-colors ${
-                      filterMode === 'filling' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                    className={`px-2.5 py-1 rounded-lg font-semibold transition-colors ${
+                      filterMode === 'filling' ? 'bg-signal-limited text-white' : 'text-ink-600 hover:text-ink'
                     }`}
                   >
                     Filling
@@ -806,13 +840,13 @@ export default function PoliceDashboard() {
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-400 font-medium">Vehicle Type:</span>
-                <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl p-1 text-[11px]">
+                <span className="text-[11px] uppercase tracking-wider font-semibold text-ink-400">Vehicle Type</span>
+                <div className="flex items-center bg-white border border-line rounded-xl p-1 text-[11px]">
                   <button
                     type="button"
                     onClick={() => setSelectedVehicleType('all')}
-                    className={`px-2 py-0.5 rounded-lg font-medium transition-colors ${
-                      selectedVehicleType === 'all' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                    className={`px-2 py-1 rounded-lg font-semibold transition-colors ${
+                      selectedVehicleType === 'all' ? 'bg-brand-500 text-white' : 'text-ink-600 hover:text-ink'
                     }`}
                   >
                     All
@@ -820,8 +854,8 @@ export default function PoliceDashboard() {
                   <button
                     type="button"
                     onClick={() => setSelectedVehicleType('twoWheeler')}
-                    className={`px-2 py-0.5 rounded-lg font-medium transition-colors ${
-                      selectedVehicleType === 'twoWheeler' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                    className={`px-2 py-1 rounded-lg font-semibold transition-colors ${
+                      selectedVehicleType === 'twoWheeler' ? 'bg-brand-500 text-white' : 'text-ink-600 hover:text-ink'
                     }`}
                   >
                     2W
@@ -829,8 +863,8 @@ export default function PoliceDashboard() {
                   <button
                     type="button"
                     onClick={() => setSelectedVehicleType('fourWheeler')}
-                    className={`px-2 py-0.5 rounded-lg font-medium transition-colors ${
-                      selectedVehicleType === 'fourWheeler' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                    className={`px-2 py-1 rounded-lg font-semibold transition-colors ${
+                      selectedVehicleType === 'fourWheeler' ? 'bg-brand-500 text-white' : 'text-ink-600 hover:text-ink'
                     }`}
                   >
                     4W
@@ -838,8 +872,8 @@ export default function PoliceDashboard() {
                   <button
                     type="button"
                     onClick={() => setSelectedVehicleType('heavyWheeler')}
-                    className={`px-2 py-0.5 rounded-lg font-medium transition-colors ${
-                      selectedVehicleType === 'heavyWheeler' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                    className={`px-2 py-1 rounded-lg font-semibold transition-colors ${
+                      selectedVehicleType === 'heavyWheeler' ? 'bg-brand-500 text-white' : 'text-ink-600 hover:text-ink'
                     }`}
                   >
                     HW
@@ -849,7 +883,7 @@ export default function PoliceDashboard() {
             </div>
 
             {/* Scrollable Telemetry Card List */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
               {filteredParkings.map((space) => {
                 const metric = getVehicleTypeMetric(space, selectedVehicleType);
                 const color = getOccupancyColor(metric.capacityPercent);
@@ -864,57 +898,57 @@ export default function PoliceDashboard() {
                         setSelectedParking(space);
                       }
                     }}
-                    className={`p-4 bg-slate-900/80 border rounded-2xl transition-all cursor-pointer hover:scale-[1.01] shadow-lg backdrop-blur-sm ${color.border}`}
+                    className="relative pl-4 pr-3.5 py-3.5 bg-white border border-line rounded-xl transition-all cursor-pointer hover:border-ink/15 hover:shadow-card-hover overflow-hidden"
                   >
+                    <span className={`absolute left-0 top-0 bottom-0 w-1 ${color.bg}`} />
+
                     {/* Top Row: Title & Badge */}
-                    <div className="flex items-start justify-between gap-2 mb-3">
+                    <div className="flex items-start justify-between gap-2 mb-2.5">
                       <div>
-                        <div className="flex items-center gap-2">
-                          <h4 className="font-bold text-white text-sm leading-snug">{space.title}</h4>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h4 className="font-semibold text-ink text-sm leading-snug">{space.title}</h4>
                           {space.pinkParking && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-pink-500/20 text-pink-400 border border-pink-500/30">
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-pink-50 text-pink-600 border border-pink-200">
                               PINK
                             </span>
                           )}
-                          <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                          <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded bg-paper text-ink-400 border border-line">
                             {space.parkingType || 'private'}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-400 mt-0.5">
-                          {space.address?.city || 'Dehradun'} • {displayMode === 'occupied' ? `${metric.occupied} / ${metric.total} occupied` : `${metric.available} / ${metric.total} spots free`}
+                        <p className="text-xs text-ink-400 mt-0.5">
+                          {space.address?.city || 'Dehradun'} •{' '}
+                          {displayMode === 'occupied' ? `${metric.occupied} / ${metric.total} occupied` : `${metric.available} / ${metric.total} spots free`}
                         </p>
                       </div>
 
-                      {/* Available Slots Badge */}
-                      <div
-                        className={`px-3 py-1.5 rounded-xl border text-sm font-black flex items-center justify-center ${color.badgeBg} ${color.text} ${color.border}`}
-                      >
-                        {displayMode === 'occupied' ? `🔴 ${metric.occupied}/${metric.total}` : `🚗 ${metric.available}/${metric.total}`}
+                      {/* Available/Occupied Badge */}
+                      <div className={`px-2.5 py-1.5 rounded-lg text-sm font-bold tabular-nums flex items-center gap-1 ${color.badgeBg} ${color.text}`}>
+                        {displayMode === 'occupied' ? <MdCancel className="w-3.5 h-3.5" /> : <MdDirectionsCar className="w-3.5 h-3.5" />}
+                        {displayMode === 'occupied' ? `${metric.occupied}/${metric.total}` : `${metric.available}/${metric.total}`}
                       </div>
                     </div>
 
                     {/* Prediction Badge */}
-                    <div className="mb-3">
+                    <div className="mb-2.5">
                       {metric.available <= 0 ? (
-                        <div className="px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between bg-rose-950/40 text-rose-300 border-rose-600/30">
+                        <div className="px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between bg-signal-full/10 text-signal-full">
                           <span className="flex items-center gap-1.5">
                             <Clock className="w-3.5 h-3.5" />
                             <span>Prediction:</span>
                           </span>
-                          <span className="font-extrabold text-rose-400">FULL (No Free Spots)</span>
+                          <span className="font-bold">FULL — No Free Spots</span>
                         </div>
                       ) : metric.estimatedFullMinutes !== null && metric.estimatedFullMinutes > 0 ? (
-                        <div className="px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between bg-amber-950/40 text-amber-300 border-amber-600/30">
+                        <div className="px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between bg-signal-limited/10 text-signal-limited">
                           <span className="flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 animate-spin-slow" />
-                            <span>Likely to Full in:</span>
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>Likely to fill in:</span>
                           </span>
-                          <span className="font-extrabold text-amber-400">
-                            {formatPredictionTime(metric.estimatedFullMinutes)}
-                          </span>
+                          <span className="font-bold">{formatPredictionTime(metric.estimatedFullMinutes)}</span>
                         </div>
                       ) : (
-                        <div className="px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between bg-emerald-950/30 text-emerald-300 border-emerald-600/30">
+                        <div className="px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between bg-signal-available/10 text-signal-available">
                           <span className="flex items-center gap-1.5">
                             <Clock className="w-3.5 h-3.5" />
                             <span>Prediction:</span>
@@ -925,85 +959,38 @@ export default function PoliceDashboard() {
                     </div>
 
                     {/* Vehicle Breakdown Mini Progress Bars */}
-                    <div className="space-y-2 pt-2 border-t border-slate-800/80">
-                      {/* 2-Wheeler */}
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-400 font-medium">2-Wheeler (2W)</span>
-                        <span className="text-white font-semibold">
-                          {space.vehicleBreakdown?.twoWheeler?.available || 0} /{' '}
-                          {space.vehicleBreakdown?.twoWheeler?.total || 0} free
-                        </span>
-                      </div>
-                      <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-blue-500 transition-all duration-500"
-                          style={{
-                            width: `${
-                              (space.vehicleBreakdown?.twoWheeler?.total || 0) > 0
-                                ? ((space.vehicleBreakdown?.twoWheeler?.occupied || 0) /
-                                    (space.vehicleBreakdown?.twoWheeler?.total || 1)) *
-                                  100
-                                : 0
-                            }%`,
-                          }}
-                        />
-                      </div>
-
-                      {/* 4-Wheeler */}
-                      <div className="flex items-center justify-between text-[11px] pt-1">
-                        <span className="text-slate-400 font-medium">4-Wheeler (4W)</span>
-                        <span className="text-white font-semibold">
-                          {space.vehicleBreakdown?.fourWheeler?.available || 0} /{' '}
-                          {space.vehicleBreakdown?.fourWheeler?.total || 0} free
-                        </span>
-                      </div>
-                      <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-emerald-500 transition-all duration-500"
-                          style={{
-                            width: `${
-                              (space.vehicleBreakdown?.fourWheeler?.total || 0) > 0
-                                ? ((space.vehicleBreakdown?.fourWheeler?.occupied || 0) /
-                                    (space.vehicleBreakdown?.fourWheeler?.total || 1)) *
-                                  100
-                                : 0
-                            }%`,
-                          }}
-                        />
-                      </div>
-
-                      {/* Heavy Wheeler */}
-                      <div className="flex items-center justify-between text-[11px] pt-1">
-                        <span className="text-slate-400 font-medium">Heavy Wheeler (HW)</span>
-                        <span className="text-white font-semibold">
-                          {space.vehicleBreakdown?.heavyWheeler?.available || 0} /{' '}
-                          {space.vehicleBreakdown?.heavyWheeler?.total || 0} free
-                        </span>
-                      </div>
-                      <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-amber-500 transition-all duration-500"
-                          style={{
-                            width: `${
-                              (space.vehicleBreakdown?.heavyWheeler?.total || 0) > 0
-                                ? ((space.vehicleBreakdown?.heavyWheeler?.occupied || 0) /
-                                    (space.vehicleBreakdown?.heavyWheeler?.total || 1)) *
-                                  100
-                                : 0
-                            }%`,
-                          }}
-                        />
-                      </div>
+                    <div className="space-y-2 pt-2.5 border-t border-line">
+                      {VEHICLE_TYPES.map((vt) => {
+                        const b = space.vehicleBreakdown?.[vt];
+                        const total = b?.total || 0;
+                        const occupied = b?.occupied || 0;
+                        const available = b?.available || 0;
+                        const pct = total > 0 ? (occupied / total) * 100 : 0;
+                        const barColor = pct >= 70 ? 'bg-signal-full' : pct >= 30 ? 'bg-signal-limited' : 'bg-signal-available';
+                        return (
+                          <div key={vt}>
+                            <div className="flex items-center justify-between text-[11px] mb-1">
+                              <span className="text-ink-400 font-medium">{VEHICLE_TYPE_LABELS[vt]}</span>
+                              <span className="text-ink font-semibold tabular-nums">
+                                {available} / {total} free
+                              </span>
+                            </div>
+                            <div className="w-full h-1.5 bg-paper rounded-full overflow-hidden">
+                              <div className={`h-full ${barColor} transition-all duration-500`} style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 );
               })}
 
               {filteredParkings.length === 0 && (
-                <div className="text-center py-10 bg-slate-900/40 border border-slate-800/80 rounded-2xl p-6">
-                  <AlertTriangle className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-                  <p className="text-sm font-semibold text-slate-300">No parkings match filter</p>
-                  <p className="text-xs text-slate-500 mt-1">Try switching filter pill or clearing search</p>
+                <div className="text-center py-10 bg-paper border border-line rounded-xl p-6">
+                  <AlertTriangle className="w-8 h-8 text-ink-400/60 mx-auto mb-2" />
+                  <p className="text-sm font-semibold text-ink-600">No parkings match filter</p>
+                  <p className="text-xs text-ink-400 mt-1">Try switching filter pill or clearing search</p>
                 </div>
               )}
             </div>
@@ -1012,17 +999,18 @@ export default function PoliceDashboard() {
 
         {/* Floating Overlay: Active Patrol Roster Panel */}
         {showOfficers && (
-          <div className="absolute bottom-4 left-4 w-80 max-h-[380px] z-10 transition-all duration-300 bg-slate-900/95 backdrop-blur-xl border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
-            <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
+          <div className="absolute bottom-4 left-4 w-80 max-h-[380px] z-10 bg-white/97 backdrop-blur-xl border border-line rounded-2xl shadow-panel flex flex-col overflow-hidden">
+            <div className="p-4 border-b border-line flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-purple-400" />
-                <h3 className="text-md font-bold text-white">Active Patrol Roster</h3>
+                <MdLocalPolice className="w-5 h-5 text-ink" />
+                <h3 className="text-sm font-display font-bold text-ink">Active Patrol Roster</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowOfficers(false)}
-                className="p-1 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white transition-colors"
+                className="p-1 hover:bg-paper rounded-lg text-ink-400 hover:text-ink transition-colors"
                 title="Close patrol roster"
+                aria-label="Close patrol roster"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1041,22 +1029,22 @@ export default function PoliceDashboard() {
                         setSelectedOfficer(off);
                       }
                     }}
-                    className="p-3 bg-slate-800/50 border border-slate-700/60 rounded-xl flex items-center justify-between hover:bg-slate-800/90 transition-colors cursor-pointer"
+                    className="p-3 bg-paper border border-line rounded-xl flex items-center justify-between hover:border-ink/15 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center space-x-3">
-                      <div className="p-2 bg-blue-500/10 border border-blue-500/20 rounded-lg">
-                        <Shield className="w-4 h-4 text-blue-400" />
+                      <div className="p-2 bg-white border border-line rounded-lg">
+                        <Shield className="w-4 h-4 text-ink-600" />
                       </div>
                       <div>
-                        <p className="text-sm font-semibold text-white leading-tight">{off.name}</p>
-                        <p className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-                          <Radio className="w-3 h-3 text-slate-500" />
+                        <p className="text-sm font-semibold text-ink leading-tight">{off.name}</p>
+                        <p className="text-xs text-ink-400 flex items-center gap-1 mt-0.5">
+                          <Radio className="w-3 h-3 text-ink-400" />
                           {formatLastSeen(off.lastLocationAt)}
                         </p>
                       </div>
                     </div>
                     <span
-                      className={`text-xs px-2.5 py-1 rounded-full border font-medium flex items-center gap-1.5 ${statusConfig.bg} ${statusConfig.text}`}
+                      className={`text-[11px] px-2.5 py-1 rounded-full border font-semibold flex items-center gap-1.5 ${statusConfig.bg} ${statusConfig.text}`}
                     >
                       <span className={`w-1.5 h-1.5 rounded-full ${statusConfig.dot}`} />
                       {statusConfig.label}
@@ -1065,9 +1053,7 @@ export default function PoliceDashboard() {
                 );
               })}
               {officers.length === 0 && (
-                <div className="text-center py-6 text-slate-500 text-sm">
-                  No police officers currently registered in telemetry.
-                </div>
+                <div className="text-center py-6 text-ink-400 text-sm">No police officers currently registered in telemetry.</div>
               )}
             </div>
           </div>
@@ -1087,14 +1073,13 @@ export default function PoliceDashboard() {
             if (!lng || !lat) return null;
 
             const metric = getVehicleTypeMetric(space, selectedVehicleType);
-            const color = getOccupancyColor(metric.capacityPercent);
             const isCritical = metric.capacityPercent >= 70;
             const markerColor =
               metric.capacityPercent >= 70
-                ? 'bg-rose-600 border-rose-300'
+                ? 'text-signal-full border-signal-full'
                 : metric.capacityPercent >= 30
-                ? 'bg-amber-600 border-amber-300'
-                : 'bg-emerald-600 border-emerald-300';
+                ? 'text-signal-limited border-signal-limited'
+                : 'text-signal-available border-signal-available';
 
             return (
               <Marker
@@ -1109,13 +1094,14 @@ export default function PoliceDashboard() {
               >
                 <div className="relative group cursor-pointer">
                   {isCritical && (
-                    <span className="animate-ping absolute -top-1 -right-1 inline-flex h-3 w-3 rounded-full bg-rose-400 opacity-75" />
+                    <span className="motion-safe:animate-ping absolute -top-1 -right-1 inline-flex h-3 w-3 rounded-full bg-signal-full opacity-75" />
                   )}
 
                   <div
-                    className={`px-2.5 py-1 rounded-full border-2 text-white font-extrabold text-xs shadow-2xl flex items-center gap-1 transition-transform hover:scale-110 ${markerColor}`}
+                    className={`px-2.5 py-1 rounded-full border-2 bg-white font-bold text-xs shadow-card flex items-center gap-1 transition-transform group-hover:scale-110 ${markerColor}`}
                   >
-                    <span>{displayMode === 'occupied' ? `🔴 ${metric.occupied}/${metric.total}` : `🚗 ${metric.available}/${metric.total}`}</span>
+                    {displayMode === 'occupied' ? <MdCancel className="w-3.5 h-3.5" /> : <MdDirectionsCar className="w-3.5 h-3.5" />}
+                    <span className="tabular-nums">{displayMode === 'occupied' ? `${metric.occupied}/${metric.total}` : `${metric.available}/${metric.total}`}</span>
                   </div>
                 </div>
               </Marker>
@@ -1141,9 +1127,9 @@ export default function PoliceDashboard() {
                 }}
               >
                 <div
-                  className={`p-1.5 rounded-full border-2 border-white shadow-xl flex items-center justify-center cursor-pointer transition-transform hover:scale-125 ${statusConfig.bg}`}
+                  className={`p-1.5 rounded-full border-2 border-white shadow-card flex items-center justify-center cursor-pointer transition-transform hover:scale-125 ${statusConfig.dot}`}
                 >
-                  <Shield className={`w-4 h-4 ${statusConfig.text}`} />
+                  <Shield className="w-4 h-4 text-white" />
                 </div>
               </Marker>
             );
@@ -1153,8 +1139,8 @@ export default function PoliceDashboard() {
           {myLocation && (
             <Marker longitude={myLocation.longitude} latitude={myLocation.latitude} anchor="center">
               <div className="relative flex items-center justify-center">
-                <span className="animate-ping absolute inline-flex h-10 w-10 rounded-full bg-blue-400 opacity-75" />
-                <div className="relative bg-blue-600 border-2 border-white rounded-full p-2.5 shadow-xl">
+                <span className="motion-safe:animate-ping absolute inline-flex h-10 w-10 rounded-full bg-brand-400 opacity-75" />
+                <div className="relative bg-brand-500 border-2 border-white rounded-full p-2.5 shadow-card">
                   <LocateFixed className="w-5 h-5 text-white" />
                 </div>
               </div>
@@ -1170,19 +1156,20 @@ export default function PoliceDashboard() {
               onClose={() => setSelectedParking(null)}
               closeOnClick={false}
             >
-              <div className="p-3 bg-slate-900 text-white rounded-xl border border-slate-700 shadow-2xl min-w-[220px]">
-                <div className="flex items-center justify-between mb-2 border-b border-slate-800 pb-2">
+              <div className="p-3 bg-white text-ink rounded-xl border border-line shadow-panel min-w-[220px]">
+                <div className="flex items-center justify-between mb-2 border-b border-line pb-2">
                   <div className="flex items-center gap-2">
-                    <h4 className="font-bold text-sm">{selectedParking.title}</h4>
-                    <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-bold">
+                    <h4 className="font-semibold text-sm">{selectedParking.title}</h4>
+                    <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-paper text-ink-400 font-bold border border-line">
                       {selectedParking.parkingType || 'private'}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setSelectedParking(null)}
-                    className="p-1 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white transition-colors"
+                    className="p-1 hover:bg-paper rounded-lg text-ink-400 hover:text-ink transition-colors"
                     title="Close parking popup"
+                    aria-label="Close parking popup"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -1194,22 +1181,21 @@ export default function PoliceDashboard() {
                   return (
                     <div className="space-y-1.5 text-xs">
                       <div className="flex justify-between">
-                        <span className="text-slate-400">Status:</span>
-                        <span className={`font-bold ${popupColor.text}`}>
-                          {popupMetric.capacityPercent}% Occupied
+                        <span className="text-ink-400">Status:</span>
+                        <span className={`font-bold ${popupColor.text}`}>{popupMetric.capacityPercent}% Occupied</span>
+                      </div>
+
+                      <div className="flex justify-between">
+                        <span className="text-ink-400">{displayMode === 'occupied' ? 'Occupied:' : 'Available:'}</span>
+                        <span className="font-semibold text-ink flex items-center gap-1 tabular-nums">
+                          {displayMode === 'occupied' ? <MdCancel className="w-3.5 h-3.5" /> : <MdDirectionsCar className="w-3.5 h-3.5" />}
+                          {displayMode === 'occupied' ? `${popupMetric.occupied} / ${popupMetric.total} spots` : `${popupMetric.available} / ${popupMetric.total} spots`}
                         </span>
                       </div>
 
                       <div className="flex justify-between">
-                        <span className="text-slate-400">{displayMode === 'occupied' ? 'Occupied:' : 'Available:'}</span>
-                        <span className="font-semibold text-white">
-                          {displayMode === 'occupied' ? `🔴 ${popupMetric.occupied} / ${popupMetric.total} spots` : `🚗 ${popupMetric.available} / ${popupMetric.total} spots`}
-                        </span>
-                      </div>
-
-                      <div className="flex justify-between">
-                        <span className="text-slate-400">Full Time Est:</span>
-                        <span className="font-semibold text-amber-300">
+                        <span className="text-ink-400">Full Time Est:</span>
+                        <span className="font-semibold text-signal-limited">
                           {popupMetric.estimatedFullMinutes && popupMetric.estimatedFullMinutes > 0
                             ? formatPredictionTime(popupMetric.estimatedFullMinutes)
                             : popupMetric.available <= 0
@@ -1219,11 +1205,14 @@ export default function PoliceDashboard() {
                       </div>
 
                       <div className="flex justify-between">
-                        <span className="text-slate-400">Filter:</span>
-                        <span className="font-medium text-slate-300">
-                          {selectedVehicleType === 'all' ? 'All Vehicles'
-                            : selectedVehicleType === 'twoWheeler' ? '2-Wheeler'
-                            : selectedVehicleType === 'fourWheeler' ? '4-Wheeler'
+                        <span className="text-ink-400">Filter:</span>
+                        <span className="font-medium text-ink-600">
+                          {selectedVehicleType === 'all'
+                            ? 'All Vehicles'
+                            : selectedVehicleType === 'twoWheeler'
+                            ? '2-Wheeler'
+                            : selectedVehicleType === 'fourWheeler'
+                            ? '4-Wheeler'
                             : 'Heavy Wheeler'}
                         </span>
                       </div>
@@ -1233,7 +1222,8 @@ export default function PoliceDashboard() {
               </div>
             </Popup>
           )}
-                   {/* Officer Popup */}
+
+          {/* Officer Popup */}
           {selectedOfficer && (
             <Popup
               longitude={selectedOfficer.lastLocation.coordinates[0]}
@@ -1241,28 +1231,29 @@ export default function PoliceDashboard() {
               anchor="bottom"
               onClose={() => setSelectedOfficer(null)}
             >
-              <div className="p-3 bg-slate-900 text-white rounded-xl border border-slate-700 shadow-2xl min-w-[180px]">
-                <div className="flex items-center justify-between mb-2 border-b border-slate-800 pb-2">
+              <div className="p-3 bg-white text-ink rounded-xl border border-line shadow-panel min-w-[180px]">
+                <div className="flex items-center justify-between mb-2 border-b border-line pb-2">
                   <div className="flex items-center gap-2">
-                    <Shield className="w-4 h-4 text-blue-400" />
-                    <h4 className="font-bold text-sm">{selectedOfficer.name}</h4>
+                    <Shield className="w-4 h-4 text-ink-600" />
+                    <h4 className="font-semibold text-sm">{selectedOfficer.name}</h4>
                   </div>
                   <button
                     type="button"
                     onClick={() => setSelectedOfficer(null)}
-                    className="p-1 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white transition-colors"
+                    className="p-1 hover:bg-paper rounded-lg text-ink-400 hover:text-ink transition-colors"
                     title="Close officer popup"
+                    aria-label="Close officer popup"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
                 <div className="flex items-center justify-between text-xs mb-1">
-                  <span className="text-slate-400">Status:</span>
+                  <span className="text-ink-400">Status:</span>
                   <span className={`font-semibold capitalize ${OFFICER_STATUS_COLORS[selectedOfficer.status]?.text}`}>
                     {selectedOfficer.status}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-xs text-slate-400">
+                <div className="flex items-center justify-between text-xs text-ink-400">
                   <span>Last Seen:</span>
                   <span>{formatLastSeen(selectedOfficer.lastLocationAt)}</span>
                 </div>
