@@ -42,7 +42,15 @@ async function resolveReserve(parkingSpace, capacity, config) {
   let reservePercent = parkingSpace.walkInReservePercent;
   let minSlots = 1;
   if (reservePercent === null || reservePercent === undefined) {
-    if (!config) config = await SystemConfig.findOne();
+    // `config` can legitimately BE null (no SystemConfig document exists —
+    // true in this database) as opposed to simply never having been fetched.
+    // `if (!config)` can't tell those apart, since null is falsy — that bug
+    // made every single call re-run SystemConfig.findOne() even when the
+    // caller (getAvailabilityForSpaces) had already fetched it once and
+    // passed the (correctly empty) result down. Checking `undefined`
+    // specifically is what makes "caller already resolved this, even to
+    // null" distinguishable from "caller never fetched it, please do so."
+    if (config === undefined) config = await SystemConfig.findOne();
     reservePercent = config ? config.globalWalkInReservePercent : 10;
     minSlots = config ? config.globalWalkInReserveMinSlots : 1;
   }

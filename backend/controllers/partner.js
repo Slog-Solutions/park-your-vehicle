@@ -7,6 +7,7 @@ import ParkingSpace from '../models/ParkingSpace.js';
 import User from '../models/User.js';
 import PartnerIdempotency from '../models/PartnerIdempotency.js';
 import PartnerWebhookSubscription from '../models/PartnerWebhookSubscription.js';
+import SystemConfig from '../models/SystemConfig.js';
 import { getAvailability } from '../services/availabilityService.js';
 
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || '';
@@ -194,6 +195,9 @@ export const getPartnerParkingSpaces = async (req, res) => {
     const parsedEnd = endTime ? new Date(endTime) : null;
 
     const hasWindow = parsedStart && parsedEnd && parsedEnd > parsedStart;
+    // Fetched once for the whole list instead of once per space — see
+    // availabilityService.js's resolveReserve for the N+1 this avoids.
+    const config = await SystemConfig.findOne();
     const out = [];
     for (const p of items) {
       const totalSpots = toNum(p.totalSpots, 1);
@@ -202,6 +206,7 @@ export const getPartnerParkingSpaces = async (req, res) => {
       const avail = await getAvailability(p, {
         start: hasWindow ? parsedStart : undefined,
         end: hasWindow ? parsedEnd : undefined,
+        config,
       });
       const availableSpots = avail ? avail.availableForWalkIn : totalSpots;
       if (onlyAvailable === 'true' && availableSpots <= 0) continue;
