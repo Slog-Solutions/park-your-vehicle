@@ -22,6 +22,29 @@
 
 import express from 'express';
 import { protect } from '../middleware/auth.js';
+import { validate } from '../middleware/validation.js';
+import { z } from 'zod';
+import { objectIdSchema } from '../schemas/common/objectId.js';
+import {
+  holdSlotBodySchema,
+  releaseSlotParamsSchema,
+  createBookingBodySchema,
+  createWalkInBodySchema,
+  generateOtpParamsSchema,
+  verifyOtpSchema,
+  verifySecondOtpSchema,
+  getSellerCheckoutReadinessParamsSchema,
+  updateBookingStatusSchema,
+  deleteBookingSchema,
+  extendBookingSchema,
+  updatePaymentStatusSchema,
+  addVehicleBodySchema,
+  deleteVehicleParamsSchema,
+  passCheckBodySchema,
+  getPassHistoryParamsSchema,
+  getBookingByIdParamsSchema,
+  forceCheckoutParamsSchema
+} from '../schemas/booking/index.js';
 import {
   createBooking,
   createSellerWalkInBooking,
@@ -53,51 +76,51 @@ import Booking from '../models/Booking.js';
 const router = express.Router();
 
 // Booking CRUD & listing
-router.post('/hold-slot', protect, holdSlot);
-router.delete('/hold-slot/:id', protect, releaseSlot);
+router.post('/hold-slot', protect, validate({ body: holdSlotBodySchema }), holdSlot);
+router.delete('/hold-slot/:id', protect, validate({ params: releaseSlotParamsSchema }), releaseSlot);
 
 // Registered before the generic '/:id' GET route further below — 'overdue'
 // would otherwise be swallowed as an :id value.
 router.get('/overdue', protect, getOverdueBookings);
 
-router.post('/', protect, createBooking);
-router.post('/seller/walk-in', protect, createSellerWalkInBooking);
-router.post('/seller/:id/otp/send', protect, (req, res, next) => {
+router.post('/', protect, validate({ body: createBookingBodySchema }), createBooking);
+router.post('/seller/walk-in', protect, validate({ body: createWalkInBodySchema }), createSellerWalkInBooking);
+router.post('/seller/:id/otp/send', protect, validate({ params: generateOtpParamsSchema }), (req, res, next) => {
   console.log('[booking-route] legacy seller otp/send hit', {
     bookingId: req.params.id,
     userId: req.user?._id?.toString?.(),
   });
   return sendSellerCheckoutOtp(req, res, next);
 });
-router.post('/seller/:id/checkin-otp/send', protect, sendSellerCheckinOtp);
-router.post('/seller/:id/checkin-otp/verify', protect, verifyOTP);
-router.get('/seller/:id/checkout-readiness', protect, getSellerCheckoutReadiness);
-router.post('/seller/:id/checkout-otp/send', protect, sendSellerCheckoutOtp);
-router.post('/seller/:id/checkout-otp/verify', protect, verifySecondOtp);
+router.post('/seller/:id/checkin-otp/send', protect, validate({ params: generateOtpParamsSchema }), sendSellerCheckinOtp);
+router.post('/seller/:id/checkin-otp/verify', protect, validate(verifyOtpSchema), verifyOTP);
+router.get('/seller/:id/checkout-readiness', protect, validate({ params: getSellerCheckoutReadinessParamsSchema }), getSellerCheckoutReadiness);
+router.post('/seller/:id/checkout-otp/send', protect, validate({ params: generateOtpParamsSchema }), sendSellerCheckoutOtp);
+router.post('/seller/:id/checkout-otp/verify', protect, validate(verifySecondOtpSchema), verifySecondOtp);
 router.get('/my-bookings', protect, getMyBookings);
 router.get('/provider-bookings', protect, getProviderBookings);
 
 // OTP endpoints
-router.post('/:id/generate-otp', protect, generateOTP);
-router.post('/:id/verify-otp', protect, verifyOTP);
-router.post('/:id/verify-second-otp', protect, verifySecondOtp);
+router.post('/:id/generate-otp', protect, validate({ params: generateOtpParamsSchema }), generateOTP);
+router.post('/:id/verify-otp', protect, validate(verifyOtpSchema), verifyOTP);
+router.post('/:id/verify-second-otp', protect, validate(verifySecondOtpSchema), verifySecondOtp);
 
 // Status route
-router.put('/:id/status', protect, updateBookingStatus);
+router.put('/:id/status', protect, validate(updateBookingStatusSchema), updateBookingStatus);
 
 // Single booking, cancel (DELETE) — frontend calls DELETE /api/booking/:bookingId with body { refundPercent }
 
-router.delete('/:bookingId', protect, deleteById);
+router.delete('/:bookingId', protect, validate(deleteBookingSchema), deleteById);
 
 // Extend route (payment flow may call this, kept for compatibility)
-router.post('/:id/extend', protect, extendBooking);
+router.post('/:id/extend', protect, validate(extendBookingSchema), extendBooking);
 
 // Explicit, human-confirmed "the car has actually left" action for a booking
 // stuck 'overdue' — never automatic (see controllers/overdue.js for why).
-router.post('/:id/force-checkout', protect, forceCheckoutBooking);
+router.post('/:id/force-checkout', protect, validate({ params: forceCheckoutParamsSchema }), forceCheckoutBooking);
 
 // Payment status update (Secured & Hardened)
-router.put("/:id/update-payment-status", protect, async (req, res) => {
+router.put("/:id/update-payment-status", protect, validate(updatePaymentStatusSchema), async (req, res) => {
   const { id } = req.params;
   const { paymentStatus } = req.body;
 
@@ -132,7 +155,7 @@ router.put("/:id/update-payment-status", protect, async (req, res) => {
 });
 
 // Vehicle routes kept as-is in original file (if needed)
-router.post('/add-vehicle', protect, async (req, res) => {
+router.post('/add-vehicle', protect, validate({ body: addVehicleBodySchema }), async (req, res) => {
   const {
     make,
     model,
@@ -258,9 +281,9 @@ router.get('/data/vehicles', protect, async (req, res) => {
 //     console.log(error);
 //     res.status(500).json({ message: 'Server error.', error: error.message });
 //   }
-// });
+// // });
 
-router.delete('/data/vehicles/:vehicleId', protect, async (req, res) => {
+router.delete('/data/vehicles/:vehicleId', protect, validate({ params: deleteVehicleParamsSchema }), async (req, res) => {
   const { vehicleId } = req.params;
 
   try {
@@ -318,16 +341,16 @@ router.delete('/data/vehicles/:vehicleId', protect, async (req, res) => {
 router.get('/get-user-pass', protect, getMyAllPasses)
 
 // for pass detail- work for buyer
-router.get('/user-pass-details/:id',protect, getMyPassDetails)
+router.get('/user-pass-details/:id',protect, validate({ params: z.object({ id: objectIdSchema }) }), getMyPassDetails)
 
 //for seller
 router.get("/seller/pass-booking-data",protect,getProviderPassBookings)
 
 // it give only history for seller
-router.get('/seller/pass-history/:id',protect,getPassHistory)
-router.post('/seller/pass-check-in', protect, passCheckin)
-router.post('/seller/pass-check-out',protect, passCheckOut)
+router.get('/seller/pass-history/:id',protect, validate({ params: getPassHistoryParamsSchema }), getPassHistory)
+router.post('/seller/pass-check-in', protect, validate({ body: passCheckBodySchema }), passCheckin)
+router.post('/seller/pass-check-out',protect, validate({ body: passCheckBodySchema }), passCheckOut)
 
-router.get('/:id', protect, getBookingById);
+router.get('/:id', protect, validate({ params: getBookingByIdParamsSchema }), getBookingById);
 
 export default router;

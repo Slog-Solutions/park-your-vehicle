@@ -15,6 +15,7 @@ import StatePricing from "@/pages/superadmin/StatePricing";
 import MakeCaptain from "@/pages/superadmin/MakeCaptain";
 import Notification from "@/pages/Notification";
 import Partners from "@/pages/superadmin/Partners";
+import AnalyticsDashboard from "@/components/superadmin/Analytics/Dashboard";
 
 export default function SuperAdminDashboard() {
   const [activeTab, setActiveTab] = useState("dashboard");
@@ -49,6 +50,8 @@ export default function SuperAdminDashboard() {
         return <Notification />;
       case "partners":
         return <Partners />;
+      case "analytics":
+        return <AnalyticsDashboard />;
       default:
         return <Dashboard />;
     }

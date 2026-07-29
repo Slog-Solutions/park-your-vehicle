@@ -51,8 +51,24 @@
 
 
 import express from 'express';
-import { body } from 'express-validator';
- // use your auth middleware
+import { validate } from '../middleware/validation.js';
+import {
+  registerSchema,
+  loginSchema,
+  googleAuthSchema,
+  firebaseLoginSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+  verifyEmailSchema,
+  resendVerificationSchema,
+  setOnlineStatusSchema,
+  updateProfileSchema,
+  sendPhoneOtpSchema,
+  verifyPhoneOtpSchema,
+  onboardingSchema,
+  selectRoleSchema,
+  saveDeviceSchema
+} from '../schemas/auth/index.js';
 import { acceptTerms, appleLogin, deleteAccount, getMyOnboarding, onBoarding, requestOnboardingUpdate, sendPhoneOtpLogin, updateProfile, verifyPhoneOtpLogin } from '../controllers/auth.js';
 import { sendPhoneOtp, verifyPhoneOtp } from '../controllers/auth.js';
 import {
@@ -75,54 +91,38 @@ import OneSignalService from '../services/OneSignalService.js';
 
 const router = express.Router();
 
-router.post(
-  '/register',
-  [
-    body('name').notEmpty().withMessage('Name is required'),
-    body('email').isEmail().withMessage('Please include a valid email'),
-    body('password')
-      .isLength({ min: 6 })
-      .withMessage('Password must be at least 6 characters'),
-  ],
-  register
-);
-
-router.post(
-  '/login',
-  [
-    body('email').isEmail().withMessage('Please include a valid email'),
-    body('password').exists().withMessage('Password is required'),
-  ],
-  login
-);
-
-router.post('/google', googleAuth);
-router.post('/firebase-login',firebaseLogin)
+router.post('/register', validate({ body: registerSchema }), register);
+router.post('/login', validate({ body: loginSchema }), login);
+router.post('/google', validate({ body: googleAuthSchema }), googleAuth);
+router.post('/firebase-login', validate({ body: firebaseLoginSchema }), firebaseLogin);
 router.get('/me', protect, getMe);
-router.post('/forgot-password', forgotPassword);
-router.post('/reset-password/:token', resetPassword);
-router.get('/verify-email/:token', verifyEmail);
-router.post('/resend-verification', resendVerification);
-router.patch('/online', protect, setOnlineStatus);
-router.patch('/me', protect, updateProfile);
-router.patch('/me', protect, updateProfile);
-router.post('/send-phone-otp',protect,  sendPhoneOtp);
-router.post('/verify-phone-otp', protect, verifyPhoneOtp);
-//for otp verification while direct booking
-router.post('/send-otp-login',sendPhoneOtpLogin)
-router.post('/verify-phone-otp-login', verifyPhoneOtpLogin)
+router.post('/forgot-password', validate({ body: forgotPasswordSchema }), forgotPassword);
+router.post('/reset-password/:token', validate({ body: resetPasswordSchema.shape.body, params: resetPasswordSchema.shape.params }), resetPassword);
+router.get('/verify-email/:token', validate({ params: verifyEmailSchema.shape.params }), verifyEmail);
+router.post('/resend-verification', validate({ body: resendVerificationSchema }), resendVerification);
+router.patch('/online', protect, validate({ body: setOnlineStatusSchema }), setOnlineStatus);
+router.patch('/me', protect, validate({ body: updateProfileSchema }), updateProfile);
+router.post('/send-phone-otp', protect, validate({ body: sendPhoneOtpSchema }), sendPhoneOtp);
+router.post('/verify-phone-otp', protect, validate({ body: verifyPhoneOtpSchema }), verifyPhoneOtp);
+router.post('/send-otp-login', validate({ body: sendPhoneOtpSchema }), sendPhoneOtpLogin);
+router.post('/verify-phone-otp-login', validate({ body: verifyPhoneOtpSchema }), verifyPhoneOtpLogin);
 
-router.post("/onboarding",protect,upload.fields([{ name: "aadharFront", maxCount: 1 },{ name: "aadharBack", maxCount: 1 },{ name: "picture", maxCount: 1 }]),onBoarding);
-router.get('/get-onboarding',protect,getMyOnboarding)
-router.post("/onboarding/request-update", protect, requestOnboardingUpdate);
-router.post("/accepet-term",protect,acceptTerms)
+router.post(
+  "/onboarding",
+  protect,
+  upload.fields([{ name: "aadharFront", maxCount: 1 },{ name: "aadharBack", maxCount: 1 },{ name: "picture", maxCount: 1 }]),
+  validate({ body: onboardingSchema }),
+  onBoarding
+);
+router.get('/get-onboarding', protect, getMyOnboarding);
+router.post("/onboarding/request-update", protect, validate({ body: onboardingSchema }), requestOnboardingUpdate);
+router.post("/accepet-term", protect, acceptTerms);
 router.post("/apple-login", appleLogin);
 router.delete("/delete-account", protect, deleteAccount);
-router.post('/select-role', protect, selectRole);
-
+router.post('/select-role', protect, validate({ body: selectRoleSchema }), selectRole);
 
 // ✅ Save device info (FCM + OneSignal)
-router.post("/save-device", protect, saveDeviceToken);
+router.post("/save-device", protect, validate({ body: saveDeviceSchema }), saveDeviceToken);
 
 router.get("/test-onesignal", async (req, res) => {
   try {

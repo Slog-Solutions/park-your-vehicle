@@ -37,6 +37,8 @@
 import express from 'express';
 import { adminOnly, protect } from '../middleware/auth.js';
 import { submitKYC, getKYCStatus, getAllKYCSubmissions,approveKYCSubmission} from '../controllers/kyc.js';
+import { validate } from '../middleware/validation.js';
+import { submitKycSchema, approveKycSchema } from '../schemas/kyc/index.js';
 import multer from 'multer';
 
 const storage = multer.memoryStorage();
@@ -47,11 +49,11 @@ const upload = multer({
 
 const router = express.Router();
 
-router.post('/', protect, upload.single('idDocument'), submitKYC);
+router.post('/', protect, upload.single('idDocument'), validate({ body: submitKycSchema }), submitKYC);
 router.get('/status', protect, getKYCStatus);
 
 router.get('/admin', protect,adminOnly, getAllKYCSubmissions);
 // router.put('/admin/update-kyc-status',protect, updateKYCStatus);
-router.post('/admin/approve/:selectedKycId', protect,approveKYCSubmission);
+router.post('/admin/approve/:selectedKycId', protect, validate(approveKycSchema), approveKYCSubmission);
 
 export default router;    
