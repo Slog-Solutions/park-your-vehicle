@@ -2,7 +2,7 @@
 import React from "react";
 import { Route } from "react-router-dom";
 import ProtectedRoute from "@/components/ProtectedRoute";
-import ProviderBookings from "@/pages/ProivderBookings";
+import ProviderBookings from "@/pages/ProviderBookings";
 import RegisterParking from "@/pages/RegisterParking";
 import Dash from "@/Dash";
 import Profile from "@/pages/Profile";

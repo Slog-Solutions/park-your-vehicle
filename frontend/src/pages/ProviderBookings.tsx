@@ -1,4 +1,4 @@
-// frontend/src/pages/ProivderBookings.tsx
+// frontend/src/pages/ProviderBookings.tsx
 import React, { useEffect, useState } from 'react';
 import { 
   Calendar,

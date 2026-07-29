@@ -11,7 +11,7 @@ import { Menu } from 'lucide-react';
 import Requests from '@/pages/Requests';
 import LoadingScreen from '@/pages/LoadingScreen';
 import { Provider, Booking } from '@/types/index';
-import { ProviderDashboard } from '@/components/dashboard/Deatils';
+import { ProviderDashboard } from '@/components/dashboard/Details';
 import { Profile } from '@/components/dashboard/Profile';
 
 import RegisterParking from '@/pages/RegisterParking';

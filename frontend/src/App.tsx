@@ -37,7 +37,7 @@ const RegisterParking = React.lazy(() => import("@/pages/RegisterParking"));
 const AdminPanel = React.lazy(() => import("@/pages/Admin"));
 const VehicleDetails = React.lazy(() => import("@/pages/VehicleDetails"));
 const MyBookings = React.lazy(() => import("@/components/parking/MyBookings"));
-const ProviderBookings = React.lazy(() => import("@/pages/ProivderBookings"));
+const ProviderBookings = React.lazy(() => import("@/pages/ProviderBookings"));
 const AddVehicle = React.lazy(() => import("@/pages/AddVechicle"));
 const VehicleList = React.lazy(() => import("@/pages/VehicleList"));
 const TrackNowPage = React.lazy(() => import("@/components/parking/TrackNowPage"));
