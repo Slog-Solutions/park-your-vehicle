@@ -1,13 +1,13 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useSupport } from "./context/SupportContext";
-import TicketList from "./ticket/TicketList";
-import CreateTicket from "./ticket/CreateTicket";
-import ChatWindow from "./chat/ChatWindow";
-import AiChatWindow from "./chat/AiChatWindow";
-import { useAuth } from "../context/AuthContext";
-import { useRole } from "../context/RoleContext";
-import HelpSupport from "../components/dashboard/HelpSupport";
+import { useSupport } from "@/features/support-chat/context/SupportContext";
+import TicketList from "@/features/ticket/components/TicketList";
+import CreateTicket from "@/features/ticket/components/CreateTicket";
+import ChatWindow from "@/features/support-chat/components/ChatWindow";
+import AiChatWindow from "@/features/ai-chat/components/AiChatWindow";
+import { useAuth } from "@/context/AuthContext";
+import { useRole } from "@/context/RoleContext";
+import HelpSupport from "@/components/dashboard/HelpSupport";
 
 type ViewType = "list" | "create" | "chat" | "ai-chat" | "ticket-list";
 

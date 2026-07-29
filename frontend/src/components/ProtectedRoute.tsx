@@ -1,6 +1,6 @@
 import { Navigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import GuestLoginPlaceholder from './GuestLoginPlaceholder';
+import { useAuth } from '@/context/AuthContext';
+import GuestLoginPlaceholder from '@/components/GuestLoginPlaceholder';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;

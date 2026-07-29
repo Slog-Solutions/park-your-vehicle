@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
-import LoadingScreen from '../../pages/LoadingScreen';
-import parkingService from '../../services/parking.service';
-import SlotManagementModal from './SlotManagementModal';
+import LoadingScreen from '@/pages/LoadingScreen';
+import parkingService from '@/services/parking.service';
+import SlotManagementModal from '@/components/dashboard/SlotManagementModal';
 import {
   MapPin,
   Star,
@@ -23,11 +23,11 @@ import {
   Sparkles,
   Edit3,
 } from 'lucide-react';
-import { SpaceEditModal } from '../../card/admin/UserCard';
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '../ui/card';
-import { Badge } from '../ui/badge';
-import { Button } from '../ui/button';
-import { Dialog } from '../ui/dialog';
+import { SpaceEditModal } from "@/features/admin";
+import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
 
 interface Location {
   _id: string;

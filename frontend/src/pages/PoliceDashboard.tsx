@@ -29,10 +29,10 @@ import {
   MdCheckCircle,
   MdCancel,
 } from 'react-icons/md';
-import api from '../utils/api';
-import { env } from '../config/env';
-import { useAuth } from '../context/AuthContext';
-import { useOfficerGPS } from '../hooks/useOfficerGPS';
+import api from '@/utils/api';
+import { env } from '@/config/env';
+import { useAuth } from '@/context/AuthContext';
+import { useOfficerGPS } from '@/hooks/useOfficerGPS';
 
 interface VehicleBreakdown {
   total: number;

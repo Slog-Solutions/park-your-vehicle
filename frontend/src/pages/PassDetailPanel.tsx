@@ -5,8 +5,8 @@ import {
   LogIn, LogOut, QrCode, RefreshCw, ScanLine, Timer, Wallet,
 } from 'lucide-react';
 import axios from 'axios';
-import { useSocket } from '../context/SocketContext';
-import { capitalize, fmtAddress, getStatusColor, getStatusLabel, UserPassSummary } from './passShared';
+import { useSocket } from '@/context/SocketContext';
+import { capitalize, fmtAddress, getStatusColor, getStatusLabel, UserPassSummary } from '@/pages/passShared';
 
 function StatusDot({ color, label }: { color: string; label: string }) {
   return (

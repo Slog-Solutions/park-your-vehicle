@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { authService } from '../services/auth.service';
+import { authService } from '@/services/auth.service';
 import { toast } from 'react-toastify';
-import { useAuth } from '../context/AuthContext';
-import { phoneSchema } from '../schemas';
+import { useAuth } from '@/context/AuthContext';
+import { phoneSchema } from '@/schemas/index';
 
 export default function PhoneVerifyModal({ open, onClose }: { open: boolean; onClose: ()=>void }) {
   const [step, setStep] = useState<'enter'|'code'>('enter');

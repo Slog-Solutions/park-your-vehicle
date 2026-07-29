@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { deleteAccountSchema, DeleteAccountInput } from "../schemas";
+import { deleteAccountSchema, DeleteAccountInput } from "@/schemas/index";
 
 export default function DeleteAccount() {
   const [submitted, setSubmitted] = useState(false);

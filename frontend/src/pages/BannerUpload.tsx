@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import api from "../utils/api";
+import api from "@/utils/api";
 import { Upload, Trash2, Image, Sparkles, Check, AlertCircle, RefreshCw, Layers } from "lucide-react";
 
 interface BannerItem {

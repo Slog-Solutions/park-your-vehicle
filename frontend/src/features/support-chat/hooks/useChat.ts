@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { chatApi } from "../services/api";
+import { chatApi } from "@/features/support-chat/services/supportChatApi";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { KYCFormData } from '../../types/kyc';
+import { KYCFormData } from '@/types/kyc';
 import { MdLocationOn, MdApartment, MdMap, MdLocalPostOffice, MdPublic } from 'react-icons/md';
 
 interface Props {

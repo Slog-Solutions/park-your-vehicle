@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import api from "../utils/api";
+import api from "@/utils/api";
 import { Send, Bell, User, CheckCircle2, AlertCircle, Sparkles } from "lucide-react";
 
 interface UserItem {

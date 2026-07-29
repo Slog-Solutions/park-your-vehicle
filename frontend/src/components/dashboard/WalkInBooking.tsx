@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import api from "../../utils/api";
+import api from "@/utils/api";
 import { MapPin, Car, Users, CheckCircle, ChevronRight, ParkingCircle } from "lucide-react";
 
 interface Space {

@@ -3,10 +3,10 @@ import { toast } from 'react-toastify';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { KeyRound, Mail, ArrowLeft } from 'lucide-react';
-import SEO from '../components/SEO';
+import SEO from '@/components/SEO';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { forgotPasswordSchema, ForgotPasswordInput } from '../schemas';
+import { forgotPasswordSchema, ForgotPasswordInput } from '@/schemas/index';
 
 export default function ForgotPassword() {
   const [loading, setLoading] = useState(false);

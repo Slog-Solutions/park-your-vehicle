@@ -4,7 +4,7 @@ import {
   getBookingChatConversation,
   markBookingChatAsRead,
   postBookingChatMessage,
-} from "../services/api";
+} from "@/features/booking-chat/services/bookingChatApi";
 import {
   getBookingChatSocket,
   joinBookingChatRoom,
@@ -12,8 +12,8 @@ import {
   markBookingChatReadViaSocket,
   onBookingChatError,
   onBookingChatMessage,
-} from "../services/socket";
-import type { BookingChatMessage, BookingChatRole, BookingChatUser } from "../types";
+} from "@/features/booking-chat/services/bookingChatSocket";
+import type { BookingChatMessage, BookingChatRole, BookingChatUser } from "@/features/booking-chat/types/types";
 
 interface BookingChatModalProps {
   isOpen: boolean;

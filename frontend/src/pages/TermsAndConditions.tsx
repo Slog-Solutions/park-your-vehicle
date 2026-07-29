@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileText, ChevronDown } from 'lucide-react';
-import api from '../utils/api';
+import api from '@/utils/api';
 import { toast } from 'react-toastify';
-import { useAuth } from '../context/AuthContext';
-import { useRole } from '../context/RoleContext';
-import SEO from '../components/SEO';
+import { useAuth } from '@/context/AuthContext';
+import { useRole } from '@/context/RoleContext';
+import SEO from '@/components/SEO';
 import { MdArrowBackIosNew } from 'react-icons/md';
 
 export default function TermsAndConditions() {

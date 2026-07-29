@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { toast } from 'react-toastify';
-import api from '../../utils/api';
-import { termsSchema } from '../../schemas';
-import RichTextEditor from '../../components/superadmin/RichTextEditor';
+import api from '@/utils/api';
+import { termsSchema } from '@/schemas/index';
+import RichTextEditor from '@/components/superadmin/RichTextEditor';
 import {
   FileText,
   Save,

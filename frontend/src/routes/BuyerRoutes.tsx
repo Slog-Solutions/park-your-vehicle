@@ -1,10 +1,10 @@
 // BuyerRoutes.tsx
 import React from "react";
 import { Route } from "react-router-dom";
-import ProtectedRoute from "../components/ProtectedRoute";
-import MyBookings from "../components/parking/MyBookings";
-import Profile from "../pages/Profile";
-import KYC from "../pages/KYC";
+import ProtectedRoute from "@/components/ProtectedRoute";
+import MyBookings from "@/components/parking/MyBookings";
+import Profile from "@/pages/Profile";
+import KYC from "@/pages/KYC";
 
 export const buyerRoutes = [
   <Route key="bookings" path="/bookings" element={<ProtectedRoute guestPlaceholder><MyBookings /></ProtectedRoute>} />,

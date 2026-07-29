@@ -1,6 +1,6 @@
 // src/components/parking/ParkingSpaceList.tsx
 import React, { useEffect, useState } from 'react';
-import { ParkingSpace } from '../../types/parking';
+import { ParkingSpace } from '@/types/parking';
 import {
   FaStar,
   FaMapMarkerAlt,

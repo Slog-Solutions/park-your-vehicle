@@ -1,5 +1,5 @@
 import { io, Socket } from "socket.io-client";
-import type { BookingChatMessage, BookingChatUser } from "../types";
+import type { BookingChatMessage, BookingChatUser } from "@/features/booking-chat/types/types";
 
 let socket: Socket | null = null;
 let activeUserId: string | null = null;

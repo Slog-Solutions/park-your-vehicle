@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
-import SEO from '../components/SEO';
-import { BreadcrumbSchema } from '../components/SchemaMarkup';
+import SEO from '@/components/SEO';
+import { BreadcrumbSchema } from '@/components/SchemaMarkup';
 import {
   ArrowRight,
   BatteryCharging,
@@ -26,43 +26,43 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { useSupport } from '../chatsupport/context/SupportContext';
-import { GeocodingResult } from '../utils/geocoding';
-import api from '../utils/api';
-import { useAuth } from '../context/AuthContext';
-import { useMapContext } from '../context/MapContext';
-import { SearchOverlay } from './SearchOverlayProps';
-import PassesOverlay from './PassesOverlay';
+import { useSupport } from "@/features/support-chat";
+import { GeocodingResult } from '@/utils/geocoding';
+import api from '@/utils/api';
+import { useAuth } from '@/context/AuthContext';
+import { useMapContext } from '@/context/MapContext';
+import { SearchOverlay } from '@/pages/SearchOverlayProps';
+import PassesOverlay from '@/pages/PassesOverlay';
 
-import image1 from '../assest/1.jpg';
-import image2 from '../assest/2.jpg';
-import image3 from '../assest/3.jpg';
-import image4 from '../assest/4.jpg';
-import image5 from '../assest/5.jpg';
-import image6 from '../assest/6.jpg';
+import image1 from '@/assest/1.jpg';
+import image2 from '@/assest/2.jpg';
+import image3 from '@/assest/3.jpg';
+import image4 from '@/assest/4.jpg';
+import image5 from '@/assest/5.jpg';
+import image6 from '@/assest/6.jpg';
 
-import affordable from '../assest/affordable.jpg';
-import easyBooking from '../assest/easy-booking.jpg';
-import navImg from '../assest/navigation.jpg';
-import parkingSpot from '../assest/parking-spot.jpg';
-import realTime from '../assest/real-time.jpg';
-import securePark from '../assest/secure-parking.jpg';
-import feature1 from '../assest/feature1.jpg';
-import feature4 from '../assest/feature4.jpg';
-import feature5 from '../assest/feature5.jpg';
+import affordable from '@/assest/affordable.jpg';
+import easyBooking from '@/assest/easy-booking.jpg';
+import navImg from '@/assest/navigation.jpg';
+import parkingSpot from '@/assest/parking-spot.jpg';
+import realTime from '@/assest/real-time.jpg';
+import securePark from '@/assest/secure-parking.jpg';
+import feature1 from '@/assest/feature1.jpg';
+import feature4 from '@/assest/feature4.jpg';
+import feature5 from '@/assest/feature5.jpg';
 
-import offerBanner1 from '../assest/offer_banner.webp';
-import offerBanner2 from '../assest/offer_banner2.webp';
+import offerBanner1 from '@/assest/offer_banner.webp';
+import offerBanner2 from '@/assest/offer_banner2.webp';
 
-import icoBookParking from '../assest/book_parking.png';
-import icoKyc from '../assest/kyc.png';
-import icoCurrentLoc from '../assest/current_location.png';
-import icoOffers from '../assest/offers.png';
-import icoMyVehicles from '../assest/my_vehicles.png';
-import icoTicket from '../assest/ticket.png';
-import icoRate from '../assest/rate.png';
-import icoProfile from '../assest/profile.png';
-import appLogo from '../assest/app_logo.png';
+import icoBookParking from '@/assest/book_parking.png';
+import icoKyc from '@/assest/kyc.png';
+import icoCurrentLoc from '@/assest/current_location.png';
+import icoOffers from '@/assest/offers.png';
+import icoMyVehicles from '@/assest/my_vehicles.png';
+import icoTicket from '@/assest/ticket.png';
+import icoRate from '@/assest/rate.png';
+import icoProfile from '@/assest/profile.png';
+import appLogo from '@/assest/app_logo.png';
 
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 

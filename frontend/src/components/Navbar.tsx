@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "@/context/AuthContext";
 import {
   LogOut,
   User as UserIcon,
@@ -10,7 +10,7 @@ import {
   Shield,
 } from "lucide-react";
 import { MdCalendarMonth, MdDashboard, MdHome, MdMap, MdPerson } from "react-icons/md";
-import { useRole } from "../context/RoleContext";
+import { useRole } from "@/context/RoleContext";
 
 
 // Vite serves files from public/ at the root path — use the root path instead of importing from /public
@@ -496,7 +496,7 @@ export default function Navbar() {
 
 // import React, { useState, useEffect, useRef } from "react";
 // import { Link, useLocation, useNavigate } from "react-router-dom";
-// import { useAuth } from "../context/AuthContext";
+// import { useAuth } from "@/context/AuthContext";
 // import {
 //   LogOut,
 //   User as UserIcozzn,
@@ -507,7 +507,7 @@ export default function Navbar() {
 //   Map,
 //   ArrowLeftRight,
 // } from "lucide-react";
-// import { useRole } from "../context/RoleContext";
+// import { useRole } from "@/context/RoleContext";
 
 // const logoUrl = "/Park_your_Vehicle_log.png";
 

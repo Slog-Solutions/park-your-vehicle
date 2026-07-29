@@ -1,17 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '@/context/AuthContext';
 import { toast } from 'react-toastify';
-import SEO from '../components/SEO';
+import SEO from '@/components/SEO';
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
-import { auth } from "../firebase";
+import { auth } from "@/firebase";
 import { LockKeyhole, Eye, EyeOff, Sparkles, ShieldCheck, Car, MapPin, ArrowRight } from 'lucide-react';
 import { FcGoogle } from "react-icons/fc";
-import appLogo from '../assest/app_logo.png';
-import feature1 from '../assest/feature1.jpg';
+import appLogo from '@/assest/app_logo.png';
+import feature1 from '@/assest/feature1.jpg';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { loginSchema, LoginInput } from '../schemas';
+import { loginSchema, LoginInput } from '@/schemas/index';
 
 export default function Login() {
   const [loading, setLoading] = useState(false);

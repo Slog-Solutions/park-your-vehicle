@@ -6,9 +6,9 @@ import {
   MdDirectionsCar, MdLocalParking, MdDeleteOutline, MdRefresh,
   MdErrorOutline,
 } from 'react-icons/md';
-import { parkingService } from '../services/parking.service';
-import { ParkingSpace } from '../types/parking';
-import { useAuth } from '../context/AuthContext';
+import { parkingService } from '@/services/parking.service';
+import { ParkingSpace } from '@/types/parking';
+import { useAuth } from '@/context/AuthContext';
 
 const FAV_KEY = 'fav_space_ids';
 

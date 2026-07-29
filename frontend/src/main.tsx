@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { HelmetProvider } from 'react-helmet-async';
-import { envSchema } from './schemas/env.schema';
+import { envSchema } from '@/schemas/env.schema';
 
 // Validate environment variables on startup, visibly but non-fatally.
 // A missing/misconfigured value (e.g. no Mapbox token in a fresh dev
@@ -11,7 +11,7 @@ if (!envCheck.success) {
   console.warn('[env] Some environment variables are missing or invalid — related features may not work:', envCheck.error.issues);
 }
 
-import App from './App.tsx';
+import App from '@/App';
 import './index.css';
 
 /**

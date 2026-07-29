@@ -1,8 +1,8 @@
 // src/context/AuthContext.tsx
 import React, { createContext, useContext, useReducer, useEffect } from 'react';
-import { AuthState, User } from '../types/auth';
-import { authService } from '../services/auth.service';
-import api from '../utils/api';
+import { AuthState, User } from '@/types/auth';
+import { authService } from '@/services/auth.service';
+import api from '@/utils/api';
 
 interface AuthContextType extends AuthState {
   login: (email: string, password: string) => Promise<void>;

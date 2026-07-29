@@ -10,9 +10,9 @@ import { FiMinus, FiPlus, FiInfo } from 'react-icons/fi';
 import DatePicker from 'react-datepicker';
 const ReactDatePicker = (DatePicker as any).default || DatePicker;
 import 'react-datepicker/dist/react-datepicker.css';
-import HoldModal from '../components/parking/HoldModal';
-import parkingService from '../services/parking.service';
-import { phoneSchema } from '../schemas';
+import HoldModal from '@/components/parking/HoldModal';
+import parkingService from '@/services/parking.service';
+import { phoneSchema } from '@/schemas/index';
 
 // ─── constants ────────────────────────────────────────────────────────────────
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import * as msg from '../utils/validationMessages';
-import * as consts from '../constants/validation';
+import * as msg from '@/utils/validationMessages';
+import * as consts from '@/constants/validation';
 
 export const requiredString = (message = msg.REQUIRED_FIELD) =>
   z.string()

@@ -4,11 +4,11 @@ import { useNavigate } from 'react-router-dom';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { FaLocationArrow, FaParking } from 'react-icons/fa';
 import { MdDirectionsCar, MdLocationOn, MdMyLocation } from 'react-icons/md';
-import SEO from '../SEO';
-import { parkingService } from '../../services/parking.service';
-import LoadingScreen from '../../pages/LoadingScreen';
-import { useSocket } from '../../context/SocketContext';
-import { ParkingSpace } from '../../types/parking';
+import SEO from '@/components/SEO';
+import { parkingService } from '@/services/parking.service';
+import LoadingScreen from '@/pages/LoadingScreen';
+import { useSocket } from '@/context/SocketContext';
+import { ParkingSpace } from '@/types/parking';
 
 type ParkingLike = ParkingSpace & {
   title?: string;

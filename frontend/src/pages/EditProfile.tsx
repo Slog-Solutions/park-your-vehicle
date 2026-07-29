@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, User, MapPin, CreditCard, AlignLeft, Building2, Map, Hash, Sparkles, Check } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import api from '../utils/api';
+import { useAuth } from '@/context/AuthContext';
+import api from '@/utils/api';
 import { toast } from 'react-toastify';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/card';
-import { Badge } from '../components/ui/badge';
-import { Button } from '../components/ui/button';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { editProfileSchema, ProfileInput } from '../schemas';
+import { editProfileSchema, ProfileInput } from '@/schemas/index';
 
 function initials(name: string) {
   const parts = name?.trim().split(/\s+/).filter(Boolean) ?? [];

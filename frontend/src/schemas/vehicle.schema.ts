@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { requiredString, vehicleNumberSchema } from './common.schema';
-import * as msg from '../utils/validationMessages';
+import { requiredString, vehicleNumberSchema } from '@/schemas/common.schema';
+import * as msg from '@/utils/validationMessages';
 
 export const vehicleSchema = z.object({
   licensePlate: vehicleNumberSchema,

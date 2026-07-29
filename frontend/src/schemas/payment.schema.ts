@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { requiredString, positiveNumber } from './common.schema';
+import { requiredString, positiveNumber } from '@/schemas/common.schema';
 
 export const paymentSchema = z.object({
   amount: positiveNumber("Amount must be a positive number"),

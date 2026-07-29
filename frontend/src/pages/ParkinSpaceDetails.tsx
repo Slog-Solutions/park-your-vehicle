@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import SEO from '../components/SEO';
-import { ParkingFacilitySchema, BreadcrumbSchema } from '../components/SchemaMarkup';
+import SEO from '@/components/SEO';
+import { ParkingFacilitySchema, BreadcrumbSchema } from '@/components/SchemaMarkup';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
@@ -26,10 +26,10 @@ import {
   AlertCircle,
   MessageSquare,
 } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
-import { useAuth } from '../context/AuthContext';
-import api from '../utils/api';
-import BookingChatModal from '../bookingchat/components/BookingChatModal';
+import { useSocket } from '@/context/SocketContext';
+import { useAuth } from '@/context/AuthContext';
+import api from '@/utils/api';
+import { BookingChatModal } from "@/features/booking-chat";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

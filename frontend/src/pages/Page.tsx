@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { CarScene } from '../3d/src/scenes/CarScene';
+import { CarScene } from '@/3d/src/scenes/CarScene';
 
 export default function LandingPage() {
   return (

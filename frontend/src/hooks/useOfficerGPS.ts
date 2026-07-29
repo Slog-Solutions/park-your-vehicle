@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react';
-import api from '../utils/api';
+import api from '@/utils/api';
 
 /**
  * Smart GPS Polling Hook for Police Officers

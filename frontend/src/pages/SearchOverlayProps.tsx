@@ -1,16 +1,16 @@
 // src/components/SearchOverlayProps.tsx
 import React, { useEffect, useState } from 'react';
 import { X, Car, ShieldCheck, Plug, Video, Home } from 'lucide-react';
-import LocationSearchBox from '../components/search/LocationSearch';
-import { GeocodingResult } from '../utils/geocoding';
-import { useMapContext } from '../context/MapContext';
-import { parkingService } from '../services/parking.service';
-import { ParkingSpace } from '../types/parking';
+import LocationSearchBox from '@/components/search/LocationSearch';
+import { GeocodingResult } from '@/utils/geocoding';
+import { useMapContext } from '@/context/MapContext';
+import { parkingService } from '@/services/parking.service';
+import { ParkingSpace } from '@/types/parking';
 import { toast } from 'react-toastify';
-import ParkingSpaceList from '../components/parking/ParkingSpaceList';
-import FilterBox from './Filterbox';
+import ParkingSpaceList from '@/components/parking/ParkingSpaceList';
+import FilterBox from '@/pages/Filterbox';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '@/context/AuthContext';
 
 interface SearchOverlayProps {
   isOpen: boolean;

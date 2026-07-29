@@ -1,19 +1,19 @@
 // src/pages/Home.tsx
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import 'mapbox-gl/dist/mapbox-gl.css';
-import SEO from '../components/SEO';
+import SEO from '@/components/SEO';
 import Map, { Source, Layer } from 'react-map-gl';
 import { toast } from 'react-toastify';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ParkingSpace } from '../types/parking';
-import ParkingSpaceList from '../components/parking/ParkingSpaceList';
-import ParkingMarker from '../components/map/ParkingMarker';
-import ParkingPopup from '../components/map/ParkingPopup';
-import { useMapContext } from '../context/MapContext';
-import { parkingService } from '../services/parking.service';
-import { useAuth } from '../context/AuthContext';
+import { ParkingSpace } from '@/types/parking';
+import ParkingSpaceList from '@/components/parking/ParkingSpaceList';
+import ParkingMarker from '@/components/map/ParkingMarker';
+import ParkingPopup from '@/components/map/ParkingPopup';
+import { useMapContext } from '@/context/MapContext';
+import { parkingService } from '@/services/parking.service';
+import { useAuth } from '@/context/AuthContext';
 import axios from 'axios';
-import { GeocodingResult } from '../utils/geocoding';
+import { GeocodingResult } from '@/utils/geocoding';
 import {
   MdLocationOn,
   MdFilterList,
@@ -34,8 +34,8 @@ import {
   MdChevronRight,
 } from 'react-icons/md';
 import { FaParking, FaMapMarkerAlt, FaShieldAlt, FaBolt, FaWheelchair, FaVideo, FaUmbrella } from 'react-icons/fa';
-import LoadingScreen from './LoadingScreen';
-import { useSocket } from '../context/SocketContext';
+import LoadingScreen from '@/pages/LoadingScreen';
+import { useSocket } from '@/context/SocketContext';
 
 export default function Home() {
   const { viewport, setViewport } = useMapContext();

@@ -16,7 +16,7 @@
 //   Percent,
 //   Sparkles,
 // } from 'lucide-react';
-// import { Booking, Provider, ProviderStats, MonthlyEarning } from '../../types';
+// import { Booking, Provider, ProviderStats, MonthlyEarning } from '@/types/index';
 // import {
 //   BarChart,
 //   Bar,
@@ -708,7 +708,7 @@ import {
   AlertCircle,
   IndianRupee,
 } from 'lucide-react';
-import { Booking, Provider, ProviderStats, MonthlyEarning, PerSpaceStats, SpaceOption } from '../../types';
+import { Booking, Provider, ProviderStats, MonthlyEarning, PerSpaceStats, SpaceOption } from '@/types/index';
 import {
   BarChart,
   Bar,

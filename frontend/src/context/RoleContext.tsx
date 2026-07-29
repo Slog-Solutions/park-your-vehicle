@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { useAuth } from "./AuthContext";
+import { useAuth } from "@/context/AuthContext";
 
 type Role = "buyer" | "seller" | "none";
 interface RoleContextType {

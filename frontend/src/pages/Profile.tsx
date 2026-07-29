@@ -1,10 +1,10 @@
 // src/pages/Profile.tsx
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
-import { useRole } from "../context/RoleContext";
-import api from "../utils/api";
-import LoadingScreen from "./LoadingScreen";
+import { useAuth } from "@/context/AuthContext";
+import { useRole } from "@/context/RoleContext";
+import api from "@/utils/api";
+import LoadingScreen from "@/pages/LoadingScreen";
 import {
   MdEmail, MdSecurity, MdHelp, MdNotificationsNone,
   MdChevronRight, MdRefresh, MdEdit, MdLocalParking,

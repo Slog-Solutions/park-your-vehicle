@@ -3,7 +3,7 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Search } from "lucide-react";
-import logo from "../../public/Park_your_Vehicle_log.png?url";
+import logo from "@/../public/Park_your_Vehicle_log.png?url";
 
 interface AnimatedSearchBarProps {
   onOpen?: () => void;

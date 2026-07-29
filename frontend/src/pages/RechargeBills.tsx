@@ -6,9 +6,9 @@ import {
   XCircle, Clock, RefreshCw, History, IndianRupee, ChevronDown, ChevronUp,
   MapPin, Check
 } from 'lucide-react';
-import api from '../utils/api';
+import api from '@/utils/api';
 import { toast } from 'react-toastify';
-import { phoneSchema } from '../schemas';
+import { phoneSchema } from '@/schemas/index';
 
 // --- Razorpay SDK Loader ---
 function loadRazorpayScript(): Promise<void> {

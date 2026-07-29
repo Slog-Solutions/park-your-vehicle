@@ -1,7 +1,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { IoChatbubbleEllipsesOutline, IoSend, IoClose } from "react-icons/io5";
-import ChatMessage, { Message } from "./ChatMessage";
+import ChatMessage, { Message } from "@/components/ChatMessage";
 
 const API_BASE_URL =
   `${import.meta.env.VITE_BASE_URL}/api` || "http://localhost:5000/api";

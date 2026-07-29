@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Layers3, Plus, Minus, Loader2 } from 'lucide-react';
-import parkingService from '../../services/parking.service';
-import { Button } from '../ui/button';
+import parkingService from '@/services/parking.service';
+import { Button } from '@/components/ui/button';
 
 interface Location {
   _id: string;

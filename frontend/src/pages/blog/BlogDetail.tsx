@@ -1,8 +1,8 @@
 import { useParams, Link, Navigate } from 'react-router-dom';
-import SEO from '../../components/SEO';
-import { ArticleSchema, BreadcrumbSchema, FAQSchema } from '../../components/SchemaMarkup';
-import BlogCard from '../../components/blog/BlogCard';
-import { getBlogBySlug, getRelatedBlogs } from '../../data/blogs';
+import SEO from '@/components/SEO';
+import { ArticleSchema, BreadcrumbSchema, FAQSchema } from '@/components/SchemaMarkup';
+import BlogCard from '@/components/blog/BlogCard';
+import { getBlogBySlug, getRelatedBlogs } from '@/data/blogs';
 
 const BASE_URL = 'https://parking.slogsolutions.com';
 

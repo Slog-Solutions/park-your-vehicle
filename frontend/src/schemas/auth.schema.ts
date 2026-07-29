@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { emailSchema, passwordSchema, requiredString, personName } from './common.schema';
-import * as msg from '../utils/validationMessages';
+import { emailSchema, passwordSchema, requiredString, personName } from '@/schemas/common.schema';
+import * as msg from '@/utils/validationMessages';
 
 export const loginSchema = z.object({
   email: emailSchema,

@@ -1,20 +1,20 @@
 // src/pages/Admin.tsx
 import React, { useEffect, useState } from "react";
-import api from "../utils/api";
-import Notification from "./Notification";
-import CouponPage from "./superadmin/Coupon";
-import Banners from "./superadmin/Banners";
-import StatePricing from "./superadmin/StatePricing";
-import AdminSupportTickets from "./superadmin/AdminSupportTickets";
-import Action from "./superadmin/Action";
-import MakeCaptain from "./superadmin/MakeCaptain";
-import PayIn from "./superadmin/PayIn";
-import PaymentDetail from "./superadmin/PaymentDetail";
-import Partners from "./superadmin/Partners";
-import TermsManagement from "./superadmin/TermsManagement";
+import api from "@/utils/api";
+import Notification from "@/pages/Notification";
+import CouponPage from "@/pages/superadmin/Coupon";
+import Banners from "@/pages/superadmin/Banners";
+import StatePricing from "@/pages/superadmin/StatePricing";
+import AdminSupportTickets from "@/pages/superadmin/AdminSupportTickets";
+import Action from "@/pages/superadmin/Action";
+import MakeCaptain from "@/pages/superadmin/MakeCaptain";
+import PayIn from "@/pages/superadmin/PayIn";
+import PaymentDetail from "@/pages/superadmin/PaymentDetail";
+import Partners from "@/pages/superadmin/Partners";
+import TermsManagement from "@/pages/superadmin/TermsManagement";
 
-import {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, sidebarSections, StatCard} from "../card/admin/UserCard";
-import BannerUpload from "./BannerUpload";
+import { UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, sidebarSections, StatCard } from "@/features/admin";
+import BannerUpload from "@/pages/BannerUpload";
 
 
 export default function AdminDashboard() {

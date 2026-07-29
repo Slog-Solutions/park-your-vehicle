@@ -450,10 +450,10 @@ import {
   MdArrowBackIosNew, MdAddCircle, MdDirectionsCar, MdBadge,
   MdCalendarToday, MdSearch, MdTwoWheeler, MdCategory, MdNumbers
 } from 'react-icons/md';
-import api from '../utils/api';
+import api from '@/utils/api';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { vehicleSchema, VehicleInput } from '../schemas';
+import { vehicleSchema, VehicleInput } from '@/schemas/index';
 
 const API_BASE = import.meta.env.VITE_BASE_URL || '';
 

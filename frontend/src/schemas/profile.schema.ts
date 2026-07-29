@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { personName, address, cityName, stateName, zipcodeSchema } from './common.schema';
+import { personName, address, cityName, stateName, zipcodeSchema } from '@/schemas/common.schema';
 
 export const editProfileSchema = z.object({
   name: personName,

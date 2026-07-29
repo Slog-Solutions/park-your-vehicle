@@ -9,14 +9,14 @@ import {
   CalendarDays
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import LoadingScreen from './LoadingScreen';
-import { useSocket } from '../context/SocketContext';
+import LoadingScreen from '@/pages/LoadingScreen';
+import { useSocket } from '@/context/SocketContext';
 import axios from 'axios';
 import { FaComments, FaStar } from 'react-icons/fa';
-import { useAuth } from '../context/AuthContext';
-import BookingChatModal from '../bookingchat/components/BookingChatModal';
-import { fetchBookingChatUnreadSummary } from '../bookingchat/services/api';
-import { getBookingChatSocket, onBookingChatUnread } from '../bookingchat/services/socket';
+import { useAuth } from '@/context/AuthContext';
+import { BookingChatModal } from "@/features/booking-chat";
+import { fetchBookingChatUnreadSummary } from "@/features/booking-chat";
+import { getBookingChatSocket, onBookingChatUnread } from "@/features/booking-chat";
 
 interface Booking {
   id?: string;

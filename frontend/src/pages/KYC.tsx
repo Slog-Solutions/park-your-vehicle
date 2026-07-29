@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { useAuth } from '../context/AuthContext';
-import LoadingScreen from './LoadingScreen';
-import SEO from '../components/SEO';
-import api from '../utils/api';
-import { kycDlSchema, kycDigilockerSchema } from '../schemas';
+import { useAuth } from '@/context/AuthContext';
+import LoadingScreen from '@/pages/LoadingScreen';
+import SEO from '@/components/SEO';
+import api from '@/utils/api';
+import { kycDlSchema, kycDigilockerSchema } from '@/schemas/index';
 import {
   MdArrowBackIosNew,
   MdVerifiedUser,

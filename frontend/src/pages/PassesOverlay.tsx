@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, ArrowLeft, MapPin, RefreshCw, Tag, Ticket, Wallet } from 'lucide-react';
 import axios from 'axios';
-import PassDetailPanel from './PassDetailPanel';
-import { capitalize, fmtAddress, fmtDate, getStatusLabel, UserPassSummary } from './passShared';
+import PassDetailPanel from '@/pages/PassDetailPanel';
+import { capitalize, fmtAddress, fmtDate, getStatusLabel, UserPassSummary } from '@/pages/passShared';
 
 const API_BASE = import.meta.env.VITE_BASE_URL ?? '';
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];

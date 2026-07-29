@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { io, Socket } from "socket.io-client";
-import { ticketApi, chatApi } from "../../chatsupport/services/api";
-import type { Ticket, TicketStatus } from "../../chatsupport/services/api";
+import { ticketApi, chatApi } from "@/features/support-chat";
+import type { Ticket, TicketStatus } from "@/features/support-chat";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

@@ -1,5 +1,5 @@
 import React, {useState, useEffect} from 'react'  
-import api from '../../utils/api';
+import api from '@/utils/api';
 const UserCard = ({ user, onEdit, selected, onSelect ,  onDisable, onTogglePolice }: any) => (
   <div
     className={`bg-white rounded-xl border-2 transition-all duration-300 hover:shadow-lg ${

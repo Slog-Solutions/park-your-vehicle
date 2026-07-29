@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback, KeyboardEvent, ChangeEvent } from "react";
-import { useSupport } from "../context/SupportContext";
-import { useChat } from "../hooks/useChat";
-import { voiceApi, ticketApi } from "../services/api";
-import MessageBubble from "./MessageBubble";
+import { useSupport } from "@/features/support-chat/context/SupportContext";
+import { useChat } from "@/features/support-chat/hooks/useChat";
+import { voiceApi, ticketApi } from "@/features/support-chat/services/supportChatApi";
+import MessageBubble from "@/features/support-chat/components/MessageBubble";
 
 interface Ticket {
   _id: string;

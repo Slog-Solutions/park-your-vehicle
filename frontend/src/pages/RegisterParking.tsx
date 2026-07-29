@@ -9,11 +9,11 @@
 // import { toast } from 'react-toastify';
 // import { Info, MapPin, Star, Upload, Clock, Calendar, Shield, Zap, Eye, Accessibility } from 'lucide-react';
 // import Map, { Marker } from 'react-map-gl';
-// import { parkingService } from '../services/parking.service';
-// import { useMapContext } from '../context/MapContext';
-// import LocationSearchBox from '../components/search/LocationSearch';
-// import { reverseGeocode } from '../utils/geocoding';
-// import Loader from './LoadingScreen';
+// import { parkingService } from '@/services/parking.service';
+// import { useMapContext } from '@/context/MapContext';
+// import LocationSearchBox from '@/components/search/LocationSearch';
+// import { reverseGeocode } from '@/utils/geocoding';
+// import Loader from '@/pages/LoadingScreen';
 
 // interface ParkingFormData {
 //   title: string;
@@ -850,11 +850,11 @@ import { toast } from 'react-toastify';
 import { Info, MapPin, Star, Upload, Clock, Calendar, Shield, Zap, Eye, Accessibility, Car, Truck, Bike, Plus, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import Map, { Marker } from 'react-map-gl';
-import { parkingService } from '../services/parking.service';
-import { useMapContext } from '../context/MapContext';
-import LocationSearchBox from '../components/search/LocationSearch';
-import Loader from './LoadingScreen';
-import { parkingSchema } from '../schemas';
+import { parkingService } from '@/services/parking.service';
+import { useMapContext } from '@/context/MapContext';
+import LocationSearchBox from '@/components/search/LocationSearch';
+import Loader from '@/pages/LoadingScreen';
+import { parkingSchema } from '@/schemas/index';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

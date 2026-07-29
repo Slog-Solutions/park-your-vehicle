@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import api from "../../utils/api";
+import api from "@/utils/api";
 import { RefreshCw, X, Clock, Car, Calendar, ChevronRight, History, CheckCircle, XCircle, AlertTriangle, Ticket, ArrowRight } from "lucide-react";
 
 /* ─── types ─────────────────────────────────────────── */

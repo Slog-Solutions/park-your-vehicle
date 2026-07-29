@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
-import SEO from '../../components/SEO';
-import { BreadcrumbSchema, FAQSchema } from '../../components/SchemaMarkup';
+import SEO from '@/components/SEO';
+import { BreadcrumbSchema, FAQSchema } from '@/components/SchemaMarkup';
 
 const BASE_URL = 'https://parking.slogsolutions.com';
 

@@ -1,20 +1,20 @@
 import React, { useState } from "react";
-import Sidebar from "./superadmin/Sidebar";
+import Sidebar from "@/pages/superadmin/Sidebar";
 
-import Dashboard from "./superadmin/Dashboard";
-import AdminSupportTickets from "./superadmin/AdminSupportTickets";
-import Users from "./superadmin/User";
-import Captains from "./superadmin/Captain";
-import Admins from "./superadmin/Admin";
-import Action from "./superadmin/Action";
-import CouponPage from "./superadmin/Coupon";
-import Banners from "./superadmin/Banners";
-import PaymentDetail from "./superadmin/PaymentDetail";
-import PayIn from "./superadmin/PayIn";
-import StatePricing from "./superadmin/StatePricing";
-import MakeCaptain from "./superadmin/MakeCaptain";
-import Notification from "./Notification";
-import Partners from "./superadmin/Partners";
+import Dashboard from "@/pages/superadmin/Dashboard";
+import AdminSupportTickets from "@/pages/superadmin/AdminSupportTickets";
+import Users from "@/pages/superadmin/User";
+import Captains from "@/pages/superadmin/Captain";
+import Admins from "@/pages/superadmin/Admin";
+import Action from "@/pages/superadmin/Action";
+import CouponPage from "@/pages/superadmin/Coupon";
+import Banners from "@/pages/superadmin/Banners";
+import PaymentDetail from "@/pages/superadmin/PaymentDetail";
+import PayIn from "@/pages/superadmin/PayIn";
+import StatePricing from "@/pages/superadmin/StatePricing";
+import MakeCaptain from "@/pages/superadmin/MakeCaptain";
+import Notification from "@/pages/Notification";
+import Partners from "@/pages/superadmin/Partners";
 
 export default function SuperAdminDashboard() {
   const [activeTab, setActiveTab] = useState("dashboard");

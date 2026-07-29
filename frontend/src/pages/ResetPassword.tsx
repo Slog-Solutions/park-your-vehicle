@@ -4,7 +4,7 @@ import { toast } from 'react-toastify';
 import axios from 'axios';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { resetPasswordSchema, ResetPasswordInput } from '../schemas';
+import { resetPasswordSchema, ResetPasswordInput } from '@/schemas/index';
 
 export default function ResetPassword() {
   const [loading, setLoading] = useState(false);

@@ -1,6 +1,6 @@
 import React from "react";
 import { formatDistanceToNow } from "date-fns";
-import { useSupport } from "../context/SupportContext";
+import { useSupport } from "@/features/support-chat/context/SupportContext";
 
 type TicketStatus = "open" | "pending" | "resolved" | "closed";
 

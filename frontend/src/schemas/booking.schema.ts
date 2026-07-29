@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { requiredString } from './common.schema';
+import { requiredString } from '@/schemas/common.schema';
 
 export const bookingSchema = z.object({
   bookingDate: requiredString("Booking date is required"),

@@ -8,7 +8,7 @@ import {
   Search,
   CalendarDays
 } from 'lucide-react';
-import { Booking } from '../../types';
+import { Booking } from '@/types/index';
 
 interface BookingManagementProps {
   bookings: Booking[];

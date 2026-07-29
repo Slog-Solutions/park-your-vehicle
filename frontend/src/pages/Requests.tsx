@@ -17,14 +17,14 @@ import {
   MessageSquareText
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import LoadingScreen from './LoadingScreen';
-import { useAuth } from '../context/AuthContext';
-import BookingChatModal from '../bookingchat/components/BookingChatModal';
-import { fetchBookingChatUnreadSummary } from '../bookingchat/services/api';
-import { getBookingChatSocket, onBookingChatUnread } from '../bookingchat/services/socket';
+import LoadingScreen from '@/pages/LoadingScreen';
+import { useAuth } from '@/context/AuthContext';
+import { BookingChatModal } from "@/features/booking-chat";
+import { fetchBookingChatUnreadSummary } from "@/features/booking-chat";
+import { getBookingChatSocket, onBookingChatUnread } from "@/features/booking-chat";
 
 // ⭐ rating service + star icon
-import { sellerToBuyerRating } from '../services/sellerToBuyerRating.service';
+import { sellerToBuyerRating } from '@/services/sellerToBuyerRating.service';
 import { FaComments, FaStar } from 'react-icons/fa';
 
 type StatusT =

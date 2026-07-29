@@ -14,7 +14,7 @@ import {
   MdDirections
 } from "react-icons/md";
 import { FaParking, FaMapMarkerAlt, FaExclamationTriangle, FaCar } from "react-icons/fa";
-import { useMapContext } from "../../context/MapContext";
+import { useMapContext } from "@/context/MapContext";
 import axios from "axios";
 
 export default function TrackNowPage() {

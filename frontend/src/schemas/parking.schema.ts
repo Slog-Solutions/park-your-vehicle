@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { requiredString, zipcodeSchema, latitudeSchema, longitudeSchema, address, cityName, stateName, countryName } from './common.schema';
-import * as consts from '../constants/validation';
-import * as msg from '../utils/validationMessages';
+import { requiredString, zipcodeSchema, latitudeSchema, longitudeSchema, address, cityName, stateName, countryName } from '@/schemas/common.schema';
+import * as consts from '@/constants/validation';
+import * as msg from '@/utils/validationMessages';
 
 const fileSchema = z.custom<File>((val) => val instanceof File, "Invalid file object")
   .refine((file) => file.size <= consts.MAX_IMAGE_SIZE, msg.MAX_IMAGE_SIZE_EXCEEDED)

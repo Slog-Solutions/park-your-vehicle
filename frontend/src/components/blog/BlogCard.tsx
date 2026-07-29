@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { BlogPost } from '../../data/blogs';
+import { BlogPost } from '@/data/blogs';
 
 interface Props {
   blog: BlogPost;

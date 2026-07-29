@@ -1,11 +1,9 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { io, Socket } from "socket.io-client";
-import {
-  getMyBookingChats,
+import { getMyBookingChats,
   getBookingChatConversation,
   postBookingChatMessage,
-  markBookingChatAsRead,
-} from "../../bookingchat/services/api";
+  markBookingChatAsRead, } from "@/features/booking-chat";
 
 interface Props {
   provider: { _id?: string; id?: string; name?: string } | null;

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
-import api from "../../utils/api";
-import { useSocket } from "../../context/SocketContext";
+import api from "@/utils/api";
+import { useSocket } from "@/context/SocketContext";
 import { 
   MapPin, Car, Clock, ShieldCheck, QrCode, Banknote, CheckCircle, 
   ArrowLeft, ArrowRight, RefreshCw, AlertCircle, Scan, Sparkles, Check

@@ -1,5 +1,5 @@
-import api from "../../utils/api";
-import type { BookingChatConversationResponse } from "../types";
+import api from "@/utils/api";
+import type { BookingChatConversationResponse } from "@/features/booking-chat/types/types";
 
 export const getBookingChatConversation = async (bookingId: string) => {
   const { data } = await api.get<BookingChatConversationResponse>(

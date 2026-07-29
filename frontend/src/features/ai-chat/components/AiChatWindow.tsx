@@ -12,7 +12,7 @@ import {
   FaChartLine,
   FaHeadset,
 } from "react-icons/fa";
-import { useRole } from "../../context/RoleContext";
+import { useRole } from "@/context/RoleContext";
 
 interface Message {
   id: string;

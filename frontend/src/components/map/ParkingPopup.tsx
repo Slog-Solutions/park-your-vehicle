@@ -1,6 +1,6 @@
 // frontend/src/components/map/ParkingPopup.tsx
 import React, { useState, useEffect } from 'react';
-import { isFavorited, toggleFavoriteId } from '../../pages/Favorite';
+import { isFavorited, toggleFavoriteId } from '@/pages/Favorite';
 import { useNavigate } from 'react-router-dom';
 import { Popup } from 'react-map-gl';
 import axios from 'axios';
@@ -26,9 +26,9 @@ import {
 } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 
-import { useAuth } from '../../context/AuthContext';
-import PhoneVerifyModal from '../PhoneVerifyModal';
-import { ParkingSpace } from '../../types/parking';
+import { useAuth } from '@/context/AuthContext';
+import PhoneVerifyModal from '@/components/PhoneVerifyModal';
+import { ParkingSpace } from '@/types/parking';
 
 interface ParkingPopupProps {
   space: ParkingSpace;

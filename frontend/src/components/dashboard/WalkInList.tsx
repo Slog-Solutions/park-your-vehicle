@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
-import api from "../../utils/api";
-import { useSocket } from "../../context/SocketContext";
+import api from "@/utils/api";
+import { useSocket } from "@/context/SocketContext";
 
 /* ─────────────────────────────────────────
    Constants

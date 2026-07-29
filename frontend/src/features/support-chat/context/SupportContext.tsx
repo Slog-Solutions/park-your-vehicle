@@ -7,9 +7,9 @@ import React, {
   useCallback,
   ReactNode,
 } from "react";
-import { ticketApi } from "../services/api";
-import { getSocket } from "../services/socket";
-import { useAuth } from "../../context/AuthContext";
+import { ticketApi } from "@/features/support-chat/services/supportChatApi";
+import { getSocket } from "@/features/support-chat/services/supportChatSocket";
+import { useAuth } from "@/context/AuthContext";
 import type { Socket } from "socket.io-client";
 
 // ── Types ─────────────────────────────────────────────────────────────────────

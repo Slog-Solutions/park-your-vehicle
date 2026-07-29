@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { io, Socket } from "socket.io-client";
-import { ticketApi, chatApi, Ticket, TicketStatus, Message } from "../../chatsupport/services/api";
+import { ticketApi, chatApi, Ticket, TicketStatus, Message } from "@/features/support-chat";
 
 interface Props {
   provider: { _id?: string; id?: string; name?: string } | null;

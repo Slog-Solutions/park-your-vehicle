@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useSupport } from "./context/SupportContext";
-import CreateTicket from "./ticket/CreateTicket";
-import ChatWindow from "./chat/ChatWindow";
-import { useAuth } from "../context/AuthContext";
-import { supportSessionApi } from "./services/api";
+import { useSupport } from "@/features/support-chat/context/SupportContext";
+import CreateTicket from "@/features/ticket/components/CreateTicket";
+import ChatWindow from "@/features/support-chat/components/ChatWindow";
+import { useAuth } from "@/context/AuthContext";
+import { supportSessionApi } from "@/features/support-chat/services/supportChatApi";
 
 type View = "home" | "bot" | "create" | "chat" | "history";
 

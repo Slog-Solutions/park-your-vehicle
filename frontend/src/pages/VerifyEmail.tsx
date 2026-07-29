@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import axios from 'axios';
-import { useAuth } from '../context/AuthContext';
-import PhoneVerifyModal from '../components/PhoneVerifyModal';
+import { useAuth } from '@/context/AuthContext';
+import PhoneVerifyModal from '@/components/PhoneVerifyModal';
 
 export default function VerifyEmail() {
   const [verifying, setVerifying] = useState(true);

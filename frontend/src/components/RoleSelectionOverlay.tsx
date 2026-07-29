@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { authService } from "../services/auth.service";
-import { useAuth } from "../context/AuthContext";
-import { useRole } from "../context/RoleContext";
+import { authService } from "@/services/auth.service";
+import { useAuth } from "@/context/AuthContext";
+import { useRole } from "@/context/RoleContext";
 import { toast } from "react-toastify";
 
 export default function RoleSelectionOverlay({ user }: { user: any }) {

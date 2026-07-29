@@ -1,8 +1,8 @@
 // import { useEffect, useRef, useState } from "react";
-// import { messaging } from "../firebase";
+// import { messaging } from "@/firebase";
 // import { getToken, onMessage } from "firebase/messaging";
 // import { toast } from "react-toastify";
-// import api from "../utils/api";
+// import api from "@/utils/api";
 
 // export const useFirebaseMessaging = (user: any) => {
 //   const [fcmToken, setFcmToken] = useState<string | null>(null);
@@ -66,10 +66,10 @@
 //   return fcmToken;
 // };
 import { useEffect, useRef, useState } from "react";
-import { messaging } from "../firebase";
+import { messaging } from "@/firebase";
 import { getToken, onMessage } from "firebase/messaging";
 import { toast } from "react-toastify";
-import api from "../utils/api";
+import api from "@/utils/api";
 
 type StoredFcm = { token: string; userId: string };
 

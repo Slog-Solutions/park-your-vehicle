@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Banknote, Building2, CalendarDays, IndianRupee, WalletCards, Filter, Info, Download } from 'lucide-react';
-import api from '../../utils/api';
+import api from '@/utils/api';
 
 const money = (value: number = 0) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value);

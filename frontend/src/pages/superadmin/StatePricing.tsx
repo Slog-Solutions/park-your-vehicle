@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
-import { STATES } from "../superadmin/state";
-import api from "../../utils/api";
+import { STATES } from "@/pages/superadmin/state";
+import api from "@/utils/api";
 
 type Fee = {
   amount: number;

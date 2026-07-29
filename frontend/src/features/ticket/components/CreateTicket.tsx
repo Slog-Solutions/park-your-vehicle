@@ -5,11 +5,11 @@ import React, {
   FormEvent,
 } from "react";
 
-import { useSupport } from "../context/SupportContext";
-import { useAuth } from "../../context/AuthContext";
-import { useRole } from "../../context/RoleContext";
-import { supportSessionApi } from "../services/api";
-import api from "../../utils/api";
+import { useSupport } from "@/features/support-chat/context/SupportContext";
+import { useAuth } from "@/context/AuthContext";
+import { useRole } from "@/context/RoleContext";
+import { supportSessionApi } from "@/features/support-chat/services/supportChatApi";
+import api from "@/utils/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

@@ -21,16 +21,16 @@ import {
   CircleDollarSign,
   DoorOpen,
 } from "lucide-react";
-import heroImage from "../assest/feature1.jpg";
-import navigationImage from "../assest/navigation.jpg";
-import easyBooking from "../assest/easy-booking.jpg";
-import realTime from "../assest/real-time.jpg";
-import securePark from "../assest/secure-parking.jpg";
-import appLogo from "../assest/app_logo.png";
-import icoBookParking from "../assest/book_parking.png";
-import icoMyVehicles from "../assest/my_vehicles.png";
-import icoTicket from "../assest/ticket.png";
-import icoProfile from "../assest/profile.png";
+import heroImage from "@/assest/feature1.jpg";
+import navigationImage from "@/assest/navigation.jpg";
+import easyBooking from "@/assest/easy-booking.jpg";
+import realTime from "@/assest/real-time.jpg";
+import securePark from "@/assest/secure-parking.jpg";
+import appLogo from "@/assest/app_logo.png";
+import icoBookParking from "@/assest/book_parking.png";
+import icoMyVehicles from "@/assest/my_vehicles.png";
+import icoTicket from "@/assest/ticket.png";
+import icoProfile from "@/assest/profile.png";
 
 const platformBenefits = [
   { icon: LocateFixed, title: "Live Driver Discovery", text: "Drivers find open spaces, check hourly rates, and reserve before leaving home.", role: "Driver" },

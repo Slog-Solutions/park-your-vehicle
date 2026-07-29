@@ -19,8 +19,8 @@
 //   FaFileInvoice
 // } from "react-icons/fa";
 // import { MdTimer, MdPayment, MdDirectionsCar } from "react-icons/md";
-// import LoadingScreen from "../../pages/LoadingScreen";
-// import api from "../../utils/api";
+// import LoadingScreen from "@/pages/LoadingScreen";
+// import api from "@/utils/api";
 
 // type Refund = {
 //   percent?: number;
@@ -1474,12 +1474,12 @@ import {
   FaShareAlt,
 } from "react-icons/fa";
 import { MdTimer, MdPayment, MdDirectionsCar } from "react-icons/md";
-import LoadingScreen from "../../pages/LoadingScreen";
-import api from "../../utils/api";
-import { useAuth } from "../../context/AuthContext";
-import BookingChatModal from "../../bookingchat/components/BookingChatModal";
-import { fetchBookingChatUnreadSummary } from "../../bookingchat/services/api";
-import { getBookingChatSocket, onBookingChatUnread } from "../../bookingchat/services/socket";
+import LoadingScreen from "@/pages/LoadingScreen";
+import api from "@/utils/api";
+import { useAuth } from "@/context/AuthContext";
+import { BookingChatModal } from "@/features/booking-chat";
+import { fetchBookingChatUnreadSummary } from "@/features/booking-chat";
+import { getBookingChatSocket, onBookingChatUnread } from "@/features/booking-chat";
 
 type Refund = {
   percent?: number;

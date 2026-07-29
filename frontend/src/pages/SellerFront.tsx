@@ -20,8 +20,8 @@ import {
   Send,
   Mail,
 } from "lucide-react";
-import { useAuth } from "../context/AuthContext";
-import api from "../utils/api";
+import { useAuth } from "@/context/AuthContext";
+import api from "@/utils/api";
 
 type Action = {
   label: string;

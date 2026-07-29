@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { personName, address } from './common.schema';
+import { personName, address } from '@/schemas/common.schema';
 
 export const kycDlSchema = z.object({
   fullName: personName,
