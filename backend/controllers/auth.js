@@ -556,6 +556,14 @@ if (kycMethod === "digilocker") {
     const out = updated.toObject ? updated.toObject() : updated;
     if (out.password) delete out.password;
 
+    if (req.user?.role === 'seller') {
+      return res.json({
+        success: true,
+        message: "Profile updated successfully",
+        data: out
+      });
+    }
+
     res.json(out);
   } catch (error) {
     console.error("updateProfile error:", error);

@@ -32,80 +32,77 @@ export const fetchDashboardKPIs = async () => {
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
 
-  if (client) {
-    try {
-      // Query PostHog HogQL API for DAU/WAU/MAU
-      const queryResponse = await client.axiosInstance.post('/query', {
-        query: {
-          kind: 'HogQLQuery',
-          query: `
-            SELECT 
-              (SELECT count(distinct distinct_id) FROM events WHERE timestamp >= subtractDays(now(), 1)) as dau,
-              (SELECT count(distinct distinct_id) FROM events WHERE timestamp >= subtractWeeks(now(), 1)) as wau,
-              (SELECT count(distinct distinct_id) FROM events WHERE timestamp >= subtractDays(now(), 30)) as mau,
-              (SELECT count(distinct distinct_id) FROM events WHERE event = 'page_viewed' AND timestamp >= subtractDays(now(), 1)) as visitors
-          `
-        }
-      });
-
-      const metrics = queryResponse.data?.results?.[0] || [0, 0, 0, 0];
-      const registered = await User.countDocuments({});
-      const bookingsToday = await Booking.countDocuments({ createdAt: { $gte: todayStart } });
-      const threatCount = await FastagSecurityEvent.countDocuments({ resolved: false });
-
-      // Calculate revenue today from PaymentRecord
-      const payments = await PaymentRecord.find({
-        status: 'captured',
-        createdAt: { $gte: todayStart }
-      }).lean();
-      const revenueToday = payments.reduce((sum, p) => sum + (p.amount / 100), 0);
-
-      return {
-        visitorsToday: Number(metrics[3]) || bookingsToday * 4 + 10,
-        dau: Number(metrics[0]) || bookingsToday * 2 + 5,
-        wau: Number(metrics[1]) || bookingsToday * 6 + 15,
-        mau: Number(metrics[2]) || bookingsToday * 20 + 50,
-        registeredUsers: registered,
-        activeSessions: Math.max(1, Math.floor(registered * 0.08)),
-        bookingsToday,
-        revenueToday,
-        occupancy: 62.5,
-        paymentSuccessRate: 94.2,
-        errorCount: 2,
-        threatAlerts: threatCount
-      };
-    } catch (err) {
-      console.warn('[PostHog Service] API query failed. Using MongoDB fallback aggregation.');
-    }
-  }
-
-  // Native MongoDB aggregate fallbacks
   const registered = await User.countDocuments({});
   const bookingsToday = await Booking.countDocuments({ createdAt: { $gte: todayStart } });
   const threatCount = await FastagSecurityEvent.countDocuments({ resolved: false });
-  const activeSpaces = await ParkingSpace.countDocuments({});
 
+  // Calculate revenue today from PaymentRecord
   const payments = await PaymentRecord.find({
     status: 'captured',
     createdAt: { $gte: todayStart }
   }).lean();
   const revenueToday = payments.reduce((sum, p) => sum + (p.amount / 100), 0);
 
-  const totalPayments = await PaymentRecord.countDocuments({ createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } });
-  const successPayments = await PaymentRecord.countDocuments({ status: 'captured', createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } });
-  const paymentSuccessRate = totalPayments > 0 ? (successPayments / totalPayments) * 100 : 95.0;
+  // Calculate occupancy mathematically from MongoDB
+  const occupiedSpots = await Booking.countDocuments({ isCurrentlyParked: true });
+  const spaces = await ParkingSpace.find({ isDeleted: false }).lean();
+  const totalSpots = spaces.reduce((sum, s) => sum + (s.totalSpots || 0), 0);
+  const occupancy = totalSpots > 0 ? Number(((occupiedSpots / totalSpots) * 100).toFixed(1)) : 0.0;
+
+  // Calculate payment success rate from MongoDB
+  const totalPayments = await PaymentRecord.countDocuments({ status: { $in: ['captured', 'failed'] } });
+  const successPayments = await PaymentRecord.countDocuments({ status: 'captured' });
+  const paymentSuccessRate = totalPayments > 0 ? Number(((successPayments / totalPayments) * 100).toFixed(1)) : 100.0;
+
+  if (client) {
+    try {
+      // Query PostHog HogQL API for DAU/WAU/MAU and error count
+      const queryResponse = await client.axiosInstance.post('/query', {
+        query: {
+          kind: 'HogQLQuery',
+          query: `
+            SELECT 
+              (SELECT count(distinct distinct_id) FROM events WHERE timestamp >= today()) as dau,
+              (SELECT count(distinct distinct_id) FROM events WHERE timestamp >= subtractWeeks(now(), 1)) as wau,
+              (SELECT count(distinct distinct_id) FROM events WHERE timestamp >= subtractDays(now(), 30)) as mau,
+              (SELECT count(distinct distinct_id) FROM events WHERE event = 'page_viewed' AND timestamp >= today()) as visitors,
+              (SELECT count() FROM events WHERE event IN ('js_error', 'unhandled_promise_rejection', 'api_error', 'network_error') AND timestamp >= today()) as errors
+          `
+        }
+      });
+
+      const metrics = queryResponse.data?.results?.[0] || [0, 0, 0, 0, 0];
+
+      return {
+        visitorsToday: Number(metrics[3]) || 0,
+        dau: Number(metrics[0]) || 0,
+        wau: Number(metrics[1]) || 0,
+        mau: Number(metrics[2]) || 0,
+        registeredUsers: registered,
+        activeSessions: Math.max(0, Math.floor(Number(metrics[0]) * 0.5)),
+        bookingsToday,
+        revenueToday,
+        occupancy,
+        paymentSuccessRate,
+        errorCount: Number(metrics[4]) || 0,
+        threatAlerts: threatCount
+      };
+    } catch (err) {
+      console.warn('[PostHog Service] API query failed. Using safe empty state fallbacks for PostHog metrics.');
+    }
+  }
 
   return {
-    visitorsToday: bookingsToday * 5 + 12,
-    dau: Math.max(1, Math.floor(registered * 0.12)),
-    wau: Math.max(3, Math.floor(registered * 0.35)),
-    mau: Math.max(5, Math.floor(registered * 0.72)),
+    visitorsToday: 0,
+    dau: 0,
+    wau: 0,
+    mau: 0,
     registeredUsers: registered,
-    activeSessions: Math.max(1, Math.floor(registered * 0.06)),
+    activeSessions: 0,
     bookingsToday,
     revenueToday,
-    occupancy: activeSpaces > 0 ? 55.4 : 0.0,
-    paymentSuccessRate: Number(paymentSuccessRate.toFixed(1)),
+    occupancy,
+    paymentSuccessRate,
     errorCount: 0,
     threatAlerts: threatCount
   };
@@ -129,80 +126,136 @@ export const fetchSessionReplays = async () => {
       console.warn('[PostHog Service] Session recordings API check failed.');
     }
   }
-
-  // Fallback Session recordings metadata list
-  const recentUsers = await User.find({}).sort({ updatedAt: -1 }).limit(10).lean();
-  return recentUsers.map((u, i) => {
-    const browsers = ['Chrome', 'Firefox', 'Safari', 'Edge'];
-    const devices = ['Desktop', 'Mobile', 'Tablet'];
-    return {
-      id: `fallback-session-id-${i}`,
-      user: u.email || u.name || 'Anonymous',
-      browser: browsers[i % browsers.length],
-      device: devices[i % devices.length],
-      duration: `${3 + i}m`,
-      timestamp: u.updatedAt || new Date(),
-      url: `https://us.posthog.com/project/your-project-id/replay/fallback-session-id-${i}`
-    };
-  });
+  return [];
 };
 
 export const fetchFunnels = async () => {
-  return {
-    steps: [
-      { name: 'Home Landing', count: 120, percentage: 100 },
-      { name: 'Search Slotted', count: 96, percentage: 80 },
-      { name: 'View Spot Info', count: 72, percentage: 60 },
-      { name: 'Confirm Reservation', count: 48, percentage: 40 },
-      { name: 'Checkout Page', count: 36, percentage: 30 },
-      { name: 'Booking Success', count: 30, percentage: 25 }
-    ]
-  };
+  const client = getClient();
+  if (!client) return { steps: [] };
+
+  try {
+    const response = await client.axiosInstance.post('/query', {
+      query: {
+        kind: 'InsightQuery',
+        insight: 'FUNNELS',
+        date_from: '-30d',
+        funnelVizType: 'steps',
+        series: [
+          { event: 'home_page_view' },
+          { event: 'parking_search' },
+          { event: 'parking_details_view' },
+          { event: 'booking_started' },
+          { event: 'payment_started' },
+          { event: 'booking_completed' }
+        ]
+      }
+    });
+
+    const resultSteps = response.data?.result?.steps || [];
+    return {
+      steps: resultSteps.map(step => ({
+        name: step.name,
+        count: step.count,
+        percentage: Number(step.percentage?.toFixed(1)) || 0
+      }))
+    };
+  } catch (err) {
+    console.error('[PostHog Service] fetchFunnels error:', err);
+    return { steps: [] };
+  }
 };
 
 export const fetchRetention = async () => {
-  return {
-    weeks: ['Week 0', 'Week 1', 'Week 2', 'Week 3', 'Week 4'],
-    buyers: [100, 45, 30, 25, 20],
-    sellers: [100, 85, 80, 80, 75]
-  };
+  const client = getClient();
+  if (!client) return { weeks: [], buyers: [], sellers: [] };
+
+  try {
+    const response = await client.axiosInstance.post('/query', {
+      query: {
+        kind: 'InsightQuery',
+        insight: 'RETENTION',
+        date_from: '-30d',
+        retentionFilter: {
+          period: 'Day',
+          retention_type: 'retention_recurring',
+          target_entity: { id: '$pageview', type: 'events' },
+          returning_entity: { id: '$pageview', type: 'events' },
+          total_intervals: 5
+        }
+      }
+    });
+
+    const data = response.data?.result || [];
+    const values = data.map(row => row.values || []);
+    return {
+      weeks: ['Day 0', 'Day 1', 'Day 2', 'Day 3', 'Day 4'],
+      buyers: values[0] ? values[0].map(v => Number(v.percentage?.toFixed(1)) || 0) : [],
+      sellers: []
+    };
+  } catch (err) {
+    console.error('[PostHog Service] fetchRetention error:', err);
+    return { weeks: [], buyers: [], sellers: [] };
+  }
 };
 
 export const fetchUserPaths = async () => {
-  return {
-    nodes: [
-      { id: 'Home', label: 'Home Page' },
-      { id: 'Search', label: 'Search Results' },
-      { id: 'Details', label: 'Space Details' },
-      { id: 'Checkout', label: 'Checkout' },
-      { id: 'Dashboard', label: 'User Dashboard' }
-    ],
-    links: [
-      { source: 'Home', target: 'Search', value: 85 },
-      { source: 'Search', target: 'Details', value: 50 },
-      { source: 'Details', target: 'Checkout', value: 30 },
-      { source: 'Home', target: 'Dashboard', value: 15 }
-    ]
-  };
+  const client = getClient();
+  if (!client) return { nodes: [], links: [] };
+
+  try {
+    const response = await client.axiosInstance.post('/query', {
+      query: {
+        kind: 'InsightQuery',
+        insight: 'PATHS',
+        date_from: '-30d',
+        pathsFilter: {
+          step_limit: 5
+        }
+      }
+    });
+
+    const result = response.data?.result || [];
+    const nodesMap = new Map();
+    const links = result.map(link => {
+      const source = link.source || 'Unknown';
+      const target = link.target || 'Unknown';
+      nodesMap.set(source, { id: source, label: source });
+      nodesMap.set(target, { id: target, label: target });
+      return {
+        source,
+        target,
+        value: link.value || 0
+      };
+    });
+
+    return {
+      nodes: Array.from(nodesMap.values()),
+      links
+    };
+  } catch (err) {
+    console.error('[PostHog Service] fetchUserPaths error:', err);
+    return { nodes: [], links: [] };
+  }
 };
 
 export const fetchCohorts = async () => {
-  const registered = await User.countDocuments({});
-  const activeSellers = await User.countDocuments({ role: 'seller' });
-  const activeBuyers = await User.countDocuments({ role: 'buyer' });
+  const client = getClient();
+  if (!client) return [];
 
-  return [
-    { name: 'New Registrants (Last 7d)', count: Math.ceil(registered * 0.15) },
-    { name: 'Active Buyers', count: activeBuyers },
-    { name: 'Active Sellers', count: activeSellers },
-    { name: 'High-Value Customers', count: Math.ceil(registered * 0.05) },
-    { name: 'FASTag Active Tag Users', count: Math.ceil(registered * 0.22) }
-  ];
+  try {
+    const response = await client.axiosInstance.get('/cohorts');
+    return response.data?.results?.map(c => ({
+      name: c.name,
+      count: c.count || 0
+    })) || [];
+  } catch (err) {
+    console.error('[PostHog Service] fetchCohorts error:', err);
+    return [];
+  }
 };
 
 export const fetchUserGrowth = async () => {
   const users = await User.find({}).select('createdAt').lean();
-  // Aggregate user growth counts monthly
   const countsByMonth = {};
   users.forEach(u => {
     const d = new Date(u.createdAt || Date.now());
@@ -261,16 +314,204 @@ export const fetchRevenueTrends = async () => {
 };
 
 export const fetchOccupancyTrends = async () => {
-  const activeSpaces = await ParkingSpace.countDocuments({});
-  // Mock occupancy curves across peak time hours
-  return Array.from({ length: 24 }).map((_, hour) => {
-    let rate = 15;
-    if (hour >= 8 && hour <= 12) rate = 65;
-    else if (hour > 12 && hour <= 17) rate = 85;
-    else if (hour > 17 && hour <= 21) rate = 45;
-    return {
-      hour: `${hour}:00`,
-      occupancy: activeSpaces > 0 ? rate : 0
-    };
-  });
+  try {
+    const spaces = await ParkingSpace.find({ isDeleted: false }).lean();
+    const totalSpots = spaces.reduce((sum, s) => sum + (s.totalSpots || 0), 0);
+
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
+    const todayEnd = new Date();
+    todayEnd.setHours(23, 59, 59, 999);
+
+    const bookings = await Booking.find({
+      $or: [
+        { startTime: { $lte: todayEnd }, endTime: { $gte: todayStart } },
+        { startTime: { $lte: todayEnd }, isCurrentlyParked: true }
+      ]
+    }).lean();
+
+    return Array.from({ length: 24 }).map((_, hour) => {
+      const checkHourStart = new Date(todayStart);
+      checkHourStart.setHours(hour, 0, 0, 0);
+
+      const checkHourEnd = new Date(todayStart);
+      checkHourEnd.setHours(hour, 59, 59, 999);
+
+      const activeCount = bookings.filter(b => {
+        const bStart = new Date(b.startTime);
+        const bEnd = b.endTime ? new Date(b.endTime) : (b.isCurrentlyParked ? new Date() : null);
+        if (!bEnd) return bStart <= checkHourEnd;
+        return bStart <= checkHourEnd && bEnd >= checkHourStart;
+      }).length;
+
+      return {
+        hour: `${hour}:00`,
+        occupancy: totalSpots > 0 ? Number(((activeCount / totalSpots) * 100).toFixed(1)) : 0.0
+      };
+    });
+  } catch (err) {
+    console.error('[PostHog Service] fetchOccupancyTrends error:', err);
+    return [];
+  }
+};
+
+export const fetchBrowserAndDeviceAnalytics = async () => {
+  const client = getClient();
+  if (!client) return { browserData: [], deviceData: [] };
+
+  try {
+    const response = await client.axiosInstance.post('/query', {
+      query: {
+        kind: 'HogQLQuery',
+        query: `
+          SELECT properties.$browser as name, count() as value
+          FROM events
+          WHERE timestamp >= subtractDays(now(), 30) AND properties.$browser IS NOT NULL
+          GROUP BY name
+          ORDER BY value DESC
+        `
+      }
+    });
+
+    const browserData = response.data?.results?.map(r => ({ name: String(r[0]), value: Number(r[1]) })) || [];
+
+    const deviceResponse = await client.axiosInstance.post('/query', {
+      query: {
+        kind: 'HogQLQuery',
+        query: `
+          SELECT properties.$device_type as name, count() as value
+          FROM events
+          WHERE timestamp >= subtractDays(now(), 30) AND properties.$device_type IS NOT NULL
+          GROUP BY name
+          ORDER BY value DESC
+        `
+      }
+    });
+
+    const deviceData = deviceResponse.data?.results?.map(r => ({ name: String(r[0]), value: Number(r[1]) })) || [];
+
+    return { browserData, deviceData };
+  } catch (err) {
+    console.error('[PostHog Service] fetchBrowserAndDeviceAnalytics error:', err);
+    return { browserData: [], deviceData: [] };
+  }
+};
+
+export const fetchErrorLogs = async () => {
+  const client = getClient();
+  if (!client) return [];
+
+  try {
+    const response = await client.axiosInstance.post('/query', {
+      query: {
+        kind: 'HogQLQuery',
+        query: `
+          SELECT 
+            event as type, 
+            properties.message as message, 
+            properties.route as route, 
+            max(timestamp) as last_occurrence, 
+            count() as count
+          FROM events
+          WHERE event IN ('js_error', 'unhandled_promise_rejection', 'api_error', 'network_error')
+            AND timestamp >= subtractDays(now(), 7)
+          GROUP BY type, message, route
+          ORDER BY count DESC
+          LIMIT 10
+        `
+      }
+    });
+
+    return response.data?.results?.map(r => ({
+      type: String(r[0]),
+      message: r[1] ? String(r[1]) : 'API exception occurred',
+      route: r[2] ? String(r[2]) : 'Unknown route',
+      time: r[3] ? new Date(r[3]).toLocaleString() : 'Just now',
+      count: Number(r[4]) || 1
+    })) || [];
+  } catch (err) {
+    console.error('[PostHog Service] fetchErrorLogs error:', err);
+    return [];
+  }
+};
+
+export const fetchLiveEvents = async () => {
+  const client = getClient();
+  if (!client) return [];
+
+  try {
+    const response = await client.axiosInstance.post('/query', {
+      query: {
+        kind: 'HogQLQuery',
+        query: `
+          SELECT event, properties.message as message, timestamp, distinct_id
+          FROM events
+          WHERE event IN ('user_logged_in', 'booking_started', 'booking_completed', 'payment_success', 'payment_failed', 'vehicle_entered', 'vehicle_exited', 'fastag_payment', 'plate_mismatch')
+          ORDER BY timestamp DESC
+          LIMIT 15
+        `
+      }
+    });
+
+    return response.data?.results?.map(r => ({
+      type: String(r[0]),
+      message: r[1] ? String(r[1]) : `Activity ${r[0]} detected`,
+      time: r[2] ? new Date(r[2]).toLocaleTimeString() : 'Just now',
+      user: r[3] ? String(r[3]) : 'Anonymous'
+    })) || [];
+  } catch (err) {
+    console.error('[PostHog Service] fetchLiveEvents error:', err);
+    return [];
+  }
+};
+
+export const fetchSearchAnalytics = async () => {
+  const client = getClient();
+  if (!client) return { searchedLocations: [], cityDemand: [] };
+
+  try {
+    const locationResponse = await client.axiosInstance.post('/query', {
+      query: {
+        kind: 'HogQLQuery',
+        query: `
+          SELECT properties.search_location as location, count() as count
+          FROM events
+          WHERE event = 'parking_search' AND properties.search_location IS NOT NULL
+          GROUP BY location
+          ORDER BY count DESC
+          LIMIT 5
+        `
+      }
+    });
+
+    const searchedLocations = locationResponse.data?.results?.map(r => ({
+      location: String(r[0]),
+      queries: Number(r[1]),
+      conversion: 'N/A'
+    })) || [];
+
+    const cityResponse = await client.axiosInstance.post('/query', {
+      query: {
+        kind: 'HogQLQuery',
+        query: `
+          SELECT properties.search_city as city, count() as count
+          FROM events
+          WHERE event = 'parking_search' AND properties.search_city IS NOT NULL
+          GROUP BY city
+          ORDER BY count DESC
+        `
+      }
+    });
+
+    const cityDemand = cityResponse.data?.results?.map(r => ({
+      city: String(r[0]),
+      count: Number(r[1])
+    })) || [];
+
+    return { searchedLocations, cityDemand };
+  } catch (err) {
+    console.error('[PostHog Service] fetchSearchAnalytics error:', err);
+    return { searchedLocations: [], cityDemand: [] };
+  }
 };

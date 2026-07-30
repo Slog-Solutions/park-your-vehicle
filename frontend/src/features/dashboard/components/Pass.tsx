@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import api from "@/utils/api";
+import { captureEvent } from '@/analytics/events';
 import { RefreshCw, X, Clock, Car, Calendar, ChevronRight, History, CheckCircle, XCircle, AlertTriangle, Ticket, ArrowRight } from "lucide-react";
 
 /* ─── types ─────────────────────────────────────────── */
@@ -63,6 +64,14 @@ const PassComponent: React.FC = () => {
     setActionLoading(p => ({ ...p, [bookingId]: true }));
     try {
       const res = await api.post("/booking/seller/pass-check-in", { bookingId, passCode });
+      try {
+        const pass = passes.find(p => p.bookingId === bookingId);
+        captureEvent('vehicle_entered', {
+          booking_id: bookingId,
+          vehicle_number: pass?.vehicleNumber,
+          entry_time: new Date().toISOString()
+        });
+      } catch (ae) {}
       setMsg(bookingId, true, res.data.message || "Check-in successful!");
       setOtpMap(p => ({ ...p, [bookingId]: "" }));
       fetchPasses();
@@ -76,6 +85,14 @@ const PassComponent: React.FC = () => {
     setActionLoading(p => ({ ...p, [bookingId]: true }));
     try {
       const res = await api.post("/booking/seller/pass-check-out", { bookingId, passCode });
+      try {
+        const pass = passes.find(p => p.bookingId === bookingId);
+        captureEvent('vehicle_exited', {
+          booking_id: bookingId,
+          vehicle_number: pass?.vehicleNumber,
+          exit_time: new Date().toISOString()
+        });
+      } catch (ae) {}
       setMsg(bookingId, true, res.data.message || "Check-out successful!");
       setOtpMap(p => ({ ...p, [bookingId]: "" }));
       fetchPasses();

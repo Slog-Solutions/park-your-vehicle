@@ -526,15 +526,17 @@ app.use((err, req, res, next) => {
 
   // 1. Zod Validation Errors
   if (err.name === 'ZodError' || err.constructor?.name === 'ZodError') {
+    const fields = err.issues?.map(issue => ({
+      field: issue.path.join('.'),
+      message: issue.message
+    })) || [];
     return res.status(400).json({
       success: false,
+      message: fields[0]?.message || 'Validation failed',
       error: {
         code: 'VALIDATION_ERROR',
         message: 'Validation failed',
-        fields: err.issues?.map(issue => ({
-          field: issue.path.join('.'),
-          message: issue.message
-        })) || []
+        fields
       }
     });
   }

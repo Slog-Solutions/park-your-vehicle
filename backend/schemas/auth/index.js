@@ -50,9 +50,20 @@ export const setOnlineStatusSchema = z.object({
 
 export const updateProfileSchema = z.object({
   name: z.string().optional(),
+  fullName: z.string().optional(),
   email: emailSchema.optional(),
   phone: phoneSchema.optional(),
-  avatar: z.string().optional()
+  avatar: z.string().optional(),
+  bio: z.string().optional(),
+  adharNumber: z.string().optional(),
+  kycMethod: z.string().optional(),
+  kycData: z.any().optional(),
+  userAddress: z.object({
+    fullAddress: z.string().optional(),
+    city: z.string().optional(),
+    state: z.string().optional(),
+    pincode: z.string().optional(),
+  }).optional()
 }).strict();
 
 export const sendPhoneOtpSchema = z.object({

@@ -12,11 +12,12 @@ import { ErrorAnalytics } from './ErrorAnalytics';
 import { SecurityAnalytics } from './SecurityAnalytics';
 import { LiveFeed } from './LiveFeed';
 import { ReplayList } from './ReplayList';
-import { BarChart3, Users, Landmark, FileVideo, ShieldAlert, HeatmapIcon, RefreshCw, ExternalLink } from 'lucide-react';
-import { env } from '../../../config/env';
+import { RetentionAnalytics } from './RetentionAnalytics';
+import { UserPathAnalytics } from './UserPathAnalytics';
+import { BarChart3, Users, Landmark, FileVideo, ShieldAlert, RefreshCw, ExternalLink, Calendar, GitCommit } from 'lucide-react';
 
 export default function AnalyticsDashboard() {
-  const [activeSubTab, setActiveSubTab] = useState<'overview' | 'users' | 'bookings' | 'revenue' | 'occupancy' | 'recordings' | 'security' | 'heatmaps'>('overview');
+  const [activeSubTab, setActiveSubTab] = useState<'overview' | 'users' | 'bookings' | 'revenue' | 'occupancy' | 'recordings' | 'security' | 'heatmaps' | 'retention' | 'paths'>('overview');
   const [timeRange, setTimeRange] = useState('7d');
   
   const [kpiData, setKpiData] = useState<any>(null);
@@ -26,6 +27,11 @@ export default function AnalyticsDashboard() {
   const [occupancyData, setOccupancyData] = useState<any>(null);
   const [replayData, setReplayData] = useState<any>([]);
   const [securityData, setSecurityData] = useState<any>([]);
+  const [errorLogs, setErrorLogs] = useState<any>([]);
+  const [liveEvents, setLiveEvents] = useState<any>([]);
+  const [searchData, setSearchData] = useState<any>({ searchedLocations: [], cityDemand: [] });
+  const [retentionData, setRetentionData] = useState<any>(null);
+  const [pathsData, setPathsData] = useState<any>(null);
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -34,14 +40,22 @@ export default function AnalyticsDashboard() {
     setLoading(true);
     setError('');
     try {
-      const [kpiRes, userRes, bookingRes, revRes, occRes, replayRes, secRes] = await Promise.all([
+      const [
+        kpiRes, userRes, bookingRes, revRes, occRes, replayRes, secRes,
+        errRes, liveRes, searchRes, retRes, pathsRes
+      ] = await Promise.all([
         api.get('/admin/analytics/dashboard'),
         api.get('/admin/analytics/users'),
         api.get('/admin/analytics/bookings'),
         api.get('/admin/analytics/revenue'),
         api.get('/admin/analytics/occupancy'),
         api.get('/admin/analytics/replays'),
-        api.get('/admin/analytics/security')
+        api.get('/admin/analytics/security'),
+        api.get('/admin/analytics/errors'),
+        api.get('/admin/analytics/live'),
+        api.get('/admin/analytics/searches'),
+        api.get('/admin/analytics/retention'),
+        api.get('/admin/analytics/paths')
       ]);
 
       setKpiData(kpiRes.data.kpis);
@@ -51,6 +65,11 @@ export default function AnalyticsDashboard() {
       setOccupancyData(occRes.data);
       setReplayData(replayRes.data.replays);
       setSecurityData(secRes.data.latestThreats);
+      setErrorLogs(errRes.data.errorLogs);
+      setLiveEvents(liveRes.data.liveEvents);
+      setSearchData(searchRes.data);
+      setRetentionData(retRes.data.retention);
+      setPathsData(pathsRes.data.paths);
     } catch (err: any) {
       console.error('[Analytics] Failed to retrieve metrics:', err);
       setError(err.response?.data?.message || 'Failed to fetch analytics statistics');
@@ -98,10 +117,13 @@ export default function AnalyticsDashboard() {
                 {occupancyData && (
                   <OccupancyAnalytics occupancyTrend={occupancyData.occupancyTrend} />
                 )}
-                <SearchAnalytics />
+                <SearchAnalytics 
+                  searchedLocations={searchData.searchedLocations} 
+                  cityDemand={searchData.cityDemand} 
+                />
               </div>
               <div>
-                <LiveFeed />
+                <LiveFeed liveEvents={liveEvents} />
               </div>
             </div>
           </>
@@ -110,7 +132,7 @@ export default function AnalyticsDashboard() {
         return userData && (
           <>
             <UserAnalytics growth={userData.growth} cohorts={userData.cohorts} />
-            <DeviceAnalytics />
+            <DeviceAnalytics browserData={userData.browserData} deviceData={userData.deviceData} />
           </>
         );
       case 'bookings':
@@ -126,6 +148,7 @@ export default function AnalyticsDashboard() {
           <RevenueAnalytics
             trends={revenueData.trends}
             latestPayments={revenueData.latestPayments}
+            channelBreakdown={revenueData.channelBreakdown}
           />
         );
       case 'occupancy':
@@ -138,9 +161,13 @@ export default function AnalyticsDashboard() {
         return (
           <>
             <SecurityAnalytics latestThreats={securityData} />
-            <ErrorAnalytics />
+            <ErrorAnalytics errorLogs={errorLogs} />
           </>
         );
+      case 'retention':
+        return <RetentionAnalytics retention={retentionData} />;
+      case 'paths':
+        return <UserPathAnalytics paths={pathsData} />;
       case 'heatmaps':
         return renderHeatmapShortcuts();
       default:
@@ -149,7 +176,6 @@ export default function AnalyticsDashboard() {
   };
 
   const renderHeatmapShortcuts = () => {
-    // Generate quick links to open PostHog Heatmaps toolbar page
     const heatmaps = [
       { name: 'Public Landing Page', path: '/' },
       { name: 'Search Parking Page', path: '/find' },
@@ -196,6 +222,8 @@ export default function AnalyticsDashboard() {
     { id: 'revenue', label: 'Financials', icon: Landmark },
     { id: 'recordings', label: 'Session Replay', icon: FileVideo },
     { id: 'security', label: 'Security & Warnings', icon: ShieldAlert },
+    { id: 'retention', label: 'User Retention', icon: Calendar },
+    { id: 'paths', label: 'User Paths', icon: GitCommit },
     { id: 'heatmaps', label: 'Heatmaps', icon: RefreshCw }
   ];
 

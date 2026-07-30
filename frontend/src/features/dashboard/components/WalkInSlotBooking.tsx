@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import api from "@/utils/api";
 import { useSocket } from "@/context/SocketContext";
+import { captureEvent } from '@/analytics/events';
 import { 
   MapPin, Car, Clock, ShieldCheck, QrCode, Banknote, CheckCircle, 
   ArrowLeft, ArrowRight, RefreshCw, AlertCircle, Scan, Sparkles, Check
@@ -165,6 +166,15 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
       });
 
       setBookingData(res.data);
+      try {
+        captureEvent('booking_started', {
+          parking_id: id,
+          vehicle_type: vehicleType,
+          booking_amount: res.data?.booking?.totalPrice || 0
+        });
+      } catch (ae) {
+        console.warn('[PostHog] Failed to track booking_started:', ae);
+      }
       if (paymentMode === "pay_out") {
         setStep("done");
       } else {
@@ -198,6 +208,13 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
     try {
       const res = await api.post("/payment/create-qr", { bookingId: bookingData.booking._id });
       setQrData(res.data);
+      try {
+        captureEvent('payment_started', {
+          booking_id: bookingData.booking._id,
+          amount: totalPayable,
+          payment_method: 'upi'
+        });
+      } catch (ae) {}
       const expiresAt = res.data.expiresAt * 1000;
       setStep("qr");
 
@@ -220,10 +237,25 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
     setCashLoading(true);
     try {
       await api.post(`/payment/cash-payment/${bookingData.booking._id}`);
+      try {
+        captureEvent('payment_success', {
+          booking_id: bookingData.booking._id,
+          amount: totalPayable,
+          payment_method: 'cash'
+        });
+      } catch (ae) {}
       setStep("cash-otp");
       await handleSendOtp();
     } catch (err: any) {
       setErrorMsg(err?.response?.data?.message || "Failed to record cash payment.");
+      try {
+        captureEvent('payment_failed', {
+          booking_id: bookingData.booking._id,
+          amount: totalPayable,
+          payment_method: 'cash',
+          error_message: err?.response?.data?.message || err?.message || String(err)
+        });
+      } catch (ae) {}
     } finally {
       setCashLoading(false);
     }
@@ -265,6 +297,20 @@ const WalkInSlotBooking = ({ id }: { id: string }) => {
     setOtpVerifying(true); setOtpError("");
     try {
       await api.post(`/booking/seller/${bookingId}/otp/verify`, { otp: otpInput });
+      try {
+        captureEvent('booking_completed', {
+          booking_id: bookingId,
+          parking_id: id,
+          vehicle_type: vehicleType,
+          booking_amount: totalPayable
+        });
+        captureEvent('vehicle_entered', {
+          booking_id: bookingId,
+          parking_id: id,
+          vehicle_number: vehicleNumber.toUpperCase(),
+          entry_time: new Date().toISOString()
+        });
+      } catch (ae) {}
       setStep("done");
     } catch (err: any) {
       setOtpError(err?.response?.data?.message || "Invalid OTP code.");

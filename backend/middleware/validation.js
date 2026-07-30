@@ -56,6 +56,7 @@ export const validate = (schemas = {}) => (req, res, next) => {
 
     return res.status(400).json({
       success: false,
+      message: errors[0]?.message || 'Validation failed',
       error: {
         code: 'VALIDATION_ERROR',
         message: 'Validation failed',

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import api from "@/utils/api";
 import { useSocket } from "@/context/SocketContext";
+import { captureEvent } from '@/analytics/events';
 
 /* ─────────────────────────────────────────
    Constants
@@ -349,6 +350,15 @@ const WalkInList = () => {
     patchOtp(id, { verifying: true, error: "" });
     try {
       await api.post(`/booking/seller/${id}/checkout-otp/verify`, { otp: os.otp });
+      try {
+        const booking = bookings.find(b => (b._id ?? b.id) === id);
+        captureEvent('vehicle_exited', {
+          booking_id: id,
+          parking_id: booking?.parkingSpace?._id ?? booking?.parkingSpace,
+          vehicle_number: booking?.vehicleNumber,
+          exit_time: new Date().toISOString()
+        });
+      } catch (ae) {}
       patchOtp(id, { verifying: false, verified: true });
       setModal({ type: "none", bookingId: "" });
       fetchBookings();

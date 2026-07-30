@@ -4,6 +4,7 @@ import { AuthState, User } from '@/types/auth';
 import { authService } from '@/services/auth.service';
 import api from '@/utils/api';
 import { identifyUser, resetUser } from '@/analytics/identify';
+import { captureEvent } from '@/analytics/events';
 
 interface AuthContextType extends AuthState {
   login: (email: string, password: string) => Promise<void>;
@@ -177,6 +178,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('token', data.token);
       dispatch({ type: 'LOGIN_SUCCESS', payload: data.user });
       identifyUser(data.user);
+      try {
+        captureEvent('user_logged_in', {
+          user_id: data.user.id ?? data.user._id,
+          email: data.user.email,
+          role: data.user.role,
+          account_type: data.user.role === 'admin' ? 'admin' : (data.user.role === 'seller' ? 'seller' : 'buyer')
+        });
+        if (data.user.role === 'admin') {
+          captureEvent('admin_login', { admin_id: data.user.id ?? data.user._id, email: data.user.email });
+        }
+      } catch (ae) {
+        console.warn('[PostHog] Failed to track login event:', ae);
+      }
       setGlobalUserForRN(data.user);
       sendUserToRN(data.user);
       return data.user;
@@ -196,6 +210,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (data?.user) {
         dispatch({ type: 'LOGIN_SUCCESS', payload: data.user });
         identifyUser(data.user);
+        try {
+          captureEvent('user_registered', {
+            user_id: data.user.id ?? data.user._id,
+            email: data.user.email,
+            role: data.user.role,
+            account_type: data.user.role === 'admin' ? 'admin' : (data.user.role === 'seller' ? 'seller' : 'buyer')
+          });
+        } catch (ae) {
+          console.warn('[PostHog] Failed to track registration event:', ae);
+        }
         setGlobalUserForRN(data.user);
         sendUserToRN(data.user);
       } else {
@@ -219,6 +243,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('token', data.token);
       dispatch({ type: 'LOGIN_SUCCESS', payload: data.user });
       identifyUser(data.user);
+      try {
+        captureEvent('user_logged_in', {
+          user_id: data.user.id ?? data.user._id,
+          email: data.user.email,
+          role: data.user.role,
+          account_type: data.user.role === 'admin' ? 'admin' : (data.user.role === 'seller' ? 'seller' : 'buyer'),
+          method: 'google'
+        });
+        if (data.user.role === 'admin') {
+          captureEvent('admin_login', { admin_id: data.user.id ?? data.user._id, email: data.user.email });
+        }
+      } catch (ae) {
+        console.warn('[PostHog] Failed to track google login event:', ae);
+      }
       setGlobalUserForRN(data.user);
       sendUserToRN(data.user);
     } catch (error: any) {
@@ -261,6 +299,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Call your backend delete-token endpoint (POST)
       await api.post("/users/delete-token", { fcmToken });
       localStorage.removeItem("fcm_token");
+    }
+
+    try {
+      captureEvent('user_logged_out', {
+        user_id: state.user?.id ?? state.user?._id,
+        email: state.user?.email
+      });
+    } catch (ae) {
+      console.warn('[PostHog] Failed to track logout event:', ae);
     }
 
     // remove auth/session token

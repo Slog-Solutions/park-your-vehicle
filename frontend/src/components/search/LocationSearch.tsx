@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Search, X } from 'lucide-react';
 import { MdGpsFixed } from 'react-icons/md';
 import { searchLocation, GeocodingResult } from '@/utils/geocoding';
+import { captureEvent } from '@/analytics/events';
 
 interface LocationSearchBoxProps {
   onLocationSelect: (location: GeocodingResult) => void;
@@ -21,8 +22,27 @@ const LocationSearchBox = ({ onLocationSelect, onGoToCurrentLocation }: Location
         try {
           const locations = await searchLocation(query);
           setResults(locations);
-        } catch {
+          try {
+            captureEvent('parking_search', {
+              search_location: query,
+              search_result_status: locations.length > 0 ? 'success' : 'empty',
+              search_coordinates: locations[0] ? `${locations[0].coordinates[1]},${locations[0].coordinates[0]}` : null,
+              search_city: locations[0]?.name || null
+            });
+          } catch (ae) {
+            console.warn('[PostHog] Failed to track search success:', ae);
+          }
+        } catch (err: any) {
           setResults([]);
+          try {
+            captureEvent('parking_search', {
+              search_location: query,
+              search_result_status: 'failed',
+              error: err?.message || String(err)
+            });
+          } catch (ae) {
+            console.warn('[PostHog] Failed to track search failure:', ae);
+          }
         } finally {
           setIsLoading(false);
         }

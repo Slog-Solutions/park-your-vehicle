@@ -33,6 +33,14 @@ export type CustomEventName =
   | 'anpr_failed'
   | 'barrier_open'
   | 'barrier_closed'
+  | 'vehicle_entered'
+  | 'vehicle_exited'
+  | 'parking_search'
+  | 'parking_space_created'
+  | 'parking_space_updated'
+  | 'parking_space_deleted'
+  | 'admin_login'
+  | 'admin_user_action'
   | 'page_viewed';
 
 // Sampling config: 25% of standard sessions are recorded

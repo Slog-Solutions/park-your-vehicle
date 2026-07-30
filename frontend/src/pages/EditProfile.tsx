@@ -84,11 +84,19 @@ export default function EditProfile() {
   useEffect(() => {
     if (!user) return;
     const u = user as any;
+    const isSeller = u.role === 'seller';
     setValue('name', u.name || '');
-    setValue('address', u.kycData?.address || u.address || '');
-    setValue('city', u.kycData?.city || u.city || '');
-    setValue('state', u.kycData?.state || u.state || '');
-    setValue('pincode', u.kycData?.pincode || u.pincode || '');
+    if (isSeller) {
+      setValue('address', u.userAddress?.fullAddress || u.kycData?.address || u.address || '');
+      setValue('city', u.userAddress?.city || u.kycData?.city || u.city || '');
+      setValue('state', u.userAddress?.state || u.kycData?.state || u.state || '');
+      setValue('pincode', u.userAddress?.pincode || u.kycData?.pincode || u.pincode || '');
+    } else {
+      setValue('address', u.kycData?.address || u.address || '');
+      setValue('city', u.kycData?.city || u.city || '');
+      setValue('state', u.kycData?.state || u.state || '');
+      setValue('pincode', u.kycData?.pincode || u.pincode || '');
+    }
     setValue('adhar', '');
     setAdharMasked(u.isAdharNumberGiven === true);
   }, [user, setValue]);
@@ -103,17 +111,34 @@ export default function EditProfile() {
 
     setLoading(true);
     try {
-      const payload: Record<string, any> = {
-        name: data.name.trim(),
-        kycData: {
-          address: data.address.trim(),
-          city: data.city.trim(),
-          state: data.state.trim(),
-          pincode: data.pincode.trim(),
-        },
-      };
-      if (!adharMasked && data.adhar?.trim()) {
-        payload.adharNumber = data.adhar.trim();
+      const isSeller = user?.role === 'seller';
+      let payload: Record<string, any>;
+      if (isSeller) {
+        payload = {
+          name: data.name.trim(),
+          userAddress: {
+            fullAddress: data.address.trim(),
+            city: data.city.trim(),
+            state: data.state.trim(),
+            pincode: data.pincode.trim(),
+          },
+        };
+        if (!adharMasked && data.adhar?.trim()) {
+          payload.adharNumber = data.adhar.trim();
+        }
+      } else {
+        payload = {
+          name: data.name.trim(),
+          kycData: {
+            address: data.address.trim(),
+            city: data.city.trim(),
+            state: data.state.trim(),
+            pincode: data.pincode.trim(),
+          },
+        };
+        if (!adharMasked && data.adhar?.trim()) {
+          payload.adharNumber = data.adhar.trim();
+        }
       }
 
       await api.patch('/auth/me', payload);
