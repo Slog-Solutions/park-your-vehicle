@@ -4,10 +4,32 @@ import { vehicleNumberSchema } from '../common/vehicle.js';
 import { positiveAmountSchema } from '../common/amount.js';
 
 export const holdSlotBodySchema = z.object({
-  parkingSpaceId: objectIdSchema,
-  vehicleType: z.enum(['twoWheeler', 'fourWheeler', 'heavyWheeler']),
-  startTime: z.string().min(1, { message: 'Start time is required' }),
-  endTime: z.string().min(1, { message: 'End time is required' })
+  parkingSpaceId: z.string({
+    error: (issue) => 
+      issue.input === undefined 
+        ? 'Parking space ID is required' 
+        : 'Parking space ID must be a string'
+  }).regex(/^[0-9a-fA-F]{24}$/, {
+    message: 'Must be a valid 24-character hexadecimal MongoDB ObjectId'
+  }),
+  vehicleType: z.enum(['twoWheeler', 'fourWheeler', 'heavyWheeler'], {
+    error: (issue) => 
+      issue.input === undefined 
+        ? 'Vehicle type is required' 
+        : 'Vehicle type must be one of: twoWheeler, fourWheeler, heavyWheeler'
+  }),
+  startTime: z.string({
+    error: (issue) => 
+      issue.input === undefined 
+        ? 'Start time is required' 
+        : 'Start time must be a string'
+  }).min(1, { message: 'Start time is required' }),
+  endTime: z.string({
+    error: (issue) => 
+      issue.input === undefined 
+        ? 'End time is required' 
+        : 'End time must be a string'
+  }).min(1, { message: 'End time is required' })
 }).strict();
 
 export const releaseSlotParamsSchema = z.object({
@@ -15,31 +37,84 @@ export const releaseSlotParamsSchema = z.object({
 });
 
 export const createBookingBodySchema = z.object({
-  parkingSpaceId: objectIdSchema,
+  parkingSpaceId: z.string({
+    error: (issue) => 
+      issue.input === undefined 
+        ? 'Parking space ID is required' 
+        : 'Parking space ID must be a string'
+  }).regex(/^[0-9a-fA-F]{24}$/, {
+    message: 'Must be a valid 24-character hexadecimal MongoDB ObjectId'
+  }),
   userId: z.string().optional(),
-  startTime: z.string().min(1, { message: 'Start time is required' }),
-  endTime: z.string().min(1, { message: 'End time is required' }),
-  vehicleNumber: vehicleNumberSchema,
-  vehicleType: z.enum(['twoWheeler', 'fourWheeler', 'heavyWheeler']),
+  startTime: z.string({
+    error: (issue) => 
+      issue.input === undefined 
+        ? 'Start time is required' 
+        : 'Start time must be a string'
+  }).min(1, { message: 'Start time is required' }),
+  endTime: z.string({
+    error: (issue) => 
+      issue.input === undefined 
+        ? 'End time is required' 
+        : 'End time must be a string'
+  }).min(1, { message: 'End time is required' }),
+  vehicleNumber: z.string({
+    error: (issue) => 
+      issue.input === undefined 
+        ? 'Vehicle number is required' 
+        : 'Vehicle number must be a string'
+  }).trim().toUpperCase().regex(/^[A-Z]{2}[ -]?\d{1,2}[ -]?[A-Z]{1,3}[ -]?\d{4}$/, {
+    message: 'Invalid vehicle registration plate format'
+  }),
+  vehicleType: z.enum(['twoWheeler', 'fourWheeler', 'heavyWheeler'], {
+    error: (issue) => 
+      issue.input === undefined 
+        ? 'Vehicle type is required' 
+        : 'Vehicle type must be one of: twoWheeler, fourWheeler, heavyWheeler'
+  }),
   vehicleModel: z.string().optional(),
   contactNumber: z.string().optional(),
   chassisNumber: z.string().optional(),
   durationType: z.enum(['hourly', 'day', 'pass']).optional(),
   passType: z.enum(['weekly', 'monthly']).optional(),
   status: z.string().optional(),
-  reservationId: objectIdSchema.optional()
+  reservationId: z.string().optional().refine(val => !val || /^[0-9a-fA-F]{24}$/.test(val), {
+    message: 'Must be a valid 24-character hexadecimal MongoDB ObjectId'
+  })
 }).strict();
 
 export const createWalkInBodySchema = z.object({
-  parkingSpaceId: objectIdSchema,
+  parkingSpaceId: z.string({
+    error: (issue) => 
+      issue.input === undefined 
+        ? 'Parking space ID is required' 
+        : 'Parking space ID must be a string'
+  }).regex(/^[0-9a-fA-F]{24}$/, {
+    message: 'Must be a valid 24-character hexadecimal MongoDB ObjectId'
+  }),
   customerName: z.string().optional(),
-  mobileNumber: z.string().min(1, { message: 'Mobile number is required' }),
+  mobileNumber: z.string({
+    error: (issue) => 
+      issue.input === undefined 
+        ? 'Mobile number is required' 
+        : 'Mobile number must be a string'
+  }).min(1, { message: 'Mobile number is required' }),
   startTime: z.string().optional(),
   endTime: z.string().optional(),
   paymentMode: z.enum(['pay_in', 'pay_out']).optional(),
   vehicleNumber: z.string().optional(),
-  vehicleType: z.enum(['twoWheeler', 'fourWheeler', 'heavyWheeler']),
-  durationType: z.enum(['hourly', 'day', 'pass']),
+  vehicleType: z.enum(['twoWheeler', 'fourWheeler', 'heavyWheeler'], {
+    error: (issue) => 
+      issue.input === undefined 
+        ? 'Vehicle type is required' 
+        : 'Vehicle type must be one of: twoWheeler, fourWheeler, heavyWheeler'
+  }),
+  durationType: z.enum(['hourly', 'day', 'pass'], {
+    error: (issue) => 
+      issue.input === undefined 
+        ? 'Duration type is required' 
+        : 'Duration type must be one of: hourly, day, pass'
+  }),
   passType: z.enum(['weekly', 'monthly']).optional(),
   vehicleModel: z.string().optional(),
   chassisNumber: z.string().optional(),

@@ -21,12 +21,13 @@ export const identifyUser = (user: any) => {
       seller_status: user.sellerStatus || 'N/A',
     };
 
+    console.log('[PostHog Debug] identifyUser entry. user:', userId, userProperties);
     // Identify user to link event streams
     posthog.identify(String(userId), userProperties);
     
-    console.log('[PostHog] Identified user:', userId, userProperties);
+    console.log('[PostHog Debug] Identified user successfully:', userId);
   } catch (err) {
-    console.error('[PostHog] Failed to identify user:', err);
+    console.error('[PostHog Debug] Failed to identify user:', err);
   }
 };
 

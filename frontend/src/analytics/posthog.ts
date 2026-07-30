@@ -14,6 +14,7 @@ export const initPostHog = () => {
     return;
   }
 
+  console.log('[PostHog Debug] Initializing PostHog with key:', key, 'and host:', host);
   // Initialize PostHog Cloud only once
   posthog.init(key, {
     api_host: host || 'https://us.i.posthog.com',
@@ -26,7 +27,7 @@ export const initPostHog = () => {
     },
     loaded: (ph) => {
       initialized = true;
-      console.log('[PostHog] SDK loaded successfully.');
+      console.log('[PostHog Debug] SDK loaded successfully callback fired.');
       
       // Setup error listeners on load
       setupGlobalErrorTracking();

@@ -59,14 +59,20 @@ export const UserAnalytics: React.FC<UserAnalyticsProps> = ({ growth, cohorts })
           PostHog Analytics Cohorts
         </h3>
         <div className="space-y-4">
-          {cohorts.map((cohort, index) => (
-            <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-100">
-              <span className="text-sm font-semibold text-slate-700">{cohort.name}</span>
-              <span className="text-xs font-bold text-slate-500 bg-slate-200 px-2.5 py-1 rounded-full">
-                {cohort.count} users
-              </span>
+          {cohorts.length === 0 ? (
+            <div className="text-center py-12 text-sm font-medium text-slate-400">
+              No active cohorts discovered in PostHog.
             </div>
-          ))}
+          ) : (
+            cohorts.map((cohort, index) => (
+              <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-100">
+                <span className="text-sm font-semibold text-slate-700">{cohort.name}</span>
+                <span className="text-xs font-bold text-slate-500 bg-slate-200 px-2.5 py-1 rounded-full">
+                  {cohort.count} users
+                </span>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

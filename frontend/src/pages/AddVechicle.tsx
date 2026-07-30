@@ -644,7 +644,7 @@ export default function AddVehicle() {
       );
 
       toast.success("Vehicle added successfully");
-      navigate('/vehicle-details');
+      navigate(-1);
 
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Failed to add vehicle");

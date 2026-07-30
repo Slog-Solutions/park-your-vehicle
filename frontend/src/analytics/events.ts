@@ -75,20 +75,22 @@ export const captureEvent = (eventName: CustomEventName, properties: Record<stri
       url: window.location.href,
       path: window.location.pathname,
     };
+    console.log('[PostHog Debug] Capturing event:', eventName, enrichedProperties);
     posthog.capture(eventName, enrichedProperties);
   } catch (err) {
-    console.error(`[PostHog] Failed to capture event "${eventName}":`, err);
+    console.error(`[PostHog Debug] Failed to capture event "${eventName}":`, err);
   }
 };
 
 export const capturePage = (pageName: string, properties: Record<string, any> = {}) => {
   try {
+    console.log('[PostHog Debug] capturePage called for:', pageName, properties);
     captureEvent('page_viewed', {
       pageName,
       ...properties,
     });
   } catch (err) {
-    console.error('[PostHog] Failed to capture page view:', err);
+    console.error('[PostHog Debug] Failed to capture page view:', err);
   }
 };
 
