@@ -61,7 +61,26 @@ This document catalogs the HTTP API routes and routing structure for the `ParkYo
 
 ---
 
-## 4. Other System Routers
-- **`routes/parking.js`** (`/api/parking`): Parking space management (Pending Phase 3B restructuring).
+## 4. Parking Domain Router (`routes/parking.js` -> `/api/parking`)
+
+**Authoritative Controller:** `backend/controllers/parking.js`  
+**Authoritative Service Layer:** `backend/services/parking.service.js` (Session 1: Inventory, Capacity, Availability)  
+**Authentication Middleware:** `protect` (`backend/middleware/auth.js`)  
+
+| Method | Route Path | Authentication | Controller Handler | Authoritative Service / Scope | Purpose |
+|---|---|---|---|---|---|
+| `GET` | `/:id/availability` | `protect` | `getParkingSpaceAvailability` | `parking.service.js` (Session 1) | Get space slot availability times & booking flags |
+| `PATCH` | `/:id/slots` | `protect` | `updateParkingSlots` | `parking.service.js` (Session 1) | Update total spot inventory (protected against active bookings) |
+| `PATCH` | `/:id/online` | `protect` | `setOnlineStatus` | `parking.service.js` (Session 1) | Toggle parking space online/offline status |
+| `POST` | `/` | `protect` + `upload.array(5)` | `registerParkingSpace` | Pending Session 2/3 | Register new parking space with images |
+| `PUT` | `/:id` | `protect` + `upload.array(5)` | `updateParkingSpace` | Pending Session 2/3 | Update parking space details & images |
+| `DELETE` | `/:id` | `protect` | `deleteParkingSpace` | Pending Session 2 | Soft delete parking space (`isDeleted = true`) |
+| `GET` | `/my-spaces` | `protect` | `getMyParkingSpaces` | Pending Session 2 | Get user's owned parking spaces |
+| `GET` | `/:id` | Public | `getParkingSpaceById` | Pending Session 2 | Get parking space by ID |
+| `GET` | `/` | Public | `getParkingSpaces` | Pending Session 4 | Search & filter parking spaces |
+
+---
+
+## 5. Other System Routers
 - **`routes/user.js`** (`/api/user`): User profile and authentication (Pending Phase 4).
 - **`routes/admin.js`** (`/api/admin`): SuperAdmin system dashboards (Pending Phase 4).

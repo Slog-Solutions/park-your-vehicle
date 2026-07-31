@@ -584,7 +584,10 @@ export default function VehicleDetails() {
     else {
       const phoneValResult = phoneSchema.safeParse(clean);
       if (!phoneValResult.success) {
-        errors.phone = phoneValResult.error.errors[0].message;
+        errors.phone =
+          phoneValResult.error?.errors?.[0]?.message ||
+          phoneValResult.error?.issues?.[0]?.message ||
+          'Invalid contact number.';
       }
     }
     if (!acceptedTerms) errors.terms = 'You must accept the terms.';

@@ -10,6 +10,7 @@ import Rating from '../models/Rating.js';
 import Booking from '../models/Booking.js';
 import SystemConfig from '../models/SystemConfig.js';
 import { getAvailability, getAvailabilityForSpaces, VEHICLE_TYPES } from '../services/availabilityService.js';
+import * as parkingService from '../services/parking.service.js';
 
 // for slot and price override
 function getApplicablePricing(parking, date) {
@@ -37,30 +38,7 @@ function getApplicablePricing(parking, date) {
   return parking.pricing;
 }
 
-function getApplicableSpots(parking, date) {
-  const d = new Date(date);
-  const day = d.getDay();
-
-  // 1. Date range
-  const dateOverride = parking.slotOverrides?.find(o =>
-    o.type === "date_range" &&
-    new Date(o.startDateTime) <= d &&
-    new Date(o.endDateTime) >= d
-  );
-
-  if (dateOverride?.totalSpots) return dateOverride.totalSpots;
-
-  // 2. Day of week
-  const dayOverride = parking.slotOverrides?.find(o =>
-    o.type === "day_of_week" &&
-    o.daysOfWeek?.includes(day)
-  );
-
-  if (dayOverride?.totalSpots) return dayOverride.totalSpots;
-
-  // 3. Default
-  return parking.totalSpots;
-}
+const getApplicableSpots = parkingService.getApplicableSpots;
 
 // getReservedSlots / getActiveSlotAvailability used to be defined here — they,
 // and two more independent copies in controllers/booking.js and
@@ -472,20 +450,12 @@ export const getParkingSpaceAvailability = async (req, res) => {
   if (!req.user) return res.status(401).json({ message: 'User not authenticated' });
 
   try {
-    const parkingSpace = await ParkingSpace.findById(spaceId);
-    if (!parkingSpace || parkingSpace.isDeleted) {
-      return res.status(404).json({ message: 'Parking space not found' });
-    }
-
-    const availability = (parkingSpace.availability || [])
-      .flatMap(avail => (avail.slots || []).map(slot => ({
-        startTime: slot.startTime?.toISOString() || null,
-        endTime: slot.endTime?.toISOString() || null,
-        isBooked: !!slot.isBooked,
-      })));
-
-    res.status(200).json({ availability });
+    const result = await parkingService.getParkingSpaceAvailability(spaceId);
+    res.status(200).json(result);
   } catch (error) {
+    if (error.status === 404) {
+      return res.status(404).json({ message: error.message });
+    }
     console.error('Error fetching availability:', error.message);
     res.status(500).json({ message: 'Failed to fetch availability', error: error.message });
   }
@@ -674,31 +644,15 @@ export const setOnlineStatus = async (req, res) => {
     }
 
     const id = req.params.id;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({ message: 'Invalid parking space id' });
-    }
+    const protocol = req.protocol;
+    const host = req.get('host');
 
-    const parkingSpace = await ParkingSpace.findById(id);
-    if (!parkingSpace || parkingSpace.isDeleted) {
-      return res.status(404).json({ message: 'Parking space not found' });
-    }
-
-    if (parkingSpace.owner.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ message: 'Not authorized' });
-    }
-
-    parkingSpace.isOnline = isOnline;
-    await parkingSpace.save();
-
-    const psObj = parkingSpace.toObject();
-    if (Array.isArray(psObj.photos)) {
-      psObj.photos = psObj.photos.map(p =>
-        p?.startsWith('http') ? p : p?.startsWith('/') ? `${req.protocol}://${req.get('host')}${p}` : `${req.protocol}://${req.get('host')}/uploads/${p}`
-      );
-    }
-
-    return res.json({ message: 'Status updated', parkingSpace: psObj });
+    const result = await parkingService.setOnlineStatus({ id, user: req.user, isOnline, protocol, host });
+    return res.json(result);
   } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
     console.error('Error setting online status', error);
     return res.status(500).json({ message: 'Failed to set online status' });
   }
@@ -1264,48 +1218,15 @@ export const updateParkingSlots = async (req, res) => {
     }
 
     const id = req.params.id;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({ message: 'Invalid parking space id' });
-    }
+    const protocol = req.protocol;
+    const host = req.get('host');
 
-    const parkingSpace = await ParkingSpace.findById(id);
-    if (!parkingSpace || parkingSpace.isDeleted) {
-      return res.status(404).json({ message: 'Parking space not found' });
-    }
-
-    if (parkingSpace.owner.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ message: 'Not authorized' });
-    }
-
-    // Check if the new totalSpots is less than the number of currently booked slots
-    const bookedCount = await BookedSlot.countDocuments({
-      parkingSpace: id,
-      isCancelled: { $ne: true },
-      endTime: { $gt: new Date() } // Only consider future bookings
-    });
-
-    if (totalSpots < bookedCount) {
-      return res.status(400).json({
-        message: `Cannot reduce total slots to ${totalSpots}. There are currently ${bookedCount} future bookings.`
-      });
-    }
-
-    // Update totalSpots. availableSpots is no longer stored/recalculated here —
-    // availability is always derived live (services/availabilityService.js).
-    parkingSpace.totalSpots = totalSpots;
-
-    await parkingSpace.save();
-
-    const psObj = parkingSpace.toObject();
-    // Re-apply photo URL normalization for response consistency
-    if (Array.isArray(psObj.photos)) {
-      psObj.photos = psObj.photos.map(p =>
-        p?.startsWith('http') ? p : p?.startsWith('/') ? `${req.protocol}://${req.get('host')}${p}` : `${req.protocol}://${req.get('host')}/uploads/${p}`
-      );
-    }
-
-    return res.json({ message: 'Parking slots updated successfully', parkingSpace: psObj });
+    const result = await parkingService.updateParkingSlots({ id, user: req.user, totalSpots, protocol, host });
+    return res.json(result);
   } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
     console.error('Error updating parking slots', error);
     return res.status(500).json({ message: 'Failed to update parking slots' });
   }

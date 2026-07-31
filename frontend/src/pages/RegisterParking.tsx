@@ -1141,7 +1141,8 @@ export default function RegisterParking() {
     const validationResult = parkingSchema.safeParse(validationPayload);
 
     if (!validationResult.success) {
-      validationResult.error.errors.forEach((err) => {
+      const errList = validationResult.error?.errors || validationResult.error?.issues || [];
+      errList.forEach((err) => {
         const path = err.path.join('.');
         newErrors[path] = err.message;
       });

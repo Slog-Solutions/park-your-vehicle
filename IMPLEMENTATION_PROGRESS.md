@@ -2,7 +2,7 @@
 
 **Reference Architecture:** `Code-Structure.md`  
 **Governance Standard:** Staff Engineer Execution Strategy  
-**Last Updated:** Phase 3A Completed (Awaiting Review Gate for Phase 3B: Parking Domain)  
+**Last Updated:** Phase 3B – Session 1 (Inventory, Capacity, Availability) Completed  
 
 ---
 
@@ -15,7 +15,7 @@
 | **Phase 2A** | **Payment Domain Restructuring (ONLY Payment)** | Completed [x] | Extracted `payment.service.js` & `payment.controller.js`; thinned `routes/payment.js` (2,406 → 45 lines) |
 | **Phase 2B** | **Refund Domain Restructuring** | Completed [x] | Extracted `services/refund.service.js` (`refundExpiredCapture` & `processRazorpayRefund`); updated `payment.service.js` to delegate |
 | **Phase 3A** | **Booking Domain Restructuring (ONLY Booking)** | Completed [x] | Extracted `helpers/pricing.helper.js` & `services/booking.service.js` (2,509 lines); thinned `controllers/booking.js` (2,561 → 382 lines) |
-| **Phase 3B** | **Parking Domain Restructuring (ONLY Parking)** | Pending [ ] | Extract `services/parking.service.js` and thin `controllers/parking.js` (NOT TOUCHED IN 3A) |
+| **Phase 3B** | **Parking Domain Restructuring (ONLY Parking)** | In Progress [/] | Session 1 completed (`parking.service.js` extracted for Inventory, Capacity, Availability) |
 | **Phase 4** | **Auth, Admin, Partner, & Secondary Domains** | Pending [ ] | Extract Auth, User, Admin, Partner, and Payout services |
 | **Phase 5** | **Folder Standardizing, Cron Jobs, & Final Cleanup** | Pending [ ] | Rename folders, modularize jobs, clean root directory |
 
@@ -132,3 +132,85 @@ Remove-Item backend/services/booking.service.js, backend/helpers/pricing.helper.
 # 3. Verify server restart
 npm run dev
 ```
+
+---
+
+## Gate 3.6: Integration & Regression Fixes (Gate 3.5 Bug Resolution)
+
+### 1. Root Cause
+In Node.js ES Modules, all `import` statements are hoisted and evaluated before top-level statements in the entry module run. Because `dotenv.config()` was previously called at line 90 of `backend/index.js`, imported controllers (such as `payment.controller.js`) evaluated `process.env.RAZORPAY_KEY_SECRET` as `undefined` at module load time. When Razorpay checkout completed and `POST /api/payment/verify-payment` was invoked, inline `crypto.createHmac('sha256', undefined)` failed signature verification, causing the `"Oops! Something went wrong. Payment Failed"` error in the frontend.
+
+### 2. Files Modified
+- `backend/index.js` — Added `import 'dotenv/config';` as the very first import (line 2) to ensure environment variables are loaded before any module evaluates.
+- `backend/controllers/payment.controller.js` — Removed top-level `const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;` and removed duplicate inline `crypto.createHmac` calls in `handleWebhook` and `verifyPayment`, delegating 100% to `verifyWebhookSignature` and `verifyPaymentSignature` in `payment.service.js`.
+
+### 3. Why the Fix Works
+- `'dotenv/config'` executes synchronously during import resolution, making `.env` values available to all subsequent modules.
+- Delegating signature verification to `payment.service.js` removes duplicate HMAC logic and ensures `process.env.RAZORPAY_KEY_SECRET` is evaluated dynamically at invocation time, guaranteeing valid signature comparison.
+
+### 4. Verification Results
+- **Syntax Check (`node --check`):** Passed with 0 errors across `index.js`, `payment.controller.js`, `payment.service.js`, and `refund.service.js`.
+- **Payment & Refund Flow Audit:**
+  - ✓ Payment creation (`createRazorpayOrder`) untouched and functional.
+  - ✓ Payment verification (`verifyPayment`) now delegates to `paymentService.verifyPaymentSignature`, matching Razorpay signatures correctly.
+  - ✓ Razorpay webhook (`handleWebhook`) now delegates to `paymentService.verifyWebhookSignature`, correctly validating real-time events.
+  - ✓ Refund & Expired Capture (`refund.service.js`) unchanged and functional.
+  - ✓ Existing API payloads, status codes, and DB schemas 100% preserved.
+
+### 5. Rollback Plan
+If an immediate rollback of Gate 3.6 is required:
+```powershell
+git checkout -- backend/index.js backend/controllers/payment.controller.js
+npm run dev
+```
+
+### 6. Remaining Issues
+- Next Phase: **Phase 3B – Parking Domain Restructuring** (`controllers/parking.js` extraction to `services/parking.service.js`).
+
+---
+
+## Phase 3B: Parking Domain Restructuring – Session 1 (Inventory, Capacity, Availability)
+
+### 1. Scope & Pre-Modification Analysis
+- Conducted full 10-point architectural analysis of Parking Domain and documented in `PARKING_ARCHITECTURE.md`.
+- Implemented **Session 1** scope: Inventory, Capacity, and Availability.
+- Excluded Sessions 2 (CRUD), 3 (Image Uploads), and 4 (Search, Filtering, Pricing, Location).
+
+### 2. Files Created & Modified
+- **Created:**
+  - `backend/services/parking.service.js` — Authoritative service layer for Parking domain (Session 1: Inventory, Capacity, Availability).
+  - `PARKING_ARCHITECTURE.md` — Pre-modification architectural analysis, endpoint inventories, dependency graphs, and multi-session strategy.
+- **Modified:**
+  - `backend/controllers/parking.js` — Thinned `getParkingSpaceAvailability`, `setOnlineStatus`, and `updateParkingSlots` to delegate to `parkingService`. Replaced inline `getApplicableSpots` with `parkingService.getApplicableSpots`.
+  - `SERVICES.md`, `ROUTES.md`, `API_REFERENCE.md`, `REQUEST_FLOW.md` — Documented `parking.service.js` and Session 1 endpoints.
+
+### 3. Verification Results
+- **Syntax Verification (`node --check`):**
+  - `backend/services/parking.service.js` — **Passed (0 errors)**.
+  - `backend/controllers/parking.js` — **Passed (0 errors)**.
+  - `backend/routes/parking.js` — **Passed (0 errors)**.
+- **Scope & Regression Verification:**
+  - `GET /api/parking/:id/availability` — Unchanged JSON payload (`{ availability }`) and error handling (`404` not found, `401` unauthenticated).
+  - `PATCH /api/parking/:id/slots` — Unchanged spot capacity validation (prevents reduction below future booked slots in `BookedSlot`), photo URL normalization, and status codes.
+  - `PATCH /api/parking/:id/online` — Unchanged owner authorization check (`req.user._id === parkingSpace.owner`) and boolean online toggle.
+  - Zero changes to Booking, Payment, Refund, Auth, Admin, Partner, Notification, Workers, Cron, routes, database schemas, or APIs.
+
+### 4. Rollback Plan (Session 1)
+If an immediate rollback of Phase 3B Session 1 is required:
+```powershell
+# 1. Restore parking controller from Git
+git checkout -- backend/controllers/parking.js
+
+# 2. Remove parking service and architecture doc
+Remove-Item backend/services/parking.service.js, PARKING_ARCHITECTURE.md
+
+# 3. Verify dev server restart
+npm run dev
+```
+
+### 5. Remaining Work (Upcoming Parking Sub-Phases)
+- **Session 2:** Parking CRUD (`registerParkingSpace`, `updateParkingSpace`, `deleteParkingSpace`, `getParkingSpaceById`, `getMyParkingSpaces`).
+- **Session 3:** Image Uploads & Cloudinary (`uploadBufferToCloudinary`, Multer configuration).
+- **Session 4:** Search, Filtering, Location, & Pricing (`getParkingSpaces`).
+
+

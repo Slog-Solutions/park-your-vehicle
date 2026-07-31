@@ -74,3 +74,16 @@ This document illustrates the end-to-end lifecycle of HTTP requests and async we
 3. **State Transition:** Updates `booking.status = 'active'`, records check-in timestamp, and creates an audit entry in `AuditLog`.
 4. **Timer Management:** Updates `bookingTimers` Map with checkout reminder timeout.
 5. **Real-Time Sync:** Emits `booking-updated` via `global.io` to refresh customer mobile app and seller dashboard in real-time.
+
+---
+
+## 5. Walkthrough Flow D: Parking Slot Inventory & Online Gating (`PATCH /api/parking/:id/slots` and `/online`)
+
+1. **Request Reception:** Owner submits `PATCH /api/parking/:id/slots` (`{ "totalSpots": 20 }`) or `/api/parking/:id/online` (`{ "isOnline": true }`).
+2. **Authentication Middleware:** `protect` validates JWT and attaches `req.user`.
+3. **Controller Delegation:** `parkingController.updateParkingSlots` / `setOnlineStatus` validates request syntax and calls `parkingService.updateParkingSlots` / `setOnlineStatus`.
+4. **Owner Authorization & Inventory Verification:**
+   - Checks `parkingSpace.owner.toString() === user._id.toString()`.
+   - For slot updates: queries `BookedSlot.countDocuments(...)` for future uncancelled bookings. If `totalSpots < bookedCount`, throws HTTP `400` error to prevent inventory underflow.
+5. **Database Mutation:** Updates `parkingSpace.totalSpots` or `parkingSpace.isOnline` and calls `.save()`.
+6. **URL Normalization:** Normalizes photo paths to full URLs (`protocol + host + /uploads/filename`) and returns HTTP `200 OK`.

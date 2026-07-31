@@ -51,7 +51,18 @@ This document defines the **Service Layer** architecture for the `ParkYourVehicl
 
 ---
 
-### D. Availability & Capacity Services (`services/availabilityService.js`, `services/inventoryService.js`)
+### D. Parking Domain (`services/parking.service.js`)
+- **Primary Responsibility:** Authoritative owner of parking space inventory rules, slot capacity overrides, online/offline gating, and availability mapping (Session 1 scope).
+- **Core Public Methods:**
+  - `getApplicableSpots(parking, date)`: Calculates applicable total spots based on date range or day-of-week overrides.
+  - `getParkingSpaceAvailability(spaceId)`: Retrieves live slot availability array and flattens slot schedules.
+  - `setOnlineStatus({ id, user, isOnline, protocol, host })` — Verifies owner authorization and toggles parking space `isOnline` state.
+  - `updateParkingSlots({ id, user, totalSpots, protocol, host })` — Validates total spot inventory against active future bookings in `BookedSlot` and updates capacity.
+- **Dependencies:** `ParkingSpace`, `BookedSlot`, `availabilityService`.
+
+---
+
+### E. Availability & Capacity Services (`services/availabilityService.js`, `services/inventoryService.js`)
 - **Primary Responsibility:** Single source of truth for dynamic parking slot occupancy and vehicle-type availability.
 - **Core Public Methods:**
   - `getAvailability(parkingSpaceId, opts)`: Derives real-time free spots by subtracting active reservations (`Reservation`, `Booking`) from total capacity.

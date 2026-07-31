@@ -33,21 +33,19 @@ import {
 } from '../services/refund.service.js';
 
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID;
-const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
 
 export const handleWebhook = async (req, res) => {
   try {
-
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
-
     const signature = req.headers["x-razorpay-signature"];
 
-    const expectedSignature = crypto
-      .createHmac("sha256", secret)
-      .update(req.body.toString())
-      .digest("hex");
+    const isValid = verifyWebhookSignature({
+      rawBody: req.body.toString(),
+      signature,
+      secret
+    });
 
-    if (signature !== expectedSignature) {
+    if (!isValid) {
       console.log("Invalid webhook signature");
       return res.status(400).send("Invalid signature");
     }
@@ -644,14 +642,15 @@ export const verifyPayment = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Missing required verification fields' });
     }
 
-    // verify signature
-    const generatedSignature = crypto
-      .createHmac('sha256', RAZORPAY_KEY_SECRET)
-      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-      .digest('hex');
+    // verify signature via authoritative payment.service.js implementation
+    const isValidSignature = verifyPaymentSignature({
+      orderId: razorpay_order_id,
+      paymentId: razorpay_payment_id,
+      signature: razorpay_signature
+    });
 
-    if (generatedSignature !== razorpay_signature) {
-      console.warn('[verify-payment] signature mismatch', { generatedSignature, razorpay_signature });
+    if (!isValidSignature) {
+      console.warn('[verify-payment] signature mismatch', { razorpay_order_id, razorpay_payment_id });
       return res.status(400).json({ success: false, message: 'Invalid payment signature' });
     }
 

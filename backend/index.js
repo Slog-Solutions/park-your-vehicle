@@ -1,5 +1,6 @@
 // index.js
 // ------------------------------
+import 'dotenv/config';
 // Node built-ins
 import http from 'http';
 import path from 'path';

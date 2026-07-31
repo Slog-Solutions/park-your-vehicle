@@ -77,3 +77,19 @@ Content-Type: application/json
 | `/api/payment/verify-payment` | `POST` | Auth | `{ "razorpay_order_id", "razorpay_payment_id", "razorpay_signature" }` | `200 OK` `{ "success": true, "booking" }` |
 | `/api/payment/cash-payment/:bookingId` | `POST` | Seller | URL Param: `bookingId`, `{ "amount" }` | `200 OK` `{ "success": true, "booking" }` |
 | `/api/payment/invoice/:bookingId` | `GET` | Auth | URL Param: `bookingId` | `200 OK` `application/pdf` binary stream |
+
+---
+
+## 5. Parking Domain API Specification (`/api/parking`)
+
+| Endpoint | Method | Auth | Payload / Parameters | Success Response | Session Scope |
+|---|---|---|---|---|---|
+| `/api/parking/:id/availability` | `GET` | Auth | URL Param: `id` | `200 OK` `{ "availability": [ { "startTime", "endTime", "isBooked" } ] }` | **Session 1** |
+| `/api/parking/:id/slots` | `PATCH` | Auth (Owner) | `{ "totalSpots": 20 }` | `200 OK` `{ "message": "Parking slots updated successfully", "parkingSpace" }` | **Session 1** |
+| `/api/parking/:id/online` | `PATCH` | Auth (Owner) | `{ "isOnline": true }` | `200 OK` `{ "message": "Status updated", "parkingSpace" }` | **Session 1** |
+| `/api/parking` | `POST` | Auth | `multipart/form-data` (photos + fields) | `201 Created` `{ "parkingSpace" }` | Session 2/3 |
+| `/api/parking/:id` | `PUT` | Auth (Owner) | `multipart/form-data` (photos + fields) | `200 OK` `{ "parkingSpace" }` | Session 2/3 |
+| `/api/parking/:id` | `DELETE` | Auth (Owner) | URL Param: `id` | `200 OK` `{ "message": "Parking space removed successfully" }` | Session 2 |
+| `/api/parking/my-spaces` | `GET` | Auth | None | `200 OK` `[ { "parkingSpace" }, ... ]` | Session 2 |
+| `/api/parking/:id` | `GET` | Public | URL Param: `id` | `200 OK` `{ "parkingSpace" }` | Session 2 |
+| `/api/parking` | `GET` | Public | Query: `latitude`, `longitude`, `vehicleType`, `radius` | `200 OK` `[ { "parkingSpace" }, ... ]` | Session 4 |
