@@ -25,12 +25,12 @@ import { connectRedis } from './config/redis.js';
 import { swaggerSpec } from './swagger.js';
 
 // Cron jobs
-import { startBookingReminderCron, startBbpsSyncCron, startRechargeSyncCron } from './cronjob.js';
-import { startOrphanPaymentWorker } from './worker/orphanPaymentWorker.js';
+import { startBookingReminderCron, startBbpsSyncCron, startRechargeSyncCron } from './jobs/index.js';
+import { startOrphanPaymentWorker } from './workers/orphanPaymentWorker.js';
 
 // Middleware
-import { protect } from './middleware/auth.js';
-import { notFoundHandler, errorHandler } from './middleware/error.middleware.js';
+import { protect } from './middlewares/auth.js';
+import { notFoundHandler, errorHandler } from './middlewares/error.middleware.js';
 
 // Models used by socket handlers
 import ParkfindersecondParkingSpace from './models/ParkingSpace.js';
@@ -38,53 +38,53 @@ import ParkFinderSecondUser from './models/User.js';
 import { Message } from './models/Message.js';
 
 // Routes
-import authRoutes from './routes/auth.js';
-import kycRoutes from './routes/kyc.js';
-import parkingRoutes from './routes/parking.js';
-import bookingRoutes from './routes/booking.js';
-import paymentRoutes from './routes/payment.js';
-import adminRoutes from './routes/admin.js';
-import userTokensRouter from './routes/userTokenRoutes.js';
-import captainRoutes from './routes/captain.js';
-import policeRoutes from './routes/police.js';
-import ratingRoutes from './routes/ratings.js';
-import dashboardRoutes from './routes/dashboard.js';
-import sellerToBuyerRatingRoutes from './routes/sellerToBuyerRatingRoutes.js';
-import partnerRoutes from './routes/partner.js';
+import authRoutes from './routes/auth.routes.js';
+import kycRoutes from './routes/kyc.routes.js';
+import parkingRoutes from './routes/parking.routes.js';
+import bookingRoutes from './routes/booking.routes.js';
+import paymentRoutes from './routes/payment.routes.js';
+import adminRoutes from './routes/admin.routes.js';
+import userTokensRouter from './routes/userToken.routes.js';
+import captainRoutes from './routes/captain.routes.js';
+import policeRoutes from './routes/police.routes.js';
+import ratingRoutes from './routes/ratings.routes.js';
+import dashboardRoutes from './routes/dashboard.routes.js';
+import sellerToBuyerRatingRoutes from './routes/sellerToBuyerRating.routes.js';
+import partnerRoutes from './routes/partner.routes.js';
 import payoutRoutes from './routes/payout.routes.js';
-import kwikBbpsRoutes from './routes/kwikBbps.js';
+import kwikBbpsRoutes from './routes/kwikBbps.routes.js';
 import bbpsRoutes from './routes/bbps.routes.js';
 import rechargeRoutes from './routes/recharge.routes.js';
-import supportRoutes from './routes/support.js';
+import supportRoutes from './routes/support.routes.js';
 import couponRoutes from './routes/coupon.routes.js';
-import recommendationsRoutes from './routes/recommendations.js';
+import recommendationsRoutes from './routes/recommendations.routes.js';
 import hireCaptain from './routes/captain.routes.js';
-import statsRoutes from './routes/stats.js';
-import bannerRoutes from './routes/bannere.route.js';
+import statsRoutes from './routes/stats.routes.js';
+import bannerRoutes from './routes/banner.routes.js';
 import statePricingRoutes from './routes/statePricing.routes.js';
-import sellerTerms from './routes/sellerTerm.js';
-import userTerms from './routes/userTerm.js';
-import partnershipBanner from './routes/partnershipBanner.route.js';
+import sellerTerms from './routes/sellerTerm.routes.js';
+import userTerms from './routes/userTerm.routes.js';
+import partnershipBanner from './routes/partnershipBanner.routes.js';
 import termsConditionsRoutes from './routes/termsConditions.routes.js';
 
 // Chat support routes
-import ticketRoutes from './modules/chatsupport/ticket/ticket.routes.js';
-import chatRoutes from './modules/chatsupport/chat/chat.routes.js';
-import voiceRoutes from './modules/chatsupport/voice/voice.routes.js';
-import aiRoutes from './modules/chatsupport/ai/ai.routes.js';
-import exotelWebhook from './modules/chatsupport/voice/voice.webhook.js';
-import supportContextRoutes from './modules/chatsupport/supportContext.routes.js';
-import { handleIncomingMessage } from './modules/chatsupport/chat/chat.service.js';
+import ticketRoutes from './routes/ticket.routes.js';
+import chatRoutes from './routes/chat.routes.js';
+import voiceRoutes from './routes/voice.routes.js';
+import aiRoutes from './routes/ai.routes.js';
+import exotelWebhook from './controllers/voiceWebhook.controller.js';
+import supportContextRoutes from './routes/supportContext.routes.js';
+import { handleIncomingMessage } from './services/chat.service.js';
 
 // Booking chat
-import bookingChatRoutes from './modules/bookingchat/bookingChat.routes.js';
+import bookingChatRoutes from './routes/bookingChat.routes.js';
 import {
   buildBookingChatRoom,
   createBookingChatMessage,
   ensureBookingChat,
   markBookingChatRead,
   resolveBookingChatAccess,
-} from './modules/bookingchat/bookingChat.service.js';
+} from './services/bookingChat.service.js';
 
 // ------------------------------
 // Environment

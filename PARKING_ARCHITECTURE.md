@@ -52,12 +52,12 @@ graph TD
 | `GET` | `/api/parking/:id/availability` | `getParkingSpaceAvailability` | **Session 1** | Fetches live slot availability times and booked status for a space |
 | `PATCH` | `/api/parking/:id/slots` | `updateParkingSlots` | **Session 1** | Updates total spot inventory while protecting existing future bookings |
 | `PATCH` | `/api/parking/:id/online` | `setOnlineStatus` | **Session 1** | Owner-controlled toggle to take a parking space online/offline |
-| `POST` | `/api/parking` | `registerParkingSpace` | Session 2/3 | Registers a new parking space with up to 5 image uploads |
-| `PUT` | `/api/parking/:id` | `updateParkingSpace` | Session 2/3 | Updates parking space details and photo gallery |
+| `POST` | `/api/parking` | `registerParkingSpace` | **Session 2 & 3** | Registers a new parking space with up to 5 image uploads |
+| `PUT` | `/api/parking/:id` | `updateParkingSpace` | **Session 2 & 3** | Updates parking space details and photo gallery |
 | `DELETE` | `/api/parking/:id` | `deleteParkingSpace` | Session 2 | Performs soft deletion (`isDeleted = true`) of a parking space |
 | `GET` | `/api/parking/my-spaces` | `getMyParkingSpaces` | Session 2 | Lists parking spaces owned by the authenticated user |
 | `GET` | `/api/parking/:id` | `getParkingSpaceById` | Session 2 | Retrieves single parking space details with pricing & slot overrides |
-| `GET` | `/api/parking` | `getParkingSpaces` | Session 4 | Searches and filters spaces by location, amenities, vehicle type, and capacity |
+| `GET` | `/api/parking` | `getParkingSpaces` | **Session 4** | Searches and filters spaces by location, amenities, vehicle type, and capacity |
 
 ---
 
@@ -74,9 +74,19 @@ graph TD
 8. `getParkingSpaceById({ id, protocol, host })` — Retrieves space by ID, checks duration expiry, normalizes photos, and calculates live availability (Session 2).
 9. `getMyParkingSpaces({ user, query, protocol, host })` — Lists owner's parking spaces with optional date range filtering and dynamic availability (Session 2).
 
-### B. Remaining in `controllers/parking.js` (Sessions 3 & 4)
-1. `getParkingSpaces` — Location/Pricing search & filtering (Session 4).
-2. Helper functions: `getApplicablePricing`, `makePhotoUrlFromFile`, `makePhotoUrlFromString`, `uploadBufferToCloudinary`, `uploadFilePathToCloudinary` (Session 3).
+### B. Extracted to `services/parkingMedia.service.js` (Session 3)
+1. `processUploadedPhotos(req)` — Orchestrates upload of `req.files` to Cloudinary or falls back to local `/uploads/filename`.
+2. `uploadBufferToCloudinary(buffer, originalName, folder)` — Streams memory buffer to Cloudinary `upload_stream`.
+3. `uploadFilePathToCloudinary(filePath, originalName, folder)` — Uploads local disk image path to Cloudinary.
+4. `normalizePhotoUrls(photos, protocol, host)` — Single source of truth for formatting image URLs in API responses.
+
+### C. Extracted to `services/parkingSearch.service.js` (Session 4)
+1. `getParkingSpaces({ query, protocol, host })` — Executes public discovery search with optional geospatial (`$near`), amenities, discount/offer, pink parking, and parking type filters; enriches spaces with batch rating aggregation (`Rating.aggregate`), slot/pricing overrides, and vehicle availability.
+2. `getApplicablePricing(parking, date)` — Computes applicable pricing slab override based on date range or day-of-week override schedules.
+
+### D. Remaining in `controllers/parking.js` (None - 100% Extracted)
+- Zero business logic remains in `controllers/parking.js`. All 9 exported handlers are thin delegation wrappers calling `parkingService`, `parkingMediaService`, or `parkingSearchService`.
+
 
 ---
 
@@ -141,14 +151,18 @@ sequenceDiagram
     participant Client
     participant Multer as Multer Middleware
     participant Controller as controllers/parking.js
+    participant MediaService as services/parkingMedia.service.js
     participant Cloudinary as Cloudinary API
     participant DB as MongoDB (ParkingSpace)
 
     Client->>Multer: POST /api/parking (photos[] files)
-    Multer->>Controller: req.files[] (Buffer in Memory)
-    Controller->>Cloudinary: uploadBufferToCloudinary(streamifier)
-    Cloudinary-->>Controller: Secure Image URLs
+    Multer->>Controller: req.files[] (Buffer in Memory / Disk Path)
+    Controller->>MediaService: processUploadedPhotos(req)
+    MediaService->>Cloudinary: uploadBufferToCloudinary(streamifier) / uploadFilePathToCloudinary
+    Cloudinary-->>MediaService: Secure Image URLs (with local /uploads/ fallback)
+    MediaService-->>Controller: Resolved photo URLs array
     Controller->>DB: Save ParkingSpace document with photo URLs
     DB-->>Controller: Saved document
     Controller-->>Client: 201 Created (with normalized photo URLs)
 ```
+

@@ -2109,22 +2109,31 @@ const MyBookings: React.FC = () => {
     let confirmMsg: string;
     if (isPaid) {
       const q = getRefundQuote(booking);
-      if (!q.eligible) {
-        alert(
-          q.paid <= 30
-            ? "This booking isn't eligible for a refund (paid amount is ₹30 or less)."
-            : "Cancellation isn't allowed within 1 hour of the start time."
-        );
+      const hrs = getHoursUntilStart(booking);
+      
+      // Still block if cancellation is within 1 hour
+      if (hrs <= 1) {
+        alert("Cancellation isn't allowed within 1 hour of the start time.");
         return;
       }
-      const gross = +((q.paid * q.percent) / 100).toFixed(2);
-      confirmMsg =
-        `Cancel booking?\n\n` +
-        `Paid: ₹${q.paid.toFixed(2)}\n` +
-        `Refund (${q.percent}%): ₹${gross.toFixed(2)}\n` +
-        `Processing fee: −₹${q.fee.toFixed(2)}\n` +
-        `You will receive: ₹${q.refundAmount.toFixed(2)}\n\n` +
-        `Refunds reflect within 2-3 working days. Proceed?`;
+
+      if (q.paid <= 30) {
+        // Allow cancellation but notify about 0 refund
+        confirmMsg = 
+          `Cancel booking?\n\n` +
+          `Paid: ₹${q.paid.toFixed(2)}\n` +
+          `Note: Refunds are not provided for amounts ₹30 or less.\n\n` +
+          `Are you sure you want to proceed with cancellation?`;
+      } else {
+        const gross = +((q.paid * q.percent) / 100).toFixed(2);
+        confirmMsg =
+          `Cancel booking?\n\n` +
+          `Paid: ₹${q.paid.toFixed(2)}\n` +
+          `Refund (${q.percent}%): ₹${gross.toFixed(2)}\n` +
+          `Processing fee: −₹${q.fee.toFixed(2)}\n` +
+          `You will receive: ₹${q.refundAmount.toFixed(2)}\n\n` +
+          `Refunds reflect within 2-3 working days. Proceed?`;
+      }
     } else {
       confirmMsg = "Cancel this unpaid booking?";
     }

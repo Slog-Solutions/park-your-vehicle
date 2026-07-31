@@ -21,7 +21,7 @@
  */
 
 import express from 'express';
-import { protect, optionalAuth, adminOnly } from '../middleware/auth.js';
+import { protect, optionalAuth, adminOnly } from '../middlewares/auth.js';
 import {
   mobileDetectOperator,
   getMobilePlans,

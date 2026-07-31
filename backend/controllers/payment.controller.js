@@ -6,7 +6,7 @@ import Booking from '../models/Booking.js';
 import { scheduleBookingEndReminders } from '../utils/notificationScheduler.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import { Coupon } from '../models/coupon.model.js';
-import { sendNotificationToUser } from '../cronjob.js';
+import { sendNotificationToUser } from '../helpers/notification.helper.js';
 import { markCouponUsed } from './coupon.controller.js';
 import User from '../models/User.js';
 import { StatePricing } from "../models/statePricing.model.js";

@@ -1,7 +1,7 @@
 import express from "express";
-import { protect,adminOnly } from '../middleware/auth.js';
-import { deleteStatePricing, getAllStatePricing, getStatePricingByState, upsertStatePricing } from "../controllers/stateProicing.controller.js";
-import { cacheMiddleware } from '../middleware/cache.js';
+import { protect,adminOnly } from '../middlewares/auth.js';
+import { deleteStatePricing, getAllStatePricing, getStatePricingByState, upsertStatePricing } from "../controllers/statePricing.controller.js";
+import { cacheMiddleware } from '../middlewares/cache.js';
 
 const router = express.Router();
 

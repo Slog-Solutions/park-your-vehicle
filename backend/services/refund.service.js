@@ -2,7 +2,7 @@
 import razorpay from '../config/razorpay.js';
 import Booking from '../models/Booking.js';
 import { AuditLog } from '../models/AuditLog.js';
-import { sendNotificationToUser } from '../cronjob.js';
+import { sendNotificationToUser } from '../helpers/notification.helper.js';
 import { logger } from '../utils/logger.js';
 
 export const LATE_PAYMENT_REFUND_MESSAGE =

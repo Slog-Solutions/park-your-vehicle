@@ -7,7 +7,7 @@ import {
   publishTerms,
   getVersionHistory,
 } from '../controllers/termsConditions.controller.js';
-import { protect, adminOnly } from '../middleware/auth.js';
+import { protect, adminOnly } from '../middlewares/auth.js';
 
 const router = express.Router();
 

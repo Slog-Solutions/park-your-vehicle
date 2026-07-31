@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect, superAdminOnly } from '../middleware/auth.js';
+import { protect, superAdminOnly } from '../middlewares/auth.js';
 import {
   getSellerPayoutPanel,
   getSellerBookingsPayouts,

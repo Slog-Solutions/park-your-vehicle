@@ -197,3 +197,46 @@ export const updatePartnershipBannerOrder = async (req, res) => {
     });
   }
 };
+
+//
+// ✅ UPDATE PARTNERSHIP BANNER (Edit)
+//
+export const updatePartnershipBanner = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { title, description, order } = req.body;
+
+    const banner = await PartnershipBanner.findById(id);
+    if (!banner) {
+      return res.status(404).json({
+        success: false,
+        message: "Partnership banner not found",
+      });
+    }
+
+    if (title) banner.title = title;
+    if (description !== undefined) banner.description = description;
+    if (order !== undefined) banner.order = Number(order);
+
+    if (req.file) {
+      // Upload new image to Cloudinary
+      const result = await uploadToCloudinary(req.file.buffer);
+      banner.image = result.secure_url;
+    }
+
+    await banner.save();
+    await clearPartnershipBannerCache();
+
+    return res.status(200).json({
+      success: true,
+      message: "Partnership banner updated successfully",
+      data: banner,
+    });
+  } catch (err) {
+    console.error("Update Partnership Banner error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update partnership banner",
+    });
+  }
+};

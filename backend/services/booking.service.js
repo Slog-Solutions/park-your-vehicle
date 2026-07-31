@@ -10,7 +10,7 @@ import { sendNotificationToUser } from '../cronjob.js';
 import axios from 'axios';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
 import Rating from '../models/Rating.js';
-import { deleteBookingChatForBooking } from '../modules/bookingchat/bookingChat.service.js';
+import { deleteBookingChatForBooking } from './bookingChat.service.js';
 import { Reservation } from '../models/Reservation.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { withLock } from '../services/lockService.js';
@@ -1581,17 +1581,15 @@ export const deleteById = async (req) => {
     // 💰 get paid amount
     let paidAmount = Number(booking.totalPrice || 0);
 
-    if (paidAmount <= 30) {
-      return res.status(400).json({
-        message: "Refund not allowed ≤ ₹30",
-      });
+    let refundAmount = 0;
+    
+    // Only attempt refund if payment was made AND the paid amount is > ₹30
+    if (booking.paymentStatus === "paid" && paidAmount > 30) {
+      // 💰 calculate refund
+      refundAmount = (paidAmount * refundPercent) / 100;
+      // deduct Razorpay fee
+      refundAmount = Math.max(0, refundAmount - 10);
     }
-
-    // 💰 calculate refund
-    let refundAmount = (paidAmount * refundPercent) / 100;
-
-    // deduct Razorpay fee
-    refundAmount = Math.max(0, refundAmount - 10);
 
     // Attempt the Razorpay refund, but NEVER let its failure abort the cancel.
     // Decoupling: a transient Razorpay error must not leave the user with an
