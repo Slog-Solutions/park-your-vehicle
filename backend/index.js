@@ -29,6 +29,7 @@ import { startOrphanPaymentWorker } from './worker/orphanPaymentWorker.js';
 
 // Middleware
 import { protect } from './middleware/auth.js';
+import { notFoundHandler, errorHandler } from './middleware/error.middleware.js';
 
 // Models used by socket handlers
 import ParkfindersecondParkingSpace from './models/ParkingSpace.js';
@@ -507,28 +508,10 @@ io.on('connection', (socket) => {
 
 // ------------------------------
 // 404 handler
-app.use((req, res, next) => {
-  if (req.path === '/' || req.path === '') {
-    return res.status(200).send(
-      `<div style="font-family: system-ui, Arial; padding: 24px">
-        <h2>ParkYourVehicle backend is running ✅</h2>
-        <p>Open <a href="/api-docs">/api-docs</a> for Swagger UI.</p>
-      </div>`
-    );
-  }
-  return res.status(404).json({ message: 'Not Found', path: req.path });
-});
+app.use(notFoundHandler);
 
 // Centralized error handler
-// eslint-disable-next-line no-unused-vars
-app.use((err, req, res, next) => {
-  console.error('[Error Handler]', err.message || err);
-  const status = err.status || 500;
-  res.status(status).json({
-    message: err.message || 'Server Error',
-    status,
-  });
-});
+app.use(errorHandler);
 
 // ------------------------------
 // Server start
