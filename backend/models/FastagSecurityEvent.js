@@ -35,3 +35,4 @@ const fastagSecurityEventSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 export const FastagSecurityEvent = mongoose.models.FastagSecurityEvent || mongoose.model('FastagSecurityEvent', fastagSecurityEventSchema);
+export default FastagSecurityEvent;

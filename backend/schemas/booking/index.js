@@ -80,7 +80,8 @@ export const createBookingBodySchema = z.object({
   status: z.string().optional(),
   reservationId: z.string().optional().refine(val => !val || /^[0-9a-fA-F]{24}$/.test(val), {
     message: 'Must be a valid 24-character hexadecimal MongoDB ObjectId'
-  })
+  }),
+  bookingType: z.enum(['buyer', 'walkin', 'fastag']).optional()
 }).strict();
 
 export const createWalkInBodySchema = z.object({

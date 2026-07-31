@@ -64,6 +64,7 @@ import userTerms from './routes/userTerm.js';
 import partnershipBanner from './routes/partnershipBanner.route.js';
 import termsConditionsRoutes from './routes/termsConditions.routes.js';
 import posthogRoutes from './services/posthog/posthog.routes.js';
+import fastagRoutes from './routes/fastag.js';
 
 // Chat support routes
 import ticketRoutes from './modules/chatsupport/ticket/ticket.routes.js';
@@ -268,6 +269,8 @@ app.use('/api/user-term', userTerms);
 app.use('/api/seller-term', sellerTerms);
 app.use('/api/terms-conditions', termsConditionsRoutes);
 app.use('/api/admin/analytics', protect, adminOnly, posthogRoutes);
+
+app.use('/api/fastag', fastagRoutes);
 
 // ------------------------------
 // Multer (initialize ONLY if/when needed for multipart endpoints)

@@ -13,6 +13,8 @@ import 'react-datepicker/dist/react-datepicker.css';
 import HoldModal from '@/components/parking/HoldModal';
 import parkingService from '@/services/parking.service';
 import { phoneSchema } from '@/schemas/index';
+import { fastagMockService } from '@/services/fastagMockService';
+import { toast } from 'react-toastify';
 
 // ─── constants ────────────────────────────────────────────────────────────────
 
@@ -81,54 +83,50 @@ function VehicleSelectCard({ vehicle, selected, onSelect, onDelete }: {
   return (
     <div
       onClick={onSelect}
-      className="relative rounded-[18px] overflow-hidden flex flex-col cursor-pointer transition-all"
-      style={{
-        border: selected ? `2px solid ${RED}` : `1.2px solid ${BORDER}`,
-        boxShadow: selected ? '0 4px 16px rgba(220,38,38,0.18)' : '0 2px 8px rgba(0,0,0,0.06)',
-        backgroundColor: 'white',
-      }}
+      className={`relative rounded-[18px] overflow-hidden flex flex-col cursor-pointer transition-all bg-white dark:bg-slate-900 border ${
+        selected ? 'border-red-600 shadow-[0_4px_16px_rgba(220,38,38,0.18)]' : 'border-slate-200 dark:border-slate-800 shadow-sm'
+      }`}
     >
       <button
         onClick={onDelete}
-        className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full flex items-center justify-center"
-        style={{ background: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,.12)' }}
+        className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full flex items-center justify-center bg-white dark:bg-slate-800 shadow-md border border-slate-200 dark:border-slate-700"
       >
-        <MdDeleteOutline className="text-[18px]" style={{ color: RED }} />
+        <MdDeleteOutline className="text-[18px] text-red-600" />
       </button>
 
       {selected && (
-        <div className="flex items-center justify-center gap-1 py-1.5" style={{ backgroundColor: RED }}>
+        <div className="flex items-center justify-center gap-1 py-1.5 bg-red-600">
           <MdCheckCircle className="text-white text-[13px]" />
           <span className="text-white text-[11px] font-extrabold">Selected</span>
         </div>
       )}
 
-      <div className="flex items-center justify-center py-4 bg-white">
+      <div className="flex items-center justify-center py-4 bg-white dark:bg-slate-900">
         <VehicleIcon vehicle={vehicle} size={40} />
       </div>
 
-      <p className="text-center text-[12px] font-black px-3 truncate" style={{ color: DARK }}>
+      <p className="text-center text-[12px] font-black px-3 truncate text-slate-800 dark:text-white">
         {vehicle.make} {vehicle.model}
       </p>
 
       <div className="flex justify-center mt-1.5 mb-2.5">
-        <div className="rounded-[6px] px-2.5 py-1" style={{ backgroundColor: DARK }}>
+        <div className="rounded-[6px] px-2.5 py-1 bg-slate-900 dark:bg-slate-850">
           <span className="text-white text-[10px] font-extrabold tracking-[1.2px]">
             {vehicle.licensePlate || '—'}
           </span>
         </div>
       </div>
 
-      <div className="mx-3 mb-3 rounded-[10px] px-2.5 py-2 flex flex-col gap-1" style={{ backgroundColor: '#F6F7F9' }}>
+      <div className="mx-3 mb-3 rounded-[10px] px-2.5 py-2 flex flex-col gap-1 bg-slate-50 dark:bg-slate-850">
         {[
           { Icon: MdCalendarToday, label: 'Year',    value: vehicle.year?.toString() || '—' },
           { Icon: MdNumbers,       label: 'Chassis', value: shortenChassis(vehicle.chassisNumber) },
           { Icon: MdVerified,      label: 'Reg.',    value: fmtDate(vehicle.registrationDate) },
         ].map(({ Icon, label, value }) => (
           <div key={label} className="flex items-center gap-1">
-            <Icon className="text-[10px] flex-shrink-0" style={{ color: '#B0B7C3' }} />
-            <span className="text-[10px] font-medium" style={{ color: MUTED }}>{label}</span>
-            <span className="ml-auto text-[10px] font-bold truncate max-w-[70px] text-right" style={{ color: DARK }}>{value}</span>
+            <Icon className="text-[10px] flex-shrink-0 text-slate-400" />
+            <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">{label}</span>
+            <span className="ml-auto text-[10px] font-bold truncate max-w-[70px] text-right text-slate-800 dark:text-slate-200">{value}</span>
           </div>
         ))}
       </div>
@@ -185,43 +183,41 @@ function DateTimeCard({
   }
 
   return (
-    <div className="rounded-[16px] overflow-hidden mb-3"
-         style={{ border: `1.5px solid ${error ? RED : BORDER}`, backgroundColor: 'white' }}>
-      <div className="flex items-center gap-2 px-4 py-2.5"
-           style={{ backgroundColor: accentColor + '14', borderBottom: `1px solid ${BORDER}` }}>
+    <div className={`rounded-[16px] overflow-hidden mb-3 border bg-white dark:bg-slate-900 ${error ? 'border-red-500' : 'border-slate-200 dark:border-slate-800'}`}>
+      <div className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800"
+           style={{ backgroundColor: accentColor + '14' }}>
         <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: accentColor }} />
         <span className="text-[12px] font-bold uppercase tracking-wider" style={{ color: accentColor }}>{label}</span>
       </div>
-      <div className="grid grid-cols-2 divide-x p-0" style={{ borderColor: BORDER }}>
+      <div className="grid grid-cols-2 divide-x divide-slate-200 dark:divide-slate-800 p-0">
         {/* Date */}
         <div className="flex items-center gap-2 px-3 py-3">
-          <MdCalendarToday className="text-[14px] flex-shrink-0" style={{ color: MUTED }} />
+          <MdCalendarToday className="text-[14px] flex-shrink-0 text-slate-400" />
           <ReactDatePicker
             selected={date}
             onChange={onDateChange}
             minDate={minDate ?? new Date()}
             placeholderText="Pick date"
             dateFormat="dd MMM yy"
-            className="bg-transparent text-[13px] font-semibold outline-none w-full"
+            className="bg-transparent text-[13px] font-semibold outline-none w-full text-slate-850 dark:text-white"
             wrapperClassName="w-full"
-            customInput={<input style={{ color: date ? DARK : '#B0B7C3' }} />}
+            customInput={<input className="text-slate-850 dark:text-white bg-transparent" />}
           />
         </div>
         {/* Time */}
         <div className="flex items-center gap-2 px-3 py-3">
-          <MdAccessTime className="text-[14px] flex-shrink-0" style={{ color: MUTED }} />
+          <MdAccessTime className="text-[14px] flex-shrink-0 text-slate-400" />
           <select
             value={time}
             onChange={(e) => onTimeChange(e.target.value)}
-            className="flex-1 bg-transparent text-[13px] font-semibold outline-none"
-            style={{ color: time ? DARK : '#B0B7C3' }}
+            className="flex-1 bg-transparent text-[13px] font-semibold outline-none text-slate-850 dark:text-white"
           >
-            <option value="">Time</option>
-            {timeSlots.map((t) => <option key={t} value={t}>{t}</option>)}
+            <option value="" className="bg-white dark:bg-slate-900 text-slate-850 dark:text-white">Time</option>
+            {timeSlots.map((t) => <option key={t} value={t} className="bg-white dark:bg-slate-900 text-slate-850 dark:text-white">{t}</option>)}
           </select>
         </div>
       </div>
-      {error && <p className="text-[11px] px-4 pb-2" style={{ color: RED }}>{error}</p>}
+      {error && <p className="text-[11px] px-4 pb-2 text-red-500">{error}</p>}
     </div>
   );
 }
@@ -279,9 +275,42 @@ export default function VehicleDetails() {
   const [showTerms, setShowTerms]         = useState(false);
   const [formErrors, setFormErrors]       = useState<Record<string, string>>({});
   const [loading, setLoading]             = useState(false);
+  const [accessMode, setAccessMode]       = useState<'online' | 'fastag'>('online');
 
   const [space, setSpace]                 = useState<any>(null);
   const [spaceLoading, setSpaceLoading]   = useState(true);
+
+  const [showFastagLinkModal, setShowFastagLinkModal] = useState(false);
+
+  // Load state if returning from FASTag verification redirect
+  useEffect(() => {
+    if (location.state) {
+      const s = location.state as any;
+      if (s.durationType) setDurationType(s.durationType);
+      if (s.slabIndex !== undefined) setSlabIndex(s.slabIndex);
+      if (s.exactHours !== undefined) setExactHours(s.exactHours);
+      if (s.dayAmount !== undefined) setDayAmount(s.dayAmount);
+      if (s.startDate) setStartDate(new Date(s.startDate));
+      if (s.startTimeStr) setStartTimeStr(s.startTimeStr);
+      if (s.endDate) setEndDate(new Date(s.endDate));
+      if (s.endTimeStr) setEndTimeStr(s.endTimeStr);
+      if (s.contactNumber) setContactNumber(s.contactNumber);
+      if (s.acceptedTerms !== undefined) setAcceptedTerms(s.acceptedTerms);
+      if (s.step) setStep(s.step);
+    }
+  }, [location.state]);
+
+  // Auto-default accessMode if vehicle has verified FASTag & consent
+  useEffect(() => {
+    if (selectedVehicle) {
+      const tag = fastagMockService.getVehicleByNumber(selectedVehicle.licensePlate);
+      if (tag && tag.verified && tag.autoDebitConsent) {
+        setAccessMode('fastag');
+      } else {
+        setAccessMode('online');
+      }
+    }
+  }, [selectedVehicle, step]);
 
   // ── fetch vehicles ────────────────────────────────────────────────────────
   useEffect(() => {
@@ -291,7 +320,22 @@ export default function VehicleDetails() {
           headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
         });
         if (!res.ok) throw new Error();
-        setVehicles(await res.json());
+        const list = await res.json();
+        setVehicles(list);
+
+        // Check if returning from a successful verification redirect
+        const queryParams = new URLSearchParams(location.search);
+        const verifiedParam = queryParams.get('verified') === 'true';
+        const vehicleNumberParam = queryParams.get('vehicleNumber');
+
+        if (verifiedParam && vehicleNumberParam) {
+          const match = list.find((v: any) => v.licensePlate === vehicleNumberParam);
+          if (match) {
+            setSelectedVehicle(match);
+            setStep('book');
+            setAccessMode('fastag');
+          }
+        }
       } catch { /* empty */ }
       finally { setFetchLoading(false); }
     })();
@@ -597,6 +641,83 @@ export default function VehicleDetails() {
   const [isBooking, setIsBooking] = useState(false);
   const isBookingRef = useRef(false); // synchronous guard against double-submit
 
+  const executeFastagBooking = async () => {
+    if (!validateForm() || !startDT || !endDT) return;
+    setLoading(true);
+    try {
+      const normalizedVType = normalizeVehicleType(selectedVehicle);
+      // Background slot hold to consume slot
+      const holdRes = await parkingService.holdSlot(
+        spaceId!,
+        normalizedVType,
+        startDT.toISOString(),
+        endDT.toISOString()
+      );
+      const holdResId = holdRes.reservationId;
+
+      const res = await fetch(`${import.meta.env.VITE_BASE_URL}/api/booking`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+        body: JSON.stringify({
+          parkingSpaceId: spaceId,
+          userId,
+          startTime: startDT.toISOString(),
+          endTime:   endDT.toISOString(),
+          vehicleNumber: selectedVehicle.licensePlate,
+          vehicleType:   normalizedVType,
+          vehicleModel:  selectedVehicle.model,
+          contactNumber,
+          chassisNumber: selectedVehicle.chassisNumber,
+          durationType,
+          status: 'confirmed',
+          reservationId: holdResId,
+          bookingType: 'fastag',
+        }),
+      });
+      const text = await res.text();
+      let data: any;
+      try { data = JSON.parse(text); } catch { data = { message: text }; }
+      if (!res.ok) { alert(`Error: ${data.message || res.statusText}`); return; }
+
+      // Also record this session in the local mock ledger for transaction history splits
+      const baseAmt = calculatedTotal || 100;
+      const split = {
+        baseAmount: baseAmt,
+        issuerCut: Number((baseAmt * 0.01).toFixed(2)),
+        npciCut: Number((baseAmt * 0.001).toFixed(2)),
+        ihmclCut: Number((baseAmt * 0.002).toFixed(2)),
+        acquirerCut: Number((baseAmt * 0.015).toFixed(2)),
+        sellerPayout: Number((baseAmt * 0.972).toFixed(2)),
+      };
+      
+      const newPastSession = {
+        bookingId: data.booking?._id ?? `FT-BOOK-${Math.floor(100 + Math.random() * 900)}`,
+        parkingSpaceName: space?.title || 'Parking Space',
+        vehicleNumber: selectedVehicle.licensePlate,
+        startTime: startDT.toISOString(),
+        endTime: endDT.toISOString(),
+        totalPrice: baseAmt,
+        paymentStatus: 'paid' as const,
+        bookingType: 'fastag' as const,
+        feeSplit: split,
+      };
+
+      const pastList = fastagMockService.getPastSessions();
+      pastList.unshift(newPastSession);
+      localStorage.setItem('fastag_past_sessions', JSON.stringify(pastList));
+
+      // Trigger exit session simulation setup
+      fastagMockService.createActiveSession(selectedVehicle.licensePlate, space?.title || 'Parking Space', spaceId!);
+
+      toast.success('FASTag Auto Booking confirmed successfully!');
+      navigate('/bookings', { state: { referenceId: data.booking?._id ?? data.referenceId } });
+    } catch (err: any) {
+      alert(`Error holding/booking FASTag: ${err?.response?.data?.message || err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleHoldSlot = async () => {
     if (!validateForm() || !startDT || !endDT) return;
     setLoading(true);
@@ -672,7 +793,7 @@ export default function VehicleDetails() {
 
   // ─────────────────────────────────────────────────────────────────────────
   return (
-    <div className="md:pb-0 mb-24 min-h-screen flex flex-col" style={{ backgroundColor: BG, fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}>
+    <div className="md:pb-0 mb-24 min-h-screen flex flex-col bg-[#F2F4F8] dark:bg-slate-950 text-slate-800 dark:text-white" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}>
 
       {/* ── Red gradient header ─────────────────────────────────────────── */}
       <div className="relative overflow-hidden flex-shrink-0"
@@ -733,12 +854,11 @@ export default function VehicleDetails() {
             </div>
           ) : vehicles.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 px-8">
-              <div className="w-24 h-24 rounded-[24px] flex items-center justify-center mb-5"
-                   style={{ backgroundColor: 'white', border: `1.2px solid #F0F0F5`, boxShadow: '0 4px 14px rgba(0,0,0,0.05)' }}>
+              <div className="w-24 h-24 rounded-[24px] flex items-center justify-center mb-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
                 <MdDirectionsCar className="text-[52px]" style={{ color: 'rgba(220,38,38,0.35)' }} />
               </div>
-              <h3 className="text-[20px] font-black mb-2" style={{ color: DARK }}>No Vehicles Yet</h3>
-              <p className="text-[13px] text-center font-medium mb-6 leading-relaxed" style={{ color: MUTED }}>
+              <h3 className="text-[20px] font-black mb-2 text-slate-800 dark:text-white">No Vehicles Yet</h3>
+              <p className="text-[13px] text-center font-medium mb-6 leading-relaxed text-slate-500 dark:text-slate-400">
                 Add your first vehicle to start parking.
               </p>
               <button
@@ -768,22 +888,20 @@ export default function VehicleDetails() {
         {step === 'book' && selectedVehicle && (
           <>
             {/* Vehicle summary */}
-            <div className="bg-white rounded-[18px] p-3.5 mb-5 flex items-center gap-3"
-                 style={{ border: `1.2px solid ${BORDER}`, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
-              <div className="w-12 h-12 rounded-[12px] flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#F6F7F9' }}>
+            <div className="bg-white dark:bg-slate-900 rounded-[18px] p-3.5 mb-5 flex items-center gap-3 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <div className="w-12 h-12 rounded-[12px] flex items-center justify-center flex-shrink-0 bg-[#F6F7F9] dark:bg-slate-800">
                 <VehicleIcon vehicle={selectedVehicle} size={28} />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-[14px] font-black truncate" style={{ color: DARK }}>{selectedVehicle.make} {selectedVehicle.model}</p>
-                <p className="text-[12px] font-medium" style={{ color: MUTED }}>{selectedVehicle.licensePlate}</p>
+                <p className="text-[14px] font-black truncate text-slate-800 dark:text-white">{selectedVehicle.make} {selectedVehicle.model}</p>
+                <p className="text-[12px] font-medium text-slate-500 dark:text-slate-400">{selectedVehicle.licensePlate}</p>
               </div>
               <button
                 onClick={() => { setStep('select'); setSelectedVehicle(null); }}
-                className="flex items-center gap-1 rounded-[8px] px-2.5 py-1.5"
-                style={{ backgroundColor: '#F6F7F9', border: `1px solid ${BORDER}` }}
+                className="flex items-center gap-1 rounded-[8px] px-2.5 py-1.5 bg-[#F6F7F9] dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
               >
-                <MdChevronLeft className="text-[14px]" style={{ color: MUTED }} />
-                <span className="text-[11px] font-bold" style={{ color: MUTED }}>Change</span>
+                <MdChevronLeft className="text-[14px] text-slate-500 dark:text-slate-400" />
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Change</span>
               </button>
             </div>
 
@@ -806,12 +924,11 @@ export default function VehicleDetails() {
                       <button
                         key={type}
                         onClick={() => handleDurationTypeChange(type)}
-                        className="flex-1 py-3.5 rounded-[14px] text-[13px] font-extrabold transition-all"
-                        style={{
-                          backgroundColor: selected ? '#FFE4E6' : 'white',
-                          border: `${selected ? 1.6 : 1.2}px solid ${selected ? RED : BORDER}`,
-                          color: selected ? RED : '#6B7280',
-                        }}
+                        className={`flex-1 py-3.5 rounded-[14px] text-[13px] font-extrabold transition-all border ${
+                          selected
+                            ? 'bg-rose-50 dark:bg-rose-950/20 border-rose-500 text-rose-600 dark:text-rose-400'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
+                        }`}
                       >
                         {label}
                       </button>
@@ -830,12 +947,11 @@ export default function VehicleDetails() {
                         <button
                           key={slab.label}
                           onClick={() => handleSlabSelect(i)}
-                          className="flex-shrink-0 rounded-[14px] px-3.5 py-2.5 text-[13px] font-extrabold transition-all"
-                          style={{
-                            backgroundColor: selected ? '#16A34A' : 'white',
-                            border: `${exact ? 1.8 : 1.2}px solid ${selected ? '#16A34A' : BORDER}`,
-                            color: selected ? 'white' : DARK,
-                          }}
+                          className={`flex-shrink-0 rounded-[14px] px-3.5 py-2.5 text-[13px] font-extrabold transition-all border ${
+                            selected
+                              ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
+                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-300'
+                          }`}
                         >
                           {slab.label}
                         </button>
@@ -847,11 +963,10 @@ export default function VehicleDetails() {
 
                   {/* Exact hour selector */}
                   {slabIndex !== null && exactHours !== null && (
-                    <div className="flex items-center justify-between rounded-[14px] px-4 py-3 mb-3"
-                         style={{ backgroundColor: 'white', border: `1.2px solid ${BORDER}` }}>
+                    <div className="flex items-center justify-between rounded-[14px] px-4 py-3 mb-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
                       <div className="flex items-center gap-2">
                         <MdAccessTime className="text-[17px]" style={{ color: RED }} />
-                        <span className="text-[14px] font-extrabold" style={{ color: DARK }}>Exact Hours</span>
+                        <span className="text-[14px] font-extrabold text-slate-800 dark:text-white">Exact Hours</span>
                       </div>
                       <div className="flex items-center gap-3">
                         <button
@@ -859,12 +974,15 @@ export default function VehicleDetails() {
                             const minVal = dynamicSlabs[slabIndex]?.min ?? 1;
                             if (exactHours > minVal) handleExactHourChange(exactHours - 1);
                           }}
-                          className="w-8 h-8 rounded-[8px] flex items-center justify-center transition-colors"
-                          style={{ backgroundColor: exactHours > (dynamicSlabs[slabIndex]?.min ?? 1) ? '#FFE4E6' : '#F6F7F9' }}
+                          className={`w-8 h-8 rounded-[8px] flex items-center justify-center transition-colors ${
+                            exactHours > (dynamicSlabs[slabIndex]?.min ?? 1)
+                              ? 'bg-rose-100 dark:bg-rose-950/40 text-rose-600'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                          }`}
                         >
-                          <FiMinus className="text-[16px]" style={{ color: exactHours > (dynamicSlabs[slabIndex]?.min ?? 1) ? RED : MUTED }} />
+                          <FiMinus className="text-[16px]" />
                         </button>
-                        <span className="w-14 text-center text-[15px] font-black" style={{ color: DARK }}>
+                        <span className="w-14 text-center text-[15px] font-black text-slate-800 dark:text-white">
                           {exactHours} hr
                         </span>
                         <button
@@ -872,10 +990,13 @@ export default function VehicleDetails() {
                             const maxVal = dynamicSlabs[slabIndex]?.max ?? 24;
                             if (exactHours < maxVal) handleExactHourChange(exactHours + 1);
                           }}
-                          className="w-8 h-8 rounded-[8px] flex items-center justify-center transition-colors"
-                          style={{ backgroundColor: exactHours < (dynamicSlabs[slabIndex]?.max ?? 24) ? '#FFE4E6' : '#F6F7F9' }}
+                          className={`w-8 h-8 rounded-[8px] flex items-center justify-center transition-colors ${
+                            exactHours < (dynamicSlabs[slabIndex]?.max ?? 24)
+                              ? 'bg-rose-100 dark:bg-rose-950/40 text-rose-600'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                          }`}
                         >
-                          <FiPlus className="text-[16px]" style={{ color: exactHours < (dynamicSlabs[slabIndex]?.max ?? 24) ? RED : MUTED }} />
+                          <FiPlus className="text-[16px]" />
                         </button>
                       </div>
                     </div>
@@ -893,12 +1014,11 @@ export default function VehicleDetails() {
                         <button
                           key={d}
                           onClick={() => handleDaySelect(d)}
-                          className="flex-shrink-0 rounded-[14px] px-4 py-3 text-[15px] font-black transition-all"
-                          style={{
-                            backgroundColor: sel ? '#ECFDF5' : 'white',
-                            border: `${sel ? 1.8 : 1.2}px solid ${sel ? '#16A34A' : BORDER}`,
-                            color: sel ? '#16A34A' : DARK,
-                          }}
+                          className={`flex-shrink-0 rounded-[14px] px-4 py-3 text-[15px] font-black transition-all border ${
+                            sel
+                              ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-500 text-emerald-600 dark:text-emerald-400'
+                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-250'
+                          }`}
                         >
                           {d}D
                         </button>
@@ -946,10 +1066,60 @@ export default function VehicleDetails() {
               {startDT && endDT && <DurationPreview startDT={startDT} endDT={endDT} />}
 
               {calculatedTotal != null && (
-                <div className="flex items-center justify-between rounded-[12px] px-4 py-2.5"
-                     style={{ backgroundColor: 'rgba(220,38,38,0.06)', border: '1px solid rgba(220,38,38,0.15)' }}>
-                  <span className="text-[12px] font-medium" style={{ color: '#B91C1C' }}>Estimated Total</span>
-                  <span className="text-[14px] font-black" style={{ color: RED }}>₹{Number(calculatedTotal).toFixed(2)}</span>
+                <div className="flex items-center justify-between rounded-[12px] px-4 py-2.5 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40">
+                  <span className="text-[12px] font-medium text-red-700 dark:text-red-400">Estimated Total</span>
+                  <span className="text-[14px] font-black text-red-600 dark:text-red-400">₹{Number(calculatedTotal).toFixed(2)}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Parking Access Mode Selector */}
+            <div className="bg-white dark:bg-slate-900 rounded-[20px] p-4 mb-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <span className="block text-[11px] font-bold uppercase tracking-wider mb-2.5 text-slate-500 dark:text-slate-400">
+                Parking Access Mode
+              </span>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setAccessMode('online')}
+                  className={`flex-1 py-3 px-1 rounded-[14px] text-[12px] font-extrabold transition-all border ${
+                    accessMode === 'online'
+                      ? 'bg-rose-50 dark:bg-rose-950/20 border-rose-500 text-rose-600 dark:text-rose-400'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  Online Booking (Razorpay)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const tag = fastagMockService.getVehicleByNumber(selectedVehicle.licensePlate);
+                    if (!tag || !tag.verified || !tag.autoDebitConsent) {
+                      setShowFastagLinkModal(true);
+                      return;
+                    }
+                    setAccessMode('fastag');
+                  }}
+                  className={`flex-1 py-3 px-1 rounded-[14px] text-[12px] font-extrabold transition-all flex flex-col items-center justify-center border ${
+                    accessMode === 'fastag'
+                      ? 'bg-rose-50 dark:bg-rose-950/20 border-rose-500 text-rose-600 dark:text-rose-400'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <span>FASTag Auto-Debit</span>
+                  <span className="text-[8px] text-emerald-600 dark:text-emerald-400 font-black tracking-wide">AUTO-DEBIT AT EXIT</span>
+                </button>
+              </div>
+
+              {accessMode === 'fastag' && (
+                <div className="mt-3 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-800/40 rounded-xl p-3 text-[11px] font-semibold text-emerald-800 dark:text-emerald-350">
+                  <p className="flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-400">
+                    <span className="h-2 w-2 rounded-full bg-emerald-500 inline-block animate-pulse" />
+                    Verified FASTag active for {selectedVehicle.licensePlate}
+                  </p>
+                  <p className="mt-1 text-slate-500 dark:text-slate-400 font-medium leading-relaxed">
+                    Bypassing payment portal. The booking is confirmed instantly. Total fee will be automatically debited from your linked FASTag upon exit.
+                  </p>
                 </div>
               )}
             </div>
@@ -1020,7 +1190,7 @@ export default function VehicleDetails() {
             {/* ── Confirm button ── */}
             <button
               type="button"
-              onClick={handleHoldSlot}
+              onClick={accessMode === 'fastag' ? executeFastagBooking : handleHoldSlot}
               disabled={loading}
               className="w-full flex items-center justify-center gap-2 rounded-[16px] text-white text-[15px] font-extrabold transition-opacity disabled:opacity-60"
               style={{ height: 54, backgroundColor: 'black' }}
@@ -1082,6 +1252,62 @@ export default function VehicleDetails() {
         amount={Number(calculatedTotal)}
         isSubmitting={isBooking}
       />
+
+      {showFastagLinkModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[28px] max-w-sm w-full p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200 text-center">
+            <div className="mx-auto w-12 h-12 bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 rounded-full flex items-center justify-center mb-4">
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+            </div>
+            <h3 className="text-[16px] font-black text-slate-900 dark:text-white mb-2">FASTag Link Required</h3>
+            <p className="text-[12px] font-medium text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+              Selected vehicle does not have verified FASTag or Consent. Link it now for automatic gate entry and exit, or continue paying online.
+            </p>
+            <div className="flex flex-col gap-2.5">
+              <button
+                onClick={() => {
+                  setShowFastagLinkModal(false);
+                  navigate(`/check-vehicle?verify=true&vehicleNumber=${selectedVehicle.licensePlate}&redirectBack=true`, {
+                    state: {
+                      spaceId,
+                      userId,
+                      incomingStart,
+                      incomingEnd,
+                      incomingTotal,
+                      durationType,
+                      slabIndex,
+                      exactHours,
+                      dayAmount,
+                      startDate: startDate?.toISOString(),
+                      startTimeStr,
+                      endDate: endDate?.toISOString(),
+                      endTimeStr,
+                      contactNumber,
+                      acceptedTerms,
+                      calculatedTotal,
+                      step: 'book'
+                    }
+                  });
+                }}
+                className="w-full h-11 rounded-xl bg-red-600 hover:bg-red-500 text-white text-[12px] font-black uppercase tracking-wider transition active:scale-95"
+              >
+                Link with FASTag
+              </button>
+              <button
+                onClick={() => {
+                  setShowFastagLinkModal(false);
+                  setAccessMode('online');
+                }}
+                className="w-full h-11 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-350 text-[12px] font-black uppercase tracking-wider transition active:scale-95"
+              >
+                Continue with Razorpay
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

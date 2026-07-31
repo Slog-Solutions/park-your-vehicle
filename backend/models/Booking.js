@@ -359,6 +359,22 @@ bookingSchema.index({
 });
 
 bookingSchema.index({
+  vehicleNumber: 1,
+});
+
+bookingSchema.index({
+  contactNumber: 1,
+});
+
+bookingSchema.index({
+  startTime: 1,
+});
+
+bookingSchema.index({
+  status: 1,
+});
+
+bookingSchema.index({
   status: 1,
   startTime: 1,
   endTime: 1,

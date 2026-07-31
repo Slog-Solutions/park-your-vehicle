@@ -22,6 +22,8 @@ const sidebarItems = [
   { id: "partners", label: "API Partners"},
   { id: "terms", label: "Terms & Conditions"},
   { id: "analytics", label: "Analytics" },
+  { id: "fastag", label: "FASTag Settlements" },
+  { id: "fastag-settings", label: "FASTag Settings" },
 ];
 
 export default function Sidebar({ activeTab, setActiveTab }: SidebarProps) {

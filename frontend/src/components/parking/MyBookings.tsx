@@ -1480,6 +1480,7 @@ import { useAuth } from "@/context/AuthContext";
 import { BookingChatModal } from "@/features/booking-chat";
 import { fetchBookingChatUnreadSummary } from "@/features/booking-chat";
 import { getBookingChatSocket, onBookingChatUnread } from "@/features/booking-chat";
+import { fastagMockService } from "@/services/fastagMockService";
 
 type Refund = {
   percent?: number;
@@ -1607,6 +1608,22 @@ const MyBookings: React.FC = () => {
   // store OTPs generated/returned by server keyed by bookingId
   const [generatedOtps, setGeneratedOtps] = useState<Record<string, { otp: string; expiresAt?: string }>>({});
 
+  const [activeFastagSession, setActiveFastagSession] = useState<any>(null);
+  const [fastagReceiptModal, setFastagReceiptModal] = useState<{ open: boolean; booking: any | null }>({
+    open: false,
+    booking: null,
+  });
+
+  useEffect(() => {
+    const sess = fastagMockService.getActiveSession();
+    setActiveFastagSession(sess);
+    const interval = setInterval(() => {
+      const updated = fastagMockService.getActiveSession();
+      setActiveFastagSession(updated);
+    }, 10000);
+    return () => clearInterval(interval);
+  }, []);
+
   // ---------- Rating UI state (buyer rating seller) ----------
   const [ratingModalOpen, setRatingModalOpen] = useState(false);
   const [ratingBooking, setRatingBooking] = useState<Booking | null>(null);
@@ -1682,7 +1699,24 @@ const MyBookings: React.FC = () => {
           rawBookings.map((b: Booking) => applyChargesToBooking(b))
         );
 
-        setBookings(updatedBookings);
+        const fastagPast = fastagMockService.getPastSessions();
+        const mappedFastag: any[] = fastagPast.map(p => ({
+          _id: p.bookingId,
+          parkingSpace: {
+            title: p.parkingSpaceName,
+            address: { street: 'Dehradun Road', city: 'Dehradun', state: 'Uttarakhand' }
+          },
+          startTime: p.startTime,
+          endTime: p.endTime,
+          totalPrice: p.totalPrice,
+          status: 'completed',
+          paymentStatus: 'paid',
+          bookingType: 'fastag',
+          paymentMethod: 'FASTag Auto-Debit',
+          feeSplit: p.feeSplit
+        }));
+
+        setBookings([...mappedFastag, ...updatedBookings]);
       } catch (err) {
         console.error("fetchBookings error:", err);
         if (mounted) setError("Failed to fetch bookings");
@@ -2580,7 +2614,7 @@ const MyBookings: React.FC = () => {
 
   // ---------------- render ----------------
   return (
-    <div className="min-h-screen bg-[#F0F2F8] md:pb-0 pb-24">
+    <div className="min-h-screen bg-[#F0F2F8] dark:bg-slate-950 text-slate-800 dark:text-white md:pb-0 pb-24">
 
       {/* ── Header with embedded stats ── */}
       <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #5C0612 0%, #991B1B 100%)' }}>
@@ -2632,6 +2666,41 @@ const MyBookings: React.FC = () => {
           );
         })}
       </div>
+
+      {/* Live FASTag Session Card */}
+      {activeFastagSession && (
+        <div className="mx-4 mb-5 rounded-3xl border border-red-200 bg-gradient-to-r from-red-50 via-white to-orange-50 p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="grid h-12 w-12 place-items-center rounded-2xl bg-red-600 text-white shadow-lg animate-pulse">
+                <FaParking size={20} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h4 className="text-sm font-black text-slate-900">{activeFastagSession.parkingSpaceName}</h4>
+                  <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase text-red-600 bg-red-50 border border-red-100 rounded-full px-2 py-0.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-ping" /> Live Session
+                  </span>
+                </div>
+                <p className="text-[11px] font-medium text-slate-500 mt-0.5">
+                  Vehicle: <strong className="uppercase text-slate-700">{activeFastagSession.vehicleNumber}</strong> · Tag: {activeFastagSession.fastagId}
+                </p>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-6">
+              <div className="text-right">
+                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Duration</p>
+                <p className="text-sm font-extrabold text-slate-800">{Math.floor(activeFastagSession.durationMinutes / 60)}h {activeFastagSession.durationMinutes % 60}m</p>
+              </div>
+              <div className="text-right">
+                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Running Fee</p>
+                <p className="text-base font-black text-red-600">₹{activeFastagSession.estimatedFee}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Booking list ── */}
       <div className="px-4 pb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 items-start">
@@ -2703,7 +2772,7 @@ const MyBookings: React.FC = () => {
 
             return (
               /* ── Ticket Card ── */
-              <div key={booking._id} className="overflow-hidden rounded-2xl bg-white shadow-[0_4px_28px_rgba(0,0,0,0.09)]">
+              <div key={booking._id} className="overflow-hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-[0_4px_28px_rgba(0,0,0,0.09)]">
 
                 {/* ── Colored header section ── */}
                 <div className="relative overflow-hidden px-4 py-3"
@@ -2726,18 +2795,24 @@ const MyBookings: React.FC = () => {
                         <p className="text-[10px] text-white/75 truncate">{formatAddress(booking.parkingSpace?.address)}</p>
                       </div>
                     </div>
-                    <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-white/20 border border-white/30 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
-                      <span className="h-1.5 w-1.5 rounded-full bg-white" />
-                      {statusBadgeLabel}
-                    </span>
+                    {booking.bookingType === 'fastag' ? (
+                      <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-emerald-600 border border-emerald-500 px-2.5 py-0.5 text-[10px] font-black text-white backdrop-blur-sm shadow-sm animate-pulse">
+                        FASTag Auto
+                      </span>
+                    ) : (
+                      <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-white/20 border border-white/30 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
+                        <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                        {statusBadgeLabel}
+                      </span>
+                    )}
                   </div>
                 </div>
 
                 {/* ── Ticket notch divider ── */}
                 <div className="relative flex items-center -my-px">
-                  <div className="absolute -left-3 h-5 w-5 rounded-full bg-[#F0F2F8]" />
-                  <div className="flex-1 border-t border-dashed border-gray-200 mx-3" />
-                  <div className="absolute -right-3 h-5 w-5 rounded-full bg-[#F0F2F8]" />
+                  <div className="absolute -left-3 h-5 w-5 rounded-full bg-[#F0F2F8] dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800" />
+                  <div className="flex-1 border-t border-dashed border-slate-200 dark:border-slate-800 mx-3" />
+                  <div className="absolute -right-3 h-5 w-5 rounded-full bg-[#F0F2F8] dark:bg-slate-950 border-l border-slate-200 dark:border-slate-800" />
                 </div>
 
                 {/* ── Check-in / Check-out ── */}
@@ -2747,36 +2822,36 @@ const MyBookings: React.FC = () => {
                       <p className="text-[9px] font-extrabold uppercase tracking-widest mb-1" style={{ color: `${accent}99` }}>Check-in</p>
                       {booking.startTime ? (
                         <>
-                          <p className="text-[14px] font-bold text-[#1C1C2E] leading-none">
+                          <p className="text-[14px] font-bold text-[#1C1C2E] dark:text-white leading-none">
                             {new Date(booking.startTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
                           </p>
-                          <p className="text-[10px] text-[#9CA3AF] font-medium mt-0.5">
+                          <p className="text-[10px] text-[#9CA3AF] dark:text-slate-400 font-medium mt-0.5">
                             {new Date(booking.startTime).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' })}
                           </p>
                         </>
-                      ) : <p className="text-[14px] font-bold text-[#1C1C2E]">N/A</p>}
+                      ) : <p className="text-[14px] font-bold text-[#1C1C2E] dark:text-white">N/A</p>}
                     </div>
 
                     <div className="flex flex-col items-center gap-1 px-2 shrink-0">
-                      <div className="h-px w-8 bg-gray-200" />
-                      <span className="rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-[10px] font-extrabold text-[#6B7280] whitespace-nowrap">
+                      <div className="h-px w-8 bg-slate-200 dark:bg-slate-800" />
+                      <span className="rounded-full border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 px-2.5 py-0.5 text-[10px] font-extrabold text-[#6B7280] dark:text-slate-300 whitespace-nowrap">
                         {formatDuration(booking.startTime, booking.endTime)}
                       </span>
-                      <div className="h-px w-8 bg-gray-200" />
+                      <div className="h-px w-8 bg-slate-200 dark:bg-slate-800" />
                     </div>
 
                     <div className="flex-1 text-right">
                       <p className="text-[9px] font-extrabold uppercase tracking-widest mb-1 text-[#059669]/60">Check-out</p>
                       {booking.endTime ? (
                         <>
-                          <p className="text-[14px] font-bold text-[#1C1C2E] leading-none">
+                          <p className="text-[14px] font-bold text-[#1C1C2E] dark:text-white leading-none">
                             {new Date(booking.endTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
                           </p>
-                          <p className="text-[10px] text-[#9CA3AF] font-medium mt-0.5">
+                          <p className="text-[10px] text-[#9CA3AF] dark:text-slate-400 font-medium mt-0.5">
                             {new Date(booking.endTime).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' })}
                           </p>
                         </>
-                      ) : <p className="text-[14px] font-bold text-[#1C1C2E]">N/A</p>}
+                      ) : <p className="text-[14px] font-bold text-[#1C1C2E] dark:text-white">N/A</p>}
                     </div>
                   </div>
                 </div>
@@ -3164,15 +3239,27 @@ const MyBookings: React.FC = () => {
                   )}
 
                   {booking.paymentStatus === "paid" && (
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadInvoice(booking._id)}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
-                      style={{ background: 'linear-gradient(135deg, #991B1B, #DC2626)' }}
-                    >
-                      <FaFileInvoice size={11} />
-                      Download Invoice PDF
-                    </button>
+                    booking.bookingType === 'fastag' ? (
+                      <button
+                        type="button"
+                        onClick={() => setFastagReceiptModal({ open: true, booking })}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
+                        style={{ background: 'linear-gradient(135deg, #10B981, #059669)' }}
+                      >
+                        <FaFileInvoice size={11} />
+                        View FASTag Exit Receipt
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadInvoice(booking._id)}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
+                        style={{ background: 'linear-gradient(135deg, #991B1B, #DC2626)' }}
+                      >
+                        <FaFileInvoice size={11} />
+                        Download Invoice PDF
+                      </button>
+                    )
                   )}
                 </div>
 
@@ -3487,6 +3574,121 @@ const MyBookings: React.FC = () => {
                 className="rounded-2xl py-3.5 text-[13px] font-extrabold text-white shadow-md shadow-red-100 disabled:opacity-60 transition-all active:scale-[0.98]"
                 style={{ background: 'linear-gradient(135deg, #DC2626, #EF4444)' }}>
                 {ratingSubmitting ? 'Sending…' : 'Submit Rating'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── FASTag Exit Receipt Modal ── */}
+      {fastagReceiptModal.open && fastagReceiptModal.booking && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+             onClick={() => setFastagReceiptModal({ open: false, booking: null })}>
+          <div className="w-full max-w-md rounded-3xl bg-white overflow-hidden shadow-2xl"
+               onClick={(e) => e.stopPropagation()}
+               style={{ animation: 'slideUp 0.28s cubic-bezier(0.34,1.56,0.64,1)' }}>
+            
+            {/* Header */}
+            <div className="px-6 pt-6 pb-4 border-b border-gray-100 bg-emerald-50/50">
+              <div className="flex items-start justify-between">
+                <div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[9px] font-black uppercase text-white tracking-wide shadow-sm">
+                    NETC FASTag Receipt
+                  </span>
+                  <h3 className="text-lg font-black text-[#1C1C2E] mt-2">Transaction Successful</h3>
+                  <p className="text-[11px] text-[#9CA3AF] mt-0.5">Deducted from linked RFID wallet</p>
+                </div>
+                <button type="button" onClick={() => setFastagReceiptModal({ open: false, booking: null })}
+                        className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-gray-400 hover:bg-gray-200 transition-colors shadow-sm">
+                  <FaTimesCircle className="text-xs" />
+                </button>
+              </div>
+            </div>
+
+            {/* Content */}
+            <div className="p-6 space-y-4">
+              {/* Center success circle */}
+              <div className="flex flex-col items-center justify-center py-2">
+                <div className="h-16 w-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center shadow-inner">
+                  <FaCheckCircle className="text-3xl" />
+                </div>
+                <p className="text-2xl font-black text-slate-800 mt-3">₹{Number(fastagReceiptModal.booking.totalPrice).toFixed(2)}</p>
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-0.5">Deducted via FASTag</p>
+              </div>
+
+              {/* Core session info */}
+              <div className="bg-slate-50 rounded-2xl p-4 space-y-2.5 text-xs font-semibold">
+                <div className="flex justify-between">
+                  <span className="text-slate-400 uppercase text-[9px] font-black">Transaction ID</span>
+                  <span className="text-slate-800 font-bold">{fastagReceiptModal.booking._id}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400 uppercase text-[9px] font-black">Facility</span>
+                  <span className="text-slate-800">{fastagReceiptModal.booking.parkingSpace?.title}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400 uppercase text-[9px] font-black">Vehicle Number</span>
+                  <span className="text-slate-800 uppercase">{fastagReceiptModal.booking.vehicleNumber}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400 uppercase text-[9px] font-black">Payment Mode</span>
+                  <span className="text-emerald-700">FASTag Auto-Debit</span>
+                </div>
+                <div className="border-t border-dashed border-slate-200 pt-2.5" />
+                <div className="flex justify-between">
+                  <span className="text-slate-400 uppercase text-[9px] font-black">Stay Duration</span>
+                  <span className="text-slate-800">
+                    {formatDuration(fastagReceiptModal.booking.startTime, fastagReceiptModal.booking.endTime)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400 uppercase text-[9px] font-black">Entry Time</span>
+                  <span className="text-slate-800">
+                    {new Date(fastagReceiptModal.booking.startTime).toLocaleString('en-IN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' })}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400 uppercase text-[9px] font-black">Exit Time</span>
+                  <span className="text-slate-800">
+                    {new Date(fastagReceiptModal.booking.endTime).toLocaleString('en-IN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' })}
+                  </span>
+                </div>
+              </div>
+
+              {/* Settlement Splitting Cut Breakdown */}
+              <div className="border border-slate-100 rounded-2xl p-4 space-y-2 text-xs">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">NETC Compliance Fee Split</p>
+                <div className="flex justify-between text-slate-500 font-semibold">
+                  <span>Host Payout (Seller Share)</span>
+                  <span className="text-slate-800 font-bold">₹{fastagReceiptModal.booking.feeSplit?.sellerPayout || 0}</span>
+                </div>
+                <div className="flex justify-between text-slate-500 font-medium">
+                  <span>Issuer Bank Share (1.0%)</span>
+                  <span>₹{fastagReceiptModal.booking.feeSplit?.issuerCut || 0}</span>
+                </div>
+                <div className="flex justify-between text-slate-500 font-medium">
+                  <span>Acquirer Bank Commission</span>
+                  <span>₹{fastagReceiptModal.booking.feeSplit?.acquirerCut || 0}</span>
+                </div>
+                <div className="flex justify-between text-slate-500 font-medium">
+                  <span>IHMCL Platform Fee (0.2%)</span>
+                  <span>₹{fastagReceiptModal.booking.feeSplit?.ihmclCut || 0}</span>
+                </div>
+                <div className="flex justify-between text-slate-500 font-medium">
+                  <span>NPCI Clearing Fee (0.1%)</span>
+                  <span>₹{fastagReceiptModal.booking.feeSplit?.npciCut || 0}</span>
+                </div>
+                <div className="border-t border-slate-100 pt-2 flex justify-between font-black text-slate-800">
+                  <span>Total Charges Deducted</span>
+                  <span className="text-emerald-700">₹{Number(fastagReceiptModal.booking.totalPrice).toFixed(2)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-6 pb-6 pt-1">
+              <button type="button" onClick={() => setFastagReceiptModal({ open: false, booking: null })}
+                      className="w-full h-11 rounded-2xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition">
+                Close Receipt
               </button>
             </div>
           </div>

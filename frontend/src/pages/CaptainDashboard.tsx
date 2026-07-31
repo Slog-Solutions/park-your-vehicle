@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import api from "@/utils/api";
 import { motion, AnimatePresence } from "framer-motion";
+import CaptainDeviceHealth from "../components/fastag/CaptainDeviceHealth";
 
 // Status type definitions
 type SpaceStatus = "pending" | "approved" | "rejected";
@@ -26,6 +27,7 @@ export default function CaptainDashboard() {
   const [filteredSpaces, setFilteredSpaces] = useState<ParkingSpace[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedSpace, setSelectedSpace] = useState<ParkingSpace | null>(null);
+  const [captainTab, setCaptainTab] = useState<'submissions' | 'fastag'>('submissions');
   const [activeFilter, setActiveFilter] = useState<FilterStatus>("all");
   const [stats, setStats] = useState({
     total: 0,
@@ -282,7 +284,31 @@ export default function CaptainDashboard() {
           <p className="text-gray-600 text-lg">Manage and review parking space submissions</p>
         </motion.div>
 
-        {/* Stats */}
+        {/* Captain tab navigation */}
+        <div className="flex justify-center gap-3 mb-8">
+          <button
+            onClick={() => setCaptainTab('submissions')}
+            className={`px-6 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition ${
+              captainTab === 'submissions' ? 'bg-slate-900 text-white shadow-md' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            Spaces Submissions
+          </button>
+          <button
+            onClick={() => setCaptainTab('fastag')}
+            className={`px-6 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition ${
+              captainTab === 'fastag' ? 'bg-slate-900 text-white shadow-md' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            FASTag Hardware Health
+          </button>
+        </div>
+
+        {captainTab === 'fastag' ? (
+          <CaptainDeviceHealth />
+        ) : (
+          <>
+            {/* Stats */}
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           <StatsCard title="Total Spaces" value={stats.total}    color="bg-gradient-to-r from-blue-500 to-cyan-500"    icon="📊" />
           <StatsCard title="Pending Review" value={stats.pending}  color="bg-gradient-to-r from-yellow-500 to-amber-500"  icon="⏳" />
@@ -329,6 +355,9 @@ export default function CaptainDashboard() {
               {activeFilter === "all" ? "There are no parking spaces to display." : `There are no ${activeFilter} parking spaces at the moment.`}
             </p>
           </motion.div>
+        )}
+
+          </>
         )}
 
         {/* Modal */}

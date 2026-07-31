@@ -16,6 +16,8 @@ import MakeCaptain from "@/pages/superadmin/MakeCaptain";
 import Notification from "@/pages/Notification";
 import Partners from "@/pages/superadmin/Partners";
 import AnalyticsDashboard from "@/components/superadmin/Analytics/Dashboard";
+import SuperAdminSettlement from "@/components/fastag/SuperAdminSettlement";
+import AdminBankSettings from "@/components/fastag/AdminBankSettings";
 
 export default function SuperAdminDashboard() {
   const [activeTab, setActiveTab] = useState("dashboard");
@@ -52,6 +54,10 @@ export default function SuperAdminDashboard() {
         return <Partners />;
       case "analytics":
         return <AnalyticsDashboard />;
+      case "fastag":
+        return <SuperAdminSettlement />;
+      case "fastag-settings":
+        return <AdminBankSettings />;
       default:
         return <Dashboard />;
     }

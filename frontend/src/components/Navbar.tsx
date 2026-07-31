@@ -36,6 +36,8 @@ export default function Navbar() {
   };
   const location = useLocation();
   const navigate = useNavigate(); // ✅ NEW
+
+
   const isSeller = role === "seller" || user?.role === "seller" || (user as any)?.isSeller === true || location.pathname.includes('/seller') || location.pathname.includes('/dashboard');
 
   const isAdminUser = Boolean((user as any)?.isAdmin || (user as any)?.isSuperAdmin);
@@ -384,6 +386,7 @@ export default function Navbar() {
                     <MdPerson className="h-4 w-4 text-red-600" />
                     <span>{(user as any)?.name || "Profile"}</span>
                   </Link>
+
 
                   {/* Notifications Bell */}
                   <button

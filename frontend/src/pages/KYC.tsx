@@ -184,7 +184,7 @@ export default function KYC() {
         noIndex={true}
       />
       <div
-        className="min-h-screen flex flex-col bg-[#F2F4F8] pb-12"
+        className="min-h-screen flex flex-col bg-[#F2F4F8] dark:bg-slate-950 text-slate-800 dark:text-white pb-12"
         style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}
       >
         {/* Header */}
@@ -226,8 +226,8 @@ export default function KYC() {
             >
               <MdVerifiedUser className="text-[52px]" style={{ color: '#16A34A' }} />
             </div>
-            <h3 className="text-[20px] font-black mb-2" style={{ color: '#1C1C2E' }}>KYC Approved</h3>
-            <p className="text-[13px] font-medium leading-relaxed mb-6 max-w-xs text-gray-500">
+            <h3 className="text-[20px] font-black mb-2 text-slate-800 dark:text-white">KYC Approved</h3>
+            <p className="text-[13px] font-medium leading-relaxed mb-6 max-w-xs text-slate-500 dark:text-slate-400">
               Your identity has been verified. You can now access all booking and parking features.
             </p>
             <button
@@ -244,22 +244,22 @@ export default function KYC() {
             {!selectedMethod && (
               <div className="space-y-4">
                 <div className="mb-2 text-center">
-                  <h2 className="text-base font-black text-slate-800">Select Verification Method</h2>
-                  <p className="text-xs text-slate-500 mt-1">Select one of the government authorized methods below</p>
+                  <h2 className="text-base font-black text-slate-800 dark:text-white">Select Verification Method</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Select one of the government authorized methods below</p>
                 </div>
 
                 {/* Driving License */}
                 <button
                   type="button"
                   onClick={() => { setSelectedMethod('drivingLicense'); setHasManuallySelected(true); }}
-                  className="w-full flex items-center gap-4 p-5 rounded-2xl bg-white border border-slate-200 hover:border-indigo-500 hover:shadow-lg transition text-left group"
+                  className="w-full flex items-center gap-4 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-850 hover:border-indigo-500 hover:shadow-lg transition text-left group"
                 >
                   <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform flex-shrink-0">
                     <MdBadge className="text-[24px]" />
                   </div>
                   <div>
-                    <h3 className="text-[14px] font-black text-slate-800">Verify via Driving License</h3>
-                    <p className="text-[11px] text-slate-500 mt-0.5">Fill in license number and address manually</p>
+                    <h3 className="text-[14px] font-black text-slate-800 dark:text-white">Verify via Driving License</h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-450 mt-0.5">Fill in license number and address manually</p>
                   </div>
                 </button>
 
@@ -267,14 +267,14 @@ export default function KYC() {
                 <button
                   type="button"
                   onClick={() => { setSelectedMethod('digilocker'); setHasManuallySelected(true); }}
-                  className="w-full flex items-center gap-4 p-5 rounded-2xl bg-white border border-slate-200 hover:border-emerald-500 hover:shadow-lg transition text-left group"
+                  className="w-full flex items-center gap-4 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-850 hover:border-emerald-500 hover:shadow-lg transition text-left group"
                 >
-                  <div className="w-12 h-12 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600 group-hover:scale-105 transition-transform flex-shrink-0">
+                  <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 group-hover:scale-105 transition-transform flex-shrink-0">
                     <MdDocumentScanner className="text-[24px]" />
                   </div>
                   <div>
-                    <h3 className="text-[14px] font-black text-slate-800">Verify via DigiLocker</h3>
-                    <p className="text-[11px] text-slate-500 mt-0.5">Instant verification using DigiLocker Document ID</p>
+                    <h3 className="text-[14px] font-black text-slate-800 dark:text-white">Verify via DigiLocker</h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-450 mt-0.5">Instant verification using DigiLocker Document ID</p>
                   </div>
                 </button>
               </div>
@@ -282,61 +282,61 @@ export default function KYC() {
 
             {/* DL Form */}
             {selectedMethod === 'drivingLicense' && (
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm animate-fadeIn">
-                <div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-100">
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm animate-fadeIn">
+                <div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-100 dark:border-slate-800">
                   <MdBadge className="text-indigo-600 text-lg" />
-                  <span className="text-[13px] font-black uppercase tracking-wider text-slate-800">License Information</span>
+                  <span className="text-[13px] font-black uppercase tracking-wider text-slate-800 dark:text-white">License Information</span>
                 </div>
 
                 {/* Full Name */}
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Full Name (as in DL)</label>
+                  <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">Full Name (as in DL)</label>
                   <input
                     type="text"
                     name="fullName"
                     value={dlData.fullName}
                     onChange={handleDlChange}
                     placeholder="Enter full name"
-                    className="w-full h-11 border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full h-11 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
                 {/* DL Number */}
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Driving License Number</label>
+                  <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">Driving License Number</label>
                   <input
                     type="text"
                     name="licenseNumber"
                     value={dlData.licenseNumber}
                     onChange={handleDlChange}
                     placeholder="e.g. DL1420110012345"
-                    className="w-full h-11 border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500 uppercase"
+                    className="w-full h-11 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 uppercase"
                   />
                 </div>
 
                 {/* DOB & Gender */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Date of Birth</label>
+                    <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">Date of Birth</label>
                     <input
                       type="date"
                       name="dob"
                       value={dlData.dob}
                       onChange={handleDlChange}
-                      className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                      className="w-full h-11 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Gender</label>
+                    <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">Gender</label>
                     <select
                       name="gender"
                       value={dlData.gender}
                       onChange={handleDlChange}
-                      className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                      className="w-full h-11 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                     >
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                      <option value="other">Other</option>
+                      <option value="male" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Male</option>
+                      <option value="female" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Female</option>
+                      <option value="other" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white">Other</option>
                     </select>
                   </div>
                 </div>
@@ -344,25 +344,25 @@ export default function KYC() {
                 {/* Father's Name & Blood Group */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Father's Name</label>
+                    <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">Father's Name</label>
                     <input
                       type="text"
                       name="fatherName"
                       value={dlData.fatherName}
                       onChange={handleDlChange}
                       placeholder="Father's name"
-                      className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                      className="w-full h-11 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Blood Group</label>
+                    <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">Blood Group</label>
                     <input
                       type="text"
                       name="bloodGroup"
                       value={dlData.bloodGroup}
                       onChange={handleDlChange}
                       placeholder="e.g. O+ / B+"
-                      className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                      className="w-full h-11 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                 </div>
@@ -370,50 +370,50 @@ export default function KYC() {
                 {/* Valid From & Valid To */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Valid From</label>
+                    <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">Valid From</label>
                     <input
                       type="date"
                       name="validFrom"
                       value={dlData.validFrom}
                       onChange={handleDlChange}
-                      className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                      className="w-full h-11 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Valid To</label>
+                    <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">Valid To</label>
                     <input
                       type="date"
                       name="validTo"
                       value={dlData.validTo}
                       onChange={handleDlChange}
-                      className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                      className="w-full h-11 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                 </div>
 
                 {/* RTO */}
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Issuing Authority / RTO</label>
+                  <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">Issuing Authority / RTO</label>
                   <input
                     type="text"
                     name="rto"
                     value={dlData.rto}
                     onChange={handleDlChange}
                     placeholder="e.g. Delhi Mall Road RTO"
-                    className="w-full h-11 border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full h-11 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
                 {/* Address */}
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Address (as in DL)</label>
+                  <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">Address (as in DL)</label>
                   <textarea
                     name="address"
                     value={dlData.address}
                     onChange={handleDlChange}
                     placeholder="Enter complete address as printed on DL"
                     rows={3}
-                    className="w-full border border-slate-200 rounded-xl p-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500 resize-none"
+                    className="w-full bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 resize-none"
                   />
                 </div>
 
@@ -443,29 +443,29 @@ export default function KYC() {
 
             {/* DigiLocker form */}
             {selectedMethod === 'digilocker' && (
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm animate-fadeIn">
-                <div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-100">
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm animate-fadeIn">
+                <div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-100 dark:border-slate-800">
                   <MdDocumentScanner className="text-emerald-600 text-lg" />
-                  <span className="text-[13px] font-black uppercase tracking-wider text-slate-800">DigiLocker Integration</span>
+                  <span className="text-[13px] font-black uppercase tracking-wider text-slate-800 dark:text-white">DigiLocker Integration</span>
                 </div>
 
-                <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-emerald-50/50 border border-emerald-100">
+                <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-800/40">
                   <MdInfoOutline className="text-emerald-600 text-lg shrink-0 mt-0.5" />
-                  <p className="text-[11px] font-semibold text-emerald-800 leading-relaxed">
+                  <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-350 leading-relaxed">
                     Provide your DigiLocker Document reference ID to automatically sync and verify your Driving License.
                   </p>
                 </div>
 
                 {/* Document ID */}
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">DigiLocker Document ID</label>
+                  <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">DigiLocker Document ID</label>
                   <input
                     type="text"
                     name="documentId"
                     value={digilockerData.documentId}
                     onChange={handleDigilockerChange}
                     placeholder="Enter DigiLocker DL Document ID"
-                    className="w-full h-11 border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-500"
+                    className="w-full h-11 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
 

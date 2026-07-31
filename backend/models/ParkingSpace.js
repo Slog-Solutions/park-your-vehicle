@@ -28,6 +28,10 @@ const parkingSpaceSchema = new mongoose.Schema({
     type: Date,
     default: null,
   },
+  fastagEnabled: {
+    type: Boolean,
+    default: false,
+  },
 
   description: String,
   location: {
@@ -53,6 +57,14 @@ const parkingSpaceSchema = new mongoose.Schema({
   type: Number,
   index: true
 },
+  priceParking: {
+    type: Number,
+    default: 0
+  },
+  pricePerHour: {
+    type: Number,
+    default: 0
+  },
   totalSpots: {
     type: Number,
     required: true,

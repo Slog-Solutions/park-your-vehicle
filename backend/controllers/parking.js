@@ -169,7 +169,8 @@ export const registerParkingSpace = async (req, res) => {
       startDateTime,
       endDateTime,
       pricing,
-      lateFeePerHour
+      lateFeePerHour,
+      fastagEnabled
     } = req.body;
 
 
@@ -446,7 +447,8 @@ export const registerParkingSpace = async (req, res) => {
       endDateTime: registrationType === "duration" ? endDateTime : null,
       lateFeePerHour: Number(lateFeePerHour) || 0,
       pinkParking: pinkParking === true || pinkParking === 'true' || pinkParking === 1,
-      parkingType: ['government', 'private'].includes(parkingType) ? parkingType : 'private'
+      parkingType: ['government', 'private'].includes(parkingType) ? parkingType : 'private',
+      fastagEnabled: fastagEnabled === true || fastagEnabled === 'true' || fastagEnabled === 1
     });
 
     await parkingSpace.save();

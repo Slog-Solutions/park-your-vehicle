@@ -98,12 +98,12 @@ function ToggleTile({
 function Field({ label, value, colored }: { label: string; value: React.ReactNode; colored?: string }) {
   return (
     <div>
-      <p className="text-[12px] font-semibold text-gray-400 dark:text-gray-500 mb-2">{label}</p>
-      <div className="rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 px-4 py-3 text-[14px] truncate">
+      <p className="text-[10px] font-extrabold text-slate-650 dark:text-slate-400 uppercase tracking-wide mb-2">{label}</p>
+      <div className="rounded-xl border border-slate-200 dark:border-slate-850 bg-gray-50 dark:bg-slate-850 px-4 py-3 text-[14px] truncate font-bold text-slate-900 dark:text-white">
         {colored ? (
           <span className={colored}>{value}</span>
         ) : (
-          <span className="text-gray-700 dark:text-gray-300">{value || <span className="text-gray-300 dark:text-gray-600">-</span>}</span>
+          <span>{value || <span className="text-slate-405 dark:text-slate-500 font-medium">-</span>}</span>
         )}
       </div>
     </div>
@@ -352,7 +352,7 @@ export default function Profile() {
       </div>
 
       {/* Body card */}
-      <div className="my-8 mx-3 rounded-3xl bg-white dark:bg-gray-800 shadow-sm overflow-hidden">
+      <div className="my-8 mx-3 rounded-3xl bg-white dark:bg-gray-800 border border-slate-250 dark:border-slate-800 shadow-sm overflow-hidden">
         {/* Personal Information */}
         <div className="px-7 pt-6 pb-2">
           <p className={`text-[11px] font-extrabold uppercase tracking-widest ${isSellerRole ? "text-[#1B7C63]" : "text-red-600"} mb-5 flex items-center gap-2`}>

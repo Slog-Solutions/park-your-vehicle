@@ -11,6 +11,7 @@ export interface ParkingSpace {
   photos?: string[];
   
   priceParking?: number; // in INR
+  fastagEnabled?: boolean;
 }
 
 export interface ParkingFormData {

@@ -27,6 +27,7 @@ import Requests from '@/pages/Requests';
 import LoadingScreen from '@/pages/LoadingScreen';
 import { Provider, Booking } from '@/types/index';
 import RegisterParking from '@/pages/RegisterParking';
+import SellerLiveFastag from '@/components/fastag/SellerLiveFastag';
 
 function Dash() {
   const navigate = useNavigate();
@@ -183,7 +184,7 @@ function Dash() {
 
         {currentPage === 'spaces' && (
           <div className="p-6 max-w-7xl mx-auto">
-            <ProviderLocations />
+            <ProviderLocations onNavigate={handleNavigate} />
           </div>
         )}
 
@@ -229,6 +230,10 @@ function Dash() {
 
         {currentPage === 'pay-out' && (
           <SellerPayoutPanel />
+        )}
+
+        {currentPage === 'fastag-sessions' && (
+          <SellerLiveFastag />
         )}
 
         {currentPage === 'ProviderDash' && <ProviderDashboard />}

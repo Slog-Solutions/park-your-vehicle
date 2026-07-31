@@ -12,6 +12,7 @@ import {
   PlusSquare,
   MessageCircle,
   MessageSquare,
+  Cpu,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -37,11 +38,13 @@ export function Sidebar({
   const menuItems = [
 
     { icon: LucideParkingMeter, label: 'Spaces', id: 'spaces' },
+    { icon: PlusSquare, label: 'Register Space', id: 'register' },
     { icon: BellRing, label: 'Requests', id: 'requests' },
     { icon: CalendarDays, label: 'Walk-in Booking', id: 'walkin-booking' },
     { icon: LayoutDashboard, label: 'Walk-in List', id: 'walkin-list' },
     { icon: WalletCards, label: 'Your Pass', id: 'your-pass' },
     { icon: MessageSquare, label: 'Buyer Chats', id: 'buyer-chats', badge: true },
+    { icon: Cpu, label: 'FASTag Sessions', id: 'fastag-sessions' },
     { icon: Banknote, label: 'Pay-Out', id: 'pay-out' },
   ];
 

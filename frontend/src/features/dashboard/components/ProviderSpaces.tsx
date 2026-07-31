@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
+import { useNavigate } from 'react-router-dom';
 import LoadingScreen from '@/pages/LoadingScreen';
 import parkingService from '@/services/parking.service';
 import SlotManagementModal from './SlotManagementModal';
@@ -59,7 +60,12 @@ interface Review {
   createdAt?: string;
 }
 
-const ProviderLocations: React.FC = () => {
+interface ProviderLocationsProps {
+  onNavigate?: (page: string) => void;
+}
+
+const ProviderLocations: React.FC<ProviderLocationsProps> = ({ onNavigate }) => {
+  const navigate = useNavigate();
   const [locations, setLocations] = useState<Location[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedSpace, setSelectedSpace] = useState<Location | null>(null);
@@ -67,6 +73,14 @@ const ProviderLocations: React.FC = () => {
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [slotModalSpace, setSlotModalSpace] = useState<Location | null>(null);
   const [editSpace, setEditSpace] = useState<Location | null>(null);
+
+  const handleRegisterClick = () => {
+    if (onNavigate) {
+      onNavigate('register');
+    } else {
+      navigate('/dashboard?page=register');
+    }
+  };
 
   useEffect(() => {
     const fetchLocations = async () => {
@@ -335,15 +349,27 @@ const ProviderLocations: React.FC = () => {
             Manage slots, pricing options, live availability & user reviews
           </p>
         </div>
+        <button
+          onClick={handleRegisterClick}
+          className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-sm shadow-md transition-all active:scale-[0.98]"
+        >
+          <span>+ Register Parking</span>
+        </button>
       </div>
 
       {locations.length === 0 ? (
         <Card variant="glass" className="text-center py-16">
           <Car className="h-16 w-16 text-rose-500/60 mx-auto mb-4 animate-bounce" />
           <h3 className="text-lg font-bold text-slate-900 dark:text-white">No parking spaces added yet</h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto mb-4">
             Get started by adding your first parking location to receive reservations.
           </p>
+          <button
+            onClick={handleRegisterClick}
+            className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-sm shadow-md transition-all active:scale-[0.98]"
+          >
+            <span>Register Parking Space</span>
+          </button>
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

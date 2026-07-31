@@ -12,6 +12,7 @@ import PayIn from "@/pages/superadmin/PayIn";
 import PaymentDetail from "@/pages/superadmin/PaymentDetail";
 import Partners from "@/pages/superadmin/Partners";
 import TermsManagement from "@/pages/superadmin/TermsManagement";
+import AdminBankSettings from "@/components/fastag/AdminBankSettings";
 
 import { UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, sidebarSections, StatCard } from "@/features/admin";
 import BannerUpload from "@/pages/BannerUpload";
@@ -31,7 +32,7 @@ const [disableDuration, setDisableDuration] = useState("");
   })();
   const isSuperAdmin = Boolean(currentUser?.isSuperAdmin);
 
-  const superAdminOnlyTabs = ["banners", "partnershipbanners", "statepricing", "action", "makecaptain", "payin", "paymentdetail", "partners"];
+  const superAdminOnlyTabs = ["banners", "partnershipbanners", "statepricing", "action", "makecaptain", "payin", "paymentdetail", "partners", "fastag"];
   const visibleSidebarItems = sidebarItems.filter((item) => {
     if (superAdminOnlyTabs.includes(item.id)) {
       return isSuperAdmin;
@@ -1289,6 +1290,9 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
 
       case "coupon":
         return <CouponPage />;
+
+      case "fastag":
+        return isSuperAdmin ? <AdminBankSettings /> : <div className="p-6">Access Denied</div>;
 
       case "banners":
         return <Banners />;

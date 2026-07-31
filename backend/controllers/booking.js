@@ -239,7 +239,8 @@ export const createBooking = async (req, res) => {
       chassisNumber,
       durationType, // "hourly" | "day" | "pass"
       passType,     // "weekly" | "monthly"
-      reservationId // hold produced by holdSlot; consumed atomically below
+      reservationId, // hold produced by holdSlot; consumed atomically below
+      bookingType
     } = req.body;
 
     if (!parkingSpaceId) return res.status(400).json({ message: 'parkingSpaceId required' });
@@ -434,8 +435,9 @@ const priceAfterDiscount = totalPrice - discountAmount;
       chassisNumber,
       providerId: parkingSpace.owner,
       status: 'accepted',
-      paymentStatus: 'pending',
-      bookingType:"buyer",
+      paymentStatus: bookingType === 'fastag' ? 'paid' : 'pending',
+      paymentMethod: bookingType === 'fastag' ? 'fastag' : null,
+      bookingType: bookingType || "buyer",
       overdueFinePaid: false,
       checkinReminderSent: false,
     checkoutReminderSent: false,
@@ -1178,12 +1180,32 @@ autoCancelUnpaidBookings();
 export const getProviderBookings = async (req, res) => {
   try {
     const providerId = req.user._id;
-    const { bookingType } = req.query;
+    const { bookingType, date, status, search, sort = 'checkin' } = req.query;
+
     const page = Number.parseInt(req.query.page, 10);
     const requestedLimit = Number.parseInt(req.query.limit, 10) || 15;
     const limit = Math.min(Math.max(requestedLimit, 1), 100);
     const shouldPaginate = Number.isInteger(page) && page > 0;
     const skip = shouldPaginate ? (page - 1) * limit : 0;
+
+    // Validate inputs
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({ success: false, message: 'Invalid date format. Expected YYYY-MM-DD.' });
+    }
+    if (date) {
+      const dayStart = new Date(`${date}T00:00:00+05:30`);
+      if (isNaN(dayStart.getTime())) {
+        return res.status(400).json({ success: false, message: 'Invalid date value.' });
+      }
+    }
+    const validStatuses = ['all', 'pending', 'accepted', 'rejected', 'confirmed', 'active', 'overdue', 'completed', 'cancelled'];
+    if (status && !validStatuses.includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid status value.' });
+    }
+    const validSorts = ['checkin', 'checkout', 'created'];
+    if (sort && !validSorts.includes(sort)) {
+      return res.status(400).json({ success: false, message: 'Invalid sort parameter.' });
+    }
 
     // find this provider's spaces
     const spaces = await ParkingSpace.find({ owner: providerId }).select('_id');
@@ -1196,9 +1218,12 @@ export const getProviderBookings = async (req, res) => {
                 currentPage: page,
                 totalPages: 1,
                 totalBookings: 0,
+                totalRecords: 0,
                 limit,
+                pageSize: limit,
                 hasNextPage: false,
                 hasPrevPage: false,
+                hasPreviousPage: false,
               },
             }
           : {}),
@@ -1211,11 +1236,122 @@ export const getProviderBookings = async (req, res) => {
       bookingQuery.bookingType = bookingType;
     }
 
-    // populate the *title* from ParkingSpace (schema uses 'title')
+    // Date Filter in Asia/Kolkata (+05:30) timezone
+    if (date) {
+      const dayStart = new Date(`${date}T00:00:00+05:30`);
+      const dayEnd = new Date(`${date}T23:59:59.999+05:30`);
+      bookingQuery.startTime = { $gte: dayStart, $lte: dayEnd };
+    }
+
+    // Status Filter
+    if (status && status !== 'all') {
+      bookingQuery.status = status;
+    }
+
+    // Search parameter (multi-field)
+    if (search) {
+      const cleanedSearch = search.replace(/[^a-zA-Z0-9]/g, '');
+      const digitSearch = search.replace(/\D/g, '');
+      const orConditions = [];
+
+      if (cleanedSearch.length > 0) {
+        const spaceInsensitivePattern = cleanedSearch
+          .split('')
+          .map(char => `${char}\\s*`)
+          .join('');
+        orConditions.push({
+          vehicleNumber: { $regex: spaceInsensitivePattern, $options: 'i' }
+        });
+      }
+
+      if (digitSearch.length > 0) {
+        orConditions.push({
+          contactNumber: { $regex: digitSearch }
+        });
+      }
+
+      if (orConditions.length > 0) {
+        bookingQuery.$or = orConditions;
+      }
+    }
+
+    // Sort mapping
+    let sortOption = '-startTime';
+    if (sort === 'checkin') {
+      sortOption = '-startTime';
+    } else if (sort === 'checkout') {
+      sortOption = '-endTime';
+    } else if (sort === 'created') {
+      sortOption = '-createdAt';
+    }
+
+    // Dynamic status counts aggregation matching current date and search filters
+    const countQuery = { parkingSpace: { $in: spaceIds } };
+    if (['buyer', 'walkin'].includes(bookingType)) {
+      countQuery.bookingType = bookingType;
+    }
+    if (date) {
+      const dayStart = new Date(`${date}T00:00:00+05:30`);
+      const dayEnd = new Date(`${date}T23:59:59.999+05:30`);
+      countQuery.startTime = { $gte: dayStart, $lte: dayEnd };
+    }
+    if (search) {
+      const cleanedSearch = search.replace(/[^a-zA-Z0-9]/g, '');
+      const digitSearch = search.replace(/\D/g, '');
+      const orConditions = [];
+
+      if (cleanedSearch.length > 0) {
+        const spaceInsensitivePattern = cleanedSearch
+          .split('')
+          .map(char => `${char}\\s*`)
+          .join('');
+        orConditions.push({
+          vehicleNumber: { $regex: spaceInsensitivePattern, $options: 'i' }
+        });
+      }
+
+      if (digitSearch.length > 0) {
+        orConditions.push({
+          contactNumber: { $regex: digitSearch }
+        });
+      }
+
+      if (orConditions.length > 0) {
+        countQuery.$or = orConditions;
+      }
+    }
+
+    const countsAggregate = await Booking.aggregate([
+      { $match: countQuery },
+      { $group: { _id: '$status', count: { $sum: 1 } } }
+    ]);
+
+    const statusCounts = {
+      all: 0,
+      active: 0,
+      accepted: 0,
+      completed: 0,
+      overdue: 0,
+      cancelled: 0,
+      pending: 0,
+      rejected: 0,
+      confirmed: 0
+    };
+
+    let totalCount = 0;
+    countsAggregate.forEach(c => {
+      const statusKey = c._id;
+      if (statusKey && statusKey in statusCounts) {
+        statusCounts[statusKey] = c.count;
+      }
+      totalCount += c.count;
+    });
+    statusCounts.all = totalCount;
+
     const bookingFind = Booking.find(bookingQuery)
       .populate('user', 'name email contactNumber')
       .populate('parkingSpace', 'title address') // << title (NOT name)
-      .sort('-startTime')
+      .sort(sortOption)
       .lean();
 
     if (shouldPaginate) {
@@ -1224,7 +1360,7 @@ export const getProviderBookings = async (req, res) => {
 
     const [bookings, totalBookings] = await Promise.all([
       bookingFind,
-      shouldPaginate ? Booking.countDocuments(bookingQuery) : Promise.resolve(null),
+      Booking.countDocuments(bookingQuery),
     ]);
 
     const pairKeys = new Set();
@@ -1383,15 +1519,19 @@ const text =
     }
     return res.status(200).json({
       bookings: shaped,
+      statusCounts,
       ...(shouldPaginate
         ? {
             pagination: {
               currentPage: page,
               totalPages: Math.max(1, Math.ceil(totalBookings / limit)),
               totalBookings,
+              totalRecords: totalBookings,
               limit,
+              pageSize: limit,
               hasNextPage: page < Math.ceil(totalBookings / limit),
               hasPrevPage: page > 1,
+              hasPreviousPage: page > 1,
             },
           }
         : {}),
