@@ -66,6 +66,7 @@ export default function Home() {
   const [showOffersOnly, setShowOffersOnly] = useState(false);
   const [showAvailableOnly, setShowAvailableOnly] = useState(false);
   const [showPinkParkingOnly, setShowPinkParkingOnly] = useState(false);
+  const [selectedParkingType, setSelectedParkingType] = useState<string>('all');
   const [imageModal, setImageModal] = useState<{
     images: string[];
     index: number;
@@ -371,6 +372,9 @@ export default function Home() {
     if (showOffersOnly) spaces = spaces.filter((s: any) => (s as any).__price?.hasDiscount);
     if (showAvailableOnly) spaces = spaces.filter((s: any) => Number(s.availableSpots ?? 0) > 0);
     if (showPinkParkingOnly) spaces = spaces.filter((s: any) => s.pinkParking === true);
+    if (selectedParkingType && selectedParkingType !== 'all') {
+      spaces = spaces.filter((s: any) => (s.parkingType || 'private') === selectedParkingType);
+    }
     if (nearbyOrigin && nearbyRadiusKm != null) {
       spaces = spaces.filter((s: any) => {
         const coords = s.location?.coordinates;
@@ -379,7 +383,7 @@ export default function Home() {
       });
     }
     setFilteredSpaces(spaces);
-  }, [parkingSpaces, showHighRatedOnly, showOffersOnly, showAvailableOnly, showPinkParkingOnly, nearbyOrigin, nearbyRadiusKm]);
+  }, [parkingSpaces, showHighRatedOnly, showOffersOnly, showAvailableOnly, showPinkParkingOnly, selectedParkingType, nearbyOrigin, nearbyRadiusKm]);
 
   useEffect(() => {
     if (location.state?.nearby) {
@@ -1368,6 +1372,16 @@ export default function Home() {
               <span className="text-[12px] font-black">♀</span>
               Pink Parking
             </button>
+            <select
+              value={selectedParkingType}
+              onChange={(e) => setSelectedParkingType(e.target.value)}
+              className="rounded-full px-3 py-1.5 text-[11px] font-extrabold transition bg-white text-slate-800 border border-slate-200 hover:bg-slate-50 dark:bg-slate-850 dark:text-slate-200 dark:border-slate-800 shrink-0 cursor-pointer"
+            >
+              <option value="all">All Types</option>
+              <option value="private">Private Commercial</option>
+              <option value="government">Government / Smart City</option>
+              <option value="home">Home / Residential</option>
+            </select>
             <button type="button" onClick={() => setShowTimeFilter(!showTimeFilter)} className={chipClass(Boolean(startTime || endTime))}>
               <MdSchedule className="text-sm" />
               {startTime && endTime ? formatDisplayTime(startTime).slice(0, 8) + '…' : 'Time'}
@@ -1605,6 +1619,41 @@ export default function Home() {
                         {label}
                       </button>
                     ))}
+                  </div>
+                </div>
+
+                {/* ── Parking Facility Type ── */}
+                <div className="mb-6">
+                  <div className="mb-3 flex items-center gap-2">
+                    <span className="grid h-7 w-7 place-items-center rounded-lg" style={{ backgroundColor: 'rgba(59,130,246,0.10)' }}>
+                      <MdFilterList className="text-sm" style={{ color: '#3B82F6' }} />
+                    </span>
+                    <span className="text-[15px] font-bold text-[#1A1A1A] dark:text-white">Parking Facility Type</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { id: 'all', label: 'All Types' },
+                      { id: 'private', label: 'Private Commercial' },
+                      { id: 'government', label: 'Government / Smart City' },
+                      { id: 'home', label: 'Home / Residential' },
+                    ].map(({ id, label }) => {
+                      const active = selectedParkingType === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setSelectedParkingType(id)}
+                          className="flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition"
+                          style={{
+                            backgroundColor: active ? '#3B82F6' : '#F5F5F5',
+                            color: active ? '#fff' : '#1A1A1A',
+                            borderColor: active ? '#3B82F6' : 'transparent',
+                          }}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

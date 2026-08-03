@@ -402,7 +402,7 @@ export async function registerParkingSpace({ userId, body, photos, protocol, hos
     endDateTime: registrationType === "duration" ? endDateTime : null,
     lateFeePerHour: Number(lateFeePerHour) || 0,
     pinkParking: pinkParking === true || pinkParking === 'true' || pinkParking === 1,
-    parkingType: ['government', 'private'].includes(parkingType) ? parkingType : 'private'
+    parkingType: ['government', 'private', 'home'].includes(parkingType) ? parkingType : 'private'
   });
 
   await parkingSpace.save();

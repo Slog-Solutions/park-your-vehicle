@@ -341,13 +341,22 @@ export default function ParkingSpaceList({
                   <span className="truncate text-[10px] text-gray-500">{locationStr}</span>
                 </div>
 
-                {/* Amenity tags — max 2 + overflow */}
-                {amenities.length > 0 && (
-                  <div className="flex gap-1 flex-wrap">
-                    {amenities.slice(0, 2).map((a: string, i: number) => (
-                      <span key={i} className="px-1.5 py-0.5 rounded text-[9px] font-medium"
-                        style={{ background: '#EEEDFE', color: '#534AB7', border: '0.5px solid #AFA9EC' }}>
-                        {amenityShortLabel(a)}
+                {/* Amenity & Category tags — max 2 + overflow */}
+                <div className="flex gap-1 flex-wrap items-center">
+                  <span
+                    className="px-1.5 py-0.5 rounded text-[9px] font-bold"
+                    style={{ background: '#E0F2FE', color: '#0369A1', border: '0.5px solid #7DD3FC' }}
+                  >
+                    {space.parkingType === 'home'
+                      ? '🏠 Home'
+                      : space.parkingType === 'government'
+                      ? '🏛️ Gov'
+                      : '🏢 Private'}
+                  </span>
+                  {amenities.slice(0, 2).map((a: string, i: number) => (
+                    <span key={i} className="px-1.5 py-0.5 rounded text-[9px] font-medium"
+                      style={{ background: '#EEEDFE', color: '#534AB7', border: '0.5px solid #AFA9EC' }}>
+                      {amenityShortLabel(a)}
                       </span>
                     ))}
                     {amenities.length > 2 && (
@@ -356,8 +365,7 @@ export default function ParkingSpaceList({
                         +{amenities.length - 2}
                       </span>
                     )}
-                  </div>
-                )}
+                </div>
 
                 {/* Price grid */}
                 <div className="flex gap-1">

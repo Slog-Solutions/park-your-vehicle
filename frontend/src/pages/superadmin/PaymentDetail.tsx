@@ -128,7 +128,7 @@ interface UserOption {
   phone?: string;
 }
 
-const COLORS = ["#DC2626", "#EF4444", "#F87171", "#B91C1C", "#10B981"];
+const COLORS = ["#DC2626", "#44ef4dff", "#006cf8ff", "#e5ff00ff", "#10B981"];
 const API_BASE_URL = import.meta.env.VITE_BASE_URL || "http://localhost:5000";
 
 const formatAddress = (addr: any, city?: string): string => {
