@@ -330,7 +330,7 @@ export default function ParkingPopup({
 
   return (
     <>
-      <style jsx global>{`
+      <style>{`
         @keyframes slideUp {
           from {
             opacity: 0;

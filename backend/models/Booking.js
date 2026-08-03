@@ -158,6 +158,28 @@ chargesApplied: { type: Boolean, default: false },
     type:String,
     default:null
   },
+  razorpayMethod: {
+    type: String, // e.g. 'upi', 'card', 'netbanking', 'wallet', 'emi', 'cod'
+    default: null,
+  },
+  razorpayUpiVpa: {
+    type: String, // e.g. 'user@ybl', 'user@paytm'
+    default: null,
+    index: true,
+  },
+  razorpayBank: {
+    type: String, // e.g. 'HDFC', 'SBI', 'ICICI'
+    default: null,
+  },
+  razorpayWallet: {
+    type: String, // e.g. 'paytm', 'phonepe'
+    default: null,
+  },
+  razorpayTransactionId: {
+    type: String, // Razorpay acquirer_data.rrn or acquirer_data.transaction_id
+    default: null,
+    index: true,
+  },
   qrCodeId: {
     type: String,
     default: null,
@@ -362,6 +384,10 @@ bookingSchema.index({
   status: 1,
   startTime: 1,
   endTime: 1,
+});
+
+bookingSchema.index({
+  contactNumber: 1,
 });
 
 // keep existing model name if already registered

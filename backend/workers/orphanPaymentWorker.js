@@ -37,11 +37,24 @@ const emitBookingUpdate = async (bookingId) => {
 // whatever source they have (PaymentRecord.type for order-based payments, or
 // which QR field matched for QR-based payments).
 const rescueBooking = async (booking, type, capturedPayment) => {
-  if (booking.paymentStatus !== 'paid') {
+  if (booking.paymentStatus !== 'paid' || !booking.razorpayMethod) {
     booking.paymentStatus = 'paid';
     booking.paymentMethod = 'razorpay';
     booking.paymentId = capturedPayment.id;
     if (capturedPayment.amount) booking.totalPrice = capturedPayment.amount / 100;
+
+    booking.razorpayMethod = capturedPayment.method || 'upi';
+    booking.razorpayUpiVpa =
+      capturedPayment.vpa ||
+      capturedPayment.sender_vpa ||
+      capturedPayment.upi?.vpa ||
+      null;
+    booking.razorpayBank = capturedPayment.bank || null;
+    booking.razorpayWallet = capturedPayment.wallet || null;
+    booking.razorpayTransactionId =
+      capturedPayment.acquirer_data?.rrn ||
+      capturedPayment.acquirer_data?.transaction_id ||
+      null;
 
     if (type === 'fine') {
       booking.overdueFinePaid = true;
@@ -186,10 +199,18 @@ const reconcileOrderPayments = async (cutoff, staleCutoff) => {
 // have no Razorpay order and never get a PaymentRecord, so the webhook
 // (qr_code.credited) is normally the only confirmation path. This sweep is the
 // missing safety net — poll Razorpay directly for each outstanding QR.
-const reconcileQrPayments = async (cutoff) => {
+export const reconcileQrPayments = async (cutoff = new Date()) => {
   const candidates = await Booking.find({
-    $or: [{ qrCodeId: { $ne: null } }, { fineQrId: { $ne: null } }],
-    paymentStatus: { $nin: ['paid', 'refunded'] },
+    $and: [
+      { $or: [{ qrCodeId: { $ne: null } }, { fineQrId: { $ne: null } }] },
+      {
+        $or: [
+          { paymentStatus: { $nin: ['paid', 'refunded'] } },
+          { paymentStatus: 'paid', razorpayMethod: null },
+          { paymentStatus: 'paid', razorpayMethod: { $exists: false } }
+        ]
+      }
+    ],
     createdAt: { $lte: cutoff },
   }).limit(100);
 
@@ -222,14 +243,14 @@ const reconcileQrPayments = async (cutoff) => {
   }
 };
 
-const reconcileOnce = async () => {
+export const reconcileOnce = async () => {
   // Records/bookings old enough that the webhook + client callback have had
   // time to run, but still not in a terminal state — these are the candidates.
   const cutoff = new Date(Date.now() - 5 * 60 * 1000);
   const staleCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
   await reconcileOrderPayments(cutoff, staleCutoff);
-  await reconcileQrPayments(cutoff);
+  await reconcileQrPayments(new Date());
 };
 
 export const startOrphanPaymentWorker = () => {

@@ -597,6 +597,7 @@ export default function VehicleDetails() {
 
   const [isHoldModalOpen, setIsHoldModalOpen] = useState(false);
   const [holdReservationId, setHoldReservationId] = useState<string | null>(null);
+  const [holdStartedAt, setHoldStartedAt] = useState<number | null>(null);
   const [isBooking, setIsBooking] = useState(false);
   const isBookingRef = useRef(false); // synchronous guard against double-submit
 
@@ -612,6 +613,7 @@ export default function VehicleDetails() {
         endDT.toISOString()
       );
       setHoldReservationId(res.reservationId);
+      setHoldStartedAt(Date.now());
       setIsHoldModalOpen(true);
     } catch (err: any) {
       alert(`Error holding slot: ${err?.response?.data?.message || err.message}`);
@@ -663,6 +665,7 @@ export default function VehicleDetails() {
 
   const cancelHoldSlot = async () => {
     setIsHoldModalOpen(false);
+    setHoldStartedAt(null);
     if (holdReservationId) {
       try {
         await parkingService.releaseSlot(holdReservationId);
@@ -1084,6 +1087,7 @@ export default function VehicleDetails() {
         vehicleName={`${selectedVehicle?.make} ${selectedVehicle?.model}`}
         amount={Number(calculatedTotal)}
         isSubmitting={isBooking}
+        holdStartedAt={holdStartedAt || undefined}
       />
     </div>
   );

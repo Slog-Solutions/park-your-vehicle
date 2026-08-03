@@ -1,4 +1,5 @@
 // backend/controllers/payment.controller.js
+import mongoose from 'mongoose';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
 import QRCode from 'qrcode';
@@ -86,6 +87,20 @@ export const handleWebhook = async (req, res) => {
       record.webhookProcessed = true;
       await record.save();
     }
+    if (!booking.razorpayMethod && payment) {
+      booking.set({
+        razorpayMethod: payment.method || "upi",
+        razorpayUpiVpa:
+          payment.vpa || payment.sender_vpa || payment.upi?.vpa || null,
+        razorpayBank: payment.bank || null,
+        razorpayWallet: payment.wallet || null,
+        razorpayTransactionId:
+          payment.acquirer_data?.rrn ||
+          payment.acquirer_data?.transaction_id ||
+          null,
+      });
+      await booking.save();
+    }
     return res.status(200).json({ received: true });
   }
 
@@ -125,12 +140,21 @@ export const handleWebhook = async (req, res) => {
       // Capacity is enforced earlier (reservation hold + pre-order check), so we
       // never drop a captured payment here (that would be money taken with no
       // confirmed booking).
-      lockedBooking.paymentStatus = "paid";
-      lockedBooking.paymentMethod = "razorpay";
-      lockedBooking.paymentId = payment.id;
-      lockedBooking.totalPrice = payment.amount / 100;
+      lockedBooking.set({
+        paymentStatus: "paid",
+        paymentMethod: "razorpay",
+        paymentId: payment.id,
+        totalPrice: payment.amount / 100,
+        razorpayMethod: payment.method || null,
+        razorpayUpiVpa: payment.vpa || null,
+        razorpayBank: payment.bank || null,
+        razorpayWallet: payment.wallet || null,
+        razorpayTransactionId:
+          payment.acquirer_data?.rrn || payment.acquirer_data?.transaction_id || null,
+      });
+      await lockedBooking.save();
 
-      Object.assign(booking, lockedBooking.toObject());
+      booking.set(lockedBooking.toObject());
       booking.isNew = false;
     });
 
@@ -656,9 +680,17 @@ export const verifyPayment = async (req, res) => {
 
     // try to fetch payment to get captured amount
     let paidPaise = null;
+    let razorpayMeta = {};
     try {
       const payment = await razorpay.payments.fetch(razorpay_payment_id);
       paidPaise = Number(payment.amount); // paise
+      razorpayMeta = {
+        razorpayMethod: payment.method || null,
+        razorpayUpiVpa: payment.vpa || null,
+        razorpayBank: payment.bank || null,
+        razorpayWallet: payment.wallet || null,
+        razorpayTransactionId: payment.acquirer_data?.rrn || payment.acquirer_data?.transaction_id || null,
+      };
     } catch (errFetch) {
       console.warn('[verify-payment] payment fetch failed', errFetch);
       try {
@@ -735,13 +767,17 @@ export const verifyPayment = async (req, res) => {
       // enforced earlier (reservation hold at booking + pre-order check in
       // initiate-payment); rejecting a captured payment here would take the
       // customer's money without giving them a confirmed booking.
-      lockedBooking.totalPrice = paidRupees;
-      lockedBooking.paymentStatus = 'paid';
-      lockedBooking.paymentMethod = 'razorpay';
-      lockedBooking.paymentId = razorpay_payment_id;
+      lockedBooking.set({
+        totalPrice: paidRupees,
+        paymentStatus: 'paid',
+        paymentMethod: 'razorpay',
+        paymentId: razorpay_payment_id,
+        ...razorpayMeta
+      });
+      await lockedBooking.save();
 
       // Ensure modifications apply to main booking object for rest of the route
-      Object.assign(booking, lockedBooking.toObject());
+      booking.set(lockedBooking.toObject());
       booking.isNew = false;
     });
 
@@ -1851,7 +1887,9 @@ export const getAdminPayments = async (req, res) => {
       status,
       method,
       userId,
-      captainId,
+      parkingSpaceId,
+      captainId, // kept for backward compatibility
+      search,
       vehicleNumber,
       startDate,
       endDate,
@@ -1862,26 +1900,96 @@ export const getAdminPayments = async (req, res) => {
 
     let filter = {};
 
-    // ✅ Basic filters
+    // ✅ Basic filters (with ObjectId casting for Mongoose aggregations)
     if (status) filter.paymentStatus = status;
     if (method) filter.paymentMethod = method;
-    if (userId) filter.user = userId;
+    if (userId) {
+      filter.user = mongoose.Types.ObjectId.isValid(userId)
+        ? new mongoose.Types.ObjectId(userId)
+        : userId;
+    }
+    if (parkingSpaceId) {
+      filter.parkingSpace = mongoose.Types.ObjectId.isValid(parkingSpaceId)
+        ? new mongoose.Types.ObjectId(parkingSpaceId)
+        : parkingSpaceId;
+    }
+    if (captainId) {
+      filter.captainId = mongoose.Types.ObjectId.isValid(captainId)
+        ? new mongoose.Types.ObjectId(captainId)
+        : captainId;
+    }
     if (vehicleNumber) filter.vehicleNumber = vehicleNumber;
 
-    // ✅ Date filter
+    // ✅ Date range filter (with end-of-day 23:59:59.999 support)
     if (startDate && endDate) {
+      const endOfDay = new Date(endDate);
+      endOfDay.setHours(23, 59, 59, 999);
       filter.createdAt = {
         $gte: new Date(startDate),
-        $lte: new Date(endDate)
+        $lte: endOfDay
       };
+    } else if (startDate) {
+      filter.createdAt = { $gte: new Date(startDate) };
+    } else if (endDate) {
+      const endOfDay = new Date(endDate);
+      endOfDay.setHours(23, 59, 59, 999);
+      filter.createdAt = { $lte: endOfDay };
     }
 
-    // ✅ Captain filter (OPTIMIZED)
-    let captainSpaceIds = [];
+    // ✅ Advanced Search across Transaction ID, Buyer Info, Parking Facility, Vehicle Number
+    const searchTerm = (search || vehicleNumber || "").trim();
+    if (searchTerm) {
+      const [matchingUserIds, matchingParkingIds] = await Promise.all([
+        User.find({
+          $or: [
+            { name: { $regex: searchTerm, $options: "i" } },
+            { email: { $regex: searchTerm, $options: "i" } },
+            { phone: { $regex: searchTerm, $options: "i" } }
+          ]
+        }).distinct("_id"),
+        ParkingSpace.find({
+          $or: [
+            { title: { $regex: searchTerm, $options: "i" } },
+            { address: { $regex: searchTerm, $options: "i" } },
+            { city: { $regex: searchTerm, $options: "i" } }
+          ]
+        }).distinct("_id")
+      ]);
 
-    if (captainId) {
-      captainSpaceIds = await ParkingSpace.find({ owner: captainId }).distinct("_id");
-      filter.parkingSpace = { $in: captainSpaceIds };
+      const orConditions = [
+        { razorpay_payment_id: { $regex: searchTerm, $options: "i" } },
+        { razorpay_order_id: { $regex: searchTerm, $options: "i" } },
+        { invoiceNumber: { $regex: searchTerm, $options: "i" } },
+        { vehicleNumber: { $regex: searchTerm, $options: "i" } },
+        { razorpayUpiVpa: { $regex: searchTerm, $options: "i" } },
+        { razorpayTransactionId: { $regex: searchTerm, $options: "i" } },
+        { contactNumber: { $regex: searchTerm, $options: "i" } },
+      ];
+
+      if (matchingUserIds.length > 0) {
+        orConditions.push({ user: { $in: matchingUserIds } });
+      }
+      if (matchingParkingIds.length > 0) {
+        orConditions.push({ parkingSpace: { $in: matchingParkingIds } });
+      }
+
+      // Support full 24-char Mongo _id OR partial hex Transaction ID substring (#68CE5A2B)
+      if (/^[0-9a-fA-F]{24}$/.test(searchTerm)) {
+        orConditions.push({ _id: new mongoose.Types.ObjectId(searchTerm) });
+      } else if (/^[0-9a-fA-F]{3,23}$/.test(searchTerm.replace(/^#/, ""))) {
+        const cleanHex = searchTerm.replace(/^#/, "");
+        orConditions.push({
+          $expr: {
+            $regexMatch: {
+              input: { $toString: "$_id" },
+              regex: cleanHex,
+              options: "i"
+            }
+          }
+        });
+      }
+
+      filter.$or = orConditions;
     }
 
     // 🔥 PARALLEL EXECUTION
@@ -1890,8 +1998,10 @@ export const getAdminPayments = async (req, res) => {
       total,
       stats,
       analytics,
-      captainSummary,
-      captainGraph
+      summaryResult,
+      revenueGraph,
+      allParkingSpaces,
+      allUsers
     ] = await Promise.all([
 
       // 1️⃣ Payments list
@@ -1899,7 +2009,7 @@ export const getAdminPayments = async (req, res) => {
         .populate("user", "name email phone")
         .populate({
           path: "parkingSpace",
-          select: "title owner",
+          select: "title address city owner",
           populate: { path: "owner", select: "name email" }
         })
         .sort({ createdAt: -1 })
@@ -1907,12 +2017,12 @@ export const getAdminPayments = async (req, res) => {
         .limit(Number(limit))
         .lean(),
 
-      // 2️⃣ Total count
+      // 2️⃣ Total count matching filter
       Booking.countDocuments(filter),
 
-      // 3️⃣ Stats
+      // 3️⃣ Stats (Today, Week, Month, Total across all paid bookings)
       Booking.aggregate([
-        { $match: { ...filter, paymentStatus: "paid" } },
+        { $match: { paymentStatus: "paid" } },
         {
           $facet: {
             today: [
@@ -1985,74 +2095,83 @@ export const getAdminPayments = async (req, res) => {
         { $sort: { "_id.year": -1 } }
       ]),
 
-      // 5️⃣ Captain Summary
-      captainId
-        ? Booking.aggregate([
-            {
-              $match: {
-                parkingSpace: { $in: captainSpaceIds }
+      // 5️⃣ Filtered Summary (Always computed for active filter!)
+      Booking.aggregate([
+        { $match: filter },
+        {
+          $group: {
+            _id: null,
+            totalPaid: {
+              $sum: {
+                $cond: [
+                  { $eq: ["$paymentStatus", "paid"] },
+                  "$totalPrice",
+                  0
+                ]
               }
             },
-            {
-              $group: {
-                _id: null,
-                totalPaid: {
-                  $sum: {
-                    $cond: [
-                      { $eq: ["$paymentStatus", "paid"] },
-                      "$totalPrice",
-                      0
-                    ]
-                  }
-                },
-                totalPending: {
-                  $sum: {
-                    $cond: [
-                      { $ne: ["$paymentStatus", "paid"] },
-                      "$totalPrice",
-                      0
-                    ]
-                  }
-                },
-                totalTransactions: { $sum: 1 }
+            totalPending: {
+              $sum: {
+                $cond: [
+                  { $eq: ["$paymentStatus", "pending"] },
+                  "$totalPrice",
+                  0
+                ]
               }
-            }
-          ])
-        : Promise.resolve([]),
+            },
+            totalRefunded: {
+              $sum: {
+                $cond: [
+                  { $eq: ["$paymentStatus", "refunded"] },
+                  "$totalPrice",
+                  0
+                ]
+              }
+            },
+            totalTransactions: { $sum: 1 }
+          }
+        }
+      ]),
 
-      // 6️⃣ Captain Graph
-      captainId? Booking.aggregate([
-            {
-              $match: {
-                paymentStatus: "paid",
-                parkingSpace: { $in: captainSpaceIds }
-              }
-            },
-            {
-              $group: {
-                _id:
-                  type === "daily"
-                    ? {
-                        day: { $dayOfMonth: "$createdAt" },
-                        month: { $month: "$createdAt" },
-                        year: { $year: "$createdAt" }
-                      }
-                    : {
-                        month: { $month: "$createdAt" },
-                        year: { $year: "$createdAt" }
-                      },
-                total: { $sum: "$totalPrice" }
-              }
-            },
-            { 
-  $sort: { 
-    "_id.year": 1,
-    "_id.month": 1,
-    "_id.day": 1
-  } 
-}
-          ])
-        : Promise.resolve([])
+      // 6️⃣ Filtered Revenue Graph (Always computed for active filter!)
+      Booking.aggregate([
+        {
+          $match: {
+            ...filter,
+            paymentStatus: "paid"
+          }
+        },
+        {
+          $group: {
+            _id:
+              type === "daily"
+                ? {
+                    day: { $dayOfMonth: "$createdAt" },
+                    month: { $month: "$createdAt" },
+                    year: { $year: "$createdAt" }
+                  }
+                : {
+                    month: { $month: "$createdAt" },
+                    year: { $year: "$createdAt" }
+                  },
+            total: { $sum: "$totalPrice" },
+            count: { $sum: 1 }
+          }
+        },
+        {
+          $sort: {
+            "_id.year": 1,
+            "_id.month": 1,
+            "_id.day": 1
+          }
+        }
+      ]),
+
+      // 7️⃣ All Parking Spaces for filter selector
+      ParkingSpace.find({}).select("title address city").limit(150).lean(),
+
+      // 8️⃣ All Users for filter selector
+      User.find({}).select("name email phone").limit(150).lean()
     ]);
 
     // ✅ Format stats
@@ -2065,10 +2184,11 @@ export const getAdminPayments = async (req, res) => {
       total: s.total?.[0]?.total || 0
     };
 
-    // ✅ Captain data format
-    const captainData = captainSummary[0] || {
+    // ✅ Filtered summary format
+    const summaryData = summaryResult[0] || {
       totalPaid: 0,
       totalPending: 0,
+      totalRefunded: 0,
       totalTransactions: 0
     };
 
@@ -2077,18 +2197,24 @@ export const getAdminPayments = async (req, res) => {
 
       pagination: {
         page: Number(page),
-        totalPages: Math.ceil(total / limit),
+        totalPages: Math.ceil(total / limit) || 1,
         totalRecords: total
       },
 
       stats: formattedStats,
       analytics,
 
-      // 🔥 NEW
-      captainSummary: captainData,
-      captainGraph,
+      summary: summaryData,
+      revenueGraph: revenueGraph || [],
 
-      payments
+      // Backward compatibility names
+      captainSummary: summaryData,
+      captainGraph: revenueGraph || [],
+
+      allParkingSpaces: allParkingSpaces || [],
+      allUsers: allUsers || [],
+
+      payments: payments || []
     });
 
   } catch (err) {
@@ -2181,12 +2307,7 @@ if(!booking.invoiceUrl){
  await booking.save();
 }
 
-return res.json({
- success:true,
- invoiceNumber:booking.invoiceNumber,
- invoiceUrl:booking.invoiceUrl,
- bookingId:booking._id
-});
+return res.redirect(booking.invoiceUrl);
 
 }catch(err){
 

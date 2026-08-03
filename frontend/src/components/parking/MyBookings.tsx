@@ -1450,7 +1450,7 @@
 
 
 // frontend/src/components/parking/MyBookings.tsx
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import io from "socket.io-client";
@@ -1668,29 +1668,27 @@ const MyBookings: React.FC = () => {
     }
   };
 
+  const fetchBookings = useCallback(async () => {
+    try {
+      const response = await axios.get(`${API_BASE}/api/booking/my-bookings`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      });
+      const rawBookings = response.data || [];
+
+      const updatedBookings = await Promise.all(
+        rawBookings.map((b: Booking) => applyChargesToBooking(b))
+      );
+
+      setBookings(updatedBookings);
+    } catch (err) {
+      console.error("fetchBookings error:", err);
+      setError("Failed to fetch bookings");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    let mounted = true;
-
-    const fetchBookings = async () => {
-      try {
-        const response = await axios.get(`${API_BASE}/api/booking/my-bookings`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-        });
-        const rawBookings = response.data || [];
-
-        const updatedBookings = await Promise.all(
-          rawBookings.map((b: Booking) => applyChargesToBooking(b))
-        );
-
-        setBookings(updatedBookings);
-      } catch (err) {
-        console.error("fetchBookings error:", err);
-        if (mounted) setError("Failed to fetch bookings");
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-
     fetchBookings();
 
     // init socket.io and handlers
@@ -1715,17 +1713,26 @@ const MyBookings: React.FC = () => {
           return prev.map((b) =>
             b._id === updated._id
               ? {
-                ...b,
-                ...updated,
-                baseAmount: b.baseAmount,
-                gstAmount: b.gstAmount,
-                convenienceFee: b.convenienceFee,
-                handlingFee: b.handlingFee,
-                lateFee: b.lateFee,
-              }
+                  ...b,
+                  ...updated,
+                  parkingSpace:
+                    typeof updated.parkingSpace === "object" && updated.parkingSpace
+                      ? updated.parkingSpace
+                      : b.parkingSpace,
+                  user:
+                    typeof updated.user === "object" && updated.user
+                      ? updated.user
+                      : b.user,
+                  baseAmount: updated.baseAmount ?? b.baseAmount,
+                  gstAmount: updated.gstAmount ?? b.gstAmount,
+                  convenienceFee: updated.convenienceFee ?? b.convenienceFee,
+                  handlingFee: updated.handlingFee ?? b.handlingFee,
+                  lateFee: updated.lateFee ?? b.lateFee,
+                }
               : b
           );
         });
+        fetchBookings();
 
         // Auto-open rating popup when booking transitions to completed
         if (updated.status === "completed") {
@@ -1750,6 +1757,7 @@ const MyBookings: React.FC = () => {
             // only mark if we have QR data for this booking
             return { ...prev, [updated._id]: true };
           });
+          fetchBookings();
         }
       });
 
@@ -2056,7 +2064,31 @@ const MyBookings: React.FC = () => {
             );
 
             alert("Payment successful!");
-            setBookings((prev) => prev.map((b) => (b._id === bookingId ? { ...b, paymentStatus: "paid" } : b)));
+            closePayMethodModal();
+            const updatedBooking = verifyResp?.data?.booking;
+            setBookings((prev) =>
+              prev.map((b) =>
+                b._id === bookingId
+                  ? updatedBooking
+                    ? {
+                        ...b,
+                        ...updatedBooking,
+                        parkingSpace:
+                          typeof updatedBooking.parkingSpace === "object" && updatedBooking.parkingSpace
+                            ? updatedBooking.parkingSpace
+                            : b.parkingSpace,
+                        user:
+                          typeof updatedBooking.user === "object" && updatedBooking.user
+                            ? updatedBooking.user
+                            : b.user,
+                        paymentStatus: "paid",
+                        status: updatedBooking.status || "accepted",
+                      }
+                    : { ...b, paymentStatus: "paid", status: "accepted" }
+                  : b
+              )
+            );
+            fetchBookings();
 
             const otpObj = verifyResp?.data?.otp;
             if (otpObj?.otp) {
@@ -2069,7 +2101,10 @@ const MyBookings: React.FC = () => {
             // booking and the socket 'booking-updated' event will sync the UI.
             console.error("verify-payment client sync failed (webhook will confirm):", e);
             alert("Payment received! We're confirming your booking — it will update automatically in a few moments.");
-            setBookings((prev) => prev.map((b) => (b._id === bookingId ? { ...b, paymentStatus: "paid" } : b)));
+            setBookings((prev) =>
+              prev.map((b) => (b._id === bookingId ? { ...b, paymentStatus: "paid", status: "accepted" } : b))
+            );
+            fetchBookings();
           }
         },
         prefill: { name: "Parking Space", email: "customer@example.com", contact: "9999999999" },
@@ -2209,6 +2244,7 @@ const MyBookings: React.FC = () => {
               const returned = verifyResp.data.booking;
               setBookings((prev) => prev.map((b) => (b._id === returned._id ? returned : b)));
             }
+            fetchBookings();
 
             alert("Extension payment successful — booking extended by 1 hour.");
 
@@ -2289,6 +2325,7 @@ const MyBookings: React.FC = () => {
                 )
               );
             }
+            fetchBookings();
 
             if (returnedOtpObj?.otp) {
               setGeneratedOtps((prev) => ({ ...prev, [booking._id]: { otp: returnedOtpObj.otp, expiresAt: returnedOtpObj.expiresAt } }));

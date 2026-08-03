@@ -173,6 +173,11 @@ export const createBooking = async (req) => {
 
     if (!parkingSpaceId) return res.status(400).json({ message: 'parkingSpaceId required' });
 
+    const resolvedContactNumber = String(contactNumber || req.user?.phone || '').trim();
+    if (!resolvedContactNumber) {
+      return res.status(400).json({ message: 'contactNumber is required' });
+    }
+
     const parkingSpace = await ParkingSpace.findById(parkingSpaceId);
     if (!parkingSpace) return res.status(404).json({ message: 'Parking space not found' });
 
@@ -359,7 +364,7 @@ const priceAfterDiscount = totalPrice - discountAmount;
       vehicleNumber,
       vehicleType,
       vehicleModel,
-      contactNumber,
+      contactNumber: resolvedContactNumber,
       chassisNumber,
       providerId: parkingSpace.owner,
       status: 'accepted',

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import Sidebar from "./superadmin/Sidebar";
+import { AdminLayout } from "../components/superadmin/common";
 
 import Dashboard from "./superadmin/Dashboard";
 import AdminSupportTickets from "./superadmin/AdminSupportTickets";
@@ -17,7 +17,7 @@ import Notification from "./Notification";
 import Partners from "./superadmin/Partners";
 
 export default function SuperAdminDashboard() {
-  const [activeTab, setActiveTab] = useState("dashboard");
+  const [activeTab, setActiveTab] = useState("paymendetail"); // Default to Payment Operations Ecosystem
 
   const renderContent = () => {
     switch (activeTab) {
@@ -50,17 +50,15 @@ export default function SuperAdminDashboard() {
       case "partners":
         return <Partners />;
       default:
-        return <Dashboard />;
+        return <PaymentDetail />;
     }
   };
 
   return (
-    <div className="flex min-h-screen bg-gray-100">
-      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
-
-      <div className="flex-1 p-6">
+    <AdminLayout activeTab={activeTab} setActiveTab={setActiveTab}>
+      <div className="animate-in fade-in duration-200">
         {renderContent()}
       </div>
-    </div>
+    </AdminLayout>
   );
 }
