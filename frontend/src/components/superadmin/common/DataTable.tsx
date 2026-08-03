@@ -333,7 +333,7 @@ export default function DataTable<T extends Record<string, any>>({
               <select
                 value={pageSize}
                 onChange={(e) => onPageSizeChange(Number(e.target.value))}
-                className="bg-white border border-gray-200 rounded-lg px-6 py-1 text-gray-700 font-medium focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                className="bg-white border border-gray-200 rounded-lg px-8 py-1 text-gray-700 font-medium focus:outline-hidden focus:ring-2 focus:ring-purple-500"
               >
                 <option value={10}>10</option>
                 <option value={25}>25</option>

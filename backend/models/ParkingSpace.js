@@ -206,11 +206,11 @@ pricingOverrides: [
     index: true,
   },
 
-  // Parking Type: government or private
+  // Parking Type: government, private, or home
   // Default: private
   parkingType: {
     type: String,
-    enum: ['government', 'private'],
+    enum: ['government', 'private', 'home'],
     default: 'private',
     index: true,
   },

@@ -85,8 +85,8 @@ export async function getParkingSpaces({ query: queryParams, protocol, host }) {
     query.pinkParking = true;
   }
 
-  // Parking Type filter: parkingType=government | parkingType=private
-  if (parkingType && ['government', 'private'].includes(parkingType)) {
+  // Parking Type filter: parkingType=government | parkingType=private | parkingType=home
+  if (parkingType && ['government', 'private', 'home'].includes(parkingType)) {
     query.parkingType = parkingType;
   }
 
