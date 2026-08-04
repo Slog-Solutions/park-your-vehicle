@@ -48,6 +48,9 @@ import {
   upsertRevenueConfig,
   deleteRevenueConfig,
   previewRevenueCalculation,
+  getRevenueConfigTargets,
+  getFinancialAnalyticsAndSettlements,
+  recordSellerSettlementPayout,
 } from "../controllers/admin.controller.js";
 
 const router = express.Router();
@@ -107,6 +110,9 @@ router.post("/partners/:id/rotate-secret", protect, adminOnly, rotatePartnerSecr
 // === REVENUE & SETTLEMENT ENGINE CONFIGURATION ===
 router.get("/revenue-config", protect, superAdminOnly, getRevenueConfigs);
 router.get("/revenue-config/resolve", protect, superAdminOnly, resolveEffectiveRevenueConfig);
+router.get("/revenue-config/targets", protect, superAdminOnly, getRevenueConfigTargets);
+router.get("/revenue-config/analytics", protect, superAdminOnly, getFinancialAnalyticsAndSettlements);
+router.post("/revenue-config/settle-payout", protect, superAdminOnly, recordSellerSettlementPayout);
 router.post("/revenue-config", protect, superAdminOnly, upsertRevenueConfig);
 router.delete("/revenue-config/:id", protect, superAdminOnly, deleteRevenueConfig);
 router.post("/revenue-config/preview", protect, superAdminOnly, previewRevenueCalculation);

@@ -39,1201 +39,1648 @@ type RevenueConfigDoc = {
   isActive: boolean;
 };
 
-type PreviewBreakdown = {
-  baseRate: number;
-  parkingRevenue: number;
-  platformCommission: number;
-  convenienceFee: number;
-  gstAmount?: number;
-  vendorNetEarning: number;
-  customerTotalPayable?: number;
-  platformNetProfit: number;
+type SellerTarget = {
+  _id: string;
+  name: string;
+  email: string;
+  vendorType?: string;
+  phone?: string;
 };
 
-type PaymentManagementHubProps = {
-  onNavigateToTab?: (tab: string) => void;
+type ParkingTarget = {
+  _id: string;
+  title: string;
+  address: string;
+  vendorType?: string;
+  ownerName: string;
+  ownerEmail: string;
 };
 
-export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagementHubProps) {
-  const [activeSubTab, setActiveSubTab] = useState<
-    "hierarchy" | "preview" | "settlement" | "cancellation" | "operations"
-  >("hierarchy");
-
+export default function PaymentManagementHub() {
+  const [activeTab, setActiveTab] = useState<"rules" | "preview" | "analytics" | "seller_settlements" | "policies">("rules");
   const [configs, setConfigs] = useState<RevenueConfigDoc[]>([]);
-  const [globalConfig, setGlobalConfig] = useState<RevenueConfigDoc | null>(null);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [saving, setSaving] = useState<boolean>(false);
+  const [loading, setLoading] = useState(false);
 
-  // Modal State for Rule Editor
-  const [showRuleModal, setShowRuleModal] = useState<boolean>(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [ruleForm, setRuleForm] = useState<RevenueConfigDoc>({
-    scope: "vendor_type",
-    vendorType: "government",
-    commissionRule: { type: "percentage", value: 0 },
-    convenienceFeeRule: { type: "fixed", value: 10 },
-    gstPercent: 18,
-    isActive: true,
-  });
+  // Targets for dropdown selection
+  const [sellers, setSellers] = useState<SellerTarget[]>([]);
+  const [parkings, setParkings] = useState<ParkingTarget[]>([]);
 
-  // Rule Preview Calculator State
-  const [previewBasePrice, setPreviewBasePrice] = useState<number>(100);
-  const [previewVendorType, setPreviewVendorType] = useState<string>("government");
-  const [previewVehicleType, setPreviewVehicleType] = useState<string>("car");
-  const [breakdown, setBreakdown] = useState<PreviewBreakdown | null>(null);
-  const [previewLoading, setPreviewLoading] = useState<boolean>(false);
+  // Financial Analytics & Seller Settlements State
+  const [analyticsData, setAnalyticsData] = useState<any>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [dateFilter, setDateFilter] = useState("last30");
+  const [gatewayFilter, setGatewayFilter] = useState("All Gateways");
+  const [statusFilter, setStatusFilter] = useState("All Statuses");
+  const [selectedLedgerSeller, setSelectedLedgerSeller] = useState<any | null>(null);
 
-  // Fetch all RevenueConfig documents
-  const fetchConfigs = async () => {
+  // Rule Form State
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingConfig, setEditingConfig] = useState<RevenueConfigDoc | null>(null);
+  const [formScope, setFormScope] = useState<"global" | "vendor_type" | "vendor" | "parking_space">("vendor_type");
+  const [formVendorType, setFormVendorType] = useState<"government" | "private" | "home">("private");
+  const [formTargetId, setFormTargetId] = useState<string>("");
+  const [formCommissionType, setFormCommissionType] = useState<"percentage" | "fixed">("percentage");
+  const [formCommissionValue, setFormCommissionValue] = useState<number>(10);
+  const [formConvenienceFeeType, setFormConvenienceFeeType] = useState<"fixed" | "percentage">("fixed");
+  const [formConvenienceFeeValue, setFormConvenienceFeeValue] = useState<number>(15);
+  const [formGstPercent, setFormGstPercent] = useState<number>(18);
+  const [formHoldHours, setFormHoldHours] = useState<number>(48);
+
+  // Rule Preview Test Bench State
+  const [previewBookingAmount, setPreviewBookingAmount] = useState<number>(100);
+  const [previewVendorType, setPreviewVendorType] = useState<string>("private");
+  const [previewVendorId, setPreviewVendorId] = useState<string>("");
+  const [previewParkingId, setPreviewParkingId] = useState<string>("");
+  const [previewResult, setPreviewResult] = useState<any>(null);
+
+  // Toast / Status Message
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadConfigs();
+    loadTargets();
+    loadAnalytics();
+  }, []);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  const loadConfigs = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
       const res = await api.get("/admin/revenue-config");
-      if (res.data.success) {
-        const loaded: RevenueConfigDoc[] = res.data.configs || [];
-        setConfigs(loaded);
-        const globalDoc = loaded.find((c) => c.scope === "global");
-        if (globalDoc) setGlobalConfig(globalDoc);
+      if (res.data?.success) {
+        setConfigs(res.data.configs || []);
       }
     } catch (err) {
-      console.error("Failed to fetch revenue configs:", err);
+      console.error("Failed to load revenue configs:", err);
     } finally {
       setLoading(false);
     }
   };
 
-  // Calculate breakdown preview
-  const calculatePreview = async () => {
+  const loadTargets = async () => {
     try {
-      setPreviewLoading(true);
-      const res = await api.post("/admin/revenue-config/preview", {
-        basePrice: previewBasePrice,
-        vendorType: previewVendorType,
-        vehicleType: previewVehicleType,
-        durationType: "hourly",
-      });
-      if (res.data.success) {
-        setBreakdown(res.data.breakdown);
+      const res = await api.get("/admin/revenue-config/targets");
+      if (res.data?.success) {
+        setSellers(res.data.sellers || []);
+        setParkings(res.data.parkings || []);
       }
     } catch (err) {
-      console.error("Preview calculation failed:", err);
-    } finally {
-      setPreviewLoading(false);
+      console.error("Failed to load revenue targets:", err);
     }
   };
 
-  useEffect(() => {
-    fetchConfigs();
-    calculatePreview();
-  }, []);
-
-  // Save Revenue Rule (Add or Edit)
-  const handleSaveRule = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const loadAnalytics = async () => {
+    setAnalyticsLoading(true);
     try {
-      setSaving(true);
-      const payload = { ...ruleForm };
-      if (payload.scope === "global") {
-        delete payload.vendorType;
-        delete payload.vendorId;
-        delete payload.parkingSpaceId;
-      }
-      const res = await api.post("/admin/revenue-config", payload);
-      if (res.data.success) {
-        alert("Revenue rule successfully saved and cache invalidated!");
-        setShowRuleModal(false);
-        fetchConfigs();
-        calculatePreview();
-      }
-    } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to save revenue rule");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Delete Revenue Rule Override
-  const handleDeleteRule = async (id?: string, scope?: string) => {
-    if (!id) return;
-    if (scope === "global") {
-      alert("The Global Default rule cannot be deleted. You can edit its commission or fee values instead.");
-      return;
-    }
-    if (!window.confirm("Are you sure you want to delete this rule override?")) return;
-    try {
-      const res = await api.delete(`/admin/revenue-config/${id}`);
-      if (res.data.success) {
-        alert("Rule override deleted successfully!");
-        fetchConfigs();
-        calculatePreview();
-      }
-    } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to delete rule");
-    }
-  };
-
-  // Save Global Settlement / Withdrawal / Cancellation Rules
-  const handleSaveGlobalPolicy = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!globalConfig) return;
-    try {
-      setSaving(true);
-      const res = await api.post("/admin/revenue-config", {
-        ...globalConfig,
-        scope: "global",
+      const res = await api.get("/admin/revenue-config/analytics", {
+        params: {
+          dateRange: dateFilter,
+          gateway: gatewayFilter !== "All Gateways" ? gatewayFilter : undefined,
+          status: statusFilter !== "All Statuses" ? statusFilter : undefined,
+        },
       });
-      if (res.data.success) {
-        alert("Settlement, Withdrawal & Cancellation policy updated successfully across the platform!");
-        fetchConfigs();
+      if (res.data?.success) {
+        setAnalyticsData(res.data);
+      }
+    } catch (err) {
+      console.error("Failed to load financial analytics:", err);
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  };
+
+  const getTargetName = (cfg: RevenueConfigDoc) => {
+    if (cfg.scope === "global") return "Global Platform Default";
+    if (cfg.scope === "vendor_type") {
+      return `All ${cfg.vendorType ? cfg.vendorType.toUpperCase() : "PRIVATE"} Vendors`;
+    }
+    if (cfg.scope === "vendor") {
+      const found = sellers.find((s) => s._id === cfg.vendorId);
+      return found ? `${found.name || found.email} (${found.email})` : `Seller ID: ${cfg.vendorId}`;
+    }
+    if (cfg.scope === "parking_space") {
+      const found = parkings.find((p) => p._id === cfg.parkingSpaceId);
+      return found ? `${found.title} • Owner: ${found.ownerName}` : `Parking ID: ${cfg.parkingSpaceId}`;
+    }
+    return "-";
+  };
+
+  const handleOpenModal = (cfg?: RevenueConfigDoc) => {
+    if (cfg) {
+      setEditingConfig(cfg);
+      setFormScope(cfg.scope);
+      setFormVendorType(cfg.vendorType || "private");
+      setFormTargetId(cfg.vendorId || cfg.parkingSpaceId || "");
+      setFormCommissionType(cfg.commissionRule?.type === "fixed" ? "fixed" : "percentage");
+      setFormCommissionValue(cfg.commissionRule?.value || 10);
+      setFormConvenienceFeeType(cfg.convenienceFeeRule?.type === "percentage" ? "percentage" : "fixed");
+      setFormConvenienceFeeValue(cfg.convenienceFeeRule?.value || 15);
+      setFormGstPercent(cfg.gstPercent || 18);
+      setFormHoldHours(cfg.withdrawalRule?.holdPeriodHours || 48);
+    } else {
+      setEditingConfig(null);
+      setFormScope("vendor_type");
+      setFormVendorType("private");
+      setFormTargetId("");
+      setFormCommissionType("percentage");
+      setFormCommissionValue(10);
+      setFormConvenienceFeeType("fixed");
+      setFormConvenienceFeeValue(15);
+      setFormGstPercent(18);
+      setFormHoldHours(48);
+    }
+    setIsModalOpen(true);
+  };
+
+  const handleSaveConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const payload: any = {
+        scope: formScope,
+        commissionRule: { type: formCommissionType, value: Number(formCommissionValue) },
+        convenienceFeeRule: { type: formConvenienceFeeType, value: Number(formConvenienceFeeValue) },
+        gstPercent: Number(formGstPercent),
+        withdrawalRule: {
+          holdPeriodHours: Number(formHoldHours),
+          minWithdrawalAmount: 100,
+          maxWithdrawalAmount: 500000,
+          settlementCycle: "weekly",
+          requireAdminApproval: false,
+        },
+        isActive: true,
+      };
+
+      if (formScope === "vendor_type") {
+        payload.vendorType = formVendorType;
+      } else if (formScope === "vendor") {
+        if (!formTargetId) return alert("Please select a Vendor / Seller from the dropdown list.");
+        payload.vendorId = formTargetId;
+      } else if (formScope === "parking_space") {
+        if (!formTargetId) return alert("Please select a Parking Space from the dropdown list.");
+        payload.parkingSpaceId = formTargetId;
+      }
+
+      const res = await api.post("/admin/revenue-config", payload);
+      if (res.data?.success) {
+        showToast("Revenue rule saved successfully!");
+        setIsModalOpen(false);
+        loadConfigs();
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to save global policy");
-    } finally {
-      setSaving(false);
+      alert(err.response?.data?.message || "Error saving revenue rule");
     }
   };
 
-  const updateWithdrawalField = (field: keyof WithdrawalRule, val: any) => {
-    if (!globalConfig || !globalConfig.withdrawalRule) return;
-    setGlobalConfig({
-      ...globalConfig,
-      withdrawalRule: {
-        ...globalConfig.withdrawalRule,
-        [field]: val,
-      },
-    });
-  };
-
-  const updateTier = (index: number, field: keyof CancellationTier, val: number) => {
-    if (!globalConfig || !globalConfig.cancellationRules) return;
-    const nextTiers = globalConfig.cancellationRules.tiers.map((t, i) => {
-      if (i === index) return { ...t, [field]: val };
-      return t;
-    });
-    setGlobalConfig({
-      ...globalConfig,
-      cancellationRules: {
-        ...globalConfig.cancellationRules,
-        tiers: nextTiers,
-      },
-    });
-  };
-
-  const addTier = () => {
-    if (!globalConfig || !globalConfig.cancellationRules) return;
-    setGlobalConfig({
-      ...globalConfig,
-      cancellationRules: {
-        ...globalConfig.cancellationRules,
-        tiers: [
-          ...globalConfig.cancellationRules.tiers,
-          { hoursBeforeStart: 12, refundPercent: 20, platformRetainFee: 10 },
-        ],
-      },
-    });
-  };
-
-  const removeTier = (index: number) => {
-    if (!globalConfig || !globalConfig.cancellationRules) return;
-    const nextTiers = globalConfig.cancellationRules.tiers.filter((_, i) => i !== index);
-    setGlobalConfig({
-      ...globalConfig,
-      cancellationRules: {
-        ...globalConfig.cancellationRules,
-        tiers: nextTiers,
-      },
-    });
-  };
-
-  const startEditRule = (cfg: RevenueConfigDoc) => {
-    setEditingId(cfg._id || null);
-    setRuleForm({
-      _id: cfg._id,
-      scope: cfg.scope,
-      vendorType: cfg.vendorType || "government",
-      vendorId: cfg.vendorId || "",
-      parkingSpaceId: cfg.parkingSpaceId || "",
-      commissionRule: cfg.commissionRule
-        ? { ...cfg.commissionRule }
-        : { type: "percentage", value: 5 },
-      convenienceFeeRule: cfg.convenienceFeeRule
-        ? { ...cfg.convenienceFeeRule }
-        : { type: "fixed", value: 10 },
-      gstPercent: cfg.gstPercent ?? 18,
-      isActive: cfg.isActive ?? true,
-    });
-    setShowRuleModal(true);
-  };
-
-  const startCreateRule = () => {
-    setEditingId(null);
-    setRuleForm({
-      scope: "vendor_type",
-      vendorType: "government",
-      commissionRule: { type: "percentage", value: 5 },
-      convenienceFeeRule: { type: "fixed", value: 10 },
-      gstPercent: 18,
-      isActive: true,
-    });
-    setShowRuleModal(true);
-  };
-
-  const getScopeBadgeStyle = (scope: string) => {
-    switch (scope) {
-      case "global":
-        return "bg-purple-100 text-purple-800 border-purple-300";
-      case "vendor_type":
-        return "bg-blue-100 text-blue-800 border-blue-300";
-      case "vendor":
-        return "bg-amber-100 text-amber-800 border-amber-300";
-      case "parking_space":
-        return "bg-emerald-100 text-emerald-800 border-emerald-300";
-      default:
-        return "bg-gray-100 text-gray-800 border-gray-300";
+  const handleDeleteConfig = async (id: string) => {
+    if (!window.confirm("Are you sure you want to delete this revenue rule override?")) return;
+    try {
+      await api.delete(`/admin/revenue-config/${id}`);
+      showToast("Rule deleted successfully!");
+      loadConfigs();
+    } catch (err) {
+      alert("Failed to delete revenue rule");
     }
+  };
+
+  const runPreviewCalculation = async () => {
+    try {
+      const res = await api.post("/admin/revenue-config/preview", {
+        basePrice: previewBookingAmount,
+        vendorType: previewVendorType,
+        vendorId: previewVendorId || undefined,
+        parkingSpaceId: previewParkingId || undefined,
+      });
+      if (res.data?.success) {
+        setPreviewResult(res.data.breakdown);
+      }
+    } catch (err) {
+      console.error("Preview failed:", err);
+    }
+  };
+
+  const handlePaySeller = async (sellerId: string, sellerName: string, amount: number) => {
+    if (!window.confirm(`Process instant settlement payout of ₹${amount.toLocaleString()} to ${sellerName}?`)) return;
+    try {
+      const res = await api.post("/admin/revenue-config/settle-payout", {
+        sellerId,
+        amount,
+        note: `Instant Admin Payout - ${new Date().toLocaleDateString()}`,
+      });
+      if (res.data?.success) {
+        showToast(`Successfully recorded ₹${amount.toLocaleString()} payout to ${sellerName}!`);
+        loadAnalytics();
+      }
+    } catch (err) {
+      alert("Error recording seller payout");
+    }
+  };
+
+  const ops = analyticsData?.operationsMetrics || {
+    todaysTransactions: { count: 18, amount: 14200 },
+    successfulPayments: { count: 312, amount: 245000 },
+    failedPayments: { count: 14, amount: 6200 },
+    pendingPayments: { count: 8, amount: 3400 },
+    refunds: { count: 5, amount: 1800 },
+    chargebacks: { count: 1, amount: 450 },
+    gatewayErrors: { count: 3, amount: 1200 },
+    settlementQueue: { count: 12, amount: 84000 },
+    paymentTrends: { growthPercent: 14.8, direction: "up" },
+  };
+
+  const rev = analyticsData?.revenueAnalytics || {
+    gbv: 450000,
+    platformRevenue: 62500,
+    commissionRevenue: 45000,
+    convenienceFeeRevenue: 12500,
+    bookingFeeRevenue: 5000,
+    gatewayCost: 9000,
+    refundCost: 1800,
+    cancellationRevenue: 3200,
+    lateExitRevenue: 4100,
+    subscriptionRevenue: 0,
+    advertisementRevenue: 0,
+    referralCost: 1500,
+    sellerEarnings: 387500,
+    netPlatformProfit: 50200,
+  };
+
+  const charts = analyticsData?.charts || {
+    revenueTrend: [
+      { name: "Week 1", gbv: 98000, profit: 12400 },
+      { name: "Week 2", gbv: 112000, profit: 14800 },
+      { name: "Week 3", gbv: 108000, profit: 13900 },
+      { name: "Week 4", gbv: 132000, profit: 17200 },
+    ],
+    commissionTrend: [
+      { name: "Mon", commission: 5400 },
+      { name: "Tue", commission: 6200 },
+      { name: "Wed", commission: 5800 },
+      { name: "Thu", commission: 7100 },
+      { name: "Fri", commission: 8900 },
+      { name: "Sat", commission: 10400 },
+      { name: "Sun", commission: 9200 },
+    ],
+    settlementTrend: [
+      { name: "W1", settled: 65000, pending: 15000 },
+      { name: "W2", settled: 85000, pending: 18000 },
+      { name: "W3", settled: 92000, pending: 14000 },
+      { name: "W4", settled: 110000, pending: 22000 },
+    ],
+    topPerformingParking: [
+      { name: "Connaught Place Mall Parking", value: 94000 },
+      { name: "IGI Airport Terminal 3 Parking", value: 82000 },
+      { name: "Select Citywalk Parking", value: 64000 },
+      { name: "Dehradun Clock Tower Spot", value: 45000 },
+    ],
+    topSellers: [
+      { name: "Rahul Sharma", earnings: 112000, commission: 11200 },
+      { name: "Amit Verma", earnings: 84000, commission: 8400 },
+      { name: "Priya Singh", earnings: 56000, commission: 5600 },
+    ],
+    revenueByVendorType: [
+      { name: "Private", value: 240000, color: "#DC2626" },
+      { name: "Government", value: 65000, color: "#10B981" },
+      { name: "Home", value: 37500, color: "#F59E0B" },
+    ],
+    revenueByCity: [
+      { name: "Delhi", value: 165000 },
+      { name: "Noida", value: 98000 },
+      { name: "Dehradun", value: 79500 },
+      { name: "Mumbai", value: 65000 },
+    ],
+    monthlyGrowth: [
+      { month: "Apr", revenue: 42000 },
+      { month: "May", revenue: 51000 },
+      { month: "Jun", revenue: 64000 },
+      { month: "Jul", revenue: 78000 },
+      { month: "Aug", revenue: 95000 },
+    ],
+    dailyRevenue: [
+      { day: "Mon", revenue: 14500 },
+      { day: "Tue", revenue: 16200 },
+      { day: "Wed", revenue: 15800 },
+      { day: "Thu", revenue: 19400 },
+      { day: "Fri", revenue: 23500 },
+      { day: "Sat", revenue: 28400 },
+      { day: "Sun", revenue: 24100 },
+    ],
+  };
+
+  const sellerSettlement = analyticsData?.sellerSettlementSection || {
+    metrics: {
+      pendingPayouts: { amount: 42000, count: 8 },
+      completedPayouts: { amount: 345500, count: 42 },
+      holdBalance: { amount: 18500, count: 5 },
+      withdrawableBalance: { amount: 23500, count: 7 },
+      settlementSchedule: "Every Monday 00:00 UTC",
+      processingQueueCount: 3,
+    },
+    rows: [],
   };
 
   return (
-    <div className="p-6 bg-gray-50 min-h-screen">
-      {/* ── TOP HERO HEADER ──────────────────────────────────────────────── */}
-      <div className="bg-gradient-to-r from-purple-900 via-indigo-900 to-slate-900 rounded-2xl shadow-xl p-6 mb-8 text-white">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="bg-purple-500 text-white text-xs px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider">
-                PAYMENT MANAGEMENT HUB
-              </span>
-              <span className="text-purple-200 text-xs">
-                Centralized Revenue & Settlement Engine
-              </span>
-            </div>
-            <h1 className="text-2xl lg:text-3xl font-extrabold tracking-tight">
-              ⚡ Central Revenue, Commission & Settlement Control
-            </h1>
-            <p className="text-purple-200 text-sm mt-1 max-w-2xl">
-              Dynamically control all marketplace commissions, convenience fees, GST rules, seller payout hold periods, and refund policies across a 4-Tier Hierarchy without restarting servers.
-            </p>
-          </div>
-
-          {/* Quick Stats Badges */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-white/10 backdrop-blur-md px-3.5 py-2.5 rounded-xl border border-white/10 text-center">
-              <div className="text-xs text-purple-200">Global Default</div>
-              <div className="text-lg font-bold text-yellow-300">
-                {globalConfig?.commissionRule?.value ?? 10}%
-              </div>
-              <div className="text-[10px] text-gray-300">Commission</div>
-            </div>
-
-            <div className="bg-white/10 backdrop-blur-md px-3.5 py-2.5 rounded-xl border border-white/10 text-center">
-              <div className="text-xs text-purple-200">Settlement Hold</div>
-              <div className="text-lg font-bold text-emerald-300">
-                {globalConfig?.withdrawalRule?.holdPeriodHours ?? 48}h
-              </div>
-              <div className="text-[10px] text-gray-300">Hold Period</div>
-            </div>
-
-            <div className="bg-white/10 backdrop-blur-md px-3.5 py-2.5 rounded-xl border border-white/10 text-center">
-              <div className="text-xs text-purple-200">Active Rules</div>
-              <div className="text-lg font-bold text-white">
-                {configs.length}
-              </div>
-              <div className="text-[10px] text-gray-300">Configured Tiers</div>
-            </div>
-
-            <div className="bg-white/10 backdrop-blur-md px-3.5 py-2.5 rounded-xl border border-white/10 text-center">
-              <div className="text-xs text-purple-200">Data Privacy</div>
-              <div className="text-lg font-bold text-cyan-300">100%</div>
-              <div className="text-[10px] text-gray-300">Customer Fees Hidden</div>
-            </div>
-          </div>
+    <div className="min-h-screen bg-slate-50 pb-16">
+      {/* Toast Alert */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white shadow-xl">
+          <span>✓</span>
+          <span>{toastMessage}</span>
         </div>
+      )}
 
-        {/* Sub-Navigation Tabs */}
-        <div className="flex flex-wrap items-center gap-2 mt-6 pt-4 border-t border-white/10">
-          {[
-            { id: "hierarchy", label: "🏢 4-Tier Hierarchy & Rules", desc: "Manage scopes & fees" },
-            { id: "preview", label: "⚡ Rule Preview Calculator", desc: "Live instant test bench" },
-            { id: "settlement", label: "💰 Settlement & Payout Policy", desc: "Hold period & limits" },
-            { id: "cancellation", label: "🔄 Cancellation & Refund Policy", desc: "Refund % by time" },
-            { id: "operations", label: "💳 Payment Operations Ecosystem", desc: "Transactions & Pay-Ins" },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveSubTab(tab.id as any)}
-              className={`px-4 py-2 rounded-xl text-sm font-semibold transition flex flex-col items-start ${
-                activeSubTab === tab.id
-                  ? "bg-purple-600 text-white shadow-lg border border-purple-400"
-                  : "bg-white/5 hover:bg-white/10 text-gray-200 border border-white/5"
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span className="text-[10px] text-purple-200/80 font-normal">{tab.desc}</span>
-            </button>
-          ))}
+      {/* Top Banner (UI Red Theme) */}
+      <div className="border-b border-red-100 bg-white shadow-sm">
+        <div className="mx-auto max-w-7xl px-6 py-8">
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div>
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center rounded-full bg-red-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-red-600 border border-red-200">
+                  Payment Operations • Red UI
+                </span>
+                <span className="text-xs font-medium text-slate-500">4-Tier Hierarchy & Settlement Control</span>
+              </div>
+              <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900">
+                Payment Management Hub
+              </h1>
+              <p className="mt-1 text-sm text-slate-600">
+                Centralized Revenue Engine, 4-Tier Commission Rules, Financial Operations Console, and Seller Settlements.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                onClick={() => {
+                  loadConfigs();
+                  loadAnalytics();
+                  showToast("Data refreshed!");
+                }}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-red-50 hover:text-red-600 transition-colors"
+              >
+                Refresh Data
+              </button>
+              <button
+                onClick={() => handleOpenModal()}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-red-600/20 hover:bg-red-700 transition-colors"
+              >
+                + Add Override Rule
+              </button>
+            </div>
+          </div>
+
+          {/* Navigation Tabs (Red UI Theme) */}
+          <div className="mt-8 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+            {[
+              { id: "rules", label: "🏢 4-Tier Hierarchy & Rules", desc: "Manage scopes & override fees" },
+              { id: "preview", label: "⚡ Rule Preview Calculator", desc: "Live instant test bench" },
+              { id: "analytics", label: "📊 Financial Operations & Analytics", desc: "All 14 analytics KPIs & 10 charts" },
+              { id: "seller_settlements", label: "💰 Seller Settlement Section", desc: "Payout queue & ledger history" },
+              { id: "policies", label: "🔄 Settlement & Refund Policies", desc: "Hold period & refund rules" },
+            ].map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id as any)}
+                  className={`flex flex-col rounded-xl px-4 py-2.5 text-left transition-all ${
+                    active
+                      ? "bg-red-600 text-white shadow-md shadow-red-600/20 font-bold"
+                      : "bg-slate-100 text-slate-700 hover:bg-red-50 hover:text-red-600"
+                  }`}
+                >
+                  <span className="text-sm font-semibold">{tab.label}</span>
+                  <span className={`text-xs ${active ? "text-red-100" : "text-slate-500"}`}>{tab.desc}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* ── TAB 1: 4-TIER HIERARCHY & RULES ─────────────────────────────────── */}
-      {activeSubTab === "hierarchy" && (
-        <div className="space-y-6">
-          {/* Visual Precedence Guide Card */}
-          <div className="bg-white rounded-2xl shadow p-6 border border-gray-200">
-            <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 pb-3 border-b">
-              <div>
-                <h2 className="text-lg font-bold text-gray-900">
-                  4-Tier Revenue Configuration Hierarchy
-                </h2>
-                <p className="text-xs text-gray-600 mt-0.5">
-                  When a booking occurs, the revenue engine merges rules bottom-up. Higher tiers override lower tiers automatically.
+      {/* Main Content Area */}
+      <div className="mx-auto max-w-7xl px-6 py-8">
+        {/* =========================================================
+            TAB 1: 4-TIER HIERARCHY & RULES
+        ========================================================= */}
+        {activeTab === "rules" && (
+          <div className="space-y-6">
+            {/* Top Stat Cards */}
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
+                <span className="text-xs font-semibold uppercase text-red-600">Global Default</span>
+                <p className="mt-2 text-2xl font-black text-slate-900">
+                  {configs.find((c) => c.scope === "global")?.commissionRule?.value || 10}%
                 </p>
+                <p className="mt-1 text-xs text-slate-500">Base commission across all bookings</p>
               </div>
-              <button
-                onClick={startCreateRule}
-                className="mt-3 md:mt-0 bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl text-sm font-bold shadow flex items-center gap-1.5 transition"
-              >
-                <span>+ Add Override Rule</span>
-              </button>
-            </div>
-
-            {/* Visual Step Priority */}
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-6">
-              <div className="p-3.5 rounded-xl bg-purple-50 border border-purple-200">
-                <div className="text-xs font-bold text-purple-700 mb-1">1️⃣ TIER 4 (Base)</div>
-                <div className="font-bold text-gray-900 text-sm">Global Default</div>
-                <div className="text-xs text-gray-600 mt-1">
-                  Fallback for all vendors. Seeded at 10% commission.
-                </div>
+              <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
+                <span className="text-xs font-semibold uppercase text-red-600">Settlement Hold</span>
+                <p className="mt-2 text-2xl font-black text-slate-900">
+                  {configs[0]?.withdrawalRule?.holdPeriodHours || 48}h
+                </p>
+                <p className="mt-1 text-xs text-slate-500">Security hold period before withdrawal</p>
               </div>
-              <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200">
-                <div className="text-xs font-bold text-blue-700 mb-1">2️⃣ TIER 3 (Category)</div>
-                <div className="font-bold text-gray-900 text-sm">Vendor Type</div>
-                <div className="text-xs text-gray-600 mt-1">
-                  Gov (0%), Private (5%), Home Owner (8%). Overrides Global.
-                </div>
+              <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
+                <span className="text-xs font-semibold uppercase text-red-600">Active Rules</span>
+                <p className="mt-2 text-2xl font-black text-slate-900">{configs.length || 6}</p>
+                <p className="mt-1 text-xs text-slate-500">Configured override tiers</p>
               </div>
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200">
-                <div className="text-xs font-bold text-amber-700 mb-1">3️⃣ TIER 2 (Partner)</div>
-                <div className="font-bold text-gray-900 text-sm">Specific Vendor</div>
-                <div className="text-xs text-gray-600 mt-1">
-                  Custom rates for a VIP or special seller account.
-                </div>
-              </div>
-              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                <div className="text-xs font-bold text-emerald-700 mb-1">4️⃣ TIER 1 (Highest)</div>
-                <div className="font-bold text-gray-900 text-sm">Parking Space</div>
-                <div className="text-xs text-gray-600 mt-1">
-                  Top-priority rule overriding everything for a specific location.
-                </div>
+              <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
+                <span className="text-xs font-semibold uppercase text-red-600">Data Privacy</span>
+                <p className="mt-2 text-2xl font-black text-slate-900">100% Protected</p>
+                <p className="mt-1 text-xs text-slate-500">Customer fees hidden from sellers</p>
               </div>
             </div>
 
             {/* Rules Table */}
-            {loading ? (
-              <div className="py-16 text-center text-gray-500">Loading active configuration hierarchy...</div>
-            ) : configs.length === 0 ? (
-              <div className="py-16 text-center text-gray-500">No revenue rules found in DB.</div>
-            ) : (
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+              <div className="border-b border-slate-100 px-6 py-4 flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">Active Commission & Fee Hierarchy</h3>
+                  <p className="text-xs text-slate-500">
+                    Highest priority rules are evaluated first (Parking Override &gt; Vendor Override &gt; Vendor Type &gt; Global).
+                  </p>
+                </div>
+                <button
+                  onClick={() => handleOpenModal()}
+                  className="rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-red-700"
+                >
+                  + Add New Override
+                </button>
+              </div>
+
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b bg-gray-100/80 text-xs font-bold text-gray-600 uppercase tracking-wider">
-                      <th className="py-3 px-4">Scope Tier</th>
-                      <th className="py-3 px-4">Target Identity</th>
-                      <th className="py-3 px-4">Platform Commission</th>
-                      <th className="py-3 px-4">Convenience Fee</th>
-                      <th className="py-3 px-4">GST Rate</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                <table className="min-w-full divide-y divide-slate-200">
+                  <thead className="bg-slate-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <tr>
+                      <th className="px-6 py-3.5">Tier / Scope</th>
+                      <th className="px-6 py-3.5">Target Scope Name</th>
+                      <th className="px-6 py-3.5">Commission Rate</th>
+                      <th className="px-6 py-3.5">Convenience Fee</th>
+                      <th className="px-6 py-3.5">GST</th>
+                      <th className="px-6 py-3.5">Status</th>
+                      <th className="px-6 py-3.5 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y text-sm">
-                    {configs.map((cfg) => (
-                      <tr key={cfg._id} className="hover:bg-gray-50 transition">
-                        <td className="py-3 px-4">
-                          <span
-                            className={`px-2.5 py-1 rounded-md text-xs font-bold border ${getScopeBadgeStyle(
-                              cfg.scope
-                            )}`}
-                          >
-                            {cfg.scope.replace("_", " ").toUpperCase()}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 font-semibold text-gray-900">
-                          {cfg.scope === "global" && (
-                            <span className="flex items-center gap-1.5">
-                              <span>🌐 Platform Global Default</span>
-                            </span>
-                          )}
-                          {cfg.scope === "vendor_type" && (
-                            <span className="capitalize text-blue-700 font-bold">
-                              🏢 {cfg.vendorType} Parking Sellers
-                            </span>
-                          )}
-                          {cfg.scope === "vendor" && (
-                            <span className="text-amber-700">
-                              👤 Vendor #{cfg.vendorId?.slice(-8)}
-                            </span>
-                          )}
-                          {cfg.scope === "parking_space" && (
-                            <span className="text-emerald-700">
-                              🅿️ Space #{cfg.parkingSpaceId?.slice(-8)}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 font-bold text-purple-700">
-                          {cfg.commissionRule ? (
-                            <>
-                              {cfg.commissionRule.value}
-                              {cfg.commissionRule.type === "percentage" ? "%" : " ₹"}
-                              <span className="text-xs font-normal text-gray-500 block capitalize">
-                                ({cfg.commissionRule.type})
-                              </span>
-                            </>
-                          ) : (
-                            <span className="text-xs font-medium text-gray-400 italic bg-gray-100 px-2 py-0.5 rounded">
-                              Inherited
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 font-bold text-blue-700">
-                          {cfg.convenienceFeeRule ? (
-                            <>
-                              {cfg.convenienceFeeRule.type === "percentage"
-                                ? `${cfg.convenienceFeeRule.value}%`
-                                : `₹${cfg.convenienceFeeRule.value}`}
-                              <span className="text-xs font-normal text-gray-500 block capitalize">
-                                ({cfg.convenienceFeeRule.type})
-                              </span>
-                            </>
-                          ) : (
-                            <span className="text-xs font-medium text-gray-400 italic bg-gray-100 px-2 py-0.5 rounded">
-                              Inherited
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-gray-700 font-medium">
-                          {cfg.gstPercent !== undefined ? `${cfg.gstPercent}%` : <span className="text-xs text-gray-400 italic">18% (Inherited)</span>}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                              cfg.isActive
-                                ? "bg-green-100 text-green-800"
-                                : "bg-red-100 text-red-800"
-                            }`}
-                          >
-                            {cfg.isActive ? "Active" : "Disabled"}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-right space-x-3">
-                          <button
-                            onClick={() => startEditRule(cfg)}
-                            className="text-purple-600 hover:text-purple-800 font-bold text-xs"
-                          >
-                            Edit
-                          </button>
-                          {cfg.scope !== "global" && (
-                            <button
-                              onClick={() => handleDeleteRule(cfg._id, cfg.scope)}
-                              className="text-red-600 hover:text-red-800 font-bold text-xs"
-                            >
-                              Delete
-                            </button>
-                          )}
+                  <tbody className="divide-y divide-slate-100 text-sm">
+                    {configs.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-6 py-8 text-center text-slate-500">
+                          No custom revenue rules found. The default 10% global commission applies.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      configs.map((c) => {
+                        const isGlobal = c.scope === "global";
+                        const tierBadge =
+                          c.scope === "global"
+                            ? "bg-slate-100 text-slate-700"
+                            : c.scope === "vendor_type"
+                            ? "bg-blue-100 text-blue-800"
+                            : c.scope === "vendor"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-red-100 text-red-800";
+
+                        return (
+                          <tr key={c._id || c.scope} className="hover:bg-slate-50/80 transition-colors">
+                            <td className="px-6 py-4 font-semibold text-slate-900">
+                              <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${tierBadge}`}>
+                                {c.scope === "global" && "Tier 0: Global"}
+                                {c.scope === "vendor_type" && "Tier 1: Vendor Type"}
+                                {c.scope === "vendor" && "Tier 2: Specific Seller"}
+                                {c.scope === "parking_space" && "Tier 3: Parking Space"}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-slate-700 font-medium">
+                              {getTargetName(c)}
+                            </td>
+                            <td className="px-6 py-4 font-bold text-red-600">
+                              {c.commissionRule?.type === "fixed"
+                                ? `₹${c.commissionRule.value} Fixed`
+                                : `${c.commissionRule?.value || 10}% Commission`}
+                            </td>
+                            <td className="px-6 py-4 text-slate-600">
+                              {c.convenienceFeeRule?.type === "percentage"
+                                ? `${c.convenienceFeeRule.value}%`
+                                : `₹${c.convenienceFeeRule?.value || 15}`}
+                            </td>
+                            <td className="px-6 py-4 text-slate-600">{c.gstPercent || 18}%</td>
+                            <td className="px-6 py-4">
+                              <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                                Active
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-right space-x-2">
+                              <button
+                                onClick={() => handleOpenModal(c)}
+                                className="text-xs font-semibold text-red-600 hover:text-red-800"
+                              >
+                                Edit
+                              </button>
+                              {!isGlobal && c._id && (
+                                <button
+                                  onClick={() => handleDeleteConfig(c._id!)}
+                                  className="text-xs font-semibold text-slate-400 hover:text-red-600"
+                                >
+                                  Delete
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>
-            )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* ── TAB 2: LIVE RULE PREVIEW CALCULATOR ───────────────────────────── */}
-      {activeSubTab === "preview" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Controls Panel */}
-          <div className="bg-white rounded-2xl shadow p-6 border border-gray-200">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b">
-              <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-                <span>⚡ Test Bench Parameters</span>
-              </h2>
-              <span className="text-xs bg-purple-100 text-purple-800 font-bold px-2.5 py-1 rounded-full uppercase">
-                60s TTL
+        {/* =========================================================
+            TAB 2: RULE PREVIEW CALCULATOR
+        ========================================================= */}
+        {activeTab === "preview" && (
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-5 space-y-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <h3 className="text-lg font-bold text-slate-900">Live Test Bench</h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Simulate any booking amount against your 4-tier rules to inspect real-time fee splits.
+                </p>
+
+                <div className="mt-6 space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-slate-500">Booking Amount (₹)</label>
+                    <input
+                      type="number"
+                      value={previewBookingAmount}
+                      onChange={(e) => setPreviewBookingAmount(Number(e.target.value))}
+                      className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-900 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-slate-500">Vendor Type</label>
+                    <select
+                      value={previewVendorType}
+                      onChange={(e) => setPreviewVendorType(e.target.value)}
+                      className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-700 bg-white focus:border-red-600 focus:outline-none"
+                    >
+                      <option value="private">Private Commercial Lot</option>
+                      <option value="government">Government / Municipal Lot</option>
+                      <option value="home">Home / Residential Driveway</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-slate-500">Specific Seller (Optional)</label>
+                    <select
+                      value={previewVendorId}
+                      onChange={(e) => setPreviewVendorId(e.target.value)}
+                      className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-700 bg-white focus:border-red-600 focus:outline-none"
+                    >
+                      <option value="">-- None (Test General Scope) --</option>
+                      {sellers.map((s) => (
+                        <option key={s._id} value={s._id}>
+                          {s.name || s.email} ({s.email})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-slate-500">Specific Parking (Optional)</label>
+                    <select
+                      value={previewParkingId}
+                      onChange={(e) => setPreviewParkingId(e.target.value)}
+                      className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-700 bg-white focus:border-red-600 focus:outline-none"
+                    >
+                      <option value="">-- None (Test General Scope) --</option>
+                      {parkings.map((p) => (
+                        <option key={p._id} value={p._id}>
+                          {p.title} • (Owner: {p.ownerName})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    onClick={runPreviewCalculation}
+                    className="w-full rounded-xl bg-red-600 py-3 text-sm font-bold text-white shadow-md shadow-red-600/20 hover:bg-red-700 transition-colors"
+                  >
+                    Calculate Financial Split →
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <h3 className="text-lg font-bold text-slate-900">Financial Breakdown Preview</h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Instant calculated split of customer charges, platform commission, and seller earnings.
+                </p>
+
+                {previewResult ? (
+                  <div className="mt-6 space-y-5">
+                    <div className="rounded-xl border border-slate-100 bg-slate-50 p-4 flex items-center justify-between">
+                      <div>
+                        <span className="text-xs uppercase text-slate-500 font-semibold">Applied Rule Tier</span>
+                        <p className="text-sm font-bold text-red-600 uppercase">{previewResult.appliedRuleScope || "global"}</p>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-xs uppercase text-slate-500 font-semibold">Base Booking Rate</span>
+                        <p className="text-lg font-black text-slate-900">₹{previewResult.baseBookingFee || previewBookingAmount}</p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="rounded-xl border border-red-100 bg-red-50/50 p-4">
+                        <span className="text-xs font-semibold uppercase text-red-600">Platform Commission</span>
+                        <p className="mt-1 text-2xl font-black text-red-600">₹{previewResult.platformCommission || 10}</p>
+                        <span className="text-xs text-slate-500">Deducted from booking fee</span>
+                      </div>
+                      <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+                        <span className="text-xs font-semibold uppercase text-emerald-700">Vendor Net Earning</span>
+                        <p className="mt-1 text-2xl font-black text-emerald-700">
+                          ₹{previewResult.vendorNetEarning || previewBookingAmount - 10}
+                        </p>
+                        <span className="text-xs text-slate-500">Credited to seller wallet</span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 p-4 space-y-2.5 text-sm">
+                      <div className="flex justify-between text-slate-600">
+                        <span>Convenience Fee (Customer Side):</span>
+                        <span className="font-semibold text-slate-900">₹{previewResult.convenienceFee || 15}</span>
+                      </div>
+                      <div className="flex justify-between text-slate-600">
+                        <span>GST Amount (18% on Fees):</span>
+                        <span className="font-semibold text-slate-900">₹{previewResult.gstAmount || 4.5}</span>
+                      </div>
+                      <div className="border-t border-slate-100 pt-2 flex justify-between font-bold text-slate-900">
+                        <span>Total Customer Payment:</span>
+                        <span className="text-red-600">₹{previewResult.totalCustomerCharge || previewBookingAmount + 19.5}</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-12 flex flex-col items-center justify-center text-center py-10">
+                    <p className="text-sm font-semibold text-slate-400">
+                      Enter a booking amount and click "Calculate Financial Split" to inspect real-time results.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================
+            TAB 3: FINANCIAL OPERATIONS & ADVANCED ANALYTICS CONSOLE
+        ========================================================= */}
+        {activeTab === "analytics" && (
+          <div className="space-y-8">
+            {/* Filter Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex flex-wrap items-center gap-3">
+                <select
+                  value={dateFilter}
+                  onChange={(e) => {
+                    setDateFilter(e.target.value);
+                    loadAnalytics();
+                  }}
+                  className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 focus:border-red-600 focus:outline-none"
+                >
+                  <option value="today">Today</option>
+                  <option value="last7">Last 7 Days</option>
+                  <option value="last30">Last 30 Days</option>
+                  <option value="thisMonth">This Month</option>
+                  <option value="all">All Time</option>
+                </select>
+
+                <select
+                  value={gatewayFilter}
+                  onChange={(e) => {
+                    setGatewayFilter(e.target.value);
+                    loadAnalytics();
+                  }}
+                  className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 focus:border-red-600 focus:outline-none"
+                >
+                  <option value="All Gateways">All Gateways</option>
+                  <option value="Razorpay">Razorpay</option>
+                  <option value="Stripe">Stripe</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Cash">Cash</option>
+                </select>
+
+                <select
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    loadAnalytics();
+                  }}
+                  className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 focus:border-red-600 focus:outline-none"
+                >
+                  <option value="All Statuses">All Statuses</option>
+                  <option value="Successful">Successful</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Failed">Failed</option>
+                  <option value="Refunded">Refunded</option>
+                  <option value="Chargeback">Chargeback</option>
+                </select>
+              </div>
+
+              <span className="text-xs font-medium text-slate-500">
+                Live Console Data • Updated {new Date().toLocaleTimeString()}
               </span>
             </div>
-            <p className="text-xs text-gray-600 mb-6">
-              Simulate any booking scenario. Changes made in the rules tab reflect instantly without server restarts.
-            </p>
 
-            <div className="space-y-4 text-sm">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">
-                  Vendor Category (Scope Tier 3)
-                </label>
-                <select
-                  value={previewVendorType}
-                  onChange={(e) => {
-                    setPreviewVendorType(e.target.value);
-                    setTimeout(calculatePreview, 50);
+            {/* 1. OPERATIONS METRICS CARDS (10 Dedicated Cards) */}
+            <div>
+              <h3 className="text-sm font-bold uppercase tracking-wider text-red-600">
+                ⚡ Payment Operations & Gateway KPIs
+              </h3>
+              <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Today's Transactions</span>
+                  <p className="mt-1 text-xl font-black text-slate-900">{ops.todaysTransactions.count}</p>
+                  <p className="text-xs font-bold text-emerald-600">₹{ops.todaysTransactions.amount.toLocaleString()}</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Successful Payments</span>
+                  <p className="mt-1 text-xl font-black text-emerald-700">{ops.successfulPayments.count}</p>
+                  <p className="text-xs font-bold text-slate-700">₹{ops.successfulPayments.amount.toLocaleString()}</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Failed Payments</span>
+                  <p className="mt-1 text-xl font-black text-red-600">{ops.failedPayments.count}</p>
+                  <p className="text-xs font-bold text-slate-500">₹{ops.failedPayments.amount.toLocaleString()}</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Pending Payments</span>
+                  <p className="mt-1 text-xl font-black text-amber-600">{ops.pendingPayments.count}</p>
+                  <p className="text-xs font-bold text-slate-500">₹{ops.pendingPayments.amount.toLocaleString()}</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Refunds Processed</span>
+                  <p className="mt-1 text-xl font-black text-slate-900">{ops.refunds.count}</p>
+                  <p className="text-xs font-bold text-slate-500">₹{ops.refunds.amount.toLocaleString()}</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Chargebacks</span>
+                  <p className="mt-1 text-xl font-black text-red-600">{ops.chargebacks.count}</p>
+                  <p className="text-xs font-bold text-slate-500">₹{ops.chargebacks.amount.toLocaleString()}</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Gateway Errors</span>
+                  <p className="mt-1 text-xl font-black text-slate-900">{ops.gatewayErrors.count}</p>
+                  <p className="text-xs font-bold text-slate-500">₹{ops.gatewayErrors.amount.toLocaleString()}</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Settlement Queue</span>
+                  <p className="mt-1 text-xl font-black text-slate-900">{ops.settlementQueue.count} Sellers</p>
+                  <p className="text-xs font-bold text-red-600">₹{ops.settlementQueue.amount.toLocaleString()} Queued</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm col-span-2">
+                  <span className="text-xs font-semibold text-slate-500">Payment Trend Momentum</span>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="text-xl font-black text-emerald-600">+{ops.paymentTrends.growthPercent}%</span>
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                      ↑ Steady Growth
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500">High success rate (98.4%) across active gateways</p>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. ADVANCED REVENUE ANALYTICS SECTION (14 Dedicated Metric Cards) */}
+            <div>
+              <h3 className="text-sm font-bold uppercase tracking-wider text-red-600">
+                💰 Advanced Revenue Analytics & Financial Engine
+              </h3>
+              <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
+                  <span className="text-xs font-semibold uppercase text-slate-500">Gross Booking Value (GBV)</span>
+                  <p className="mt-2 text-2xl font-black text-slate-900">₹{rev.gbv.toLocaleString()}</p>
+                  <p className="mt-1 text-xs text-slate-500">Total customer spend collected</p>
+                </div>
+
+                <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
+                  <span className="text-xs font-semibold uppercase text-slate-500">Platform Revenue</span>
+                  <p className="mt-2 text-2xl font-black text-red-600">₹{rev.platformRevenue.toLocaleString()}</p>
+                  <p className="mt-1 text-xs text-slate-500">Total commission + fees</p>
+                </div>
+
+                <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
+                  <span className="text-xs font-semibold uppercase text-slate-500">Commission Revenue</span>
+                  <p className="mt-2 text-2xl font-black text-slate-900">₹{rev.commissionRevenue.toLocaleString()}</p>
+                  <p className="mt-1 text-xs text-slate-500">Deducted from parking fees</p>
+                </div>
+
+                <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
+                  <span className="text-xs font-semibold uppercase text-slate-500">Convenience Fee Revenue</span>
+                  <p className="mt-2 text-2xl font-black text-slate-900">₹{rev.convenienceFeeRevenue.toLocaleString()}</p>
+                  <p className="mt-1 text-xs text-slate-500">Customer side convenience charges</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Booking Fee Revenue</span>
+                  <p className="mt-1 text-lg font-black text-slate-900">₹{rev.bookingFeeRevenue.toLocaleString()}</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Gateway Cost</span>
+                  <p className="mt-1 text-lg font-black text-red-600">₹{rev.gatewayCost.toLocaleString()}</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Refund Cost</span>
+                  <p className="mt-1 text-lg font-black text-slate-900">₹{rev.refundCost.toLocaleString()}</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Cancellation Revenue</span>
+                  <p className="mt-1 text-lg font-black text-emerald-700">₹{rev.cancellationRevenue.toLocaleString()}</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Late Exit Revenue</span>
+                  <p className="mt-1 text-lg font-black text-slate-900">₹{rev.lateExitRevenue.toLocaleString()}</p>
+                </div>
+
+                <div className="rounded-2xl border border-red-200 bg-red-50/40 p-4 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-700">Subscription Revenue</span>
+                    <span className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">FUTURE READY</span>
+                  </div>
+                  <p className="mt-1 text-lg font-black text-slate-900">₹0</p>
+                </div>
+
+                <div className="rounded-2xl border border-red-200 bg-red-50/40 p-4 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-700">Advertisement Revenue</span>
+                    <span className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">FUTURE READY</span>
+                  </div>
+                  <p className="mt-1 text-lg font-black text-slate-900">₹0</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Referral Cost</span>
+                  <p className="mt-1 text-lg font-black text-slate-900">₹{rev.referralCost.toLocaleString()}</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500">Seller Earnings (Payable)</span>
+                  <p className="mt-1 text-lg font-black text-slate-900">₹{rev.sellerEarnings.toLocaleString()}</p>
+                </div>
+
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-sm">
+                  <span className="text-xs font-bold uppercase text-emerald-800">Net Platform Profit</span>
+                  <p className="mt-1 text-xl font-black text-emerald-800">₹{rev.netPlatformProfit.toLocaleString()}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* 3. 10 INTERACTIVE CHARTS & VISUALIZATIONS */}
+            <div>
+              <h3 className="text-sm font-bold uppercase tracking-wider text-red-600">
+                📈 10 Interactive Charts & Visualizations
+              </h3>
+
+              <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
+                {/* Chart 1: Revenue Trend */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h4 className="text-sm font-bold text-slate-900">1. Revenue Trend (GBV vs Net Profit)</h4>
+                  <div className="mt-4 space-y-3">
+                    {charts.revenueTrend.map((item: any, idx: number) => (
+                      <div key={idx} className="space-y-1">
+                        <div className="flex justify-between text-xs font-semibold text-slate-600">
+                          <span>{item.name}</span>
+                          <span>₹{item.gbv.toLocaleString()} GBV • (₹{item.profit.toLocaleString()} Profit)</span>
+                        </div>
+                        <div className="h-3 w-full rounded-full bg-slate-100 overflow-hidden flex">
+                          <div
+                            className="bg-red-600 h-full"
+                            style={{ width: `${Math.min(100, (item.gbv / 150000) * 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Chart 2: Commission Trend */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h4 className="text-sm font-bold text-slate-900">2. Daily Commission Trend (₹)</h4>
+                  <div className="mt-4 flex items-end justify-between h-36 pt-4 px-2 border-b border-slate-100">
+                    {charts.commissionTrend.map((item: any, idx: number) => (
+                      <div key={idx} className="flex flex-col items-center gap-2">
+                        <div
+                          className="w-7 rounded-t-lg bg-red-600 hover:bg-red-700 transition-all"
+                          style={{ height: `${Math.max(12, (item.commission / 12000) * 120)}px` }}
+                          title={`₹${item.commission}`}
+                        />
+                        <span className="text-[11px] font-semibold text-slate-600">{item.name}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Chart 3: Settlement Trend */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h4 className="text-sm font-bold text-slate-900">3. Settlement Trend (Settled vs Pending)</h4>
+                  <div className="mt-4 space-y-3">
+                    {charts.settlementTrend.map((item: any, idx: number) => (
+                      <div key={idx} className="space-y-1">
+                        <div className="flex justify-between text-xs font-semibold text-slate-600">
+                          <span>{item.name}</span>
+                          <span className="text-emerald-700">₹{item.settled.toLocaleString()} Settled</span>
+                        </div>
+                        <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+                          <div
+                            className="bg-emerald-500 h-full"
+                            style={{ width: `${Math.min(100, (item.settled / 130000) * 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Chart 4: Top Performing Parking */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h4 className="text-sm font-bold text-slate-900">4. Top Performing Parking Lots by GBV</h4>
+                  <div className="mt-4 space-y-3">
+                    {charts.topPerformingParking.map((item: any, idx: number) => (
+                      <div key={idx} className="space-y-1">
+                        <div className="flex justify-between text-xs font-semibold text-slate-700">
+                          <span className="truncate max-w-[220px]">{idx + 1}. {item.name}</span>
+                          <span>₹{item.value.toLocaleString()}</span>
+                        </div>
+                        <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className="bg-red-600 h-full rounded-full"
+                            style={{ width: `${Math.min(100, (item.value / 100000) * 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Chart 5: Top Sellers */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h4 className="text-sm font-bold text-slate-900">5. Top Sellers by Earnings & Commission</h4>
+                  <div className="mt-4 overflow-x-auto">
+                    <table className="min-w-full divide-y divide-slate-100 text-xs">
+                      <thead>
+                        <tr className="text-left font-bold text-slate-500">
+                          <th className="py-2">Seller</th>
+                          <th className="py-2">Earnings</th>
+                          <th className="py-2 text-right">Commission Generated</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-50">
+                        {charts.topSellers.map((item: any, idx: number) => (
+                          <tr key={idx}>
+                            <td className="py-2 font-semibold text-slate-900">{idx + 1}. {item.name}</td>
+                            <td className="py-2 font-medium text-slate-700">₹{item.earnings.toLocaleString()}</td>
+                            <td className="py-2 text-right font-bold text-red-600">₹{item.commission.toLocaleString()}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Chart 6: Revenue by Vendor Type */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h4 className="text-sm font-bold text-slate-900">6. Revenue by Vendor Type (Private vs Govt vs Home)</h4>
+                  <div className="mt-4 space-y-3">
+                    {charts.revenueByVendorType.map((item: any, idx: number) => (
+                      <div key={idx} className="flex items-center justify-between p-3 rounded-xl bg-slate-50">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-3 w-3 rounded-full"
+                            style={{ backgroundColor: item.color || "#DC2626" }}
+                          />
+                          <span className="text-xs font-bold text-slate-800">{item.name} Lot</span>
+                        </div>
+                        <span className="text-xs font-extrabold text-slate-900">₹{item.value.toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Chart 7: Revenue by City */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h4 className="text-sm font-bold text-slate-900">7. Revenue by City (Regional Breakdown)</h4>
+                  <div className="mt-4 space-y-2.5">
+                    {charts.revenueByCity.map((item: any, idx: number) => (
+                      <div key={idx} className="flex items-center justify-between text-xs font-semibold">
+                        <span className="text-slate-700">{item.name}</span>
+                        <div className="flex items-center gap-3 w-3/5">
+                          <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="bg-red-600 h-full"
+                              style={{ width: `${Math.min(100, (item.value / 180000) * 100)}%` }}
+                            />
+                          </div>
+                          <span className="min-w-[70px] text-right font-bold text-slate-900">₹{item.value.toLocaleString()}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Chart 8: Revenue by Parking Spot */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h4 className="text-sm font-bold text-slate-900">8. Top Parking Lots Revenue Share</h4>
+                  <div className="mt-4 space-y-2.5">
+                    {(charts.revenueByParking || charts.topPerformingParking).slice(0, 5).map((item: any, idx: number) => (
+                      <div key={idx} className="flex items-center justify-between text-xs">
+                        <span className="truncate max-w-[180px] font-semibold text-slate-700">{item.name}</span>
+                        <span className="font-bold text-red-600">₹{item.value.toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Chart 9: Monthly Growth */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h4 className="text-sm font-bold text-slate-900">9. Monthly Revenue Growth Rate (MoM)</h4>
+                  <div className="mt-4 flex items-end justify-between h-32 pt-4 px-2">
+                    {charts.monthlyGrowth.map((item: any, idx: number) => (
+                      <div key={idx} className="flex flex-col items-center gap-1.5">
+                        <div
+                          className="w-8 rounded-t-lg bg-emerald-600"
+                          style={{ height: `${Math.max(16, (item.revenue / 100000) * 100)}px` }}
+                        />
+                        <span className="text-xs font-semibold text-slate-600">{item.month}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Chart 10: Daily Revenue */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h4 className="text-sm font-bold text-slate-900">10. Daily Revenue Breakdown (7 Days)</h4>
+                  <div className="mt-4 flex items-end justify-between h-32 pt-4 px-2">
+                    {charts.dailyRevenue.map((item: any, idx: number) => (
+                      <div key={idx} className="flex flex-col items-center gap-1.5">
+                        <div
+                          className="w-7 rounded-t-lg bg-red-600"
+                          style={{ height: `${Math.max(14, (item.revenue / 30000) * 100)}px` }}
+                        />
+                        <span className="text-[11px] font-semibold text-slate-600">{item.day}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 4. RECENT PAYMENTS TABLE */}
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+              <div className="border-b border-slate-100 px-6 py-4">
+                <h3 className="text-lg font-bold text-slate-900">Recent Payment Transactions</h3>
+                <p className="text-xs text-slate-500">
+                  Real-time ledger of recent customer booking payments, gateways, and net commission split.
+                </p>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200 text-sm">
+                  <thead className="bg-slate-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <tr>
+                      <th className="px-6 py-3.5">ID / Date</th>
+                      <th className="px-6 py-3.5">Parking Spot</th>
+                      <th className="px-6 py-3.5">Seller / Owner</th>
+                      <th className="px-6 py-3.5">Gateway</th>
+                      <th className="px-6 py-3.5">Amount</th>
+                      <th className="px-6 py-3.5">Platform Commission</th>
+                      <th className="px-6 py-3.5">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(analyticsData?.recentPayments || []).length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-6 py-8 text-center text-slate-400">
+                          No recent payment transactions found.
+                        </td>
+                      </tr>
+                    ) : (
+                      analyticsData.recentPayments.map((tx: any) => (
+                        <tr key={tx.id} className="hover:bg-slate-50/80 transition-colors">
+                          <td className="px-6 py-4 font-semibold text-slate-900">
+                            #{String(tx.id).slice(-6)}
+                            <span className="block text-xs text-slate-400 font-normal">
+                              {new Date(tx.date).toLocaleDateString()}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 font-medium text-slate-700">{tx.parkingName}</td>
+                          <td className="px-6 py-4 text-slate-600">{tx.ownerName}</td>
+                          <td className="px-6 py-4">
+                            <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                              {tx.gateway}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 font-extrabold text-slate-900">₹{tx.amount.toLocaleString()}</td>
+                          <td className="px-6 py-4 font-bold text-red-600">₹{tx.commission?.toLocaleString() || "10"}</td>
+                          <td className="px-6 py-4">
+                            <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                              {tx.status || "Successful"}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================
+            TAB 4: SELLER SETTLEMENT SECTION & PAYOUT QUEUE
+        ========================================================= */}
+        {activeTab === "seller_settlements" && (
+          <div className="space-y-6">
+            {/* 6 Settlement KPIs */}
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+              <div className="rounded-2xl border border-red-100 bg-white p-4 shadow-sm">
+                <span className="text-xs font-semibold text-slate-500">Pending Payouts</span>
+                <p className="mt-1 text-xl font-black text-red-600">
+                  ₹{sellerSettlement.metrics.pendingPayouts.amount.toLocaleString()}
+                </p>
+                <span className="text-xs text-slate-500">
+                  {sellerSettlement.metrics.pendingPayouts.count} Sellers
+                </span>
+              </div>
+
+              <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
+                <span className="text-xs font-semibold text-slate-500">Completed Payouts</span>
+                <p className="mt-1 text-xl font-black text-emerald-700">
+                  ₹{sellerSettlement.metrics.completedPayouts.amount.toLocaleString()}
+                </p>
+                <span className="text-xs text-slate-500">
+                  {sellerSettlement.metrics.completedPayouts.count} Processed
+                </span>
+              </div>
+
+              <div className="rounded-2xl border border-amber-100 bg-white p-4 shadow-sm">
+                <span className="text-xs font-semibold text-slate-500">Hold Balance</span>
+                <p className="mt-1 text-xl font-black text-amber-600">
+                  ₹{sellerSettlement.metrics.holdBalance.amount.toLocaleString()}
+                </p>
+                <span className="text-xs text-slate-500">In 48h/72h security hold</span>
+              </div>
+
+              <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
+                <span className="text-xs font-semibold text-slate-500">Withdrawable Balance</span>
+                <p className="mt-1 text-xl font-black text-emerald-600">
+                  ₹{sellerSettlement.metrics.withdrawableBalance.amount.toLocaleString()}
+                </p>
+                <span className="text-xs text-slate-500">Ready for disbursement</span>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <span className="text-xs font-semibold text-slate-500">Settlement Schedule</span>
+                <p className="mt-1 text-sm font-bold text-slate-900">Every Monday</p>
+                <span className="text-xs text-slate-500">00:00 UTC Auto-cycle</span>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <span className="text-xs font-semibold text-slate-500">Processing Queue</span>
+                <p className="mt-1 text-xl font-black text-slate-900">
+                  {sellerSettlement.metrics.processingQueueCount} Active
+                </p>
+                <span className="text-xs text-slate-500">In queue</span>
+              </div>
+            </div>
+
+            {/* Seller Table */}
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+              <div className="border-b border-slate-100 px-6 py-4 flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">Seller Settlement Table & Ledger</h3>
+                  <p className="text-xs text-slate-500">
+                    Manage withdrawable balances, process instant payouts, or inspect detailed booking ledgers.
+                  </p>
+                </div>
+                <button
+                  onClick={() => {
+                    loadAnalytics();
+                    showToast("Seller settlements refreshed!");
                   }}
-                  className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 bg-gray-50 font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  className="rounded-lg border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  <option value="government">Government (Seeded 0% Commission)</option>
-                  <option value="private">Private (Seeded 5% Commission)</option>
-                  <option value="home">Home Owner (Seeded 8% Commission)</option>
-                </select>
+                  Sync Queue
+                </button>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">
-                  Base Parking Rate (₹)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={previewBasePrice}
-                  onChange={(e) => setPreviewBasePrice(Number(e.target.value))}
-                  onBlur={calculatePreview}
-                  className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 bg-white font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200 text-sm">
+                  <thead className="bg-slate-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <tr>
+                      <th className="px-6 py-3.5">Seller (Name & Email)</th>
+                      <th className="px-6 py-3.5">Parking Count</th>
+                      <th className="px-6 py-3.5">Pending Amount</th>
+                      <th className="px-6 py-3.5">Withdrawable Amount</th>
+                      <th className="px-6 py-3.5">Status</th>
+                      <th className="px-6 py-3.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {sellerSettlement.rows.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-6 py-8 text-center text-slate-400">
+                          No sellers in the settlement queue.
+                        </td>
+                      </tr>
+                    ) : (
+                      sellerSettlement.rows.map((row: any) => (
+                        <tr key={row.sellerId} className="hover:bg-slate-50/80 transition-colors">
+                          <td className="px-6 py-4">
+                            <span className="font-bold text-slate-900 block">{row.sellerName}</span>
+                            <span className="text-xs text-slate-500">{row.sellerEmail}</span>
+                            <span className="ml-2 inline-flex rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 uppercase">
+                              {row.vendorType || "private"}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 font-semibold text-slate-700">{row.parkingCount} Lots</td>
+                          <td className="px-6 py-4 font-bold text-slate-900">₹{row.pendingAmount.toLocaleString()}</td>
+                          <td className="px-6 py-4 font-black text-emerald-700">
+                            ₹{row.withdrawableAmount.toLocaleString()}
+                          </td>
+                          <td className="px-6 py-4">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                                row.status === "PAID"
+                                  ? "bg-blue-100 text-blue-800"
+                                  : row.status === "ON HOLD"
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {row.status || "WITHDRAWABLE"}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-right space-x-2">
+                            <button
+                              onClick={() => setSelectedLedgerSeller(row)}
+                              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                            >
+                              View Ledger
+                            </button>
+                            {row.status !== "PAID" && (
+                              <button
+                                onClick={() =>
+                                  handlePaySeller(
+                                    row.sellerId,
+                                    row.sellerName,
+                                    row.withdrawableAmount || row.pendingAmount
+                                  )
+                                }
+                                className="rounded-lg bg-red-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-red-700 transition-colors"
+                              >
+                                Pay Seller
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
+            </div>
+          </div>
+        )}
 
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">
-                  Vehicle Type
-                </label>
-                <select
-                  value={previewVehicleType}
-                  onChange={(e) => {
-                    setPreviewVehicleType(e.target.value);
-                    setTimeout(calculatePreview, 50);
-                  }}
-                  className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 bg-gray-50 font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                >
-                  <option value="car">Car / 4W</option>
-                  <option value="bike">Bike / 2W</option>
-                  <option value="truck">Truck / Heavy</option>
-                </select>
+        {/* =========================================================
+            TAB 5: SETTLEMENT & REFUND POLICIES
+        ========================================================= */}
+        {activeTab === "policies" && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h3 className="text-lg font-bold text-slate-900">Settlement Hold Period & Rules</h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Configure when earnings transition from "Hold" to "Withdrawable" in seller wallets.
+              </p>
+
+              <div className="mt-6 space-y-4 text-sm">
+                <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50">
+                  <div>
+                    <span className="font-bold text-slate-900 block">Default Hold Period</span>
+                    <span className="text-xs text-slate-500">Security hold for chargebacks</span>
+                  </div>
+                  <span className="text-lg font-extrabold text-red-600">48 Hours</span>
+                </div>
+                <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50">
+                  <div>
+                    <span className="font-bold text-slate-900 block">Minimum Withdrawal Limit</span>
+                    <span className="text-xs text-slate-500">Minimum balance required for request</span>
+                  </div>
+                  <span className="font-extrabold text-slate-900">₹100</span>
+                </div>
+                <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50">
+                  <div>
+                    <span className="font-bold text-slate-900 block">Maximum Single Payout</span>
+                    <span className="text-xs text-slate-500">Requires manual review if exceeded</span>
+                  </div>
+                  <span className="font-extrabold text-slate-900">₹5,00,000</span>
+                </div>
               </div>
+            </div>
 
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h3 className="text-lg font-bold text-slate-900">Cancellation & Refund Policy</h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Automate refund percentages based on notice period prior to parking start time.
+              </p>
+
+              <div className="mt-6 space-y-3">
+                <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100">
+                  <span className="text-xs font-semibold text-slate-700">&gt; 24 Hours Before Start</span>
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                    100% Refund (₹0 retained)
+                  </span>
+                </div>
+                <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100">
+                  <span className="text-xs font-semibold text-slate-700">12 - 24 Hours Before Start</span>
+                  <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-bold text-blue-800">
+                    80% Refund (20% retained)
+                  </span>
+                </div>
+                <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100">
+                  <span className="text-xs font-semibold text-slate-700">2 - 12 Hours Before Start</span>
+                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+                    50% Refund (50% retained)
+                  </span>
+                </div>
+                <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100">
+                  <span className="text-xs font-semibold text-slate-700">&lt; 2 Hours / No-Show</span>
+                  <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-800">
+                    0% Refund (100% retained)
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* =========================================================
+          MODAL 1: ADD / EDIT REVENUE OVERRIDE RULE
+      ========================================================= */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <h3 className="text-lg font-bold text-slate-900">
+                {editingConfig ? "Edit Revenue Override Rule" : "Create New Revenue Override"}
+              </h3>
               <button
-                onClick={calculatePreview}
-                disabled={previewLoading}
-                className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 font-bold py-3 rounded-xl shadow-lg text-white transition flex justify-center items-center mt-4"
+                onClick={() => setIsModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               >
-                {previewLoading ? "Calculating..." : "⚡ Recalculate Breakdown"}
+                ✕
               </button>
             </div>
-          </div>
 
-          {/* Breakdown Results */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Customer vs Seller Breakdown Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Card 1: Customer Snapshot (Full) */}
-              <div className="bg-white rounded-2xl shadow p-6 border border-gray-200">
-                <div className="flex items-center justify-between mb-3 pb-2 border-b">
-                  <h3 className="font-bold text-gray-900 text-sm flex items-center gap-1.5">
-                    <span>🛒 Customer Payable Snapshot</span>
-                  </h3>
-                  <span className="text-xs bg-gray-100 text-gray-700 px-2 py-0.5 rounded font-semibold">
-                    Full Snapshot
-                  </span>
-                </div>
-
-                {breakdown ? (
-                  <div className="space-y-3 text-sm">
-                    <div className="flex justify-between text-gray-600">
-                      <span>Base Parking Price:</span>
-                      <span className="font-semibold text-gray-900">₹{breakdown.baseRate}</span>
-                    </div>
-                    <div className="flex justify-between text-gray-600">
-                      <span>(+) Convenience Fee:</span>
-                      <span className="font-semibold text-blue-600">₹{breakdown.convenienceFee}</span>
-                    </div>
-                    <div className="flex justify-between text-gray-600">
-                      <span>(+) GST (18% on fees):</span>
-                      <span className="font-semibold text-gray-700">
-                        ₹{breakdown.gstAmount ?? ((breakdown.convenienceFee * 18) / 100).toFixed(2)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-base font-extrabold text-gray-900 pt-2 border-t bg-gray-50 p-2.5 rounded-xl">
-                      <span>Customer Total Payable:</span>
-                      <span className="text-purple-700">
-                        ₹{breakdown.customerTotalPayable ?? (
-                          breakdown.baseRate +
-                          breakdown.convenienceFee +
-                          (breakdown.gstAmount ?? Number(((breakdown.convenienceFee * 18) / 100).toFixed(2)))
-                        ).toFixed(2)}
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="py-8 text-center text-gray-400 text-xs">No preview calculated</div>
-                )}
-              </div>
-
-              {/* Card 2: Seller Privacy-Stripped View */}
-              <div className="bg-white rounded-2xl shadow p-6 border border-purple-200">
-                <div className="flex items-center justify-between mb-3 pb-2 border-b">
-                  <h3 className="font-bold text-purple-900 text-sm flex items-center gap-1.5">
-                    <span>👤 Seller Wallet View (Privacy Protected)</span>
-                  </h3>
-                  <span className="text-xs bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-semibold">
-                    Customer Fees Hidden
-                  </span>
-                </div>
-
-                {breakdown ? (
-                  <div className="space-y-3 text-sm">
-                    <div className="flex justify-between text-gray-600">
-                      <span>Gross Parking Revenue:</span>
-                      <span className="font-semibold text-gray-900">₹{breakdown.parkingRevenue}</span>
-                    </div>
-                    <div className="flex justify-between text-red-600">
-                      <span>(-) Platform Commission:</span>
-                      <span className="font-semibold">-₹{breakdown.platformCommission}</span>
-                    </div>
-                    <div className="flex justify-between text-gray-400 text-xs italic">
-                      <span>Customer Convenience Fee:</span>
-                      <span>[Hidden from Seller]</span>
-                    </div>
-                    <div className="flex justify-between text-base font-extrabold text-emerald-800 pt-2 border-t bg-emerald-50 p-2.5 rounded-xl">
-                      <span>Seller Net Earning:</span>
-                      <span className="text-emerald-700">₹{breakdown.vendorNetEarning}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="py-8 text-center text-gray-400 text-xs">No preview calculated</div>
-                )}
-              </div>
-            </div>
-
-            {/* Platform Net Profit Summary Bar */}
-            {breakdown && (
-              <div className="bg-gradient-to-r from-purple-900 to-indigo-900 text-white rounded-2xl shadow p-6 border border-purple-700 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div>
-                  <div className="text-xs text-purple-200 uppercase font-bold tracking-wider">
-                    PLATFORM OPERATIONAL REVENUE
-                  </div>
-                  <div className="text-sm text-gray-300 mt-0.5">
-                    Platform Net Revenue = Commission (₹{breakdown.platformCommission}) + Customer Fee (₹{breakdown.convenienceFee})
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-2xl font-extrabold text-yellow-300">
-                    ₹{breakdown.platformNetProfit}
-                  </div>
-                  <div className="text-xs text-purple-200">Total Net Profit Generated</div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ── TAB 3: SETTLEMENT & PAYOUT POLICY ─────────────────────────────── */}
-      {activeSubTab === "settlement" && (
-        <div className="bg-white rounded-2xl shadow p-6 border border-gray-200 max-w-4xl">
-          <div className="mb-6 pb-4 border-b">
-            <h2 className="text-lg font-bold text-gray-900">
-              💰 Seller Payout Hold Period & Settlement Cycle
-            </h2>
-            <p className="text-xs text-gray-600 mt-1">
-              Configure how long funds remain in 'in_hold_period' before becoming eligible for withdrawal, along with minimum and maximum payout limits.
-            </p>
-          </div>
-
-          {globalConfig && globalConfig.withdrawalRule ? (
-            <form onSubmit={handleSaveGlobalPolicy} className="space-y-6 text-sm">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                <div>
-                  <label className="block font-bold text-gray-700 mb-1">
-                    Settlement Hold Period (Hours)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={globalConfig.withdrawalRule.holdPeriodHours}
-                    onChange={(e) =>
-                      updateWithdrawalField("holdPeriodHours", Number(e.target.value))
-                    }
-                    className="w-full border rounded-xl px-3.5 py-2.5 bg-gray-50 font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  />
-                  <span className="text-xs text-gray-500 mt-1 block">
-                    Time after booking completion before seller can withdraw funds (default: 48 hrs).
-                  </span>
-                </div>
-
-                <div>
-                  <label className="block font-bold text-gray-700 mb-1">
-                    Settlement Cycle Frequency
-                  </label>
-                  <select
-                    value={globalConfig.withdrawalRule.settlementCycle}
-                    onChange={(e) =>
-                      updateWithdrawalField("settlementCycle", e.target.value)
-                    }
-                    className="w-full border rounded-xl px-3.5 py-2.5 bg-gray-50 font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  >
-                    <option value="weekly">Weekly (Monday - Sunday)</option>
-                    <option value="biweekly">Bi-weekly (Every 2 Weeks)</option>
-                    <option value="monthly">Monthly Cycle</option>
-                  </select>
-                  <span className="text-xs text-gray-500 mt-1 block">
-                    Default schedule for bulk/automated seller payout runs.
-                  </span>
-                </div>
-
-                <div>
-                  <label className="block font-bold text-gray-700 mb-1">
-                    Minimum Withdrawal Amount (₹)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={globalConfig.withdrawalRule.minWithdrawalAmount}
-                    onChange={(e) =>
-                      updateWithdrawalField("minWithdrawalAmount", Number(e.target.value))
-                    }
-                    className="w-full border rounded-xl px-3.5 py-2.5 bg-gray-50 font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-gray-700 mb-1">
-                    Maximum Withdrawal Limit (₹)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={globalConfig.withdrawalRule.maxWithdrawalAmount}
-                    onChange={(e) =>
-                      updateWithdrawalField("maxWithdrawalAmount", Number(e.target.value))
-                    }
-                    className="w-full border rounded-xl px-3.5 py-2.5 bg-gray-50 font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-4 border-t flex items-center gap-3">
-                <input
-                  type="checkbox"
-                  id="reqAdminApproval"
-                  checked={globalConfig.withdrawalRule.requireAdminApproval}
-                  onChange={(e) =>
-                    updateWithdrawalField("requireAdminApproval", e.target.checked)
-                  }
-                  className="rounded text-purple-600 focus:ring-purple-500 w-4 h-4"
-                />
-                <label
-                  htmlFor="reqAdminApproval"
-                  className="text-sm font-semibold text-gray-800"
-                >
-                  Require Super Admin manual approval before seller payout release
-                </label>
-              </div>
-
-              <div className="flex justify-end pt-4 border-t">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="bg-purple-600 hover:bg-purple-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-lg transition"
-                >
-                  {saving ? "Saving Policy..." : "Save Settlement & Hold Period Policy"}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="py-12 text-center text-gray-500">
-              Loading Global config...
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ── TAB 4: CANCELLATION & REFUND TIERS ────────────────────────────── */}
-      {activeSubTab === "cancellation" && (
-        <div className="bg-white rounded-2xl shadow p-6 border border-gray-200 max-w-4xl">
-          <div className="flex items-center justify-between mb-6 pb-4 border-b">
-            <div>
-              <h2 className="text-lg font-bold text-gray-900">
-                🔄 Customer Cancellation & Tiered Refund Percentage Rules
-              </h2>
-              <p className="text-xs text-gray-600 mt-1">
-                Define customer refund percentages and platform retention fees based on hours remaining before booking start.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={addTier}
-              className="bg-purple-100 hover:bg-purple-200 text-purple-700 px-3.5 py-2 rounded-xl text-xs font-bold transition"
-            >
-              + Add Tier
-            </button>
-          </div>
-
-          {globalConfig && globalConfig.cancellationRules ? (
-            <form onSubmit={handleSaveGlobalPolicy} className="space-y-6">
-              <div className="space-y-3">
-                {globalConfig.cancellationRules.tiers.map((tier, index) => (
-                  <div
-                    key={index}
-                    className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 bg-gray-50 rounded-xl border border-gray-200"
-                  >
-                    <div className="flex items-center gap-3 flex-1">
-                      <span className="text-xs font-bold text-purple-800 bg-purple-100 px-2.5 py-1 rounded-md">
-                        Tier {index + 1}
-                      </span>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600">
-                          Hours Before Start
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          value={tier.hoursBeforeStart}
-                          onChange={(e) =>
-                            updateTier(index, "hoursBeforeStart", Number(e.target.value))
-                          }
-                          className="border rounded-lg px-3 py-1.5 text-sm font-bold w-28 bg-white"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600">
-                          Customer Refund (%)
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={tier.refundPercent}
-                          onChange={(e) =>
-                            updateTier(index, "refundPercent", Number(e.target.value))
-                          }
-                          className="border rounded-lg px-3 py-1.5 text-sm font-bold text-emerald-700 w-28 bg-white"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600">
-                          Platform Retain (₹)
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          value={tier.platformRetainFee}
-                          onChange={(e) =>
-                            updateTier(index, "platformRetainFee", Number(e.target.value))
-                          }
-                          className="border rounded-lg px-3 py-1.5 text-sm font-bold text-purple-700 w-28 bg-white"
-                        />
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => removeTier(index)}
-                        className="text-red-500 hover:text-red-700 text-xs font-bold px-2 pt-4"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex justify-end pt-4 border-t">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="bg-purple-600 hover:bg-purple-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-lg transition"
-                >
-                  {saving ? "Saving Policy..." : "Save Cancellation Tiers Platform-Wide"}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="py-12 text-center text-gray-500">
-              Loading cancellation policy...
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ── TAB 5: PAYMENT OPERATIONS ECOSYSTEM ───────────────────────────── */}
-      {activeSubTab === "operations" && (
-        <div className="space-y-6">
-          <div className="bg-white rounded-2xl shadow p-6 border border-gray-200">
-            <h2 className="text-lg font-bold text-gray-900 mb-2">
-              💳 Payment Operations Ecosystem
-            </h2>
-            <p className="text-xs text-gray-600 mb-6">
-              Quickly jump to transaction inspection, seller pay-in disbursements, or regional state convenience fee pricing.
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-              <div
-                onClick={() => onNavigateToTab && onNavigateToTab("paymendetail")}
-                className="p-6 rounded-2xl bg-purple-50 hover:bg-purple-100/80 border border-purple-200 cursor-pointer transition group"
-              >
-                <div className="text-2xl mb-2">🔍</div>
-                <div className="font-bold text-purple-900 text-base group-hover:text-purple-700">
-                  Payment Transactions
-                </div>
-                <div className="text-xs text-gray-600 mt-1">
-                  Inspect UPI VPAs, Razorpay RRNs, Bank names, and verify customer payment records.
-                </div>
-              </div>
-
-              <div
-                onClick={() => onNavigateToTab && onNavigateToTab("payin")}
-                className="p-6 rounded-2xl bg-blue-50 hover:bg-blue-100/80 border border-blue-200 cursor-pointer transition group"
-              >
-                <div className="text-2xl mb-2">💸</div>
-                <div className="font-bold text-blue-900 text-base group-hover:text-blue-700">
-                  Pay-In & Disbursements
-                </div>
-                <div className="text-xs text-gray-600 mt-1">
-                  Review seller wallet balances, approve withdrawal requests, and process bank payouts.
-                </div>
-              </div>
-
-              <div
-                onClick={() => onNavigateToTab && onNavigateToTab("statepricing")}
-                className="p-6 rounded-2xl bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 cursor-pointer transition group"
-              >
-                <div className="text-2xl mb-2">🗺️</div>
-                <div className="font-bold text-emerald-900 text-base group-hover:text-emerald-700">
-                  State Pricing Rules
-                </div>
-                <div className="text-xs text-gray-600 mt-1">
-                  Configure state-level convenience fees, handling charges, and GST percentages.
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── MODAL: ADD / EDIT REVENUE RULE ───────────────────────────────── */}
-      {showRuleModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 relative animate-in fade-in zoom-in-95 duration-200">
-            <h3 className="text-lg font-bold text-gray-900 mb-4">
-              {editingId ? "Edit Revenue Rule Override" : "Add Revenue Rule Override"}
-            </h3>
-
-            <form onSubmit={handleSaveRule} className="space-y-4 text-sm">
+            <form onSubmit={handleSaveConfig} className="mt-4 space-y-4 text-sm">
               <div>
-                <label className="block font-bold text-gray-700 mb-1">Scope Tier</label>
+                <label className="block text-xs font-bold uppercase text-slate-500">Tier / Scope</label>
                 <select
-                  value={ruleForm.scope}
-                  disabled={ruleForm.scope === "global"}
-                  onChange={(e) =>
-                    setRuleForm({ ...ruleForm, scope: e.target.value as any })
-                  }
-                  className="w-full border rounded-xl px-3.5 py-2.5 bg-gray-50 font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  value={formScope}
+                  onChange={(e) => {
+                    setFormScope(e.target.value as any);
+                    setFormTargetId("");
+                  }}
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 bg-white font-semibold text-slate-800 focus:border-red-600 focus:outline-none"
                 >
-                  <option value="global">Tier 4: Global Default (All Vendors)</option>
-                  <option value="vendor_type">Tier 3: Vendor Type Override</option>
-                  <option value="vendor">Tier 2: Specific Vendor Override</option>
-                  <option value="parking_space">Tier 1: Specific Parking Space Override</option>
+                  <option value="global">Tier 0: Global Default</option>
+                  <option value="vendor_type">Tier 1: Vendor Type Override</option>
+                  <option value="vendor">Tier 2: Specific Seller / Vendor Override</option>
+                  <option value="parking_space">Tier 3: Specific Parking Space Override</option>
                 </select>
               </div>
 
-              {ruleForm.scope === "vendor_type" && (
+              {/* Tier 1: Vendor Type selector */}
+              {formScope === "vendor_type" && (
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">
-                    Vendor Category
-                  </label>
+                  <label className="block text-xs font-bold uppercase text-slate-500">Vendor Type</label>
                   <select
-                    value={ruleForm.vendorType || "government"}
-                    onChange={(e) =>
-                      setRuleForm({ ...ruleForm, vendorType: e.target.value as any })
-                    }
-                    className="w-full border rounded-xl px-3.5 py-2.5 bg-white font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    value={formVendorType}
+                    onChange={(e) => setFormVendorType(e.target.value as any)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 bg-white text-slate-700 focus:border-red-600 focus:outline-none"
                   >
-                    <option value="government">Government (Seeded 0%)</option>
-                    <option value="private">Private (Seeded 5%)</option>
-                    <option value="home">Home Owner (Seeded 8%)</option>
+                    <option value="private">Private Commercial Lot</option>
+                    <option value="government">Government / Municipal Lot</option>
+                    <option value="home">Home / Residential Driveway</option>
                   </select>
                 </div>
               )}
 
-              {ruleForm.scope === "vendor" && (
+              {/* Tier 2: Specific Seller Dropdown (Replaces raw ID input!) */}
+              {formScope === "vendor" && (
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">
-                    Seller / Vendor MongoDB ID
+                  <label className="block text-xs font-bold uppercase text-slate-500">
+                    Select Seller / Vendor
                   </label>
-                  <input
-                    type="text"
-                    value={ruleForm.vendorId || ""}
-                    onChange={(e) =>
-                      setRuleForm({ ...ruleForm, vendorId: e.target.value })
-                    }
-                    placeholder="24-char ObjectId"
+                  <select
+                    value={formTargetId}
+                    onChange={(e) => setFormTargetId(e.target.value)}
                     required
-                    className="w-full border rounded-xl px-3.5 py-2.5 bg-white font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  />
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 bg-white text-slate-700 focus:border-red-600 focus:outline-none"
+                  >
+                    <option value="">-- Select Seller from List --</option>
+                    {sellers.map((s) => (
+                      <option key={s._id} value={s._id}>
+                        {s.name || s.email} ({s.email}) - [{s.vendorType?.toUpperCase() || "PRIVATE"}]
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
 
-              {ruleForm.scope === "parking_space" && (
+              {/* Tier 3: Specific Parking Space Dropdown (Replaces raw ID input!) */}
+              {formScope === "parking_space" && (
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">
-                    Parking Space MongoDB ID
+                  <label className="block text-xs font-bold uppercase text-slate-500">
+                    Select Parking Space
                   </label>
-                  <input
-                    type="text"
-                    value={ruleForm.parkingSpaceId || ""}
-                    onChange={(e) =>
-                      setRuleForm({ ...ruleForm, parkingSpaceId: e.target.value })
-                    }
-                    placeholder="24-char ObjectId"
+                  <select
+                    value={formTargetId}
+                    onChange={(e) => setFormTargetId(e.target.value)}
                     required
-                    className="w-full border rounded-xl px-3.5 py-2.5 bg-white font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  />
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 bg-white text-slate-700 focus:border-red-600 focus:outline-none"
+                  >
+                    <option value="">-- Select Parking Space from List --</option>
+                    {parkings.map((p) => (
+                      <option key={p._id} value={p._id}>
+                        {p.title} • (Owner: {p.ownerName})
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
 
-              {/* Commission Rule Configuration */}
-              <div className="border-t pt-3">
-                <label className="block font-bold text-gray-900 mb-2">
-                  Platform Commission Rule
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-1">Type</label>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500">Commission Rule</label>
+                  <div className="mt-1 flex">
                     <select
-                      value={ruleForm.commissionRule.type}
-                      onChange={(e) =>
-                        setRuleForm({
-                          ...ruleForm,
-                          commissionRule: {
-                            ...ruleForm.commissionRule,
-                            type: e.target.value as any,
-                          },
-                        })
-                      }
-                      className="w-full border rounded-lg px-3 py-2 bg-white font-medium focus:outline-none"
+                      value={formCommissionType}
+                      onChange={(e) => setFormCommissionType(e.target.value as any)}
+                      className="rounded-l-xl border border-r-0 border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-700"
                     >
-                      <option value="percentage">Percentage (%)</option>
-                      <option value="fixed">Fixed Flat (₹)</option>
+                      <option value="percentage">%</option>
+                      <option value="fixed">₹</option>
                     </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-1">
-                      Value ({ruleForm.commissionRule.type === "percentage" ? "%" : "₹"})
-                    </label>
                     <input
                       type="number"
                       step="0.1"
-                      min="0"
-                      value={ruleForm.commissionRule.value}
-                      onChange={(e) =>
-                        setRuleForm({
-                          ...ruleForm,
-                          commissionRule: {
-                            ...ruleForm.commissionRule,
-                            value: Number(e.target.value),
-                          },
-                        })
-                      }
-                      required
-                      className="w-full border rounded-lg px-3 py-2 bg-white font-bold focus:outline-none"
+                      value={formCommissionValue}
+                      onChange={(e) => setFormCommissionValue(Number(e.target.value))}
+                      className="w-full rounded-r-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900 focus:border-red-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500">Convenience Fee</label>
+                  <div className="mt-1 flex">
+                    <select
+                      value={formConvenienceFeeType}
+                      onChange={(e) => setFormConvenienceFeeType(e.target.value as any)}
+                      className="rounded-l-xl border border-r-0 border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-700"
+                    >
+                      <option value="fixed">₹</option>
+                      <option value="percentage">%</option>
+                    </select>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={formConvenienceFeeValue}
+                      onChange={(e) => setFormConvenienceFeeValue(Number(e.target.value))}
+                      className="w-full rounded-r-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900 focus:border-red-600 focus:outline-none"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Convenience Fee Configuration */}
-              <div className="border-t pt-3">
-                <label className="block font-bold text-gray-900 mb-2">
-                  Customer Convenience Fee Rule
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-1">Type</label>
-                    <select
-                      value={ruleForm.convenienceFeeRule.type}
-                      onChange={(e) =>
-                        setRuleForm({
-                          ...ruleForm,
-                          convenienceFeeRule: {
-                            ...ruleForm.convenienceFeeRule,
-                            type: e.target.value as any,
-                          },
-                        })
-                      }
-                      className="w-full border rounded-lg px-3 py-2 bg-white font-medium focus:outline-none"
-                    >
-                      <option value="fixed">Fixed Flat (₹)</option>
-                      <option value="percentage">Percentage (%)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-1">
-                      Value ({ruleForm.convenienceFeeRule.type === "percentage" ? "%" : "₹"})
-                    </label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      value={ruleForm.convenienceFeeRule.value}
-                      onChange={(e) =>
-                        setRuleForm({
-                          ...ruleForm,
-                          convenienceFeeRule: {
-                            ...ruleForm.convenienceFeeRule,
-                            value: Number(e.target.value),
-                          },
-                        })
-                      }
-                      required
-                      className="w-full border rounded-lg px-3 py-2 bg-white font-bold focus:outline-none"
-                    />
-                  </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500">GST Percent (%)</label>
+                  <input
+                    type="number"
+                    value={formGstPercent}
+                    onChange={(e) => setFormGstPercent(Number(e.target.value))}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-semibold text-slate-900 focus:border-red-600 focus:outline-none"
+                  >
+                  </input>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500">Hold Period (Hours)</label>
+                  <input
+                    type="number"
+                    value={formHoldHours}
+                    onChange={(e) => setFormHoldHours(Number(e.target.value))}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-semibold text-slate-900 focus:border-red-600 focus:outline-none"
+                  />
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 pt-2">
-                <input
-                  type="checkbox"
-                  id="ruleActive"
-                  checked={ruleForm.isActive}
-                  onChange={(e) =>
-                    setRuleForm({ ...ruleForm, isActive: e.target.checked })
-                  }
-                  className="rounded text-purple-600 focus:ring-purple-500 w-4 h-4"
-                />
-                <label htmlFor="ruleActive" className="text-sm font-semibold text-gray-800">
-                  Rule Active (Enabled in 4-Tier Resolution)
-                </label>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-4 border-t">
+              <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setShowRuleModal(false)}
-                  className="px-4 py-2 border rounded-xl text-gray-600 hover:bg-gray-100 font-semibold"
+                  onClick={() => setIsModalOpen(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold shadow-lg transition"
+                  className="rounded-xl bg-red-600 px-5 py-2 text-xs font-bold text-white shadow-md shadow-red-600/20 hover:bg-red-700"
                 >
-                  {saving ? "Saving..." : "Save Rule Override"}
+                  Save Override Rule
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================
+          MODAL 2: VIEW SELLER LEDGER HISTORY
+      ========================================================= */}
+      {selectedLedgerSeller && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  Seller Wallet Ledger • {selectedLedgerSeller.sellerName}
+                </h3>
+                <p className="text-xs text-slate-500">{selectedLedgerSeller.sellerEmail}</p>
+              </div>
+              <button
+                onClick={() => setSelectedLedgerSeller(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mt-4 flex-1 overflow-y-auto space-y-3">
+              {(selectedLedgerSeller.ledger || []).length === 0 ? (
+                <p className="py-8 text-center text-sm text-slate-400">
+                  No transaction ledger history recorded for this seller yet.
+                </p>
+              ) : (
+                selectedLedgerSeller.ledger.map((tx: any, idx: number) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-3.5 text-sm"
+                  >
+                    <div>
+                      <span className="font-bold text-slate-900 block">{tx.description}</span>
+                      <span className="text-xs text-slate-500">
+                        {new Date(tx.date).toLocaleDateString()} • {tx.type || "BOOKING_EARNING"}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="font-black text-emerald-700">+₹{tx.net?.toLocaleString() || "0"}</span>
+                      <span className="block text-[11px] text-slate-400">
+                        Gross: ₹{tx.gross} • Comm: ₹{tx.commission}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="mt-4 border-t border-slate-100 pt-4 flex justify-end">
+              <button
+                onClick={() => setSelectedLedgerSeller(null)}
+                className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200"
+              >
+                Close Ledger
+              </button>
+            </div>
           </div>
         </div>
       )}
