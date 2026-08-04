@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import { seedRevenueConfig } from '../scripts/seedRevenueConfig.js';
 
 dotenv.config();
 
@@ -18,10 +19,17 @@ const connectDB = async () => {
     });
 
     console.log(`✅ MongoDB Connected: ${conn.connection.host} (Pool Size: 50)`);
+
+    // Auto-seed RevenueConfig on first boot (idempotent — safe to call every restart)
+    try {
+      await seedRevenueConfig();
+    } catch (seedErr) {
+      console.warn('⚠️ RevenueConfig seeder warning (non-fatal):', seedErr.message);
+    }
   } catch (error) {
     console.error(`❌ Database Connection Error: ${error.message}`);
     process.exit(1);
   }
 };
 
-export default connectDB;
+export default connectDB;

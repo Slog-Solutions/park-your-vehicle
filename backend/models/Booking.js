@@ -22,6 +22,43 @@ const refundSchema = new mongoose.Schema({
   message: { type: String, default: null },  // customer-facing explanation shown in the app
 }, { _id: false });
 
+const financialBreakdownSchema = new mongoose.Schema({
+  // === 1. Base Parking Pricing ===
+  baseRate: { type: Number, default: 0 },
+  discountAmount: { type: Number, default: 0 },
+  couponDiscount: { type: Number, default: 0 },
+  couponSponsoredBy: { type: String, enum: ['platform', 'seller', 'none'], default: 'none' },
+  parkingRevenue: { type: Number, default: 0 },
+
+  // === 2. Platform Customer Fees (100% Platform Revenue) ===
+  convenienceFee: { type: Number, default: 0 },
+  handlingFee: { type: Number, default: 0 },
+  bookingFee: { type: Number, default: 0 },
+  lateFee: { type: Number, default: 0 },
+
+  // === 3. Gateway & Partner Costs ===
+  gatewayFee: { type: Number, default: 0 },
+  referralCost: { type: Number, default: 0 },
+
+  // === 4. Taxes (GST) ===
+  gstOnPlatformFees: { type: Number, default: 0 },
+  gstOnParkingRevenue: { type: Number, default: 0 },
+  gstOnCommission: { type: Number, default: 0 },
+
+  // === 5. Totals (Customer vs. Seller vs. Platform) ===
+  customerPaid: { type: Number, default: 0 },
+  platformCommission: { type: Number, default: 0 },
+  vendorNetEarning: { type: Number, default: 0 },
+  platformGrossRevenue: { type: Number, default: 0 },
+  platformNetProfit: { type: Number, default: 0 },
+
+  // === 6. Refund Snapshot ===
+  refundAmount: { type: Number, default: 0 },
+  refundPercent: { type: Number, default: 0 },
+  cancellationFeeRetained: { type: Number, default: 0 },
+  refundReason: { type: String, default: null },
+}, { _id: false });
+
 const bookingSchema = new mongoose.Schema({
   user: {
     type: mongoose.Schema.Types.ObjectId,
@@ -287,6 +324,10 @@ checkoutReminderSent: {
     type: refundSchema,
     default: () => ({}),
   },
+  financialBreakdown: {
+    type: financialBreakdownSchema,
+    default: null,
+  },
   partner: {
     partnerClient: {
       type: mongoose.Schema.Types.ObjectId,
@@ -347,6 +388,44 @@ invoiceGenerated:{
   // no change to any business logic.
   validateModifiedOnly: true,
 });
+
+/**
+ * Backward-compatible read helper:
+ * Returns the immutable financialBreakdown if present; otherwise generates a fallback
+ * breakdown from legacy totalPrice / priceAfterDiscount / convenienceFee / handlingFee / lateFee.
+ */
+bookingSchema.methods.getFinancialBreakdown = function() {
+  if (this.financialBreakdown && this.financialBreakdown.vendorNetEarning !== undefined) {
+    return this.financialBreakdown;
+  }
+  const gross = Number(this.totalPrice || 0);
+  const comm = this.paymentMethod === 'cash' ? 0 : Number((gross * 0.10).toFixed(2));
+  return {
+    baseRate: Number(this.basePrice || gross),
+    discountAmount: Number(this.discountAmount || 0),
+    couponDiscount: 0,
+    couponSponsoredBy: 'none',
+    parkingRevenue: gross,
+    convenienceFee: Number(this.convenienceFee || 0),
+    handlingFee: Number(this.handlingFee || 0),
+    bookingFee: 0,
+    lateFee: Number(this.lateFee || 0),
+    gatewayFee: 0,
+    referralCost: 0,
+    gstOnPlatformFees: 0,
+    gstOnParkingRevenue: 0,
+    gstOnCommission: 0,
+    customerPaid: gross,
+    platformCommission: comm,
+    vendorNetEarning: Number((gross - comm).toFixed(2)),
+    platformGrossRevenue: comm + Number(this.convenienceFee || 0) + Number(this.handlingFee || 0) + Number(this.lateFee || 0),
+    platformNetProfit: comm + Number(this.convenienceFee || 0) + Number(this.handlingFee || 0) + Number(this.lateFee || 0),
+    refundAmount: Number(this.refund?.amount || 0),
+    refundPercent: Number(this.refund?.percent || 0),
+    cancellationFeeRetained: 0,
+    refundReason: this.refund?.reason || null,
+  };
+};
 
 bookingSchema.index({
   user: 1,

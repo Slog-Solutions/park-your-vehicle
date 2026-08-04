@@ -5,6 +5,7 @@ import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import PayoutSettlement from '../models/PayoutSettlement.js';
 import User from '../models/User.js';
+import { resolveRevenueConfig, applyCommissionRule } from './revenue.service.js';
 
 const toObjectId = (id) => new mongoose.Types.ObjectId(id);
 
@@ -45,8 +46,9 @@ export const parsePeriod = (query = {}) => {
 };
 
 export const parseCommissionPercent = (value) => {
-  const percent = Number(value ?? 0);
-  if(!Number.isFinite(percent) || percent < 0 || percent > 100) {
+  if (value === undefined || value === null || value === '') return null;
+  const percent = Number(value);
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
     throw new Error('commissionPercent must be between 0 and 100');
   }
   return percent;
@@ -74,7 +76,14 @@ const sumRevenue = async ({ sellerId, periodStart, periodEnd }) => {
     {
       $group: {
         _id: null,
-        total: { $sum: '$totalPrice' },
+        total: {
+          $sum: {
+            $ifNull: [
+              '$financialBreakdown.parkingRevenue',
+              { $ifNull: ['$priceAfterDiscount', { $ifNull: ['$basePrice', '$totalPrice'] }] },
+            ],
+          },
+        },
         bookings: { $sum: 1 },
       },
     },
@@ -147,7 +156,22 @@ const getWeeklyPayoutPreviewRows = async ({
     {
       $group: {
         _id: '$providerId',
-        grossRevenue: { $sum: '$totalPrice' },
+        grossRevenue: {
+          $sum: {
+            $ifNull: [
+              '$financialBreakdown.parkingRevenue',
+              { $ifNull: ['$priceAfterDiscount', { $ifNull: ['$basePrice', '$totalPrice'] }] },
+            ],
+          },
+        },
+        dynamicCommissionAmount: {
+          $sum: {
+            $ifNull: [
+              '$financialBreakdown.platformCommission',
+              0,
+            ],
+          },
+        },
         bookings: { $sum: 1 },
         parkingSpaces: { $addToSet: '$parkingSpace' },
       },
@@ -189,9 +213,17 @@ const getWeeklyPayoutPreviewRows = async ({
   return revenueRows.map((row) => {
     const sellerId = row._id.toString();
     const grossRevenue = roundMoney(row.grossRevenue);
-    const commissionAmount = roundMoney(
-      (grossRevenue * commissionPercent) / 100
-    );
+    let commissionAmount = 0;
+    let effectiveCommissionPercent = 0;
+
+    if (typeof commissionPercent === 'number' && !Number.isNaN(commissionPercent)) {
+      effectiveCommissionPercent = commissionPercent;
+      commissionAmount = roundMoney((grossRevenue * effectiveCommissionPercent) / 100);
+    } else {
+      commissionAmount = roundMoney(row.dynamicCommissionAmount || 0);
+      effectiveCommissionPercent = grossRevenue > 0 ? roundMoney((commissionAmount / grossRevenue) * 100) : 0;
+    }
+
     const netAfterCommission = roundMoney(grossRevenue - commissionAmount);
     const alreadyPaid = roundMoney(paidMap.get(sellerId)?.totalPaid || 0);
     const payableNow = roundMoney(Math.max(netAfterCommission - alreadyPaid, 0));
@@ -202,7 +234,7 @@ const getWeeklyPayoutPreviewRows = async ({
         name: 'Unknown seller',
       },
       grossRevenue,
-      commissionPercent,
+      commissionPercent: effectiveCommissionPercent,
       commissionAmount,
       netAfterCommission,
       alreadyPaid,
@@ -270,7 +302,14 @@ const getParkingRevenueBreakdown = async ({
     {
       $group: {
         _id: '$parkingSpace',
-        totalRevenue: { $sum: '$totalPrice' },
+        totalRevenue: {
+          $sum: {
+            $ifNull: [
+              '$financialBreakdown.parkingRevenue',
+              { $ifNull: ['$priceAfterDiscount', { $ifNull: ['$basePrice', '$totalPrice'] }] },
+            ],
+          },
+        },
         totalBookings: { $sum: 1 },
       },
     },
@@ -584,26 +623,47 @@ export const recordWeeklySellerPayouts = async ({ user, body }) => {
 export const getSellerBookingsPayouts = async ({ user }) => {
   const sellerId = user._id;
 
-  const settlements = await PayoutSettlement.find({
-    seller: sellerId,
-  }).lean();
+  const [settlements, bookings, globalConfig] = await Promise.all([
+    PayoutSettlement.find({ seller: sellerId }).lean(),
+    Booking.find({
+      providerId: sellerId,
+      paymentStatus: 'paid',
+    })
+      .populate('parkingSpace', 'title')
+      .sort({ createdAt: -1 })
+      .lean(),
+    resolveRevenueConfig({ vendorId: sellerId }),
+  ]);
 
-  const bookings = await Booking.find({
-    providerId: sellerId,
-    paymentStatus: 'paid',
-  })
-    .populate('parkingSpace', 'title')
-    .sort({ createdAt: -1 })
-    .lean();
+  const fallbackRule = globalConfig.commissionRule || { type: 'percentage', value: 10 };
+  const holdPeriodHours = globalConfig.withdrawalRule?.holdPeriodHours || 48;
 
   const result = bookings.map((booking) => {
-    const grossAmount = roundMoney(booking.totalPrice);
+    const grossAmount = roundMoney(
+      booking.financialBreakdown?.parkingRevenue ??
+      booking.priceAfterDiscount ??
+      booking.basePrice ??
+      booking.totalPrice
+    );
     let companyStatus = 'outstanding';
-    let commissionPercent = 10;
+    let commissionAmount = roundMoney(booking.financialBreakdown?.platformCommission ?? 0);
+    let commissionPercent = grossAmount > 0 ? roundMoney((commissionAmount / grossAmount) * 100) : 0;
+    let netAmount = roundMoney(booking.financialBreakdown?.vendorNetEarning ?? (grossAmount - commissionAmount));
 
-    if(booking.paymentMethod === 'cash') {
+    if (!booking.financialBreakdown || booking.financialBreakdown.vendorNetEarning === undefined) {
+      if (booking.paymentMethod === 'cash') {
+        commissionAmount = 0;
+        commissionPercent = 0;
+        netAmount = grossAmount;
+      } else {
+        commissionAmount = applyCommissionRule(fallbackRule, grossAmount);
+        commissionPercent = grossAmount > 0 ? roundMoney((commissionAmount / grossAmount) * 100) : 0;
+        netAmount = roundMoney(grossAmount - commissionAmount);
+      }
+    }
+
+    if (booking.paymentMethod === 'cash') {
       companyStatus = 'cash_collected';
-      commissionPercent = 0;
     } else {
       const matchingSettlement = settlements.find((s) => {
         const start = new Date(s.periodStart);
@@ -612,20 +672,21 @@ export const getSellerBookingsPayouts = async ({ user }) => {
         return created >= start && created <= end;
       });
 
-      if(matchingSettlement) {
-        commissionPercent = matchingSettlement.commissionPercent ?? 0;
-        if(matchingSettlement.status === 'paid') {
+      if (matchingSettlement) {
+        commissionPercent = matchingSettlement.commissionPercent ?? commissionPercent;
+        if (matchingSettlement.status === 'paid') {
           companyStatus = 'settled';
-        } else if(matchingSettlement.status === 'pending') {
+        } else if (matchingSettlement.status === 'pending') {
           companyStatus = 'payout_pending';
+        }
+      } else {
+        const now = new Date();
+        const endTs = new Date(booking.endTime || booking.createdAt).getTime();
+        if (now.getTime() - endTs < holdPeriodHours * 3600 * 1000) {
+          companyStatus = 'in_hold_period';
         }
       }
     }
-
-    const commissionAmount = roundMoney(
-      (grossAmount * commissionPercent) / 100
-    );
-    const netAmount = roundMoney(grossAmount - commissionAmount);
 
     return {
       _id: booking._id,

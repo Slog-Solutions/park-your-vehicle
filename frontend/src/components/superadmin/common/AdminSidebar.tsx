@@ -58,6 +58,7 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     items: [
       { id: "paymendetail", label: "Payment Operations", icon: <MdPayment />, badge: "PRIMARY", badgeColor: "bg-emerald-100 text-emerald-800", isPriority: true, subheading: "Transactions & Ledger" },
       { id: "payin", label: "Seller Pay-In & Wallet", icon: <MdAccountBalanceWallet />, subheading: "Seller Payouts" },
+      { id: "payment_revenue_hub", label: "Revenue & Settlement Hub", icon: <MdOutlineRule />, badge: "NEW", badgeColor: "bg-purple-100 text-purple-800", isPriority: true, subheading: "Revenue Engine & Rules" },
       { id: "statepricing", label: "State Pricing Rules", icon: <MdOutlineAttachMoney />, subheading: "Pricing Rules" },
     ],
   },

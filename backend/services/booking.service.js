@@ -28,6 +28,7 @@ const bookingTimers = new Map();
 // createSellerWalkInBooking, extendBooking, passCheckin).
 
 import { calculatePrice } from '../helpers/pricing.helper.js';
+import { calculateCancellationBreakdown } from './revenue.service.js';
 
 function createServiceRes() {
   let statusCode = 200;
@@ -1574,27 +1575,14 @@ export const deleteById = async (req) => {
       });
     }
 
-    // 🎯 refund %
-    const computeRefundPercent = (hrs) => {
-      if (hrs <= 24) return 40;
-      if (hrs <= 72) return 60;
-      return 85;
-    };
-
-    const refundPercent = computeRefundPercent(hoursUntilStart);
-
-    // 💰 get paid amount
-    let paidAmount = Number(booking.totalPrice || 0);
-
-    let refundAmount = 0;
-    
-    // Only attempt refund if payment was made AND the paid amount is > ₹30
-    if (booking.paymentStatus === "paid" && paidAmount > 30) {
-      // 💰 calculate refund
-      refundAmount = (paidAmount * refundPercent) / 100;
-      // deduct Razorpay fee
-      refundAmount = Math.max(0, refundAmount - 10);
-    }
+    // 🎯 Use Configurable Revenue Engine for cancellation rules & refund breakdown
+    const cancelBreakdown = await calculateCancellationBreakdown({
+      booking,
+      cancelledByRole: req?.user?.role || 'buyer',
+      cancellationTime: new Date()
+    });
+    const refundPercent = cancelBreakdown.refundPercent;
+    let refundAmount = cancelBreakdown.refundAmount;
 
     // Attempt the Razorpay refund, but NEVER let its failure abort the cancel.
     // Decoupling: a transient Razorpay error must not leave the user with an
@@ -1653,6 +1641,13 @@ export const deleteById = async (req) => {
         ? "Booking cancelled. Your refund is being processed and will reflect within 2-3 working days."
         : null,
     };
+
+    if (booking.financialBreakdown) {
+      booking.financialBreakdown.refundAmount = refundAmount;
+      booking.financialBreakdown.refundPercent = refundPercent;
+      booking.financialBreakdown.cancellationFeeRetained = cancelBreakdown.cancellationFeeRetained;
+      booking.financialBreakdown.refundReason = "user_cancellation";
+    }
 
     if (razorpayRefund && razorpayRefund.status === "processed") {
       booking.paymentStatus = "refunded";

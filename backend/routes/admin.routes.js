@@ -43,6 +43,11 @@ import {
   rejectDisableUser,
   fetchCaptains,
   fetchAdmins,
+  getRevenueConfigs,
+  resolveEffectiveRevenueConfig,
+  upsertRevenueConfig,
+  deleteRevenueConfig,
+  previewRevenueCalculation,
 } from "../controllers/admin.controller.js";
 
 const router = express.Router();
@@ -98,5 +103,12 @@ router.post("/partners", protect, adminOnly, createPartnerClient);
 router.get("/partners", protect, adminOnly, listPartnerClients);
 router.patch("/partners/:id", protect, adminOnly, updatePartnerClient);
 router.post("/partners/:id/rotate-secret", protect, adminOnly, rotatePartnerSecret);
+
+// === REVENUE & SETTLEMENT ENGINE CONFIGURATION ===
+router.get("/revenue-config", protect, superAdminOnly, getRevenueConfigs);
+router.get("/revenue-config/resolve", protect, superAdminOnly, resolveEffectiveRevenueConfig);
+router.post("/revenue-config", protect, superAdminOnly, upsertRevenueConfig);
+router.delete("/revenue-config/:id", protect, superAdminOnly, deleteRevenueConfig);
+router.post("/revenue-config/preview", protect, superAdminOnly, previewRevenueCalculation);
 
 export default router;

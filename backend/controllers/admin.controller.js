@@ -1,5 +1,7 @@
 // backend/controllers/admin.controller.js
 import * as adminService from "../services/admin.service.js";
+import RevenueConfig from "../models/RevenueConfig.js";
+import * as revenueService from "../services/revenue.service.js";
 
 export const sendFirebaseNotification = async (req, res) => {
   try {
@@ -460,3 +462,108 @@ export const fetchAdmins = async (req, res) => {
     return res.status(err.status || 500).json({ message: err.status === 403 ? err.message : "Server error" });
   }
 };
+
+// === REVENUE & SETTLEMENT CONFIG MANAGEMENT (SUPER ADMIN) ===
+
+export const getRevenueConfigs = async (req, res) => {
+  try {
+    const configs = await RevenueConfig.find(req.query).sort({ scope: 1, createdAt: -1 }).lean();
+    return res.status(200).json({ success: true, count: configs.length, configs });
+  } catch (err) {
+    console.error("getRevenueConfigs error:", err);
+    return res.status(500).json({ success: false, message: "Server error fetching revenue configs" });
+  }
+};
+
+export const resolveEffectiveRevenueConfig = async (req, res) => {
+  try {
+    const config = await revenueService.resolveRevenueConfig({
+      parkingSpaceId: req.query.parkingSpaceId,
+      vendorId: req.query.vendorId,
+      vendorType: req.query.vendorType,
+    });
+    return res.status(200).json({ success: true, config });
+  } catch (err) {
+    console.error("resolveEffectiveRevenueConfig error:", err);
+    return res.status(500).json({ success: false, message: "Server error resolving revenue config" });
+  }
+};
+
+export const upsertRevenueConfig = async (req, res) => {
+  try {
+    const { scope, vendorType, vendorId, parkingSpaceId } = req.body;
+    if (!scope) {
+      return res.status(400).json({ success: false, message: "Scope is required (global, vendor_type, vendor, parking_space)" });
+    }
+
+    let filter = { scope };
+    if (scope === "global") {
+      filter = { scope: "global" };
+    } else if (scope === "vendor_type") {
+      if (!vendorType) return res.status(400).json({ success: false, message: "vendorType is required for vendor_type scope" });
+      filter = { scope: "vendor_type", vendorType };
+    } else if (scope === "vendor") {
+      if (!vendorId) return res.status(400).json({ success: false, message: "vendorId is required for vendor scope" });
+      filter = { scope: "vendor", vendorId };
+    } else if (scope === "parking_space") {
+      if (!parkingSpaceId) return res.status(400).json({ success: false, message: "parkingSpaceId is required for parking_space scope" });
+      filter = { scope: "parking_space", parkingSpaceId };
+    }
+
+    const updated = await RevenueConfig.findOneAndUpdate(
+      filter,
+      { $set: req.body },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    );
+
+    revenueService.invalidateRevenueConfigCache();
+
+    return res.status(200).json({ success: true, config: updated, message: "Revenue rule saved successfully" });
+  } catch (err) {
+    console.error("upsertRevenueConfig error:", err);
+    return res.status(500).json({ success: false, message: "Server error saving revenue config", error: err.message });
+  }
+};
+
+export const deleteRevenueConfig = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const config = await RevenueConfig.findById(id);
+    if (!config) {
+      return res.status(404).json({ success: false, message: "Revenue rule not found" });
+    }
+    if (config.scope === "global") {
+      return res.status(400).json({ success: false, message: "Cannot delete the global default rule. You can edit it instead." });
+    }
+
+    await RevenueConfig.findByIdAndDelete(id);
+    revenueService.invalidateRevenueConfigCache();
+
+    return res.status(200).json({ success: true, message: "Revenue override rule deleted successfully" });
+  } catch (err) {
+    console.error("deleteRevenueConfig error:", err);
+    return res.status(500).json({ success: false, message: "Server error deleting revenue config" });
+  }
+};
+
+export const previewRevenueCalculation = async (req, res) => {
+  try {
+    const breakdown = await revenueService.calculateBookingBreakdown({
+      parkingSpaceId: req.body.parkingSpaceId || null,
+      vendorId: req.body.vendorId || null,
+      vendorType: req.body.vendorType || null,
+      vehicleType: req.body.vehicleType || "car",
+      durationType: req.body.durationType || "hourly",
+      startTime: req.body.startTime ? new Date(req.body.startTime) : new Date(),
+      endTime: req.body.endTime ? new Date(req.body.endTime) : new Date(Date.now() + 2 * 3600 * 1000),
+      couponCode: req.body.couponCode || null,
+      paymentMethod: req.body.paymentMethod || "razorpay",
+      customBaseRate: req.body.basePrice ? Number(req.body.basePrice) : undefined,
+    });
+    return res.status(200).json({ success: true, breakdown });
+  } catch (err) {
+    console.error("previewRevenueCalculation error:", err);
+    return res.status(500).json({ success: false, message: "Server error calculating preview", error: err.message });
+  }
+};
+

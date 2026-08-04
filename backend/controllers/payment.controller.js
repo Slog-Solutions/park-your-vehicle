@@ -10,7 +10,7 @@ import { Coupon } from '../models/coupon.model.js';
 import { sendNotificationToUser } from '../helpers/notification.helper.js';
 import { markCouponUsed } from './coupon.controller.js';
 import User from '../models/User.js';
-import { StatePricing } from "../models/statePricing.model.js";
+import { calculateBookingBreakdown } from '../services/revenue.service.js';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
 import { sendInvoiceEmail } from '../config/mail.config.js';
 import { generateInvoicePdf } from '../utils/generateInvovicePdf.js';
@@ -34,6 +34,40 @@ import {
 } from '../services/refund.service.js';
 
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID;
+
+/**
+ * Helper: Recalculates booking financial breakdown using the dynamic RevenueConfig engine,
+ * updates booking pricing fields and embeds the immutable financialBreakdown snapshot.
+ */
+async function recalculateBookingCharges(booking, actualEndTime = null) {
+  const targetEndTime = actualEndTime || booking.endTime || booking.sessionEndAt || new Date();
+  const parkingSpaceId = typeof booking.parkingSpace === 'object' && booking.parkingSpace?._id
+    ? booking.parkingSpace._id
+    : booking.parkingSpace;
+  const breakdown = await calculateBookingBreakdown({
+    parkingSpaceId,
+    vendorId: booking.providerId || null,
+    vehicleType: booking.vehicleType || 'car',
+    durationType: booking.durationType || 'hourly',
+    startTime: booking.startTime || new Date(),
+    endTime: targetEndTime,
+    passType: booking.passType || null,
+    coupon: booking.coupon || null,
+    isOverdue: booking.status === 'overdue'
+  });
+
+  booking.basePrice = breakdown.baseRate;
+  booking.discountAmount = breakdown.discountAmount;
+  booking.priceAfterDiscount = breakdown.parkingRevenue;
+  booking.convenienceFee = breakdown.convenienceFee;
+  booking.handlingFee = breakdown.handlingFee;
+  booking.lateFee = breakdown.lateFee;
+  booking.totalPrice = breakdown.customerPaid;
+  booking.financialBreakdown = breakdown;
+  booking.chargesApplied = true;
+  await booking.save();
+  return breakdown;
+}
 
 export const handleWebhook = async (req, res) => {
   try {
@@ -140,6 +174,13 @@ export const handleWebhook = async (req, res) => {
       // Capacity is enforced earlier (reservation hold + pre-order check), so we
       // never drop a captured payment here (that would be money taken with no
       // confirmed booking).
+      if (!lockedBooking.financialBreakdown || lockedBooking.financialBreakdown.vendorNetEarning === undefined) {
+        try {
+          await recalculateBookingCharges(lockedBooking, lockedBooking.endTime);
+        } catch (e) {
+          console.warn('[webhook] failed to calc financialBreakdown snapshot', e.message);
+        }
+      }
       lockedBooking.set({
         paymentStatus: "paid",
         paymentMethod: "razorpay",
@@ -420,43 +461,7 @@ export const createQr = async (req, res) => {
     // If caller provided endTime, or this is pay_out checkout, recalc booking.totalPrice for this temporary QR
     if (actualEndTime) {
       try {
-        const parking = await ParkingSpace.findById(booking.parkingSpace);
-        if (!parking) throw new Error('Parking space not found');
-        const state = (parking.address?.state || '').toLowerCase().trim();
-        const config = await StatePricing.findOne({ state });
-        const baseAmount = calculatePrice({
-          parking,
-          vehicleType: booking.vehicleType,
-          durationType: booking.durationType || 'hourly',
-          startTime: booking.startTime,
-          endTime: actualEndTime,
-          passType: booking.passType,
-        });
-        const discountPercent = Number(parking.discount || 0);
-        const discountAmount = Math.round((baseAmount * discountPercent) / 100);
-        const priceAfterDiscount = baseAmount - discountAmount;
-        let finalAmount = priceAfterDiscount;
-
-        if (config) {
-          const convenience = calculateFee(config.convenienceFee);
-          const handling = calculateFee(config.handlingFee);
-          const late = booking.status === 'overdue' ? calculateFee(config.lateFee) : { originalAmount:0, discountType:'flat', discountValue:0, discountAmount:0, finalAmount:0 };
-          const gstPercent = config.gstPercent || 0;
-          const gstAmount = (priceAfterDiscount * gstPercent) / 100;
-          finalAmount = priceAfterDiscount + convenience.finalAmount + handling.finalAmount + late.finalAmount + Number(gstAmount.toFixed(2));
-
-          booking.convenienceFee = convenience.finalAmount;
-          booking.handlingFee = handling.finalAmount;
-          booking.lateFee = late.finalAmount;
-        }
-
-        booking.basePrice = baseAmount;
-        booking.discountPercent = discountPercent;
-        booking.discountAmount = discountAmount;
-        booking.priceAfterDiscount = priceAfterDiscount;
-        booking.totalPrice = Number(finalAmount.toFixed(2));
-        booking.chargesApplied = true;
-        await booking.save();
+        await recalculateBookingCharges(booking, actualEndTime);
       } catch (err) {
         console.warn('create-qr: failed to recalc with endTime', err);
       }
@@ -767,6 +772,13 @@ export const verifyPayment = async (req, res) => {
       // enforced earlier (reservation hold at booking + pre-order check in
       // initiate-payment); rejecting a captured payment here would take the
       // customer's money without giving them a confirmed booking.
+      if (!lockedBooking.financialBreakdown || lockedBooking.financialBreakdown.vendorNetEarning === undefined) {
+        try {
+          await recalculateBookingCharges(lockedBooking, lockedBooking.endTime);
+        } catch (e) {
+          console.warn('[verifyPayment] failed to calc financialBreakdown snapshot', e.message);
+        }
+      }
       lockedBooking.set({
         totalPrice: paidRupees,
         paymentStatus: 'paid',
@@ -1019,45 +1031,11 @@ export const cashPayment = async (req, res) => {
     }
 
     // If endTime provided or this is a pay_out walk-in, recalc charges before marking paid
-    if (actualEndTime) {
+    if (actualEndTime || !booking.financialBreakdown || booking.financialBreakdown.vendorNetEarning === undefined) {
       try {
-        if (!targetParking) throw new Error('Parking space not found');
-        const baseAmount = calculatePrice({
-          parking: targetParking,
-          vehicleType: booking.vehicleType,
-          durationType: booking.durationType || 'hourly',
-          startTime: booking.startTime,
-          endTime: actualEndTime,
-          passType: booking.passType,
-        });
-        const discountPercent = Number(targetParking.discount || 0);
-        const discountAmount = Math.round((baseAmount * discountPercent) / 100);
-        const priceAfterDiscount = baseAmount - discountAmount;
-        const state = targetParking.address?.state?.toLowerCase().trim();
-        const config = await StatePricing.findOne({ state });
-        let finalAmount = priceAfterDiscount;
-
-        if (config) {
-          const convenience = calculateFee(config.convenienceFee);
-          const handling = calculateFee(config.handlingFee);
-          const late = booking.status === 'overdue' ? calculateFee(config.lateFee) : { originalAmount:0, discountType:'flat', discountValue:0, discountAmount:0, finalAmount:0 };
-          const gstPercent = config.gstPercent || 0;
-          const gstAmount = (priceAfterDiscount * gstPercent) / 100;
-          finalAmount = priceAfterDiscount + convenience.finalAmount + handling.finalAmount + late.finalAmount + Number(gstAmount.toFixed(2));
-
-          booking.convenienceFee = convenience.finalAmount;
-          booking.handlingFee = handling.finalAmount;
-          booking.lateFee = late.finalAmount;
-        }
-
-        booking.basePrice = baseAmount;
-        booking.discountPercent = discountPercent;
-        booking.discountAmount = discountAmount;
-        booking.priceAfterDiscount = priceAfterDiscount;
-        booking.totalPrice = Number(finalAmount.toFixed(2));
-        booking.chargesApplied = true;
+        await recalculateBookingCharges(booking, actualEndTime || booking.endTime);
       } catch (err) {
-        console.warn('cash-payment: failed to recalc with endTime', err);
+        console.warn('cash-payment: failed to recalc charges', err);
       }
     }
 
@@ -1695,178 +1673,52 @@ export const chargeFee = async (req, res) => {
       });
     }
 
-    const state = parking.address?.state?.toLowerCase().trim();
-
-    let baseAmount = Number(booking.priceAfterDiscount || booking.basePrice);
-
-    // If caller provided an explicit endTime (used for provider-collected pay-out),
-    // recalculate baseAmount using booking.startTime -> endTime and pricing rules.
-    if (endTime) {
-      try {
-        const durationType = booking.durationType || 'hourly';
-        const passType = booking.passType || undefined;
-        baseAmount = calculatePrice({
-          parking,
-          vehicleType: booking.vehicleType,
-          durationType,
-          startTime: booking.startTime,
-          endTime,
-          passType,
-        });
-      } catch (err) {
-        console.warn('charge-fee: failed to recalc with endTime', err);
-      }
+    let breakdown;
+    if (booking.chargesApplied && !endTime && booking.financialBreakdown) {
+      breakdown = booking.financialBreakdown;
+    } else {
+      breakdown = await recalculateBookingCharges(booking, endTime ? new Date(endTime) : null);
     }
 
-if (booking.chargesApplied) {
-  let config = await StatePricing.findOne({ state });
-  if (!config) {
-    config = await StatePricing.findOne();
-  }
-  if (!config) {
-    config = {
-      convenienceFee: { amount: 0, discountType: "flat", discountValue: 0 },
-      handlingFee: { amount: 0, discountType: "flat", discountValue: 0 },
-      lateFee: { amount: 0, discountType: "flat", discountValue: 0 },
-      gstPercent: 0
-    };
-  }
+    const totalFees = breakdown.convenienceFee + breakdown.handlingFee + breakdown.lateFee;
+    const gstAmount = breakdown.gstOnPlatformFees + breakdown.gstOnParkingRevenue;
 
-  const baseAmount = Number(booking.priceAfterDiscount || booking.basePrice)
-
-  // 🔁 rebuild breakdown (NO price change)
-  const convenience = calculateFee(config.convenienceFee);
-  const handling = calculateFee(config.handlingFee);
-
-  const late =
-    booking.status === "overdue"
-      ? calculateFee(config.lateFee)
-      : {
-          originalAmount: 0,
-          discountType: "flat",
-          discountValue: 0,
-          discountAmount: 0,
-          finalAmount: 0,
-        };
-
-  const totalFees =
-    booking.convenienceFee +
-    booking.handlingFee +
-    booking.lateFee;
-
-  const gstPercent = booking.bookingType === 'walkin' ? 0 : (config.gstPercent || 0);
-
-  // 🔥 IMPORTANT: GST derived from stored values (NOT recalculated)
-  const gstAmount = booking.bookingType === 'walkin' ? 0 : (
-    booking.totalPrice -
-    baseAmount -
-    totalFees
-  );
-
-  return res.status(200).json({
-    success: true,
-    message: "Charges already calculated",
-
-    data: {
-      baseAmount: Number(baseAmount.toFixed(2)),
-
-      fees: {
-        convenienceFee: {
-          ...convenience,
-          finalAmount: booking.convenienceFee
-        },
-        handlingFee: {
-          ...handling,
-          finalAmount: booking.handlingFee
-        },
-        lateFee: {
-          ...late,
-          finalAmount: booking.lateFee
-        },
-      },
-
-      summary: {
-        totalFees: Number(totalFees.toFixed(2)),
-        gstPercent,
-        gstAmount: Number(gstAmount.toFixed(2)),
-        finalAmount: Number(booking.totalPrice.toFixed(2)),
-      },
-    },
-  });
-}
-
-
-    // ✅ get state pricing
-    let config = await StatePricing.findOne({ state });
-
-    if (!config) {
-      config = await StatePricing.findOne();
-    }
-    if (!config) {
-      config = {
-        convenienceFee: { amount: 0, discountType: "flat", discountValue: 0 },
-        handlingFee: { amount: 0, discountType: "flat", discountValue: 0 },
-        lateFee: { amount: 0, discountType: "flat", discountValue: 0 },
-        gstPercent: 0
-      };
-    }
-
-    // ✅ calculate each fee
-    const convenience = calculateFee(config.convenienceFee);
-    const handling = calculateFee(config.handlingFee);
-
-    const late =
-      booking.status === "overdue"
-        ? calculateFee(config.lateFee)
-        : {
-            originalAmount: 0,
-            discountType: "flat",
-            discountValue: 0,
-            discountAmount: 0,
-            finalAmount: 0,
-          };
-
-    const totalFees =
-      convenience.finalAmount +
-      handling.finalAmount +
-      late.finalAmount;
-
-    // ✅ GST on BASE (as you asked)
-    const gstPercent = booking.bookingType === 'walkin' ? 0 : (config.gstPercent || 0);
-    const gstAmount = (baseAmount * gstPercent) / 100;
-
-    const finalAmount =
-      baseAmount +
-      totalFees +
-      Number(gstAmount.toFixed(2));
-
-    // ✅ SAVE (same as your old logic style)
-    booking.convenienceFee = convenience.finalAmount;
-    booking.handlingFee = handling.finalAmount;
-    booking.lateFee = late.finalAmount;
-    booking.totalPrice = Number(finalAmount.toFixed(2));
-booking.chargesApplied = true;
-    await booking.save();
-
-    // ✅ RESPONSE (detailed)
     return res.status(200).json({
       success: true,
       message: "Charges calculated successfully",
 
       data: {
-        baseAmount: Number(baseAmount.toFixed(2)),
+        baseAmount: Number(breakdown.baseRate.toFixed(2)),
 
         fees: {
-          convenienceFee: convenience,
-          handlingFee: handling,
-          lateFee: late,
+          convenienceFee: {
+            originalAmount: breakdown.convenienceFee,
+            discountType: "flat",
+            discountValue: 0,
+            discountAmount: 0,
+            finalAmount: breakdown.convenienceFee
+          },
+          handlingFee: {
+            originalAmount: breakdown.handlingFee,
+            discountType: "flat",
+            discountValue: 0,
+            discountAmount: 0,
+            finalAmount: breakdown.handlingFee
+          },
+          lateFee: {
+            originalAmount: breakdown.lateFee,
+            discountType: "flat",
+            discountValue: 0,
+            discountAmount: 0,
+            finalAmount: breakdown.lateFee
+          },
         },
 
         summary: {
           totalFees: Number(totalFees.toFixed(2)),
-          gstPercent,
+          gstPercent: 18,
           gstAmount: Number(gstAmount.toFixed(2)),
-          finalAmount: Number(finalAmount.toFixed(2)),
+          finalAmount: Number(breakdown.customerPaid.toFixed(2)),
         },
       },
     });
