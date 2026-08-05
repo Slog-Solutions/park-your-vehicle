@@ -155,7 +155,7 @@ chargesApplied: { type: Boolean, default: false },
   },
   paymentStatus: {
     type: String,
-    enum: ['pending', 'paid', 'refunded', 'failed'],
+    enum: ['pending', 'paid', 'refunded', 'failed', 'unpaid'],
     default: 'pending',
   },
   paymentMode: {

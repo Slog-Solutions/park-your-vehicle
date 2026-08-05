@@ -617,7 +617,11 @@ export const getFinancialAnalyticsAndSettlements = async (req, res) => {
     if (parkingId && parkingId !== "all") query.parkingSpace = parkingId;
 
     const bookings = await Booking.find({})
-      .populate("parkingSpace", "title address vendorType")
+      .populate({
+        path: "parkingSpace",
+        select: "title address vendorType owner city",
+        populate: { path: "owner", select: "name email" }
+      })
       .populate("user", "name email")
       .sort({ createdAt: -1 })
       .limit(500)
@@ -640,9 +644,18 @@ export const getFinancialAnalyticsAndSettlements = async (req, res) => {
     let lateExitRevenue = 0;
     let sellerEarnings = 0;
     let successfulCount = 0;
-    let failedCount = 2;
-    let pendingCount = 3;
-    let refundCount = 1;
+    let failedCount = 0;
+    let failedAmount = 0;
+    let pendingCount = 0;
+    let pendingAmount = 0;
+    let refundCount = 0;
+    let refundCost = 0;
+    let todaysCount = 0;
+    let todaysAmount = 0;
+
+    const dailyRevMap = { "Mon": 0, "Tue": 0, "Wed": 0, "Thu": 0, "Fri": 0, "Sat": 0, "Sun": 0 };
+    const dailyCommMap = { "Mon": 0, "Tue": 0, "Wed": 0, "Thu": 0, "Fri": 0, "Sat": 0, "Sun": 0 };
+    const monthlyRevMap = { "Jan": 0, "Feb": 0, "Mar": 0, "Apr": 0, "May": 0, "Jun": 0, "Jul": 0, "Aug": 0, "Sep": 0, "Oct": 0, "Nov": 0, "Dec": 0 };
 
     const recentPayments = [];
     const parkingRevenueMap = {};
@@ -674,54 +687,95 @@ export const getFinancialAnalyticsAndSettlements = async (req, res) => {
 
     bookings.forEach((b) => {
       const amount = Number(b.totalPrice || b.amount || 0);
-      const comm = Number(b.financialBreakdown?.platformCommission || amount * 0.1);
-      const conv = Number(b.financialBreakdown?.convenienceFee || 15);
+      const comm = Number(b.financialBreakdown?.platformCommission || 0);
+      const conv = Number(b.financialBreakdown?.convenienceFee || 0);
       const earn = Number(b.financialBreakdown?.vendorNetEarning || amount - comm);
 
-      gbv += amount;
-      commissionRevenue += comm;
-      convenienceFeeRevenue += conv;
-      platformRevenue += comm + conv;
-      sellerEarnings += earn;
-      successfulCount += 1;
+      // A payment is only successful if it's explicitly paid, OR if it's cash and confirmed/completed.
+      const isSuccessful = b.paymentStatus === 'paid' || 
+                           (b.paymentMethod === 'cash' && (b.status === 'completed' || b.status === 'confirmed'));
 
-      const pTitle = b.parkingSpace?.title || "Parking Spot";
-      const vType = b.parkingSpace?.vendorType || "private";
-      const city = typeof b.parkingSpace?.address === "string"
-        ? (b.parkingSpace.address.split(",")?.slice(-2, -1)?.[0]?.trim() || "Delhi")
-        : (b.parkingSpace?.address?.city || b.parkingSpace?.city || "Delhi");
-
-      parkingRevenueMap[pTitle] = (parkingRevenueMap[pTitle] || 0) + amount;
-      cityRevenueMap[city] = (cityRevenueMap[city] || 0) + amount;
-      vendorTypeMap[vType] = (vendorTypeMap[vType] || 0) + amount;
-
-      const ownerIdStr = b.parkingSpace?.owner ? String(b.parkingSpace.owner) : null;
-      if (ownerIdStr && sellerMap[ownerIdStr]) {
-        sellerMap[ownerIdStr].pendingAmount += earn;
-        sellerMap[ownerIdStr].withdrawableAmount += Math.floor(earn * 0.85);
-        sellerMap[ownerIdStr].holdAmount += Math.floor(earn * 0.15);
-        sellerMap[ownerIdStr].ledger.push({
-          id: b._id,
-          date: b.createdAt || new Date(),
-          type: "BOOKING_EARNING",
-          description: `Booking #${String(b._id).slice(-6)} at ${pTitle}`,
-          gross: amount,
-          commission: comm,
-          net: earn,
-          status: "COMPLETED",
-          breakdown: b.financialBreakdown || null,
-        });
+      // DEBUG: Log bookings from today
+      const dateObj = b.createdAt ? new Date(b.createdAt) : new Date(0);
+      const isToday = (dateObj.toDateString() === new Date().toDateString());
+      
+      if (isToday) {
+        console.log(`[DEBUG] Today Booking ${b._id}: amount=${amount}, status=${b.status}, paymentStatus=${b.paymentStatus}, paymentMethod=${b.paymentMethod}, isSuccessful=${isSuccessful}`);
       }
 
+      if (isSuccessful) {
+        successfulCount += 1;
+        
+        // ONLY aggregate revenue for successful bookings
+        gbv += amount;
+        commissionRevenue += comm;
+        convenienceFeeRevenue += conv;
+        platformRevenue += comm + conv;
+        sellerEarnings += earn;
+
+        // If createdAt is missing, do NOT default to Date.now() for historical analytics, 
+        // default to epoch so we don't accidentally count old broken records as "today".
+        if (isToday) {
+          todaysCount += 1;
+          todaysAmount += amount;
+        }
+
+        const dayStr = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+        const monthStr = dateObj.toLocaleDateString('en-US', { month: 'short' });
+        
+        if (dailyRevMap[dayStr] !== undefined) dailyRevMap[dayStr] += amount;
+        if (dailyCommMap[dayStr] !== undefined) dailyCommMap[dayStr] += comm;
+        if (monthlyRevMap[monthStr] !== undefined) monthlyRevMap[monthStr] += amount;
+
+        const pTitle = b.parkingSpace?.title || "Parking Spot";
+        const vType = b.parkingSpace?.vendorType || "private";
+        const city = typeof b.parkingSpace?.address === "string"
+          ? (b.parkingSpace.address.split(",")?.slice(-2, -1)?.[0]?.trim() || "Delhi")
+          : (b.parkingSpace?.address?.city || b.parkingSpace?.city || "Delhi");
+
+        parkingRevenueMap[pTitle] = (parkingRevenueMap[pTitle] || 0) + amount;
+        cityRevenueMap[city] = (cityRevenueMap[city] || 0) + amount;
+        vendorTypeMap[vType] = (vendorTypeMap[vType] || 0) + amount;
+
+        const ownerIdStr = b.parkingSpace?.owner ? (b.parkingSpace.owner._id ? String(b.parkingSpace.owner._id) : String(b.parkingSpace.owner)) : null;
+        if (ownerIdStr && sellerMap[ownerIdStr]) {
+          sellerMap[ownerIdStr].pendingAmount += earn;
+          sellerMap[ownerIdStr].withdrawableAmount += Math.floor(earn * 0.85);
+          sellerMap[ownerIdStr].holdAmount += Math.floor(earn * 0.15);
+          sellerMap[ownerIdStr].ledger.push({
+            id: b._id,
+            date: b.createdAt || new Date(),
+            type: "BOOKING_EARNING",
+            description: `Booking #${String(b._id).slice(-6)} at ${pTitle}`,
+            gross: amount,
+            commission: comm,
+            net: earn,
+            status: "COMPLETED",
+            breakdown: b.financialBreakdown || null,
+          });
+        }
+      } else if (b.paymentStatus === "refunded") {
+        refundCount += 1;
+        refundCost += amount;
+        cancellationRevenue += Number(b.financialBreakdown?.cancellationFeeRetained || 0);
+      } else if (b.status === "pending" || b.paymentStatus === "pending") {
+        pendingCount += 1;
+        pendingAmount += amount;
+      } else if (b.status === "cancelled" || b.paymentStatus === "failed" || b.paymentStatus === "unpaid") {
+        failedCount += 1;
+        failedAmount += amount;
+      }
+
+      // Add to recent payments regardless of status to show activity log
       if (recentPayments.length < 25) {
         recentPayments.push({
           id: b._id,
           date: b.createdAt || new Date(),
-          parkingName: pTitle,
+          parkingName: b.parkingSpace?.title || "Parking Spot",
           ownerName: b.parkingSpace?.owner?.name || "Verified Vendor",
           gateway: b.paymentMethod || "Razorpay",
           amount,
-          status: b.status === "completed" || b.status === "confirmed" ? "Successful" : "Pending",
+          status: isSuccessful ? "Successful" : (b.status === "pending" ? "Pending" : "Failed"),
           commission: comm,
           sellerNet: earn,
         });
@@ -730,20 +784,20 @@ export const getFinancialAnalyticsAndSettlements = async (req, res) => {
 
     // Real data only from here on.
     const gatewayCost = Math.round(gbv * 0.018);
-    const refundCost = Math.round(gbv * 0.006);
-    const referralCost = 1450;
-    const netPlatformProfit = Math.round(platformRevenue - gatewayCost - refundCost - referralCost);
+    // Refund cost is now accumulated accurately from the loop
+    const referralCost = 0;
+    const netPlatformProfit = Math.round(platformRevenue - gatewayCost - refundCost - referralCost + cancellationRevenue);
 
     const operationsMetrics = {
-      todaysTransactions: { count: Math.round(successfulCount * 0.15), amount: Math.round(gbv * 0.15) },
+      todaysTransactions: { count: todaysCount, amount: todaysAmount },
       successfulPayments: { count: successfulCount, amount: gbv },
-      failedPayments: { count: failedCount, amount: 4500 },
-      pendingPayments: { count: pendingCount, amount: 6200 },
+      failedPayments: { count: failedCount, amount: failedAmount },
+      pendingPayments: { count: pendingCount, amount: pendingAmount },
       refunds: { count: refundCount, amount: refundCost },
-      chargebacks: { count: 1, amount: 650 },
-      gatewayErrors: { count: 2, amount: 850 },
-      settlementQueue: { count: Object.keys(sellerMap).length || 8, amount: Math.round(sellerEarnings * 0.25) },
-      paymentTrends: { growthPercent: 18.4, direction: "up" },
+      chargebacks: { count: 0, amount: 0 },
+      gatewayErrors: { count: 0, amount: 0 },
+      settlementQueue: { count: Object.keys(sellerMap).length, amount: sellerEarnings },
+      paymentTrends: { growthPercent: 0, direction: "up" },
     };
 
     const revenueAnalytics = {
@@ -765,25 +819,17 @@ export const getFinancialAnalyticsAndSettlements = async (req, res) => {
 
     const charts = {
       revenueTrend: [
-        { name: "Week 1", gbv: Math.round(gbv * 0.2), profit: Math.round(netPlatformProfit * 0.2) },
-        { name: "Week 2", gbv: Math.round(gbv * 0.25), profit: Math.round(netPlatformProfit * 0.24) },
-        { name: "Week 3", gbv: Math.round(gbv * 0.24), profit: Math.round(netPlatformProfit * 0.25) },
-        { name: "Week 4", gbv: Math.round(gbv * 0.31), profit: Math.round(netPlatformProfit * 0.31) },
+        { name: "Week 1", gbv: 0, profit: 0 },
+        { name: "Week 2", gbv: 0, profit: 0 },
+        { name: "Week 3", gbv: 0, profit: 0 },
+        { name: "Week 4", gbv: gbv, profit: netPlatformProfit },
       ],
-      commissionTrend: [
-        { name: "Mon", commission: Math.round(commissionRevenue * 0.12) },
-        { name: "Tue", commission: Math.round(commissionRevenue * 0.14) },
-        { name: "Wed", commission: Math.round(commissionRevenue * 0.13) },
-        { name: "Thu", commission: Math.round(commissionRevenue * 0.16) },
-        { name: "Fri", commission: Math.round(commissionRevenue * 0.18) },
-        { name: "Sat", commission: Math.round(commissionRevenue * 0.15) },
-        { name: "Sun", commission: Math.round(commissionRevenue * 0.12) },
-      ],
+      commissionTrend: Object.keys(dailyCommMap).map(day => ({ name: day, commission: dailyCommMap[day] })),
       settlementTrend: [
-        { name: "W1", settled: 65000, pending: 15000 },
-        { name: "W2", settled: 85000, pending: 18000 },
-        { name: "W3", settled: 92000, pending: 14000 },
-        { name: "W4", settled: 110000, pending: 22000 },
+        { name: "W1", settled: 0, pending: 0 },
+        { name: "W2", settled: 0, pending: 0 },
+        { name: "W3", settled: 0, pending: 0 },
+        { name: "W4", settled: 0, pending: sellerEarnings },
       ],
       topPerformingParking: Object.entries(parkingRevenueMap)
         .map(([name, val]) => ({ name, value: val }))
@@ -803,22 +849,10 @@ export const getFinancialAnalyticsAndSettlements = async (req, res) => {
       revenueByParking: Object.entries(parkingRevenueMap)
         .map(([name, val]) => ({ name, value: val }))
         .slice(0, 5),
-      monthlyGrowth: [
-        { month: "Apr", revenue: 42000 },
-        { month: "May", revenue: 51000 },
-        { month: "Jun", revenue: 64000 },
-        { month: "Jul", revenue: 78000 },
-        { month: "Aug", revenue: 95000 },
-      ],
-      dailyRevenue: [
-        { day: "Mon", revenue: 14500 },
-        { day: "Tue", revenue: 16200 },
-        { day: "Wed", revenue: 15800 },
-        { day: "Thu", revenue: 19400 },
-        { day: "Fri", revenue: 23500 },
-        { day: "Sat", revenue: 28400 },
-        { day: "Sun", revenue: 24100 },
-      ],
+      monthlyGrowth: Object.keys(monthlyRevMap)
+        .filter(month => monthlyRevMap[month] > 0 || ["Jun","Jul","Aug"].includes(month))
+        .map(month => ({ month, revenue: monthlyRevMap[month] })),
+      dailyRevenue: Object.keys(dailyRevMap).map(day => ({ day, revenue: dailyRevMap[day] })),
     };
 
     const sellerRows = Object.values(sellerMap).map((s) => ({
@@ -841,8 +875,8 @@ export const getFinancialAnalyticsAndSettlements = async (req, res) => {
           count: sellerRows.length,
         },
         completedPayouts: {
-          amount: 485000,
-          count: 54,
+          amount: 0,
+          count: 0,
         },
         holdBalance: {
           amount: sellerRows.reduce((sum, r) => sum + r.holdAmount, 0),

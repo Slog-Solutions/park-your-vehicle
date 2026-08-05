@@ -27,6 +27,7 @@ import { swaggerSpec } from './swagger.js';
 // Cron jobs
 import { startBookingReminderCron, startBbpsSyncCron, startRechargeSyncCron } from './jobs/index.js';
 import { startOrphanPaymentWorker } from './workers/orphanPaymentWorker.js';
+import { startAbandonedBookingWorker } from './workers/abandonedBookingWorker.js';
 
 // Middleware
 import { protect } from './middlewares/auth.js';
@@ -545,4 +546,10 @@ try {
   startOrphanPaymentWorker();
 } catch (e) {
   console.error('[Cron] Failed to start orphan payment worker:', e.message);
+}
+
+try {
+  startAbandonedBookingWorker();
+} catch (e) {
+  console.error('[Cron] Failed to start abandoned booking worker:', e.message);
 }
