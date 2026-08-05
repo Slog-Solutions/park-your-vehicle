@@ -1022,7 +1022,7 @@ export default function VehicleDetails() {
                       )}
                       {feePreview.gstAmount > 0 && (
                         <div className="flex justify-between text-[10px]" style={{ color: '#6B7280' }}>
-                          <span>GST (18%)</span>
+                          <span>GST</span>
                           <span className="font-semibold" style={{ color: DARK }}>₹{feePreview.gstAmount.toFixed(2)}</span>
                         </div>
                       )}

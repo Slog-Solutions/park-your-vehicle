@@ -1547,7 +1547,7 @@ export default function PaymentDetail() {
                 cell: (item) => `₹${item.totalPrice?.toFixed(2) || "0.00"}`,
               },
               {
-                header: "GST (18%)",
+                header: "GST",
                 accessorKey: "gstAmount",
                 align: "right",
                 cell: (item) =>

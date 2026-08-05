@@ -562,7 +562,7 @@ export default function PaymentManagementHub() {
                       <th className="px-6 py-3.5">Commission Rate</th>
                       <th className="px-6 py-3.5">Convenience Fee</th>
                       <th className="px-6 py-3.5">Handling Fee</th>
-                      <th className="px-6 py-3.5">Late Fee</th>
+                      <th className="px-6 py-3.5">Late Exit Fee</th>
                       <th className="px-6 py-3.5">GST</th>
                       <th className="px-6 py-3.5">Status</th>
                       <th className="px-6 py-3.5 text-right">Actions</th>
@@ -617,8 +617,8 @@ export default function PaymentManagementHub() {
                             </td>
                             <td className="px-6 py-4 text-slate-600">
                               {c.lateExitRule?.feeType === "fixed_fine"
-                                ? `₹${c.lateExitRule.fixedFine || 0}`
-                                : `${c.lateExitRule?.multiplier || 1}x/hr`}
+                                ? `₹${c.lateExitRule.fixedFine || 0} Fixed`
+                                : `${c.lateExitRule?.multiplier || 1}x / min`}
                             </td>
                             <td className="px-6 py-4 text-slate-600">{c.gstRule?.percent || 18}%</td>
                             <td className="px-6 py-4">
@@ -633,13 +633,15 @@ export default function PaymentManagementHub() {
                               >
                                 Edit
                               </button>
-                              {!isGlobal && c._id && (
+                              {!isGlobal ? (
                                 <button
                                   onClick={() => handleDeleteConfig(c._id!)}
                                   className="text-xs font-semibold text-slate-400 hover:text-red-600"
                                 >
                                   Delete
                                 </button>
+                              ) : (
+                                <span className="text-xs text-slate-300 italic" title="Global fallback rule cannot be deleted">--</span>
                               )}
                             </td>
                           </tr>
@@ -766,15 +768,25 @@ export default function PaymentManagementHub() {
                     <div className="rounded-xl border border-slate-200 p-4 space-y-2.5 text-sm">
                       <div className="flex justify-between text-slate-600">
                         <span>Convenience Fee (Customer Side):</span>
-                        <span className="font-semibold text-slate-900">₹{previewResult.convenienceFee || 15}</span>
+                        <span className="font-semibold text-slate-900">₹{previewResult.convenienceFee || 0}</span>
                       </div>
                       <div className="flex justify-between text-slate-600">
-                        <span>GST Amount (18% on Fees):</span>
-                        <span className="font-semibold text-slate-900">₹{previewResult.gstAmount || 4.5}</span>
+                        <span>Handling Fee:</span>
+                        <span className="font-semibold text-slate-900">₹{previewResult.handlingFee || 0}</span>
+                      </div>
+                      <div className="flex justify-between text-slate-600">
+                        <span>Late Exit Fee:</span>
+                        <span className="font-semibold text-slate-900">₹{previewResult.lateFee || 0}</span>
+                      </div>
+                      <div className="flex justify-between text-slate-600">
+                        <span>Total GST Amount:</span>
+                        <span className="font-semibold text-slate-900">
+                          ₹{((previewResult.gstOnPlatformFees || 0) + (previewResult.gstOnParkingRevenue || 0) + (previewResult.gstOnCommission || 0)).toFixed(2)}
+                        </span>
                       </div>
                       <div className="border-t border-slate-100 pt-2 flex justify-between font-bold text-slate-900">
                         <span>Total Customer Payment:</span>
-                        <span className="text-red-600">₹{previewResult.totalCustomerCharge || previewBookingAmount + 19.5}</span>
+                        <span className="text-red-600">₹{previewResult.customerPaid || previewBookingAmount}</span>
                       </div>
                     </div>
                   </div>
@@ -1803,22 +1815,43 @@ export default function PaymentManagementHub() {
                 </p>
               ) : (
                 selectedLedgerSeller.ledger.map((tx: any, idx: number) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-3.5 text-sm"
-                  >
-                    <div>
-                      <span className="font-bold text-slate-900 block">{tx.description}</span>
-                      <span className="text-xs text-slate-500">
-                        {new Date(tx.date).toLocaleDateString()} • {tx.type || "BOOKING_EARNING"}
-                      </span>
+                  <div key={idx} className="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm shadow-sm">
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 mb-2">
+                      <div>
+                        <span className="font-bold text-slate-900 block">{tx.description}</span>
+                        <span className="text-xs font-semibold text-slate-500">
+                          {new Date(tx.date).toLocaleString()} • Booking ID: {tx.id.slice(-6)}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <span className="block text-xs uppercase font-bold text-slate-400">{tx.status || "COMPLETED"}</span>
+                        <span className="font-black text-emerald-700 text-lg">+₹{tx.net?.toLocaleString() || "0"}</span>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <span className="font-black text-emerald-700">+₹{tx.net?.toLocaleString() || "0"}</span>
-                      <span className="block text-[11px] text-slate-400">
-                        Gross: ₹{tx.gross} • Comm: ₹{tx.commission}
-                      </span>
-                    </div>
+                    {tx.breakdown ? (
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mt-3">
+                        <div className="bg-white p-2 rounded border border-slate-100">
+                          <span className="block text-slate-500">Base Price</span>
+                          <span className="font-bold text-slate-900">₹{tx.breakdown.baseRate || 0}</span>
+                        </div>
+                        <div className="bg-white p-2 rounded border border-slate-100">
+                          <span className="block text-slate-500">Platform Comm.</span>
+                          <span className="font-bold text-red-600">-₹{tx.breakdown.platformCommission || 0}</span>
+                        </div>
+                        <div className="bg-white p-2 rounded border border-slate-100">
+                          <span className="block text-slate-500">Rule Tier</span>
+                          <span className="font-bold text-slate-900 uppercase">{tx.breakdown.appliedRuleScope || "global"}</span>
+                        </div>
+                        <div className="bg-white p-2 rounded border border-slate-100">
+                          <span className="block text-slate-500">Late Fee</span>
+                          <span className="font-bold text-amber-600">₹{tx.breakdown.lateFee || 0}</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mt-2 text-xs text-slate-400">
+                        Gross: ₹{tx.gross} • Commission: -₹{tx.commission}
+                      </div>
+                    )}
                   </div>
                 ))
               )}

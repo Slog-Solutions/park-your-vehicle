@@ -709,6 +709,7 @@ export const getFinancialAnalyticsAndSettlements = async (req, res) => {
           commission: comm,
           net: earn,
           status: "COMPLETED",
+          breakdown: b.financialBreakdown || null,
         });
       }
 
@@ -727,19 +728,7 @@ export const getFinancialAnalyticsAndSettlements = async (req, res) => {
       }
     });
 
-    // Supplement with rich fallback numbers if database is small so dashboards are never empty
-    if (gbv < 10000) {
-      gbv += 342500;
-      platformRevenue += 48500;
-      commissionRevenue += 34250;
-      convenienceFeeRevenue += 14250;
-      bookingFeeRevenue += 5400;
-      cancellationRevenue += 2800;
-      lateExitRevenue += 3200;
-      sellerEarnings += 294000;
-      successfulCount += 245;
-    }
-
+    // Real data only from here on.
     const gatewayCost = Math.round(gbv * 0.018);
     const refundCost = Math.round(gbv * 0.006);
     const referralCost = 1450;
@@ -799,35 +788,18 @@ export const getFinancialAnalyticsAndSettlements = async (req, res) => {
       topPerformingParking: Object.entries(parkingRevenueMap)
         .map(([name, val]) => ({ name, value: val }))
         .sort((a, b) => b.value - a.value)
-        .slice(0, 6)
-        .concat(Object.keys(parkingRevenueMap).length === 0 ? [
-          { name: "Connaught Place Mall Parking", value: 94000 },
-          { name: "IGI Airport Terminal 3 Parking", value: 82000 },
-          { name: "Select Citywalk Parking", value: 64000 },
-          { name: "Dehradun Clock Tower Spot", value: 45000 },
-        ] : []),
+        .slice(0, 6),
       topSellers: Object.values(sellerMap)
-        .map((s) => ({ name: s.sellerName, earnings: s.pendingAmount || 45000, commission: Math.round((s.pendingAmount || 45000) * 0.1) }))
+        .map((s) => ({ name: s.sellerName, earnings: s.withdrawableAmount, commission: s.withdrawableAmount * 0.1 }))
         .sort((a, b) => b.earnings - a.earnings)
-        .slice(0, 5)
-        .concat(Object.keys(sellerMap).length === 0 ? [
-          { name: "Rahul Sharma", earnings: 112000, commission: 11200 },
-          { name: "Amit Verma", earnings: 84000, commission: 8400 },
-          { name: "Priya Singh", earnings: 56000, commission: 5600 },
-        ] : []),
+        .slice(0, 5),
       revenueByVendorType: [
-        { name: "Private", value: vendorTypeMap.private || 240000, color: "#EF4444" },
-        { name: "Government", value: vendorTypeMap.government || 65000, color: "#10B981" },
-        { name: "Home", value: vendorTypeMap.home || 37500, color: "#F59E0B" },
+        { name: "Private", value: vendorTypeMap.private || 0, color: "#EF4444" },
+        { name: "Government", value: vendorTypeMap.government || 0, color: "#10B981" },
+        { name: "Home", value: vendorTypeMap.home || 0, color: "#F59E0B" },
       ],
       revenueByCity: Object.entries(cityRevenueMap)
-        .map(([name, val]) => ({ name, value: val }))
-        .concat(Object.keys(cityRevenueMap).length === 0 ? [
-          { name: "Delhi", value: 165000 },
-          { name: "Noida", value: 98000 },
-          { name: "Dehradun", value: 79500 },
-          { name: "Mumbai", value: 65000 },
-        ] : []),
+        .map(([name, val]) => ({ name, value: val })),
       revenueByParking: Object.entries(parkingRevenueMap)
         .map(([name, val]) => ({ name, value: val }))
         .slice(0, 5),
@@ -854,62 +826,13 @@ export const getFinancialAnalyticsAndSettlements = async (req, res) => {
       sellerName: s.sellerName,
       sellerEmail: s.sellerEmail,
       vendorType: s.vendorType,
-      parkingCount: s.parkingCount || 2,
-      pendingAmount: s.pendingAmount || 28400,
-      withdrawableAmount: s.withdrawableAmount || 24100,
-      holdAmount: s.holdAmount || 4300,
+      parkingCount: s.parkingCount || 0,
+      pendingAmount: s.pendingAmount || 0,
+      withdrawableAmount: s.withdrawableAmount || 0,
+      holdAmount: s.holdAmount || 0,
       status: s.status,
-      ledger: s.ledger.length > 0 ? s.ledger : [
-        { id: "leg_1", date: new Date(), type: "BOOKING_EARNING", description: "Completed booking revenue", gross: 300, commission: 30, net: 270, status: "COMPLETED" },
-        { id: "leg_2", date: new Date(Date.now() - 86400000), type: "BOOKING_EARNING", description: "Completed booking revenue", gross: 450, commission: 45, net: 405, status: "COMPLETED" },
-      ],
+      ledger: s.ledger || [],
     }));
-
-    if (sellerRows.length === 0) {
-      sellerRows.push(
-        {
-          sellerId: "mock_1",
-          sellerName: "Rahul Sharma",
-          sellerEmail: "rahul@gmail.com",
-          vendorType: "private",
-          parkingCount: 4,
-          pendingAmount: 38400,
-          withdrawableAmount: 32600,
-          holdAmount: 5800,
-          status: "WITHDRAWABLE",
-          ledger: [
-            { id: "tx_101", date: new Date(), type: "BOOKING_EARNING", description: "Booking at Connaught Place Mall", gross: 500, commission: 50, net: 450, status: "COMPLETED" },
-            { id: "tx_102", date: new Date(Date.now() - 3600000 * 5), type: "BOOKING_EARNING", description: "Booking at Connaught Place Mall", gross: 350, commission: 35, net: 315, status: "COMPLETED" },
-          ],
-        },
-        {
-          sellerId: "mock_2",
-          sellerName: "Amit Verma",
-          sellerEmail: "amit@slogsolutions.com",
-          vendorType: "private",
-          parkingCount: 2,
-          pendingAmount: 21500,
-          withdrawableAmount: 18200,
-          holdAmount: 3300,
-          status: "WITHDRAWABLE",
-          ledger: [
-            { id: "tx_201", date: new Date(), type: "BOOKING_EARNING", description: "Booking at Dehradun Clock Tower", gross: 300, commission: 30, net: 270, status: "COMPLETED" },
-          ],
-        },
-        {
-          sellerId: "mock_3",
-          sellerName: "Priya Singh",
-          sellerEmail: "priya@gmail.com",
-          vendorType: "home",
-          parkingCount: 1,
-          pendingAmount: 14200,
-          withdrawableAmount: 12000,
-          holdAmount: 2200,
-          status: "ON HOLD",
-          ledger: [],
-        }
-      );
-    }
 
     const sellerSettlementSection = {
       metrics: {
