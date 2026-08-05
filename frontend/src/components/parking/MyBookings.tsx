@@ -1811,7 +1811,6 @@ const MyBookings: React.FC = () => {
     }
 
     return () => {
-      mounted = false;
       try {
         if (socketRef.current) socketRef.current.disconnect();
       } catch (e) { }

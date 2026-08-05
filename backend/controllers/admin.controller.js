@@ -515,9 +515,13 @@ export const upsertRevenueConfig = async (req, res) => {
       filter = { scope: "parking_space", parkingSpaceId };
     }
 
+    const updateData = { ...req.body };
+    // Clean up legacy flat field to avoid schema pollution
+    delete updateData.gstPercent;
+
     const updated = await RevenueConfig.findOneAndUpdate(
       filter,
-      { $set: req.body },
+      { $set: updateData },
       { new: true, upsert: true, setDefaultsOnInsert: true }
     );
 

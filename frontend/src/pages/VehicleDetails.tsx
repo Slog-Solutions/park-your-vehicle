@@ -601,6 +601,48 @@ export default function VehicleDetails() {
   const [isBooking, setIsBooking] = useState(false);
   const isBookingRef = useRef(false); // synchronous guard against double-submit
 
+  // ── Fee Preview: fetch full breakdown so HoldModal & Estimated Total show the real amount ──
+  const [feePreview, setFeePreview] = useState<{
+    baseAmount: number;
+    convenienceFee: number;
+    handlingFee: number;
+    gstAmount: number;
+    totalAmount: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!spaceId || !startDT || !endDT || !selectedVehicle) {
+      setFeePreview(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${import.meta.env.VITE_BASE_URL}/api/payment/preview-fee`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${localStorage.getItem('token')}`,
+          },
+          body: JSON.stringify({
+            parkingSpaceId: spaceId,
+            vehicleType: normalizeVehicleType(selectedVehicle),
+            durationType,
+            startTime: startDT.toISOString(),
+            endTime: endDT.toISOString(),
+          }),
+        });
+        if (!cancelled && res.ok) {
+          const json = await res.json();
+          if (json.success && json.data) setFeePreview(json.data);
+        }
+      } catch {
+        // Silently ignore — fallback to calculatedTotal
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [spaceId, startDT?.getTime(), endDT?.getTime(), selectedVehicle?._id, durationType]);
+
   const handleHoldSlot = async () => {
     if (!validateForm() || !startDT || !endDT) return;
     setLoading(true);
@@ -951,11 +993,41 @@ export default function VehicleDetails() {
 
               {startDT && endDT && <DurationPreview startDT={startDT} endDT={endDT} />}
 
-              {calculatedTotal != null && (
-                <div className="flex items-center justify-between rounded-[12px] px-4 py-2.5"
+              {(feePreview || calculatedTotal != null) && (
+                <div className="rounded-[12px] px-4 py-2.5"
                      style={{ backgroundColor: 'rgba(220,38,38,0.06)', border: '1px solid rgba(220,38,38,0.15)' }}>
-                  <span className="text-[12px] font-medium" style={{ color: '#B91C1C' }}>Estimated Total</span>
-                  <span className="text-[14px] font-black" style={{ color: RED }}>₹{Number(calculatedTotal).toFixed(2)}</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12px] font-medium" style={{ color: '#B91C1C' }}>Estimated Total</span>
+                    <span className="text-[14px] font-black" style={{ color: RED }}>
+                      ₹{feePreview ? feePreview.totalAmount.toFixed(2) : Number(calculatedTotal).toFixed(2)}
+                    </span>
+                  </div>
+                  {feePreview && (
+                    <div className="mt-1.5 pt-1.5 space-y-0.5" style={{ borderTop: '1px dashed rgba(220,38,38,0.15)' }}>
+                      <div className="flex justify-between text-[10px]" style={{ color: '#6B7280' }}>
+                        <span>Parking price</span>
+                        <span className="font-semibold" style={{ color: DARK }}>₹{feePreview.baseAmount.toFixed(2)}</span>
+                      </div>
+                      {feePreview.convenienceFee > 0 && (
+                        <div className="flex justify-between text-[10px]" style={{ color: '#6B7280' }}>
+                          <span>Convenience fee</span>
+                          <span className="font-semibold" style={{ color: '#16a34a' }}>₹{feePreview.convenienceFee.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {feePreview.handlingFee > 0 && (
+                        <div className="flex justify-between text-[10px]" style={{ color: '#6B7280' }}>
+                          <span>Handling fee</span>
+                          <span className="font-semibold" style={{ color: '#16a34a' }}>₹{feePreview.handlingFee.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {feePreview.gstAmount > 0 && (
+                        <div className="flex justify-between text-[10px]" style={{ color: '#6B7280' }}>
+                          <span>GST (18%)</span>
+                          <span className="font-semibold" style={{ color: DARK }}>₹{feePreview.gstAmount.toFixed(2)}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1085,7 +1157,7 @@ export default function VehicleDetails() {
         onClose={cancelHoldSlot}
         onConfirm={executeBooking}
         vehicleName={`${selectedVehicle?.make} ${selectedVehicle?.model}`}
-        amount={Number(calculatedTotal)}
+        amount={feePreview ? feePreview.totalAmount : Number(calculatedTotal)}
         isSubmitting={isBooking}
         holdStartedAt={holdStartedAt || undefined}
       />

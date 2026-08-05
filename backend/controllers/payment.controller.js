@@ -1681,7 +1681,7 @@ export const chargeFee = async (req, res) => {
     }
 
     const totalFees = breakdown.convenienceFee + breakdown.handlingFee + breakdown.lateFee;
-    const gstAmount = breakdown.gstOnPlatformFees + breakdown.gstOnParkingRevenue;
+    const gstAmount = breakdown.gstOnPlatformFees + breakdown.gstOnParkingRevenue + (breakdown.gstOnCommission || 0);
 
     return res.status(200).json({
       success: true,
@@ -1728,6 +1728,59 @@ export const chargeFee = async (req, res) => {
       success: false,
       message: "Server error",
     });
+  }
+};
+
+/**
+ * POST /api/payment/preview-fee
+ * Returns the full fee breakdown (base, fees, GST, total) for a booking
+ * BEFORE the booking is created. Used by the frontend to show accurate
+ * pricing on the confirmation dialog.
+ */
+export const previewFee = async (req, res) => {
+  try {
+    const { parkingSpaceId, vehicleType, durationType, startTime, endTime } = req.body;
+
+    if (!parkingSpaceId || !startTime || !endTime) {
+      return res.status(400).json({
+        success: false,
+        message: "parkingSpaceId, startTime, endTime are required",
+      });
+    }
+
+    const parking = await ParkingSpace.findById(parkingSpaceId);
+    if (!parking) {
+      return res.status(404).json({ success: false, message: "Parking not found" });
+    }
+
+    const breakdown = await calculateBookingBreakdown({
+      parkingSpaceId,
+      vendorId: parking.owner || null,
+      vehicleType: vehicleType || 'car',
+      durationType: durationType || 'hourly',
+      startTime: new Date(startTime),
+      endTime: new Date(endTime),
+      passType: null,
+      coupon: null,
+      isOverdue: false,
+    });
+
+    const totalFees = breakdown.convenienceFee + breakdown.handlingFee + breakdown.lateFee;
+    const gstAmount = breakdown.gstOnPlatformFees + breakdown.gstOnParkingRevenue + (breakdown.gstOnCommission || 0);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        baseAmount: Number(breakdown.baseRate.toFixed(2)),
+        convenienceFee: Number(breakdown.convenienceFee.toFixed(2)),
+        handlingFee: Number(breakdown.handlingFee.toFixed(2)),
+        gstAmount: Number(gstAmount.toFixed(2)),
+        totalAmount: Number(breakdown.customerPaid.toFixed(2)),
+      },
+    });
+  } catch (err) {
+    console.error("preview-fee error:", err);
+    return res.status(500).json({ success: false, message: "Server error" });
   }
 };
 

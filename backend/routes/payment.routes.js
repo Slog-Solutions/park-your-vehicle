@@ -23,6 +23,7 @@ router.get('/details', protect, paymentController.getPaymentDetails);
 router.post('/create-buyer-qr', protect, paymentController.createBuyerQr);
 router.post('/create-fine-qr', protect, paymentController.createFineQr);
 router.post('/charge-fee', protect, paymentController.chargeFee);
+router.post('/preview-fee', protect, paymentController.previewFee);
 router.get('/admin/payments', protect, superAdminOnly, paymentController.getAdminPayments);
 router.get('/admin/captains', protect, superAdminOnly, paymentController.getAdminCaptains);
 router.get('/invoice/:bookingId', protect, paymentController.getInvoice);

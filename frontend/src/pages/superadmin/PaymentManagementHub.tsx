@@ -30,7 +30,21 @@ type RevenueConfigDoc = {
   parkingSpaceId?: string | null;
   commissionRule: RuleItem;
   convenienceFeeRule: RuleItem;
-  gstPercent: number;
+  handlingFeeRule?: RuleItem;
+  gstRule?: {
+    percent: number;
+    appliesTo: {
+      parkingRevenue: boolean;
+      platformFees: boolean;
+      commission: boolean;
+    };
+  };
+  lateExitRule?: {
+    graceMinutes: number;
+    feeType: "hourly_multiplier" | "fixed_fine";
+    multiplier: number;
+    fixedFine: number;
+  };
   withdrawalRule?: WithdrawalRule;
   cancellationRules?: {
     enabled: boolean;
@@ -83,7 +97,14 @@ export default function PaymentManagementHub() {
   const [formCommissionValue, setFormCommissionValue] = useState<number>(10);
   const [formConvenienceFeeType, setFormConvenienceFeeType] = useState<"fixed" | "percentage">("fixed");
   const [formConvenienceFeeValue, setFormConvenienceFeeValue] = useState<number>(15);
+  const [formHandlingFeeType, setFormHandlingFeeType] = useState<"fixed" | "percentage">("fixed");
+  const [formHandlingFeeValue, setFormHandlingFeeValue] = useState<number>(0);
   const [formGstPercent, setFormGstPercent] = useState<number>(18);
+  const [formGstAppliesTo, setFormGstAppliesTo] = useState({ parkingRevenue: false, platformFees: true, commission: true });
+  const [formLateExitGraceMinutes, setFormLateExitGraceMinutes] = useState<number>(0);
+  const [formLateExitFeeType, setFormLateExitFeeType] = useState<"hourly_multiplier" | "fixed_fine">("hourly_multiplier");
+  const [formLateExitMultiplier, setFormLateExitMultiplier] = useState<number>(1);
+  const [formLateExitFixedFine, setFormLateExitFixedFine] = useState<number>(0);
   const [formHoldHours, setFormHoldHours] = useState<number>(48);
 
   // Rule Preview Test Bench State
@@ -179,7 +200,14 @@ export default function PaymentManagementHub() {
       setFormCommissionValue(cfg.commissionRule?.value || 10);
       setFormConvenienceFeeType(cfg.convenienceFeeRule?.type === "percentage" ? "percentage" : "fixed");
       setFormConvenienceFeeValue(cfg.convenienceFeeRule?.value || 15);
-      setFormGstPercent(cfg.gstPercent || 18);
+      setFormHandlingFeeType(cfg.handlingFeeRule?.type === "percentage" ? "percentage" : "fixed");
+      setFormHandlingFeeValue(cfg.handlingFeeRule?.value || 0);
+      setFormGstPercent(cfg.gstRule?.percent || 18);
+      setFormGstAppliesTo(cfg.gstRule?.appliesTo || { parkingRevenue: false, platformFees: true, commission: true });
+      setFormLateExitGraceMinutes(cfg.lateExitRule?.graceMinutes || 0);
+      setFormLateExitFeeType(cfg.lateExitRule?.feeType === "fixed_fine" ? "fixed_fine" : "hourly_multiplier");
+      setFormLateExitMultiplier(cfg.lateExitRule?.multiplier || 1);
+      setFormLateExitFixedFine(cfg.lateExitRule?.fixedFine || 0);
       setFormHoldHours(cfg.withdrawalRule?.holdPeriodHours || 48);
     } else {
       setEditingConfig(null);
@@ -190,7 +218,14 @@ export default function PaymentManagementHub() {
       setFormCommissionValue(10);
       setFormConvenienceFeeType("fixed");
       setFormConvenienceFeeValue(15);
+      setFormHandlingFeeType("fixed");
+      setFormHandlingFeeValue(0);
       setFormGstPercent(18);
+      setFormGstAppliesTo({ parkingRevenue: false, platformFees: true, commission: true });
+      setFormLateExitGraceMinutes(0);
+      setFormLateExitFeeType("hourly_multiplier");
+      setFormLateExitMultiplier(1);
+      setFormLateExitFixedFine(0);
       setFormHoldHours(48);
     }
     setIsModalOpen(true);
@@ -203,7 +238,14 @@ export default function PaymentManagementHub() {
         scope: formScope,
         commissionRule: { type: formCommissionType, value: Number(formCommissionValue) },
         convenienceFeeRule: { type: formConvenienceFeeType, value: Number(formConvenienceFeeValue) },
-        gstPercent: Number(formGstPercent),
+        handlingFeeRule: { type: formHandlingFeeType, value: Number(formHandlingFeeValue) },
+        gstRule: { percent: Number(formGstPercent), appliesTo: formGstAppliesTo },
+        lateExitRule: {
+          graceMinutes: Number(formLateExitGraceMinutes),
+          feeType: formLateExitFeeType,
+          multiplier: Number(formLateExitMultiplier),
+          fixedFine: Number(formLateExitFixedFine)
+        },
         withdrawalRule: {
           holdPeriodHours: Number(formHoldHours),
           minWithdrawalAmount: 100,
@@ -519,6 +561,8 @@ export default function PaymentManagementHub() {
                       <th className="px-6 py-3.5">Target Scope Name</th>
                       <th className="px-6 py-3.5">Commission Rate</th>
                       <th className="px-6 py-3.5">Convenience Fee</th>
+                      <th className="px-6 py-3.5">Handling Fee</th>
+                      <th className="px-6 py-3.5">Late Fee</th>
                       <th className="px-6 py-3.5">GST</th>
                       <th className="px-6 py-3.5">Status</th>
                       <th className="px-6 py-3.5 text-right">Actions</th>
@@ -527,7 +571,7 @@ export default function PaymentManagementHub() {
                   <tbody className="divide-y divide-slate-100 text-sm">
                     {configs.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-6 py-8 text-center text-slate-500">
+                        <td colSpan={9} className="px-6 py-8 text-center text-slate-500">
                           No custom revenue rules found. The default 10% global commission applies.
                         </td>
                       </tr>
@@ -566,7 +610,17 @@ export default function PaymentManagementHub() {
                                 ? `${c.convenienceFeeRule.value}%`
                                 : `₹${c.convenienceFeeRule?.value || 15}`}
                             </td>
-                            <td className="px-6 py-4 text-slate-600">{c.gstPercent || 18}%</td>
+                            <td className="px-6 py-4 text-slate-600">
+                              {c.handlingFeeRule?.type === "percentage"
+                                ? `${c.handlingFeeRule.value}%`
+                                : `₹${c.handlingFeeRule?.value || 0}`}
+                            </td>
+                            <td className="px-6 py-4 text-slate-600">
+                              {c.lateExitRule?.feeType === "fixed_fine"
+                                ? `₹${c.lateExitRule.fixedFine || 0}`
+                                : `${c.lateExitRule?.multiplier || 1}x/hr`}
+                            </td>
+                            <td className="px-6 py-4 text-slate-600">{c.gstRule?.percent || 18}%</td>
                             <td className="px-6 py-4">
                               <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
                                 Active
@@ -1584,16 +1638,114 @@ export default function PaymentManagementHub() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500">Handling Fee</label>
+                  <div className="mt-1 flex">
+                    <select
+                      value={formHandlingFeeType}
+                      onChange={(e) => setFormHandlingFeeType(e.target.value as any)}
+                      className="rounded-l-xl border border-r-0 border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-700"
+                    >
+                      <option value="fixed">₹</option>
+                      <option value="percentage">%</option>
+                    </select>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={formHandlingFeeValue}
+                      onChange={(e) => setFormHandlingFeeValue(Number(e.target.value))}
+                      className="w-full rounded-r-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900 focus:border-red-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
                   <label className="block text-xs font-bold uppercase text-slate-500">GST Percent (%)</label>
                   <input
                     type="number"
                     value={formGstPercent}
                     onChange={(e) => setFormGstPercent(Number(e.target.value))}
                     className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-semibold text-slate-900 focus:border-red-600 focus:outline-none"
-                  >
-                  </input>
+                  />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500">GST Applies To</label>
+                <div className="mt-1 flex gap-4 text-sm font-medium text-slate-700">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formGstAppliesTo.platformFees}
+                      onChange={(e) => setFormGstAppliesTo({ ...formGstAppliesTo, platformFees: e.target.checked })}
+                      className="rounded text-red-600 focus:ring-red-600"
+                    />
+                    Platform Fees
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formGstAppliesTo.commission}
+                      onChange={(e) => setFormGstAppliesTo({ ...formGstAppliesTo, commission: e.target.checked })}
+                      className="rounded text-red-600 focus:ring-red-600"
+                    />
+                    Commission
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formGstAppliesTo.parkingRevenue}
+                      onChange={(e) => setFormGstAppliesTo({ ...formGstAppliesTo, parkingRevenue: e.target.checked })}
+                      className="rounded text-red-600 focus:ring-red-600"
+                    />
+                    Parking Revenue
+                  </label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
                 <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500">Late Grace (Mins)</label>
+                  <input
+                    type="number"
+                    value={formLateExitGraceMinutes}
+                    onChange={(e) => setFormLateExitGraceMinutes(Number(e.target.value))}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900 focus:border-red-600 focus:outline-none"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-bold uppercase text-slate-500">Late Exit Fee</label>
+                  <div className="mt-1 flex">
+                    <select
+                      value={formLateExitFeeType}
+                      onChange={(e) => setFormLateExitFeeType(e.target.value as any)}
+                      className="rounded-l-xl border border-r-0 border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-700"
+                    >
+                      <option value="hourly_multiplier">Multiplier / Hr</option>
+                      <option value="fixed_fine">Fixed Fine</option>
+                    </select>
+                    {formLateExitFeeType === "hourly_multiplier" ? (
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={formLateExitMultiplier}
+                        onChange={(e) => setFormLateExitMultiplier(Number(e.target.value))}
+                        placeholder="e.g. 1.5x"
+                        className="w-full rounded-r-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900 focus:border-red-600 focus:outline-none"
+                      />
+                    ) : (
+                      <input
+                        type="number"
+                        value={formLateExitFixedFine}
+                        onChange={(e) => setFormLateExitFixedFine(Number(e.target.value))}
+                        placeholder="e.g. ₹50"
+                        className="w-full rounded-r-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900 focus:border-red-600 focus:outline-none"
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div>
                   <label className="block text-xs font-bold uppercase text-slate-500">Hold Period (Hours)</label>
                   <input
                     type="number"
@@ -1602,7 +1754,6 @@ export default function PaymentManagementHub() {
                     className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-semibold text-slate-900 focus:border-red-600 focus:outline-none"
                   />
                 </div>
-              </div>
 
               <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
                 <button
