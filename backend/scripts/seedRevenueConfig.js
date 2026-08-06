@@ -84,6 +84,7 @@ const SEED_DATA = [
       feeType: 'hourly_multiplier',
       multiplier: 1.5,
       fixedFine: 100,
+      autoCompleteAfterHours: 24,
     },
     withdrawalRule: {
       holdPeriodHours: 48,

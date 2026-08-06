@@ -4,6 +4,8 @@ import Razorpay from 'razorpay';
 import axios from 'axios';
 import Booking from '../models/Booking.js';
 import BookedSlot from '../models/BookedSlot.js';
+import PartnerClient from '../models/PartnerClient.js';
+import { calculateCancellationBreakdown } from './revenue.service.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import User from '../models/User.js';
 import PartnerIdempotency from '../models/PartnerIdempotency.js';
@@ -631,31 +633,24 @@ export const cancelPartnerBooking = async ({ partner, bookingId }) => {
     if (!isNaN(startTs))
       hoursUntilStart = (startTs - Date.now()) / (1000 * 60 * 60);
   }
-  if (hoursUntilStart <= 1) {
-    const error = new Error(
-      'Cancellation not allowed within 1 hour of start time'
-    );
-    error.status = 400;
-    throw error;
-  }
+  // We no longer block cancellation within 1 hour here; the revenue config handles retention tiers.
+  const cancelBreakdown = await calculateCancellationBreakdown({
+    booking,
+    cancelledByRole: 'system',
+    cancelReason: 'system' // or partner_cancellation
+  });
 
-  const computeCancelRefundPercent = (hrs) => {
-    if (hrs > 3) return 60;
-    if (hrs > 2) return 40;
-    if (hrs > 1) return 10;
-    return 0;
-  };
+  const refundPercent = cancelBreakdown.refundPercent;
+  const refundAmount = cancelBreakdown.refundAmount;
 
-  const refundPercent = computeCancelRefundPercent(hoursUntilStart);
-  const paidAmount = Number(booking.totalPrice || 0);
-  const refundAmount = Number((paidAmount * (refundPercent / 100)).toFixed(2));
-
+  booking.cancelReason = 'system';
   booking.status = 'cancelled';
   booking.cancelledAt = new Date();
   booking.refund = {
     percent: refundPercent,
     amount: refundAmount,
     processedAt: null,
+    reason: 'system'
   };
   await booking.save();
 

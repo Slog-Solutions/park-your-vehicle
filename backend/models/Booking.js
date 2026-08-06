@@ -318,6 +318,22 @@ checkoutReminderSent: {
   },
   cancelReason: {
     type: String,
+    enum: [
+      'user_cancellation',
+      'seller_cancellation',
+      'admin_cancellation',
+      'no_show',
+      'no_checkout',
+      'payment_expired',
+      'slot_expired_before_payment',
+      'system',
+      null
+    ],
+    default: null,
+  },
+  completionReason: {
+    type: String,
+    enum: ['normal_checkout', 'force_checkout', 'auto_complete_overdue', 'pass_expired', null],
     default: null,
   },
   refund: {

@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import Booking from '../models/Booking.js';
 import { PAYMENT_WINDOW_MS } from '../config/timings.js';
 import { sendNotificationToUser } from '../helpers/notification.helper.js';
+import RevenueConfig from '../models/RevenueConfig.js';
 
 // Main cron job function
 export const startBookingReminderCron = () => {
@@ -15,6 +16,9 @@ export const startBookingReminderCron = () => {
     try {
 
       const now = new Date();
+      const globalConfig = await RevenueConfig.findOne({ scope: 'global' });
+      const autoCompleteHours = globalConfig?.lateExitRule?.autoCompleteAfterHours || 24;
+      const autoCompleteThresholdMinutes = autoCompleteHours * 60;
 
       const bookings = await Booking.find({
         status: { $in: ['accepted', 'active', 'overdue', 'pending'] }
@@ -134,6 +138,7 @@ export const startBookingReminderCron = () => {
         if (booking.paymentStatus === "paid" && booking.status === "accepted" && !booking.startedAt) {
           if (endRemaining <= 0) {
 
+            booking.cancelReason = 'no_show';
             booking.status = "cancelled";
             booking.cancelledAt = new Date();
 
@@ -263,6 +268,46 @@ export const startBookingReminderCron = () => {
               // console.log("Overdue reminder sent:", booking._id, "at", minutesAfterEnd);
             }
           }
+        }
+
+        // =========================
+        // ✅ AUTO COMPLETE OVERDUE BOOKINGS (NO CHECKOUT)
+        // =========================
+        if (booking.status === "overdue" && minutesAfterEnd >= autoCompleteThresholdMinutes) {
+          booking.status = "completed";
+          booking.completedAt = new Date();
+          booking.completionReason = "auto_complete_overdue";
+          await booking.save();
+          
+          console.log(`[Cron] Auto completed overdue booking: ${booking._id}`);
+          
+          await sendNotificationToUser(
+            booking,
+            "Booking Auto-Closed",
+            "Your overdue parking session has been auto-closed."
+          );
+          
+          try {
+            const freshPopulated = await Booking.findById(booking._id)
+              .populate('parkingSpace')
+              .populate('user', 'name email');
+
+            if (global.io) {
+              const userIdStr = freshPopulated.user?._id?.toString() || freshPopulated.user?.toString();
+              if (userIdStr) {
+                global.io.to(`user-${userIdStr}`).to(userIdStr).emit('booking-updated', { booking: freshPopulated });
+              }
+              if (freshPopulated.providerId) {
+                global.io.to(`provider-${freshPopulated.providerId}`).emit('provider-bookings', {
+                  booking: freshPopulated,
+                  type: 'updated',
+                });
+              }
+            }
+          } catch (emitErr) {
+            console.warn('[Cron auto-complete] emit failed', emitErr);
+          }
+          continue;
         }
 
         // =========================

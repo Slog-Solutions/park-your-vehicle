@@ -1579,7 +1579,8 @@ export const deleteById = async (req) => {
     const cancelBreakdown = await calculateCancellationBreakdown({
       booking,
       cancelledByRole: req?.user?.role || 'buyer',
-      cancellationTime: new Date()
+      cancellationTime: new Date(),
+      cancelReason: 'user_cancellation'
     });
     const refundPercent = cancelBreakdown.refundPercent;
     let refundAmount = cancelBreakdown.refundAmount;
@@ -1625,6 +1626,7 @@ export const deleteById = async (req) => {
     booking.status = "cancelled";
     booking.cancelledAt = new Date();
     booking.cancelledBy = requesterId;
+    booking.cancelReason = "user_cancellation";
 
     const refundInitiated = booking.paymentMethod === "razorpay" && booking.paymentStatus === "paid" && refundAmount > 0;
     booking.refund = {

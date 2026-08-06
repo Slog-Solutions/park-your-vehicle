@@ -383,12 +383,14 @@ export async function calculateBookingBreakdown({
  * @param {Object} params.booking          The Booking document
  * @param {string} params.cancelledByRole  'buyer' | 'seller' | 'admin' | 'system'
  * @param {Date}   [params.cancellationTime]
+ * @param {string} [params.cancelReason]   Optional reason string (e.g. 'no_show')
  * @returns {Object} { refundPercent, refundAmount, cancellationFeeRetained, platformRetainFee }
  */
 export async function calculateCancellationBreakdown({
   booking,
   cancelledByRole = 'buyer',
   cancellationTime = new Date(),
+  cancelReason = null,
 }) {
   const vendorType = null; // Resolved from parking below
   let parkingSpaceId = booking.parkingSpace;
@@ -427,25 +429,29 @@ export async function calculateCancellationBreakdown({
     }
   }
 
-  // Resolve applicable refund tier (tiers sorted ascending by hoursBeforeStart)
-  const tiers = (cancellationRules.tiers || [])
-    .sort((a, b) => a.hoursBeforeStart - b.hoursBeforeStart);
-
   let refundPercent = 0;
   let platformRetainFee = 0;
 
-  for (const tier of tiers) {
-    if (hoursUntilStart <= tier.hoursBeforeStart) {
-      refundPercent = tier.refundPercent;
-      platformRetainFee = tier.platformRetainFee || 0;
-      break;
+  if (cancelReason === 'no_show') {
+    refundPercent = cancellationRules.noShowRefundPercent || 0;
+  } else {
+    // Resolve applicable refund tier (tiers sorted ascending by hoursBeforeStart)
+    const tiers = (cancellationRules.tiers || [])
+      .sort((a, b) => a.hoursBeforeStart - b.hoursBeforeStart);
+
+    for (const tier of tiers) {
+      if (hoursUntilStart <= tier.hoursBeforeStart) {
+        refundPercent = tier.refundPercent;
+        platformRetainFee = tier.platformRetainFee || 0;
+        break;
+      }
     }
-  }
-  // If hours exceed all tiers, use the last (most generous) tier
-  if (tiers.length > 0 && hoursUntilStart > tiers[tiers.length - 1].hoursBeforeStart) {
-    const lastTier = tiers[tiers.length - 1];
-    refundPercent = lastTier.refundPercent;
-    platformRetainFee = lastTier.platformRetainFee || 0;
+    // If hours exceed all tiers, use the last (most generous) tier
+    if (tiers.length > 0 && hoursUntilStart > tiers[tiers.length - 1].hoursBeforeStart) {
+      const lastTier = tiers[tiers.length - 1];
+      refundPercent = lastTier.refundPercent;
+      platformRetainFee = lastTier.platformRetainFee || 0;
+    }
   }
 
   // Get the paid amount

@@ -127,6 +127,7 @@ const revenueConfigSchema = new mongoose.Schema({
     },
     multiplier: { type: Number, default: 1 },
     fixedFine: { type: Number, default: 0 },
+    autoCompleteAfterHours: { type: Number, default: 24 },
   },
 
   // ── 6. Withdrawal & Settlement Rules ────────────────────────────

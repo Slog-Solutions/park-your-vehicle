@@ -3,6 +3,7 @@ import { PaymentRecord } from '../models/PaymentRecord.js';
 import Booking from '../models/Booking.js';
 import Razorpay from 'razorpay';
 import dotenv from 'dotenv';
+import { isRefundEligible } from '../helpers/refundPolicy.helper.js';
 
 dotenv.config();
 
@@ -77,6 +78,11 @@ const refundOrphan = async (booking, capturedPayment, reasonBookingId) => {
     // These pending refunds are followed up via the admin refund panel instead.
     if (booking?.refund && (booking.refund.razorpayRefundId || ['pending', 'processed'].includes(booking.refund.status))) {
       console.log(`[Reconciler] skip orphan refund for ${capturedPayment.id} — refund already initiated on booking ${booking._id}`);
+      return;
+    }
+
+    if (booking && !isRefundEligible(booking)) {
+      console.log(`[Reconciler] skip orphan refund for ${capturedPayment.id} — booking is marked as non-refundable (cancelReason: ${booking.cancelReason})`);
       return;
     }
 
