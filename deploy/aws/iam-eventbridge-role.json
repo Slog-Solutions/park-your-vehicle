@@ -1,0 +1,28 @@
+{
+  "Comment": [
+    "Permissions for the EventBridge target role (parkfinder-prod-eventbridge-role).",
+    "Its only job is to start the rollout automation when config-version changes.",
+    "It cannot touch instances, the ALB, or Parameter Store directly.",
+    "Trust policy: iam-eventbridge-trust.json."
+  ],
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "StartTheRollout",
+      "Effect": "Allow",
+      "Action": "ssm:StartAutomationExecution",
+      "Resource": "arn:aws:ssm:REGION:ACCOUNT_ID:automation-definition/parkfinder-prod-rollout:*"
+    },
+    {
+      "Sid": "PassTheAutomationRole",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::ACCOUNT_ID:role/parkfinder-prod-automation-role",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "ssm.amazonaws.com"
+        }
+      }
+    }
+  ]
+}

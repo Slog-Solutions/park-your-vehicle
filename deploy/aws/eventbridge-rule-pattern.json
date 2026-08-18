@@ -1,0 +1,17 @@
+{
+  "source": [
+    "aws.ssm"
+  ],
+  "detail-type": [
+    "Parameter Store Change"
+  ],
+  "detail": {
+    "name": [
+      "/parkfinder/prod/config-version"
+    ],
+    "operation": [
+      "Update",
+      "Create"
+    ]
+  }
+}

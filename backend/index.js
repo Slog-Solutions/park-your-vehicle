@@ -223,6 +223,31 @@ const healthCheckHandler = (req, res) => {
 app.get('/health', healthCheckHandler);
 app.get('/api/health', healthCheckHandler);
 
+// Deep readiness probe — this one is allowed to FAIL.
+//
+// /health above always returns 200, which makes it useless as a deploy gate: a
+// container booted with a wrong MONGODB_URI, an empty env file, or bad
+// credentials still answers 200 and rolls happily onto the second instance.
+// The rolling deploy (SSM Automation) and the container HEALTHCHECK gate on
+// THIS endpoint instead, so a bad config fails the rollout on instance 1 and
+// leaves instance 2 serving the previous config.
+//
+// Keep /health shallow — the ALB uses it for liveness, and a strict dependency
+// check there would turn a transient Mongo blip into a full outage.
+const readinessHandler = (req, res) => {
+  const mongoConnected = mongoose.connection.readyState === 1;
+  const ready = mongoConnected;
+  res.status(ready ? 200 : 503).json({
+    ready,
+    mongoConnected,
+    env: process.env.NODE_ENV || 'development',
+    time: new Date().toISOString(),
+  });
+};
+
+app.get('/health/ready', readinessHandler);
+app.get('/api/health/ready', readinessHandler);
+
 // ------------------------------
 // Routes
 app.use('/api/users', userTokensRouter);

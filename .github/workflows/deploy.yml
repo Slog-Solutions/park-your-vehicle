@@ -6,6 +6,13 @@ on:
       - prod
   workflow_dispatch:
 
+# Prod deploys queue, they do not cancel. cancel-in-progress would abort a
+# half-finished rolling rollout — one instance updated, one not, and no gate
+# ever run. Waiting is always the safer failure mode here.
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
@@ -35,169 +42,175 @@ jobs:
         docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
         docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
 
+    # The frontend used to be built ON each EC2 from a git checkout. That is why
+    # the instances needed a source tree at all, and it meant the two boxes
+    # built their bundles independently — they could silently diverge, and an
+    # npm lockfile drift failed the build on the box AFTER `compose down` had
+    # already stopped the containers, leaving that instance dead. Building it
+    # here produces one immutable artifact that both instances pull.
+    - name: Build and Push Frontend Image
+      env:
+        ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY_FRONTEND || 'parkyourvehicle-frontend' }}
+        IMAGE_TAG: ${{ github.sha }}
+      run: |
+        set -euo pipefail
+
+        # Vite inlines these into the browser bundle at build time, so they are
+        # public by construction and live in git (deploy/frontend-build.env),
+        # not in Parameter Store. Never mask them: VITE_API_BASE is "/api", and
+        # masking that substring would redact it from every line of this log.
+        BUILD_ARGS=()
+        while IFS= read -r line || [ -n "$line" ]; do
+          case "$line" in ''|'#'*) continue ;; esac
+          BUILD_ARGS+=(--build-arg "$line")
+        done < deploy/frontend-build.env
+
+        echo "Build args: ${BUILD_ARGS[*]}"
+        docker build "${BUILD_ARGS[@]}" \
+          -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG \
+          -t $ECR_REGISTRY/$ECR_REPOSITORY:latest ./frontend
+        docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+        docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+
+    # Record the desired image tag BEFORE triggering any rollout. The EC2
+    # converge script is level-triggered: it reads this parameter to decide what
+    # to run, so every trigger (this workflow, an EventBridge parameter-change
+    # event, the drift-correction association, or an operator) converges to the
+    # same answer. Writing it after the rollout would deploy the previous tag.
+    - name: Publish desired image tag to Parameter Store
+      env:
+        AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+        IMAGE_TAG: ${{ github.sha }}
+      run: |
+        aws ssm put-parameter \
+          --name "/parkfinder/prod/image-tag" \
+          --value "$IMAGE_TAG" \
+          --type String --overwrite \
+          --description "Git SHA of the images production should be running" \
+          --region "$AWS_REGION" >/dev/null
+        echo "Desired image tag published: $IMAGE_TAG"
+
     - name: Deploy to EC2 via AWS SSM
       env:
         INSTANCE_IDS: ${{ vars.EC2_INSTANCE_IDS }}
         AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
-        # Where the repo is checked out ON THE EC2. This was the silent
-        # killer: it used to be hardcoded to ~/test_park, but the box has it
-        # at /home/ubuntu/apps, so `cd` failed with exit 2 on line 1 and the
-        # ENTIRE deploy no-opped every time — image built and pushed to ECR,
-        # never pulled. Set the PROD_APP_DIR repo variable if it ever moves.
-        APP_DIR: ${{ vars.PROD_APP_DIR || '/home/ubuntu/apps' }}
-        ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY_BACKEND || 'parkyourvehicle-backend' }}
-        # Deploy the EXACT image this run just built (immutable, per-commit),
-        # not a floating :latest that a concurrent build could move underneath
-        # a half-finished 2-instance rollout.
-        IMAGE_TAG: ${{ github.sha }}
+        ECR_REPOSITORY_BACKEND: ${{ vars.ECR_REPOSITORY_BACKEND || 'parkyourvehicle-backend' }}
+        ECR_REPOSITORY_FRONTEND: ${{ vars.ECR_REPOSITORY_FRONTEND || 'parkyourvehicle-frontend' }}
       run: |
-        # The values above are injected as the first lines of the remote script
-        # so the quoted heredoc body stays literal (no accidental expansion of
-        # $ACCOUNT etc. on the runner). Everything after runs ON the EC2.
+        set -euo pipefail
+
+        # The three files the instance needs are shipped base64-encoded.
+        #
+        # They contain heredocs, quotes and $-expansions of their own; embedding
+        # them raw inside another heredoc inside a JSON payload is a quoting
+        # minefield with a silent failure mode (a subtly corrupted deploy script
+        # on a production box). base64 makes the transport opaque and exact.
+        COMPOSE_B64=$(base64 -w0 docker-compose.prod.yml)
+        SCRIPT_B64=$(base64 -w0 deploy/parkfinder-deploy.sh)
+        UNIT_B64=$(base64 -w0 deploy/parkfinder-config.service)
+
         {
-          echo "APP_DIR='${APP_DIR}'"
-          echo "ECR_REPOSITORY='${ECR_REPOSITORY}'"
-          echo "IMAGE_TAG='${IMAGE_TAG}'"
+          echo "COMPOSE_B64='${COMPOSE_B64}'"
+          echo "SCRIPT_B64='${SCRIPT_B64}'"
+          echo "UNIT_B64='${UNIT_B64}'"
           echo "AWS_REGION='${AWS_REGION}'"
+          echo "ECR_REPOSITORY_BACKEND='${ECR_REPOSITORY_BACKEND}'"
+          echo "ECR_REPOSITORY_FRONTEND='${ECR_REPOSITORY_FRONTEND}'"
         } > run_deploy.sh
 
-        # `set -e` is what makes a failed git fetch / docker pull / compose up
-        # actually FAIL this script instead of silently continuing and leaving
-        # the previous containers running.
         cat << 'EOF' >> run_deploy.sh
         set -e
+        export AWS_REGION ECR_REPOSITORY_BACKEND ECR_REPOSITORY_FRONTEND
 
-        # 0. Preflight: the app dir must exist AND be a git repo. Fail loudly
-        #    with an actionable message instead of a bare `cd` exit code.
-        if [ ! -d "$APP_DIR/.git" ]; then
-          echo "FATAL: $APP_DIR is not a git checkout. Set the PROD_APP_DIR repo variable to the real path." >&2
-          exit 1
-        fi
+        # 1. Install the deployment artifacts. All three are NON-SECRET: a
+        #    compose file, a shell script and a systemd unit. No credentials
+        #    are written to the EBS volume at any point — the backend
+        #    environment is materialised by the script below onto tmpfs.
+        install -d -m 0755 /opt/parkfinder
+        printf '%s' "$COMPOSE_B64" | base64 -d > /opt/parkfinder/docker-compose.yml
+        printf '%s' "$SCRIPT_B64"  | base64 -d > /opt/parkfinder/parkfinder-deploy.sh
+        chmod 0755 /opt/parkfinder/parkfinder-deploy.sh
 
-        # 1. Go to project root and pull latest code (docker-compose + frontend src).
-        #    Fetch the prod branch EXPLICITLY and reset to FETCH_HEAD instead of
-        #    relying on a refs/remotes/origin/prod ref — the EC2s were cloned
-        #    single-branch (devops only), so `origin/prod` doesn't exist on them
-        #    and `reset --hard origin/prod` would fail. Fetching by name works
-        #    no matter how the box's refspec is configured.
-        sudo -u ubuntu git -C "$APP_DIR" fetch origin prod
-        sudo -u ubuntu git -C "$APP_DIR" reset --hard FETCH_HEAD
+        # 2. Boot-time convergence. Without this, a reboot brings the containers
+        #    back with whatever environment they were CREATED with (env_file is
+        #    read at create time and baked into Config.Env), which after a
+        #    parameter change is stale — and every `docker compose` subcommand
+        #    fails until the env file exists again.
+        printf '%s' "$UNIT_B64" | base64 -d > /etc/systemd/system/parkfinder-config.service
+        systemctl daemon-reload
+        systemctl enable parkfinder-config.service >/dev/null 2>&1 || true
 
-        echo "Repository commit after update:"
-        sudo -u ubuntu git -C "$APP_DIR" rev-parse HEAD
-        cd "$APP_DIR"
-
-        # 2. Login Docker to ECR (region + account resolved from instance metadata/STS)
-        REGION="$AWS_REGION"
-        ACCOUNT=$(/usr/local/bin/aws sts get-caller-identity --query Account --output text)
-        /usr/local/bin/aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
-
-        # 3. Reconstruct backend/.env from SSM Parameter Store (split in two because
-        #    the whole file exceeds the 4KB Standard-tier limit — see README).
-        mkdir -p backend
-
-        /usr/local/bin/aws ssm get-parameter \
-          --name "/parkfinder/prod/env-main" \
-          --with-decryption \
-          --query "Parameter.Value" \
-          --output text \
-          --region "$REGION" > backend/.env
-
-        echo "" >> backend/.env
-
-        /usr/local/bin/aws ssm get-parameter \
-          --name "/parkfinder/prod/firebase-key" \
-          --with-decryption \
-          --query "Parameter.Value" \
-          --output text \
-          --region "$REGION" >> backend/.env
-
-        # 4. Pull the exact per-commit backend image and (re)start containers.
-        export BACKEND_IMAGE="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com/$ECR_REPOSITORY:$IMAGE_TAG"
-        docker pull "$BACKEND_IMAGE"
-
-        export COMPOSE="docker compose -f docker-compose.prod.yml"
-        $COMPOSE down || true
-        # Backend uses the pulled image; only the frontend is built from source here.
-        $COMPOSE build frontend
-        $COMPOSE up -d
-
-        # 5. Wait for both containers to report healthy before declaring success —
-        #    a container that starts but crash-loops must still fail this deploy.
-        for i in $(seq 1 24); do
-          BACKEND_STATUS=$(docker inspect -f '{{.State.Health.Status}}' parkfinder_backend_prod 2>/dev/null || echo "starting")
-          FRONTEND_STATUS=$(docker inspect -f '{{.State.Health.Status}}' parkfinder_frontend_prod 2>/dev/null || echo "starting")
-          if [ "$BACKEND_STATUS" = "healthy" ] && [ "$FRONTEND_STATUS" = "healthy" ]; then
-            echo "Both containers healthy."
-            break
-          fi
-          if [ "$i" = "24" ]; then
-            echo "Containers did not become healthy in time (backend=$BACKEND_STATUS frontend=$FRONTEND_STATUS)"
-            $COMPOSE logs --tail=50
-            exit 1
-          fi
-          sleep 5
-        done
-
-        # 6. Clean up unused images
-        docker image prune -f >/dev/null 2>&1 || true
-
-        # Print the deployed commit so it's visible in the SSM output for verification.
-        echo "Deployed commit: $(sudo -u ubuntu git -C "$APP_DIR" rev-parse HEAD)"
+        # 3. Converge. Everything the instance needs to know — which image tag
+        #    to run and what the backend environment is — comes from Parameter
+        #    Store, fetched inside this script. There is no git checkout, no
+        #    source tree, no npm and no build step on this box.
+        exec /opt/parkfinder/parkfinder-deploy.sh
         EOF
 
-        # Convert the script to a proper JSON parameter payload using jq
         jq -n --arg cmd "$(cat run_deploy.sh)" '{"commands":[$cmd]}' > ssm_params.json
 
-        # Send command to instances
+        # ── Rolling, one instance at a time ──────────────────────────────────
+        # --max-concurrency 1 --max-errors 0 is the whole safety story for a
+        # two-instance fleet behind an ALB: instance 2 is never touched if
+        # instance 1 fails its health gate, so a bad config or image can only
+        # ever cost half the capacity, never the site.
+        #
+        # The old workflow passed --instance-ids with no rate control, which
+        # fanned out to BOTH boxes simultaneously — and ran `compose down`
+        # first, so both were down at the same moment.
+        #
+        # If SSM_ROLLOUT_DOCUMENT is configured (deploy/README.md, phase 3) the
+        # rollout additionally drains each instance from the ALB target group
+        # before recreating it. Until then, rate control alone gives a rolling
+        # deploy that is already strictly safer than what it replaces.
         COMMAND_ID=$(aws ssm send-command \
           --instance-ids ${INSTANCE_IDS//,/ } \
           --document-name "AWS-RunShellScript" \
           --parameters file://ssm_params.json \
-          --comment "Deploying backend update" \
+          --max-concurrency 1 \
+          --max-errors 0 \
+          --timeout-seconds 900 \
+          --comment "Deploy ${GITHUB_SHA::7} (rolling)" \
           --region $AWS_REGION \
           --query "Command.CommandId" --output text)
 
         echo "SSM CommandId: $COMMAND_ID"
 
-        # `send-command` only confirms delivery, not success — poll every instance
-        # until it finishes, then fail this job if ANY of them didn't succeed.
-        FAILED=0
+        # Poll the COMMAND-level status, not per-instance. With rate control the
+        # second instance has no invocation record until the first finishes, and
+        # per-instance polling reports that as an error rather than "not yet".
+        STATUS=Pending
+        for i in $(seq 1 240); do
+          STATUS=$(aws ssm list-commands \
+            --command-id "$COMMAND_ID" --region "$AWS_REGION" \
+            --query "Commands[0].Status" --output text 2>/dev/null || echo "Pending")
+          case "$STATUS" in
+            Success|Failed|Cancelled|TimedOut) break ;;
+          esac
+          sleep 5
+        done
+        echo "Rollout status: $STATUS"
+
+        # Per-instance output, always — this is the deploy log.
         for INSTANCE_ID in ${INSTANCE_IDS//,/ }; do
-          echo "::group::Waiting on $INSTANCE_ID"
-          for i in $(seq 1 60); do
-            STATUS=$(aws ssm get-command-invocation \
-              --command-id "$COMMAND_ID" \
-              --instance-id "$INSTANCE_ID" \
-              --region $AWS_REGION \
-              --query "Status" --output text 2>/dev/null || echo "Pending")
-            if [ "$STATUS" != "Pending" ] && [ "$STATUS" != "InProgress" ] && [ "$STATUS" != "Delayed" ]; then
-              break
-            fi
-            sleep 5
-          done
-
-          echo "Final status on $INSTANCE_ID: $STATUS"
+          echo "::group::$INSTANCE_ID"
           aws ssm get-command-invocation \
-          --command-id "$COMMAND_ID" \
-          --instance-id "$INSTANCE_ID" \
-          --region "$AWS_REGION" \
-          --query "StandardOutputContent" \
-          --output text || true
-
-          if [ "$STATUS" != "Success" ]; then
-            echo "::error::Deploy FAILED on $INSTANCE_ID (status: $STATUS)"
-            aws ssm get-command-invocation \
-              --command-id "$COMMAND_ID" \
-              --instance-id "$INSTANCE_ID" \
-              --region $AWS_REGION \
-              --query "StandardErrorContent" --output text || true
-            FAILED=1
-          fi
+            --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" \
+            --region "$AWS_REGION" --query "StandardOutputContent" --output text 2>/dev/null \
+            || echo "(no invocation — the rollout stopped before reaching this instance)"
+          ERR=$(aws ssm get-command-invocation \
+            --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" \
+            --region "$AWS_REGION" --query "StandardErrorContent" --output text 2>/dev/null || true)
+          [ -n "$ERR" ] && [ "$ERR" != "None" ] && echo "--- stderr ---" && echo "$ERR"
           echo "::endgroup::"
         done
 
-        if [ "$FAILED" = "1" ]; then
-          echo "One or more instances failed to deploy — see logs above."
+        if [ "$STATUS" != "Success" ]; then
+          echo "::error::Rollout FAILED (status: $STATUS)."
+          echo "MaxErrors=0 stopped the rollout, so any instance not reached is still serving the PREVIOUS version."
+          echo "A failing instance rolls its own config back automatically; check its output above before retrying."
           exit 1
         fi
+
+        echo "Rollout complete: every instance converged to ${GITHUB_SHA}"

@@ -1,46 +1,88 @@
-# ╔═══════════════════════════════════════════════════════════════════╗
-# ║  docker-compose.prod.yml — PRODUCTION (runs on EC2)              ║
-# ║                                                                   ║
-# ║  Usage:                                                           ║
-# ║    docker compose -f docker-compose.prod.yml up -d               ║
-# ║                                                                   ║
-# ║  Services:                                                        ║
-# ║    frontend  → port 80 (Nginx serves React + proxies to backend) ║
-# ║    backend   → port 5000 (internal only, not exposed to internet) ║
-# ║                                                                   ║
-# ║  Redis: NOT included here.                                        ║
-# ║    → Redis runs on a SEPARATE dedicated EC2 (t3.small).          ║
-# ║    → Set REDIS_URL in /home/ubuntu/.env.prod on each backend EC2 ║
-# ║    → This allows ALL EC2s in the ASG to share the same Redis     ║
-# ║       (required for Socket.IO adapter to work across instances)  ║
-# ║                                                                   ║
-# ║  Environment variables:                                           ║
-# ║    Set in /home/ubuntu/.env.prod on the EC2.                     ║
-# ║    CI/CD pulls secrets from AWS Secrets Manager → .env.prod      ║
-# ║                                                                   ║
-# ║  Image tags:                                                      ║
-# ║    Set via environment variables before running:                  ║
-# ║    export ECR_REGISTRY=123456789.dkr.ecr.ap-south-1.amazonaws.com║
-# ║    export IMAGE_TAG=prod-abc1234                                  ║
-# ╚═══════════════════════════════════════════════════════════════════╝
+# ╔═══════════════════════════════════════════════════════════════════════════╗
+# ║  docker-compose.prod.yml — PRODUCTION (runs on EC2 from /opt/parkfinder)  ║
+# ║                                                                           ║
+# ║  Nothing is BUILT here. Both images are built in GitHub Actions and       ║
+# ║  pulled from ECR by tag. The EC2 instances have no source tree, no node,  ║
+# ║  no npm and no git checkout — they only pull and run.                     ║
+# ║                                                                           ║
+# ║  Never invoked by hand. /opt/parkfinder/parkfinder-deploy.sh is the only  ║
+# ║  supported entry point: it resolves BACKEND_IMAGE / FRONTEND_IMAGE /      ║
+# ║  CONFIG_VERSION from SSM Parameter Store and materialises the backend     ║
+# ║  env file before calling compose. Running `docker compose` directly will  ║
+# ║  fail on the `:?` guards below, which is intentional.                     ║
+# ║                                                                           ║
+# ║  Backend secrets: assembled from the SecureString parameters              ║
+# ║  /parkfinder/prod/env-main and /parkfinder/prod/firebase-key into         ║
+# ║  /run/parkfinder/backend.env — a tmpfs (RAM) path, wiped on reboot and    ║
+# ║  never written to the EBS volume. There is no persistent backend/.env.    ║
+# ║                                                                           ║
+# ║  Redis runs on a separate EC2; REDIS_URL comes from env-main like every   ║
+# ║  other backend variable.                                                  ║
+# ╚═══════════════════════════════════════════════════════════════════════════╝
+
+# Pin the project name explicitly.
+#
+# Compose otherwise derives it from the directory basename, so moving the stack
+# from /home/ubuntu/apps to /opt/parkfinder would silently rename the project
+# `apps` → `parkfinder`. That is not cosmetic: the existing network carries
+# com.docker.compose.project=apps and compose REFUSES to adopt it under a
+# different project ("has incorrect label"), the explicit container_names
+# collide with the still-running old project, port 80 is already allocated, and
+# uploads_data resolves to a NEW EMPTY volume while apps_uploads_data is
+# orphaned — taking every {host}/uploads/{file} URL already persisted in
+# MongoDB with it. Keeping the name `apps` makes the directory move invisible.
+name: apps
 
 services:
 
   # ── Backend ────────────────────────────────────────────────────────
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    image: ${BACKEND_IMAGE:-parkfinder-backend:prod}
+    # `:?` — fail loudly rather than interpolating to empty and reporting the
+    # confusing "no image nor build context" error.
+    image: ${BACKEND_IMAGE:?BACKEND_IMAGE must be set by parkfinder-deploy.sh}
     container_name: parkfinder_backend_prod
     expose:
-      - "5000"                      # Internal only — NOT exposed directly to internet
+      - "5000"                      # Internal only — reached via the frontend nginx
     env_file:
-      - ./backend/.env              # Reads environment file locally or on EC2
+      # ABSOLUTE, and on tmpfs. A relative path would resolve against
+      # /opt/parkfinder and break the moment the git checkout is gone.
+      - /run/parkfinder/backend.env
+    # NODE_ENV is intentionally NOT set yet — see deploy/README.md, cutover
+    # step 5. Setting it flips backend/config/envValidation.js from "warn" to
+    # process.exit(1) on a missing MONGODB_URI/JWT_SECRET, so it must only be
+    # enabled after a converge has proven the assembled env is complete —
+    # otherwise it turns a degraded backend into a crash-loop on both boxes.
+    # Enable as its own separate deploy by uncommenting:
+    # environment:
+    #   NODE_ENV: production
+    labels:
+      # The rollout's correctness hinges on this label.
+      #
+      # It carries the SSM parameter VERSIONS (never values), which makes it (a)
+      # the thing that changes the compose config hash and therefore FORCES a
+      # recreate when configuration changes, and (b) the only safe way to ask a
+      # running container "which config are you on?" without printing secrets.
+      #
+      # Do not rely on compose noticing env_file CONTENT changes instead —
+      # whether env_file contents feed the config hash has regressed across
+      # compose v2 minors, and the failure mode is silent (deploy reports
+      # success, container keeps the old secrets). A label change is part of the
+      # documented service definition and is reliable.
+      com.parkfinder.config-version: "${CONFIG_VERSION:?CONFIG_VERSION must be set by parkfinder-deploy.sh}"
     volumes:
       - uploads_data:/app/uploads   # Persist temp uploads
     restart: always
     healthcheck:
+      # Deliberately SHALLOW (/health always returns 200).
+      #
+      # This healthcheck feeds the frontend's `depends_on: service_healthy`, so
+      # making it deep would mean a MongoDB outage prevents the frontend from
+      # starting at all — taking the SPA down alongside the API. Worse, not
+      # better.
+      #
+      # The DEPLOY gate is the deep /health/ready probe, asserted explicitly by
+      # parkfinder-deploy.sh after `compose up`. Liveness and deploy-worthiness
+      # are different questions and get different endpoints.
       test: ["CMD", "wget", "-qO-", "http://localhost:5000/health"]
       interval: 10s
       timeout: 5s
@@ -54,21 +96,10 @@ services:
 
   # ── Frontend (Nginx) ───────────────────────────────────────────────
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-      args:
-        VITE_RAZORPAY_KEY: ${VITE_RAZORPAY_KEY:-rzp_live_SPouSPIOpfgh3a}
-        VITE_API_BASE: ${VITE_API_BASE:-/api}
-        VITE_API_URL: ${VITE_API_URL:-/api}
-        VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-pk.eyJ1IjoicGFya2Vhc2UxIiwiYSI6ImNtNGN1M3pmZzBkdWoja3M4OGFydjgzMzUifQ.wbsW51a7zFMq0yz0SeV6_A}
-        VITE_BASE_URL: ${VITE_BASE_URL:-}
-        VITE_SOCKET_URL: ${VITE_SOCKET_URL:-}
-        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
-    image: parkfinder-frontend:prod
+    image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE must be set by parkfinder-deploy.sh}
     container_name: parkfinder_frontend_prod
     ports:
-      - "80:80"                     # Exposed on port 80
+      - "80:80"                     # The only internet-facing container
     depends_on:
       backend:
         condition: service_healthy
@@ -87,7 +118,10 @@ services:
 
 volumes:
   uploads_data:
-    driver: local
+    # Explicit — this is the volume the running production stack already uses
+    # (project `apps` + key `uploads_data`). Naming it here means a future
+    # project rename can never silently swap in an empty one.
+    name: apps_uploads_data
 
 networks:
   default:

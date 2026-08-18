@@ -1,0 +1,192 @@
+# =============================================================================
+#  parkfinder-prod-instance-rollout — safely converge ONE EC2 instance
+#
+#  Called once per instance by parkfinder-prod-rollout. Never invoke directly
+#  unless you are deliberately updating a single box: on its own it has no
+#  single-flight guard, so two concurrent invocations could drain both
+#  instances and take production down.
+#
+#  Per instance:
+#     1. refuse to start unless another target is already healthy
+#     2. deregister from the ALB target group and wait for connections to drain
+#     3. re-verify a peer is STILL healthy (the pre-check alone is TOCTOU —
+#        a concurrent rollout can drain the peer in between)
+#     4. run parkfinder-deploy.sh, which converges and health-gates itself
+#     5. re-register and wait until the ALB reports healthy again
+#
+#  Step 5 runs in a `finally`, so a failure anywhere after step 2 still puts the
+#  instance back in the load balancer rather than leaving it silently drained.
+#
+#  ALB permissions live HERE, in an AWS-executed role — deliberately not on the
+#  EC2 instance role, so a compromised application container cannot deregister
+#  its peer and take the site down.
+# =============================================================================
+schemaVersion: '0.3'
+description: Drain one ParkFinder EC2 from the ALB, converge it, health-gate it, and put it back.
+assumeRole: '{{ AutomationAssumeRole }}'
+
+parameters:
+  AutomationAssumeRole:
+    type: String
+    description: IAM role this automation assumes (needs ssm:SendCommand + elasticloadbalancing:*Targets).
+  InstanceId:
+    type: String
+    description: The single EC2 instance to converge.
+  TargetGroupArn:
+    type: String
+    description: ALB target group to drain from. Empty string disables draining.
+    default: ''
+  TargetPort:
+    type: String
+    description: Port this instance is registered on in the target group.
+    default: '80'
+  DrainFromAlb:
+    type: String
+    description: 'false skips the ALB dance entirely (rate-controlled rollout only).'
+    default: 'true'
+    allowedValues: ['true', 'false']
+  ConvergeArgs:
+    type: String
+    description: 'Arguments for parkfinder-deploy.sh (e.g. --check for a report-only run).'
+    default: ''
+
+mainSteps:
+  - name: DrainConvergeRestore
+    action: aws:executeScript
+    # 600s is the aws:executeScript ceiling. It applies PER STEP, and this
+    # document handles exactly one instance, so the whole fleet is never
+    # competing for a single budget.
+    timeoutSeconds: 600
+    onFailure: Abort
+    inputs:
+      Runtime: python3.11
+      Handler: handler
+      InputPayload:
+        InstanceId: '{{ InstanceId }}'
+        TargetGroupArn: '{{ TargetGroupArn }}'
+        TargetPort: '{{ TargetPort }}'
+        DrainFromAlb: '{{ DrainFromAlb }}'
+        ConvergeArgs: '{{ ConvergeArgs }}'
+      Script: |
+        import time
+        import boto3
+
+        DEADLINE_MARGIN = 540  # leave headroom under the 600s step timeout
+
+        def handler(events, context):
+            elbv2 = boto3.client('elbv2')
+            ssm = boto3.client('ssm')
+
+            iid = events['InstanceId']
+            tg = (events.get('TargetGroupArn') or '').strip()
+            port = int(events.get('TargetPort') or 80)
+            drain = str(events.get('DrainFromAlb', 'true')).lower() == 'true' and bool(tg)
+            args = (events.get('ConvergeArgs') or '').strip()
+            deadline = time.time() + DEADLINE_MARGIN
+            log = []
+
+            def say(msg):
+                log.append(msg)
+                print(msg)
+
+            def target_state():
+                r = elbv2.describe_target_health(
+                    TargetGroupArn=tg, Targets=[{'Id': iid, 'Port': port}])
+                d = r.get('TargetHealthDescriptions') or []
+                return d[0]['TargetHealth']['State'] if d else 'absent'
+
+            def healthy_peers():
+                r = elbv2.describe_target_health(TargetGroupArn=tg)
+                return [d['Target']['Id'] for d in r['TargetHealthDescriptions']
+                        if d['Target']['Id'] != iid
+                        and d['TargetHealth']['State'] == 'healthy']
+
+            deregistered = False
+            try:
+                if drain:
+                    peers = healthy_peers()
+                    if not peers:
+                        raise Exception(
+                            'refusing to drain %s: no OTHER target is healthy, so draining '
+                            'this one would take production fully offline' % iid)
+                    say('peers healthy before drain: %s' % ','.join(peers))
+
+                    elbv2.deregister_targets(
+                        TargetGroupArn=tg, Targets=[{'Id': iid, 'Port': port}])
+                    deregistered = True
+                    say('deregistered %s, waiting for connections to drain' % iid)
+
+                    while time.time() < deadline:
+                        st = target_state()
+                        if st in ('unused', 'absent'):
+                            break
+                        time.sleep(5)
+                    say('drain state: %s' % target_state())
+
+                    # TOCTOU re-check. The pre-check above is a read followed by
+                    # a non-atomic write; a concurrent rollout could have drained
+                    # the peer in the meantime. Verify again now that we are
+                    # actually out, and back out if the fleet went to zero.
+                    if not healthy_peers():
+                        raise Exception(
+                            'peer stopped being healthy during the drain — aborting '
+                            'before touching containers on %s' % iid)
+
+                # ── Converge ────────────────────────────────────────────────
+                cmd = ssm.send_command(
+                    InstanceIds=[iid],
+                    DocumentName='AWS-RunShellScript',
+                    Comment='parkfinder converge %s' % iid,
+                    TimeoutSeconds=600,
+                    Parameters={'commands': [
+                        '/opt/parkfinder/parkfinder-deploy.sh %s' % args]})
+                cid = cmd['Command']['CommandId']
+                say('converge command %s' % cid)
+
+                status, stdout, stderr = 'Pending', '', ''
+                while time.time() < deadline:
+                    time.sleep(5)
+                    try:
+                        inv = ssm.get_command_invocation(CommandId=cid, InstanceId=iid)
+                    except ssm.exceptions.InvocationDoesNotExist:
+                        continue
+                    status = inv['Status']
+                    if status not in ('Pending', 'InProgress', 'Delayed'):
+                        stdout = inv.get('StandardOutputContent', '')
+                        stderr = inv.get('StandardErrorContent', '')
+                        break
+
+                if stdout:
+                    say('--- converge output ---\n' + stdout.strip())
+                if stderr.strip():
+                    say('--- converge stderr ---\n' + stderr.strip())
+
+                if status != 'Success':
+                    raise Exception(
+                        'converge failed on %s (status=%s). The instance rolls its own '
+                        'config back automatically; see the output above.' % (iid, status))
+
+                say('converge succeeded on %s' % iid)
+
+            finally:
+                # Always put the instance back, success or failure. Leaving a box
+                # silently deregistered is the worst outcome of all: capacity is
+                # halved and nothing says so.
+                if deregistered:
+                    elbv2.register_targets(
+                        TargetGroupArn=tg, Targets=[{'Id': iid, 'Port': port}])
+                    say('re-registered %s, waiting for ALB health' % iid)
+                    while time.time() < deadline:
+                        if target_state() == 'healthy':
+                            break
+                        time.sleep(5)
+                    say('final ALB state for %s: %s' % (iid, target_state()))
+
+            return {'instanceId': iid, 'status': 'converged', 'log': '\n'.join(log)}
+    outputs:
+      - Name: instanceId
+        Selector: $.Payload.instanceId
+        Type: String
+      - Name: log
+        Selector: $.Payload.log
+        Type: String
