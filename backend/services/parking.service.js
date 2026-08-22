@@ -570,9 +570,28 @@ export async function getParkingSpaceById({ id, protocol, host }) {
     obj.photos = parkingMediaService.normalizePhotoUrls(obj.photos, protocol, host);
   }
 
+  // Was: 4 separate getAvailability() calls (1 total + 1 per vehicle type),
+  // each running its own pair of Booking/Reservation countDocuments — 8
+  // queries just for availability, on top of the findById/populate/config
+  // fetch (11 total per request). Measured (docs/performance/API_PERFORMANCE_REPORT.md
+  // §21): that count stays flat across concurrency levels while pool checkout
+  // wait does not — 11 sequential round-trips per request is what exhausts
+  // the connection pool under load (250ms at c=1 -> 100% timeouts at c=50),
+  // not any single slow query (all sub-100ms in isolation) and not query
+  // count growing with load. getAvailabilityForSpaces() already exists and is
+  // already proven correct for exactly this computation (parkingSearch.service.js
+  // has used it since the earlier N+1 fix) — it batches the same booked/held
+  // counts into 2 aggregate queries regardless of how many spaces or vehicle
+  // types are asked for. Passing a single-element array reuses it here.
+  // Every value below is computed by the identical capacity/occupied/reserved
+  // math (getCapacity + resolveReserve + the same occupiedMatch filter) as
+  // the calls this replaces — see availabilityService.js. Response shape is
+  // unchanged: obj.availableSpots and obj.availableVehicleSpots are set
+  // exactly as before, just sourced from one batched call instead of four.
   const config = await SystemConfig.findOne();
-  const totalAvail = await getAvailability(parkingSpace, { config });
-  obj.availableSpots = totalAvail ? totalAvail.available : 0;
+  const availabilityMap = await getAvailabilityForSpaces([parkingSpace], { config });
+  const avail = availabilityMap.get(parkingSpace._id.toString());
+  obj.availableSpots = avail ? avail.available : 0;
 
   obj.availableVehicleSpots = {};
   for (const type of VEHICLE_TYPES) {
@@ -581,8 +600,7 @@ export async function getParkingSpaceById({ id, protocol, host }) {
       obj.availableVehicleSpots[type] = 0;
       continue;
     }
-    const typeAvail = await getAvailability(parkingSpace, { vehicleType: type, config });
-    obj.availableVehicleSpots[type] = typeAvail ? typeAvail.available : 0;
+    obj.availableVehicleSpots[type] = avail ? avail.vehicleAvailability[type] : 0;
   }
 
   return obj;

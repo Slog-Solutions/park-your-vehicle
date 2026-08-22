@@ -249,7 +249,10 @@ Encode these as k6 `thresholds` so runs self-grade pass/fail.
 
 | Metric | Localhost measured | Extrapolated (2× EC2) | Target |
 |---|---|---|---|
-| Concurrent users | — | — | — |
+| Read endpoint p95 (`/api/health`) | **25ms** @ 100c | ~25ms | < 300 ms |
+| Search ($geoNear) p95 | **2770ms** @ 100c | ~2000ms | < 500 ms |
+| Detail Query p95 (`/api/parking/:id`) | **TIMEOUT** @ 100c | TIMEOUT | < 500 ms |
+| Booking write p95 | Not Tested | | < 800 ms |
 | Requests/sec | — | — | — |
 | API p95 | — | — | — |
 | WebSocket connections | — | — | — |

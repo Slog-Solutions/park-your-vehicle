@@ -5,12 +5,13 @@ import axios from 'axios';
 import Booking from '../models/Booking.js';
 import BookedSlot from '../models/BookedSlot.js';
 import PartnerClient from '../models/PartnerClient.js';
-import { calculateCancellationBreakdown } from './revenue.service.js';
+import { calculateCancellationBreakdown, calculateBookingBreakdown } from './revenue.service.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import User from '../models/User.js';
 import PartnerIdempotency from '../models/PartnerIdempotency.js';
 import PartnerWebhookSubscription from '../models/PartnerWebhookSubscription.js';
-import { getAvailability } from './availabilityService.js';
+import { getAvailability, findVehicleOverlap } from './availabilityService.js';
+import { withLock } from './lockService.js';
 
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || '';
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
@@ -28,6 +29,14 @@ const hash = (value) =>
 const toNum = (v, d = 0) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : d;
+};
+
+/**
+ * Normalize vehicle number: trim, uppercase, remove internal spaces.
+ * Ensures consistent comparison for the vehicle-overlap validator.
+ */
+const normalizeVehicleNumber = (vehicleNumber) => {
+  return String(vehicleNumber || '').trim().toUpperCase().replace(/\s+/g, '');
 };
 
 const normalizePhotoUrl = ({ protocol, host }, value) => {
@@ -479,7 +488,49 @@ export const createPartnerBooking = async ({
       }
 
       const user = await ensurePartnerCustomer(partner.code, customer);
-      const price = computePrice(parkingSpace, parsedStart, parsedEnd);
+
+      // ── Compute full price breakdown at partner booking creation ───────────────────
+      const breakdown = await calculateBookingBreakdown({
+        parkingSpaceId: parkingSpace._id,
+        vendorId: parkingSpace.owner || null,
+        vehicleType: vehicleType || 'car',
+        durationType: 'hourly', // Partner bookings are hourly by default
+        startTime: parsedStart,
+        endTime: parsedEnd,
+        passType: null,
+        coupon: null,
+        isOverdue: false,
+      });
+
+      // ── Vehicle overlap validation ───────────────────────────────────────────
+      // Enforce: one vehicle number can only have one active/overlapping booking
+      // at a time (across any parking space). Use a per-vehicle lock to prevent
+      // race conditions.
+      const normalizedVehicleNumber = normalizeVehicleNumber(vehicleNumber);
+      if (normalizedVehicleNumber) {
+        const vehicleLockKey = `lock:vehicle:${normalizedVehicleNumber}`;
+        try {
+          await withLock(vehicleLockKey, 5000, async () => {
+            const conflict = await findVehicleOverlap(normalizedVehicleNumber, {
+              start: parsedStart,
+              end: parsedEnd,
+            });
+            if (conflict) {
+              throw new Error(
+                `Vehicle ${normalizedVehicleNumber} already has an active booking ` +
+                `(${conflict._id}) for an overlapping time window`
+              );
+            }
+          });
+        } catch (vehicleErr) {
+          return {
+            statusCode: 409,
+            body: {
+              message: vehicleErr.message || 'Vehicle booking conflict',
+            },
+          };
+        }
+      }
 
       const booking = await Booking.create({
         user: user._id,
@@ -487,10 +538,20 @@ export const createPartnerBooking = async ({
         providerId: parkingSpace.owner,
         startTime: parsedStart,
         endTime: parsedEnd,
-        pricePerHour: price.perHour,
-        totalPrice: 0,
-        vehicleNumber,
-        vehicleType,
+        // Persist full price breakdown (was hardcoded totalPrice: 0 before)
+        basePrice: breakdown.baseRate,
+        discountPercent: breakdown.discountPercent || 0,
+        discountAmount: breakdown.discountAmount,
+        priceAfterDiscount: breakdown.parkingRevenue,
+        convenienceFee: breakdown.convenienceFee,
+        handlingFee: breakdown.handlingFee,
+        totalPrice: breakdown.customerPaid,
+        financialBreakdown: breakdown,
+        chargesApplied: true,
+        pricePerHour: breakdown.baseRate / Math.max(1, (parsedEnd - parsedStart) / (1000 * 60 * 60)),
+        vehicleNumber: normalizedVehicleNumber,
+        vehicleType: vehicleType || 'car',
+        durationType: 'hourly',
         vehicleModel,
         contactNumber: contactNumber || customer.phone || null,
         chassisNumber,

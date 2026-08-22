@@ -485,6 +485,14 @@ bookingSchema.index({
   contactNumber: 1,
 });
 
+// Vehicle overlap check: find active/overlapping bookings by plate number
+bookingSchema.index({
+  vehicleNumber: 1,
+  status: 1,
+  startTime: 1,
+  endTime: 1,
+});
+
 // keep existing model name if already registered
 export default mongoose.models.parkfindersecondBooking ||
   mongoose.model('parkfindersecondBooking', bookingSchema);

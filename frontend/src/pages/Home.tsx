@@ -32,6 +32,7 @@ import {
   MdZoomOutMap,
   MdChevronLeft,
   MdChevronRight,
+  MdPublic,
 } from 'react-icons/md';
 import { FaParking, FaMapMarkerAlt, FaShieldAlt, FaBolt, FaWheelchair, FaVideo, FaUmbrella } from 'react-icons/fa';
 import LoadingScreen from './LoadingScreen';
@@ -60,12 +61,12 @@ export default function Home() {
 
   // UI State
   const [showFilters, setShowFilters] = useState(false);
-  const [showParkingList, setShowParkingList] = useState(false);
   const [showTimeFilter, setShowTimeFilter] = useState(false);
   const [showHighRatedOnly, setShowHighRatedOnly] = useState(false);
   const [showOffersOnly, setShowOffersOnly] = useState(false);
   const [showAvailableOnly, setShowAvailableOnly] = useState(false);
   const [showPinkParkingOnly, setShowPinkParkingOnly] = useState(false);
+  const [ignoreLocation, setIgnoreLocation] = useState(false);
   const [selectedParkingType, setSelectedParkingType] = useState<string>('all');
   const [imageModal, setImageModal] = useState<{
     images: string[];
@@ -752,6 +753,7 @@ export default function Home() {
 
   // ----- Handlers -----
   const handleSearchByCurrentLocation = () => {
+    setIgnoreLocation(false);
     if (currentLocation) {
       setNearbyModeActive(true);
       setNearbyOrigin(currentLocation);
@@ -871,6 +873,7 @@ export default function Home() {
   };
 
   const handleGoToCurrentLocation = () => {
+    setIgnoreLocation(false);
     if (currentLocation) {
       setNearbyModeActive(true);
       setNearbyOrigin(currentLocation);
@@ -954,6 +957,7 @@ export default function Home() {
 
   // When user selects a search suggestion: center map & fetch that area's parkings
   const handleLocationSelect = async (result: GeocodingResult) => {
+    setIgnoreLocation(false);
     setIsSearchFilterActive(false);
     setNearbyModeActive(false);
     setNearbyOrigin(null);
@@ -1024,8 +1028,8 @@ export default function Home() {
 
     try {
       setLoading(true);
-      const targetLat = searchedLocation?.lat ?? currentLocation?.lat;
-      const targetLng = searchedLocation?.lng ?? currentLocation?.lng;
+      const targetLat = ignoreLocation ? null : (searchedLocation?.lat ?? currentLocation?.lat);
+      const targetLng = ignoreLocation ? null : (searchedLocation?.lng ?? currentLocation?.lng);
 
       if (targetLat && targetLng) {
         const spaces = await parkingService.getNearbySpaces(
@@ -1064,10 +1068,12 @@ export default function Home() {
     }
     try {
       setLoading(true);
-      if (currentLocation) {
+      const targetLat = ignoreLocation ? null : (currentLocation?.lat);
+      const targetLng = ignoreLocation ? null : (currentLocation?.lng);
+      if (targetLat && targetLng) {
         const spaces = await parkingService.getNearbySpaces(
-          currentLocation.lat,
-          currentLocation.lng,
+          targetLat,
+          targetLng,
           startTime ?? undefined,
           endTime ?? undefined,
           true,
@@ -1102,7 +1108,7 @@ export default function Home() {
     setEasyVehicleType("all");
     try {
       setLoading(true);
-      if (currentLocation) {
+      if (currentLocation && !ignoreLocation) {
         const spaces = await parkingService.getNearbySpaces(currentLocation.lat, currentLocation.lng);
         const spacesWithDecor = (spaces || []).map((s: any) => decorateSpace(s));
         setParkingSpaces(onlyApproved(spacesWithDecor));
@@ -1359,6 +1365,23 @@ export default function Home() {
               <MdStar className="text-sm" />
               Rated 3.5+
             </button>
+                        <button
+              type="button"
+              onClick={() => {
+                const newVal = !ignoreLocation;
+                setIgnoreLocation(newVal);
+                if (newVal) {
+                  setSearchedLocation(null);
+                  setSearchQuery('');
+                  setNearbyModeActive(false);
+                } else if (currentLocation) {
+                  loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
+                }
+              }}
+              className={chipClass(ignoreLocation)}
+            >
+              <MdPublic className="text-sm" /> Anywhere
+            </button>
             <button type="button" onClick={() => setShowOffersOnly(!showOffersOnly)} className={chipClass(showOffersOnly)}>
               <MdLocalOffer className="text-sm" />
               Offers
@@ -1390,10 +1413,10 @@ export default function Home() {
               <FaBolt className="text-sm" />
               EV Charging
             </button>
-            <button type="button" onClick={() => setShowParkingList(!showParkingList)} className={chipClass(showParkingList)}>
+            <div className={chipClass(true)}>
               <MdList className="text-sm" />
               List ({filteredSpaces.length})
-            </button>
+            </div>
           </div>
         </div>
 
@@ -1823,7 +1846,7 @@ export default function Home() {
         </div>
 
         {/* ── Parking Panel — right-side vertical scrollable ─ */}
-        {filteredSpaces.length > 0 && !showParkingList && (
+        {filteredSpaces.length > 0 && (
           <div
             className="absolute inset-x-3 md:bottom-3 bottom-12 z-30 flex max-h-[52vh] flex-col overflow-hidden rounded-[1.35rem] border border-white/70 bg-white/92 shadow-[0_22px_80px_rgba(0,0,0,0.22)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#171717]/92 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-[7.6rem] sm:max-h-none sm:w-[min(440px,calc(100vw-2rem))]"
           >
@@ -1832,7 +1855,7 @@ export default function Home() {
               className="flex shrink-0 items-center justify-between border-b border-black/5 px-4 py-3 dark:border-white/10"
             >
               <div>
-                <p className="text-[15px] font-extrabold text-black dark:text-white">Nearby Parking</p>
+                <p className="text-[15px] font-extrabold text-black dark:text-white">{ignoreLocation ? "All Parking Spaces" : "Nearby Parking"}</p>
                 <p className="text-[11px] font-semibold text-black/45 dark:text-white/45">{filteredSpaces.length} spaces found</p>
               </div>
               <div
@@ -1847,7 +1870,7 @@ export default function Home() {
             <div
               className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
-              {filteredSpaces.slice(0, 30).map((space) => {
+              {filteredSpaces.map((space) => {
                 const spaceId = (space as any)._id
                   ? typeof (space as any)._id === 'object'
                     ? (space as any)._id.toString()
@@ -2024,66 +2047,6 @@ export default function Home() {
                   </div>
                 );
               })}
-            </div>
-          </div>
-        )}
-
-        {/* Draggable Sidebar - Conditionally Rendered */}
-        {showParkingList && (
-          <div
-            ref={sidebarRef}
-            style={{ top: sidebarPos.top, left: sidebarPos.left, width: 'min(384px, calc(100vw - 24px))' }}
-            className={`absolute z-40 h-[480px] overflow-hidden rounded-[1.75rem] animate-fade-in-left ${panelClass}`}
-          >
-            <div
-              onPointerDown={onPointerDownSidebar}
-              className="cursor-grab select-none border-b border-white/10 bg-[#171717] p-4 text-white transition-all duration-300"
-              style={{ touchAction: 'none' }}
-            >
-              <div className="flex justify-between items-center">
-                <div>
-                  <h2 className="mb-1 text-xl font-bold">Nearby parking</h2>
-                  <p className="text-sm font-medium text-white/52">Drag this panel anywhere</p>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setShowParkingList(false)}
-                    className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-sm transition hover:bg-white/20"
-                    aria-label="Close parking list"
-                  >
-                    <MdClose className="text-lg" />
-                  </button>
-                  <button
-                    onClick={() => setSidebarPos({ top: 80, left: 16 })}
-                    className="rounded-full bg-white/10 px-3 py-1 text-sm font-bold transition hover:bg-white/20"
-                  >
-                    Reset
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="border-b border-black/5 bg-[#f6f3ee] p-4 dark:border-white/10 dark:bg-white/[0.04]">
-              <div className="flex gap-3">
-                <button
-                  onClick={handleSearchByCurrentLocation}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-black px-4 py-3 font-bold text-white shadow-lg shadow-black/15 transition hover:-translate-y-0.5 hover:bg-[#ff3b30] dark:bg-white dark:text-black dark:hover:bg-[#ff3b30] dark:hover:text-white"
-                >
-                  <MdMyLocation className="text-lg" />
-                  <span>Refresh nearby</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="h-full overflow-auto p-3">
-              <ParkingSpaceList
-                spaces={filteredSpaces}
-                onSpaceSelect={(space) => handleMarkerClick(space)}
-                filters={filters}
-                userLocation={searchedLocation || currentLocation || { lat: 0, lng: 0 }}
-                startTime={startTime}
-                endTime={endTime}
-              />
             </div>
           </div>
         )}

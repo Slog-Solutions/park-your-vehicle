@@ -62,6 +62,12 @@ router.get("/unread-summary", protect, async (req, res) => {
   try {
     const rawIds = String(req.query.bookingIds || "");
     const bookingIds = rawIds.split(",").map((id) => id.trim()).filter(Boolean);
+
+    // Hardening: cap the number of bookingIds to prevent unbounded queries
+    if (bookingIds.length > 100) {
+      return res.status(400).json({ success: false, message: 'Too many bookingIds (max 100)' });
+    }
+
     const summary = await getBookingChatUnreadSummary({
       bookingIds,
       userId: req.user._id,

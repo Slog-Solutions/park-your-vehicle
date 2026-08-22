@@ -4,16 +4,7 @@ import { ParkingSpace } from '../types/parking';
 
 export const parkingService = {
   /**
-   * Get nearby parking spaces based on location.
-   *
-   * NOTE: If lat or lng is missing (null/undefined), this will fallback to getAllSpaces()
-   * so callers that don't supply a location will receive the full list.
-   *
-   * @param lat optional latitude
-   * @param lng optional longitude
-   * @param startTime optional ISO datetime string (e.g. new Date().toISOString() or input value)
-   * @param endTime optional ISO datetime string
-   * @param onlyAvailable optional boolean - when true backend will return only spaces with availableSpots > 0
+   * Get nearby parking spaces based on location. (Legacy non-paginated - fetches up to 1000)
    */
   async getNearbySpaces(
     lat?: number | null,
@@ -23,9 +14,26 @@ export const parkingService = {
     onlyAvailable?: boolean,
     vehicleType?: string | null
   ) {
-    // If lat/lng are not provided, return all locations (and delegate time filtering to getAllSpaces)
+    const res = await this.getNearbySpacesPaginated(lat, lng, startTime, endTime, onlyAvailable, vehicleType, 1, 1000);
+    return res.data;
+  },
+
+  /**
+   * Get nearby parking spaces based on location. (Paginated)
+   */
+  async getNearbySpacesPaginated(
+    lat?: number | null,
+    lng?: number | null,
+    startTime?: string | null,
+    endTime?: string | null,
+    onlyAvailable?: boolean,
+    vehicleType?: string | null,
+    page?: number,
+    limit?: number
+  ) {
+    // If lat/lng are not provided, delegate to getAllSpacesPaginated
     if (lat == null || lng == null) {
-      return this.getAllSpaces(startTime, endTime, onlyAvailable, vehicleType);
+      return this.getAllSpacesPaginated(startTime, endTime, onlyAvailable, vehicleType, page, limit);
     }
 
     const params = new URLSearchParams({
@@ -37,18 +45,16 @@ export const parkingService = {
     if (endTime) params.set('endTime', endTime);
     if (onlyAvailable) params.set('onlyAvailable', 'true');
     if (vehicleType) params.set('vehicleType', vehicleType);
+    if (page) params.set('page', page.toString());
+    if (limit) params.set('limit', limit.toString());
 
     const url = `/parking?${params.toString()}`;
-    const response = await api.get<ParkingSpace[]>(url);
+    const response = await api.get<{ data: ParkingSpace[], total: number, page: number, limit: number, totalPages: number }>(url);
     return response.data;
   },
 
   /**
-   * Get all parking spaces (non-geo)
-   * @param startTime optional ISO datetime string
-   * @param endTime optional ISO datetime string
-   * @param onlyAvailable optional boolean - when true backend will return only spaces with availableSpots > 0
-   * @param vehicleType optional vehicle type filter
+   * Get all parking spaces (non-geo). (Legacy non-paginated - fetches up to 1000)
    */
   async getAllSpaces(
     startTime?: string | null,
@@ -56,14 +62,31 @@ export const parkingService = {
     onlyAvailable?: boolean,
     vehicleType?: string | null
   ) {
+    const res = await this.getAllSpacesPaginated(startTime, endTime, onlyAvailable, vehicleType, 1, 1000);
+    return res.data;
+  },
+
+  /**
+   * Get all parking spaces (non-geo). (Paginated)
+   */
+  async getAllSpacesPaginated(
+    startTime?: string | null,
+    endTime?: string | null,
+    onlyAvailable?: boolean,
+    vehicleType?: string | null,
+    page?: number,
+    limit?: number
+  ) {
     const params = new URLSearchParams();
     if (startTime) params.set('startTime', startTime);
     if (endTime) params.set('endTime', endTime);
     if (onlyAvailable) params.set('onlyAvailable', 'true');
     if (vehicleType) params.set('vehicleType', vehicleType);
+    if (page) params.set('page', page.toString());
+    if (limit) params.set('limit', limit.toString());
 
     const url = params.toString() ? `/parking?${params.toString()}` : '/parking';
-    const response = await api.get<ParkingSpace[]>(url);
+    const response = await api.get<{ data: ParkingSpace[], total: number, page: number, limit: number, totalPages: number }>(url);
     return response.data;
   },
 

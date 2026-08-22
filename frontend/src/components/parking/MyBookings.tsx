@@ -34,6 +34,10 @@ type Refund = {
   percent?: number;
   amount?: number;
   processedAt?: string | null;
+  status?: 'pending' | 'processed' | 'failed' | 'not_applicable' | null;
+  razorpayRefundId?: string | null;
+  reason?: string | null;
+  message?: string | null;
 };
 
 type Booking = {
@@ -135,6 +139,51 @@ const PaymentPendingTimer: React.FC<{ booking: Booking; onExpire: () => void }> 
       <MdTimer className="text-amber-500 shrink-0 text-xs" />
       <span className="text-[12px] font-bold text-amber-700">
         Payment pending — expires in {m}:{sec.toString().padStart(2, '0')}
+      </span>
+    </div>
+  );
+};
+
+// QR expiry countdown timer — synced with the real slot-hold deadline
+const QrExpiryTimer: React.FC<{ expiresAt: number; onExpire: () => void }> = ({ expiresAt, onExpire }) => {
+  const [timeLeft, setTimeLeft] = useState(() => {
+    return Math.max(0, expiresAt * 1000 - Date.now()); // expiresAt is in unix seconds, convert to ms
+  });
+
+  useEffect(() => {
+    if (timeLeft <= 0) {
+      onExpire();
+      return;
+    }
+    const timer = setInterval(() => {
+      const ms = Math.max(0, expiresAt * 1000 - Date.now());
+      setTimeLeft(ms);
+      if (ms <= 0) {
+        clearInterval(timer);
+        onExpire();
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [expiresAt, timeLeft, onExpire]);
+
+  const s = Math.floor(timeLeft / 1000);
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+
+  if (timeLeft <= 0) {
+    return (
+      <div className="flex items-center gap-1.5 mb-4 rounded-xl bg-red-50 border border-red-100 px-3 py-2">
+        <FaTimesCircle className="text-red-500 text-sm shrink-0" />
+        <span className="text-[11px] font-semibold text-red-700">QR code expired</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-1.5 mb-4 rounded-xl bg-amber-50 border border-amber-100 px-3 py-2">
+      <MdTimer className="text-amber-500 text-sm shrink-0" />
+      <span className="text-[11px] font-semibold text-amber-700">
+        QR expires in {m}:{sec.toString().padStart(2, '0')}
       </span>
     </div>
   );
@@ -1273,7 +1322,9 @@ const MyBookings: React.FC = () => {
             const refundPercent = refundQuote.percent;
             const paidAmount = refundQuote.paid;
             const refundAmount = refundQuote.refundAmount; // exact amount backend will refund (after Rs.10 fee)
-            const hasRefund = !!(booking.refund?.amount && booking.refund.amount > 0) || booking.paymentStatus === 'refunded';
+            // Status-aware check: only show refund badge if status is pending or processed
+            // This prevents false-zero bug where paymentStatus === 'refunded' but amount is unpopulated
+            const hasRefund = booking.refund?.status === 'pending' || booking.refund?.status === 'processed';
 
             const msLeft = !isNaN(endTs) ? Math.max(0, endTs - now) : 0;
             const minsLeft = Math.floor(msLeft / 60000);
@@ -1541,7 +1592,9 @@ const MyBookings: React.FC = () => {
                     <div className="flex items-center gap-2.5 rounded-xl bg-rose-50 border border-rose-100 px-3.5 py-2.5">
                       <FaMoneyBillWave className="text-rose-400 shrink-0 text-xs" />
                       <span className="text-[11px] font-semibold text-rose-600">
-                        Refunded ₹{(booking.refund?.amount ?? 0).toFixed(2)}
+                        {booking.refund?.status === 'processed'
+                          ? `Refunded ₹${(booking.refund.amount ?? 0).toFixed(2)}`
+                          : `Refund initiated ₹${(booking.refund?.amount ?? 0).toFixed(2)} — 2-3 working days`}
                         {booking.refund?.processedAt && ` · ${new Date(booking.refund.processedAt).toLocaleDateString()}`}
                       </span>
                     </div>
@@ -1870,7 +1923,7 @@ const MyBookings: React.FC = () => {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-[17px] font-black text-white">Scan & Pay</h3>
-                  <p className="text-[11px] text-white/70 mt-0.5">UPI QR Code · Valid for 10 mins</p>
+                  <p className="text-[11px] text-white/70 mt-0.5">UPI QR Code</p>
                 </div>
                 {!qrPaidStatus[qrModalData.bookingId] && (
                   <button
@@ -1953,14 +2006,15 @@ const MyBookings: React.FC = () => {
                     <div className="absolute bottom-2 right-2 h-5 w-5 border-b-2 border-r-2 border-emerald-400 rounded-br-lg" />
                   </div>
 
-                  {/* Expiry info */}
+                  {/* Expiry countdown timer — synced with the real booking hold deadline */}
                   {qrModalData.data.expiresAt && (
-                    <div className="flex items-center gap-1.5 mb-4 rounded-xl bg-amber-50 border border-amber-100 px-3 py-2">
-                      <MdTimer className="text-amber-500 text-sm shrink-0" />
-                      <span className="text-[11px] font-semibold text-amber-700">
-                        QR expires at {new Date(qrModalData.data.expiresAt * 1000).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
-                      </span>
-                    </div>
+                    <QrExpiryTimer
+                      expiresAt={qrModalData.data.expiresAt}
+                      onExpire={() => {
+                        // Auto-close the modal when QR expires
+                        closeQrModal();
+                      }}
+                    />
                   )}
 
                   {/* Waiting indicator */}

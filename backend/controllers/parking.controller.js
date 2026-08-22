@@ -2,8 +2,7 @@
 import * as parkingService from '../services/parking.service.js';
 import * as parkingMediaService from '../services/parkingMedia.service.js';
 import * as parkingSearchService from '../services/parkingSearch.service.js';
-
-
+import * as parkingCacheService from '../services/parkingCache.service.js';
 /**
  * Helper to make accessible photo URL from multer file object or stored filename.
  */
@@ -24,6 +23,10 @@ export const registerParkingSpace = async (req, res) => {
       protocol: req.protocol,
       host: req.get('host')
     });
+    
+    // Bust cache on new parking space
+    await parkingCacheService.bustParkingSearchCache();
+    
     res.status(201).json(result);
   } catch (error) {
     if (error.status) {
@@ -66,6 +69,9 @@ export const updateParkingSpace = async (req, res) => {
       host: req.get('host')
     });
 
+    // Bust cache on update
+    await parkingCacheService.bustParkingSearchCache();
+
     res.json(updatedObj);
   } catch (error) {
     if (error.status) {
@@ -91,6 +97,10 @@ export const setOnlineStatus = async (req, res) => {
     const host = req.get('host');
 
     const result = await parkingService.setOnlineStatus({ id, user: req.user, isOnline, protocol, host });
+    
+    // Bust cache on status change
+    await parkingCacheService.bustParkingSearchCache();
+
     return res.json(result);
   } catch (error) {
     if (error.status) {
@@ -108,6 +118,10 @@ export const deleteParkingSpace = async (req, res) => {
       id: req.params.id,
       user: req.user
     });
+
+    // Bust cache on delete
+    await parkingCacheService.bustParkingSearchCache();
+
     res.json(result);
   } catch (error) {
     if (error.status) {
@@ -121,7 +135,7 @@ export const deleteParkingSpace = async (req, res) => {
 // Get All Parking Spaces (with optional geo + time filter)
 export const getParkingSpaces = async (req, res) => {
   try {
-    const results = await parkingSearchService.getParkingSpaces({
+    const results = await parkingCacheService.getParkingSpacesCached({
       query: req.query,
       protocol: req.protocol,
       host: req.get('host')

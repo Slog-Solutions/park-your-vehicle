@@ -15,7 +15,8 @@ import { Reservation } from '../models/Reservation.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { withLock } from '../services/lockService.js';
 import { getCapacity } from '../services/inventoryService.js';
-import { getAvailability } from '../services/availabilityService.js';
+import { getAvailability, findVehicleOverlap } from '../services/availabilityService.js';
+import { calculateBookingBreakdown } from '../services/revenue.service.js';
 import { HOLD_WINDOW_MS, PAYMENT_WINDOW_MS } from '../config/timings.js';
 
 const bookingTimers = new Map();
@@ -41,6 +42,14 @@ function createServiceRes() {
       return { statusCode, data };
     }
   };
+}
+
+/**
+ * Normalize vehicle number: trim, uppercase, remove internal spaces.
+ * Ensures consistent comparison for the vehicle-overlap validator.
+ */
+function normalizeVehicleNumber(vehicleNumber) {
+  return String(vehicleNumber || '').trim().toUpperCase().replace(/\s+/g, '');
 }
 
 /* -------------------- controllers -------------------- */
@@ -157,6 +166,8 @@ export const releaseSlot = async (req) => {
 
 export const createBooking = async (req) => {
   const res = createServiceRes();
+  const session = await mongoose.startSession();
+  session.startTransaction();
   try {
     const {
       parkingSpaceId,
@@ -215,7 +226,7 @@ export const createBooking = async (req) => {
           expiresAt: { $gt: now },
         },
         { status: 'confirmed' },
-        { new: true }
+        { new: true, session }
       );
 
       if (!consumedReservation) {
@@ -327,23 +338,45 @@ if (durationType === "pass") {
   }
 }
 
-    const totalPrice = calculatePrice({
-  parking: parkingSpace,
-  vehicleType,
-  durationType,
-  startTime: parsedStart,
-  endTime: parsedEnd,
-  passType
-});
+    // ── Persist the complete price breakdown at booking creation ────────────────────
+    // Use the same calculateBookingBreakdown() that preview-fee uses, so the persisted
+    // booking is guaranteed to match what the customer was quoted. Mark chargesApplied: true
+    // immediately — it's only a "cache flag," not a "payment settled" flag; actual settlement
+    // flows (cash/webhook/verify-payment) all call recalculateBookingCharges directly.
+    const breakdown = await calculateBookingBreakdown({
+      parkingSpaceId,
+      vendorId: parkingSpace.owner || null,
+      vehicleType,
+      durationType,
+      startTime: parsedStart,
+      endTime: parsedEnd,
+      passType,
+      coupon: null,
+      isOverdue: false,
+    });
 
-// ✅ Discount
-const discountPercent = Number(parkingSpace.discount || 0);
-
-const discountAmount = Math.round(
-  (totalPrice * discountPercent) / 100
-);
-
-const priceAfterDiscount = totalPrice - discountAmount;
+    // ── Vehicle overlap validation ───────────────────────────────────────────
+    // Enforce: one vehicle number can only have one active/overlapping booking
+    // at a time (across any parking space). Use a per-vehicle lock to prevent
+    // race conditions.
+    const normalizedVehicleNumber = normalizeVehicleNumber(vehicleNumber);
+    if (normalizedVehicleNumber) {
+      const vehicleLockKey = `lock:vehicle:${normalizedVehicleNumber}`;
+      await withLock(vehicleLockKey, 5000, async () => {
+        const conflict = await findVehicleOverlap(normalizedVehicleNumber, {
+          start: parsedStart,
+          end: parsedEnd,
+        });
+        if (conflict) {
+          const err = new Error(
+            `Vehicle ${normalizedVehicleNumber} already has an active booking ` +
+            `(${conflict._id}) for an overlapping time window`
+          );
+          err.status = 409;
+          throw err;
+        }
+      });
+    }
 
     // Create booking
     const booking = new Booking({
@@ -351,19 +384,23 @@ const priceAfterDiscount = totalPrice - discountAmount;
       parkingSpace: parkingSpaceId,
       startTime: parsedStart,
       endTime: parsedEnd,
-  // 🔥 PRICE BREAKDOWN
-  basePrice: totalPrice,
-  discountPercent,
-  discountAmount,
-  priceAfterDiscount,
-  totalPrice: priceAfterDiscount,
+  // 🔥 PRICE BREAKDOWN — persisted from breakdown, matching what preview-fee quoted
+  basePrice: breakdown.baseRate,
+  discountPercent: breakdown.discountPercent || 0,
+  discountAmount: breakdown.discountAmount,
+  priceAfterDiscount: breakdown.parkingRevenue,
+  convenienceFee: breakdown.convenienceFee,
+  handlingFee: breakdown.handlingFee,
+  totalPrice: breakdown.customerPaid,
+  financialBreakdown: breakdown,
 
-  // 🔥 FLAG
-  chargesApplied: false,
+  // 🔥 FLAG — set to true immediately (cache flag, not "payment settled" flag)
+  chargesApplied: true,
       pricePerHour: parkingSpace.pricePerHour,
       pricePerHour,
-      vehicleNumber,
+      vehicleNumber: normalizedVehicleNumber,
       vehicleType,
+      durationType,
       vehicleModel,
       contactNumber: resolvedContactNumber,
       chassisNumber,
@@ -394,22 +431,21 @@ if (durationType === "pass") {
 }
 
     try {
-      await booking.save();
+      await booking.save({ session });
     } catch (saveErr) {
       // Booking failed to persist — release the hold so the user can retry.
       if (consumedReservation) {
         await Reservation.findByIdAndUpdate(consumedReservation._id, {
           status: 'held_soft',
           expiresAt: new Date(Date.now() + HOLD_WINDOW_MS),
-        }).catch(() => {});
+        }, { session }).catch(() => {});
       }
       throw saveErr;
     }
 
     // Link the consumed hold to the booking so any duplicate submit for the
-    // same reservation returns this exact booking instead of creating another.
     if (consumedReservation) {
-      await Reservation.findByIdAndUpdate(consumedReservation._id, { bookingId: booking._id }).catch(() => {});
+      await Reservation.findByIdAndUpdate(consumedReservation._id, { bookingId: booking._id }, { session }).catch(() => {});
     }
 
 await sendNotificationToUser(
@@ -451,7 +487,7 @@ parkingSpace.availableVehicleTypes = availableVehicleTypes;
         startTime: parsedStart,
         endTime: parsedEnd,
       });
-      await bs.save();
+      await bs.save({ session });
     } catch (errBs) {
       console.warn('[createBooking] failed to create BookedSlot', errBs);
     }
@@ -474,6 +510,9 @@ parkingSpace.availableVehicleTypes = availableVehicleTypes;
       console.warn('[createBooking] emit error', emitErr);
     }
 
+    // ✅ Commit transaction before emitting events
+    await session.commitTransaction();
+    session.endSession();
 
     if (booking.isPass) {
   return res.status(201).json({
@@ -487,6 +526,9 @@ parkingSpace.availableVehicleTypes = availableVehicleTypes;
 
     return res.status(201).json({ message: 'Booking created and auto-accepted; proceed to payment', booking, availableVehicleTypes });
   } catch (error) {
+    await session.abortTransaction();
+    session.endSession();
+    
     if (error.message === 'No slots available for the selected time interval') {
       return res.status(400).json({ message: error.message });
     }
@@ -546,27 +588,29 @@ const isProviderAuthorizedForBooking = (booking, providerId) => {
   return false;
 };
 
-const ensureWalkInCustomer = async ({ customerName, mobileNumber }) => {
+const ensureWalkInCustomer = async ({ customerName, mobileNumber }, session) => {
   const normalizedMobile = String(mobileNumber || '').trim();
 
   if (normalizedMobile) {
-    const byPhone = await ParkFinderSecondUser.findOne({ phone: normalizedMobile });
+    const byPhone = await ParkFinderSecondUser.findOne({ phone: normalizedMobile }, null, { session });
     if (byPhone) return byPhone;
   }
 
   const randomPassword = crypto.randomBytes(18).toString('base64url');
-  const user = await ParkFinderSecondUser.create({
+  const user = await ParkFinderSecondUser.create([{
     name: customerName || 'Walk-in Customer',
     email: buildWalkInEmail(normalizedMobile).toLowerCase(),
     password: randomPassword,
     phone: normalizedMobile || null,
     isVerified: true,
-  });
-  return user;
+  }], { session });
+  return user[0];
 };
 
 export const createSellerWalkInBooking = async (req) => {
   const res = createServiceRes();
+  const session = await mongoose.startSession();
+  session.startTransaction();
   try {
     const {
       parkingSpaceId,
@@ -641,7 +685,7 @@ if (durationType === "pass") {
       return res.status(400).json({ message: 'No slots available for the selected time interval' });
     }
 
-    const customer = await ensureWalkInCustomer({ customerName, mobileNumber });
+    const customer = await ensureWalkInCustomer({ customerName, mobileNumber }, session);
 
 
     const pricing = parkingSpace.pricing || {};
@@ -668,40 +712,71 @@ if (durationType === "day") {
   }
 }
 
-let totalPrice = 0;
-let discountPercent = 0;
-let discountAmount = 0;
-let priceAfterDiscount = 0;
-
+// ── Pricing: for pay-out (open-ended) walk-ins, defer until checkout; for others, compute now ──
+let breakdown = null;
 if (!isPayOut) {
-  totalPrice = calculatePrice({
-    parking: parkingSpace,
+  breakdown = await calculateBookingBreakdown({
+    parkingSpaceId: parkingSpace._id,
+    vendorId: parkingSpace.owner || null,
     vehicleType,
     durationType,
     startTime: parsedStart,
     endTime: parsedEnd,
-    passType,
+    passType: null,
+    coupon: null,
+    isOverdue: false,
   });
-
-  discountPercent = Number(parkingSpace.discount || 0);
-  discountAmount = Math.round((totalPrice * discountPercent) / 100);
-  priceAfterDiscount = totalPrice - discountAmount;
 }
 
+    // ── Vehicle overlap validation ───────────────────────────────────────────
+    // Enforce: one vehicle number can only have one active/overlapping booking
+    // at a time (across any parking space). Use a per-vehicle lock to prevent
+    // race conditions. Skip for pay_out (open-ended, no fixed window).
+    const normalizedVehicleNumber = normalizeVehicleNumber(vehicleNumber);
+    if (normalizedVehicleNumber && !isPayOut) {
+      const vehicleLockKey = `lock:vehicle:${normalizedVehicleNumber}`;
+      await withLock(vehicleLockKey, 5000, async () => {
+        const conflict = await findVehicleOverlap(normalizedVehicleNumber, {
+          start: parsedStart,
+          end: parsedEnd,
+        });
+        if (conflict) {
+          const err = new Error(
+            `Vehicle ${normalizedVehicleNumber} already has an active booking ` +
+            `(${conflict._id}) for an overlapping time window`
+          );
+          err.status = 409;
+          throw err;
+        }
+      });
+    }
 
     const booking = new Booking({
       user: customer._id,
       parkingSpace: parkingSpace._id,
       startTime: parsedStart,
       endTime: isPayOut ? null : parsedEnd,
-      basePrice: totalPrice,
-      discountPercent,
-      discountAmount,
-      priceAfterDiscount,
-      totalPrice: priceAfterDiscount,
-      chargesApplied: false,
+      // Price breakdown: only persist for non-payOut walk-ins; payOut will be priced at checkout
+      ...(breakdown ? {
+        basePrice: breakdown.baseRate,
+        discountPercent: breakdown.discountPercent || 0,
+        discountAmount: breakdown.discountAmount,
+        priceAfterDiscount: breakdown.parkingRevenue,
+        convenienceFee: breakdown.convenienceFee,
+        handlingFee: breakdown.handlingFee,
+        totalPrice: breakdown.customerPaid,
+        financialBreakdown: breakdown,
+        chargesApplied: true,
+      } : {
+        basePrice: 0,
+        discountPercent: 0,
+        discountAmount: 0,
+        priceAfterDiscount: 0,
+        totalPrice: 0,
+        chargesApplied: false,
+      }),
       // pricePerHour,
-      vehicleNumber,
+      vehicleNumber: normalizedVehicleNumber,
       customerName: String(customerName || 'Walk-in Customer').trim(),
       vehicleType,
       vehicleModel,
@@ -730,7 +805,7 @@ if (!isPayOut) {
       booking.otpVerified = false;
     }
 
-    await booking.save();
+    await booking.save({ session });
 
     if (generatedOtp) {
       try {
@@ -754,17 +829,22 @@ if (!isPayOut) {
 
     try {
       if (!isPayOut) {
-        await BookedSlot.create({
+        const bs = new BookedSlot({
           user: customer._id,
           parkingSpace: parkingSpace._id,
           booking: booking._id,
           startTime: parsedStart,
           endTime: parsedEnd,
         });
+        await bs.save({ session });
       }
     } catch (errBs) {
       console.warn('[createSellerWalkInBooking] failed to create BookedSlot', errBs);
     }
+
+    // ✅ Commit transaction before emitting events
+    await session.commitTransaction();
+    session.endSession();
 
     try {
       if (global.io) {
@@ -813,6 +893,8 @@ if (!isPayOut) {
       smsDelivery,
     });
   } catch (error) {
+    await session.abortTransaction();
+    session.endSession();
     console.error('createSellerWalkInBooking error', error);
     return res.status(500).json({ message: 'Failed to create walk-in booking', error: error.message });
   }
@@ -1037,9 +1119,35 @@ export const getMyBookings = async (req) => {
   const res = createServiceRes();
   try {
     const bookings = await Booking.find({ user: req.user._id })
-      .populate('parkingSpace')
+      // Trim unnecessary fields: only select what the frontend list/card view actually renders
+      .select(
+        '_id user parkingSpace startTime endTime status paymentStatus ' +
+        'vehicleNumber vehicleType vehicleModel contactNumber durationType ' +
+        'basePrice totalPrice convenienceFee handlingFee ' +
+        'discountAmount priceAfterDiscount ' +
+        'financialBreakdown chargesApplied ' +
+        'customeName customerName bookingType paymentMode ' +
+        'createdAt cancelledAt'
+      )
+      .populate('parkingSpace', '_id name location address city owner')
       .sort('-createdAt');
-    return res.json(bookings);
+
+    // Shape the response: add baseAmount and gstAmount at the top level (frontend expects them)
+    const shaped = bookings.map(booking => {
+      const doc = booking.toObject ? booking.toObject() : booking;
+      const gstTotal = doc.financialBreakdown
+        ? (doc.financialBreakdown.gstOnPlatformFees || 0) +
+          (doc.financialBreakdown.gstOnParkingRevenue || 0) +
+          (doc.financialBreakdown.gstOnCommission || 0)
+        : 0;
+      return {
+        ...doc,
+        baseAmount: doc.financialBreakdown?.baseRate ?? doc.basePrice ?? 0,
+        gstAmount: Number(gstTotal.toFixed(2)),
+      };
+    });
+
+    return res.json(shaped);
   } catch (err) {
     console.error('getMyBookings error', err);
     return res.status(500).json({ message: 'Failed to get bookings', error: err.message });

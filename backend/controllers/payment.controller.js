@@ -32,6 +32,7 @@ import {
   LATE_PAYMENT_REFUND_MESSAGE,
   refundExpiredCapture,
 } from '../services/refund.service.js';
+import { PAYMENT_WINDOW_MS } from '../config/timings.js';
 
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID;
 
@@ -445,6 +446,16 @@ export const createQr = async (req, res) => {
       });
     }
 
+    // Check if the booking's payment window has already expired — if so, reject QR creation
+    // The slot has been auto-cancelled and released, so don't hand out a QR for a dead booking
+    const windowExpiresAt = new Date(booking.createdAt).getTime() + PAYMENT_WINDOW_MS;
+    if (Date.now() >= windowExpiresAt || booking.status === 'cancelled') {
+      return res.status(400).json({
+        success: false,
+        message: 'Your slot hold has expired. Please book again.'
+      });
+    }
+
     const actualEndTime = endTime
       ? new Date(endTime)
       : booking.bookingType === 'walkin' && booking.paymentMode === 'pay_out'
@@ -469,7 +480,11 @@ export const createQr = async (req, res) => {
 
     const amountPaise = Math.round(Number(booking.totalPrice) * 100);
 
-    const closeBy = Math.floor(Date.now() / 1000) + 10 * 60;
+    // Cap the QR's close_by at the real booking payment-window deadline instead of a flat 10 minutes
+    // This ensures the QR can never outlive the actual slot hold, preventing "pay-after-expiry" scenarios
+    const flatCloseBy = Math.floor(Date.now() / 1000) + 10 * 60;
+    const windowExpiresAtSeconds = Math.floor(windowExpiresAt / 1000);
+    const closeBy = Math.min(flatCloseBy, windowExpiresAtSeconds);
 
     let qrId;
     let qrImage;

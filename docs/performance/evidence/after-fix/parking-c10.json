@@ -1,0 +1,406 @@
+{
+  "target": "parking",
+  "url": "http://localhost:5000/api/parking?page=1&limit=10",
+  "level": "c10",
+  "connections": 10,
+  "workers": 2,
+  "duration": 20,
+  "autocannon": {
+    "requests": {
+      "average": 113.9,
+      "mean": 113.9,
+      "stddev": 36.39,
+      "min": 34,
+      "max": 144,
+      "total": 2278,
+      "p0_001": 34,
+      "p0_01": 34,
+      "p0_1": 34,
+      "p1": 34,
+      "p2_5": 34,
+      "p10": 47,
+      "p25": 82,
+      "p50": 134,
+      "p75": 141,
+      "p90": 143,
+      "p97_5": 144,
+      "p99": 144,
+      "p99_9": 144,
+      "p99_99": 144,
+      "p99_999": 144,
+      "sent": 2288
+    },
+    "latency": {
+      "average": 87.42,
+      "mean": 87.42,
+      "stddev": 44.53,
+      "min": 50,
+      "max": 539,
+      "p0_001": 50,
+      "p0_01": 50,
+      "p0_1": 52,
+      "p1": 56,
+      "p2_5": 58,
+      "p10": 63,
+      "p25": 68,
+      "p50": 74,
+      "p75": 85,
+      "p90": 124,
+      "p97_5": 226,
+      "p99": 269,
+      "p99_9": 507,
+      "p99_99": 539,
+      "p99_999": 539,
+      "totalCount": 2278
+    },
+    "throughput": {
+      "average": 1958924.8,
+      "mean": 1958924.8,
+      "stddev": 625805.4,
+      "min": 584732,
+      "max": 2476512,
+      "total": 39177044,
+      "p0_001": 585215,
+      "p0_01": 585215,
+      "p0_1": 585215,
+      "p1": 585215,
+      "p2_5": 585215,
+      "p10": 808447,
+      "p25": 1411071,
+      "p50": 2306047,
+      "p75": 2426879,
+      "p90": 2459647,
+      "p97_5": 2478079,
+      "p99": 2478079,
+      "p99_9": 2478079,
+      "p99_99": 2478079,
+      "p99_999": 2478079
+    },
+    "errors": 0,
+    "timeouts": 0,
+    "non2xx": 0,
+    "duration": 20.12
+  },
+  "instrumentation": {
+    "endpoints": {
+      "generatedAt": "2026-08-20T07:40:40.450Z",
+      "endpoints": [
+        {
+          "route": "GET /api/parking",
+          "requests": 2278,
+          "errors": 0,
+          "statusCounts": {
+            "200": 2278
+          },
+          "total": {
+            "avg": 71.37,
+            "p50": 68.48,
+            "p95": 99.08,
+            "p99": 119.4,
+            "max": 156.09,
+            "min": 47.67
+          },
+          "applicationTime": {
+            "avg": 71.37,
+            "p50": 68.48,
+            "p95": 99.08,
+            "p99": 119.4,
+            "max": 156.09,
+            "min": 47.67
+          },
+          "mongo": {
+            "queriesPerRequestAvg": 0,
+            "totalQueries": 8,
+            "durationPerRequest": {
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0,
+              "min": 0
+            },
+            "avgMs": 70.44,
+            "totalMs": 563.5,
+            "slowQueryCount": 1
+          },
+          "cpu": {
+            "avg": 28.5,
+            "p50": 31,
+            "p95": 63,
+            "p99": 140,
+            "max": 344,
+            "min": 0
+          },
+          "responseBytes": {
+            "avg": 16490,
+            "p50": 16490,
+            "p95": 16490,
+            "p99": 16490,
+            "max": 16490,
+            "min": 16490
+          },
+          "n1FlagCount": 1,
+          "firstSeen": 1787211618867,
+          "lastSeen": 1787211638812,
+          "bottleneck": "CPU-BOUND"
+        },
+        {
+          "route": "POST /api/debug/performance/reset",
+          "requests": 1,
+          "errors": 0,
+          "statusCounts": {
+            "200": 1
+          },
+          "total": {
+            "avg": 1.13,
+            "p50": 1.13,
+            "p95": 1.13,
+            "p99": 1.13,
+            "max": 1.13,
+            "min": 1.13
+          },
+          "applicationTime": {
+            "avg": 1.13,
+            "p50": 1.13,
+            "p95": 1.13,
+            "p99": 1.13,
+            "max": 1.13,
+            "min": 1.13
+          },
+          "mongo": {
+            "queriesPerRequestAvg": 0,
+            "totalQueries": 0,
+            "durationPerRequest": {
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0,
+              "min": 0
+            },
+            "avgMs": 0,
+            "totalMs": 0,
+            "slowQueryCount": 0
+          },
+          "cpu": {
+            "avg": 0,
+            "p50": 0,
+            "p95": 0,
+            "p99": 0,
+            "max": 0,
+            "min": 0
+          },
+          "responseBytes": {
+            "avg": 51,
+            "p50": 51,
+            "p95": 51,
+            "p99": 51,
+            "max": 51,
+            "min": 51
+          },
+          "n1FlagCount": 0,
+          "firstSeen": 1787211617780,
+          "lastSeen": 1787211617780,
+          "bottleneck": "FAST"
+        }
+      ]
+    },
+    "slowQueries": {
+      "generatedAt": "2026-08-20T07:40:40.459Z",
+      "threshold": 100,
+      "slowQueries": [
+        {
+          "requestId": "f20239f8-377b-406d-b3d8-f01e0593c8a8",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "find",
+          "filter": {
+            "isDeleted": {
+              "$ne": true
+            },
+            "isOnline": true,
+            "status": "submitted"
+          },
+          "projection": {
+            "title": 1,
+            "location": 1,
+            "address": 1,
+            "totalSpots": 1,
+            "availableSpots": 1,
+            "vehicleSpots": 1,
+            "pricing": 1,
+            "discount": 1,
+            "pinkParking": "[REDACTED]",
+            "parkingType": 1,
+            "amenities": 1,
+            "photos": 1,
+            "rating": 1,
+            "status": 1,
+            "registrationType": 1,
+            "startDateTime": 1,
+            "endDateTime": 1,
+            "isOnline": 1,
+            "isExpired": 1,
+            "createdAt": 1,
+            "owner": 1,
+            "lateFeePerHour": 1,
+            "pricingOverrides": 1,
+            "slotOverrides": 1,
+            "walkInReservePercent": 1
+          },
+          "options": {
+            "sort": {
+              "createdAt": -1
+            },
+            "skip": 0,
+            "limit": 10
+          },
+          "durationMs": 159.71,
+          "docsReturned": 10,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.find(isDeleted,isOnline,status)",
+          "timestamp": 1787211621605,
+          "docsExamined": 10,
+          "indexUsed": true,
+          "indexName": "isDeleted_1_isOnline_1_status_1_createdAt_-1",
+          "planStage": "IXSCAN",
+          "classification": "SLOW"
+        }
+      ]
+    },
+    "n1": {
+      "generatedAt": "2026-08-20T07:40:40.462Z",
+      "findings": [
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f20239f8-377b-406d-b3d8-f01e0593c8a8",
+          "route": "GET /api/parking",
+          "shape": "parkfindersecondparkingspaces.find(isDeleted,isOnline,status)",
+          "repeatCount": 2,
+          "timestamp": 1787211621745
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "f20239f8-377b-406d-b3d8-f01e0593c8a8",
+          "route": "GET /api/parking",
+          "queryCount": 8,
+          "totalMongoMs": 563.5,
+          "slowestQuery": {
+            "requestId": "f20239f8-377b-406d-b3d8-f01e0593c8a8",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "find",
+            "filter": {
+              "isDeleted": {
+                "$ne": true
+              },
+              "isOnline": true,
+              "status": "submitted"
+            },
+            "projection": {
+              "title": 1,
+              "location": 1,
+              "address": 1,
+              "totalSpots": 1,
+              "availableSpots": 1,
+              "vehicleSpots": 1,
+              "pricing": 1,
+              "discount": 1,
+              "pinkParking": "[REDACTED]",
+              "parkingType": 1,
+              "amenities": 1,
+              "photos": 1,
+              "rating": 1,
+              "status": 1,
+              "registrationType": 1,
+              "startDateTime": 1,
+              "endDateTime": 1,
+              "isOnline": 1,
+              "isExpired": 1,
+              "createdAt": 1,
+              "owner": 1,
+              "lateFeePerHour": 1,
+              "pricingOverrides": 1,
+              "slotOverrides": 1,
+              "walkInReservePercent": 1
+            },
+            "options": {
+              "sort": {
+                "createdAt": -1
+              },
+              "skip": 0,
+              "limit": 10
+            },
+            "durationMs": 159.71,
+            "docsReturned": 10,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.find(isDeleted,isOnline,status)",
+            "timestamp": 1787211621605,
+            "docsExamined": 10,
+            "indexUsed": true,
+            "indexName": "isDeleted_1_isOnline_1_status_1_createdAt_-1",
+            "planStage": "IXSCAN",
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211621745
+        }
+      ]
+    },
+    "system": {
+      "generatedAt": "2026-08-20T07:40:40.465Z",
+      "eventLoopLag": {
+        "mean": 15.1,
+        "p50": 15.38,
+        "p95": 20.15,
+        "p99": 24.1,
+        "max": 109.25,
+        "min": 8.16
+      },
+      "process": {
+        "memory": {
+          "rssMB": 217.64,
+          "heapUsedMB": 122.99,
+          "heapTotalMB": 147.2,
+          "externalMB": 25.49
+        },
+        "cpu": {
+          "user": 21468000,
+          "system": 5546000
+        },
+        "uptimeSec": 168
+      },
+      "mongoPool": {
+        "configuredPoolSize": {
+          "min": null,
+          "max": null
+        },
+        "checkOutStarted": 234,
+        "checkOutFailed": 0,
+        "checkOutWaitMs": {
+          "samples": 234,
+          "avg": 218.76,
+          "p95": 829.42,
+          "max": 999.15
+        }
+      }
+    },
+    "largeResults": {
+      "generatedAt": "2026-08-20T07:40:40.467Z",
+      "largeResults": [
+        {
+          "collection": "parkfindersecondparkingspaces",
+          "op": "countDocuments",
+          "docsReturned": 103,
+          "tier": ">100",
+          "durationMs": 52.52,
+          "requestId": "f20239f8-377b-406d-b3d8-f01e0593c8a8",
+          "route": "GET null",
+          "timestamp": 1787211621444
+        }
+      ],
+      "largeResponses": []
+    }
+  }
+}

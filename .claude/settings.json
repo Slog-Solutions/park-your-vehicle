@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(xargs grep -l \"create-qr\\\\|createQr\\\\|createQR\")",
+      "Bash(node \"C:\\\\Users\\\\laksh\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\d--Personal-Use-Slog-Solutions-ParkingVehicle-Latest\\\\84c3db05-4cf1-44b9-a2c8-962d814519ed\\\\scratchpad\\\\verify-fixes.js\")",
+      "Bash(node --check workers/orphanPaymentWorker.js)",
+      "Bash(node --check controllers/payment.controller.js)"
+    ]
+  }
+}

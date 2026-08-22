@@ -315,6 +315,8 @@ slotOverrides: [
 });
 
 parkingSpaceSchema.index({ location: "2dsphere" });
+parkingSpaceSchema.index({ isDeleted: 1, isOnline: 1, status: 1, createdAt: -1 });
+parkingSpaceSchema.index({ registrationType: 1, startDateTime: 1, endDateTime: 1 });
 
 
 

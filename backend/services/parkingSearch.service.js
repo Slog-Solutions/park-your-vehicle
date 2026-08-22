@@ -12,6 +12,10 @@ import SystemConfig from '../models/SystemConfig.js';
 import { getAvailabilityForSpaces, VEHICLE_TYPES } from './availabilityService.js';
 import { getApplicableSpots } from './parking.service.js';
 import * as parkingMediaService from './parkingMedia.service.js';
+// DEV-only timing span — see backend/instrumentation/span.js. No-op pass-through
+// (just calls fn()) whenever profiling is disabled; does not change the return
+// value or error behavior of the wrapped call.
+import { withSpan } from '../instrumentation/span.js';
 
 /**
  * Calculates applicable pricing slab override based on date range or day of week overrides.
@@ -62,10 +66,16 @@ export async function getParkingSpaces({ query: queryParams, protocol, host }) {
     minDiscount,
     hasOffer,
     pinkParkingOnly,
-    parkingType
+    parkingType,
+    page = 1,
+    limit = 10
   } = queryParams || {};
+  
+  const pageNumber = parseInt(page, 10) || 1;
+  const limitNumber = parseInt(limit, 10) || 10;
+  
   let vehicleType = queryParams?.vehicleType;
-  const query = { isDeleted: { $ne: true }, isOnline: true };
+  const query = { isDeleted: { $ne: true }, isOnline: true, status: 'submitted' };
 
   if (amenities) {
     const amenitiesArray = amenities.split(',').map(a => a.trim().toLowerCase());
@@ -119,54 +129,119 @@ export async function getParkingSpaces({ query: queryParams, protocol, host }) {
       }
     ];
   }
-  const parkings = await ParkingSpace.find(query).populate('owner', 'name').lean();
-
-  const parkingIds = parkings.map(p => p._id);
-
-  const ratings = await Rating.aggregate([
-    { $match: { parkingSpace: { $in: parkingIds } } },
-    {
-      $group: {
-        _id: "$parkingSpace",
-        avgRating: { $avg: "$score" },
-        totalReviews: { $sum: 1 }
-      }
-    }
-  ]);
-
-  const ratingMap = {};
-
-  ratings.forEach(r => {
-    ratingMap[r._id.toString()] = {
-      avgRating: r.avgRating,
-      totalReviews: r.totalReviews
-    };
-  });
-
-  const config = await SystemConfig.findOne();
-
-  if (!vehicleType || ["undefined", "null", ""].includes(vehicleType)) {
-    vehicleType = null;
-  }
-  if (vehicleType && !VEHICLE_TYPES.includes(vehicleType)) {
-    vehicleType = null;
-  }
-
   const checkDateForOverrides = parsedStart || new Date();
-  const adjustedSpaces = parkings.map((p) => {
+  const config = await SystemConfig.findOne();
+  const requiresJsFiltering = !!(rating || minPrice || maxPrice);
+  const startIndex = (pageNumber - 1) * limitNumber;
+  const endIndex = pageNumber * limitNumber;
+
+  let total = 0;
+  let totalPages = 0;
+  let paginatedSpaces = [];
+
+  if (requiresJsFiltering) {
+    const parkings = await ParkingSpace.find(query)
+      .select('title location address totalSpots availableSpots vehicleSpots pricing discount pinkParking parkingType amenities photos rating status registrationType startDateTime endDateTime isOnline isExpired createdAt owner lateFeePerHour pricingOverrides slotOverrides walkInReservePercent')
+      .populate('owner', 'name')
+      .lean();
+    
+    // Fetch ratings for ALL to allow JS filtering
+    const parkingIds = parkings.map(p => p._id);
+    const ratings = await Rating.aggregate([
+      { $match: { parkingSpace: { $in: parkingIds } } },
+      { $group: { _id: "$parkingSpace", avgRating: { $avg: "$score" }, totalReviews: { $sum: 1 } } }
+    ]);
+    const ratingMap = {};
+    ratings.forEach(r => { ratingMap[r._id.toString()] = { avgRating: r.avgRating, totalReviews: r.totalReviews }; });
+
+    let filtered = parkings.filter(p => {
+      if (rating) {
+        const ratingInfo = ratingMap[p._id.toString()] || {};
+        const avgRating = Number((ratingInfo.avgRating || 0).toFixed(1));
+        if (avgRating < Number(rating)) return false;
+      }
+      if (minPrice || maxPrice) {
+        let selectedVehicle = vehicleType || "fourWheeler";
+        const appliedPricing = getApplicablePricing(p, checkDateForOverrides);
+        const slabs = appliedPricing?.hourly?.[selectedVehicle]?.slabs || [];
+        if (!slabs.length) return false;
+        const basePrice = Number(slabs[0].price || 0);
+        if (minPrice && basePrice < Number(minPrice)) return false;
+        if (maxPrice && basePrice > Number(maxPrice)) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    total = filtered.length;
+    totalPages = Math.ceil(total / limitNumber);
+    paginatedSpaces = filtered.slice(startIndex, endIndex);
+
+    // Attach ratingMap so the mapper below can use it
+    paginatedSpaces.forEach(p => {
+      p._cachedRating = ratingMap[p._id.toString()] || {};
+    });
+
+  } else {
+    let countQuery = { ...query };
+    if (lat && lng) {
+      // $near is not allowed in countDocuments. Use $geoWithin with $centerSphere for counting.
+      const maxDistance = radius ? parseInt(radius, 10) : 5000;
+      countQuery.location = {
+        $geoWithin: {
+          $centerSphere: [[parseFloat(lng), parseFloat(lat)], maxDistance / 6378137]
+        }
+      };
+    }
+
+    total = await ParkingSpace.countDocuments(countQuery);
+    totalPages = Math.ceil(total / limitNumber);
+    
+    let dbQuery = ParkingSpace.find(query);
+    if (!lat || !lng) {
+      dbQuery = dbQuery.sort({ createdAt: -1 });
+    }
+    
+    paginatedSpaces = await dbQuery
+      .select('title location address totalSpots availableSpots vehicleSpots pricing discount pinkParking parkingType amenities photos rating status registrationType startDateTime endDateTime isOnline isExpired createdAt owner lateFeePerHour pricingOverrides slotOverrides walkInReservePercent')
+      .skip(startIndex)
+      .limit(limitNumber)
+      .populate('owner', 'name')
+      .lean();
+
+    // Fetch ratings ONLY for the 10 paginated items
+    const parkingIds = paginatedSpaces.map(p => p._id);
+    const ratings = await Rating.aggregate([
+      { $match: { parkingSpace: { $in: parkingIds } } },
+      { $group: { _id: "$parkingSpace", avgRating: { $avg: "$score" }, totalReviews: { $sum: 1 } } }
+    ]);
+    const ratingMap = {};
+    ratings.forEach(r => { ratingMap[r._id.toString()] = { avgRating: r.avgRating, totalReviews: r.totalReviews }; });
+
+    paginatedSpaces.forEach(p => {
+      p._cachedRating = ratingMap[p._id.toString()] || {};
+    });
+  }
+
+  // 4. Expensive Operations (only on the paginated spaces)
+  const adjustedSpaces = paginatedSpaces.map((p) => {
     const appliedSpots = getApplicableSpots(p, checkDateForOverrides);
     return appliedSpots === p.totalSpots ? p : { ...p, totalSpots: appliedSpots };
   });
-  const availabilityMap = await getAvailabilityForSpaces(adjustedSpaces, {
-    start: parsedStart || undefined,
-    end: parsedEnd || undefined,
-    config,
-  });
+
+  const availabilityMap = await withSpan('availabilityService', () =>
+    getAvailabilityForSpaces(adjustedSpaces, {
+      start: parsedStart || undefined,
+      end: parsedEnd || undefined,
+      config,
+    })
+  );
 
   const results = await Promise.all(
-    parkings.map(async (p) => {
+    paginatedSpaces.map(async (p) => {
       const out = { ...p };
-      const ratingInfo = ratingMap[p._id.toString()] || {};
+      const ratingInfo = p._cachedRating || {};
+      delete out._cachedRating;
 
       out.rating = Number((ratingInfo.avgRating || 0).toFixed(1));
       out.totalReviews = ratingInfo.totalReviews || 0;
@@ -216,48 +291,18 @@ export async function getParkingSpaces({ query: queryParams, protocol, host }) {
     })
   );
 
-  let filtered = results;
-  if (minPrice || maxPrice) {
-    filtered = filtered.filter(space => {
-      let selectedVehicle =
-        vehicleType || "fourWheeler";
-
-      // dynamic pricing already assigned:
-      const slabs =
-        space?.pricing?.hourly?.[selectedVehicle]?.slabs || [];
-
-      if (!slabs.length) return false;
-
-      // use starting hourly price (first slab)
-      const basePrice =
-        Number(slabs[0].price || 0);
-
-      if (
-        minPrice &&
-        basePrice < Number(minPrice)
-      ) {
-        return false;
-      }
-
-      if (
-        maxPrice &&
-        basePrice > Number(maxPrice)
-      ) {
-        return false;
-      }
-
-      return true;
-    });
-  }
+  let finalResults = results;
   if (parsedStart && parsedEnd && onlyAvailable === 'true') {
-    filtered = results.filter(r => r.availableSpots > 0);
+    finalResults = results.filter(r => r.availableSpots > 0);
   }
 
-  filtered.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  if (rating) {
-    filtered = filtered.filter(r => r.rating >= Number(rating));
-  }
-  return filtered;
+  return {
+    data: finalResults,
+    total,
+    page: pageNumber,
+    limit: limitNumber,
+    totalPages
+  };
 }
 
 export default {

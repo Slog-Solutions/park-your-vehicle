@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import { seedRevenueConfig } from '../scripts/seedRevenueConfig.js';
+import { seedSystemConfig } from '../scripts/seedSystemConfig.js';
 
 dotenv.config();
 
@@ -25,6 +26,15 @@ const connectDB = async () => {
       await seedRevenueConfig();
     } catch (seedErr) {
       console.warn('⚠️ RevenueConfig seeder warning (non-fatal):', seedErr.message);
+    }
+
+    // Auto-seed SystemConfig on first boot (idempotent — safe to call every restart).
+    // See backend/scripts/seedSystemConfig.js for why this is required, not optional —
+    // admin.service.js's own getSettings() already expects exactly one document to exist.
+    try {
+      await seedSystemConfig();
+    } catch (seedErr) {
+      console.warn('⚠️ SystemConfig seeder warning (non-fatal):', seedErr.message);
     }
   } catch (error) {
     console.error(`❌ Database Connection Error: ${error.message}`);

@@ -4,6 +4,7 @@ import Booking from '../models/Booking.js';
 import Razorpay from 'razorpay';
 import dotenv from 'dotenv';
 import { isRefundEligible } from '../helpers/refundPolicy.helper.js';
+import { LATE_PAYMENT_REFUND_MESSAGE } from '../services/refund.service.js';
 
 dotenv.config();
 
@@ -99,8 +100,19 @@ const refundOrphan = async (booking, capturedPayment, reasonBookingId) => {
     if (remainingPaise <= 0) {
       console.log(`[Reconciler] skip orphan refund for ${capturedPayment.id} — already fully refunded on Razorpay's side (amount_refunded=${alreadyRefundedPaise})`);
       if (booking && booking.paymentStatus !== 'refunded') {
+        // Persist the refund data even though it was already refunded on Razorpay's side
+        // so the frontend displays the correct refund amount instead of ₹0.00
         booking.paymentStatus = 'refunded';
         booking.status = 'cancelled';
+        booking.refund = {
+          ...(booking.refund ? (booking.refund.toObject ? booking.refund.toObject() : booking.refund) : {}),
+          amount: alreadyRefundedPaise / 100,
+          razorpayRefundId: null, // No single refund ID for already-refunded payments
+          status: 'processed', // It's already on Razorpay's side, so mark as processed
+          refundRequestedAt: new Date(),
+          reason: 'orphan_payment_already_refunded',
+          message: LATE_PAYMENT_REFUND_MESSAGE,
+        };
         await booking.save();
       }
       return;
@@ -115,6 +127,17 @@ const refundOrphan = async (booking, capturedPayment, reasonBookingId) => {
     if (booking && booking.paymentStatus !== 'refunded') {
       booking.paymentStatus = 'refunded';
       booking.status = 'cancelled';
+      // Persist the refund data so the frontend displays the correct refund amount
+      // instead of the false-zero bug that occurred before this fix
+      booking.refund = {
+        ...(booking.refund ? (booking.refund.toObject ? booking.refund.toObject() : booking.refund) : {}),
+        amount: remainingPaise / 100,
+        razorpayRefundId: refund?.id || null,
+        status: refund ? 'pending' : 'failed',
+        refundRequestedAt: new Date(),
+        reason: 'orphan_payment_reconciled',
+        message: LATE_PAYMENT_REFUND_MESSAGE,
+      };
       await booking.save();
     }
     console.log(`[Reconciler] ↩ Refunded orphan payment ${capturedPayment.id} (booking cancelled/gone): ${refund.id}`);

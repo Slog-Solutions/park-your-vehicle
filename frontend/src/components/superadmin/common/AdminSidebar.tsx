@@ -48,7 +48,7 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     icon: <MdDashboard className="text-lg" />,
     defaultOpen: true,
     items: [
-      { id: "dashboard", label: "Executive Analytics", icon: <MdDashboard />, subheading: "Overview" },
+      { id: "dashboard", label: "Executive Analytics", icon: <MdDashboard /> },
     ],
   },
   {
@@ -57,9 +57,9 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     defaultOpen: true,
     items: [
       { id: "paymendetail", label: "Payment Operations", icon: <MdPayment />, badge: "PRIMARY", badgeColor: "bg-emerald-100 text-emerald-800", isPriority: true, subheading: "Transactions & Ledger" },
-      { id: "payin", label: "Seller Pay-In & Wallet", icon: <MdAccountBalanceWallet />, subheading: "Seller Payouts" },
-      { id: "payment_revenue_hub", label: "Revenue & Settlement Hub", icon: <MdOutlineRule />, badge: "NEW", badgeColor: "bg-purple-100 text-purple-800", isPriority: true, subheading: "Revenue Engine & Rules" },
-      { id: "statepricing", label: "State Pricing Rules", icon: <MdOutlineAttachMoney />, subheading: "Pricing Rules" },
+      { id: "payin", label: "Seller Pay-In & Wallet", icon: <MdAccountBalanceWallet />},
+      { id: "payment_revenue_hub", label: "Revenue & Settlement Hub", icon: <MdOutlineRule />, badge: "NEW", badgeColor: "bg-purple-100 text-purple-800", isPriority: true},
+      { id: "statepricing", label: "State Pricing Rules", icon: <MdOutlineAttachMoney />,  },
     ],
   },
   {
@@ -67,8 +67,8 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     icon: <MdPeople className="text-lg" />,
     defaultOpen: true,
     items: [
-      { id: "users", label: "All Users & KYC", icon: <MdPeople />, subheading: "Customer Accounts" },
-      { id: "admin", label: "Platform Admins", icon: <MdAdminPanelSettings />, subheading: "Administrative Access" },
+      { id: "users", label: "All Users & KYC", icon: <MdPeople /> },
+      { id: "admin", label: "Platform Admins", icon: <MdAdminPanelSettings /> },
     ],
   },
   {
@@ -76,8 +76,8 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     icon: <MdSupervisorAccount className="text-lg" />,
     defaultOpen: true,
     items: [
-      { id: "captains", label: "Verified Captains", icon: <MdSupervisorAccount />, subheading: "Captains Registry" },
-      { id: "makecaptain", label: "Make Captain", icon: <MdVerifiedUser />, badge: "NEW", badgeColor: "bg-amber-100 text-amber-800", subheading: "Role Assignment" },
+      { id: "captains", label: "Verified Captains", icon: <MdSupervisorAccount /> },
+      { id: "makecaptain", label: "Make Captain", icon: <MdVerifiedUser />, badge: "NEW", badgeColor: "bg-amber-100 text-amber-800" },
     ],
   },
   {
@@ -85,7 +85,7 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     icon: <MdSupportAgent className="text-lg" />,
     defaultOpen: true,
     items: [
-      { id: "tickets", label: "Support Tickets", icon: <MdSupportAgent />, badge: "ACTIVE", badgeColor: "bg-blue-100 text-blue-800", subheading: "Customer Support" },
+      { id: "tickets", label: "Support Tickets", icon: <MdSupportAgent />, badge: "ACTIVE", badgeColor: "bg-blue-100 text-blue-800" },
     ],
   },
   {
@@ -93,9 +93,9 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     icon: <MdSettingsSystemDaydream className="text-lg" />,
     defaultOpen: false,
     items: [
-      { id: "partners", label: "B2B API Partners", icon: <MdOutlineHandshake />, subheading: "B2B API & Integrations" },
-      { id: "action", label: "System Actions & Logs", icon: <MdOutlineRule />, subheading: "Audit & Logs" },
-      { id: "notification", label: "Push Notifications", icon: <MdNotificationsActive />, subheading: "Messaging" },
+      { id: "partners", label: "B2B API Partners", icon: <MdOutlineHandshake /> },
+      { id: "action", label: "System Actions & Logs", icon: <MdOutlineRule /> },
+      { id: "notification", label: "Push Notifications", icon: <MdNotificationsActive /> },
     ],
   },
   {
@@ -103,9 +103,9 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     icon: <MdSettings className="text-lg" />,
     defaultOpen: false,
     items: [
-      { id: "coupon", label: "Coupon Management", icon: <MdOutlineCardGiftcard />, subheading: "Promotions & Discounts" },
-      { id: "banners", label: "App Banners", icon: <MdOutlineCampaign />, subheading: "Marketing Content" },
-      { id: "terms", label: "Terms & Conditions", icon: <MdOutlineGavel />, subheading: "Legal & Policy" },
+      { id: "coupon", label: "Coupon Management", icon: <MdOutlineCardGiftcard /> },
+      { id: "banners", label: "App Banners", icon: <MdOutlineCampaign /> },
+      { id: "terms", label: "Terms & Conditions", icon: <MdOutlineGavel /> },
     ],
   },
 ];

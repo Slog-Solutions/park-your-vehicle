@@ -32,6 +32,18 @@ import { startAbandonedBookingWorker } from './workers/abandonedBookingWorker.js
 // Middleware
 import { protect } from './middlewares/auth.js';
 import { notFoundHandler, errorHandler } from './middlewares/error.middleware.js';
+import { performanceProfiler } from './middlewares/performanceProfiler.js';
+
+// DEV-only performance/observability layer — see backend/instrumentation/.
+// No-ops entirely when PERF_CONFIG.enabled is false (always false in
+// production). Does not alter business logic or API responses.
+import {
+  setupInstrumentation,
+  attachInstrumentationPostConnect,
+  PERF_CONFIG,
+  debugPerformanceRoutes,
+  metricsHandler,
+} from './instrumentation/index.js';
 
 // Models used by socket handlers
 import ParkfindersecondParkingSpace from './models/ParkingSpace.js';
@@ -92,12 +104,12 @@ import {
 dotenv.config();
 validateEnv();
 
-// Global process safeguards — never crash silently
+// Global process safeguards â€” never crash silently
 process.on('unhandledRejection', (reason, promise) => {
-  console.error('⚠️ Unhandled Promise Rejection at:', promise, 'reason:', reason);
+  console.error('âš ï¸ Unhandled Promise Rejection at:', promise, 'reason:', reason);
 });
 process.on('uncaughtException', (err) => {
-  console.error('💥 Uncaught Exception thrown:', err);
+  console.error('ðŸ’¥ Uncaught Exception thrown:', err);
 });
 
 if (!process.env.MONGODB_URI) {
@@ -112,8 +124,15 @@ try {
   console.error('[Startup] connectDB error:', err);
 }
 
-// Redis — optional, won't crash server if unavailable
+// Redis â€” optional, won't crash server if unavailable
 connectRedis().catch(() => { });
+
+// ------------------------------
+// Performance/observability instrumentation (DEV only — see backend/instrumentation/).
+// Patches Mongoose's Query/Aggregate exec() and starts the event-loop monitor.
+// No-op when PERF_CONFIG.enabled is false (always false in production).
+setupInstrumentation();
+mongoose.connection.once('connected', () => attachInstrumentationPostConnect());
 
 // ------------------------------
 // Allowed CORS origins
@@ -133,10 +152,16 @@ const AllowedOrigin = [
 // App + HTTP server + Socket.IO
 const app = express();
 
+// Performance profiler — mounted first so "total request duration" covers the
+// full middleware chain (CORS, body parsing, rate limiting, etc.), not just
+// route handler time. No-op when profiling is disabled. See Part 1 of the
+// instrumentation spec / backend/middlewares/performanceProfiler.js.
+app.use(performanceProfiler);
+
 // Trust the first proxy hop (ALB / Nginx) so client IPs and rate limiting work correctly
 app.set('trust proxy', 1);
 
-// Security headers (CSP disabled — API serves cross-origin frontend + Swagger)
+// Security headers (CSP disabled â€” API serves cross-origin frontend + Swagger)
 app.use(helmet({ contentSecurityPolicy: false }));
 
 const server = http.createServer(app);
@@ -157,7 +182,7 @@ global.io = io;
 app.use(
   cors({
     origin: (origin, cb) => {
-      // Only true when docker-compose.dev.yml's NODE_ENV: development is set —
+      // Only true when docker-compose.dev.yml's NODE_ENV: development is set â€”
       // prod's compose file never sets NODE_ENV, so this is undefined there
       // and this branch never applies to production. Dev VPS IPs/ports change
       // across redeploys/devices; re-editing FRONTEND_URL every time isn't
@@ -223,7 +248,7 @@ const healthCheckHandler = (req, res) => {
 app.get('/health', healthCheckHandler);
 app.get('/api/health', healthCheckHandler);
 
-// Deep readiness probe — this one is allowed to FAIL.
+// Deep readiness probe â€” this one is allowed to FAIL.
 //
 // /health above always returns 200, which makes it useless as a deploy gate: a
 // container booted with a wrong MONGODB_URI, an empty env file, or bad
@@ -232,7 +257,7 @@ app.get('/api/health', healthCheckHandler);
 // THIS endpoint instead, so a bad config fails the rollout on instance 1 and
 // leaves instance 2 serving the previous config.
 //
-// Keep /health shallow — the ALB uses it for liveness, and a strict dependency
+// Keep /health shallow â€” the ALB uses it for liveness, and a strict dependency
 // check there would turn a transient Mongo blip into a full outage.
 const readinessHandler = (req, res) => {
   const mongoConnected = mongoose.connection.readyState === 1;
@@ -247,6 +272,18 @@ const readinessHandler = (req, res) => {
 
 app.get('/health/ready', readinessHandler);
 app.get('/api/health/ready', readinessHandler);
+
+// ------------------------------
+// DEV-only performance debug endpoints (Part 12) + optional Prometheus
+// /metrics (prom-client). Both hard-gated to non-production in
+// instrumentation/config.js — never registered/reachable in prod even if
+// PERF_DEBUG_ROUTES is accidentally left true.
+if (PERF_CONFIG.debugRoutesEnabled) {
+  app.use('/api/debug/performance', debugPerformanceRoutes);
+}
+if (PERF_CONFIG.metricsEnabled) {
+  app.get('/metrics', metricsHandler);
+}
 
 // ------------------------------
 // Routes
@@ -408,7 +445,7 @@ io.on('connection', (socket) => {
     socket.leave(`kwik-bbps-order:${orderId}`);
   });
 
-  // ── Support Chat Socket Handlers ─────────────────────────────────────────
+  // â”€â”€ Support Chat Socket Handlers 
   const socketUserId = socket.handshake.auth?.userId;
   const socketUserName = socket.handshake.auth?.name || 'User';
   const socketUserRole = socket.handshake.auth?.role || 'buyer';
@@ -458,7 +495,7 @@ io.on('connection', (socket) => {
       isTyping,
     });
   });
-  // ── End Support Chat ──────────────────────────────────────────────────────
+  // â”€â”€ End Support Chat â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   // Booking chat events for buyer <-> seller conversation after payment.
   socket.on('join_booking_chat', async ({ bookingId }) => {
