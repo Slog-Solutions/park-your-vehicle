@@ -5,7 +5,7 @@ import {
   generateKwikBbpsQr,
   verifyKwikBbpsWebhookSignature,
 } from '../services/kwikBbps.service.js';
-import { validate } from '../middleware/validation.js';
+import { validate } from '../middlewares/validation.js';
 import { generateKwikQrSchema, getKwikOrderSchema } from '../schemas/kwikBbps/index.js';
 import { webhookBodySchema } from '../schemas/payment/index.js';
 

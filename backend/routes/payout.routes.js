@@ -14,7 +14,7 @@ import {
   exportTransactionReportExcel,
 } from '../controllers/payout.controller.js';
 
-import { validate } from '../middleware/validation.js';
+import { validate } from '../middlewares/validation.js';
 import {
   getSellerPayoutDetailsSchema,
   recordSellerPayoutSchema,
