@@ -16,17 +16,7 @@
  */
 
 import express from 'express';
-import { protect, optionalAuth, adminOnly } from '../middleware/auth.js';
-import { validate } from '../middleware/validation.js';
-import {
-  billersParamsSchema,
-  billerDetailParamsSchema,
-  billFetchBodySchema,
-  initiateBbpsPaymentBodySchema,
-  verifyBbpsPaymentBodySchema,
-  createBbpsQrBodySchema,
-  getTransactionStatusParamsSchema
-} from '../schemas/bbps/index.js';
+import { protect, optionalAuth, adminOnly } from '../middlewares/auth.js';
 import {
   getCategories,
   getBillersByService,
@@ -52,21 +42,21 @@ router.post('/webhook', bbpsWebhook);
 
 // ── Category & Biller (public/optional auth) ─────────────────────────────────
 router.get('/categories', optionalAuth, getCategories);
-router.get('/billers/:service', optionalAuth, validate({ params: billersParamsSchema }), getBillersByService);
-router.get('/biller/:opid', optionalAuth, validate({ params: billerDetailParamsSchema }), getBillerById);
+router.get('/billers/:service', optionalAuth, getBillersByService);
+router.get('/biller/:opid', optionalAuth, getBillerById);
 
 // ── Bill Fetch (optional auth) ────────────────────────────────────────────────
-router.post('/bill-fetch', optionalAuth, validate({ body: billFetchBodySchema }), billFetch);
+router.post('/bill-fetch', optionalAuth, billFetch);
 
 // ── Razorpay Checkout Flow (optional auth — no login required) ────────────────
-router.post('/initiate-payment', optionalAuth, validate({ body: initiateBbpsPaymentBodySchema }), initiatePayment);
-router.post('/verify-and-pay', optionalAuth, validate({ body: verifyBbpsPaymentBodySchema }), verifyAndPay);
+router.post('/initiate-payment', optionalAuth, initiatePayment);
+router.post('/verify-and-pay', optionalAuth, verifyAndPay);
 
 // ── QR Code Flow (optional auth — no login required) ──────────────────────────
-router.post('/create-qr', optionalAuth, validate({ body: createBbpsQrBodySchema }), createBbpsQR);
+router.post('/create-qr', optionalAuth, createBbpsQR);
 
 // ── Status & History ──────────────────────────────────────────────────────────
-router.get('/transaction/:order_id', optionalAuth, validate({ params: getTransactionStatusParamsSchema }), getTransactionStatus);
+router.get('/transaction/:order_id', optionalAuth, getTransactionStatus);
 router.get('/my-transactions', protect, getMyTransactions);
 
 // ── Admin ─────────────────────────────────────────────────────────────────────

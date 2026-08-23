@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { MdOutlineTimer, MdClose, MdCheckCircle } from 'react-icons/md';
 
 interface HoldModalProps {
@@ -8,27 +8,49 @@ interface HoldModalProps {
   vehicleName: string;
   amount: number;
   isSubmitting?: boolean;
+  /** Epoch ms when the hold was created. Timer counts down from this. */
+  holdStartedAt?: number | null;
 }
 
-export default function HoldModal({ isOpen, onClose, onConfirm, vehicleName, amount, isSubmitting = false }: HoldModalProps) {
-  const [timeLeft, setTimeLeft] = useState(180); // 3 min hold window (backend HOLD_WINDOW_MS)
+const HOLD_DURATION_SEC = 180; // 3 min hold window (backend HOLD_WINDOW_MS)
+
+export default function HoldModal({ isOpen, onClose, onConfirm, vehicleName, amount, isSubmitting = false, holdStartedAt }: HoldModalProps) {
+  const [timeLeft, setTimeLeft] = useState(HOLD_DURATION_SEC);
+  const startTimeRef = useRef<number | null>(null);
+  const timerInitialized = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
-    if (!isOpen) return;
-    setTimeLeft(180);
-    const interval = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          onClose(); // Timeout
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    if (!isOpen) {
+      // Modal closed — reset the guard so next open initializes fresh.
+      timerInitialized.current = false;
+      startTimeRef.current = null;
+      return;
+    }
+
+    // Only initialize the timer ONCE per modal session.
+    if (!timerInitialized.current) {
+      timerInitialized.current = true;
+      startTimeRef.current = holdStartedAt || Date.now();
+    }
+
+    const start = startTimeRef.current || Date.now();
+
+    const updateTimer = () => {
+      const elapsed = Math.floor((Date.now() - start) / 1000);
+      const remaining = Math.max(0, HOLD_DURATION_SEC - elapsed);
+      setTimeLeft(remaining);
+      if (remaining <= 0) {
+        onCloseRef.current(); // Timeout — close the modal
+      }
+    };
+
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
 
     return () => clearInterval(interval);
-  }, [isOpen, onClose]);
+  }, [isOpen, holdStartedAt]); // onClose intentionally excluded — we use onCloseRef
 
   if (!isOpen) return null;
 

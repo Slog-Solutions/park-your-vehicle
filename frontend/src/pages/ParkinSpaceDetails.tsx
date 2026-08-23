@@ -457,7 +457,16 @@ export default function ParkingDetails() {
               <span className="text-[10px] font-extrabold bg-white text-pink-600 px-2 py-0.5 rounded-lg shrink-0">Safe Space</span>
             </div>
           )}
-          <h1 className="text-base font-bold text-[#1A1A1A] leading-tight">{space.title}</h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-base font-bold text-[#1A1A1A] leading-tight">{space.title}</h1>
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+              {space.parkingType === 'home'
+                ? '🏠 Home / Residential'
+                : space.parkingType === 'government'
+                ? '🏛️ Government / Smart City'
+                : '🏢 Private Commercial'}
+            </span>
+          </div>
 
           <div className="flex items-start gap-1 mt-1">
             <MapPin className="w-3 h-3 text-[#E24B4A] shrink-0 mt-0.5" />
@@ -650,6 +659,18 @@ export default function ParkingDetails() {
                 />
                 {space.registrationType && (
                   <InfoRow label="Type" value={space.registrationType} />
+                )}
+                {space.parkingType && (
+                  <InfoRow
+                    label="Category"
+                    value={
+                      space.parkingType === 'home'
+                        ? 'Home / Residential'
+                        : space.parkingType === 'government'
+                        ? 'Government / Smart City'
+                        : 'Private Commercial'
+                    }
+                  />
                 )}
               </div>
             </div>

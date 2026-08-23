@@ -119,7 +119,7 @@ export default function KYC() {
       if (method === 'drivingLicense') {
         const result = kycDlSchema.safeParse(dlData);
         if (!result.success) {
-          const errMsg = result.error.errors[0].message;
+          const errMsg = result.error?.errors?.[0]?.message || result.error?.issues?.[0]?.message || 'Invalid DL details';
           setSubmitError(errMsg);
           toast.error(errMsg);
           setSubmitting(false);
@@ -129,7 +129,7 @@ export default function KYC() {
       } else {
         const result = kycDigilockerSchema.safeParse(digilockerData);
         if (!result.success) {
-          const errMsg = result.error.errors[0].message;
+          const errMsg = result.error?.errors?.[0]?.message || result.error?.issues?.[0]?.message || 'Invalid Digilocker details';
           setSubmitError(errMsg);
           toast.error(errMsg);
           setSubmitting(false);

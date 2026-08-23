@@ -7,13 +7,7 @@ import {
   publishTerms,
   getVersionHistory,
 } from '../controllers/termsConditions.controller.js';
-import { protect, adminOnly } from '../middleware/auth.js';
-import { validate } from '../middleware/validation.js';
-import {
-  createTermsDraftSchema,
-  updateTermsSchema,
-  publishTermsParamsSchema
-} from '../schemas/termsConditions/index.js';
+import { protect, adminOnly } from '../middlewares/auth.js';
 
 const router = express.Router();
 
@@ -23,8 +17,8 @@ router.get('/latest', getLatestPublishedTerms);
 // Admin Routes (Protected by protect and adminOnly)
 router.get('/draft', protect, adminOnly, getCurrentDraft);
 router.get('/history', protect, adminOnly, getVersionHistory);
-router.post('/', protect, adminOnly, validate({ body: createTermsDraftSchema }), createTermsDraft);
-router.put('/:id', protect, adminOnly, validate(updateTermsSchema), updateTerms);
-router.patch('/:id/publish', protect, adminOnly, validate({ params: publishTermsParamsSchema }), publishTerms);
+router.post('/', protect, adminOnly, createTermsDraft);
+router.put('/:id', protect, adminOnly, updateTerms);
+router.patch('/:id/publish', protect, adminOnly, publishTerms);
 
 export default router;

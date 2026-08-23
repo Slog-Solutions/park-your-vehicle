@@ -25,7 +25,8 @@ export default function PhoneVerifyModal({ open, onClose }: { open: boolean; onC
   const sendOtp = async () => {
     const result = phoneSchema.safeParse(phone);
     if (!result.success) {
-      toast.error(result.error.errors[0].message);
+      const errMsg = result.error?.errors?.[0]?.message || result.error?.issues?.[0]?.message || 'Invalid phone number';
+      toast.error(errMsg);
       return;
     }
     

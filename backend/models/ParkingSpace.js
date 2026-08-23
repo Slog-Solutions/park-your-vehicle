@@ -206,11 +206,11 @@ pricingOverrides: [
     index: true,
   },
 
-  // Parking Type: government or private
+  // Parking Type: government, private, or home
   // Default: private
   parkingType: {
     type: String,
-    enum: ['government', 'private'],
+    enum: ['government', 'private', 'home'],
     default: 'private',
     index: true,
   },
@@ -315,6 +315,8 @@ slotOverrides: [
 });
 
 parkingSpaceSchema.index({ location: "2dsphere" });
+parkingSpaceSchema.index({ isDeleted: 1, isOnline: 1, status: 1, createdAt: -1 });
+parkingSpaceSchema.index({ registrationType: 1, startDateTime: 1, endDateTime: 1 });
 
 
 

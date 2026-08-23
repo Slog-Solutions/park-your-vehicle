@@ -32,7 +32,7 @@ const defaultWeek = () => {
   return { start: dateInput(start), end: dateInput(end) };
 };
 
-export default function PayIn() {
+export default function PayIn({ onNavigateToTab }: { onNavigateToTab?: (tab: string) => void }) {
   const [data, setData] = useState<any>(null);
   const [selectedSellerId, setSelectedSellerId] = useState('');
   const [amount, setAmount] = useState('');
@@ -62,12 +62,9 @@ export default function PayIn() {
   };
 
   const loadWeeklyPreview = () => {
-    setLoading(true);
-    setError('');
     return api.get(`/payouts/super-admin/weekly-preview?weekStart=${weekStart}&weekEnd=${weekEnd}&commissionPercent=${commissionPercent}`)
-      .then((res) => setWeeklyPreview(res.data.preview))
-      .catch((err) => setError(err.response?.data?.message || 'Failed to load weekly payout preview'))
-      .finally(() => setLoading(false));
+      .then((res) => setWeeklyPreview(res.data))
+      .catch((err) => setError(err.response?.data?.message || 'Failed to compute weekly preview'));
   };
 
   useEffect(() => {
@@ -77,59 +74,51 @@ export default function PayIn() {
 
   const selectedSeller = data?.sellers?.find((item: any) => item.seller?._id === selectedSellerId);
 
-  const submitPayout = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const handlePaySeller = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!selectedSellerId || !amount) return;
-    setSaving(true);
-    setError('');
+
     try {
-      await api.post('/payouts/super-admin/payments', {
+      setSaving(true);
+      setError('');
+      await api.post('/payouts/super-admin/record', {
         sellerId: selectedSellerId,
         amount: Number(amount),
-        note,
         referenceId,
+        note,
       });
       setAmount('');
       setNote('');
       setReferenceId('');
-      loadPanel();
-      loadWeeklyPreview();
+      await loadPanel();
+      await loadWeeklyPreview();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to record payout');
+      setError(err.response?.data?.message || 'Failed to record pay-in');
     } finally {
       setSaving(false);
     }
   };
 
-  const submitWeeklyPayouts = async () => {
-    if (!weeklyPreview?.totals?.payableNow) return;
-    const confirmed = window.confirm(
-      `Record weekly payouts of ${money(weeklyPreview.totals.payableNow)} after ${commissionPercent}% commission?`
-    );
-    if (!confirmed) return;
-
-    setBulkSaving(true);
-    setError('');
+  const handleBulkApprove = async () => {
     try {
-      await api.post('/payouts/super-admin/weekly-payouts', {
+      setBulkSaving(true);
+      setError('');
+      await api.post('/payouts/super-admin/bulk-record-week', {
         weekStart,
         weekEnd,
         commissionPercent: Number(commissionPercent),
-        referenceId,
-        note,
       });
-      setNote('');
-      setReferenceId('');
-      await Promise.all([loadPanel(), loadWeeklyPreview()]);
+      await loadPanel();
+      await loadWeeklyPreview();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to record weekly payouts');
+      setError(err.response?.data?.message || 'Failed bulk pay-in approval');
     } finally {
       setBulkSaving(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 space-y-6">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Pay-In</h1>
@@ -137,13 +126,23 @@ export default function PayIn() {
             Seller revenue, weekly received payouts, and pending payout management.
           </p>
         </div>
-        <button
-          onClick={() => { loadPanel(); loadWeeklyPreview(); }}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white border border-slate-200 text-sm text-slate-700"
-        >
-          <RefreshCw className="w-4 h-4" />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          {onNavigateToTab && (
+            <button
+              onClick={() => onNavigateToTab('payment_revenue_hub')}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-sm text-white font-semibold shadow-sm transition-colors"
+            >
+              ⚡ Revenue & Settlement Hub
+            </button>
+          )}
+          <button
+            onClick={() => { loadPanel(); loadWeeklyPreview(); }}
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white border border-slate-200 text-sm text-slate-700"
+          >
+            <RefreshCw className="w-4 h-4" />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {error && <div className="rounded-lg bg-red-50 text-red-700 px-4 py-3 text-sm">{error}</div>}
@@ -249,7 +248,7 @@ export default function PayIn() {
 
         <div className="flex justify-end">
           <button
-            onClick={submitWeeklyPayouts}
+            onClick={handleBulkApprove}
             disabled={bulkSaving || !weeklyPreview?.totals?.payableNow}
             className="rounded-lg bg-purple-600 text-white px-5 py-2 font-semibold disabled:opacity-60"
           >
@@ -313,7 +312,7 @@ export default function PayIn() {
           </div>
         </div>
 
-        <form onSubmit={submitPayout} className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <form onSubmit={handlePaySeller} className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
           <div>
             <h2 className="font-semibold text-slate-900">Record Weekly Payout</h2>
             <p className="text-xs text-slate-500">This amount reflects in both seller and super-admin panels.</p>

@@ -21,18 +21,7 @@
  */
 
 import express from 'express';
-import { protect, optionalAuth, adminOnly } from '../middleware/auth.js';
-import { validate } from '../middleware/validation.js';
-import {
-  detectOperatorBodySchema,
-  mobilePlansQuerySchema,
-  initiateMobileRechargeBodySchema,
-  verifyMobileRechargeBodySchema,
-  dthPlansParamsSchema,
-  initiateDthRechargeBodySchema,
-  verifyDthRechargeBodySchema,
-  getRechargeTransactionStatusParamsSchema
-} from '../schemas/recharge/index.js';
+import { protect, optionalAuth, adminOnly } from '../middlewares/auth.js';
 import {
   mobileDetectOperator,
   getMobilePlans,
@@ -53,31 +42,31 @@ const router = express.Router();
 
 // ── Mobile Prepaid (optional auth — no login required) ────────────────────────
 // Body: { mobile }
-router.post('/mobile/detect-operator', optionalAuth, validate({ body: detectOperatorBodySchema }), mobileDetectOperator);
+router.post('/mobile/detect-operator', optionalAuth, mobileDetectOperator);
 
 // Query: ?opid=1617&circle_code=4
-router.get('/mobile/plans', optionalAuth, validate({ query: mobilePlansQuerySchema }), getMobilePlans);
+router.get('/mobile/plans', optionalAuth, getMobilePlans);
 
 // Body: { mobile, opid, circle_code, amount, plan_type?, plan_desc?, plan_validity? }
-router.post('/mobile/initiate', optionalAuth, validate({ body: initiateMobileRechargeBodySchema }), mobileInitiatePayment);
+router.post('/mobile/initiate', optionalAuth, mobileInitiatePayment);
 
 // Body: { razorpay_order_id, razorpay_payment_id, razorpay_signature, order_id }
-router.post('/mobile/verify-and-pay', optionalAuth, validate({ body: verifyMobileRechargeBodySchema }), mobileVerifyAndPay);
+router.post('/mobile/verify-and-pay', optionalAuth, mobileVerifyAndPay);
 
 // ── DTH (optional auth — no login required) ───────────────────────────────────
 router.get('/dth/operators', optionalAuth, getDthOperators);
 
 // Params: :opid
-router.get('/dth/plans/:opid', optionalAuth, validate({ params: dthPlansParamsSchema }), getDthPlans);
+router.get('/dth/plans/:opid', optionalAuth, getDthPlans);
 
 // Body: { subscriber_id, opid, amount, plan_type?, plan_desc?, plan_validity? }
-router.post('/dth/initiate', optionalAuth, validate({ body: initiateDthRechargeBodySchema }), dthInitiatePayment);
+router.post('/dth/initiate', optionalAuth, dthInitiatePayment);
 
 // Body: { razorpay_order_id, razorpay_payment_id, razorpay_signature, order_id }
-router.post('/dth/verify-and-pay', optionalAuth, validate({ body: verifyDthRechargeBodySchema }), dthVerifyAndPay);
+router.post('/dth/verify-and-pay', optionalAuth, dthVerifyAndPay);
 
 // ── Shared ────────────────────────────────────────────────────────────────────
-router.get('/transaction/:order_id', optionalAuth, validate({ params: getRechargeTransactionStatusParamsSchema }), getRechargeTransactionStatus);
+router.get('/transaction/:order_id', optionalAuth, getRechargeTransactionStatus);
 
 // Query: ?service_type=Prepaid&status=SUCCESS&page=1&limit=20
 router.get('/my-transactions', protect, getMyRechargeTransactions);
@@ -88,3 +77,4 @@ router.post('/admin/sync-mobile-plans', protect, adminOnly, adminSyncMobilePlans
 router.post('/admin/sync-dth-plans', protect, adminOnly, adminSyncDthPlans);
 
 export default router;
+

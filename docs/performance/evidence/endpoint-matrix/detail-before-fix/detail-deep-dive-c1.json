@@ -1,0 +1,293 @@
+{
+  "level": "c1",
+  "connections": 1,
+  "autocannon": {
+    "url": "http://localhost:5000",
+    "connections": 1,
+    "sampleInt": 1000,
+    "pipelining": 1,
+    "duration": 12.11,
+    "samples": 12,
+    "start": "2026-08-20T10:01:29.736Z",
+    "finish": "2026-08-20T10:01:41.843Z",
+    "errors": 0,
+    "timeouts": 0,
+    "mismatches": 0,
+    "non2xx": 0,
+    "resets": 0,
+    "1xx": 0,
+    "2xx": 47,
+    "3xx": 0,
+    "4xx": 0,
+    "5xx": 0,
+    "statusCodeStats": {
+      "200": {
+        "count": 47
+      }
+    },
+    "latency": {
+      "average": 253.22,
+      "mean": 253.22,
+      "stddev": 11.11,
+      "min": 244,
+      "max": 317,
+      "p0_001": 244,
+      "p0_01": 244,
+      "p0_1": 244,
+      "p1": 244,
+      "p2_5": 245,
+      "p10": 246,
+      "p25": 247,
+      "p50": 250,
+      "p75": 256,
+      "p90": 263,
+      "p97_5": 267,
+      "p99": 317,
+      "p99_9": 317,
+      "p99_99": 317,
+      "p99_999": 317,
+      "totalCount": 47
+    },
+    "requests": {
+      "average": 3.92,
+      "mean": 3.92,
+      "stddev": 0.28,
+      "min": 3,
+      "max": 4,
+      "total": 47,
+      "p0_001": 3,
+      "p0_01": 3,
+      "p0_1": 3,
+      "p1": 3,
+      "p2_5": 3,
+      "p10": 4,
+      "p25": 4,
+      "p50": 4,
+      "p75": 4,
+      "p90": 4,
+      "p97_5": 4,
+      "p99": 4,
+      "p99_9": 4,
+      "p99_99": 4,
+      "p99_999": 4,
+      "sent": 48
+    },
+    "throughput": {
+      "average": 9023.84,
+      "mean": 9023.84,
+      "stddev": 637.09,
+      "min": 6912,
+      "max": 9272,
+      "total": 108277,
+      "p0_001": 6915,
+      "p0_01": 6915,
+      "p0_1": 6915,
+      "p1": 6915,
+      "p2_5": 6915,
+      "p10": 9159,
+      "p25": 9159,
+      "p50": 9215,
+      "p75": 9223,
+      "p90": 9279,
+      "p97_5": 9279,
+      "p99": 9279,
+      "p99_9": 9279,
+      "p99_99": 9279,
+      "p99_999": 9279
+    }
+  },
+  "endpoint": {
+    "route": "GET /api/parking/:id",
+    "requests": 47,
+    "errors": 0,
+    "statusCounts": {
+      "200": 47
+    },
+    "total": {
+      "avg": 253.32,
+      "p50": 250.56,
+      "p95": 266.71,
+      "p99": 316.75,
+      "max": 316.75,
+      "min": 244.53
+    },
+    "applicationTime": {
+      "avg": 0,
+      "p50": 0,
+      "p95": 0,
+      "p99": 0,
+      "max": 0,
+      "min": 0
+    },
+    "applicationProcessingTime": {
+      "avg": 0,
+      "p50": 0,
+      "p95": 0,
+      "p99": 0,
+      "max": 0,
+      "min": 0
+    },
+    "responseSendTime": {
+      "avg": 0.46,
+      "p50": 0.44,
+      "p95": 0.6,
+      "p99": 0.64,
+      "max": 0.64,
+      "min": 0.32
+    },
+    "poolWaitTime": {
+      "avg": 0.34,
+      "p50": 0.32,
+      "p95": 0.51,
+      "p99": 0.78,
+      "max": 0.78,
+      "min": 0.22
+    },
+    "spans": {},
+    "mongo": {
+      "queriesPerRequestAvg": 11,
+      "totalQueries": 517,
+      "durationPerRequest": {
+        "avg": 427.63,
+        "p50": 423.02,
+        "p95": 446.30999999999995,
+        "p99": 540.8199999999999,
+        "max": 540.8199999999999,
+        "min": 413.2600000000001
+      },
+      "avgMs": 38.88,
+      "totalMs": 20098.53,
+      "slowQueryCount": 0
+    },
+    "cpu": {
+      "avg": 30.6,
+      "p50": 16,
+      "p95": 93,
+      "p99": 218,
+      "max": 218,
+      "min": 0
+    },
+    "responseBytes": {
+      "avg": 1597.77,
+      "p50": 1599,
+      "p95": 1654,
+      "p99": 1654,
+      "max": 1654,
+      "min": 1540
+    },
+    "n1FlagCount": 47,
+    "firstSeen": 1787220090006,
+    "lastSeen": 1787220101667,
+    "bottleneck": "QUERY-COUNT-BOUND"
+  },
+  "topSlowestShapes": [
+    {
+      "collection": "parkfindersecondparkingspaces",
+      "op": "findOne",
+      "shape": "parkfindersecondparkingspaces.findOne(_id)",
+      "count": 48,
+      "avgMs": 72.19,
+      "maxMs": 82.88,
+      "minMs": 69.26,
+      "totalMs": 3464.95
+    },
+    {
+      "collection": "parkfindersecondbookings",
+      "op": "countDocuments",
+      "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace)",
+      "count": 48,
+      "avgMs": 36.61,
+      "maxMs": 84.49,
+      "minMs": 33.97,
+      "totalMs": 1757.4
+    },
+    {
+      "collection": "reservations",
+      "op": "countDocuments",
+      "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status)",
+      "count": 48,
+      "avgMs": 36.16,
+      "maxMs": 84.04,
+      "minMs": 33.61,
+      "totalMs": 1735.7
+    },
+    {
+      "collection": "systemconfigs",
+      "op": "findOne",
+      "shape": "systemconfigs.findOne()",
+      "count": 48,
+      "avgMs": 35.66,
+      "maxMs": 49.29,
+      "minMs": 33.76,
+      "totalMs": 1711.68
+    },
+    {
+      "collection": "parkfindersecondusers",
+      "op": "find",
+      "shape": "parkfindersecondusers.find(_id)",
+      "count": 48,
+      "avgMs": 35.54,
+      "maxMs": 45.12,
+      "minMs": 33.99,
+      "totalMs": 1705.98
+    },
+    {
+      "collection": "parkfindersecondbookings",
+      "op": "countDocuments",
+      "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+      "count": 144,
+      "avgMs": 35.44,
+      "maxMs": 45.48,
+      "minMs": 33.9,
+      "totalMs": 5103.64
+    },
+    {
+      "collection": "reservations",
+      "op": "countDocuments",
+      "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+      "count": 144,
+      "avgMs": 35.05,
+      "maxMs": 45.98,
+      "minMs": 33.37,
+      "totalMs": 5046.69
+    }
+  ],
+  "systemAfter": {
+    "generatedAt": "2026-08-20T10:01:43.397Z",
+    "eventLoopLag": {
+      "mean": 15.56,
+      "p50": 15.53,
+      "p95": 16.42,
+      "p99": 19.82,
+      "max": 44.76,
+      "min": 8.84
+    },
+    "process": {
+      "memory": {
+        "rssMB": 158.02,
+        "heapUsedMB": 75.8,
+        "heapTotalMB": 94.7,
+        "externalMB": 23.33
+      },
+      "cpu": {
+        "user": 5921000,
+        "system": 1625000
+      },
+      "uptimeSec": 174
+    },
+    "mongoPool": {
+      "configuredPoolSize": {
+        "min": null,
+        "max": null
+      },
+      "checkOutStarted": 766,
+      "checkOutFailed": 0,
+      "checkOutWaitMs": {
+        "samples": 766,
+        "avg": 53.14,
+        "p95": 379.22,
+        "max": 719.84
+      }
+    }
+  }
+}

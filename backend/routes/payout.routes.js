@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect, superAdminOnly } from '../middleware/auth.js';
+import { protect, superAdminOnly } from '../middlewares/auth.js';
 import {
   getSellerPayoutPanel,
   getSellerBookingsPayouts,
@@ -8,9 +8,13 @@ import {
   previewWeeklySellerPayouts,
   recordSellerPayout,
   recordWeeklySellerPayouts,
+  getVendorsSummaryReport,
+  getVendorParkingSpacesSummaryReport,
+  getTransactionDetailsReport,
+  exportTransactionReportExcel,
 } from '../controllers/payout.controller.js';
 
-import { validate } from '../middleware/validation.js';
+import { validate } from '../middlewares/validation.js';
 import {
   getSellerPayoutDetailsSchema,
   recordSellerPayoutSchema,
@@ -40,5 +44,18 @@ router.get('/super-admin/weekly-preview', protect, superAdminOnly, validate({ qu
 
 // Super admin records weekly payouts for all payable sellers in one action.
 router.post('/super-admin/weekly-payouts', protect, superAdminOnly, validate({ body: recordWeeklyPayoutsSchema }), recordWeeklySellerPayouts);
+
+// ===== Seller & Vendor Reports (Superadmin) =====
+// Level 1: Paginated vendor/seller summary list
+router.get('/super-admin/reports/vendors', protect, superAdminOnly, getVendorsSummaryReport);
+
+// Level 2: Per-parking-space summary for a vendor
+router.get('/super-admin/reports/vendors/:vendorId/parking-spaces', protect, superAdminOnly, getVendorParkingSpacesSummaryReport);
+
+// Level 3: Detailed transaction-level report
+router.get('/super-admin/reports/transactions', protect, superAdminOnly, getTransactionDetailsReport);
+
+// Excel export: same filters as transactions endpoint
+router.get('/super-admin/reports/transactions/export', protect, superAdminOnly, exportTransactionReportExcel);
 
 export default router;
