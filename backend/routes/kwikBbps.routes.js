@@ -5,6 +5,9 @@ import {
   generateKwikBbpsQr,
   verifyKwikBbpsWebhookSignature,
 } from '../services/kwikBbps.service.js';
+import { validate } from '../middleware/validation.js';
+import { generateKwikQrSchema, getKwikOrderSchema } from '../schemas/kwikBbps/index.js';
+import { webhookBodySchema } from '../schemas/payment/index.js';
 
 const router = express.Router();
 
@@ -54,7 +57,7 @@ function extractWebhookAmountPaise(payload = {}) {
 }
 
 // NEW: Generate QR for Kwik BBPS without touching existing payment routes.
-router.post('/generate-qr', async (req, res) => {
+router.post('/generate-qr', validate({ body: generateKwikQrSchema }), async (req, res) => {
   try {
     const { orderId, amountPaise, amount, customerMobile, customerName, notes = {} } = req.body || {};
 
@@ -137,7 +140,7 @@ router.post('/generate-qr', async (req, res) => {
 });
 
 // NEW: Query status for app polling fallback.
-router.get('/order/:orderId', async (req, res) => {
+router.get('/order/:orderId', validate({ params: getKwikOrderSchema }), async (req, res) => {
   try {
     const order = await KwikBbpsOrder.findOne({ orderId: req.params.orderId });
     if (!order) {
@@ -167,6 +170,13 @@ router.post('/webhook', async (req, res) => {
     }
 
     const payload = Buffer.isBuffer(req.body) ? JSON.parse(rawBody || '{}') : req.body || {};
+
+    // (b) only then parse/validate the payload shape with Zod.
+    const validationResult = webhookBodySchema.safeParse(payload);
+    if (!validationResult.success) {
+      return res.status(400).json({ success: false, message: 'Invalid recharge webhook payload structure' });
+    }
+
     const paymentEntity = payload?.payload?.payment?.entity || {};
     const paymentNotes = paymentEntity.notes || {};
 

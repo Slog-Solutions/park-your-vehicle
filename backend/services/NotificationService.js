@@ -3,7 +3,14 @@ import { firebaseApp } from '../utils/firebase.js';
 import { getMessaging } from 'firebase-admin/messaging';
 import OneSignalService from './OneSignalService.js';
 
-const messaging = getMessaging(firebaseApp);
+let messaging;
+try {
+  if (firebaseApp) {
+    messaging = getMessaging(firebaseApp);
+  }
+} catch (e) {
+  console.warn("⚠️ Firebase Messaging could not be initialized:", e.message);
+}
 
 class NotificationService {
   static async sendToDevice(token, title, body, data = {}, bodyMessage = null) {
@@ -16,7 +23,12 @@ class NotificationService {
 
     try {
       // FCM
-      const res = await messaging.send(message);
+      let res;
+      if (messaging) {
+        res = await messaging.send(message);
+      } else {
+        console.warn('[NotificationService] FCM messaging is disabled; skipping FCM send.');
+      }
 
       // OneSignal (iOS)
       const user = await UserToken.findOne({ token }).select('playerId');
@@ -44,7 +56,12 @@ class NotificationService {
 
     try {
       // FCM
-      const fcmRes = await messaging.sendEachForMulticast(message);
+      let fcmRes;
+      if (messaging) {
+        fcmRes = await messaging.sendEachForMulticast(message);
+      } else {
+        console.warn('[NotificationService] FCM messaging is disabled; skipping multicast.');
+      }
 
       // OneSignal (iOS)
       const users = await UserToken.find({ token: { $in: tokens } }).select('playerId');

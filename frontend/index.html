@@ -5,6 +5,17 @@
     <link rel="icon" type="image/png" href="/Park_your_Vehicle_log.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ParkYourVehicles - Find & Book Parking Near You</title>
+
+    <!-- tailwind.config.js declares Outfit (display) + Plus Jakarta Sans (sans)
+         as the app's fonts, and index.css sets them on body — but nothing ever
+         actually loaded them, so the whole app silently fell back to the
+         browser default. This is the fix. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <meta
       name="description"
       content="Find and book parking spots with ParkYourVehicles. Compare real-time availability, pricing, and secure reservations across India."

@@ -24,6 +24,7 @@ const sidebarItems = [
   { id: "notification", label: "Push Notifications"},
   { id: "partners", label: "API Partners"},
   { id: "terms", label: "Terms & Conditions"},
+  { id: "analytics", label: "Analytics" },
 ];
 
 export default function Sidebar({ activeTab, setActiveTab }: SidebarProps) {

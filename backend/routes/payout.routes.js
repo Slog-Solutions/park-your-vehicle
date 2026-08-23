@@ -14,6 +14,14 @@ import {
   exportTransactionReportExcel,
 } from '../controllers/payout.controller.js';
 
+import { validate } from '../middleware/validation.js';
+import {
+  getSellerPayoutDetailsSchema,
+  recordSellerPayoutSchema,
+  previewWeeklyPayoutsSchema,
+  recordWeeklyPayoutsSchema
+} from '../schemas/payout/index.js';
+
 const router = express.Router();
 
 // Seller pay-out panel: revenue generated from the seller's registered parking spaces,
@@ -26,16 +34,16 @@ router.get('/seller/bookings-payouts', protect, getSellerBookingsPayouts);
 router.get('/super-admin/panel', protect, superAdminOnly, getSuperAdminPayInPanel);
 
 // Super admin detail view for one seller's pay-in/payout accounting.
-router.get('/super-admin/sellers/:sellerId', protect, superAdminOnly, getSuperAdminSellerPayInDetails);
+router.get('/super-admin/sellers/:sellerId', protect, superAdminOnly, validate({ params: getSellerPayoutDetailsSchema }), getSuperAdminSellerPayInDetails);
 
 // Super admin records a weekly payout made to a seller.
-router.post('/super-admin/payments', protect, superAdminOnly, recordSellerPayout);
+router.post('/super-admin/payments', protect, superAdminOnly, validate({ body: recordSellerPayoutSchema }), recordSellerPayout);
 
 // Super admin previews seller-wise weekly payout after holding commission.
-router.get('/super-admin/weekly-preview', protect, superAdminOnly, previewWeeklySellerPayouts);
+router.get('/super-admin/weekly-preview', protect, superAdminOnly, validate({ query: previewWeeklyPayoutsSchema }), previewWeeklySellerPayouts);
 
 // Super admin records weekly payouts for all payable sellers in one action.
-router.post('/super-admin/weekly-payouts', protect, superAdminOnly, recordWeeklySellerPayouts);
+router.post('/super-admin/weekly-payouts', protect, superAdminOnly, validate({ body: recordWeeklyPayoutsSchema }), recordWeeklySellerPayouts);
 
 // ===== Seller & Vendor Reports (Superadmin) =====
 // Level 1: Paginated vendor/seller summary list

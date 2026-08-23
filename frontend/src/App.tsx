@@ -1,7 +1,7 @@
 import React, { useState, useEffect, Suspense } from "react";
 import { OrganizationSchema } from "./components/SchemaMarkup";
 import { RoleProvider, useRole } from "./context/RoleContext";
-import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -19,6 +19,8 @@ import SupportWidget from "./chatsupport/SupportWidget";
 import ProfileCompletionSheet from "./components/ProfileCompletionSheet";
 import RoleSelectionOverlay from "./components/RoleSelectionOverlay";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { PostHogProvider } from "./providers/PostHogProvider";
+import { capturePage } from "./analytics/events";
 
 // Front page loads eagerly — it is the LCP path for all unauthenticated visitors
 import PublicLanding from "./pages/PublicLanding";
@@ -92,7 +94,9 @@ export default function App() {
               <MapProvider>
                 <SocketProvider>
                   <Router>
-                    <AppRoutes />
+                    <PostHogProvider>
+                      <AppRoutes />
+                    </PostHogProvider>
                   </Router>
                 </SocketProvider>
               </MapProvider>
@@ -123,6 +127,11 @@ function HomeOrFront() {
   // The public route deliberately stays focused on discovery and account entry.
   // Feature workspaces are entered only after authentication and role selection.
   if (!user || role === "none") return <PublicLanding />;
+
+  // Police users should always be redirected to /police command center
+  if ((user as any).isPolice) {
+    return <Navigate to="/police" replace />;
+  }
 
   try {
     if (role === 'seller') {
@@ -158,6 +167,26 @@ function AppRoutes() {
   const [showProfileSheet, setShowProfileSheet] = useState(false);
   const profileSheetShown = React.useRef(false);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  React.useEffect(() => {
+    const path = location.pathname;
+    let pageName = 'Unknown Page';
+    if (path === '/') pageName = 'Home';
+    else if (path === '/find') pageName = 'Search';
+    else if (path.startsWith('/parking-details/')) pageName = 'Parking Details';
+    else if (path === '/bookings') pageName = 'Booking';
+    else if (path === '/checkout') pageName = 'Checkout';
+    else if (path === '/payment') pageName = 'Payment';
+    else if (path === '/dashboard') pageName = 'Seller Dashboard';
+    else if (path === '/super-admin') pageName = 'Super Admin Dashboard';
+    else if (path === '/history') pageName = 'Booking History';
+    else if (path === '/profileuser') pageName = 'Profile';
+    else if (path === '/login') pageName = 'Login';
+    else if (path === '/register') pageName = 'Register';
+
+    capturePage(pageName, { path });
+  }, [location.pathname]);
 
   // Terms gate — redirect new users to /terms if they haven't accepted yet
   React.useEffect(() => {
