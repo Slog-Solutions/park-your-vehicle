@@ -20,7 +20,7 @@ import multer from 'multer';
 
 // Config & DB
 import connectDB from './config/db.js';
-import { validateEnv } from './config/envValidation.js';
+// import { validateEnv } from './config/envValidation.js'; // Removed in merge - dev feature
 import { connectRedis } from './config/redis.js';
 import { swaggerSpec } from './swagger.js';
 
@@ -102,7 +102,7 @@ import {
 // ------------------------------
 // Environment
 dotenv.config();
-validateEnv();
+// validateEnv(); // Removed in merge - dev feature
 
 // Global process safeguards â€” never crash silently
 process.on('unhandledRejection', (reason, promise) => {
