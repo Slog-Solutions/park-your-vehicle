@@ -60,6 +60,7 @@ const SIDEBAR_SECTIONS: NavSection[] = [
       { id: "payin", label: "Seller Pay-In & Wallet", icon: <MdAccountBalanceWallet />},
       { id: "payment_revenue_hub", label: "Revenue & Settlement Hub", icon: <MdOutlineRule />, badge: "NEW", badgeColor: "bg-purple-100 text-purple-800", isPriority: true},
       { id: "statepricing", label: "State Pricing Rules", icon: <MdOutlineAttachMoney />,  },
+      { id: "sellervendorreport", label: "Seller & Vendor Reports", icon: <MdOutlineAttachMoney />,  },
     ],
   },
   {
