@@ -35,3 +35,4 @@ deploy/aws/rendered-*.json
 tests/.env.loadtest
 docs/production-readiness/evidence/prod/
 docs/production-readiness/evidence/**/*.json
+.claude/
