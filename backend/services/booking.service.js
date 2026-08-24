@@ -1119,8 +1119,16 @@ export const getSellerCheckoutReadiness = async (req) => {
 export const getMyBookings = async (req) => {
   const res = createServiceRes();
   try {
+    // Parse pagination params
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 10));
+    const skip = (page - 1) * limit;
+
+    // Get total count for pagination
+    const totalCount = await Booking.countDocuments({ user: req.user._id });
+
     const bookings = await Booking.find({ user: req.user._id })
-      // Trim unnecessary fields: only select what the frontend list/card view actually renders
+      // Include all fields needed by frontend and Android app
       .select(
         '_id user parkingSpace startTime endTime status paymentStatus ' +
         'vehicleNumber vehicleType vehicleModel contactNumber durationType ' +
@@ -1128,10 +1136,14 @@ export const getMyBookings = async (req) => {
         'discountAmount priceAfterDiscount ' +
         'financialBreakdown chargesApplied ' +
         'customeName customerName bookingType paymentMode ' +
+        'buyerRatedSeller sellerRatedBuyer finePaid ' +
+        'refund invoiceNumber invoiceUrl ' +
         'createdAt cancelledAt'
       )
       .populate('parkingSpace', '_id title location address city owner')
-      .sort('-createdAt');
+      .sort('-createdAt')
+      .skip(skip)
+      .limit(limit);
 
     // Shape the response: add baseAmount and gstAmount at the top level (frontend expects them)
     const shaped = bookings.map(booking => {
@@ -1148,7 +1160,16 @@ export const getMyBookings = async (req) => {
       };
     });
 
-    return res.json(shaped);
+    return res.json({
+      bookings: shaped,
+      pagination: {
+        page,
+        limit,
+        total: totalCount,
+        pages: Math.ceil(totalCount / limit),
+        hasMore: page < Math.ceil(totalCount / limit),
+      }
+    });
   } catch (err) {
     console.error('getMyBookings error', err);
     return res.status(500).json({ message: 'Failed to get bookings', error: err.message });
