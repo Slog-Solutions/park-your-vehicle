@@ -692,13 +692,27 @@ export default function VehicleDetails() {
       const text = await res.text();
       let data: any;
       try { data = JSON.parse(text); } catch { data = { message: text }; }
-      if (!res.ok) { alert(`Error: ${data.message || res.statusText}`); return; }
+
+      if (!res.ok) {
+        // Extract error message from response or use default
+        const errorMsg = data?.message || data?.error || res.statusText || 'Failed to create booking';
+        console.error('[Booking Error]', { status: res.status, errorMsg, data });
+        alert(`${errorMsg}`);
+        // Close hold modal on error for better UX
+        setIsHoldModalOpen(false);
+        return;
+      }
 
       // Success (or idempotent duplicate) — the hold is now spent.
       setHoldReservationId(null);
       setIsHoldModalOpen(false);
       navigate('/bookings', { state: { referenceId: data.booking?._id ?? data.referenceId } });
-    } catch { alert('An error occurred. Please try again.'); }
+    } catch (err) {
+      console.error('[Booking Exception]', err);
+      alert('An error occurred. Please try again.');
+      // Close hold modal on error for better UX
+      setIsHoldModalOpen(false);
+    }
     finally {
       isBookingRef.current = false;
       setIsBooking(false);
