@@ -413,6 +413,9 @@ if (durationType === "pass") {
     sessionEndAt: parsedEnd,
     });
 
+
+
+    
 if (durationType === "pass") {
   booking.isPass = true;
   booking.passType = passType;
