@@ -369,10 +369,9 @@ if (durationType === "pass") {
         });
         if (conflict) {
           const err = new Error(
-            `Vehicle ${normalizedVehicleNumber} already has an active booking ` +
-            `(${conflict._id}) for an overlapping time window`
+            `This vehicle (${normalizedVehicleNumber}) already has an active booking during the selected time. Please choose a different time slot or vehicle.`
           );
-          err.status = 409;
+          err.statusCode = 409;
           throw err;
         }
       });
@@ -742,10 +741,9 @@ if (!isPayOut) {
         });
         if (conflict) {
           const err = new Error(
-            `Vehicle ${normalizedVehicleNumber} already has an active booking ` +
-            `(${conflict._id}) for an overlapping time window`
+            `This vehicle (${normalizedVehicleNumber}) already has an active booking during the selected time. Please choose a different time slot or vehicle.`
           );
-          err.status = 409;
+          err.statusCode = 409;
           throw err;
         }
       });
