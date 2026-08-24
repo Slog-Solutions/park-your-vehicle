@@ -369,10 +369,9 @@ if (durationType === "pass") {
         });
         if (conflict) {
           const err = new Error(
-            `Vehicle ${normalizedVehicleNumber} already has an active booking ` +
-            `(${conflict._id}) for an overlapping time window`
+            `This vehicle (${normalizedVehicleNumber}) already has an active booking during the selected time. Please choose a different time slot or vehicle.`
           );
-          err.status = 409;
+          err.statusCode = 409;
           throw err;
         }
       });
@@ -414,6 +413,9 @@ if (durationType === "pass") {
     sessionEndAt: parsedEnd,
     });
 
+
+
+    
 if (durationType === "pass") {
   booking.isPass = true;
   booking.passType = passType;
@@ -742,10 +744,9 @@ if (!isPayOut) {
         });
         if (conflict) {
           const err = new Error(
-            `Vehicle ${normalizedVehicleNumber} already has an active booking ` +
-            `(${conflict._id}) for an overlapping time window`
+            `This vehicle (${normalizedVehicleNumber}) already has an active booking during the selected time. Please choose a different time slot or vehicle.`
           );
-          err.status = 409;
+          err.statusCode = 409;
           throw err;
         }
       });
@@ -1129,7 +1130,7 @@ export const getMyBookings = async (req) => {
         'customeName customerName bookingType paymentMode ' +
         'createdAt cancelledAt'
       )
-      .populate('parkingSpace', '_id name location address city owner')
+      .populate('parkingSpace', '_id title location address city owner')
       .sort('-createdAt');
 
     // Shape the response: add baseAmount and gstAmount at the top level (frontend expects them)
