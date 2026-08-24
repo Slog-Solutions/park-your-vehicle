@@ -1129,7 +1129,7 @@ export const getMyBookings = async (req) => {
         'customeName customerName bookingType paymentMode ' +
         'createdAt cancelledAt'
       )
-      .populate('parkingSpace', '_id name location address city owner')
+      .populate('parkingSpace', '_id title location address city owner')
       .sort('-createdAt');
 
     // Shape the response: add baseAmount and gstAmount at the top level (frontend expects them)
