@@ -695,7 +695,8 @@ export default function VehicleDetails() {
 
       if (!res.ok) {
         // Extract error message from response or use default
-        const errorMsg = data?.message || data?.error || res.statusText || 'Failed to create booking';
+        // Check data.error FIRST (detailed message), then data.message (generic fallback)
+        const errorMsg = data?.error || data?.message || res.statusText || 'Failed to create booking';
         console.error('[Booking Error]', { status: res.status, errorMsg, data });
         alert(`${errorMsg}`);
         // Close hold modal on error for better UX
