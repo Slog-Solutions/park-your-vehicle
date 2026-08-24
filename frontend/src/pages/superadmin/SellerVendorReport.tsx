@@ -30,8 +30,11 @@ interface Vendor {
   parkingSpaceCount: number;
   bookingCount: number;
   totalCustomerPaid: number;
+  totalNetCustomerPaid: number;
   totalCommission: number;
+  totalPlatformEarning: number;
   totalVendorNetEarning: number;
+  totalRefundAmount: number;
 }
 
 interface ParkingSpace {
@@ -40,8 +43,11 @@ interface ParkingSpace {
   address: Record<string, any>;
   bookingCount: number;
   totalCustomerPaid: number;
+  totalNetCustomerPaid: number;
   totalCommission: number;
+  totalPlatformEarning: number;
   totalVendorNetEarning: number;
+  totalRefundAmount: number;
 }
 
 interface Transaction {
@@ -59,7 +65,9 @@ interface Transaction {
   paymentStatus: string;
   paymentMethod: string;
   customerPaid: number;
+  netCustomerPaid: number;
   platformCommission: number;
+  platformEarning: number;
   parkingRevenue: number;
   convenienceFee: number;
   handlingFee: number;
@@ -74,13 +82,17 @@ interface Transaction {
 
 interface GrandTotals {
   totalCustomerPaid: number;
+  totalNetCustomerPaid?: number;
   totalCommission: number;
+  totalPlatformEarning?: number;
   totalVendorNetEarning: number;
+  totalParkingRevenue?: number;
   totalConvenienceFee: number;
   totalHandlingFee: number;
   totalGST: number;
   totalDiscount: number;
   totalRefund?: number;
+  totalRefundAmount?: number;
   vendorCount?: number;
   parkingCount?: number;
 }
@@ -280,12 +292,38 @@ const SellerVendorReport: React.FC = () => {
         cell: (item: Vendor) => `₹${(item.totalCustomerPaid || 0).toFixed(2)}`
       },
       {
+        header: 'Net Collected ₹',
+        accessorKey: 'totalNetCustomerPaid',
+        sortable: true,
+        align: 'right' as const,
+        width: 140,
+        cell: (item: Vendor) => `₹${(item.totalNetCustomerPaid ?? item.totalCustomerPaid ?? 0).toFixed(2)}`
+      },
+      {
         header: 'Commission ₹',
         accessorKey: 'totalCommission',
         sortable: true,
         align: 'right' as const,
         width: 120,
         cell: (item: Vendor) => `₹${(item.totalCommission || 0).toFixed(2)}`
+      },
+      {
+        header: 'Refunded ₹',
+        accessorKey: 'totalRefundAmount',
+        sortable: true,
+        align: 'right' as const,
+        width: 120,
+        cell: (item: Vendor) => (item.totalRefundAmount || 0) > 0
+          ? <span className="text-rose-600 font-semibold">−₹{item.totalRefundAmount.toFixed(2)}</span>
+          : '-'
+      },
+      {
+        header: 'Platform Earning ₹',
+        accessorKey: 'totalPlatformEarning',
+        sortable: true,
+        align: 'right' as const,
+        width: 150,
+        cell: (item: Vendor) => <span className="text-blue-700 font-semibold">₹{(item.totalPlatformEarning || 0).toFixed(2)}</span>
       },
       {
         header: 'Vendor Earning ₹',
@@ -319,10 +357,23 @@ const SellerVendorReport: React.FC = () => {
             color="blue"
           />
           <StatsCard
+            title="Platform Earning (Our Revenue)"
+            value={`₹${(grandTotals.totalPlatformEarning || 0).toFixed(2)}`}
+            subValue="Commission + fees + GST, net of refunds"
+            icon="🏦"
+            color="blue"
+          />
+          <StatsCard
             title="Paid to Vendors"
             value={`₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`}
             icon="🤝"
             color="indigo"
+          />
+          <StatsCard
+            title="Total Refunded"
+            value={`₹${(grandTotals.totalRefundAmount || 0).toFixed(2)}`}
+            icon="↩️"
+            color="red"
           />
         </KPIGrid>
 
@@ -400,12 +451,38 @@ const SellerVendorReport: React.FC = () => {
         cell: (item: ParkingSpace) => `₹${(item.totalCustomerPaid || 0).toFixed(2)}`
       },
       {
+        header: 'Net Collected ₹',
+        accessorKey: 'totalNetCustomerPaid',
+        sortable: true,
+        align: 'right' as const,
+        width: 140,
+        cell: (item: ParkingSpace) => `₹${(item.totalNetCustomerPaid ?? item.totalCustomerPaid ?? 0).toFixed(2)}`
+      },
+      {
         header: 'Commission ₹',
         accessorKey: 'totalCommission',
         sortable: true,
         align: 'right' as const,
         width: 120,
         cell: (item: ParkingSpace) => `₹${(item.totalCommission || 0).toFixed(2)}`
+      },
+      {
+        header: 'Refunded ₹',
+        accessorKey: 'totalRefundAmount',
+        sortable: true,
+        align: 'right' as const,
+        width: 120,
+        cell: (item: ParkingSpace) => (item.totalRefundAmount || 0) > 0
+          ? <span className="text-rose-600 font-semibold">−₹{item.totalRefundAmount.toFixed(2)}</span>
+          : '-'
+      },
+      {
+        header: 'Platform Earning ₹',
+        accessorKey: 'totalPlatformEarning',
+        sortable: true,
+        align: 'right' as const,
+        width: 150,
+        cell: (item: ParkingSpace) => <span className="text-blue-700 font-semibold">₹{(item.totalPlatformEarning || 0).toFixed(2)}</span>
       },
       {
         header: 'Vendor Earning ₹',
@@ -450,10 +527,22 @@ const SellerVendorReport: React.FC = () => {
             color="blue"
           />
           <StatsCard
+            title="Platform Earning (Our Revenue)"
+            value={`₹${(grandTotals.totalPlatformEarning || 0).toFixed(2)}`}
+            icon="🏦"
+            color="blue"
+          />
+          <StatsCard
             title="Vendor Earning"
             value={`₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`}
             icon="🤝"
             color="indigo"
+          />
+          <StatsCard
+            title="Total Refunded"
+            value={`₹${(grandTotals.totalRefundAmount || 0).toFixed(2)}`}
+            icon="↩️"
+            color="red"
           />
         </KPIGrid>
 
@@ -548,7 +637,14 @@ const SellerVendorReport: React.FC = () => {
           }
         }
       },
-      { header: 'Booking ID', accessorKey: 'bookingId', sortable: false, align: 'left' as const, width: 120 },
+      {
+        header: 'Booking ID',
+        accessorKey: 'bookingId',
+        sortable: false,
+        align: 'left' as const,
+        width: 120,
+        cell: (item: Transaction) => (item.bookingId || '').toString().slice(-8).toUpperCase(),
+      },
       {
         header: 'Type',
         accessorKey: 'bookingType',
@@ -586,8 +682,22 @@ const SellerVendorReport: React.FC = () => {
         )
       },
       { header: 'Vehicle', accessorKey: 'vehicleNumber', sortable: false, align: 'left' as const, width: 130 },
-      { header: 'Status', accessorKey: 'status', sortable: true, align: 'center' as const, width: 100 },
-      { header: 'Payment Status', accessorKey: 'paymentStatus', sortable: true, align: 'center' as const, width: 120 },
+      {
+        header: 'Status',
+        accessorKey: 'status',
+        sortable: true,
+        align: 'center' as const,
+        width: 100,
+        cell: (item: Transaction) => <StatusBadge status={item.status} />,
+      },
+      {
+        header: 'Payment Status',
+        accessorKey: 'paymentStatus',
+        sortable: true,
+        align: 'center' as const,
+        width: 120,
+        cell: (item: Transaction) => <StatusBadge status={item.paymentStatus} />,
+      },
       {
         header: 'Total Paid ₹',
         accessorKey: 'customerPaid',
@@ -595,6 +705,14 @@ const SellerVendorReport: React.FC = () => {
         align: 'right' as const,
         width: 120,
         cell: (item: Transaction) => formatCurrency(item.customerPaid)
+      },
+      {
+        header: 'Net Collected ₹',
+        accessorKey: 'netCustomerPaid',
+        sortable: true,
+        align: 'right' as const,
+        width: 130,
+        cell: (item: Transaction) => formatCurrency(item.netCustomerPaid ?? item.customerPaid)
       },
       {
         header: 'Parking Price ₹',
@@ -610,7 +728,9 @@ const SellerVendorReport: React.FC = () => {
         sortable: true,
         align: 'right' as const,
         width: 120,
-        cell: (item: Transaction) => formatCurrency(item.platformCommission)
+        cell: (item: Transaction) => (item.platformCommission || 0) > 0
+          ? <span className="text-emerald-700 font-medium">{formatCurrency(item.platformCommission)}</span>
+          : <span className="text-gray-400">{formatCurrency(0)}</span>
       },
       {
         header: 'Convenience Fee ₹',
@@ -692,7 +812,21 @@ const SellerVendorReport: React.FC = () => {
         sortable: true,
         align: 'right' as const,
         width: 110,
-        cell: (item: Transaction) => item.refundAmount > 0 ? formatCurrency(item.refundAmount) : '-'
+        cell: (item: Transaction) => (item.refundAmount || 0) > 0
+          ? <span className="text-rose-600 font-semibold">−{formatCurrency(item.refundAmount)}</span>
+          : '-'
+      },
+      {
+        // "Our earning" on this booking: netCustomerPaid − vendorNetEarning.
+        // On a normal booking this equals commission + convenience fee +
+        // handling fee + GST. On a refunded booking (vendor earning ₹0,
+        // 'zero' policy) it equals the full amount retained after the refund.
+        header: 'Platform Earning ₹',
+        accessorKey: 'platformEarning',
+        sortable: true,
+        align: 'right' as const,
+        width: 150,
+        cell: (item: Transaction) => <span className="text-blue-700 font-semibold">{formatCurrency(item.platformEarning)}</span>
       },
       {
         header: 'Vendor Earning ₹',
@@ -700,17 +834,26 @@ const SellerVendorReport: React.FC = () => {
         sortable: true,
         align: 'right' as const,
         width: 140,
-        cell: (item: Transaction) => formatCurrency(item.vendorNetEarning)
+        cell: (item: Transaction) => (item.vendorNetEarning || 0) > 0
+          ? <span className="text-emerald-700 font-medium">{formatCurrency(item.vendorNetEarning)}</span>
+          : <span className="text-gray-400">{formatCurrency(0)}</span>
       },
     ];
 
-    const dataWithFormatting = transactions.map((t) => ({
-      ...t,
-      createdAt: new Date(t.createdAt).toLocaleString('en-IN'),
-      bookingId: t.bookingId.toString().slice(-8),
-      gstOnPlatformFees: ((t.gstOnPlatformFees || 0) + (t.gstOnParkingRevenue || 0) + (t.gstOnCommission || 0)).toFixed(2),
-      discountAmount: ((t.discountAmount || 0) + (t.couponDiscount || 0)).toFixed(2),
-    }));
+    // NOTE: intentionally NOT pre-transforming createdAt/bookingId/
+    // gstOnPlatformFees/discountAmount here (a prior version of this file
+    // did, via a `dataWithFormatting` map applied before handing rows to
+    // DataTable). Every one of those fields already has its own `cell`
+    // formatter above — pre-mutating them upstream fed the *already
+    // reformatted* value back into that same formatter a second time.
+    // Concretely: gstOnPlatformFees was pre-summed into a string, then
+    // the "GST (Total)" cell added `item.gstOnParkingRevenue` and
+    // `item.gstOnCommission` to that STRING with `+`, which JS resolves
+    // as concatenation, not addition — silently corrupting the displayed
+    // total (same bug for discountAmount). createdAt was pre-formatted to
+    // a locale string, which the createdAt cell then tried to re-parse
+    // with `new Date(...)`, unreliably producing "Invalid Date". Passing
+    // `transactions` straight through avoids all of it.
 
     return (
       <div className="space-y-6">
@@ -749,10 +892,22 @@ const SellerVendorReport: React.FC = () => {
               color="blue"
             />
             <StatsCard
+              title="Platform Earning (Our Revenue)"
+              value={`₹${(grandTotals.totalPlatformEarning || 0).toFixed(2)}`}
+              icon="🏦"
+              color="blue"
+            />
+            <StatsCard
               title="To Vendor"
               value={`₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`}
               icon="🤝"
               color="indigo"
+            />
+            <StatsCard
+              title="Total Refunded"
+              value={`₹${(grandTotals.totalRefund || 0).toFixed(2)}`}
+              icon="↩️"
+              color="red"
             />
           </KPIGrid>
 
@@ -789,11 +944,15 @@ const SellerVendorReport: React.FC = () => {
               </div>
               <div className="bg-white p-3 rounded border border-gray-200">
                 <div className="text-gray-600 text-xs font-medium">Total Refund</div>
-                <div className="font-bold text-gray-900">₹{(grandTotals.totalRefund || 0).toFixed(2)}</div>
+                <div className="font-bold text-rose-600">−₹{(grandTotals.totalRefund || 0).toFixed(2)}</div>
+              </div>
+              <div className="bg-white p-3 rounded border border-gray-200">
+                <div className="text-gray-600 text-xs font-medium">Net Collected (Paid − Refund)</div>
+                <div className="font-bold text-gray-900">₹{(grandTotals.totalNetCustomerPaid || 0).toFixed(2)}</div>
               </div>
               <div className="bg-white p-3 rounded border border-gray-200 col-span-2 md:col-span-2">
-                <div className="text-gray-600 text-xs font-medium">To Platform (Commission + GST)</div>
-                <div className="font-bold text-gray-900">₹{((grandTotals.totalCommission || 0) + (grandTotals.totalGST || 0)).toFixed(2)}</div>
+                <div className="text-gray-600 text-xs font-medium">To Platform (Our Earning, net of refunds)</div>
+                <div className="font-bold text-blue-700">₹{(grandTotals.totalPlatformEarning || 0).toFixed(2)}</div>
               </div>
               <div className="bg-white p-3 rounded border border-gray-200 col-span-2 md:col-span-2">
                 <div className="text-gray-600 text-xs font-medium">To Vendor (Net Earning)</div>
@@ -872,7 +1031,7 @@ const SellerVendorReport: React.FC = () => {
 
         <DataTable
           columns={columns}
-          data={dataWithFormatting}
+          data={transactions}
           isLoading={loading}
           currentPage={filters.page}
           totalPages={totalPages}

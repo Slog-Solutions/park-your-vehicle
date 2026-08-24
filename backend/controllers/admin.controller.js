@@ -215,6 +215,20 @@ export const updateBookingById = async (req, res) => {
 
 export const updateBookingStatus = async (req, res) => {
   try {
+    // "refunded" is a paymentStatus value, not a booking status — the
+    // frontend's "Initiate Refund" button sends it here anyway (same
+    // route, different intent), so route it to the dedicated refund flow
+    // instead of letting it hit Booking.status's enum (which doesn't
+    // include "refunded" and would throw a ValidationError).
+    if (req.body.status === "refunded") {
+      const result = await adminService.refundBookingAdmin({
+        id: req.params.id,
+        adminRemark: req.body.adminRemark,
+        refundedBy: req.user?._id,
+      });
+      return res.status(200).json(result);
+    }
+
     const result = await adminService.setBookingStatus({
       id: req.params.id,
       status: req.body.status,

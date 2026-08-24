@@ -376,15 +376,48 @@ export async function calculateBookingBreakdown({
 
 // ── Cancellation & Refund Breakdown ─────────────────────────────
 
+// Fallback shape when a config's cancellationRules.refundableComponents is
+// missing — e.g. a vendor/parking override that sets `cancellationRules`
+// (replacing the whole rule group per the merge semantics above) without
+// specifying this sub-object. Mirrors RevenueConfig.js's schema defaults.
+const DEFAULT_REFUNDABLE_COMPONENTS = {
+  parkingRevenue: true,
+  convenienceFee: false,
+  handlingFee: false,
+  bookingFee: false,
+  gstOnParkingRevenue: true,
+  gstOnPlatformFees: false,
+};
+
 /**
  * Calculate the refund and cancellation fee breakdown for a booking.
+ *
+ * The tier's refundPercent is applied to a *refundable base* — the sum of
+ * whichever financialBreakdown components cancellationRules.refundableComponents
+ * marks as refundable (parking price, GST-on-parking, etc.) — not to the
+ * full amount the customer paid. Non-refundable components (by default:
+ * convenience fee, handling fee, booking fee, GST-on-platform-fees) are
+ * always retained by the platform regardless of tier.
+ *
+ * Separately, cancellationRules.vendorEarningOnRefund controls what the
+ * vendor/platform commission split becomes on a refunded booking:
+ *   'zero'         (default) → platformCommission & vendorNetEarning → 0.
+ *                    Everything the platform retained becomes its full
+ *                    gross revenue on this booking; nothing is
+ *                    attributable to the vendor.
+ *   'proportional' → both are scaled down by the fraction of the original
+ *                    total that ended up retained.
  *
  * @param {Object} params
  * @param {Object} params.booking          The Booking document
  * @param {string} params.cancelledByRole  'buyer' | 'seller' | 'admin' | 'system'
  * @param {Date}   [params.cancellationTime]
  * @param {string} [params.cancelReason]   Optional reason string (e.g. 'no_show')
- * @returns {Object} { refundPercent, refundAmount, cancellationFeeRetained, platformRetainFee }
+ * @returns {Object} {
+ *   refundPercent, refundAmount, cancellationFeeRetained, platformRetainFee,
+ *   refundableBase, refundBasisComponents,
+ *   postRefund: { platformCommission, vendorNetEarning, parkingRevenue, platformGrossRevenue, platformNetProfit },
+ * }
  */
 export async function calculateCancellationBreakdown({
   booking,
@@ -392,7 +425,6 @@ export async function calculateCancellationBreakdown({
   cancellationTime = new Date(),
   cancelReason = null,
 }) {
-  const vendorType = null; // Resolved from parking below
   let parkingSpaceId = booking.parkingSpace;
   if (typeof parkingSpaceId === 'object' && parkingSpaceId._id) {
     parkingSpaceId = parkingSpaceId._id;
@@ -409,14 +441,34 @@ export async function calculateCancellationBreakdown({
   });
 
   const cancellationRules = config.cancellationRules || {};
+  const refundableComponents = {
+    ...DEFAULT_REFUNDABLE_COMPONENTS,
+    ...(cancellationRules.refundableComponents || {}),
+  };
+  const vendorEarningOnRefund = cancellationRules.vendorEarningOnRefund || 'zero';
 
-  // If cancellation is not enabled, no refund
+  // financialBreakdown snapshot to compute the refundable base and the
+  // original commission/earning split from. Legacy bookings created before
+  // financialBreakdown existed have this as null.
+  const fb = booking.financialBreakdown || null;
+  const customerPaid = Number((fb && fb.customerPaid) ?? booking.totalPrice ?? 0);
+
+  // If cancellation is not enabled, no refund — original split stands.
   if (!cancellationRules.enabled) {
     return {
       refundPercent: 0,
       refundAmount: 0,
-      cancellationFeeRetained: Number(booking.totalPrice || 0),
+      cancellationFeeRetained: customerPaid,
       platformRetainFee: 0,
+      refundableBase: 0,
+      refundBasisComponents: refundableComponents,
+      postRefund: {
+        platformCommission: Number(fb?.platformCommission || 0),
+        vendorNetEarning: Number(fb?.vendorNetEarning || 0),
+        parkingRevenue: Number(fb?.parkingRevenue || 0),
+        platformGrossRevenue: Number(fb?.platformGrossRevenue || 0),
+        platformNetProfit: Number(fb?.platformNetProfit || 0),
+      },
     };
   }
 
@@ -434,9 +486,26 @@ export async function calculateCancellationBreakdown({
 
   if (cancelReason === 'no_show') {
     refundPercent = cancellationRules.noShowRefundPercent || 0;
+  } else if (hoursUntilStart < 0) {
+    // Booking has already started — this is not a "cancel ahead of time"
+    // scenario the tiers were designed for. Without this guard a negative
+    // hoursUntilStart (e.g. -5) still satisfies `-5 <= 24` and would match
+    // the smallest tier, granting a refund on a booking already in
+    // progress. Treat it like a no-show instead.
+    refundPercent = cancellationRules.noShowRefundPercent || 0;
+    platformRetainFee = 0;
+  } else if (cancelledByRole === 'seller' || cancelledByRole === 'admin') {
+    // The customer didn't cause this cancellation — refund in full
+    // regardless of how close to start time it is. The tiers exist to
+    // discourage last-minute BUYER cancellations; they don't apply when
+    // the seller or an admin cancels a paid booking out from under the
+    // customer.
+    refundPercent = 100;
+    platformRetainFee = 0;
   } else {
     // Resolve applicable refund tier (tiers sorted ascending by hoursBeforeStart)
     const tiers = (cancellationRules.tiers || [])
+      .slice()
       .sort((a, b) => a.hoursBeforeStart - b.hoursBeforeStart);
 
     for (const tier of tiers) {
@@ -454,18 +523,75 @@ export async function calculateCancellationBreakdown({
     }
   }
 
-  // Get the paid amount
-  const paidAmount = Number(booking.totalPrice || 0);
-  let refundAmount = roundMoney((paidAmount * refundPercent) / 100);
-  refundAmount = roundMoney(Math.max(0, refundAmount - platformRetainFee));
+  // ── Refundable base: sum only the components this policy marks refundable ──
+  let refundableBase;
+  if (fb) {
+    refundableBase = 0;
+    if (refundableComponents.parkingRevenue) refundableBase += Number(fb.parkingRevenue || 0);
+    if (refundableComponents.convenienceFee) refundableBase += Number(fb.convenienceFee || 0);
+    if (refundableComponents.handlingFee) refundableBase += Number(fb.handlingFee || 0);
+    if (refundableComponents.bookingFee) refundableBase += Number(fb.bookingFee || 0);
+    if (refundableComponents.gstOnParkingRevenue) refundableBase += Number(fb.gstOnParkingRevenue || 0);
+    if (refundableComponents.gstOnPlatformFees) refundableBase += Number(fb.gstOnPlatformFees || 0);
+  } else {
+    // Legacy booking with no financialBreakdown snapshot — we never
+    // recorded a component split, so fall back to the full amount paid
+    // (matches the fallback spirit of Booking.getFinancialBreakdown()).
+    refundableBase = customerPaid;
+  }
 
-  const cancellationFeeRetained = roundMoney(paidAmount - refundAmount);
+  let refundAmount = roundMoney((refundableBase * refundPercent) / 100);
+  refundAmount = roundMoney(Math.max(0, refundAmount - platformRetainFee));
+  // Never refund more than the customer actually paid.
+  refundAmount = roundMoney(Math.min(refundAmount, customerPaid));
+
+  const cancellationFeeRetained = roundMoney(customerPaid - refundAmount);
+
+  // ── Post-refund revenue split ──────────────────────────────────
+  const originalCommission = Number(fb?.platformCommission || 0);
+  const originalVendorEarning = Number(fb?.vendorNetEarning || 0);
+  const originalParkingRevenue = Number(fb?.parkingRevenue || 0);
+  const originalGrossRevenue = Number(fb?.platformGrossRevenue || 0);
+  const originalNetProfit = Number(fb?.platformNetProfit || 0);
+
+  let postRefund;
+  if (refundAmount <= 0) {
+    // Nothing actually refunded — original split stands.
+    postRefund = {
+      platformCommission: originalCommission,
+      vendorNetEarning: originalVendorEarning,
+      parkingRevenue: originalParkingRevenue,
+      platformGrossRevenue: originalGrossRevenue,
+      platformNetProfit: originalNetProfit,
+    };
+  } else if (vendorEarningOnRefund === 'proportional') {
+    const retainedFraction = customerPaid > 0 ? cancellationFeeRetained / customerPaid : 0;
+    postRefund = {
+      platformCommission: roundMoney(originalCommission * retainedFraction),
+      vendorNetEarning: roundMoney(originalVendorEarning * retainedFraction),
+      parkingRevenue: roundMoney(originalParkingRevenue * retainedFraction),
+      platformGrossRevenue: roundMoney(originalGrossRevenue * retainedFraction),
+      platformNetProfit: roundMoney(originalNetProfit * retainedFraction),
+    };
+  } else {
+    // 'zero' (default)
+    postRefund = {
+      platformCommission: 0,
+      vendorNetEarning: 0,
+      parkingRevenue: 0,
+      platformGrossRevenue: cancellationFeeRetained,
+      platformNetProfit: cancellationFeeRetained,
+    };
+  }
 
   return {
     refundPercent,
     refundAmount,
     cancellationFeeRetained,
     platformRetainFee,
+    refundableBase,
+    refundBasisComponents: refundableComponents,
+    postRefund,
   };
 }
 

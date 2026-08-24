@@ -6,8 +6,14 @@
       "Bash(git rm *)",
       "Bash(git commit -m 'Merge dev into laksh-to-dev: resolve conflicts, keep laksh changes *)",
       "Bash(git push *)",
-      "Read(//d/Personal Use/Slog Solutions/ParkingVehicle/Latest/backend/**)"
+      "Read(//d/Personal Use/Slog Solutions/ParkingVehicle/Latest/backend/**)",
+      "Bash(node --check services/payout.service.js)",
+      "Bash(node --check services/revenue.service.js)",
+      "Bash(node --check helpers/applyRefund.helper.js)",
+      "Bash(node --check services/booking.service.js)",
+      "Bash(node --check services/refund.service.js)",
+      "Bash(npx tsc *)",
+      "Bash(node --check controllers/payout.controller.js)"
     ]
   }
 }
-

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import { seedRevenueConfig } from '../scripts/seedRevenueConfig.js';
 import { seedSystemConfig } from '../scripts/seedSystemConfig.js';
+import { migrateRefundPolicy } from '../scripts/migrateRefundPolicy.js';
 
 dotenv.config();
 
@@ -26,6 +27,14 @@ const connectDB = async () => {
       await seedRevenueConfig();
     } catch (seedErr) {
       console.warn('⚠️ RevenueConfig seeder warning (non-fatal):', seedErr.message);
+    }
+
+    // Backfill refund-composition fields onto any RevenueConfig docs saved
+    // before the Refund Policy admin page existed (idempotent — see script).
+    try {
+      await migrateRefundPolicy();
+    } catch (migrateErr) {
+      console.warn('⚠️ RefundPolicy migration warning (non-fatal):', migrateErr.message);
     }
 
     // Auto-seed SystemConfig on first boot (idempotent — safe to call every restart).

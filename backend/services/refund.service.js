@@ -4,6 +4,7 @@ import Booking from '../models/Booking.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { sendNotificationToUser } from '../helpers/notification.helper.js';
 import { logger } from '../utils/logger.js';
+import { applyRefundToBooking } from '../helpers/applyRefund.helper.js';
 
 export const LATE_PAYMENT_REFUND_MESSAGE =
   "Funds were deducted but your slot was not reserved in time — your payment will be automatically refunded within 2-3 working days.";
@@ -41,15 +42,23 @@ export async function refundExpiredCapture({ booking, paymentId, amountPaise, re
   booking.paymentStatus = 'refunded';
   booking.status = 'cancelled';
   booking.paymentId = paymentId;
-  booking.refund = {
-    ...(booking.refund ? (booking.refund.toObject ? booking.refund.toObject() : booking.refund) : {}),
-    amount: amountPaise / 100,
+
+  // Full (100%) refund — the slot was never actually reserved for this
+  // capture, so nothing is retained and nothing is owed to a vendor.
+  // No cancelBreakdown is available here (this path never ran the revenue
+  // engine — there's no booking tier to resolve, the whole point is the
+  // booking never got to exist), so applyRefundToBooking falls back to
+  // its 'zero' policy default: commission & vendor earning both → 0.
+  applyRefundToBooking({
+    booking,
+    refundAmount: amountPaise / 100,
+    refundPercent: 100,
+    reason: 'slot_expired_before_payment',
+    message: LATE_PAYMENT_REFUND_MESSAGE,
     razorpayRefundId: refund?.id || null,
     status: refund ? 'pending' : 'failed',
     refundRequestedAt: new Date(),
-    reason: 'slot_expired_before_payment',
-    message: LATE_PAYMENT_REFUND_MESSAGE,
-  };
+  });
   await booking.save();
 
   if (record) {

@@ -4,6 +4,7 @@ import Razorpay from 'razorpay';
 import crypto from 'crypto';
 import QRCode from 'qrcode';
 import Booking from '../models/Booking.js';
+import { applyRefundToBooking } from '../helpers/applyRefund.helper.js';
 import { scheduleBookingEndReminders } from '../utils/notificationScheduler.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import { Coupon } from '../models/coupon.model.js';
@@ -395,17 +396,37 @@ if (event.event === "refund.processed" || event.event === "refund.failed") {
     return res.status(200).json({ received: true });
   }
 
-  // ✅ update refund info
-  booking.refund = {
-    ...booking.refund,
-    razorpayRefundId: refundId,
-    status: status,
-    processedAt: new Date(),
-  };
-
-  // ✅ update payment status ONLY if processed
   if (status === "processed") {
+    // Update refund info AND the financialBreakdown snapshot every report
+    // reads. This also covers a refund issued directly from the Razorpay
+    // dashboard (outside our app entirely) — this webhook is the only
+    // place we'd ever learn about that one, so it must not skip the
+    // breakdown write. Only do this on "processed" — a "failed" event
+    // means no money actually moved, so refundAmount/commission/vendor
+    // earning must stay exactly as they were.
+    const refundAmountRupees = Number(refund.amount || 0) / 100;
+    const existingCustomerPaid = Number(
+      booking.financialBreakdown?.customerPaid || booking.totalPrice || 0
+    );
+    const computedPercent = existingCustomerPaid > 0
+      ? Math.round((refundAmountRupees / existingCustomerPaid) * 10000) / 100
+      : null;
+
+    applyRefundToBooking({
+      booking,
+      refundAmount: refundAmountRupees,
+      refundPercent: computedPercent,
+      razorpayRefundId: refundId,
+      status,
+      processedAt: new Date(),
+    });
     booking.paymentStatus = "refunded";
+  } else {
+    // "failed" — record the attempt without touching any financial fields.
+    const existingRefund = booking.refund
+      ? (booking.refund.toObject ? booking.refund.toObject() : booking.refund)
+      : {};
+    booking.refund = { ...existingRefund, razorpayRefundId: refundId, status };
   }
 
   await booking.save();

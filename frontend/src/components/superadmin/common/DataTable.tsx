@@ -14,7 +14,13 @@ export interface ColumnDef<T> {
   cell?: (item: T, index: number) => React.ReactNode;
   sortable?: boolean;
   align?: "left" | "center" | "right";
-  width?: string;
+  // Accepts a number for historical reasons (every call site in this
+  // codebase passes e.g. `width: 150`), but note this value is spliced
+  // into `className`, not a style — a raw number/pixel string here is a
+  // no-op unless it happens to also be a valid Tailwind class. Widening
+  // the type here only fixes the TS mismatch; it does not make numeric
+  // widths actually apply.
+  width?: string | number;
   hidden?: boolean;
 }
 

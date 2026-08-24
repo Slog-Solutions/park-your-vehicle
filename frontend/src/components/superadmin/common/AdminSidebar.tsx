@@ -104,6 +104,7 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     icon: <MdSettings className="text-lg" />,
     defaultOpen: false,
     items: [
+       { id: "refundPolicy", label: "Refund Policy", icon: <MdOutlineAttachMoney /> },
       { id: "coupon", label: "Coupon Management", icon: <MdOutlineCardGiftcard /> },
       { id: "banners", label: "App Banners", icon: <MdOutlineCampaign /> },
       { id: "terms", label: "Terms & Conditions", icon: <MdOutlineGavel /> },

@@ -49,6 +49,16 @@ type RevenueConfigDoc = {
   cancellationRules?: {
     enabled: boolean;
     tiers: CancellationTier[];
+    noShowRefundPercent?: number;
+    refundableComponents?: {
+      parkingRevenue: boolean;
+      convenienceFee: boolean;
+      handlingFee: boolean;
+      bookingFee: boolean;
+      gstOnParkingRevenue: boolean;
+      gstOnPlatformFees: boolean;
+    };
+    vendorEarningOnRefund?: "zero" | "proportional";
   };
   isActive: boolean;
 };
@@ -70,7 +80,11 @@ type ParkingTarget = {
   ownerEmail: string;
 };
 
-export default function PaymentManagementHub() {
+interface PaymentManagementHubProps {
+  onNavigateToTab?: (tab: string) => void;
+}
+
+export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagementHubProps = {}) {
   const [activeTab, setActiveTab] = useState<"rules" | "preview" | "analytics" | "seller_settlements" | "policies">("rules");
   const [configs, setConfigs] = useState<RevenueConfigDoc[]>([]);
   const [loading, setLoading] = useState(false);
@@ -1422,37 +1436,71 @@ export default function PaymentManagementHub() {
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h3 className="text-lg font-bold text-slate-900">Cancellation & Refund Policy</h3>
-              <p className="mt-1 text-xs text-slate-500">
-                Automate refund percentages based on notice period prior to parking start time.
-              </p>
-
-              <div className="mt-6 space-y-3">
-                <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100">
-                  <span className="text-xs font-semibold text-slate-700">&gt; 24 Hours Before Start</span>
-                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
-                    100% Refund (₹0 retained)
-                  </span>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">Cancellation & Refund Policy</h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Live global refund tiers — the actual rule the engine applies, not a mockup.
+                  </p>
                 </div>
-                <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100">
-                  <span className="text-xs font-semibold text-slate-700">12 - 24 Hours Before Start</span>
-                  <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-bold text-blue-800">
-                    80% Refund (20% retained)
-                  </span>
-                </div>
-                <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100">
-                  <span className="text-xs font-semibold text-slate-700">2 - 12 Hours Before Start</span>
-                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
-                    50% Refund (50% retained)
-                  </span>
-                </div>
-                <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100">
-                  <span className="text-xs font-semibold text-slate-700">&lt; 2 Hours / No-Show</span>
-                  <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-800">
-                    0% Refund (100% retained)
-                  </span>
-                </div>
+                {onNavigateToTab && (
+                  <button
+                    onClick={() => onNavigateToTab("refundPolicy")}
+                    className="shrink-0 px-3 py-1.5 rounded-lg bg-purple-50 text-purple-700 text-xs font-bold hover:bg-purple-100"
+                  >
+                    Manage →
+                  </button>
+                )}
               </div>
+
+              {(() => {
+                const globalConfig = configs.find((c) => c.scope === "global");
+                const rules = globalConfig?.cancellationRules;
+                const tiers = [...(rules?.tiers || [])].sort((a, b) => a.hoursBeforeStart - b.hoursBeforeStart);
+
+                if (!rules?.enabled) {
+                  return (
+                    <div className="mt-6 p-3.5 rounded-xl border border-slate-100 text-xs font-semibold text-slate-500">
+                      Cancellation refunds are currently disabled globally.
+                    </div>
+                  );
+                }
+                if (tiers.length === 0) {
+                  return (
+                    <div className="mt-6 p-3.5 rounded-xl border border-slate-100 text-xs font-semibold text-slate-500">
+                      No refund tiers configured yet.
+                    </div>
+                  );
+                }
+                return (
+                  <div className="mt-6 space-y-3">
+                    {tiers.map((t, i) => {
+                      const retainLabel = t.platformRetainFee > 0 ? ` − ₹${t.platformRetainFee} flat fee` : "";
+                      const badgeColor = t.refundPercent >= 80
+                        ? "bg-emerald-100 text-emerald-800"
+                        : t.refundPercent >= 40
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-red-100 text-red-800";
+                      return (
+                        <div key={i} className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100">
+                          <span className="text-xs font-semibold text-slate-700">
+                            ≤ {t.hoursBeforeStart} Hours Before Start
+                          </span>
+                          <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${badgeColor}`}>
+                            {t.refundPercent}% Refund{retainLabel}
+                          </span>
+                        </div>
+                      );
+                    })}
+                    <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100">
+                      <span className="text-xs font-semibold text-slate-700">No-Show</span>
+                      <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-800">
+                        {rules?.noShowRefundPercent ?? 0}% Refund
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         )}
