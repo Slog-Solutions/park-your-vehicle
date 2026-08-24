@@ -270,8 +270,13 @@ const MyBookings: React.FC = () => {
     try {
       const response = await axios.get(`${API_BASE}/api/booking/my-bookings`, {
         headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+        params: { page: 1, limit: 50 },
       });
-      const rawBookings = response.data || [];
+
+      // Handle both old array format and new pagination format
+      const rawBookings = Array.isArray(response.data)
+        ? response.data
+        : (response.data?.bookings || []);
 
       const updatedBookings = await Promise.all(
         rawBookings.map((b: Booking) => applyChargesToBooking(b))
