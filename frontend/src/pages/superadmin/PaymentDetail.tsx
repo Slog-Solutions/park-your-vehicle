@@ -63,6 +63,16 @@ interface PaymentRecord {
   convenienceFee?: number;
   handlingFee?: number;
   lateFee?: number;
+  // Refund-aware fields resolved server-side (see
+  // backend/helpers/refundAggregationExpr.helper.js) — the same shared
+  // logic the Seller & Vendor Reports page uses, so this ledger and that
+  // page always agree on the same booking instead of showing different
+  // numbers for the same "Refunded" status.
+  netCustomerPaid?: number;
+  resolvedRefundAmount?: number;
+  resolvedCommission?: number;
+  resolvedVendorEarning?: number;
+  platformEarning?: number;
   paymentMethod: string;
   paymentStatus: string;
   status?: string;
@@ -745,15 +755,25 @@ export default function PaymentDetail() {
         record.cancelReason?.toLowerCase().includes("user") ||
         record.status === "cancelled";
 
+      // Prefer the server-resolved amount (backend/helpers/
+      // refundAggregationExpr.helper.js) over the raw `refund.amount`
+      // field — for a booking refunded by a pre-fix code path that only
+      // ever flipped paymentStatus, refund.amount is 0/unset even though
+      // paymentStatus says 'refunded'; resolvedRefundAmount already
+      // carries the same paymentStatus-aware inference the Seller &
+      // Vendor Reports page uses, so this timeline agrees with that page
+      // instead of showing "0%% / ₹0 refunded" next to a Refunded badge.
+      const refundedAmount = record.resolvedRefundAmount ?? record.refund?.amount ?? 0;
+
       // Refund percent: `?? 0` rather than `|| 100` — a genuine 0% refund
       // (a no-show, or a cancellation policy that denies refunds this
-      // close to start time) must not be reported as "100%". Bookings
-      // refunded through any path wired up after the refund-correctness
-      // fix always have this set explicitly; older refunds that predate it
-      // may still show 0% here if the percent was never recorded — that's
-      // an honest "unknown", not a fabricated 100%.
-      const refundPercent = record.refund?.percent ?? 0;
-      const refundedAmount = record.refund?.amount ?? 0;
+      // close to start time) must not be reported as "100%". When the raw
+      // percent was never recorded (same historical gap as above) but we
+      // do know a resolved amount, infer it from that instead of showing
+      // a flatly wrong "0%" alongside a real refund.
+      const refundPercent =
+        record.refund?.percent ??
+        (record.totalPrice > 0 ? Math.round((refundedAmount / record.totalPrice) * 100) : 0);
       const retainedAmount = Math.max(0, Number((record.totalPrice - refundedAmount).toFixed(2)));
 
       items.push({
@@ -1699,25 +1719,40 @@ export default function PaymentDetail() {
                   />
                 </div>
 
+                {/* Refund banner — this tab previously had NO refund
+                    awareness at all: a refunded booking looked identical
+                    to a normal paid one here (same static charge
+                    breakdown), which is exactly what made this page
+                    disagree with the Seller & Vendor Reports page on the
+                    same booking. */}
+                {(selectedRecord.resolvedRefundAmount || 0) > 0 && (
+                  <div className="p-4 bg-rose-50 rounded-2xl border border-rose-200 flex items-center justify-between">
+                    <div>
+                      <span className="text-xs font-bold text-rose-700 uppercase">
+                        Refunded to Customer
+                      </span>
+                      <div className="text-2xl font-extrabold text-rose-600 mt-1">
+                        −₹{selectedRecord.resolvedRefundAmount!.toFixed(2)}
+                      </div>
+                    </div>
+                    <div className="text-right text-xs text-rose-700">
+                      <div>Net collected: <strong>₹{(selectedRecord.netCustomerPaid ?? 0).toFixed(2)}</strong></div>
+                      <div>Vendor earning on this booking: <strong>₹{(selectedRecord.resolvedVendorEarning ?? 0).toFixed(2)}</strong></div>
+                    </div>
+                  </div>
+                )}
+
                 <div className="border border-gray-200 rounded-2xl overflow-hidden divide-y divide-gray-100 text-xs">
                   <div className="p-3.5 flex justify-between">
                     <span className="text-gray-500">Base Parking Charge</span>
                     <span className="font-semibold text-gray-900">
-                      ₹
-                      {(
-                        selectedRecord.baseAmount ||
-                        selectedRecord.totalPrice * 0.82
-                      ).toFixed(2)}
+                      {selectedRecord.baseAmount != null ? `₹${selectedRecord.baseAmount.toFixed(2)}` : '—'}
                     </span>
                   </div>
                   <div className="p-3.5 flex justify-between">
-                    <span className="text-gray-500">GST Tax (18%)</span>
+                    <span className="text-gray-500">GST Tax</span>
                     <span className="font-semibold text-gray-900">
-                      ₹
-                      {(
-                        selectedRecord.gstAmount ||
-                        selectedRecord.totalPrice * 0.18
-                      ).toFixed(2)}
+                      {selectedRecord.gstAmount != null ? `₹${selectedRecord.gstAmount.toFixed(2)}` : '—'}
                     </span>
                   </div>
                   <div className="p-3.5 flex justify-between">
@@ -1736,6 +1771,37 @@ export default function PaymentDetail() {
                     <span className="text-gray-800">Total Charged</span>
                     <span className="text-purple-600">
                       ₹{selectedRecord.totalPrice?.toFixed(2) || "0.00"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Platform vs. vendor split — reads the same resolved
+                    fields as the Seller & Vendor Reports table, so this
+                    number is never out of sync with that page for the
+                    same booking. */}
+                <div className="border border-gray-200 rounded-2xl overflow-hidden divide-y divide-gray-100 text-xs">
+                  <div className="p-3.5 flex justify-between">
+                    <span className="text-gray-500">Net Collected (after refund)</span>
+                    <span className="font-semibold text-gray-900">
+                      ₹{(selectedRecord.netCustomerPaid ?? selectedRecord.totalPrice ?? 0).toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="p-3.5 flex justify-between">
+                    <span className="text-gray-500">Platform Commission</span>
+                    <span className="font-semibold text-gray-900">
+                      ₹{(selectedRecord.resolvedCommission ?? 0).toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="p-3.5 flex justify-between">
+                    <span className="text-gray-500">Platform Earning (our revenue)</span>
+                    <span className="font-semibold text-blue-700">
+                      ₹{(selectedRecord.platformEarning ?? 0).toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="p-3.5 flex justify-between bg-gray-50 font-bold">
+                    <span className="text-gray-800">Vendor Earning</span>
+                    <span className="text-emerald-700">
+                      ₹{(selectedRecord.resolvedVendorEarning ?? 0).toFixed(2)}
                     </span>
                   </div>
                 </div>

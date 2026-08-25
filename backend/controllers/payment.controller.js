@@ -5,6 +5,12 @@ import crypto from 'crypto';
 import QRCode from 'qrcode';
 import Booking from '../models/Booking.js';
 import { applyRefundToBooking } from '../helpers/applyRefund.helper.js';
+import {
+  REFUND_AMOUNT_EXPR,
+  zeroIfRefunded,
+  NET_CUSTOMER_PAID_EXPR,
+  PLATFORM_EARNING_EXPR,
+} from '../helpers/refundAggregationExpr.helper.js';
 import { scheduleBookingEndReminders } from '../utils/notificationScheduler.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import { Coupon } from '../models/coupon.model.js';
@@ -1877,6 +1883,25 @@ export const getAdminPayments = async (req, res) => {
       filter.createdAt = { $lte: endOfDay };
     }
 
+    // Default analytics window — applied ONLY to the three
+    // grouping/summary aggregations below, and ONLY when the caller hasn't
+    // explicitly picked a date range. Without this, a request with no date
+    // filter (the common case — e.g. the ledger's default view) grouped
+    // EVERY booking ever recorded by day/week/month with no bound at all,
+    // which is both slow (unindexed-scale work that only grows with the
+    // collection) and not useful as a chart (a "daily" view spanning years
+    // is unreadable). Scaled to `type` so each granularity gets a sensible
+    // number of buckets. Does not affect the paginated `payments` list or
+    // `filter` itself — only these three read-only aggregates.
+    const hasExplicitDateRange = Boolean(startDate || endDate);
+    const DEFAULT_WINDOW_DAYS = { daily: 90, weekly: 365, monthly: 730 };
+    const defaultWindowStart = hasExplicitDateRange
+      ? null
+      : new Date(Date.now() - (DEFAULT_WINDOW_DAYS[type] || DEFAULT_WINDOW_DAYS.daily) * 24 * 60 * 60 * 1000);
+    const analyticsFilter = defaultWindowStart
+      ? { ...filter, createdAt: { $gte: defaultWindowStart } }
+      : filter;
+
     // ✅ Advanced Search across Transaction ID, Buyer Info, Parking Facility, Vehicle Number
     const searchTerm = (search || vehicleNumber || "").trim();
     if (searchTerm) {
@@ -1946,17 +1971,70 @@ export const getAdminPayments = async (req, res) => {
     ] = await Promise.all([
 
       // 1️⃣ Payments list
-      Booking.find(filter)
-        .populate("user", "name email phone")
-        .populate({
-          path: "parkingSpace",
-          select: "title address city owner",
-          populate: { path: "owner", select: "name email" }
-        })
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(Number(limit))
-        .lean(),
+      // Was a plain .find().populate().lean() — that returns each booking's
+      // RAW financialBreakdown/refund fields with no correction, which is
+      // how this ledger and the Seller & Vendor Reports page ended up
+      // disagreeing on the same booking: a refunded booking with
+      // financialBreakdown never written (an old, pre-fix refund path)
+      // showed a "Refunded" badge here with full un-zeroed totalPrice and
+      // no refund amount anywhere, while the other page's aggregation
+      // already correctly inferred and zeroed it. Converted to an
+      // aggregation using the exact same shared expressions so every
+      // report/ledger in the app reads these numbers identically.
+      Booking.aggregate([
+        { $match: filter },
+        { $sort: { createdAt: -1 } },
+        { $skip: skip },
+        { $limit: Number(limit) },
+        {
+          $lookup: {
+            from: User.collection.name,
+            let: { uid: '$user' },
+            pipeline: [
+              { $match: { $expr: { $eq: ['$_id', '$$uid'] } } },
+              { $project: { name: 1, email: 1, phone: 1 } },
+            ],
+            as: 'user',
+          },
+        },
+        { $unwind: { path: '$user', preserveNullAndEmptyArrays: true } },
+        {
+          $lookup: {
+            from: ParkingSpace.collection.name,
+            let: { psId: '$parkingSpace' },
+            pipeline: [
+              { $match: { $expr: { $eq: ['$_id', '$$psId'] } } },
+              {
+                $lookup: {
+                  from: User.collection.name,
+                  let: { ownerId: '$owner' },
+                  pipeline: [
+                    { $match: { $expr: { $eq: ['$_id', '$$ownerId'] } } },
+                    { $project: { name: 1, email: 1 } },
+                  ],
+                  as: 'owner',
+                },
+              },
+              { $unwind: { path: '$owner', preserveNullAndEmptyArrays: true } },
+              { $project: { title: 1, address: 1, city: 1, owner: 1 } },
+            ],
+            as: 'parkingSpace',
+          },
+        },
+        { $unwind: { path: '$parkingSpace', preserveNullAndEmptyArrays: true } },
+        {
+          // Adds resolved fields alongside every original field (does not
+          // drop anything the frontend already reads directly, e.g.
+          // razorpayUpiVpa, invoiceNumber, ...).
+          $addFields: {
+            netCustomerPaid: { $round: [NET_CUSTOMER_PAID_EXPR, 2] },
+            resolvedRefundAmount: { $round: [REFUND_AMOUNT_EXPR, 2] },
+            resolvedCommission: { $round: [zeroIfRefunded('$financialBreakdown.platformCommission'), 2] },
+            resolvedVendorEarning: { $round: [zeroIfRefunded('$financialBreakdown.vendorNetEarning'), 2] },
+            platformEarning: { $round: [PLATFORM_EARNING_EXPR, 2] },
+          },
+        },
+      ]),
 
       // 2️⃣ Total count matching filter
       Booking.countDocuments(filter),
@@ -2009,7 +2087,7 @@ export const getAdminPayments = async (req, res) => {
 
       // 4️⃣ Global analytics
       Booking.aggregate([
-        { $match: { ...filter, paymentStatus: "paid" } },
+        { $match: { ...analyticsFilter, paymentStatus: "paid" } },
         {
           $group: {
             _id:
@@ -2038,7 +2116,7 @@ export const getAdminPayments = async (req, res) => {
 
       // 5️⃣ Filtered Summary (Always computed for active filter!)
       Booking.aggregate([
-        { $match: filter },
+        { $match: analyticsFilter },
         {
           $group: {
             _id: null,
@@ -2060,15 +2138,14 @@ export const getAdminPayments = async (req, res) => {
                 ]
               }
             },
-            totalRefunded: {
-              $sum: {
-                $cond: [
-                  { $eq: ["$paymentStatus", "refunded"] },
-                  "$totalPrice",
-                  0
-                ]
-              }
-            },
+            // Was `paymentStatus === 'refunded' ? totalPrice : 0` — the
+            // FULL original price of every refunded booking, not what was
+            // actually refunded. Wrong for any partial refund (e.g. an
+            // 85%-tier cancellation), and inconsistent with every other
+            // report in the app. REFUND_AMOUNT_EXPR is the real resolved
+            // refund amount (with the same paymentStatus-only fallback for
+            // historical bookings whose amount was never recorded).
+            totalRefunded: { $sum: REFUND_AMOUNT_EXPR },
             totalTransactions: { $sum: 1 }
           }
         }
@@ -2078,7 +2155,7 @@ export const getAdminPayments = async (req, res) => {
       Booking.aggregate([
         {
           $match: {
-            ...filter,
+            ...analyticsFilter,
             paymentStatus: "paid"
           }
         },
@@ -2108,11 +2185,21 @@ export const getAdminPayments = async (req, res) => {
         }
       ]),
 
-      // 7️⃣ All Parking Spaces for filter selector
-      ParkingSpace.find({}).select("title address city").limit(150).lean(),
+      // 7️⃣ All Parking Spaces for filter selector — static reference data
+      // for a dropdown, unrelated to any filter or page. Was refetched on
+      // EVERY request including every pagination click; now only fetched
+      // on the first page. The frontend's `if (data.allParkingSpaces)`
+      // guard (PaymentDetail.tsx) already skips updating state when this
+      // key is absent/null, so the dropdown correctly keeps whatever it
+      // loaded on page 1 instead of being wiped on page 2+.
+      Number(page) === 1
+        ? ParkingSpace.find({}).select("title address city").limit(150).lean()
+        : Promise.resolve(null),
 
-      // 8️⃣ All Users for filter selector
-      User.find({}).select("name email phone").limit(150).lean()
+      // 8️⃣ All Users for filter selector — same reasoning as #7.
+      Number(page) === 1
+        ? User.find({}).select("name email phone").limit(150).lean()
+        : Promise.resolve(null)
     ]);
 
     // ✅ Format stats
@@ -2152,8 +2239,15 @@ export const getAdminPayments = async (req, res) => {
       captainSummary: summaryData,
       captainGraph: revenueGraph || [],
 
-      allParkingSpaces: allParkingSpaces || [],
-      allUsers: allUsers || [],
+      // NOT `|| []` — on page > 1 these resolve to `null` (query skipped
+      // above), and `null || []` would coerce that into an empty array.
+      // An empty array is truthy in JS, so the frontend's
+      // `if (data.allParkingSpaces)` guard would pass and WIPE the
+      // dropdown it already loaded from page 1. Sending `null` through
+      // (or omitting the key — same effect once JSON-serialized) keeps
+      // that guard falsy, correctly leaving the existing dropdown alone.
+      allParkingSpaces,
+      allUsers,
 
       payments: payments || []
     });

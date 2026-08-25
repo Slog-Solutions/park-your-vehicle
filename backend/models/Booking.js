@@ -471,6 +471,19 @@ bookingSchema.index({
   createdAt: -1,
 });
 
+// Serves the superadmin payment ledger's stats/analytics/revenue-graph
+// aggregations (getAdminPayments, controllers/payment.controller.js) —
+// each matches on `paymentStatus` alone (no user/parkingSpace prefix, so
+// the other paymentStatus-containing compound indexes above can't be used)
+// then groups by createdAt date parts. Without this, those 3-4 parallel
+// aggregations were full collection scans on every page load, worsening
+// as the booking collection grows — the reported slowness on
+// /api/payment/admin/payments.
+bookingSchema.index({
+  paymentStatus: 1,
+  createdAt: -1,
+});
+
 bookingSchema.index({
   providerId: 1,
 });

@@ -6,68 +6,21 @@ import ParkingSpace from '../models/ParkingSpace.js';
 import PayoutSettlement from '../models/PayoutSettlement.js';
 import User from '../models/User.js';
 import { resolveRevenueConfig, applyCommissionRule } from './revenue.service.js';
+// Shared refund-aware financial expressions — used by every report/ledger
+// in this codebase (getVendorsSummaryReport, getVendorParkingSpacesSummaryReport,
+// getTransactionDetailsReport here, and the superadmin Payment Operations
+// ledger in payment.controller.js) so their refund/commission/earning math
+// can't drift out of sync with each other again — see the "Refund
+// Correctness" plan and helpers/refundAggregationExpr.helper.js's own
+// header for the full history.
+import {
+  REFUND_AMOUNT_EXPR,
+  zeroIfRefunded,
+  NET_CUSTOMER_PAID_EXPR,
+  PLATFORM_EARNING_EXPR,
+} from '../helpers/refundAggregationExpr.helper.js';
 
 const toObjectId = (id) => new mongoose.Types.ObjectId(id);
-
-// ── Shared refund-aware financial expressions ──────────────────────
-// Used by getVendorsSummaryReport, getVendorParkingSpacesSummaryReport,
-// and getTransactionDetailsReport so their refund/commission/earning math
-// can't drift out of sync with each other again — see the "Refund
-// Correctness" plan. Before this fix, every report summed
-// financialBreakdown's stored platformCommission/vendorNetEarning
-// verbatim even on refunded bookings (those fields are only zeroed going
-// forward by applyRefundToBooking() — this repairs every ALREADY-refunded
-// booking at read time, with no data migration needed). And the refund
-// read itself had no consistent fallback to the legacy top-level
-// `refund.amount` field — L1/L2 had none at all, and L3's looked like it
-// had one but could never actually fire (see REFUND_AMOUNT_EXPR below).
-
-// The resolved refund amount for a booking. financialBreakdown.refundAmount
-// defaults to 0 (not null) in the schema, so a plain `$ifNull` fallback to
-// `refund.amount` can never fire — 0 is a stored *value*, not a "missing
-// field" signal to $ifNull. This checks `$gt 0` explicitly instead, so a
-// booking refunded only via a path that never wrote financialBreakdown
-// (any refund issued before this fix shipped) still reports correctly.
-const REFUND_AMOUNT_EXPR = {
-  $cond: [
-    { $gt: [{ $ifNull: ['$financialBreakdown.refundAmount', 0] }, 0] },
-    '$financialBreakdown.refundAmount',
-    { $ifNull: ['$refund.amount', 0] },
-  ],
-};
-
-// True when a booking has any resolved refund amount.
-const IS_REFUNDED_EXPR = { $gt: [REFUND_AMOUNT_EXPR, 0] };
-
-// Zero out a financialBreakdown field when the booking is refunded — used
-// for platformCommission and vendorNetEarning, which must read as ₹0 on
-// any refunded booking regardless of what the stored snapshot says.
-const zeroIfRefunded = (fieldPath) => ({
-  $cond: [IS_REFUNDED_EXPR, 0, { $ifNull: [fieldPath, 0] }],
-});
-
-// customerPaid net of whatever was refunded.
-const NET_CUSTOMER_PAID_EXPR = {
-  $subtract: [
-    { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] },
-    REFUND_AMOUNT_EXPR,
-  ],
-};
-
-// What the PLATFORM actually nets on a booking — "our earning". Derived
-// rather than read from a stored field, so it's automatically correct for
-// every booking (old and new) without depending on financialBreakdown's
-// platformGrossRevenue having been computed/stored consistently:
-//   netCustomerPaid − vendorNetEarning(zeroed if refunded)
-// On a normal (non-refunded) booking this equals commission + convenience
-// fee + handling fee + GST — everything that isn't the vendor's cut of the
-// parking price. On a refunded booking, vendorNetEarning is already 0
-// (zeroIfRefunded above), so this collapses to netCustomerPaid itself —
-// i.e. whatever was retained after the refund is entirely platform's,
-// matching the 'zero' vendorEarningOnRefund policy.
-const PLATFORM_EARNING_EXPR = {
-  $subtract: [NET_CUSTOMER_PAID_EXPR, zeroIfRefunded('$financialBreakdown.vendorNetEarning')],
-};
 
 export const startOfWeek = (date = new Date()) => {
   const d = new Date(date);
