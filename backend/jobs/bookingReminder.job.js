@@ -20,8 +20,33 @@ export const startBookingReminderCron = () => {
       const autoCompleteHours = globalConfig?.lateExitRule?.autoCompleteAfterHours || 24;
       const autoCompleteThresholdMinutes = autoCompleteHours * 60;
 
+      const nowMs = now.getTime();
+      const fiveMinsFromNow = new Date(nowMs + 5 * 60000);
+      const thirtyMinsFromNow = new Date(nowMs + 30 * 60000);
+      const tenMinsAgo = new Date(nowMs - 10 * 60000);
+      const paymentWindowCutoff = new Date(nowMs - PAYMENT_WINDOW_MS);
+
       const bookings = await Booking.find({
-        status: { $in: ['accepted', 'active', 'overdue', 'pending'] }
+        $or: [
+          // 1. Pass activation
+          { isPass: true, status: 'accepted', paymentStatus: 'paid', startTime: { $lte: now } },
+          // 2. Pass completion
+          { isPass: true, status: 'active', $or: [{ passEnd: { $lte: now } }, { endTime: { $lte: now } }] },
+          // 3. Check-in reminder
+          { status: 'accepted', checkinReminderSent: false, startTime: { $lte: fiveMinsFromNow, $gt: now } },
+          // 4. Auto cancel no check-in
+          { status: 'accepted', paymentStatus: 'paid', startedAt: null, endTime: { $lte: now } },
+          // 5. Checkout reminder
+          { status: 'active', isPass: { $ne: true }, checkoutReminderSent: false, endTime: { $lte: thirtyMinsFromNow, $gt: now } },
+          // 6. Grace notification
+          { status: 'active', isPass: { $ne: true }, graceNotified: false, endTime: { $lte: now, $gt: tenMinsAgo } },
+          // 7. Mark overdue
+          { status: 'active', isPass: { $ne: true }, overdueFinePaid: false, endTime: { $lte: tenMinsAgo } },
+          // 8. Overdue reminders & auto-complete
+          { status: 'overdue' },
+          // 9. Pending payment timeout
+          { paymentStatus: 'pending', status: { $in: ['pending', 'accepted', 'confirmed'] }, createdAt: { $lte: paymentWindowCutoff } }
+        ]
       }).populate('user', 'name email');
 
       for (const booking of bookings) {
