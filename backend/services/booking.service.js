@@ -1166,6 +1166,15 @@ export const getMyBookings = async (req) => {
         'customeName customerName bookingType paymentMode ' +
         'buyerRatedSeller sellerRatedBuyer finePaid ' +
         'refund invoiceNumber invoiceUrl ' +
+        // Check-in (otp) and check-out (secondOtp) codes — this endpoint is
+        // scoped to `user: req.user._id` (the buyer's own bookings only,
+        // never someone else's), so it's safe and necessary for the buyer
+        // to see their own codes to hand to the seller/captain. Different
+        // from getBookingById, which redacts secondOtp for a booking's
+        // OWNER (the seller shouldn't be able to just look up the code
+        // they're supposed to be verifying) and blocks unrelated users
+        // entirely — this endpoint has neither of those actors in play.
+        'otp otpExpires otpVerified secondOtp secondOtpExpires ' +
         'createdAt cancelledAt'
       )
       .populate('parkingSpace', '_id title location address city owner')
@@ -1746,14 +1755,23 @@ export const getBookingById = async (req) => {
     const parkingSpace = await ParkingSpace.findById(booking.parkingSpace);
     const isOwner =
       parkingSpace && parkingSpace.owner && parkingSpace.owner.toString() === req.user._id.toString();
-    const isBuyer = booking.user && booking.user.toString() === req.user._id.toString();
-    // This check was previously commented out — any authenticated user
-    // could fetch ANY booking's full details by ID (OTPs, contact number,
-    // vehicle number, ...) regardless of whether they had any relation to
-    // it. The isOwner redaction branch below only ever protected the
-    // owner's view of secondOtp; it did nothing for a wholly unrelated
-    // third party, since `isOwner` is false for them too and nothing
-    // blocked the request from proceeding.
+    // `.populate('user', 'name email')` above turns booking.user into a full
+    // User *document* (confirmed by logging it: `{ _id: ObjectId(...), name:
+    // 'Vaibhav' }`), not a raw ObjectId. Calling `.toString()` on that
+    // populated document does NOT yield the hex id string the way it does
+    // on an ObjectId, so `booking.user.toString() === req.user._id.toString()`
+    // was false for every real buyer. Comparing `booking.user._id` (the
+    // actual ObjectId) fixes it — and falls back to `booking.user` itself
+    // in case this function is ever called on a non-populated booking.
+    const bookingUserId = booking.user && (booking.user._id || booking.user);
+    const isBuyer = bookingUserId && bookingUserId.toString() === req.user._id.toString();
+
+    // Previously commented out — any authenticated user could fetch ANY
+    // booking's full details by ID (OTPs, contact number, vehicle number,
+    // ...) regardless of whether they had any relation to it. The isOwner
+    // redaction branch below only ever protected the owner's view of
+    // secondOtp; it did nothing for a wholly unrelated third party, since
+    // `isOwner` is false for them too and nothing blocked the request.
     if (!isBuyer && !isOwner && !req.user.isSuperAdmin) {
       return res.status(403).json({ message: 'Not authorized to view this booking' });
     }
