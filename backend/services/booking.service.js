@@ -30,6 +30,7 @@ const bookingTimers = new Map();
 
 import { calculatePrice } from '../helpers/pricing.helper.js';
 import { calculateCancellationBreakdown } from './revenue.service.js';
+import { applyRefundToBooking } from '../helpers/applyRefund.helper.js';
 
 function createServiceRes() {
   let statusCode = 200;
@@ -1116,6 +1117,11 @@ export const getSellerCheckoutReadiness = async (req) => {
   }
 };
 
+// Every value Booking.status's schema enum accepts (models/Booking.js).
+// Used to validate the `status` filter below so a typo silently returns
+// zero rows instead of a clear 400.
+const VALID_BOOKING_STATUSES = ['pending', 'accepted', 'rejected', 'confirmed', 'active', 'overdue', 'completed', 'cancelled'];
+
 export const getMyBookings = async (req) => {
   const res = createServiceRes();
   try {
@@ -1124,10 +1130,32 @@ export const getMyBookings = async (req) => {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 10));
     const skip = (page - 1) * limit;
 
-    // Get total count for pagination
-    const totalCount = await Booking.countDocuments({ user: req.user._id });
+    // Optional status filter — comma-separated, e.g. `?status=cancelled` or
+    // `?status=active,overdue`. Applied BEFORE pagination, so `page=1&limit=10`
+    // with a status filter returns page 1 of just that status, not page 1 of
+    // everything filtered client-side afterward (which is what made a
+    // "Cancelled" tab show empty whenever the first `limit` most-recent
+    // bookings — of ANY status — happened not to include a cancelled one).
+    const query = { user: req.user._id };
+    if (req.query.status) {
+      const requested = String(req.query.status)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const invalid = requested.filter((s) => !VALID_BOOKING_STATUSES.includes(s));
+      if (invalid.length > 0) {
+        return res.status(400).json({
+          message: `Invalid status value(s): ${invalid.join(', ')}`,
+          validStatuses: VALID_BOOKING_STATUSES,
+        });
+      }
+      query.status = requested.length === 1 ? requested[0] : { $in: requested };
+    }
 
-    const bookings = await Booking.find({ user: req.user._id })
+    // Get total count for pagination (scoped to the same filter as the page)
+    const totalCount = await Booking.countDocuments(query);
+
+    const bookings = await Booking.find(query)
       // Include all fields needed by frontend and Android app
       .select(
         '_id user parkingSpace startTime endTime status paymentStatus ' +
@@ -1493,7 +1521,27 @@ export const updateBookingStatus = async (req) => {
     const booking = await Booking.findById(bookingId).populate('user', 'name email');
     if (!booking) return res.status(404).json({ message: 'Booking not found' });
 
+    // 🔒 Authorization: only the parking space's owner, the booking's
+    // assigned provider, or a super admin may change its status. Previously
+    // this endpoint trusted `protect` alone — any authenticated user who
+    // knew a booking id could cancel or complete someone else's booking.
+    // providerId may still be null pre-acceptance (the 'accepted' branch
+    // below is what sets it), so ownership is checked against the parking
+    // space itself, not just the booking's current providerId.
+    if (!req.user?.isSuperAdmin) {
+      const isAssignedProvider = booking.providerId && String(booking.providerId) === String(req.user._id);
+      let isSpaceOwner = false;
+      if (!isAssignedProvider && booking.parkingSpace) {
+        const space = await ParkingSpace.findById(booking.parkingSpace).select('owner').lean();
+        isSpaceOwner = !!space && String(space.owner) === String(req.user._id);
+      }
+      if (!isAssignedProvider && !isSpaceOwner) {
+        return res.status(403).json({ message: 'Not authorized to update this booking' });
+      }
+    }
+
     const previousStatus = booking.status;
+    const previousPaymentStatus = booking.paymentStatus;
     booking.status = status;
     if (status === 'accepted') booking.providerId = req.user._id;
     if (status === 'completed') {
@@ -1544,6 +1592,67 @@ export const updateBookingStatus = async (req) => {
         }
       } catch (err) {
         console.warn("Slot update warning on cancellation:", err);
+      }
+
+      // 💸 Refund the customer. This branch previously did nothing at all —
+      // a seller cancelling a paid booking kept the customer's money with
+      // no refund record anywhere. Sellers/admins cancel through no fault
+      // of the customer, so the revenue engine forces a 100% refund here
+      // regardless of the buyer cancellation tiers (see cancelledByRole
+      // handling in calculateCancellationBreakdown).
+      if (booking.paymentMethod === "razorpay" && previousPaymentStatus === "paid" && booking.paymentId) {
+        const cancelledByRole = req.user?.isSuperAdmin ? 'admin' : 'seller';
+        const refundReason = cancelledByRole === 'admin' ? 'admin_cancellation' : 'seller_cancellation';
+
+        const cancelBreakdown = await calculateCancellationBreakdown({
+          booking,
+          cancelledByRole,
+          cancellationTime: new Date(),
+          cancelReason: refundReason,
+        });
+        const refundAmount = cancelBreakdown.refundAmount;
+
+        let razorpayRefund = null;
+        let refundError = null;
+        try {
+          if (refundAmount > 0) {
+            const response = await axios.post(
+              `https://api.razorpay.com/v1/payments/${booking.paymentId}/refund`,
+              { amount: Math.round(refundAmount * 100), speed: "optimum" },
+              {
+                auth: {
+                  username: process.env.RAZORPAY_KEY_ID,
+                  password: process.env.RAZORPAY_KEY_SECRET,
+                },
+              }
+            );
+            razorpayRefund = response.data;
+          }
+        } catch (err) {
+          refundError = err?.response?.data || err.message;
+          console.error("❌ REFUND ERROR (seller cancel, cancel still proceeds, refund marked pending):", refundError);
+        }
+
+        applyRefundToBooking({
+          booking,
+          refundAmount,
+          refundPercent: cancelBreakdown.refundPercent,
+          reason: refundReason,
+          message: refundError
+            ? "Booking cancelled by the parking provider. Your refund is being processed and will reflect within 2-3 working days."
+            : null,
+          razorpayRefundId: razorpayRefund?.id || null,
+          status: razorpayRefund
+            ? (razorpayRefund.status === "processed" ? "processed" : "pending")
+            : (refundAmount > 0 ? "pending" : "not_applicable"),
+          processedAt: razorpayRefund ? new Date() : null,
+          refundedBy: req.user._id,
+          cancelBreakdown,
+        });
+
+        if (razorpayRefund && razorpayRefund.status === "processed") {
+          booking.paymentStatus = "refunded";
+        }
       }
     }
 
@@ -1638,7 +1747,16 @@ export const getBookingById = async (req) => {
     const isOwner =
       parkingSpace && parkingSpace.owner && parkingSpace.owner.toString() === req.user._id.toString();
     const isBuyer = booking.user && booking.user.toString() === req.user._id.toString();
-    // if (!isBuyer) return res.status(403).json({ message: 'Not authorized' });
+    // This check was previously commented out — any authenticated user
+    // could fetch ANY booking's full details by ID (OTPs, contact number,
+    // vehicle number, ...) regardless of whether they had any relation to
+    // it. The isOwner redaction branch below only ever protected the
+    // owner's view of secondOtp; it did nothing for a wholly unrelated
+    // third party, since `isOwner` is false for them too and nothing
+    // blocked the request from proceeding.
+    if (!isBuyer && !isOwner && !req.user.isSuperAdmin) {
+      return res.status(403).json({ message: 'Not authorized to view this booking' });
+    }
 
     const bookingData = booking.toObject();
     if (isOwner && !isBuyer) {
@@ -1759,27 +1877,23 @@ export const deleteById = async (req) => {
     booking.cancelReason = "user_cancellation";
 
     const refundInitiated = booking.paymentMethod === "razorpay" && booking.paymentStatus === "paid" && refundAmount > 0;
-    booking.refund = {
-      percent: refundPercent,
-      amount: refundAmount,
+
+    applyRefundToBooking({
+      booking,
+      refundAmount,
+      refundPercent,
+      reason: "user_cancellation",
+      message: refundError
+        ? "Booking cancelled. Your refund is being processed and will reflect within 2-3 working days."
+        : null,
       razorpayRefundId: razorpayRefund?.id || null,
       status: razorpayRefund
         ? (razorpayRefund.status === "processed" ? "processed" : "pending")
         : (refundInitiated ? "pending" : "not_applicable"),
       processedAt: razorpayRefund ? new Date() : null,
       refundedBy: requesterId,
-      reason: "user_cancellation",
-      message: refundError
-        ? "Booking cancelled. Your refund is being processed and will reflect within 2-3 working days."
-        : null,
-    };
-
-    if (booking.financialBreakdown) {
-      booking.financialBreakdown.refundAmount = refundAmount;
-      booking.financialBreakdown.refundPercent = refundPercent;
-      booking.financialBreakdown.cancellationFeeRetained = cancelBreakdown.cancellationFeeRetained;
-      booking.financialBreakdown.refundReason = "user_cancellation";
-    }
+      cancelBreakdown,
+    });
 
     if (razorpayRefund && razorpayRefund.status === "processed") {
       booking.paymentStatus = "refunded";

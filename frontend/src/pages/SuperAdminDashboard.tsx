@@ -19,6 +19,8 @@ import MakeCaptain from "./superadmin/MakeCaptain";
 import Notification from "./Notification";
 import Partners from "./superadmin/Partners";
 import SellerVendorReport from "./superadmin/SellerVendorReport";
+import RefundPolicy from "./superadmin/RefundPolicy";
+import TermsManagement from "./superadmin/TermsManagement";
 
 export default function SuperAdminDashboard() {
   const [activeTab, setActiveTab] = useState("paymendetail"); // Default to Payment Operations Ecosystem
@@ -61,6 +63,10 @@ export default function SuperAdminDashboard() {
         return <Partners />;
       case "sellervendorreport":
         return <SellerVendorReport />;
+      case "refundPolicy":
+        return <RefundPolicy />;
+      case "terms":
+        return <TermsManagement />;
       default:
         return <PaymentDetail />;
     }

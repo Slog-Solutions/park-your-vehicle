@@ -12,6 +12,7 @@ import PartnerIdempotency from '../models/PartnerIdempotency.js';
 import PartnerWebhookSubscription from '../models/PartnerWebhookSubscription.js';
 import { getAvailability, findVehicleOverlap } from './availabilityService.js';
 import { withLock } from './lockService.js';
+import { applyRefundToBooking } from '../helpers/applyRefund.helper.js';
 
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || '';
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
@@ -707,12 +708,41 @@ export const cancelPartnerBooking = async ({ partner, bookingId }) => {
   booking.cancelReason = 'system';
   booking.status = 'cancelled';
   booking.cancelledAt = new Date();
-  booking.refund = {
-    percent: refundPercent,
-    amount: refundAmount,
-    processedAt: null,
-    reason: 'system'
-  };
+
+  // Previously this only recorded the amount that *should* have been
+  // refunded and never actually called Razorpay — money never moved.
+  let razorpayRefund = null;
+  let refundError = null;
+  try {
+    if (razorpay && booking.paymentMethod === 'razorpay' && booking.paymentStatus === 'paid' && booking.paymentId && refundAmount > 0) {
+      razorpayRefund = await razorpay.payments.refund(booking.paymentId, {
+        amount: Math.round(refundAmount * 100),
+        speed: 'optimum',
+        notes: { reason: 'partner_cancellation', bookingId: String(booking._id) },
+      });
+    }
+  } catch (err) {
+    refundError = err?.error?.description || err.message;
+    console.error('[Partner Cancel] refund error (cancel still proceeds, refund marked pending):', refundError);
+  }
+
+  applyRefundToBooking({
+    booking,
+    refundAmount,
+    refundPercent,
+    reason: 'system',
+    razorpayRefundId: razorpayRefund?.id || null,
+    status: razorpayRefund
+      ? (razorpayRefund.status === 'processed' ? 'processed' : 'pending')
+      : (refundAmount > 0 ? 'pending' : 'not_applicable'),
+    processedAt: razorpayRefund ? new Date() : null,
+    cancelBreakdown,
+  });
+
+  if (razorpayRefund && razorpayRefund.status === 'processed') {
+    booking.paymentStatus = 'refunded';
+  }
+
   await booking.save();
 
   await BookedSlot.deleteMany({ booking: booking._id }).catch(() => {});

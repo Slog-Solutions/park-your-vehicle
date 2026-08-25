@@ -32,6 +32,10 @@ import {
   MdClear,
   MdSearch,
   MdFilterList,
+  MdShoppingCart,
+  MdCreditCard,
+  MdOutlineAssignmentReturn,
+  MdOutlineDescription,
 } from "react-icons/md";
 
 // Enterprise Common Component System
@@ -643,6 +647,27 @@ export default function PaymentDetail() {
     },
   ];
 
+  // Icons distinguish event TYPE (order/payment/refund/invoice), independent
+  // of the status colour — matches react-icons/md, the house style every
+  // shared superadmin/common component already uses.
+  const TIMELINE_ICONS = {
+    order: <MdShoppingCart className="text-blue-500 text-base" />,
+    payment: <MdCreditCard className="text-blue-500 text-base" />,
+    refund: <MdOutlineAssignmentReturn className="text-rose-500 text-base" />,
+    invoice: <MdOutlineDescription className="text-gray-500 text-base" />,
+  };
+
+  /**
+   * A synthesized (not actually-recorded) timestamp, rendered as a plain
+   * string rather than a Date so TimelineView displays it verbatim — with
+   * an explicit "(estimated)" marker — instead of implying a precise event
+   * time that was never recorded. Previously this timeline fabricated
+   * offsets like `baseCreated + 3000` / `+10000` / `+15000` / `+35000` and
+   * passed them as real Date objects, showing second-by-second event times
+   * that never happened.
+   */
+  const estimatedTimestamp = (date: Date) => `~${date.toLocaleString()} (estimated)`;
+
   // Generate audit timeline for selected item
   const buildTimelineItems = (record: PaymentRecord): TimelineItem[] => {
     const isPaid = record.paymentStatus === "paid";
@@ -658,8 +683,10 @@ export default function PaymentDetail() {
       Boolean(record.refund?.amount && record.refund.amount > 0);
 
     const baseCreated = new Date(record.createdAt).getTime();
-    const sessionTime = record.startedAt ? new Date(record.startedAt).getTime() : baseCreated + 3000;
-    const captureTime = record.completedAt ? new Date(record.completedAt).getTime() : baseCreated + 10000;
+    const hasRealSessionTime = Boolean(record.startedAt);
+    const hasRealCaptureTime = Boolean(record.completedAt);
+    const sessionTime = record.startedAt ? new Date(record.startedAt).getTime() : baseCreated;
+    const captureTime = record.completedAt ? new Date(record.completedAt).getTime() : baseCreated;
 
     const items: TimelineItem[] = [
       {
@@ -670,6 +697,7 @@ export default function PaymentDetail() {
         } at ${record.parkingSpace?.title || "Parking Facility"}.`,
         timestamp: new Date(baseCreated),
         status: "success",
+        icon: TIMELINE_ICONS.order,
       },
       {
         id: "2",
@@ -677,8 +705,9 @@ export default function PaymentDetail() {
         description: record.razorpay_order_id
           ? `Order ID: ${record.razorpay_order_id}`
           : "Standard UPI / Wallet checkout flow initiated.",
-        timestamp: new Date(sessionTime),
+        timestamp: hasRealSessionTime ? new Date(sessionTime) : estimatedTimestamp(new Date(sessionTime)),
         status: "info",
+        icon: TIMELINE_ICONS.payment,
       },
       {
         id: "3",
@@ -689,10 +718,11 @@ export default function PaymentDetail() {
           : "Pending Payment Capture",
         description:
           isPaid || isRefunded
-            ? `Razorpay Payment ID: ${record.paymentId || record.razorpay_payment_id || "Verified UPI"}. Signature HMAC valid.`
+            ? `Razorpay Payment ID: ${record.paymentId || record.razorpay_payment_id || "Verified UPI"}.`
             : "Waiting for buyer gateway completion or webhook verification.",
-        timestamp: new Date(captureTime),
+        timestamp: hasRealCaptureTime ? new Date(captureTime) : estimatedTimestamp(new Date(captureTime)),
         status: isPaid ? "success" : isRefunded ? "warning" : "neutral",
+        icon: TIMELINE_ICONS.payment,
         metadata: {
           booking_id: record._id,
           amount_inr: record.totalPrice,
@@ -703,16 +733,28 @@ export default function PaymentDetail() {
     ];
 
     if (hasRefundActivity) {
+      const hasRealReqTime = Boolean(record.refund?.refundRequestedAt || record.cancelledAt);
       const reqTime = record.refund?.refundRequestedAt
         ? new Date(record.refund.refundRequestedAt).getTime()
         : record.cancelledAt
         ? new Date(record.cancelledAt).getTime()
-        : baseCreated + 15000;
+        : baseCreated;
 
       const isUserCancel =
         record.refund?.reason === "user_cancellation" ||
         record.cancelReason?.toLowerCase().includes("user") ||
         record.status === "cancelled";
+
+      // Refund percent: `?? 0` rather than `|| 100` — a genuine 0% refund
+      // (a no-show, or a cancellation policy that denies refunds this
+      // close to start time) must not be reported as "100%". Bookings
+      // refunded through any path wired up after the refund-correctness
+      // fix always have this set explicitly; older refunds that predate it
+      // may still show 0% here if the percent was never recorded — that's
+      // an honest "unknown", not a fabricated 100%.
+      const refundPercent = record.refund?.percent ?? 0;
+      const refundedAmount = record.refund?.amount ?? 0;
+      const retainedAmount = Math.max(0, Number((record.totalPrice - refundedAmount).toFixed(2)));
 
       items.push({
         id: "refund-init",
@@ -723,19 +765,22 @@ export default function PaymentDetail() {
           : "Refund Process & Eligibility Initiated",
         description: `Reason: ${
           record.refund?.reason || record.cancelReason || "Cancellation or admin refund request."
-        }. Automated policy & eligibility check executed.`,
-        timestamp: new Date(reqTime),
+        }. Policy applied ${refundPercent}% refund on the refundable portion of this booking; ₹${retainedAmount.toFixed(2)} was retained by the platform. Commission and vendor earning on this booking are now ₹0 — nothing is attributable to the vendor once a refund has been issued.`,
+        timestamp: hasRealReqTime ? new Date(reqTime) : estimatedTimestamp(new Date(reqTime)),
         status: "warning",
+        icon: TIMELINE_ICONS.refund,
         metadata: {
           reason: record.refund?.reason || record.cancelReason || "CANCELLATION",
-          requested_at: new Date(reqTime).toLocaleString(),
-          refund_percent: `${record.refund?.percent || 100}%`,
+          refund_percent: `${refundPercent}%`,
+          amount_refunded: refundedAmount,
+          amount_retained: retainedAmount,
         },
       });
 
+      const hasRealProcTime = Boolean(record.refund?.processedAt);
       const procTime = record.refund?.processedAt
         ? new Date(record.refund.processedAt).getTime()
-        : reqTime + 10000;
+        : reqTime;
 
       const isRefundSuccess =
         record.refund?.status === "processed" || record.paymentStatus === "refunded";
@@ -767,14 +812,15 @@ export default function PaymentDetail() {
             "Booking cancelled before capture or zero refund eligibility under policy."
           : record.refund?.message ||
             "Refund request submitted to Razorpay gateway. Waiting for acquirer bank credit confirmation.",
-        timestamp: new Date(procTime),
+        timestamp: hasRealProcTime ? new Date(procTime) : estimatedTimestamp(new Date(procTime)),
         status: isRefundSuccess
           ? "success"
           : isRefundFailed
-          ? "error"
+          ? "danger"
           : isRefundNA
           ? "neutral"
           : "warning",
+        icon: TIMELINE_ICONS.refund,
         metadata: {
           razorpay_refund_id: record.refund?.razorpayRefundId || "N/A",
           amount_refunded_inr: record.refund?.amount || 0,
@@ -794,8 +840,9 @@ export default function PaymentDetail() {
       description: record.invoiceNumber
         ? "Compliance GST invoice PDF attached and archived in storage."
         : "Invoice will be issued upon payment capture completion.",
-      timestamp: new Date(baseCreated + (hasRefundActivity ? 35000 : 20000)),
+      timestamp: estimatedTimestamp(new Date(baseCreated)),
       status: record.invoiceNumber ? "success" : "neutral",
+      icon: TIMELINE_ICONS.invoice,
     });
 
     return items;
@@ -1797,7 +1844,19 @@ export default function PaymentDetail() {
                   )}
                   <div className="flex justify-between">
                     <span className="text-gray-400">HMAC Webhook Signature:</span>
-                    <span className="text-emerald-400">VERIFIED_SHA256_HMAC</span>
+                    {/* Previously an unconditional "VERIFIED_SHA256_HMAC" on every
+                        record — nothing here actually re-checks a signature; this
+                        console has no independent way to know one was verified.
+                        Only claim it when there's real evidence the payment was
+                        captured via Razorpay (a payment id + paid/refunded status),
+                        which is when the backend's own verify/webhook signature
+                        check would have run — everything else is honestly unknown. */}
+                    {(selectedRecord.paymentId || selectedRecord.razorpay_payment_id) &&
+                    (selectedRecord.paymentStatus === "paid" || selectedRecord.paymentStatus === "refunded") ? (
+                      <span className="text-emerald-400">Verified at capture (server-side)</span>
+                    ) : (
+                      <span className="text-gray-500">Not applicable — no capture recorded</span>
+                    )}
                   </div>
                 </div>
               </div>

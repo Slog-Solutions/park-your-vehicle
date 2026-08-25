@@ -73,11 +73,20 @@ const SEED_DATA = [
     cancellationRules: {
       enabled: true,
       tiers: [
-        { hoursBeforeStart: 24,  refundPercent: 40, platformRetainFee: 10 },
-        { hoursBeforeStart: 72,  refundPercent: 60, platformRetainFee: 10 },
-        { hoursBeforeStart: 168, refundPercent: 85, platformRetainFee: 10 },
+        { hoursBeforeStart: 24,  refundPercent: 40, platformRetainFee: 0 },
+        { hoursBeforeStart: 72,  refundPercent: 60, platformRetainFee: 0 },
+        { hoursBeforeStart: 168, refundPercent: 85, platformRetainFee: 0 },
       ],
       noShowRefundPercent: 0,
+      refundableComponents: {
+        parkingRevenue: true,
+        convenienceFee: false,
+        handlingFee: false,
+        bookingFee: false,
+        gstOnParkingRevenue: true,
+        gstOnPlatformFees: false,
+      },
+      vendorEarningOnRefund: 'zero',
     },
     lateExitRule: {
       graceMinutes: 10,

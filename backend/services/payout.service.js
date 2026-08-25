@@ -9,6 +9,66 @@ import { resolveRevenueConfig, applyCommissionRule } from './revenue.service.js'
 
 const toObjectId = (id) => new mongoose.Types.ObjectId(id);
 
+// ── Shared refund-aware financial expressions ──────────────────────
+// Used by getVendorsSummaryReport, getVendorParkingSpacesSummaryReport,
+// and getTransactionDetailsReport so their refund/commission/earning math
+// can't drift out of sync with each other again — see the "Refund
+// Correctness" plan. Before this fix, every report summed
+// financialBreakdown's stored platformCommission/vendorNetEarning
+// verbatim even on refunded bookings (those fields are only zeroed going
+// forward by applyRefundToBooking() — this repairs every ALREADY-refunded
+// booking at read time, with no data migration needed). And the refund
+// read itself had no consistent fallback to the legacy top-level
+// `refund.amount` field — L1/L2 had none at all, and L3's looked like it
+// had one but could never actually fire (see REFUND_AMOUNT_EXPR below).
+
+// The resolved refund amount for a booking. financialBreakdown.refundAmount
+// defaults to 0 (not null) in the schema, so a plain `$ifNull` fallback to
+// `refund.amount` can never fire — 0 is a stored *value*, not a "missing
+// field" signal to $ifNull. This checks `$gt 0` explicitly instead, so a
+// booking refunded only via a path that never wrote financialBreakdown
+// (any refund issued before this fix shipped) still reports correctly.
+const REFUND_AMOUNT_EXPR = {
+  $cond: [
+    { $gt: [{ $ifNull: ['$financialBreakdown.refundAmount', 0] }, 0] },
+    '$financialBreakdown.refundAmount',
+    { $ifNull: ['$refund.amount', 0] },
+  ],
+};
+
+// True when a booking has any resolved refund amount.
+const IS_REFUNDED_EXPR = { $gt: [REFUND_AMOUNT_EXPR, 0] };
+
+// Zero out a financialBreakdown field when the booking is refunded — used
+// for platformCommission and vendorNetEarning, which must read as ₹0 on
+// any refunded booking regardless of what the stored snapshot says.
+const zeroIfRefunded = (fieldPath) => ({
+  $cond: [IS_REFUNDED_EXPR, 0, { $ifNull: [fieldPath, 0] }],
+});
+
+// customerPaid net of whatever was refunded.
+const NET_CUSTOMER_PAID_EXPR = {
+  $subtract: [
+    { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] },
+    REFUND_AMOUNT_EXPR,
+  ],
+};
+
+// What the PLATFORM actually nets on a booking — "our earning". Derived
+// rather than read from a stored field, so it's automatically correct for
+// every booking (old and new) without depending on financialBreakdown's
+// platformGrossRevenue having been computed/stored consistently:
+//   netCustomerPaid − vendorNetEarning(zeroed if refunded)
+// On a normal (non-refunded) booking this equals commission + convenience
+// fee + handling fee + GST — everything that isn't the vendor's cut of the
+// parking price. On a refunded booking, vendorNetEarning is already 0
+// (zeroIfRefunded above), so this collapses to netCustomerPaid itself —
+// i.e. whatever was retained after the refund is entirely platform's,
+// matching the 'zero' vendorEarningOnRefund policy.
+const PLATFORM_EARNING_EXPR = {
+  $subtract: [NET_CUSTOMER_PAID_EXPR, zeroIfRefunded('$financialBreakdown.vendorNetEarning')],
+};
+
 export const startOfWeek = (date = new Date()) => {
   const d = new Date(date);
   d.setHours(0, 0, 0, 0);
@@ -385,7 +445,8 @@ export const getVendorsSummaryReport = async ({
       $group: {
         _id: '$providerId',
         totalCustomerPaid: { $sum: { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] } },
-        totalCommission: { $sum: { $ifNull: ['$financialBreakdown.platformCommission', 0] } },
+        totalNetCustomerPaid: { $sum: NET_CUSTOMER_PAID_EXPR },
+        totalCommission: { $sum: zeroIfRefunded('$financialBreakdown.platformCommission') },
         totalParkingRevenue: { $sum: { $ifNull: ['$financialBreakdown.parkingRevenue', '$priceAfterDiscount'] } },
         totalConvenienceFee: { $sum: { $ifNull: ['$financialBreakdown.convenienceFee', 0] } },
         totalHandlingFee: { $sum: { $ifNull: ['$financialBreakdown.handlingFee', 0] } },
@@ -393,8 +454,8 @@ export const getVendorsSummaryReport = async ({
         totalGSTOnParking: { $sum: { $ifNull: ['$financialBreakdown.gstOnParkingRevenue', 0] } },
         totalGSTOnCommission: { $sum: { $ifNull: ['$financialBreakdown.gstOnCommission', 0] } },
         totalDiscount: { $sum: { $ifNull: ['$financialBreakdown.couponDiscount', 0] } },
-        totalRefundAmount: { $sum: { $ifNull: ['$financialBreakdown.refundAmount', 0] } },
-        totalVendorNetEarning: { $sum: { $ifNull: ['$financialBreakdown.vendorNetEarning', 0] } },
+        totalRefundAmount: { $sum: REFUND_AMOUNT_EXPR },
+        totalVendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
         bookingCount: { $sum: 1 },
         parkingSpaces: { $addToSet: '$parkingSpace' },
       },
@@ -431,6 +492,14 @@ export const getVendorsSummaryReport = async ({
               parkingSpaceCount: { $size: '$parkingSpaces' },
               bookingCount: 1,
               totalCustomerPaid: { $round: ['$totalCustomerPaid', 2] },
+              totalNetCustomerPaid: { $round: ['$totalNetCustomerPaid', 2] },
+              // "Our earning" — what the platform actually nets, i.e.
+              // netCustomerPaid minus whatever the vendor gets (already
+              // zeroed on refunded rows upstream). On normal bookings this
+              // equals commission + convenience fee + handling fee + GST.
+              totalPlatformEarning: {
+                $round: [{ $subtract: ['$totalNetCustomerPaid', '$totalVendorNetEarning'] }, 2],
+              },
               totalCommission: { $round: ['$totalCommission', 2] },
               totalParkingRevenue: { $round: ['$totalParkingRevenue', 2] },
               totalConvenienceFee: { $round: ['$totalConvenienceFee', 2] },
@@ -461,6 +530,7 @@ export const getVendorsSummaryReport = async ({
             $group: {
               _id: null,
               totalCustomerPaid: { $sum: '$totalCustomerPaid' },
+              totalNetCustomerPaid: { $sum: '$totalNetCustomerPaid' },
               totalCommission: { $sum: '$totalCommission' },
               totalParkingRevenue: { $sum: '$totalParkingRevenue' },
               totalConvenienceFee: { $sum: '$totalConvenienceFee' },
@@ -478,6 +548,14 @@ export const getVendorsSummaryReport = async ({
             $project: {
               _id: 0,
               totalCustomerPaid: { $round: ['$totalCustomerPaid', 2] },
+              totalNetCustomerPaid: { $round: ['$totalNetCustomerPaid', 2] },
+              // "Our earning" — what the platform actually nets, i.e.
+              // netCustomerPaid minus whatever the vendor gets (already
+              // zeroed on refunded rows upstream). On normal bookings this
+              // equals commission + convenience fee + handling fee + GST.
+              totalPlatformEarning: {
+                $round: [{ $subtract: ['$totalNetCustomerPaid', '$totalVendorNetEarning'] }, 2],
+              },
               totalCommission: { $round: ['$totalCommission', 2] },
               totalParkingRevenue: { $round: ['$totalParkingRevenue', 2] },
               totalConvenienceFee: { $round: ['$totalConvenienceFee', 2] },
@@ -551,7 +629,8 @@ export const getVendorParkingSpacesSummaryReport = async ({
       $group: {
         _id: '$parkingSpace',
         totalCustomerPaid: { $sum: { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] } },
-        totalCommission: { $sum: { $ifNull: ['$financialBreakdown.platformCommission', 0] } },
+        totalNetCustomerPaid: { $sum: NET_CUSTOMER_PAID_EXPR },
+        totalCommission: { $sum: zeroIfRefunded('$financialBreakdown.platformCommission') },
         totalParkingRevenue: { $sum: { $ifNull: ['$financialBreakdown.parkingRevenue', '$priceAfterDiscount'] } },
         totalConvenienceFee: { $sum: { $ifNull: ['$financialBreakdown.convenienceFee', 0] } },
         totalHandlingFee: { $sum: { $ifNull: ['$financialBreakdown.handlingFee', 0] } },
@@ -559,8 +638,8 @@ export const getVendorParkingSpacesSummaryReport = async ({
         totalGSTOnParking: { $sum: { $ifNull: ['$financialBreakdown.gstOnParkingRevenue', 0] } },
         totalGSTOnCommission: { $sum: { $ifNull: ['$financialBreakdown.gstOnCommission', 0] } },
         totalDiscount: { $sum: { $ifNull: ['$financialBreakdown.couponDiscount', 0] } },
-        totalRefundAmount: { $sum: { $ifNull: ['$financialBreakdown.refundAmount', 0] } },
-        totalVendorNetEarning: { $sum: { $ifNull: ['$financialBreakdown.vendorNetEarning', 0] } },
+        totalRefundAmount: { $sum: REFUND_AMOUNT_EXPR },
+        totalVendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
         bookingCount: { $sum: 1 },
       },
     },
@@ -592,6 +671,14 @@ export const getVendorParkingSpacesSummaryReport = async ({
               address: { $ifNull: ['$parking.address', {}] },
               bookingCount: 1,
               totalCustomerPaid: { $round: ['$totalCustomerPaid', 2] },
+              totalNetCustomerPaid: { $round: ['$totalNetCustomerPaid', 2] },
+              // "Our earning" — what the platform actually nets, i.e.
+              // netCustomerPaid minus whatever the vendor gets (already
+              // zeroed on refunded rows upstream). On normal bookings this
+              // equals commission + convenience fee + handling fee + GST.
+              totalPlatformEarning: {
+                $round: [{ $subtract: ['$totalNetCustomerPaid', '$totalVendorNetEarning'] }, 2],
+              },
               totalCommission: { $round: ['$totalCommission', 2] },
               totalParkingRevenue: { $round: ['$totalParkingRevenue', 2] },
               totalConvenienceFee: { $round: ['$totalConvenienceFee', 2] },
@@ -622,6 +709,7 @@ export const getVendorParkingSpacesSummaryReport = async ({
             $group: {
               _id: null,
               totalCustomerPaid: { $sum: '$totalCustomerPaid' },
+              totalNetCustomerPaid: { $sum: '$totalNetCustomerPaid' },
               totalCommission: { $sum: '$totalCommission' },
               totalParkingRevenue: { $sum: '$totalParkingRevenue' },
               totalConvenienceFee: { $sum: '$totalConvenienceFee' },
@@ -639,6 +727,14 @@ export const getVendorParkingSpacesSummaryReport = async ({
             $project: {
               _id: 0,
               totalCustomerPaid: { $round: ['$totalCustomerPaid', 2] },
+              totalNetCustomerPaid: { $round: ['$totalNetCustomerPaid', 2] },
+              // "Our earning" — what the platform actually nets, i.e.
+              // netCustomerPaid minus whatever the vendor gets (already
+              // zeroed on refunded rows upstream). On normal bookings this
+              // equals commission + convenience fee + handling fee + GST.
+              totalPlatformEarning: {
+                $round: [{ $subtract: ['$totalNetCustomerPaid', '$totalVendorNetEarning'] }, 2],
+              },
               totalCommission: { $round: ['$totalCommission', 2] },
               totalParkingRevenue: { $round: ['$totalParkingRevenue', 2] },
               totalConvenienceFee: { $round: ['$totalConvenienceFee', 2] },
@@ -793,7 +889,10 @@ export const getTransactionDetailsReport = async ({
               paymentStatus: 1,
               paymentMethod: 1,
               customerPaid: { $round: [{ $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] }, 2] },
-              platformCommission: { $round: [{ $ifNull: ['$financialBreakdown.platformCommission', 0] }, 2] },
+              netCustomerPaid: { $round: [NET_CUSTOMER_PAID_EXPR, 2] },
+              // "Our earning" on this specific booking — see PLATFORM_EARNING_EXPR.
+              platformEarning: { $round: [PLATFORM_EARNING_EXPR, 2] },
+              platformCommission: { $round: [zeroIfRefunded('$financialBreakdown.platformCommission'), 2] },
               parkingRevenue: { $round: [{ $ifNull: ['$financialBreakdown.parkingRevenue', '$priceAfterDiscount'] }, 2] },
               convenienceFee: { $round: [{ $ifNull: ['$financialBreakdown.convenienceFee', 0] }, 2] },
               handlingFee: { $round: [{ $ifNull: ['$financialBreakdown.handlingFee', 0] }, 2] },
@@ -802,8 +901,8 @@ export const getTransactionDetailsReport = async ({
               gstOnCommission: { $round: [{ $ifNull: ['$financialBreakdown.gstOnCommission', 0] }, 2] },
               discountAmount: { $round: [{ $ifNull: ['$financialBreakdown.discountAmount', 0] }, 2] },
               couponDiscount: { $round: [{ $ifNull: ['$financialBreakdown.couponDiscount', 0] }, 2] },
-              refundAmount: { $round: [{ $ifNull: ['$financialBreakdown.refundAmount', { $ifNull: ['$refund.amount', 0] }] }, 2] },
-              vendorNetEarning: { $round: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 2] },
+              refundAmount: { $round: [REFUND_AMOUNT_EXPR, 2] },
+              vendorNetEarning: { $round: [zeroIfRefunded('$financialBreakdown.vendorNetEarning'), 2] },
             },
           },
           {
@@ -822,16 +921,29 @@ export const getTransactionDetailsReport = async ({
             $group: {
               _id: null,
               totalCustomerPaid: { $sum: { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] } },
-              totalCommission: { $sum: { $ifNull: ['$financialBreakdown.platformCommission', 0] } },
+              totalNetCustomerPaid: { $sum: NET_CUSTOMER_PAID_EXPR },
+              totalCommission: { $sum: zeroIfRefunded('$financialBreakdown.platformCommission') },
               totalParkingRevenue: { $sum: { $ifNull: ['$financialBreakdown.parkingRevenue', '$priceAfterDiscount'] } },
               totalConvenienceFee: { $sum: { $ifNull: ['$financialBreakdown.convenienceFee', 0] } },
               totalHandlingFee: { $sum: { $ifNull: ['$financialBreakdown.handlingFee', 0] } },
               totalGSTOnPlatform: { $sum: { $ifNull: ['$financialBreakdown.gstOnPlatformFees', 0] } },
               totalGSTOnParking: { $sum: { $ifNull: ['$financialBreakdown.gstOnParkingRevenue', 0] } },
               totalGSTOnCommission: { $sum: { $ifNull: ['$financialBreakdown.gstOnCommission', 0] } },
-              totalDiscount: { $sum: { $ifNull: ['$financialBreakdown.discountAmount', 0] } },
-              totalRefund: { $sum: { $ifNull: ['$financialBreakdown.refundAmount', { $ifNull: ['$refund.amount', 0] }] } },
-              totalVendorNetEarning: { $sum: { $ifNull: ['$financialBreakdown.vendorNetEarning', 0] } },
+              // Matches the row-level "Discount ₹" column exactly (which
+              // displays discountAmount + couponDiscount combined) — this
+              // previously summed discountAmount alone, so this total would
+              // silently disagree with its own column whenever couponDiscount
+              // was non-zero.
+              totalDiscount: {
+                $sum: {
+                  $add: [
+                    { $ifNull: ['$financialBreakdown.discountAmount', 0] },
+                    { $ifNull: ['$financialBreakdown.couponDiscount', 0] },
+                  ],
+                },
+              },
+              totalRefund: { $sum: REFUND_AMOUNT_EXPR },
+              totalVendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
               transactionCount: { $sum: 1 },
             },
           },
@@ -839,6 +951,14 @@ export const getTransactionDetailsReport = async ({
             $project: {
               _id: 0,
               totalCustomerPaid: { $round: ['$totalCustomerPaid', 2] },
+              totalNetCustomerPaid: { $round: ['$totalNetCustomerPaid', 2] },
+              // "Our earning" — what the platform actually nets, i.e.
+              // netCustomerPaid minus whatever the vendor gets (already
+              // zeroed on refunded rows upstream). On normal bookings this
+              // equals commission + convenience fee + handling fee + GST.
+              totalPlatformEarning: {
+                $round: [{ $subtract: ['$totalNetCustomerPaid', '$totalVendorNetEarning'] }, 2],
+              },
               totalCommission: { $round: ['$totalCommission', 2] },
               totalParkingRevenue: { $round: ['$totalParkingRevenue', 2] },
               totalConvenienceFee: { $round: ['$totalConvenienceFee', 2] },

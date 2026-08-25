@@ -117,6 +117,26 @@ const revenueConfigSchema = new mongoose.Schema({
     enabled: { type: Boolean, default: true },
     tiers: [cancellationTierSchema],
     noShowRefundPercent: { type: Number, default: 0 },
+
+    // Which components of what the customer paid are refundable.
+    // The tier refundPercent is applied only to the sum of the
+    // components enabled here — NOT to the full totalPrice.
+    refundableComponents: {
+      parkingRevenue: { type: Boolean, default: true },
+      convenienceFee: { type: Boolean, default: false },
+      handlingFee: { type: Boolean, default: false },
+      bookingFee: { type: Boolean, default: false },
+      gstOnParkingRevenue: { type: Boolean, default: true },
+      gstOnPlatformFees: { type: Boolean, default: false },
+    },
+    // What the vendor/platform earn on a refunded booking:
+    //   'zero'         → commission & vendor earning both become 0
+    //   'proportional' → scaled down by the un-refunded fraction
+    vendorEarningOnRefund: {
+      type: String,
+      enum: ['zero', 'proportional'],
+      default: 'zero',
+    },
   },
   lateExitRule: {
     graceMinutes: { type: Number, default: 0 },

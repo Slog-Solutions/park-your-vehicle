@@ -14,7 +14,13 @@ export interface ColumnDef<T> {
   cell?: (item: T, index: number) => React.ReactNode;
   sortable?: boolean;
   align?: "left" | "center" | "right";
-  width?: string;
+  // Accepts a number for historical reasons (every call site in this
+  // codebase passes e.g. `width: 150`), but note this value is spliced
+  // into `className`, not a style — a raw number/pixel string here is a
+  // no-op unless it happens to also be a valid Tailwind class. Widening
+  // the type here only fixes the TS mismatch; it does not make numeric
+  // widths actually apply.
+  width?: string | number;
   hidden?: boolean;
 }
 
@@ -39,6 +45,15 @@ export interface DataTableProps<T> {
   selectedIds?: string[];
   onSelectionChange?: (ids: string[]) => void;
   idAccessor?: (item: T) => string;
+  // Optional totals/summary row, rendered as a pinned row below the body.
+  // Called once per currently-visible column (so it stays correct as
+  // columns are toggled via the picker above) — return null/undefined for
+  // a column with no meaningful total (e.g. a text column like Customer).
+  // Hidden automatically while loading or when there's no data.
+  footerCell?: (col: ColumnDef<T>, idx: number) => React.ReactNode;
+  // Label shown in the first cell of the footer row (only used when that
+  // column itself has no footerCell content), e.g. "Totals (this page)".
+  footerLabel?: string;
 }
 
 export default function DataTable<T extends Record<string, any>>({
@@ -59,6 +74,8 @@ export default function DataTable<T extends Record<string, any>>({
   selectedIds,
   onSelectionChange,
   idAccessor = (item) => item._id || item.id,
+  footerCell,
+  footerLabel = "Totals (this page)",
 }: DataTableProps<T>) {
   const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
@@ -321,6 +338,31 @@ export default function DataTable<T extends Record<string, any>>({
               })
             )}
           </tbody>
+
+          {footerCell && !isLoading && data.length > 0 && (
+            <tfoot>
+              <tr className="bg-gray-100/90 border-t-2 border-gray-300 text-xs font-bold text-gray-800 sticky bottom-0">
+                {onSelectionChange && <td className="py-3 px-4" />}
+                {activeColumns.map((col, idx) => {
+                  const content = footerCell(col, idx);
+                  return (
+                    <td
+                      key={idx}
+                      className={`py-3 px-4 ${
+                        col.align === "right"
+                          ? "text-right"
+                          : col.align === "center"
+                          ? "text-center"
+                          : "text-left"
+                      }`}
+                    >
+                      {content ?? (idx === 0 ? footerLabel : "")}
+                    </td>
+                  );
+                })}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
 

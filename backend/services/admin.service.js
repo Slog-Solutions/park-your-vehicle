@@ -11,6 +11,9 @@ import DeviceToken from '../models/DeviceToken.js';
 import PartnerClient from '../models/PartnerClient.js';
 import { sendParkStatusMail } from "../config/mail.config.js";
 import SystemConfig from "../models/SystemConfig.js";
+import axios from "axios";
+import { calculateCancellationBreakdown } from "./revenue.service.js";
+import { applyRefundToBooking } from "../helpers/applyRefund.helper.js";
 
 const hashSecret = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 
@@ -458,6 +461,106 @@ export const setBookingStatus = async ({ id, status }) => {
     throw err;
   }
   return { booking };
+};
+
+/**
+ * Admin-initiated refund ("Initiate Refund" button in the Payment
+ * Operations console). This used to be routed through setBookingStatus()
+ * above with `status: "refunded"` — but `Booking.status`'s enum doesn't
+ * include "refunded" (that's `Booking.paymentStatus`'s enum), so every
+ * admin refund attempt threw a Mongoose ValidationError and silently did
+ * nothing except crash. It also never called Razorpay, never wrote
+ * financialBreakdown, and never zeroed vendor earning — so even a
+ * successful call would have left the booking looking fully paid out
+ * everywhere in the superadmin reports.
+ *
+ * A super admin cancelling out from under the customer refunds in full,
+ * same as the seller-cancel path — the customer isn't at fault, so the
+ * buyer cancellation tiers don't apply (cancelledByRole: 'admin' forces
+ * 100% inside calculateCancellationBreakdown).
+ */
+export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
+  const booking = await Booking.findById(id);
+  if (!booking) {
+    const err = new Error("Booking not found");
+    err.status = 404;
+    throw err;
+  }
+  if (booking.paymentStatus === "refunded") {
+    const err = new Error("Booking is already refunded");
+    err.status = 400;
+    throw err;
+  }
+
+  const cancelBreakdown = await calculateCancellationBreakdown({
+    booking,
+    cancelledByRole: "admin",
+    cancellationTime: new Date(),
+    cancelReason: "admin_refund",
+  });
+  const refundAmount = cancelBreakdown.refundAmount;
+
+  let razorpayRefund = null;
+  let refundError = null;
+  try {
+    if (
+      booking.paymentMethod === "razorpay" &&
+      booking.paymentStatus === "paid" &&
+      booking.paymentId &&
+      refundAmount > 0
+    ) {
+      const response = await axios.post(
+        `https://api.razorpay.com/v1/payments/${booking.paymentId}/refund`,
+        { amount: Math.round(refundAmount * 100), speed: "optimum" },
+        {
+          auth: {
+            username: process.env.RAZORPAY_KEY_ID,
+            password: process.env.RAZORPAY_KEY_SECRET,
+          },
+        }
+      );
+      razorpayRefund = response.data;
+    }
+  } catch (err) {
+    refundError = err?.response?.data || err.message;
+    console.error("[Admin Refund] razorpay error (refund still recorded as pending):", refundError);
+  }
+
+  applyRefundToBooking({
+    booking,
+    refundAmount,
+    refundPercent: cancelBreakdown.refundPercent,
+    reason: "admin_refund",
+    message: adminRemark || "Administrative refund via Enterprise Console",
+    razorpayRefundId: razorpayRefund?.id || null,
+    status: razorpayRefund
+      ? (razorpayRefund.status === "processed" ? "processed" : "pending")
+      : (refundAmount > 0 ? "pending" : "not_applicable"),
+    processedAt: razorpayRefund ? new Date() : null,
+    refundedBy,
+    cancelBreakdown,
+  });
+
+  booking.status = "cancelled";
+  booking.cancelledAt = booking.cancelledAt || new Date();
+  booking.cancelReason = "admin_refund";
+
+  if (razorpayRefund && razorpayRefund.status === "processed") {
+    booking.paymentStatus = "refunded";
+  } else if (booking.paymentMethod !== "razorpay" && refundAmount > 0) {
+    // Cash/FASTag has no gateway webhook to later confirm the refund —
+    // the admin's action here IS the confirmation.
+    booking.paymentStatus = "refunded";
+  }
+
+  await booking.save();
+
+  return {
+    booking,
+    refundAmount,
+    refundPercent: cancelBreakdown.refundPercent,
+    refundError,
+  };
 };
 
 export const deleteBooking = async (id) => {

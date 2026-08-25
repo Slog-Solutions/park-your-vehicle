@@ -270,6 +270,8 @@ export const exportTransactionReportExcel = async (req, res) => {
       'GST ₹': (row.gstOnPlatformFees + row.gstOnParkingRevenue + row.gstOnCommission).toFixed(2),
       'Discount ₹': (row.discountAmount + row.couponDiscount).toFixed(2),
       'Refund ₹': row.refundAmount,
+      'Net Collected ₹': row.netCustomerPaid,
+      'Platform Earning ₹': row.platformEarning,
       'Vendor Earning ₹': row.vendorNetEarning,
     }));
 
@@ -285,6 +287,8 @@ export const exportTransactionReportExcel = async (req, res) => {
         'GST ₹': grandTotals.totalGST || 0,
         'Discount ₹': grandTotals.totalDiscount || 0,
         'Refund ₹': grandTotals.totalRefund || 0,
+        'Net Collected ₹': grandTotals.totalNetCustomerPaid || 0,
+        'Platform Earning ₹': grandTotals.totalPlatformEarning || 0,
         'Vendor Earning ₹': grandTotals.totalVendorNetEarning || 0,
       });
     }
@@ -293,8 +297,12 @@ export const exportTransactionReportExcel = async (req, res) => {
     const workbook = xlsx.utils.book_new();
     const worksheet = xlsx.utils.json_to_sheet(dataRows);
 
-    // Set column widths
-    const colWidths = [20, 24, 20, 15, 15, 25, 20, 12, 15, 12, 14, 14, 15, 15, 14, 10, 12, 12, 15];
+    // Set column widths — one entry per header above, in order:
+    // Date&Time, BookingID, Customer, Vehicle, Contact, Parking, Vendor,
+    // Status, PaymentStatus, PaymentMethod, TotalPaid, Commission,
+    // ParkingRevenue, ConvenienceFee, HandlingFee, GST, Discount, Refund,
+    // NetCollected, PlatformEarning, VendorEarning (21 columns)
+    const colWidths = [20, 24, 20, 15, 15, 25, 20, 12, 15, 12, 14, 14, 15, 15, 14, 10, 12, 12, 14, 16, 15];
     worksheet['!cols'] = colWidths.map((w) => ({ wch: w }));
 
     // Freeze header row
@@ -306,8 +314,14 @@ export const exportTransactionReportExcel = async (req, res) => {
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="seller-vendor-report-${Date.now()}.xlsx"`);
 
-    // Write workbook to response
-    xlsx.write(workbook, { bookType: 'xlsx', type: 'stream', stream: res });
+    // SheetJS (the 'xlsx' package) has no `type: 'stream'` — its valid `type`
+    // values are 'base64' | 'binary' | 'buffer' | 'file' | 'array' | 'string'
+    // (see node_modules/xlsx/types/index.d.ts). Passing 'stream' silently
+    // failed inside xlsx.write() and the export 500'd every time, since the
+    // ExcelJS → xlsx migration. Build an in-memory buffer and send it —
+    // export files are capped at 20,000 rows, so buffering is fine.
+    const buffer = xlsx.write(workbook, { bookType: 'xlsx', type: 'buffer' });
+    res.end(buffer);
   } catch (error) {
     console.error('exportTransactionReportExcel error:', error);
     return res.status(500).json({
