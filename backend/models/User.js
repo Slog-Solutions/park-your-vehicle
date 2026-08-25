@@ -376,8 +376,8 @@ userSchema.pre('save', async function(next) {
 });
 
 userSchema.methods.comparePassword = async function(candidatePassword) {
-  console.log("candidate password : ", candidatePassword)
-  console.log("stored password : ", this.password)
+  // console.log("candidate password : ", candidatePassword)
+  // console.log("stored password : ", this.password)
 
   return bcrypt.compare(candidatePassword, this.password);
 };

@@ -1,0 +1,52 @@
+# =============================================================================
+#  parkfinder-config.service — regenerate the backend env file at boot
+#  Install to /etc/systemd/system/parkfinder-config.service
+#
+#  WHY THIS EXISTS
+#
+#  /run/parkfinder/backend.env lives on tmpfs, so a reboot wipes it. Two
+#  consequences, both bad, both fixed here:
+#
+#  1. The containers come back WITHOUT it and that "works" — env_file is read by
+#     the compose CLI at container-CREATE time and baked into the container's
+#     Config.Env; dockerd never reads the file again. So `restart: always`
+#     resurrects the backend with whatever environment it was created with,
+#     which after a reboot may be config from before the last parameter change.
+#     Stale, and silently so.
+#
+#  2. Every compose subcommand that loads the project model — ps, logs, up,
+#     down, stop, restart, config, pull — hard-fails on a missing env_file path.
+#     An operator would be unable to inspect or stop the stack with compose at
+#     all until the next scheduled converge. That is a miserable thing to
+#     discover during an incident.
+#
+#  Deliberately NOT solved with `required: false` on the env_file entry: that
+#  turns the hard error into a container created with NO environment, which
+#  boots and answers /health with 200 while being entirely broken. Strictly
+#  worse than failing.
+# =============================================================================
+
+[Unit]
+Description=ParkFinder — materialise backend config from SSM Parameter Store
+Documentation=https://github.com/slogsolutions/parkyourvehicle/blob/prod/deploy/README.md
+# Wants/After, never Requires: if Parameter Store or the network is briefly
+# unavailable at boot we want docker to start ANYWAY (with the containers'
+# existing environment) rather than have the whole stack blocked. The 30-minute
+# State Manager association will converge it shortly after.
+Wants=network-online.target
+After=network-online.target
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Give IMDS/SSM time to become reachable on a cold boot.
+TimeoutStartSec=300
+ExecStart=/opt/parkfinder/parkfinder-deploy.sh
+# A boot-time convergence failure must not cascade into "docker never starts".
+SuccessExitStatus=0 1
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

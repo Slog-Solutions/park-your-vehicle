@@ -15,8 +15,11 @@ docs/       Architecture write-ups that don't belong in code comments.
 .github/workflows/   CI/CD — see "Pipelines" below.
 docker-compose.yml       Local development (hot reload, Vite dev server).
 docker-compose.dev.yml   Dev VPS (single box, builds on the server).
-docker-compose.prod.yml  Production (2x EC2, backend pulled from ECR, frontend
-                         built on the server — see "Prod pipeline").
+docker-compose.prod.yml  Production (2x EC2, BOTH images pulled from ECR —
+                         see "Prod pipeline" and deploy/README.md).
+deploy/     Everything the production deploy needs: the on-instance converge
+            script, the systemd unit, and the AWS resources (SSM Automation
+            documents, IAM policies, setup.sh). Start at deploy/README.md.
 ```
 
 ## Environments
@@ -25,7 +28,7 @@ docker-compose.prod.yml  Production (2x EC2, backend pulled from ECR, frontend
 |------|--------|------------------------------------------|----------------|
 | local| any    | your machine                              | `docker compose up` |
 | dev  | `dev`  | single VPS                                | push to `dev` → GitHub Actions SSH |
-| prod | `prod` | 2x EC2 behind an ALB target group         | push to `prod` → GitHub Actions ECR + SSM |
+| prod | `prod` | 2x EC2 behind an ALB target group         | push to `prod` → GitHub Actions → ECR → rolling SSM converge |
 
 **`prod` must never silently diverge from `dev`.** App code (backend/frontend)
 lands on `dev` first, gets tested there, then reaches `prod`. CI/CD config that
@@ -68,46 +71,57 @@ re-deploying).
 
 ### `prod` — `.github/workflows/deploy.yml`
 
+**Full detail lives in [deploy/README.md](deploy/README.md)** — architecture, cutover
+order, verification, and rollback. Summary:
+
 Push to `prod`:
-1. **Build** — the backend image is built and pushed to ECR
-   (`ECR_REPOSITORY_BACKEND`, tags `latest` + `$GITHUB_SHA`). The frontend is
-   **not** built here — it's built from source on each EC2 instead (step 3),
-   so `VITE_*` values never need to pass through the pipeline.
-2. **Deploy** — `aws ssm send-command` runs a script on every instance in
-   `EC2_INSTANCE_IDS` (repo variable, comma-separated) that:
-   - `git fetch && git reset --hard origin/prod`
-   - logs Docker into ECR using the instance's own IAM role
-   - reconstructs `backend/.env` from **two** SSM Parameter Store params (see
-     "Why two params" below), pulls the backend image, and runs
-     `docker compose -f docker-compose.prod.yml build frontend && up -d`
-   - waits for both containers to report `healthy`, dumping logs and exiting
-     non-zero if they don't
-3. **Verify** — the job polls `get-command-invocation` per instance and fails
-   loudly (with stdout/stderr) if any instance didn't finish `Success`. Each
-   successful run prints `Deployed commit: <sha>` — compare that to the SHA
-   you pushed.
+1. **Build** — **both** images are built and pushed to ECR, each tagged
+   `latest` + `$GITHUB_SHA`. The frontend's public `VITE_*` build args come
+   from `deploy/frontend-build.env`.
+2. **Declare** — the commit SHA is written to `/parkfinder/prod/image-tag`.
+   That parameter, not the workflow, is what production converges toward, so
+   every trigger (CI, an EventBridge parameter-change event, the drift
+   association, an operator) agrees on what should be running.
+3. **Deploy** — `aws ssm send-command` with `--max-concurrency 1 --max-errors 0`
+   ships three non-secret files to `/opt/parkfinder/` and runs the converge
+   script, **one instance at a time**. If instance 1 fails its health gate,
+   instance 2 is never touched and keeps serving the previous version.
 
-> Step 3 is a recent fix. `aws ssm send-command` only confirms the command was
-> *delivered* — it says nothing about whether the remote script succeeded. A
-> failed `git fetch`/`docker pull`/`compose up` used to leave the Actions job
-> green while the EC2s kept serving whatever was already running. **If you see
-> "prod isn't reflecting a change that's on the `prod` branch," this class of
-> silent failure is the first thing to rule out** — check the Actions run for
-> `deploy.yml` on that push before assuming the code itself is wrong.
+The instances hold **no git checkout, no source, no node and no npm** — they
+pull two images and run them.
 
-**Why two SSM parameters, not one:** `backend/.env` as a whole exceeds the
-4,096-character limit of the free/Standard tier of Parameter Store — mostly
-because of `FIREBASE_PRIVATE_KEY`. Rather than one param for the whole file,
-it's split:
+**No persistent env file.** The converge script fetches the two SecureString
+parameters in a single call, validates the assembled result, and writes it to
+`/run/parkfinder/backend.env` — tmpfs, i.e. RAM, wiped on reboot. There is no
+persistent `backend/.env` in production. Compose reads it via `env_file`, so the
+backend still gets every variable through `process.env` exactly as before.
+
+> Be precise about what this buys: the *file* never reaches EBS, but Docker
+> persists every container's environment to
+> `/var/lib/docker/containers/<id>/config.v2.json` regardless of how it was
+> supplied, and `docker inspect` shows it. That is true of `env_file`,
+> `environment:` and `docker run -e` alike. See
+> [deploy/README.md](deploy/README.md#security).
+
+**Changing a secret does not rebuild anything.** Edit the parameter, then bump
+`/parkfinder/prod/config-version` last — an EventBridge rule watches that one
+parameter and starts a rolling, health-gated reload. See
+[deploy/README.md](deploy/README.md#day-to-day).
+
+> A `VITE_*` change is the exception: Vite inlines those into the browser bundle
+> at build time, so changing one always requires a rebuild and a push.
+
+**Why two SSM parameters, not one:** the assembled config exceeds the
+4,096-character limit of the Standard tier of Parameter Store — mostly because
+of `FIREBASE_PRIVATE_KEY`. So it is split:
 - `/parkfinder/prod/env-main` — every other variable
 - `/parkfinder/prod/firebase-key` — just `FIREBASE_PRIVATE_KEY`
 
-`deploy.yml` writes `env-main` to `backend/.env` first, then appends
-`FIREBASE_PRIVATE_KEY="..."` from the second param. `backend/utils/firebase.js`
-reads the individual `FIREBASE_*` variables exactly as it always has — no code
-change needed to keep using free-tier Parameter Store this way. If a future
-`.env` addition pushes `env-main` back over 4KB, split off whatever's next
-largest the same way, or move to AWS Secrets Manager (64KB limit) instead.
+They are fetched in **one** `get-parameters` call so a rotation can never deploy
+a torn pair (new `env-main` with the old `firebase-key`). `backend/utils/firebase.js`
+reads the individual `FIREBASE_*` variables exactly as it always has. If a future
+addition pushes `env-main` back over 4KB, split off whatever is next largest the
+same way, or move to Secrets Manager (64KB limit).
 
 ### PR checks — `.github/workflows/pr-check.yml`
 
@@ -122,10 +136,10 @@ that setting this only shows a red X, it doesn't block the merge.
 | Where | What lives there |
 |---|---|
 | GitHub Actions secrets (`prod`) | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` |
-| GitHub Actions variables (`prod`) | `AWS_REGION`, `ECR_REPOSITORY_BACKEND`, `EC2_INSTANCE_IDS` |
+| GitHub Actions variables (`prod`) | `AWS_REGION`, `ECR_REPOSITORY_BACKEND`, `ECR_REPOSITORY_FRONTEND`, `EC2_INSTANCE_IDS` |
 | GitHub Actions secrets (`dev`, environment `dev-parkyourvehicle`) | `DEV_VPS_HOST`, `DEV_VPS_USER`, `DEV_VPS_SSH_KEY`, `DEV_VPS_PORT` |
-| AWS SSM Parameter Store | `/parkfinder/prod/env-main`, `/parkfinder/prod/firebase-key` (production `backend/.env`, see above) |
-| VPS filesystem (not in git) | `backend/.env`, `frontend/.env` for `dev` |
+| AWS SSM Parameter Store | `/parkfinder/prod/env-main`, `/parkfinder/prod/firebase-key` (SecureString — the production backend env, materialised to tmpfs at deploy time, never to disk); `/parkfinder/prod/image-tag`, `/parkfinder/prod/config-version` (String, non-secret) |
+| VPS filesystem (not in git) | `backend/.env`, `frontend/.env` — **dev only**. Production has no persistent env file. |
 
 Never commit an env file, a service-account JSON, or a key to this repo — if
 one lands in a commit, rotate the credential immediately; a later force-push
@@ -135,9 +149,11 @@ or history rewrite does not undo the exposure.
 
 - **App code goes through `dev` first.** Don't push feature/bugfix work
   straight to `prod`.
-- **Don't hand-edit files on the VPS or an EC2 instance.** Every deploy does
-  `git reset --hard`, so a manual edit just gets silently wiped on the next
-  push — change it in git instead.
+- **Don't hand-edit files on the VPS or an EC2 instance.** On the dev VPS every
+  deploy does `git reset --hard`. On the production EC2s there is no checkout at
+  all: `/opt/parkfinder/` is overwritten from git on every deploy, and the
+  containers are rebuilt from ECR images. Either way a manual edit is silently
+  discarded — change it in git instead.
 - **Payment/booking code is money-critical.** Anything under
   `backend/routes/payment.js`, `backend/controllers/booking.js`,
   `backend/models/Booking.js`, `backend/config/timings.js`, or

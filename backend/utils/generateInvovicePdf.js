@@ -7,7 +7,7 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname  = path.dirname(__filename);
 
-const SIGN_PATH = path.join(__dirname, "signed.png");
+const SIGN_PATH = path.join(__dirname, "../assets/signed.png");
 
 // ── Palette ───────────────────────────────────────────────────────────────────
 const RED    = "#C62828";

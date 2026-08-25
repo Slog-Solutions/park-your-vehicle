@@ -927,6 +927,7 @@ interface ParkingFormData {
   photos: FileList | null;
   // registration type
   registrationType: 'permanent' | 'duration';
+  parkingType: 'private' | 'government' | 'home';
   startDateTime: string;
   endDateTime: string;
   // advanced pricing
@@ -994,6 +995,7 @@ export default function RegisterParking() {
     amenities: [],
     photos: null,
     registrationType: 'permanent',
+    parkingType: 'private',
     startDateTime: '',
     endDateTime: '',
     pricing: defaultPricing(),
@@ -1141,7 +1143,8 @@ export default function RegisterParking() {
     const validationResult = parkingSchema.safeParse(validationPayload);
 
     if (!validationResult.success) {
-      validationResult.error.errors.forEach((err) => {
+      const errList = validationResult.error?.errors || validationResult.error?.issues || [];
+      errList.forEach((err) => {
         const path = err.path.join('.');
         newErrors[path] = err.message;
       });
@@ -1194,6 +1197,7 @@ export default function RegisterParking() {
       data.append('totalSpots', String(formData.totalSpots));
       data.append('discount', String(formData.discount));
       data.append('registrationType', formData.registrationType);
+      data.append('parkingType', formData.parkingType);
 
       // Duration fields
       if (formData.registrationType === 'duration') {
@@ -1354,6 +1358,49 @@ export default function RegisterParking() {
                       placeholder="Describe your parking space features, access instructions, and any rules..." />
                     {errors.description && <div className={errorCls}>{errors.description}</div>}
                   </div>
+                </div>
+              </div>
+
+              {/* ── Parking Facility Category (Private, Government, Home) ── */}
+              <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700 p-6">
+                <div className="flex items-center gap-3 mb-6">
+                  <div className="p-2 bg-indigo-100 dark:bg-indigo-900 rounded-lg">
+                    <Shield className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Parking Facility Category</h2>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">Select the governance or property classification</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-2">
+                  {(['private', 'government', 'home'] as const).map(type => (
+                    <label
+                      key={type}
+                      className={`flex flex-col items-center justify-center p-4 rounded-xl border-2 cursor-pointer transition-all text-center ${
+                        formData.parkingType === type
+                          ? 'border-red-500 bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 font-bold'
+                          : 'border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500 text-gray-700 dark:text-gray-300'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        className="hidden"
+                        name="parkingType"
+                        value={type}
+                        checked={formData.parkingType === type}
+                        onChange={() => setField('parkingType', type)}
+                      />
+                      <span className="capitalize font-semibold text-base">{type}</span>
+                      <span className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                        {type === 'private'
+                          ? 'Commercial & business lots'
+                          : type === 'government'
+                          ? 'Municipal & smart city'
+                          : 'Residential driveway / house'}
+                      </span>
+                    </label>
+                  ))}
                 </div>
               </div>
 

@@ -123,7 +123,7 @@ export default function TermsManagement() {
     const validation = termsSchema.safeParse({ title: activeTitle, content: activeContent, type: activeDocType });
     if (!validation.success) {
       if (!silent) {
-        toast.error(validation.error.errors[0].message);
+        toast.error(validation.error?.errors?.[0]?.message || validation.error?.issues?.[0]?.message || 'Validation error');
       }
       return;
     }
@@ -191,7 +191,7 @@ export default function TermsManagement() {
   const handlePublishClick = () => {
     const validation = termsSchema.safeParse({ title, content, type: docType });
     if (!validation.success) {
-      toast.error(validation.error.errors[0].message);
+      toast.error(validation.error?.errors?.[0]?.message || validation.error?.issues?.[0]?.message || 'Validation error');
       return;
     }
     setShowConfirmPublish(true);

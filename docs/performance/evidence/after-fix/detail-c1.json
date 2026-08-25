@@ -1,0 +1,3962 @@
+{
+  "target": "detail",
+  "url": "http://localhost:5000/api/parking/6a68ee5622f9d78832def21e",
+  "level": "c1",
+  "connections": 1,
+  "workers": 1,
+  "duration": 20,
+  "autocannon": {
+    "requests": {
+      "average": 2.4,
+      "mean": 2.4,
+      "stddev": 0.49,
+      "min": 2,
+      "max": 3,
+      "total": 48,
+      "p0_001": 2,
+      "p0_01": 2,
+      "p0_1": 2,
+      "p1": 2,
+      "p2_5": 2,
+      "p10": 2,
+      "p25": 2,
+      "p50": 2,
+      "p75": 3,
+      "p90": 3,
+      "p97_5": 3,
+      "p99": 3,
+      "p99_9": 3,
+      "p99_99": 3,
+      "p99_999": 3,
+      "sent": 49
+    },
+    "latency": {
+      "average": 417.57,
+      "mean": 417.57,
+      "stddev": 28.74,
+      "min": 373,
+      "max": 505,
+      "p0_001": 373,
+      "p0_01": 373,
+      "p0_1": 373,
+      "p1": 373,
+      "p2_5": 377,
+      "p10": 385,
+      "p25": 395,
+      "p50": 411,
+      "p75": 439,
+      "p90": 457,
+      "p97_5": 473,
+      "p99": 505,
+      "p99_9": 505,
+      "p99_99": 505,
+      "p99_999": 505,
+      "totalCount": 48
+    },
+    "throughput": {
+      "average": 5531.6,
+      "mean": 5531.6,
+      "stddev": 1128.73,
+      "min": 4610,
+      "max": 6915,
+      "total": 110640,
+      "p0_001": 4611,
+      "p0_01": 4611,
+      "p0_1": 4611,
+      "p1": 4611,
+      "p2_5": 4611,
+      "p10": 4611,
+      "p25": 4611,
+      "p50": 4611,
+      "p75": 6915,
+      "p90": 6915,
+      "p97_5": 6915,
+      "p99": 6915,
+      "p99_9": 6915,
+      "p99_99": 6915,
+      "p99_999": 6915
+    },
+    "errors": 0,
+    "timeouts": 0,
+    "non2xx": 0,
+    "duration": 20.2
+  },
+  "instrumentation": {
+    "endpoints": {
+      "generatedAt": "2026-08-20T07:42:05.894Z",
+      "endpoints": [
+        {
+          "route": "GET /api/parking/:id",
+          "requests": 48,
+          "errors": 0,
+          "statusCounts": {
+            "200": 48
+          },
+          "total": {
+            "avg": 417.24,
+            "p50": 411.04,
+            "p95": 472.06,
+            "p99": 504.27,
+            "max": 504.27,
+            "min": 372.9
+          },
+          "applicationTime": {
+            "avg": 0,
+            "p50": 0,
+            "p95": 0,
+            "p99": 0,
+            "max": 0,
+            "min": 0
+          },
+          "mongo": {
+            "queriesPerRequestAvg": 12,
+            "totalQueries": 576,
+            "durationPerRequest": {
+              "avg": 755.94,
+              "p50": 744.81,
+              "p95": 859.26,
+              "p99": 911.49,
+              "max": 911.49,
+              "min": 676.9999999999999
+            },
+            "avgMs": 62.99,
+            "totalMs": 36284.89,
+            "slowQueryCount": 48
+          },
+          "cpu": {
+            "avg": 49.79,
+            "p50": 47,
+            "p95": 93,
+            "p99": 171,
+            "max": 171,
+            "min": 0
+          },
+          "responseBytes": {
+            "avg": 1599,
+            "p50": 1599,
+            "p95": 1599,
+            "p99": 1599,
+            "max": 1599,
+            "min": 1599
+          },
+          "n1FlagCount": 48,
+          "firstSeen": 1787211704595,
+          "lastSeen": 1787211724222,
+          "bottleneck": "QUERY-COUNT-BOUND"
+        },
+        {
+          "route": "POST /api/debug/performance/reset",
+          "requests": 1,
+          "errors": 0,
+          "statusCounts": {
+            "200": 1
+          },
+          "total": {
+            "avg": 1.45,
+            "p50": 1.45,
+            "p95": 1.45,
+            "p99": 1.45,
+            "max": 1.45,
+            "min": 1.45
+          },
+          "applicationTime": {
+            "avg": 1.45,
+            "p50": 1.45,
+            "p95": 1.45,
+            "p99": 1.45,
+            "max": 1.45,
+            "min": 1.45
+          },
+          "mongo": {
+            "queriesPerRequestAvg": 0,
+            "totalQueries": 0,
+            "durationPerRequest": {
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0,
+              "min": 0
+            },
+            "avgMs": 0,
+            "totalMs": 0,
+            "slowQueryCount": 0
+          },
+          "cpu": {
+            "avg": 0,
+            "p50": 0,
+            "p95": 0,
+            "p99": 0,
+            "max": 0,
+            "min": 0
+          },
+          "responseBytes": {
+            "avg": 51,
+            "p50": 51,
+            "p95": 51,
+            "p99": 51,
+            "max": 51,
+            "min": 51
+          },
+          "n1FlagCount": 0,
+          "firstSeen": 1787211703211,
+          "lastSeen": 1787211703211,
+          "bottleneck": "FAST"
+        }
+      ]
+    },
+    "slowQueries": {
+      "generatedAt": "2026-08-20T07:42:05.896Z",
+      "threshold": 100,
+      "slowQueries": [
+        {
+          "requestId": "40f393ba-621c-46e8-b058-72e406226bc0",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 140.34,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211713766,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "b0f26601-e107-4604-8c68-909fb12cbad2",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 138.58,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211716159,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "2fc2b508-6845-4a14-898c-29ac8c24c0cd",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 133.86,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211705559,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "4e6d707c-b36d-43ef-97ce-67dbbae4ea7f",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 129.95,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211707749,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "5ba6407d-fc74-4c39-af44-dcd45f577131",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 128.5,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211709946,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "93055100-ed48-4105-bf05-3de8297c484f",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 126.18,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211714204,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "61f90265-8049-40ef-91a1-5b55a6089b93",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 125.66,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211706915,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "5bb47a70-f3fb-429a-8a87-78a41e0c6d43",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 124.23,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211709026,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "4b24f444-ad28-484d-a276-1d0ed0b57b08",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 124.13,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211709499,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "f11367d8-5c21-4989-8048-d215241ad9ab",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 124.03,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211720724,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "9bb659dc-4e3c-4e38-b542-4799e22adc96",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 123.87,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211708586,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "96bfccb8-bc07-49db-baab-0a265f10d9f5",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 123.26,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211706456,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "ef42bb09-e28f-4b72-a588-d12d98fa4767",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 122.21,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211704286,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "62ed6dc9-17eb-4524-bb4b-8efbdfb04b4c",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 120.57,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211708164,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "a390943f-f2a3-451c-9996-5e1289797636",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 119.41,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211721550,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "0b1629dc-8313-43aa-9ab9-13c1a27dc1b4",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 118.95,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211716579,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "f5c73829-ba97-4407-8a83-1b7d98338891",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 118.8,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211711223,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "1ff0a9fe-ae46-4ad9-9135-db10410effe1",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 118.8,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211711639,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "9ddebd85-4be7-415c-a5ec-1a5587f4a3db",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 118.04,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211710406,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "f0905f13-238d-4d7e-9582-d03a6492aa4b",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 117.48,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211724340,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "8f7ebf20-2b7f-4fc6-b07b-3f540de64e7c",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 117.4,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211716976,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "8d99de63-c5b6-45cf-a193-c560f9834380",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 115.72,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211712083,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "0e8f99cc-5638-409c-8e4d-9b400341a982",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 115.45,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211722768,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "0738d2aa-1efa-4f12-bf59-274d13e79f7a",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 114.87,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211721139,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "0abe161d-2aa5-48e0-b82d-8a1b86a29843",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 114.53,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211714603,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "5f4f21f6-33bd-4396-be6f-64ab8d4723f7",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 114.27,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211718960,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "1a62974c-b105-4c2e-9981-6f84659da23e",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 113.75,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211723562,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "2be483f2-6bd0-400e-9c86-780bd5317000",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 113.41,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211710822,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": null,
+          "route": null,
+          "collection": "parkfindersecondbookings",
+          "op": "find",
+          "filter": {
+            "status": {
+              "$in": [
+                "accepted",
+                "active",
+                "overdue",
+                "pending"
+              ]
+            }
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 113.31,
+          "docsReturned": 4,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondbookings.find(status)",
+          "timestamp": 1787211720218,
+          "docsExamined": 4,
+          "indexUsed": true,
+          "indexName": "status_1",
+          "planStage": "IXSCAN",
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "f58dd65b-fcac-4174-bdbf-e10187d848bc",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 112.91,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211719401,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "f018d7f6-8570-4819-822c-ebcb5e664723",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 112.81,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211715760,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "15db2ed4-bed8-4d6d-bf92-06a998d6b338",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 112.64,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211704712,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "e1a8f403-ca32-4c36-ae81-3b17915ef6e1",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 112.14,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211706042,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "706b39cb-2558-4ca2-b329-b609721f7496",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 111.31,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211723950,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "c86f103e-cbaa-483e-87dc-d7804b80768c",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 111.19,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211719817,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "54c56e93-d00b-4a61-9d3e-db56b1e26dfe",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 111.13,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211720238,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "011742ee-6aad-4c33-8836-b934eea2acb2",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 110.89,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211721966,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "3b719546-18e6-4c8d-95e8-bda1fdb2d5c8",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 110.68,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211712528,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "e4006818-ef44-489b-90b3-affa99d4073c",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 109.78,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211705100,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "cf247d70-907f-4383-a9c8-d05def25f68f",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 108.99,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211717769,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "d17e6a43-1547-4325-9993-60a729967bd0",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 108.81,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211715370,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "ecb415dc-1fba-4aaf-9a40-8ce7d2ed52c2",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 108.22,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211707328,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "273ddd2a-5c15-451b-9cc2-cc30cc15012b",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 108.02,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211712930,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "eec0a16c-892a-4221-a7d5-47b6fac3417f",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 107.88,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211717364,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "57d7bfae-818e-4eaa-a107-965378621141",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 106.11,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211723155,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "d6668eab-d602-4bc9-a6a7-10ed83f805b5",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 105.83,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211714988,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "f51ef6d3-c21e-488c-90ac-7d185a3fd87b",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 104.93,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211722350,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "9c10a91c-d01c-415a-9fd4-d0a68a2ad407",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 103.01,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211718163,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "fb7f5868-0827-41aa-954d-4f8dfd42a7e6",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 102.29,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211718552,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        },
+        {
+          "requestId": "f0f1d4fd-2615-46ed-b683-831de56a0855",
+          "route": "GET null",
+          "collection": "parkfindersecondparkingspaces",
+          "op": "findOne",
+          "filter": {
+            "_id": "6a68ee5622f9d78832def21e"
+          },
+          "projection": {},
+          "options": {},
+          "durationMs": 100.11,
+          "docsReturned": 1,
+          "resultMeta": null,
+          "error": null,
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "timestamp": 1787211713300,
+          "docsExamined": 1,
+          "indexUsed": null,
+          "indexName": null,
+          "planStage": null,
+          "classification": "SLOW"
+        }
+      ]
+    },
+    "n1": {
+      "generatedAt": "2026-08-20T07:42:05.897Z",
+      "findings": [
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "706b39cb-2558-4ca2-b329-b609721f7496",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211724222
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "706b39cb-2558-4ca2-b329-b609721f7496",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211724222
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "706b39cb-2558-4ca2-b329-b609721f7496",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211724222
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "706b39cb-2558-4ca2-b329-b609721f7496",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 692.87,
+          "slowestQuery": {
+            "requestId": "706b39cb-2558-4ca2-b329-b609721f7496",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 111.31,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211723950,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211724222
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "1a62974c-b105-4c2e-9981-6f84659da23e",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211723837
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "1a62974c-b105-4c2e-9981-6f84659da23e",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211723837
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "1a62974c-b105-4c2e-9981-6f84659da23e",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211723837
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "1a62974c-b105-4c2e-9981-6f84659da23e",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 693.54,
+          "slowestQuery": {
+            "requestId": "1a62974c-b105-4c2e-9981-6f84659da23e",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 113.75,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211723562,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211723837
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "57d7bfae-818e-4eaa-a107-965378621141",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211723446
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "57d7bfae-818e-4eaa-a107-965378621141",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211723446
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "57d7bfae-818e-4eaa-a107-965378621141",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211723446
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "57d7bfae-818e-4eaa-a107-965378621141",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 731.98,
+          "slowestQuery": {
+            "requestId": "57d7bfae-818e-4eaa-a107-965378621141",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 106.11,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211723155,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211723446
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "0e8f99cc-5638-409c-8e4d-9b400341a982",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211723048
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "0e8f99cc-5638-409c-8e4d-9b400341a982",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211723048
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "0e8f99cc-5638-409c-8e4d-9b400341a982",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211723048
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "0e8f99cc-5638-409c-8e4d-9b400341a982",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 706.16,
+          "slowestQuery": {
+            "requestId": "0e8f99cc-5638-409c-8e4d-9b400341a982",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 115.45,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211722768,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211723048
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f51ef6d3-c21e-488c-90ac-7d185a3fd87b",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211722652
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f51ef6d3-c21e-488c-90ac-7d185a3fd87b",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211722652
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f51ef6d3-c21e-488c-90ac-7d185a3fd87b",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211722652
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "f51ef6d3-c21e-488c-90ac-7d185a3fd87b",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 732.09,
+          "slowestQuery": {
+            "requestId": "f51ef6d3-c21e-488c-90ac-7d185a3fd87b",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 104.93,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211722350,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211722652
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "011742ee-6aad-4c33-8836-b934eea2acb2",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211722244
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "011742ee-6aad-4c33-8836-b934eea2acb2",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211722244
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "011742ee-6aad-4c33-8836-b934eea2acb2",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211722244
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "011742ee-6aad-4c33-8836-b934eea2acb2",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 695.21,
+          "slowestQuery": {
+            "requestId": "011742ee-6aad-4c33-8836-b934eea2acb2",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 110.89,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211721966,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211722244
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "a390943f-f2a3-451c-9996-5e1289797636",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211721854
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "a390943f-f2a3-451c-9996-5e1289797636",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211721854
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "a390943f-f2a3-451c-9996-5e1289797636",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211721854
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "a390943f-f2a3-451c-9996-5e1289797636",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 767.94,
+          "slowestQuery": {
+            "requestId": "a390943f-f2a3-451c-9996-5e1289797636",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 119.41,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211721550,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211721854
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "0738d2aa-1efa-4f12-bf59-274d13e79f7a",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211721429
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "0738d2aa-1efa-4f12-bf59-274d13e79f7a",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211721429
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "0738d2aa-1efa-4f12-bf59-274d13e79f7a",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211721429
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "0738d2aa-1efa-4f12-bf59-274d13e79f7a",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 735.84,
+          "slowestQuery": {
+            "requestId": "0738d2aa-1efa-4f12-bf59-274d13e79f7a",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 114.87,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211721139,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211721429
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f11367d8-5c21-4989-8048-d215241ad9ab",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211721023
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f11367d8-5c21-4989-8048-d215241ad9ab",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211721023
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f11367d8-5c21-4989-8048-d215241ad9ab",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211721023
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "f11367d8-5c21-4989-8048-d215241ad9ab",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 753.19,
+          "slowestQuery": {
+            "requestId": "f11367d8-5c21-4989-8048-d215241ad9ab",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 124.03,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211720724,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211721023
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "54c56e93-d00b-4a61-9d3e-db56b1e26dfe",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211720598
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "54c56e93-d00b-4a61-9d3e-db56b1e26dfe",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211720598
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "54c56e93-d00b-4a61-9d3e-db56b1e26dfe",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211720598
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "54c56e93-d00b-4a61-9d3e-db56b1e26dfe",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 861.21,
+          "slowestQuery": {
+            "requestId": "54c56e93-d00b-4a61-9d3e-db56b1e26dfe",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 111.13,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211720238,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211720598
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "c86f103e-cbaa-483e-87dc-d7804b80768c",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211720124
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "c86f103e-cbaa-483e-87dc-d7804b80768c",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211720124
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "c86f103e-cbaa-483e-87dc-d7804b80768c",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211720124
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "c86f103e-cbaa-483e-87dc-d7804b80768c",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 768.33,
+          "slowestQuery": {
+            "requestId": "c86f103e-cbaa-483e-87dc-d7804b80768c",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 111.19,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211719817,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211720124
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f58dd65b-fcac-4174-bdbf-e10187d848bc",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211719702
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f58dd65b-fcac-4174-bdbf-e10187d848bc",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211719702
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f58dd65b-fcac-4174-bdbf-e10187d848bc",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211719702
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "f58dd65b-fcac-4174-bdbf-e10187d848bc",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 758.56,
+          "slowestQuery": {
+            "requestId": "f58dd65b-fcac-4174-bdbf-e10187d848bc",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 112.91,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211719401,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211719702
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "5f4f21f6-33bd-4396-be6f-64ab8d4723f7",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211719287
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "5f4f21f6-33bd-4396-be6f-64ab8d4723f7",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211719287
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "5f4f21f6-33bd-4396-be6f-64ab8d4723f7",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211719287
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "5f4f21f6-33bd-4396-be6f-64ab8d4723f7",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 800.08,
+          "slowestQuery": {
+            "requestId": "5f4f21f6-33bd-4396-be6f-64ab8d4723f7",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 114.27,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211718960,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211719287
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "fb7f5868-0827-41aa-954d-4f8dfd42a7e6",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211718845
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "fb7f5868-0827-41aa-954d-4f8dfd42a7e6",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211718845
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "fb7f5868-0827-41aa-954d-4f8dfd42a7e6",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211718845
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "fb7f5868-0827-41aa-954d-4f8dfd42a7e6",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 723.02,
+          "slowestQuery": {
+            "requestId": "fb7f5868-0827-41aa-954d-4f8dfd42a7e6",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 102.29,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211718552,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211718845
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "9c10a91c-d01c-415a-9fd4-d0a68a2ad407",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211718449
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "9c10a91c-d01c-415a-9fd4-d0a68a2ad407",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211718449
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "9c10a91c-d01c-415a-9fd4-d0a68a2ad407",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211718449
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "9c10a91c-d01c-415a-9fd4-d0a68a2ad407",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 706.71,
+          "slowestQuery": {
+            "requestId": "9c10a91c-d01c-415a-9fd4-d0a68a2ad407",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 103.01,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211718163,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211718449
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "cf247d70-907f-4383-a9c8-d05def25f68f",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211718059
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "cf247d70-907f-4383-a9c8-d05def25f68f",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211718059
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "cf247d70-907f-4383-a9c8-d05def25f68f",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211718059
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "cf247d70-907f-4383-a9c8-d05def25f68f",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 731.54,
+          "slowestQuery": {
+            "requestId": "cf247d70-907f-4383-a9c8-d05def25f68f",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 108.99,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211717769,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211718059
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "eec0a16c-892a-4221-a7d5-47b6fac3417f",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211717659
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "eec0a16c-892a-4221-a7d5-47b6fac3417f",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211717659
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "eec0a16c-892a-4221-a7d5-47b6fac3417f",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211717659
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "eec0a16c-892a-4221-a7d5-47b6fac3417f",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 738.94,
+          "slowestQuery": {
+            "requestId": "eec0a16c-892a-4221-a7d5-47b6fac3417f",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 107.88,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211717364,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211717659
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "8f7ebf20-2b7f-4fc6-b07b-3f540de64e7c",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211717256
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "8f7ebf20-2b7f-4fc6-b07b-3f540de64e7c",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211717256
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "8f7ebf20-2b7f-4fc6-b07b-3f540de64e7c",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211717256
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "8f7ebf20-2b7f-4fc6-b07b-3f540de64e7c",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 725.28,
+          "slowestQuery": {
+            "requestId": "8f7ebf20-2b7f-4fc6-b07b-3f540de64e7c",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 117.4,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211716976,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211717256
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "0b1629dc-8313-43aa-9ab9-13c1a27dc1b4",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211716858
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "0b1629dc-8313-43aa-9ab9-13c1a27dc1b4",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211716858
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "0b1629dc-8313-43aa-9ab9-13c1a27dc1b4",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211716858
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "0b1629dc-8313-43aa-9ab9-13c1a27dc1b4",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 723.52,
+          "slowestQuery": {
+            "requestId": "0b1629dc-8313-43aa-9ab9-13c1a27dc1b4",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 118.95,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211716579,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211716858
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "b0f26601-e107-4604-8c68-909fb12cbad2",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211716459
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "b0f26601-e107-4604-8c68-909fb12cbad2",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211716459
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "b0f26601-e107-4604-8c68-909fb12cbad2",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211716459
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "b0f26601-e107-4604-8c68-909fb12cbad2",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 800.04,
+          "slowestQuery": {
+            "requestId": "b0f26601-e107-4604-8c68-909fb12cbad2",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 138.58,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211716159,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211716459
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f018d7f6-8570-4819-822c-ebcb5e664723",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211716020
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f018d7f6-8570-4819-822c-ebcb5e664723",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211716020
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f018d7f6-8570-4819-822c-ebcb5e664723",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211716020
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "f018d7f6-8570-4819-822c-ebcb5e664723",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 677,
+          "slowestQuery": {
+            "requestId": "f018d7f6-8570-4819-822c-ebcb5e664723",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 112.81,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211715760,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211716020
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "d17e6a43-1547-4325-9993-60a729967bd0",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211715646
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "d17e6a43-1547-4325-9993-60a729967bd0",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211715646
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "d17e6a43-1547-4325-9993-60a729967bd0",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211715646
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "d17e6a43-1547-4325-9993-60a729967bd0",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 693.82,
+          "slowestQuery": {
+            "requestId": "d17e6a43-1547-4325-9993-60a729967bd0",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 108.81,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211715370,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211715646
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "d6668eab-d602-4bc9-a6a7-10ed83f805b5",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211715261
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "d6668eab-d602-4bc9-a6a7-10ed83f805b5",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211715261
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "d6668eab-d602-4bc9-a6a7-10ed83f805b5",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211715261
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "d6668eab-d602-4bc9-a6a7-10ed83f805b5",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 688.62,
+          "slowestQuery": {
+            "requestId": "d6668eab-d602-4bc9-a6a7-10ed83f805b5",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 105.83,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211714988,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211715261
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "0abe161d-2aa5-48e0-b82d-8a1b86a29843",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211714881
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "0abe161d-2aa5-48e0-b82d-8a1b86a29843",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211714881
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "0abe161d-2aa5-48e0-b82d-8a1b86a29843",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211714881
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "0abe161d-2aa5-48e0-b82d-8a1b86a29843",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 700.1,
+          "slowestQuery": {
+            "requestId": "0abe161d-2aa5-48e0-b82d-8a1b86a29843",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 114.53,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211714603,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211714881
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "93055100-ed48-4105-bf05-3de8297c484f",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211714487
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "93055100-ed48-4105-bf05-3de8297c484f",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211714487
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "93055100-ed48-4105-bf05-3de8297c484f",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211714487
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "93055100-ed48-4105-bf05-3de8297c484f",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 744.81,
+          "slowestQuery": {
+            "requestId": "93055100-ed48-4105-bf05-3de8297c484f",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 126.18,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211714204,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211714487
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "40f393ba-621c-46e8-b058-72e406226bc0",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211714076
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "40f393ba-621c-46e8-b058-72e406226bc0",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211714076
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "40f393ba-621c-46e8-b058-72e406226bc0",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211714076
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "40f393ba-621c-46e8-b058-72e406226bc0",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 832.58,
+          "slowestQuery": {
+            "requestId": "40f393ba-621c-46e8-b058-72e406226bc0",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 140.34,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211713766,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211714076
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f0f1d4fd-2615-46ed-b683-831de56a0855",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211713625
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f0f1d4fd-2615-46ed-b683-831de56a0855",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211713625
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f0f1d4fd-2615-46ed-b683-831de56a0855",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211713625
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "f0f1d4fd-2615-46ed-b683-831de56a0855",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 773.08,
+          "slowestQuery": {
+            "requestId": "f0f1d4fd-2615-46ed-b683-831de56a0855",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 100.11,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211713300,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211713625
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "273ddd2a-5c15-451b-9cc2-cc30cc15012b",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211713199
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "273ddd2a-5c15-451b-9cc2-cc30cc15012b",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211713199
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "273ddd2a-5c15-451b-9cc2-cc30cc15012b",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211713199
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "273ddd2a-5c15-451b-9cc2-cc30cc15012b",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 679.74,
+          "slowestQuery": {
+            "requestId": "273ddd2a-5c15-451b-9cc2-cc30cc15012b",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 108.02,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211712930,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211713199
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "3b719546-18e6-4c8d-95e8-bda1fdb2d5c8",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211712821
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "3b719546-18e6-4c8d-95e8-bda1fdb2d5c8",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211712821
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "3b719546-18e6-4c8d-95e8-bda1fdb2d5c8",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211712821
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "3b719546-18e6-4c8d-95e8-bda1fdb2d5c8",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 725.25,
+          "slowestQuery": {
+            "requestId": "3b719546-18e6-4c8d-95e8-bda1fdb2d5c8",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 110.68,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211712528,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211712821
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "8d99de63-c5b6-45cf-a193-c560f9834380",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211712416
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "8d99de63-c5b6-45cf-a193-c560f9834380",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211712416
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "8d99de63-c5b6-45cf-a193-c560f9834380",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211712416
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "8d99de63-c5b6-45cf-a193-c560f9834380",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 792.97,
+          "slowestQuery": {
+            "requestId": "8d99de63-c5b6-45cf-a193-c560f9834380",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 115.72,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211712083,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211712416
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "1ff0a9fe-ae46-4ad9-9135-db10410effe1",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211711966
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "1ff0a9fe-ae46-4ad9-9135-db10410effe1",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211711966
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "1ff0a9fe-ae46-4ad9-9135-db10410effe1",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211711966
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "1ff0a9fe-ae46-4ad9-9135-db10410effe1",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 829.08,
+          "slowestQuery": {
+            "requestId": "1ff0a9fe-ae46-4ad9-9135-db10410effe1",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 118.8,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211711639,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211711966
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f5c73829-ba97-4407-8a83-1b7d98338891",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211711518
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f5c73829-ba97-4407-8a83-1b7d98338891",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211711518
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "f5c73829-ba97-4407-8a83-1b7d98338891",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211711518
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "f5c73829-ba97-4407-8a83-1b7d98338891",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 745.92,
+          "slowestQuery": {
+            "requestId": "f5c73829-ba97-4407-8a83-1b7d98338891",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 118.8,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211711223,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211711518
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "2be483f2-6bd0-400e-9c86-780bd5317000",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211711103
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "2be483f2-6bd0-400e-9c86-780bd5317000",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211711103
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "2be483f2-6bd0-400e-9c86-780bd5317000",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211711103
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "2be483f2-6bd0-400e-9c86-780bd5317000",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 713.96,
+          "slowestQuery": {
+            "requestId": "2be483f2-6bd0-400e-9c86-780bd5317000",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 113.41,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211710822,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211711103
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "9ddebd85-4be7-415c-a5ec-1a5587f4a3db",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211710706
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "9ddebd85-4be7-415c-a5ec-1a5587f4a3db",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211710706
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "9ddebd85-4be7-415c-a5ec-1a5587f4a3db",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211710706
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "9ddebd85-4be7-415c-a5ec-1a5587f4a3db",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 761.37,
+          "slowestQuery": {
+            "requestId": "9ddebd85-4be7-415c-a5ec-1a5587f4a3db",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 118.04,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211710406,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211710706
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "5ba6407d-fc74-4c39-af44-dcd45f577131",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211710287
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "5ba6407d-fc74-4c39-af44-dcd45f577131",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211710287
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "5ba6407d-fc74-4c39-af44-dcd45f577131",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211710287
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "5ba6407d-fc74-4c39-af44-dcd45f577131",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 844.08,
+          "slowestQuery": {
+            "requestId": "5ba6407d-fc74-4c39-af44-dcd45f577131",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 128.5,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211709946,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211710286
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "4b24f444-ad28-484d-a276-1d0ed0b57b08",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211709816
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "4b24f444-ad28-484d-a276-1d0ed0b57b08",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211709816
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "4b24f444-ad28-484d-a276-1d0ed0b57b08",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211709816
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "4b24f444-ad28-484d-a276-1d0ed0b57b08",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 781.29,
+          "slowestQuery": {
+            "requestId": "4b24f444-ad28-484d-a276-1d0ed0b57b08",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 124.13,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211709499,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211709816
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "5bb47a70-f3fb-429a-8a87-78a41e0c6d43",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211709374
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "5bb47a70-f3fb-429a-8a87-78a41e0c6d43",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211709374
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "5bb47a70-f3fb-429a-8a87-78a41e0c6d43",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211709374
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "5bb47a70-f3fb-429a-8a87-78a41e0c6d43",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 859.26,
+          "slowestQuery": {
+            "requestId": "5bb47a70-f3fb-429a-8a87-78a41e0c6d43",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 124.23,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211709026,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211709374
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "9bb659dc-4e3c-4e38-b542-4799e22adc96",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211708901
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "9bb659dc-4e3c-4e38-b542-4799e22adc96",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211708901
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "9bb659dc-4e3c-4e38-b542-4799e22adc96",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211708901
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "9bb659dc-4e3c-4e38-b542-4799e22adc96",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 800.2,
+          "slowestQuery": {
+            "requestId": "9bb659dc-4e3c-4e38-b542-4799e22adc96",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 123.87,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211708586,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211708901
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "62ed6dc9-17eb-4524-bb4b-8efbdfb04b4c",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211708460
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "62ed6dc9-17eb-4524-bb4b-8efbdfb04b4c",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211708460
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "62ed6dc9-17eb-4524-bb4b-8efbdfb04b4c",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211708460
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "62ed6dc9-17eb-4524-bb4b-8efbdfb04b4c",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 762.37,
+          "slowestQuery": {
+            "requestId": "62ed6dc9-17eb-4524-bb4b-8efbdfb04b4c",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 120.57,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211708164,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211708460
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "4e6d707c-b36d-43ef-97ce-67dbbae4ea7f",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211708042
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "4e6d707c-b36d-43ef-97ce-67dbbae4ea7f",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211708042
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "4e6d707c-b36d-43ef-97ce-67dbbae4ea7f",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211708042
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "4e6d707c-b36d-43ef-97ce-67dbbae4ea7f",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 782.7,
+          "slowestQuery": {
+            "requestId": "4e6d707c-b36d-43ef-97ce-67dbbae4ea7f",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 129.95,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211707749,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211708042
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "ecb415dc-1fba-4aaf-9a40-8ce7d2ed52c2",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211707617
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "ecb415dc-1fba-4aaf-9a40-8ce7d2ed52c2",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211707617
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "ecb415dc-1fba-4aaf-9a40-8ce7d2ed52c2",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211707617
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "ecb415dc-1fba-4aaf-9a40-8ce7d2ed52c2",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 713.72,
+          "slowestQuery": {
+            "requestId": "ecb415dc-1fba-4aaf-9a40-8ce7d2ed52c2",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 108.22,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211707328,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211707617
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "61f90265-8049-40ef-91a1-5b55a6089b93",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211707219
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "61f90265-8049-40ef-91a1-5b55a6089b93",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211707219
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "61f90265-8049-40ef-91a1-5b55a6089b93",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211707219
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "61f90265-8049-40ef-91a1-5b55a6089b93",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 782.33,
+          "slowestQuery": {
+            "requestId": "61f90265-8049-40ef-91a1-5b55a6089b93",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 125.66,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211706915,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211707219
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "96bfccb8-bc07-49db-baab-0a265f10d9f5",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211706789
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "96bfccb8-bc07-49db-baab-0a265f10d9f5",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211706789
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "96bfccb8-bc07-49db-baab-0a265f10d9f5",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211706789
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "96bfccb8-bc07-49db-baab-0a265f10d9f5",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 835.91,
+          "slowestQuery": {
+            "requestId": "96bfccb8-bc07-49db-baab-0a265f10d9f5",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 123.26,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211706456,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211706789
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "e1a8f403-ca32-4c36-ae81-3b17915ef6e1",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211706331
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "e1a8f403-ca32-4c36-ae81-3b17915ef6e1",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211706331
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "e1a8f403-ca32-4c36-ae81-3b17915ef6e1",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211706331
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "e1a8f403-ca32-4c36-ae81-3b17915ef6e1",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 728.27,
+          "slowestQuery": {
+            "requestId": "e1a8f403-ca32-4c36-ae81-3b17915ef6e1",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 112.14,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211706042,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211706331
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "2fc2b508-6845-4a14-898c-29ac8c24c0cd",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211705929
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "2fc2b508-6845-4a14-898c-29ac8c24c0cd",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211705929
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "2fc2b508-6845-4a14-898c-29ac8c24c0cd",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211705929
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "2fc2b508-6845-4a14-898c-29ac8c24c0cd",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 911.49,
+          "slowestQuery": {
+            "requestId": "2fc2b508-6845-4a14-898c-29ac8c24c0cd",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 133.86,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211705559,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211705929
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "e4006818-ef44-489b-90b3-affa99d4073c",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211705423
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "e4006818-ef44-489b-90b3-affa99d4073c",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211705423
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "e4006818-ef44-489b-90b3-affa99d4073c",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211705423
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "e4006818-ef44-489b-90b3-affa99d4073c",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 796.29,
+          "slowestQuery": {
+            "requestId": "e4006818-ef44-489b-90b3-affa99d4073c",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 109.78,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211705100,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211705423
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "15db2ed4-bed8-4d6d-bf92-06a998d6b338",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211704989
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "15db2ed4-bed8-4d6d-bf92-06a998d6b338",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211704989
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "15db2ed4-bed8-4d6d-bf92-06a998d6b338",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211704989
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "15db2ed4-bed8-4d6d-bf92-06a998d6b338",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 707.17,
+          "slowestQuery": {
+            "requestId": "15db2ed4-bed8-4d6d-bf92-06a998d6b338",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 112.64,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211704712,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211704989
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "ef42bb09-e28f-4b72-a588-d12d98fa4767",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondbookings.countDocuments($or,parkingSpace,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211704595
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "ef42bb09-e28f-4b72-a588-d12d98fa4767",
+          "route": "GET /api/parking/:id",
+          "shape": "reservations.countDocuments(endTime,expiresAt,parkingSpace,startTime,status,vehicleType)",
+          "repeatCount": 3,
+          "timestamp": 1787211704595
+        },
+        {
+          "type": "REPEATED_QUERY_SHAPE",
+          "requestId": "ef42bb09-e28f-4b72-a588-d12d98fa4767",
+          "route": "GET /api/parking/:id",
+          "shape": "parkfindersecondparkingspaces.findOne(_id)",
+          "repeatCount": 2,
+          "timestamp": 1787211704595
+        },
+        {
+          "type": "EXCESSIVE_QUERY_COUNT",
+          "requestId": "ef42bb09-e28f-4b72-a588-d12d98fa4767",
+          "route": "GET /api/parking/:id",
+          "queryCount": 12,
+          "totalMongoMs": 775.46,
+          "slowestQuery": {
+            "requestId": "ef42bb09-e28f-4b72-a588-d12d98fa4767",
+            "route": "GET null",
+            "collection": "parkfindersecondparkingspaces",
+            "op": "findOne",
+            "filter": {
+              "_id": "6a68ee5622f9d78832def21e"
+            },
+            "projection": {},
+            "options": {},
+            "durationMs": 122.21,
+            "docsReturned": 1,
+            "resultMeta": null,
+            "error": null,
+            "shape": "parkfindersecondparkingspaces.findOne(_id)",
+            "timestamp": 1787211704286,
+            "docsExamined": 1,
+            "indexUsed": null,
+            "indexName": null,
+            "planStage": null,
+            "classification": "SLOW"
+          },
+          "timestamp": 1787211704595
+        }
+      ]
+    },
+    "system": {
+      "generatedAt": "2026-08-20T07:42:05.899Z",
+      "eventLoopLag": {
+        "mean": 16.17,
+        "p50": 15.42,
+        "p95": 22.25,
+        "p99": 59.31,
+        "max": 120.46,
+        "min": 8.16
+      },
+      "process": {
+        "memory": {
+          "rssMB": 308.57,
+          "heapUsedMB": 224.03,
+          "heapTotalMB": 235.95,
+          "externalMB": 24.44
+        },
+        "cpu": {
+          "user": 47687000,
+          "system": 10859000
+        },
+        "uptimeSec": 253
+      },
+      "mongoPool": {
+        "configuredPoolSize": {
+          "min": null,
+          "max": null
+        },
+        "checkOutStarted": 842,
+        "checkOutFailed": 0,
+        "checkOutWaitMs": {
+          "samples": 842,
+          "avg": 60.84,
+          "p95": 468.53,
+          "max": 999.15
+        }
+      }
+    },
+    "largeResults": {
+      "generatedAt": "2026-08-20T07:42:05.902Z",
+      "largeResults": [],
+      "largeResponses": []
+    }
+  }
+}

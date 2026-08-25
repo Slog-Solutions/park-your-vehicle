@@ -1,0 +1,55 @@
+{
+  "Comment": [
+    "Additions for the EC2 INSTANCE role (the profile attached to the production boxes).",
+    "Attach alongside the AWS-managed AmazonSSMManagedInstanceCore, which the SSM agent needs.",
+    "",
+    "DELIBERATELY ABSENT: elasticloadbalancing:*. The instance must not be able to deregister",
+    "itself or its peer. ALB draining is done by the SSM Automation role, in AWS, so that",
+    "compromising the most exposed component on the box does not hand an attacker a one-call",
+    "production outage. See iam-automation-role.json.",
+    "",
+    "Replace ACCOUNT_ID, REGION and KMS_KEY_ID before applying (setup.sh does this)."
+  ],
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadProductionConfig",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter",
+        "ssm:GetParameters"
+      ],
+      "Resource": "arn:aws:ssm:REGION:ACCOUNT_ID:parameter/parkfinder/prod/*"
+    },
+    {
+      "Sid": "DecryptSecureStringParameters",
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "arn:aws:kms:REGION:ACCOUNT_ID:key/KMS_KEY_ID",
+      "Condition": {
+        "StringEquals": {
+          "kms:ViaService": "ssm.REGION.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "EcrAuthToken",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Sid": "EcrPullImages",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:BatchGetImage",
+        "ecr:GetDownloadUrlForLayer"
+      ],
+      "Resource": [
+        "arn:aws:ecr:REGION:ACCOUNT_ID:repository/parkyourvehicle-backend",
+        "arn:aws:ecr:REGION:ACCOUNT_ID:repository/parkyourvehicle-frontend"
+      ]
+    }
+  ]
+}

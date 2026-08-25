@@ -27,6 +27,11 @@ import { getCapacity } from './inventoryService.js';
 
 export const VEHICLE_TYPES = ['twoWheeler', 'fourWheeler', 'heavyWheeler'];
 
+// Exported ONLY for unit testing (see __tests__/availabilityService.resolveReserve.test.js).
+// Every existing internal caller still uses the unexported closure reference below —
+// this named export is additive and changes no runtime behavior.
+export { resolveReserve as __resolveReserveForTests };
+
 function normalizeVehicleType(vehicleType) {
   return VEHICLE_TYPES.includes(vehicleType) ? vehicleType : null;
 }
@@ -37,19 +42,29 @@ function normalizeVehicleType(vehicleType) {
 // its own. Only applies to the pre-booking number — walk-ins are meant to
 // consume the reserve, so callers booking a walk-in should ignore `reserved`
 // and use `availableForWalkIn` instead (see getAvailability below).
+//
+// `config` has THREE distinct states, and they are not interchangeable:
+//   - undefined  -> caller never resolved SystemConfig; fetch it ourselves.
+//   - null       -> caller already fetched SystemConfig and it doesn't exist.
+//                   That is a valid, real state (see backend/scripts/seedSystemConfig.js
+//                   for why an empty collection can still happen) — trust the
+//                   caller's resolution, do NOT re-fetch.
+//   - an object  -> caller already fetched it and it exists; use it as-is.
+// The previous `if (!config)` check treated `null` and `undefined` as the same
+// thing (both falsy), so a legitimately-resolved `null` — the exact case when
+// SystemConfig hasn't been seeded — silently re-triggered a fresh
+// SystemConfig.findOne() on every single call. getAvailabilityForSpaces() calls
+// this once per space *and* once per vehicle type; for a 10-item search page
+// that was ~30-40 redundant sequential queries for one HTTP request (measured:
+// 44 total Mongo queries, 37 of them this exact call, ~2.4s of pure network
+// round-trip time). Checking `=== undefined` instead of `!config` fixes that
+// without changing what happens when config genuinely is null/empty — the
+// `config ? ... : 10 / 1` fallback below is untouched.
 async function resolveReserve(parkingSpace, capacity, config) {
   if (capacity <= 1) return 0;
   let reservePercent = parkingSpace.walkInReservePercent;
   let minSlots = 1;
   if (reservePercent === null || reservePercent === undefined) {
-    // `config` can legitimately BE null (no SystemConfig document exists —
-    // true in this database) as opposed to simply never having been fetched.
-    // `if (!config)` can't tell those apart, since null is falsy — that bug
-    // made every single call re-run SystemConfig.findOne() even when the
-    // caller (getAvailabilityForSpaces) had already fetched it once and
-    // passed the (correctly empty) result down. Checking `undefined`
-    // specifically is what makes "caller already resolved this, even to
-    // null" distinguishable from "caller never fetched it, please do so."
     if (config === undefined) config = await SystemConfig.findOne();
     reservePercent = config ? config.globalWalkInReservePercent : 10;
     minSlots = config ? config.globalWalkInReserveMinSlots : 1;
@@ -87,6 +102,32 @@ function occupiedMatch({ vehicleType, start, end, excludeBookingId }) {
       },
     ],
   };
+}
+
+/**
+ * Is this vehicle already occupying/holding a slot ANYWHERE (any parking space) for a window
+ * overlapping [start, end)? Mirrors getAvailability()'s definition of "occupied" but scoped
+ * by vehicleNumber instead of parkingSpace.
+ *
+ * Used by booking.service.js and partner.service.js to enforce the rule: one vehicle can only
+ * have one active/overlapping booking at any point in time, across all parking spaces.
+ *
+ * @param {string} vehicleNumber - the plate/vehicle identifier (should be normalized before calling)
+ * @param {object} [opts]
+ * @param {Date|string} [opts.start] - window start. Omitted = "right now"
+ * @param {Date|string} [opts.end] - window end. Omitted = "right now"
+ * @param {string} [opts.excludeBookingId] - exclude this booking from the check (e.g. when
+ *   re-validating an existing booking)
+ * @returns {Promise<{_id, parkingSpace, startTime, endTime, status}|null>} the conflicting
+ *   booking document (lean), or null if no conflict.
+ */
+export async function findVehicleOverlap(vehicleNumber, { start, end, excludeBookingId } = {}) {
+  if (!vehicleNumber) return null;
+  const now = new Date();
+  return Booking.findOne({
+    vehicleNumber,
+    ...occupiedMatch({ start: start || now, end: end || now, excludeBookingId }),
+  }).select('_id parkingSpace startTime endTime status').lean();
 }
 
 /**

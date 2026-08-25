@@ -30,6 +30,8 @@ export const envSchema = z.object({
   VITE_GOOGLE_CLIENT_ID: z.string().optional(),
   VITE_BASE_URL: z.string().optional(),
   VITE_SOCKET_URL: z.string().optional(),
+  VITE_POSTHOG_KEY: z.string().optional(),
+  VITE_POSTHOG_HOST: z.string().optional(),
 });
 
 export type EnvInput = z.infer<typeof envSchema>;

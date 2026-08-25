@@ -1,0 +1,211 @@
+// controllers/parking.js
+import * as parkingService from '../services/parking.service.js';
+import * as parkingMediaService from '../services/parkingMedia.service.js';
+import * as parkingSearchService from '../services/parkingSearch.service.js';
+import * as parkingCacheService from '../services/parkingCache.service.js';
+/**
+ * Helper to make accessible photo URL from multer file object or stored filename.
+ */
+// Register Parking Space
+export const registerParkingSpace = async (req, res) => {
+  if (!req.user) {
+    return res.status(401).json({ message: 'User not authenticated' });
+  }
+
+  try {
+    const photos = await parkingMediaService.processUploadedPhotos(req);
+
+
+    const result = await parkingService.registerParkingSpace({
+      userId: req.user._id,
+      body: req.body,
+      photos,
+      protocol: req.protocol,
+      host: req.get('host')
+    });
+    
+    // Bust cache on new parking space
+    await parkingCacheService.bustParkingSearchCache();
+    
+    res.status(201).json(result);
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Error registering parking space:', error.message);
+    res.status(500).json({ message: 'Failed to register parking space', error: error.message });
+  }
+};
+
+// Get Availability
+export const getParkingSpaceAvailability = async (req, res) => {
+  const { id: spaceId } = req.params;
+
+  if (!req.user) return res.status(401).json({ message: 'User not authenticated' });
+
+  try {
+    const result = await parkingService.getParkingSpaceAvailability(spaceId);
+    res.status(200).json(result);
+  } catch (error) {
+    if (error.status === 404) {
+      return res.status(404).json({ message: error.message });
+    }
+    console.error('Error fetching availability:', error.message);
+    res.status(500).json({ message: 'Failed to fetch availability', error: error.message });
+  }
+};
+
+//  update parking space along with duration
+export const updateParkingSpace = async (req, res) => {
+  try {
+    const newPhotos = await parkingMediaService.processUploadedPhotos(req);
+
+    const updatedObj = await parkingService.updateParkingSpace({
+      id: req.params.id,
+      user: req.user,
+      body: req.body,
+      newPhotos,
+      protocol: req.protocol,
+      host: req.get('host')
+    });
+
+    // Bust cache on update
+    await parkingCacheService.bustParkingSearchCache();
+
+    res.json(updatedObj);
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error(error);
+    res.status(500).json({ message: 'Failed to update parking space' });
+  }
+};
+
+// Set Online Status
+export const setOnlineStatus = async (req, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ message: 'Not authorized, user missing' });
+
+    const { isOnline } = req.body;
+    if (typeof isOnline !== 'boolean') {
+      return res.status(400).json({ message: 'isOnline must be boolean' });
+    }
+
+    const id = req.params.id;
+    const protocol = req.protocol;
+    const host = req.get('host');
+
+    const result = await parkingService.setOnlineStatus({ id, user: req.user, isOnline, protocol, host });
+    
+    // Bust cache on status change
+    await parkingCacheService.bustParkingSearchCache();
+
+    return res.json(result);
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Error setting online status', error);
+    return res.status(500).json({ message: 'Failed to set online status' });
+  }
+};
+
+// Delete Parking Space (Soft Delete)
+export const deleteParkingSpace = async (req, res) => {
+  try {
+    const result = await parkingService.deleteParkingSpace({
+      id: req.params.id,
+      user: req.user
+    });
+
+    // Bust cache on delete
+    await parkingCacheService.bustParkingSearchCache();
+
+    res.json(result);
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error(error);
+    res.status(500).json({ message: 'Failed to delete parking space' });
+  }
+};
+
+// Get All Parking Spaces (with optional geo + time filter)
+export const getParkingSpaces = async (req, res) => {
+  try {
+    const results = await parkingCacheService.getParkingSpacesCached({
+      query: req.query,
+      protocol: req.protocol,
+      host: req.get('host')
+    });
+    res.json(results);
+  } catch (err) {
+    if (err.status) {
+      return res.status(err.status).json({ message: err.message });
+    }
+    console.error('[getParkingSpaces] error:', err);
+    res.status(500).json({ message: 'Failed to fetch parking spaces', error: err.message });
+  }
+};
+
+// Get Single Parking Space
+export const getParkingSpaceById = async (req, res) => {
+  try {
+    const obj = await parkingService.getParkingSpaceById({
+      id: req.params.id,
+      protocol: req.protocol,
+      host: req.get('host')
+    });
+    res.json(obj);
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Failed to get parking space', error: error.message });
+  }
+};
+
+// Get My Parking Spaces
+export const getMyParkingSpaces = async (req, res) => {
+  try {
+    const result = await parkingService.getMyParkingSpaces({
+      user: req.user,
+      query: req.query,
+      protocol: req.protocol,
+      host: req.get('host')
+    });
+    res.json(result);
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error(error);
+    res.status(500).json({ message: 'Failed to get your parking spaces' });
+  }
+};
+
+export const updateParkingSlots = async (req, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ message: 'Not authorized, user missing' });
+
+    const { totalSpots } = req.body;
+    if (typeof totalSpots !== 'number' || totalSpots < 1) {
+      return res.status(400).json({ message: 'totalSpots must be a number greater than 0' });
+    }
+
+    const id = req.params.id;
+    const protocol = req.protocol;
+    const host = req.get('host');
+
+    const result = await parkingService.updateParkingSlots({ id, user: req.user, totalSpots, protocol, host });
+    return res.json(result);
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Error updating parking slots', error);
+    return res.status(500).json({ message: 'Failed to update parking slots' });
+  }
+};

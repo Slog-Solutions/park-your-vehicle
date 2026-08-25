@@ -54,6 +54,12 @@ COPY nginx.conf /etc/nginx/conf.d/app.conf
 # Copy built static files from builder stage
 COPY --from=builder /app/dist /usr/share/nginx/html
 
+# Fail the BUILD on a bad nginx config instead of discovering it in production.
+# Worth the extra layer: nginx.conf carries the resolver/variable-upstream setup
+# that the rolling deploy depends on, and a syntax error there would otherwise
+# only surface as a container that refuses to start mid-rollout.
+RUN nginx -t
+
 # Nginx runs on 80
 EXPOSE 80
 

@@ -1,5 +1,6 @@
 // index.js
 // ------------------------------
+import 'dotenv/config';
 // Node built-ins
 import http from 'http';
 import path from 'path';
@@ -19,16 +20,30 @@ import multer from 'multer';
 
 // Config & DB
 import connectDB from './config/db.js';
-import { validateEnv } from './config/envValidation.js';
+// import { validateEnv } from './config/envValidation.js'; // Removed in merge - dev feature
 import { connectRedis } from './config/redis.js';
 import { swaggerSpec } from './swagger.js';
 
 // Cron jobs
-import { startBookingReminderCron, startBbpsSyncCron, startRechargeSyncCron } from './cronjob.js';
-import { startOrphanPaymentWorker } from './worker/orphanPaymentWorker.js';
+import { startBookingReminderCron, startBbpsSyncCron, startRechargeSyncCron } from './jobs/index.js';
+import { startOrphanPaymentWorker } from './workers/orphanPaymentWorker.js';
+import { startAbandonedBookingWorker } from './workers/abandonedBookingWorker.js';
 
 // Middleware
-import { protect } from './middleware/auth.js';
+import { protect } from './middlewares/auth.js';
+import { notFoundHandler, errorHandler } from './middlewares/error.middleware.js';
+import { performanceProfiler } from './middlewares/performanceProfiler.js';
+
+// DEV-only performance/observability layer — see backend/instrumentation/.
+// No-ops entirely when PERF_CONFIG.enabled is false (always false in
+// production). Does not alter business logic or API responses.
+import {
+  setupInstrumentation,
+  attachInstrumentationPostConnect,
+  PERF_CONFIG,
+  debugPerformanceRoutes,
+  metricsHandler,
+} from './instrumentation/index.js';
 
 // Models used by socket handlers
 import ParkfindersecondParkingSpace from './models/ParkingSpace.js';
@@ -36,65 +51,65 @@ import ParkFinderSecondUser from './models/User.js';
 import { Message } from './models/Message.js';
 
 // Routes
-import authRoutes from './routes/auth.js';
-import kycRoutes from './routes/kyc.js';
-import parkingRoutes from './routes/parking.js';
-import bookingRoutes from './routes/booking.js';
-import paymentRoutes from './routes/payment.js';
-import adminRoutes from './routes/admin.js';
-import userTokensRouter from './routes/userTokenRoutes.js';
-import captainRoutes from './routes/captain.js';
-import policeRoutes from './routes/police.js';
-import ratingRoutes from './routes/ratings.js';
-import dashboardRoutes from './routes/dashboard.js';
-import sellerToBuyerRatingRoutes from './routes/sellerToBuyerRatingRoutes.js';
-import partnerRoutes from './routes/partner.js';
+import authRoutes from './routes/auth.routes.js';
+import kycRoutes from './routes/kyc.routes.js';
+import parkingRoutes from './routes/parking.routes.js';
+import bookingRoutes from './routes/booking.routes.js';
+import paymentRoutes from './routes/payment.routes.js';
+import adminRoutes from './routes/admin.routes.js';
+import userTokensRouter from './routes/userToken.routes.js';
+import captainRoutes from './routes/captain.routes.js';
+import policeRoutes from './routes/police.routes.js';
+import ratingRoutes from './routes/ratings.routes.js';
+import dashboardRoutes from './routes/dashboard.routes.js';
+import sellerToBuyerRatingRoutes from './routes/sellerToBuyerRating.routes.js';
+import partnerRoutes from './routes/partner.routes.js';
 import payoutRoutes from './routes/payout.routes.js';
-import kwikBbpsRoutes from './routes/kwikBbps.js';
+import kwikBbpsRoutes from './routes/kwikBbps.routes.js';
 import bbpsRoutes from './routes/bbps.routes.js';
 import rechargeRoutes from './routes/recharge.routes.js';
-import supportRoutes from './routes/support.js';
+import supportRoutes from './routes/support.routes.js';
 import couponRoutes from './routes/coupon.routes.js';
-import recommendationsRoutes from './routes/recommendations.js';
+import recommendationsRoutes from './routes/recommendations.routes.js';
 import hireCaptain from './routes/captain.routes.js';
-import statsRoutes from './routes/stats.js';
-import bannerRoutes from './routes/bannere.route.js';
+import statsRoutes from './routes/stats.routes.js';
+import bannerRoutes from './routes/banner.routes.js';
 import statePricingRoutes from './routes/statePricing.routes.js';
-import sellerTerms from './routes/sellerTerm.js';
-import userTerms from './routes/userTerm.js';
-import partnershipBanner from './routes/partnershipBanner.route.js';
+import sellerTerms from './routes/sellerTerm.routes.js';
+import userTerms from './routes/userTerm.routes.js';
+import partnershipBanner from './routes/partnershipBanner.routes.js';
 import termsConditionsRoutes from './routes/termsConditions.routes.js';
 
 // Chat support routes
-import ticketRoutes from './modules/chatsupport/ticket/ticket.routes.js';
-import chatRoutes from './modules/chatsupport/chat/chat.routes.js';
-import voiceRoutes from './modules/chatsupport/voice/voice.routes.js';
-import aiRoutes from './modules/chatsupport/ai/ai.routes.js';
-import exotelWebhook from './modules/chatsupport/voice/voice.webhook.js';
-import supportContextRoutes from './modules/chatsupport/supportContext.routes.js';
-import { handleIncomingMessage } from './modules/chatsupport/chat/chat.service.js';
+import ticketRoutes from './routes/ticket.routes.js';
+import chatRoutes from './routes/chat.routes.js';
+import voiceRoutes from './routes/voice.routes.js';
+import aiRoutes from './routes/ai.routes.js';
+import exotelWebhook from './controllers/voiceWebhook.controller.js';
+import supportContextRoutes from './routes/supportContext.routes.js';
+import { handleIncomingMessage } from './services/chat.service.js';
 
 // Booking chat
-import bookingChatRoutes from './modules/bookingchat/bookingChat.routes.js';
+import bookingChatRoutes from './routes/bookingChat.routes.js';
 import {
   buildBookingChatRoom,
   createBookingChatMessage,
   ensureBookingChat,
   markBookingChatRead,
   resolveBookingChatAccess,
-} from './modules/bookingchat/bookingChat.service.js';
+} from './services/bookingChat.service.js';
 
 // ------------------------------
 // Environment
 dotenv.config();
-validateEnv();
+// validateEnv(); // Removed in merge - dev feature
 
-// Global process safeguards — never crash silently
+// Global process safeguards â€” never crash silently
 process.on('unhandledRejection', (reason, promise) => {
-  console.error('⚠️ Unhandled Promise Rejection at:', promise, 'reason:', reason);
+  console.error('âš ï¸ Unhandled Promise Rejection at:', promise, 'reason:', reason);
 });
 process.on('uncaughtException', (err) => {
-  console.error('💥 Uncaught Exception thrown:', err);
+  console.error('ðŸ’¥ Uncaught Exception thrown:', err);
 });
 
 if (!process.env.MONGODB_URI) {
@@ -109,8 +124,15 @@ try {
   console.error('[Startup] connectDB error:', err);
 }
 
-// Redis — optional, won't crash server if unavailable
+// Redis â€” optional, won't crash server if unavailable
 connectRedis().catch(() => { });
+
+// ------------------------------
+// Performance/observability instrumentation (DEV only — see backend/instrumentation/).
+// Patches Mongoose's Query/Aggregate exec() and starts the event-loop monitor.
+// No-op when PERF_CONFIG.enabled is false (always false in production).
+setupInstrumentation();
+mongoose.connection.once('connected', () => attachInstrumentationPostConnect());
 
 // ------------------------------
 // Allowed CORS origins
@@ -130,10 +152,16 @@ const AllowedOrigin = [
 // App + HTTP server + Socket.IO
 const app = express();
 
+// Performance profiler — mounted first so "total request duration" covers the
+// full middleware chain (CORS, body parsing, rate limiting, etc.), not just
+// route handler time. No-op when profiling is disabled. See Part 1 of the
+// instrumentation spec / backend/middlewares/performanceProfiler.js.
+app.use(performanceProfiler);
+
 // Trust the first proxy hop (ALB / Nginx) so client IPs and rate limiting work correctly
 app.set('trust proxy', 1);
 
-// Security headers (CSP disabled — API serves cross-origin frontend + Swagger)
+// Security headers (CSP disabled â€” API serves cross-origin frontend + Swagger)
 app.use(helmet({ contentSecurityPolicy: false }));
 
 const server = http.createServer(app);
@@ -154,7 +182,7 @@ global.io = io;
 app.use(
   cors({
     origin: (origin, cb) => {
-      // Only true when docker-compose.dev.yml's NODE_ENV: development is set —
+      // Only true when docker-compose.dev.yml's NODE_ENV: development is set â€”
       // prod's compose file never sets NODE_ENV, so this is undefined there
       // and this branch never applies to production. Dev VPS IPs/ports change
       // across redeploys/devices; re-editing FRONTEND_URL every time isn't
@@ -219,6 +247,43 @@ const healthCheckHandler = (req, res) => {
 
 app.get('/health', healthCheckHandler);
 app.get('/api/health', healthCheckHandler);
+
+// Deep readiness probe â€” this one is allowed to FAIL.
+//
+// /health above always returns 200, which makes it useless as a deploy gate: a
+// container booted with a wrong MONGODB_URI, an empty env file, or bad
+// credentials still answers 200 and rolls happily onto the second instance.
+// The rolling deploy (SSM Automation) and the container HEALTHCHECK gate on
+// THIS endpoint instead, so a bad config fails the rollout on instance 1 and
+// leaves instance 2 serving the previous config.
+//
+// Keep /health shallow â€” the ALB uses it for liveness, and a strict dependency
+// check there would turn a transient Mongo blip into a full outage.
+const readinessHandler = (req, res) => {
+  const mongoConnected = mongoose.connection.readyState === 1;
+  const ready = mongoConnected;
+  res.status(ready ? 200 : 503).json({
+    ready,
+    mongoConnected,
+    env: process.env.NODE_ENV || 'development',
+    time: new Date().toISOString(),
+  });
+};
+
+app.get('/health/ready', readinessHandler);
+app.get('/api/health/ready', readinessHandler);
+
+// ------------------------------
+// DEV-only performance debug endpoints (Part 12) + optional Prometheus
+// /metrics (prom-client). Both hard-gated to non-production in
+// instrumentation/config.js — never registered/reachable in prod even if
+// PERF_DEBUG_ROUTES is accidentally left true.
+if (PERF_CONFIG.debugRoutesEnabled) {
+  app.use('/api/debug/performance', debugPerformanceRoutes);
+}
+if (PERF_CONFIG.metricsEnabled) {
+  app.get('/metrics', metricsHandler);
+}
 
 // ------------------------------
 // Routes
@@ -380,7 +445,7 @@ io.on('connection', (socket) => {
     socket.leave(`kwik-bbps-order:${orderId}`);
   });
 
-  // ── Support Chat Socket Handlers ─────────────────────────────────────────
+  // â”€â”€ Support Chat Socket Handlers 
   const socketUserId = socket.handshake.auth?.userId;
   const socketUserName = socket.handshake.auth?.name || 'User';
   const socketUserRole = socket.handshake.auth?.role || 'buyer';
@@ -430,7 +495,7 @@ io.on('connection', (socket) => {
       isTyping,
     });
   });
-  // ── End Support Chat ──────────────────────────────────────────────────────
+  // â”€â”€ End Support Chat â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   // Booking chat events for buyer <-> seller conversation after payment.
   socket.on('join_booking_chat', async ({ bookingId }) => {
@@ -507,34 +572,16 @@ io.on('connection', (socket) => {
 
 // ------------------------------
 // 404 handler
-app.use((req, res, next) => {
-  if (req.path === '/' || req.path === '') {
-    return res.status(200).send(
-      `<div style="font-family: system-ui, Arial; padding: 24px">
-        <h2>ParkYourVehicle backend is running ✅</h2>
-        <p>Open <a href="/api-docs">/api-docs</a> for Swagger UI.</p>
-      </div>`
-    );
-  }
-  return res.status(404).json({ message: 'Not Found', path: req.path });
-});
+app.use(notFoundHandler);
 
 // Centralized error handler
-// eslint-disable-next-line no-unused-vars
-app.use((err, req, res, next) => {
-  console.error('[Error Handler]', err.message || err);
-  const status = err.status || 500;
-  res.status(status).json({
-    message: err.message || 'Server Error',
-    status,
-  });
-});
+app.use(errorHandler);
 
 // ------------------------------
 // Server start
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {
-  console.log(`🚀 Server running on port ${PORT}`);
+  console.log(` Server running on port ${PORT}`);
 });
 
 // ------------------------------
@@ -561,4 +608,10 @@ try {
   startOrphanPaymentWorker();
 } catch (e) {
   console.error('[Cron] Failed to start orphan payment worker:', e.message);
+}
+
+try {
+  startAbandonedBookingWorker();
+} catch (e) {
+  console.error('[Cron] Failed to start abandoned booking worker:', e.message);
 }

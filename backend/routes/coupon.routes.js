@@ -1,5 +1,5 @@
 import express from 'express'
-import { protect } from '../middleware/auth.js'
+import { protect } from '../middlewares/auth.js'
 import { applyCoupon, createCoupon, deleteCoupon, getAvailableCoupons, getCoupon, toggleCouponStatus, updateCoupon } from '../controllers/coupon.controller.js'
 
 const router = express.Router()

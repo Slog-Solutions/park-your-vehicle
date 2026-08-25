@@ -11,6 +11,37 @@ if (!envCheck.success) {
   console.warn('[env] Some environment variables are missing or invalid — related features may not work:', envCheck.error.issues);
 }
 
+// --- CONSOLE FILTER (Mute Razorpay & Juspay noise) ---
+const originalWarn = console.warn;
+const originalError = console.error;
+
+const mutedKeywords = [
+  "juspay",
+  "razorpay",
+  "loopback",
+  "permissions policy violation",
+  "request-id",
+  "x-rtb-fingerprint-id",
+  "unsafe header",
+  "ERR_CONNECTION_REFUSED",
+  "ERR_FAILED",
+  "accelerometer",
+  "deviceorientation"
+];
+
+console.warn = function (...args) {
+  const msg = args.map(a => String(a)).join(" ").toLowerCase();
+  if (mutedKeywords.some(kw => msg.includes(kw))) return;
+  originalWarn.apply(console, args);
+};
+
+console.error = function (...args) {
+  const msg = args.map(a => String(a)).join(" ").toLowerCase();
+  if (mutedKeywords.some(kw => msg.includes(kw))) return;
+  originalError.apply(console, args);
+};
+// ---------------------------------------------------
+
 import App from './App.tsx';
 import './index.css';
 
