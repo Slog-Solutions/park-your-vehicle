@@ -929,7 +929,19 @@ export const getTransactionDetailsReport = async ({
               totalGSTOnPlatform: { $sum: { $ifNull: ['$financialBreakdown.gstOnPlatformFees', 0] } },
               totalGSTOnParking: { $sum: { $ifNull: ['$financialBreakdown.gstOnParkingRevenue', 0] } },
               totalGSTOnCommission: { $sum: { $ifNull: ['$financialBreakdown.gstOnCommission', 0] } },
-              totalDiscount: { $sum: { $ifNull: ['$financialBreakdown.discountAmount', 0] } },
+              // Matches the row-level "Discount ₹" column exactly (which
+              // displays discountAmount + couponDiscount combined) — this
+              // previously summed discountAmount alone, so this total would
+              // silently disagree with its own column whenever couponDiscount
+              // was non-zero.
+              totalDiscount: {
+                $sum: {
+                  $add: [
+                    { $ifNull: ['$financialBreakdown.discountAmount', 0] },
+                    { $ifNull: ['$financialBreakdown.couponDiscount', 0] },
+                  ],
+                },
+              },
               totalRefund: { $sum: REFUND_AMOUNT_EXPR },
               totalVendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
               transactionCount: { $sum: 1 },

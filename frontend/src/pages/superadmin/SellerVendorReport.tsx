@@ -421,6 +421,27 @@ const SellerVendorReport: React.FC = () => {
           sortField={filters.sortField}
           sortOrder={filters.sortOrder}
           onSortChange={(field, order) => setFilters((prev) => ({ ...prev, sortField: field || 'totalCustomerPaid', sortOrder: order, page: 1 }))}
+          footerLabel={`Grand Total — all ${totalCount} filtered vendor${totalCount === 1 ? '' : 's'}`}
+          footerCell={(col) => {
+            switch (col.header) {
+              case 'Total Collected ₹':
+                return `₹${(grandTotals.totalCustomerPaid || 0).toFixed(2)}`;
+              case 'Net Collected ₹':
+                return `₹${(grandTotals.totalNetCustomerPaid || 0).toFixed(2)}`;
+              case 'Commission ₹':
+                return `₹${(grandTotals.totalCommission || 0).toFixed(2)}`;
+              case 'Refunded ₹':
+                return (grandTotals.totalRefundAmount || 0) > 0
+                  ? <span className="text-rose-600">−₹{grandTotals.totalRefundAmount!.toFixed(2)}</span>
+                  : '-';
+              case 'Platform Earning ₹':
+                return <span className="text-blue-700">₹{(grandTotals.totalPlatformEarning || 0).toFixed(2)}</span>;
+              case 'Vendor Earning ₹':
+                return `₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`;
+              default:
+                return null;
+            }
+          }}
         />
       </div>
     );
@@ -581,6 +602,27 @@ const SellerVendorReport: React.FC = () => {
           sortField={filters.sortField}
           sortOrder={filters.sortOrder}
           onSortChange={(field, order) => setFilters((prev) => ({ ...prev, sortField: field || 'totalCustomerPaid', sortOrder: order, page: 1 }))}
+          footerLabel={`Grand Total — all ${totalCount} filtered space${totalCount === 1 ? '' : 's'}`}
+          footerCell={(col) => {
+            switch (col.header) {
+              case 'Total Collected ₹':
+                return `₹${(grandTotals.totalCustomerPaid || 0).toFixed(2)}`;
+              case 'Net Collected ₹':
+                return `₹${(grandTotals.totalNetCustomerPaid || 0).toFixed(2)}`;
+              case 'Commission ₹':
+                return `₹${(grandTotals.totalCommission || 0).toFixed(2)}`;
+              case 'Refunded ₹':
+                return (grandTotals.totalRefundAmount || 0) > 0
+                  ? <span className="text-rose-600">−₹{grandTotals.totalRefundAmount!.toFixed(2)}</span>
+                  : '-';
+              case 'Platform Earning ₹':
+                return <span className="text-blue-700">₹{(grandTotals.totalPlatformEarning || 0).toFixed(2)}</span>;
+              case 'Vendor Earning ₹':
+                return `₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`;
+              default:
+                return null;
+            }
+          }}
         />
       </div>
     );
@@ -1042,6 +1084,45 @@ const SellerVendorReport: React.FC = () => {
           sortField={filters.sortField}
           sortOrder={filters.sortOrder}
           onSortChange={(field, order) => setFilters((prev) => ({ ...prev, sortField: field || 'createdAt', sortOrder: order, page: 1 }))}
+          footerLabel={`Grand Total — all ${totalCount} filtered record${totalCount === 1 ? '' : 's'} (not just this page)`}
+          footerCell={(col) => {
+            // Matched by header text, not accessorKey — two hidden GST
+            // sub-columns ("GST on Platform ₹" / "GST on Commission ₹")
+            // share the accessorKey 'gstOnPlatformFees'/'gstOnCommission'
+            // with other columns, so accessorKey alone can't disambiguate.
+            switch (col.header) {
+              case 'Total Paid ₹':
+                return `₹${(grandTotals.totalCustomerPaid || 0).toFixed(2)}`;
+              case 'Net Collected ₹':
+                return `₹${(grandTotals.totalNetCustomerPaid || 0).toFixed(2)}`;
+              case 'Parking Price ₹':
+                return `₹${(grandTotals.totalParkingRevenue || 0).toFixed(2)}`;
+              case 'Commission ₹':
+                return `₹${(grandTotals.totalCommission || 0).toFixed(2)}`;
+              case 'Convenience Fee ₹':
+                return `₹${(grandTotals.totalConvenienceFee || 0).toFixed(2)}`;
+              case 'Handling Fee ₹':
+                return `₹${(grandTotals.totalHandlingFee || 0).toFixed(2)}`;
+              case 'GST (Total) ₹':
+                return `₹${(grandTotals.totalGST || 0).toFixed(2)}`;
+              case 'Discount ₹':
+                return `₹${(grandTotals.totalDiscount || 0).toFixed(2)}`;
+              case 'Refund ₹':
+                return (grandTotals.totalRefund || 0) > 0
+                  ? <span className="text-rose-600">−₹{grandTotals.totalRefund!.toFixed(2)}</span>
+                  : '-';
+              case 'Platform Earning ₹':
+                return <span className="text-blue-700">₹{(grandTotals.totalPlatformEarning || 0).toFixed(2)}</span>;
+              case 'Vendor Earning ₹':
+                return `₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`;
+              // GST-on-platform/parking/commission split and per-booking
+              // text columns (Customer, Vehicle, Status, ...) have no
+              // meaningful single total — left blank rather than showing
+              // a misleading ₹0.
+              default:
+                return null;
+            }
+          }}
         />
       </div>
     );

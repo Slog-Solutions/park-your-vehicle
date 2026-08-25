@@ -314,8 +314,14 @@ export const exportTransactionReportExcel = async (req, res) => {
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="seller-vendor-report-${Date.now()}.xlsx"`);
 
-    // Write workbook to response
-    xlsx.write(workbook, { bookType: 'xlsx', type: 'stream', stream: res });
+    // SheetJS (the 'xlsx' package) has no `type: 'stream'` — its valid `type`
+    // values are 'base64' | 'binary' | 'buffer' | 'file' | 'array' | 'string'
+    // (see node_modules/xlsx/types/index.d.ts). Passing 'stream' silently
+    // failed inside xlsx.write() and the export 500'd every time, since the
+    // ExcelJS → xlsx migration. Build an in-memory buffer and send it —
+    // export files are capped at 20,000 rows, so buffering is fine.
+    const buffer = xlsx.write(workbook, { bookType: 'xlsx', type: 'buffer' });
+    res.end(buffer);
   } catch (error) {
     console.error('exportTransactionReportExcel error:', error);
     return res.status(500).json({
