@@ -1826,7 +1826,30 @@ export const previewFee = async (req, res) => {
   }
 };
 
+// Temporary diagnostic wrapper — logs how long each of the 8 parallel
+// queries in getAdminPayments actually takes. Every fix so far (index,
+// bounded analytics window, skipping the dropdown queries past page 1)
+// was reasoned about without a single real number from this endpoint;
+// this replaces guessing with a per-query breakdown in the server log so
+// the next slow request tells us exactly which query is the cost, rather
+// than which one we assume it is. Safe to remove once the real culprit is
+// identified and fixed — it only logs, never changes query behavior.
+const timed = (label, promise) => {
+  const start = Date.now();
+  return Promise.resolve(promise).then(
+    (result) => {
+      console.log(`[getAdminPayments] ${label}: ${Date.now() - start}ms`);
+      return result;
+    },
+    (err) => {
+      console.log(`[getAdminPayments] ${label}: FAILED after ${Date.now() - start}ms — ${err.message}`);
+      throw err;
+    }
+  );
+};
+
 export const getAdminPayments = async (req, res) => {
+  const requestStart = Date.now();
   try {
     const {
       page = 1,
@@ -1981,7 +2004,7 @@ export const getAdminPayments = async (req, res) => {
       // already correctly inferred and zeroed it. Converted to an
       // aggregation using the exact same shared expressions so every
       // report/ledger in the app reads these numbers identically.
-      Booking.aggregate([
+      timed('1-payments-list', Booking.aggregate([
         { $match: filter },
         { $sort: { createdAt: -1 } },
         { $skip: skip },
@@ -2034,13 +2057,13 @@ export const getAdminPayments = async (req, res) => {
             platformEarning: { $round: [PLATFORM_EARNING_EXPR, 2] },
           },
         },
-      ]),
+      ])),
 
       // 2️⃣ Total count matching filter
-      Booking.countDocuments(filter),
+      timed('2-count', Booking.countDocuments(filter)),
 
       // 3️⃣ Stats (Today, Week, Month, Total across all paid bookings)
-      Booking.aggregate([
+      timed('3-stats', Booking.aggregate([
         { $match: { paymentStatus: "paid" } },
         {
           $facet: {
@@ -2083,10 +2106,10 @@ export const getAdminPayments = async (req, res) => {
             ]
           }
         }
-      ]),
+      ])),
 
       // 4️⃣ Global analytics
-      Booking.aggregate([
+      timed('4-analytics', Booking.aggregate([
         { $match: { ...analyticsFilter, paymentStatus: "paid" } },
         {
           $group: {
@@ -2112,10 +2135,10 @@ export const getAdminPayments = async (req, res) => {
           }
         },
         { $sort: { "_id.year": -1 } }
-      ]),
+      ])),
 
       // 5️⃣ Filtered Summary (Always computed for active filter!)
-      Booking.aggregate([
+      timed('5-summary', Booking.aggregate([
         { $match: analyticsFilter },
         {
           $group: {
@@ -2149,10 +2172,10 @@ export const getAdminPayments = async (req, res) => {
             totalTransactions: { $sum: 1 }
           }
         }
-      ]),
+      ])),
 
       // 6️⃣ Filtered Revenue Graph (Always computed for active filter!)
-      Booking.aggregate([
+      timed('6-revenue-graph', Booking.aggregate([
         {
           $match: {
             ...analyticsFilter,
@@ -2183,7 +2206,7 @@ export const getAdminPayments = async (req, res) => {
             "_id.day": 1
           }
         }
-      ]),
+      ])),
 
       // 7️⃣ All Parking Spaces for filter selector — static reference data
       // for a dropdown, unrelated to any filter or page. Was refetched on
@@ -2193,14 +2216,16 @@ export const getAdminPayments = async (req, res) => {
       // key is absent/null, so the dropdown correctly keeps whatever it
       // loaded on page 1 instead of being wiped on page 2+.
       Number(page) === 1
-        ? ParkingSpace.find({}).select("title address city").limit(150).lean()
+        ? timed('7-all-parking-spaces', ParkingSpace.find({}).select("title address city").limit(150).lean())
         : Promise.resolve(null),
 
       // 8️⃣ All Users for filter selector — same reasoning as #7.
       Number(page) === 1
-        ? User.find({}).select("name email phone").limit(150).lean()
+        ? timed('8-all-users', User.find({}).select("name email phone").limit(150).lean())
         : Promise.resolve(null)
     ]);
+
+    console.log(`[getAdminPayments] TOTAL wall time: ${Date.now() - requestStart}ms`);
 
     // ✅ Format stats
     const s = stats[0] || {};
