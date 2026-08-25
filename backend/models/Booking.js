@@ -457,6 +457,11 @@ bookingSchema.index({
 });
 
 bookingSchema.index({
+  user: 1,
+  createdAt: -1,
+});
+
+bookingSchema.index({
   parkingSpace: 1,
   startTime: -1,
 });
