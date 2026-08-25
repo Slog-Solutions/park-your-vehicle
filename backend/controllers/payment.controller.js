@@ -1981,231 +1981,213 @@ export const getAdminPayments = async (req, res) => {
       filter.$or = orConditions;
     }
 
-    // 🔥 PARALLEL EXECUTION
+    // Diagnosed live: 967 documents in this collection, yet a bare
+    // findOne({}) on an already-warm connection still took ~1s, three
+    // times in a row with zero improvement. That's not query cost — it's
+    // flat network round-trip time to the Atlas cluster, paid on EVERY
+    // separate operation regardless of what it computes. This endpoint
+    // made 6 separate round trips against this one collection (payments,
+    // count, stats, analytics, summary, revenueGraph) — at ~1s floor
+    // each, that alone explains multi-second responses no index or date
+    // bound was going to fix. Consolidated into ONE `$facet` aggregation
+    // so it's one round trip instead of six. (`$facet` cannot nest another
+    // `$facet`, so the old today/week/month/total sub-facets under "stats"
+    // are now one flat $group with $cond-conditional sums instead — same
+    // 4 numbers, just not nested.) #7/#8 stay separate below — different
+    // collections (ParkingSpace/User) can't join this facet.
+    const todayStart = new Date(new Date().setHours(0, 0, 0, 0));
+    const weekStart = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+
     const [
-      payments,
-      total,
-      stats,
-      analytics,
-      summaryResult,
-      revenueGraph,
+      [combined],
       allParkingSpaces,
       allUsers
     ] = await Promise.all([
 
-      // 1️⃣ Payments list
-      // Was a plain .find().populate().lean() — that returns each booking's
-      // RAW financialBreakdown/refund fields with no correction, which is
-      // how this ledger and the Seller & Vendor Reports page ended up
-      // disagreeing on the same booking: a refunded booking with
-      // financialBreakdown never written (an old, pre-fix refund path)
-      // showed a "Refunded" badge here with full un-zeroed totalPrice and
-      // no refund amount anywhere, while the other page's aggregation
-      // already correctly inferred and zeroed it. Converted to an
-      // aggregation using the exact same shared expressions so every
-      // report/ledger in the app reads these numbers identically.
-      timed('1-payments-list', Booking.aggregate([
-        { $match: filter },
-        { $sort: { createdAt: -1 } },
-        { $skip: skip },
-        { $limit: Number(limit) },
+      timed('combined-facet', Booking.aggregate([
         {
-          $lookup: {
-            from: User.collection.name,
-            let: { uid: '$user' },
-            pipeline: [
-              { $match: { $expr: { $eq: ['$_id', '$$uid'] } } },
-              { $project: { name: 1, email: 1, phone: 1 } },
-            ],
-            as: 'user',
-          },
-        },
-        { $unwind: { path: '$user', preserveNullAndEmptyArrays: true } },
-        {
-          $lookup: {
-            from: ParkingSpace.collection.name,
-            let: { psId: '$parkingSpace' },
-            pipeline: [
-              { $match: { $expr: { $eq: ['$_id', '$$psId'] } } },
+          $facet: {
+            // 1️⃣ Payments list. Was a plain .find().populate().lean() —
+            // that returns each booking's RAW financialBreakdown/refund
+            // fields with no correction, which is how this ledger and the
+            // Seller & Vendor Reports page ended up disagreeing on the
+            // same booking. Now uses the same shared refund-resolution
+            // expressions every report in the app reads.
+            payments: [
+              { $match: filter },
+              { $sort: { createdAt: -1 } },
+              { $skip: skip },
+              { $limit: Number(limit) },
               {
                 $lookup: {
                   from: User.collection.name,
-                  let: { ownerId: '$owner' },
+                  let: { uid: '$user' },
                   pipeline: [
-                    { $match: { $expr: { $eq: ['$_id', '$$ownerId'] } } },
-                    { $project: { name: 1, email: 1 } },
+                    { $match: { $expr: { $eq: ['$_id', '$$uid'] } } },
+                    { $project: { name: 1, email: 1, phone: 1 } },
                   ],
-                  as: 'owner',
+                  as: 'user',
                 },
               },
-              { $unwind: { path: '$owner', preserveNullAndEmptyArrays: true } },
-              { $project: { title: 1, address: 1, city: 1, owner: 1 } },
+              { $unwind: { path: '$user', preserveNullAndEmptyArrays: true } },
+              {
+                $lookup: {
+                  from: ParkingSpace.collection.name,
+                  let: { psId: '$parkingSpace' },
+                  pipeline: [
+                    { $match: { $expr: { $eq: ['$_id', '$$psId'] } } },
+                    {
+                      $lookup: {
+                        from: User.collection.name,
+                        let: { ownerId: '$owner' },
+                        pipeline: [
+                          { $match: { $expr: { $eq: ['$_id', '$$ownerId'] } } },
+                          { $project: { name: 1, email: 1 } },
+                        ],
+                        as: 'owner',
+                      },
+                    },
+                    { $unwind: { path: '$owner', preserveNullAndEmptyArrays: true } },
+                    { $project: { title: 1, address: 1, city: 1, owner: 1 } },
+                  ],
+                  as: 'parkingSpace',
+                },
+              },
+              { $unwind: { path: '$parkingSpace', preserveNullAndEmptyArrays: true } },
+              {
+                $addFields: {
+                  netCustomerPaid: { $round: [NET_CUSTOMER_PAID_EXPR, 2] },
+                  resolvedRefundAmount: { $round: [REFUND_AMOUNT_EXPR, 2] },
+                  resolvedCommission: { $round: [zeroIfRefunded('$financialBreakdown.platformCommission'), 2] },
+                  resolvedVendorEarning: { $round: [zeroIfRefunded('$financialBreakdown.vendorNetEarning'), 2] },
+                  platformEarning: { $round: [PLATFORM_EARNING_EXPR, 2] },
+                },
+              },
             ],
-            as: 'parkingSpace',
+
+            // 2️⃣ Total count matching filter
+            totalCount: [
+              { $match: filter },
+              { $count: 'count' },
+            ],
+
+            // 3️⃣ Stats (Today, Week, Month, Total across all paid bookings)
+            stats: [
+              { $match: { paymentStatus: "paid" } },
+              {
+                $group: {
+                  _id: null,
+                  today: { $sum: { $cond: [{ $gte: ["$createdAt", todayStart] }, "$totalPrice", 0] } },
+                  week: { $sum: { $cond: [{ $gte: ["$createdAt", weekStart] }, "$totalPrice", 0] } },
+                  month: { $sum: { $cond: [{ $gte: ["$createdAt", monthStart] }, "$totalPrice", 0] } },
+                  total: { $sum: "$totalPrice" },
+                },
+              },
+            ],
+
+            // 4️⃣ Global analytics
+            analytics: [
+              { $match: { ...analyticsFilter, paymentStatus: "paid" } },
+              {
+                $group: {
+                  _id:
+                    type === "daily"
+                      ? {
+                          day: { $dayOfMonth: "$createdAt" },
+                          month: { $month: "$createdAt" },
+                          year: { $year: "$createdAt" }
+                        }
+                      : type === "weekly"
+                      ? {
+                          week: { $week: "$createdAt" },
+                          year: { $year: "$createdAt" }
+                        }
+                      : {
+                          month: { $month: "$createdAt" },
+                          year: { $year: "$createdAt" }
+                        },
+
+                  totalAmount: { $sum: "$totalPrice" },
+                  totalTransactions: { $sum: 1 }
+                }
+              },
+              { $sort: { "_id.year": -1 } }
+            ],
+
+            // 5️⃣ Filtered Summary (Always computed for active filter!)
+            summary: [
+              { $match: analyticsFilter },
+              {
+                $group: {
+                  _id: null,
+                  totalPaid: {
+                    $sum: {
+                      $cond: [
+                        { $eq: ["$paymentStatus", "paid"] },
+                        "$totalPrice",
+                        0
+                      ]
+                    }
+                  },
+                  totalPending: {
+                    $sum: {
+                      $cond: [
+                        { $eq: ["$paymentStatus", "pending"] },
+                        "$totalPrice",
+                        0
+                      ]
+                    }
+                  },
+                  // Was `paymentStatus === 'refunded' ? totalPrice : 0` —
+                  // the FULL original price of every refunded booking, not
+                  // what was actually refunded. Wrong for any partial
+                  // refund (e.g. an 85%-tier cancellation), and
+                  // inconsistent with every other report in the app.
+                  // REFUND_AMOUNT_EXPR is the real resolved refund amount
+                  // (with the same paymentStatus-only fallback for
+                  // historical bookings whose amount was never recorded).
+                  totalRefunded: { $sum: REFUND_AMOUNT_EXPR },
+                  totalTransactions: { $sum: 1 }
+                }
+              }
+            ],
+
+            // 6️⃣ Filtered Revenue Graph (Always computed for active filter!)
+            revenueGraph: [
+              {
+                $match: {
+                  ...analyticsFilter,
+                  paymentStatus: "paid"
+                }
+              },
+              {
+                $group: {
+                  _id:
+                    type === "daily"
+                      ? {
+                          day: { $dayOfMonth: "$createdAt" },
+                          month: { $month: "$createdAt" },
+                          year: { $year: "$createdAt" }
+                        }
+                      : {
+                          month: { $month: "$createdAt" },
+                          year: { $year: "$createdAt" }
+                        },
+                  total: { $sum: "$totalPrice" },
+                  count: { $sum: 1 }
+                }
+              },
+              {
+                $sort: {
+                  "_id.year": 1,
+                  "_id.month": 1,
+                  "_id.day": 1
+                }
+              }
+            ],
           },
         },
-        { $unwind: { path: '$parkingSpace', preserveNullAndEmptyArrays: true } },
-        {
-          // Adds resolved fields alongside every original field (does not
-          // drop anything the frontend already reads directly, e.g.
-          // razorpayUpiVpa, invoiceNumber, ...).
-          $addFields: {
-            netCustomerPaid: { $round: [NET_CUSTOMER_PAID_EXPR, 2] },
-            resolvedRefundAmount: { $round: [REFUND_AMOUNT_EXPR, 2] },
-            resolvedCommission: { $round: [zeroIfRefunded('$financialBreakdown.platformCommission'), 2] },
-            resolvedVendorEarning: { $round: [zeroIfRefunded('$financialBreakdown.vendorNetEarning'), 2] },
-            platformEarning: { $round: [PLATFORM_EARNING_EXPR, 2] },
-          },
-        },
-      ])),
-
-      // 2️⃣ Total count matching filter
-      timed('2-count', Booking.countDocuments(filter)),
-
-      // 3️⃣ Stats (Today, Week, Month, Total across all paid bookings)
-      timed('3-stats', Booking.aggregate([
-        { $match: { paymentStatus: "paid" } },
-        {
-          $facet: {
-            today: [
-              {
-                $match: {
-                  createdAt: {
-                    $gte: new Date(new Date().setHours(0, 0, 0, 0))
-                  }
-                }
-              },
-              { $group: { _id: null, total: { $sum: "$totalPrice" } } }
-            ],
-            week: [
-              {
-                $match: {
-                  createdAt: {
-                    $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-                  }
-                }
-              },
-              { $group: { _id: null, total: { $sum: "$totalPrice" } } }
-            ],
-            month: [
-              {
-                $match: {
-                  createdAt: {
-                    $gte: new Date(
-                      new Date().getFullYear(),
-                      new Date().getMonth(),
-                      1
-                    )
-                  }
-                }
-              },
-              { $group: { _id: null, total: { $sum: "$totalPrice" } } }
-            ],
-            total: [
-              { $group: { _id: null, total: { $sum: "$totalPrice" } } }
-            ]
-          }
-        }
-      ])),
-
-      // 4️⃣ Global analytics
-      timed('4-analytics', Booking.aggregate([
-        { $match: { ...analyticsFilter, paymentStatus: "paid" } },
-        {
-          $group: {
-            _id:
-              type === "daily"
-                ? {
-                    day: { $dayOfMonth: "$createdAt" },
-                    month: { $month: "$createdAt" },
-                    year: { $year: "$createdAt" }
-                  }
-                : type === "weekly"
-                ? {
-                    week: { $week: "$createdAt" },
-                    year: { $year: "$createdAt" }
-                  }
-                : {
-                    month: { $month: "$createdAt" },
-                    year: { $year: "$createdAt" }
-                  },
-
-            totalAmount: { $sum: "$totalPrice" },
-            totalTransactions: { $sum: 1 }
-          }
-        },
-        { $sort: { "_id.year": -1 } }
-      ])),
-
-      // 5️⃣ Filtered Summary (Always computed for active filter!)
-      timed('5-summary', Booking.aggregate([
-        { $match: analyticsFilter },
-        {
-          $group: {
-            _id: null,
-            totalPaid: {
-              $sum: {
-                $cond: [
-                  { $eq: ["$paymentStatus", "paid"] },
-                  "$totalPrice",
-                  0
-                ]
-              }
-            },
-            totalPending: {
-              $sum: {
-                $cond: [
-                  { $eq: ["$paymentStatus", "pending"] },
-                  "$totalPrice",
-                  0
-                ]
-              }
-            },
-            // Was `paymentStatus === 'refunded' ? totalPrice : 0` — the
-            // FULL original price of every refunded booking, not what was
-            // actually refunded. Wrong for any partial refund (e.g. an
-            // 85%-tier cancellation), and inconsistent with every other
-            // report in the app. REFUND_AMOUNT_EXPR is the real resolved
-            // refund amount (with the same paymentStatus-only fallback for
-            // historical bookings whose amount was never recorded).
-            totalRefunded: { $sum: REFUND_AMOUNT_EXPR },
-            totalTransactions: { $sum: 1 }
-          }
-        }
-      ])),
-
-      // 6️⃣ Filtered Revenue Graph (Always computed for active filter!)
-      timed('6-revenue-graph', Booking.aggregate([
-        {
-          $match: {
-            ...analyticsFilter,
-            paymentStatus: "paid"
-          }
-        },
-        {
-          $group: {
-            _id:
-              type === "daily"
-                ? {
-                    day: { $dayOfMonth: "$createdAt" },
-                    month: { $month: "$createdAt" },
-                    year: { $year: "$createdAt" }
-                  }
-                : {
-                    month: { $month: "$createdAt" },
-                    year: { $year: "$createdAt" }
-                  },
-            total: { $sum: "$totalPrice" },
-            count: { $sum: 1 }
-          }
-        },
-        {
-          $sort: {
-            "_id.year": 1,
-            "_id.month": 1,
-            "_id.day": 1
-          }
-        }
       ])),
 
       // 7️⃣ All Parking Spaces for filter selector — static reference data
@@ -2227,18 +2209,23 @@ export const getAdminPayments = async (req, res) => {
 
     console.log(`[getAdminPayments] TOTAL wall time: ${Date.now() - requestStart}ms`);
 
+    const payments = combined?.payments || [];
+    const total = combined?.totalCount?.[0]?.count || 0;
+    const analytics = combined?.analytics || [];
+    const revenueGraph = combined?.revenueGraph || [];
+
     // ✅ Format stats
-    const s = stats[0] || {};
+    const s = combined?.stats?.[0] || {};
 
     const formattedStats = {
-      today: s.today?.[0]?.total || 0,
-      week: s.week?.[0]?.total || 0,
-      month: s.month?.[0]?.total || 0,
-      total: s.total?.[0]?.total || 0
+      today: s.today || 0,
+      week: s.week || 0,
+      month: s.month || 0,
+      total: s.total || 0
     };
 
     // ✅ Filtered summary format
-    const summaryData = summaryResult[0] || {
+    const summaryData = combined?.summary?.[0] || {
       totalPaid: 0,
       totalPending: 0,
       totalRefunded: 0,
