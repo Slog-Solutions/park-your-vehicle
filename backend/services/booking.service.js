@@ -1752,7 +1752,7 @@ export const getBookingById = async (req) => {
     const booking = await Booking.findById(req.params.id).populate('parkingSpace').populate('user', 'name email');
     if (!booking) return res.status(404).json({ message: 'Booking not found' });
 
-    const parkingSpace = await ParkingSpace.findById(booking.parkingSpace);
+    const parkingSpace = booking.parkingSpace;
     const isOwner =
       parkingSpace && parkingSpace.owner && parkingSpace.owner.toString() === req.user._id.toString();
     // `.populate('user', 'name email')` above turns booking.user into a full
