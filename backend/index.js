@@ -32,18 +32,6 @@ import { startAbandonedBookingWorker } from './workers/abandonedBookingWorker.js
 // Middleware
 import { protect } from './middlewares/auth.js';
 import { notFoundHandler, errorHandler } from './middlewares/error.middleware.js';
-import { performanceProfiler } from './middlewares/performanceProfiler.js';
-
-// DEV-only performance/observability layer — see backend/instrumentation/.
-// No-ops entirely when PERF_CONFIG.enabled is false (always false in
-// production). Does not alter business logic or API responses.
-import {
-  setupInstrumentation,
-  attachInstrumentationPostConnect,
-  PERF_CONFIG,
-  debugPerformanceRoutes,
-  metricsHandler,
-} from './instrumentation/index.js';
 
 // Models used by socket handlers
 import ParkfindersecondParkingSpace from './models/ParkingSpace.js';
@@ -128,13 +116,6 @@ try {
 connectRedis().catch(() => { });
 
 // ------------------------------
-// Performance/observability instrumentation (DEV only — see backend/instrumentation/).
-// Patches Mongoose's Query/Aggregate exec() and starts the event-loop monitor.
-// No-op when PERF_CONFIG.enabled is false (always false in production).
-setupInstrumentation();
-mongoose.connection.once('connected', () => attachInstrumentationPostConnect());
-
-// ------------------------------
 // Allowed CORS origins
 const AllowedOrigin = [
   process.env.FRONTEND_URL,
@@ -151,12 +132,6 @@ const AllowedOrigin = [
 // ------------------------------
 // App + HTTP server + Socket.IO
 const app = express();
-
-// Performance profiler — mounted first so "total request duration" covers the
-// full middleware chain (CORS, body parsing, rate limiting, etc.), not just
-// route handler time. No-op when profiling is disabled. See Part 1 of the
-// instrumentation spec / backend/middlewares/performanceProfiler.js.
-app.use(performanceProfiler);
 
 // Trust the first proxy hop (ALB / Nginx) so client IPs and rate limiting work correctly
 app.set('trust proxy', 1);
@@ -272,18 +247,6 @@ const readinessHandler = (req, res) => {
 
 app.get('/health/ready', readinessHandler);
 app.get('/api/health/ready', readinessHandler);
-
-// ------------------------------
-// DEV-only performance debug endpoints (Part 12) + optional Prometheus
-// /metrics (prom-client). Both hard-gated to non-production in
-// instrumentation/config.js — never registered/reachable in prod even if
-// PERF_DEBUG_ROUTES is accidentally left true.
-if (PERF_CONFIG.debugRoutesEnabled) {
-  app.use('/api/debug/performance', debugPerformanceRoutes);
-}
-if (PERF_CONFIG.metricsEnabled) {
-  app.get('/metrics', metricsHandler);
-}
 
 // ------------------------------
 // Routes

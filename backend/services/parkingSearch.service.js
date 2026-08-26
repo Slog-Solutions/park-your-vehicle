@@ -12,10 +12,6 @@ import SystemConfig from '../models/SystemConfig.js';
 import { getAvailabilityForSpaces, VEHICLE_TYPES } from './availabilityService.js';
 import { getApplicableSpots } from './parking.service.js';
 import * as parkingMediaService from './parkingMedia.service.js';
-// DEV-only timing span — see backend/instrumentation/span.js. No-op pass-through
-// (just calls fn()) whenever profiling is disabled; does not change the return
-// value or error behavior of the wrapped call.
-import { withSpan } from '../instrumentation/span.js';
 
 /**
  * Calculates applicable pricing slab override based on date range or day of week overrides.
@@ -229,13 +225,11 @@ export async function getParkingSpaces({ query: queryParams, protocol, host }) {
     return appliedSpots === p.totalSpots ? p : { ...p, totalSpots: appliedSpots };
   });
 
-  const availabilityMap = await withSpan('availabilityService', () =>
-    getAvailabilityForSpaces(adjustedSpaces, {
-      start: parsedStart || undefined,
-      end: parsedEnd || undefined,
-      config,
-    })
-  );
+  const availabilityMap = await getAvailabilityForSpaces(adjustedSpaces, {
+    start: parsedStart || undefined,
+    end: parsedEnd || undefined,
+    config,
+  });
 
   const results = await Promise.all(
     paginatedSpaces.map(async (p) => {
