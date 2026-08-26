@@ -42,6 +42,16 @@ const connectDB = async () => {
       maxIdleTimeMS: 30000,
       serverSelectionTimeoutMS: 5000,
       socketTimeoutMS: 45000,
+      // The driver's default waitQueueTimeoutMS is 0, i.e. WAIT FOREVER for
+      // a free pool connection. That is what turns a 1.15s throttle into the
+      // observed 10s / 20s / 60s response times: once every pooled
+      // connection is busy waiting on the throttled cluster, each new
+      // request silently queues behind them with no deadline, and latency
+      // compounds instead of failing. A bounded wait makes the request fail
+      // in ~10s with a real error the caller can surface, instead of hanging
+      // a browser tab for a minute — and stops one slow endpoint from
+      // dragging every other route down with it.
+      waitQueueTimeoutMS: 10000,
       appName: `pyv-backend-${process.env.NODE_ENV || 'dev'}`,
     });
 
