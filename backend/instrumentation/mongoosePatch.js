@@ -38,6 +38,43 @@ let patched = false;
 
 const READ_OPS_SUPPORTING_EXPLAIN = new Set(['find', 'findOne', 'countDocuments', 'distinct']);
 
+// ── Runaway-explain guard ────────────────────────────────────────────
+// The slow-query explain() below re-runs the ORIGINAL query/pipeline as an
+// explain. That replacement object is built from the same shared prototypes
+// this file patches, so without a marker it re-enters patchedExec, is timed
+// again, is found slow again, and fires yet another explain — an unbounded
+// self-feeding chain. It never surfaced in normal dev because a fast local
+// query finishes under slowQueryMs and no explain fires at all. Against a
+// slow/remote cluster EVERY operation clears the 100ms threshold, so every
+// single query spawns a chain that never terminates: measured in production
+// as ~250-400 aggregate ops/sec sustained with no users online, several
+// Mbit/s of egress (executionStats payloads are large), and connection
+// count climbing in steps as each live chain holds one.
+//
+// Two independent brakes, because one is a correctness fix and the other is
+// a blast-radius cap:
+//   1. PROBE_FLAG — the explain re-run is marked and skipped by the patch,
+//      which removes the recursion entirely.
+//   2. canExplain() — even non-recursively, explain() doubles DB load on
+//      exactly the workload that is already struggling. Capped per minute so
+//      a degraded cluster can't be pushed further by its own diagnostics.
+const PROBE_FLAG = '__perfExplainProbe';
+
+const MAX_EXPLAINS_PER_MIN = Number(process.env.PERF_MAX_EXPLAINS_PER_MIN ?? 20);
+let explainCount = 0;
+let explainWindowStart = Date.now();
+
+function canExplain() {
+  const now = Date.now();
+  if (now - explainWindowStart >= 60_000) {
+    explainWindowStart = now;
+    explainCount = 0;
+  }
+  if (explainCount >= MAX_EXPLAINS_PER_MIN) return false;
+  explainCount += 1;
+  return true;
+}
+
 function safeGet(fn, fallback = undefined) {
   try {
     return fn();
@@ -150,9 +187,11 @@ async function afterQueryExec({ query, op, collection, startedAtNs, result, erro
   };
 
   // Explain only for slow reads (Part 3/4/9) — never on every query.
-  if (!error && durationMs >= PERF_CONFIG.slowQueryMs && READ_OPS_SUPPORTING_EXPLAIN.has(op)) {
+  if (!error && durationMs >= PERF_CONFIG.slowQueryMs && READ_OPS_SUPPORTING_EXPLAIN.has(op) && canExplain()) {
     try {
-      const explainResult = await query.toConstructor()().explain('executionStats');
+      const explainQuery = query.toConstructor()();
+      explainQuery[PROBE_FLAG] = true; // don't let the probe re-enter the patch
+      const explainResult = await explainQuery.explain('executionStats');
       const analyzed = analyzeExplain(explainResult);
       record.docsExamined = analyzed.docsExamined;
       record.indexUsed = analyzed.indexUsed;
@@ -210,9 +249,11 @@ async function afterAggregateExec({ agg, startedAtNs, result, error, collection 
     timestamp: Date.now(),
   };
 
-  if (!error && durationMs >= PERF_CONFIG.slowQueryMs) {
+  if (!error && durationMs >= PERF_CONFIG.slowQueryMs && canExplain()) {
     try {
-      const explainResult = await agg.model.aggregate(pipeline).explain('executionStats');
+      const explainAgg = agg.model.aggregate(pipeline);
+      explainAgg[PROBE_FLAG] = true; // don't let the probe re-enter the patch
+      const explainResult = await explainAgg.explain('executionStats');
       const analyzed = analyzeExplain(explainResult);
       record.docsExamined = analyzed.docsExamined;
       record.indexUsed = analyzed.indexUsed;
@@ -247,6 +288,10 @@ export function patchMongooseInstrumentation() {
   const QueryProto = mongoose.Query.prototype;
   const originalQueryExec = QueryProto.exec;
   QueryProto.exec = function patchedExec(...args) {
+    // An explain probe issued by afterQueryExec — run it untouched, or it is
+    // timed, judged slow, and spawns another probe, without end.
+    if (this[PROBE_FLAG]) return originalQueryExec.apply(this, args);
+
     const startedAtNs = process.hrtime.bigint();
     const op = this.op;
     const collection = safeGet(() => this.mongooseCollection?.name, 'unknown');
@@ -268,6 +313,12 @@ export function patchMongooseInstrumentation() {
   const AggregateProto = mongoose.Aggregate.prototype;
   const originalAggExec = AggregateProto.exec;
   AggregateProto.exec = function patchedAggExec(...args) {
+    // Same guard as the Query path — this is the one that actually ran away
+    // in production, because aggregations increment MongoDB's `command`
+    // opcounter (not `query`), which is why the metrics showed 250-400
+    // command/sec with query/insert/update/delete all sitting at zero.
+    if (this[PROBE_FLAG]) return originalAggExec.apply(this, args);
+
     const startedAtNs = process.hrtime.bigint();
     const collection = safeGet(() => this._model?.collection?.collectionName, 'unknown');
 
