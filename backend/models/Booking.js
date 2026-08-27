@@ -344,6 +344,36 @@ checkoutReminderSent: {
     type: financialBreakdownSchema,
     default: null,
   },
+  // Per-booking payout settlement tracking (Payout Settlement system).
+  // Booking-level, not period-level like the older PayoutSettlement
+  // periodStart/periodEnd model — a backdated booking landing inside an
+  // already-settled window is either missed or double-counted under a
+  // pure period match; per-booking status has no such gap. 'processing'
+  // exists so a settlement batch can be claimed atomically (see
+  // payoutSettlement.service.js) before its total is summed, so two
+  // admins triggering a payout for the same vendor at once can never both
+  // pay out the same booking — the second claim matches zero rows.
+  settlement: {
+    status: {
+      type: String,
+      enum: ['unsettled', 'processing', 'settled'],
+      default: 'unsettled',
+      index: true,
+    },
+    settlementId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'PayoutSettlement',
+      default: null,
+      index: true,
+    },
+    claimedAt: { type: Date, default: null },
+    settledAt: { type: Date, default: null },
+    // vendorNetEarning frozen at the moment this booking was claimed —
+    // survives even if a later config change would recompute it
+    // differently, and is what the settlement's total is actually built
+    // from (never re-derived from a live percentage at payout time).
+    settledAmount: { type: Number, default: null },
+  },
   partner: {
     partnerClient: {
       type: mongoose.Schema.Types.ObjectId,
@@ -507,6 +537,20 @@ bookingSchema.index({
 
 bookingSchema.index({
   contactNumber: 1,
+});
+
+// Serves the Payout Settlement preview/process aggregation's exact match
+// shape: eligible, unclaimed bookings for one vendor up to a cutoff.
+bookingSchema.index({
+  providerId: 1,
+  'settlement.status': 1,
+  createdAt: -1,
+});
+
+// Reverse lookup for exporting/confirming/cancelling one settlement batch —
+// "every booking this settlementId claimed".
+bookingSchema.index({
+  'settlement.settlementId': 1,
 });
 
 // Vehicle overlap check: find active/overlapping bookings by plate number

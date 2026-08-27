@@ -13,6 +13,15 @@ import {
   getTransactionDetailsReport,
   exportTransactionReportExcel,
 } from '../controllers/payout.controller.js';
+import {
+  previewSettlement,
+  processSettlement,
+  confirmSettlement,
+  cancelSettlement,
+  listSettlements,
+  getSellerBalance,
+  exportSettlementBatchExcel,
+} from '../controllers/payoutSettlement.controller.js';
 
 import { validate } from '../middlewares/validation.js';
 import {
@@ -57,5 +66,22 @@ router.get('/super-admin/reports/transactions', protect, superAdminOnly, getTran
 
 // Excel export: same filters as transactions endpoint
 router.get('/super-admin/reports/transactions/export', protect, superAdminOnly, exportTransactionReportExcel);
+
+// ===== Payout Settlement (Superadmin) =====
+// Booking-level settlement — replaces the period-based weekly payout flow
+// above for day-to-day use (that flow is left in place, unremoved, for any
+// in-flight period-based settlement history). Payable amount is always
+// read from financialBreakdown.vendorNetEarning, never recomputed from a
+// commission percentage. See payoutSettlement.service.js's header for the
+// full design.
+router.get('/super-admin/settlements/preview', protect, superAdminOnly, previewSettlement);
+router.post('/super-admin/settlements/process', protect, superAdminOnly, processSettlement);
+router.post('/super-admin/settlements/:batchId/confirm', protect, superAdminOnly, confirmSettlement);
+router.post('/super-admin/settlements/:batchId/cancel', protect, superAdminOnly, cancelSettlement);
+router.get('/super-admin/settlements/:batchId/export', protect, superAdminOnly, exportSettlementBatchExcel);
+router.get('/super-admin/settlements', protect, superAdminOnly, listSettlements);
+
+// ===== Seller balance (minimal — vendor earning only) =====
+router.get('/seller/balance', protect, getSellerBalance);
 
 export default router;

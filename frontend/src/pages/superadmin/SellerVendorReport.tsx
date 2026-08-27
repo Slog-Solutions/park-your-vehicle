@@ -97,6 +97,35 @@ interface GrandTotals {
   parkingCount?: number;
 }
 
+interface PayoutPreviewRow {
+  vendorId: string;
+  vendorName: string;
+  vendorEmail: string;
+  bookingCount: number;
+  payableAmount: number;
+  refundedWithinWindow: number;
+}
+
+interface PayoutPreview {
+  cutoff: string;
+  windowLabel: string;
+  rows: PayoutPreviewRow[];
+  grandTotal: number;
+  vendorCount: number;
+  totalBookings: number;
+}
+
+interface SettlementBatch {
+  _id: string;
+  batchId: string;
+  seller: { _id: string; name: string; email?: string } | null;
+  amount: number;
+  bookingCount: number;
+  status: string;
+  windowLabel: string;
+  createdAt: string;
+}
+
 const SellerVendorReport: React.FC = () => {
   const [drillLevel, setDrillLevel] = useState<DrillLevel>('vendors');
   const [selectedVendor, setSelectedVendor] = useState<Vendor | null>(null);
@@ -109,6 +138,19 @@ const SellerVendorReport: React.FC = () => {
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [exporting, setExporting] = useState(false);
+
+  // ── Payout Settlement (booking-level, replaces the old period-based
+  //    weekly payout flow for day-to-day use) ──
+  const [selectedVendorIds, setSelectedVendorIds] = useState<string[]>([]);
+  const [payoutModal, setPayoutModal] = useState<{ open: boolean; scope: 'selected' | 'all' }>({
+    open: false,
+    scope: 'selected',
+  });
+  const [payoutWindow, setPayoutWindow] = useState<'3d' | '7d' | 'all'>('7d');
+  const [payoutPreview, setPayoutPreview] = useState<PayoutPreview | null>(null);
+  const [payoutPreviewLoading, setPayoutPreviewLoading] = useState(false);
+  const [payoutProcessing, setPayoutProcessing] = useState(false);
+  const [processingBatches, setProcessingBatches] = useState<SettlementBatch[]>([]);
 
   const [filters, setFilters] = useState<FilterState>({
     search: '',
@@ -276,6 +318,115 @@ const SellerVendorReport: React.FC = () => {
     }
   };
 
+  // Downloads a settlement batch's Excel — same blob pattern as handleExport
+  // above. Reused both right after a payout run and from the "Pending
+  // Confirmation" panel for a manual re-download.
+  const downloadSettlementExcel = async (batchId: string) => {
+    const response = await api.get(`/payouts/super-admin/settlements/${batchId}/export`, {
+      responseType: 'blob',
+    });
+    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `payout-settlement-${batchId}.xlsx`);
+    document.body.appendChild(link);
+    link.click();
+    link.parentNode?.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  };
+
+  const fetchProcessingBatches = useCallback(async () => {
+    try {
+      const { data } = await api.get('/payouts/super-admin/settlements', {
+        params: { status: 'processing', limit: 100 },
+      });
+      setProcessingBatches(data.rows || []);
+    } catch (error) {
+      console.error('Failed to fetch processing batches:', error);
+    }
+  }, []);
+
+  const openPayoutModal = (scope: 'selected' | 'all') => {
+    setPayoutModal({ open: true, scope });
+    setPayoutPreview(null);
+  };
+
+  const fetchPayoutPreview = useCallback(async () => {
+    setPayoutPreviewLoading(true);
+    try {
+      const params: Record<string, string> =
+        payoutModal.scope === 'all'
+          ? { all: 'true', window: payoutWindow }
+          : { vendorIds: selectedVendorIds.join(','), window: payoutWindow };
+      const { data } = await api.get('/payouts/super-admin/settlements/preview', { params });
+      setPayoutPreview(data);
+    } catch (error: any) {
+      console.error('Payout preview failed:', error);
+      alert(error?.response?.data?.message || 'Failed to preview payout');
+      setPayoutModal({ open: false, scope: 'selected' });
+    } finally {
+      setPayoutPreviewLoading(false);
+    }
+  }, [payoutModal.scope, payoutWindow, selectedVendorIds]);
+
+  // Re-fetch the preview whenever the modal opens or the window changes —
+  // the cutoff/eligible set can shift (e.g. reopening the modal later).
+  React.useEffect(() => {
+    if (payoutModal.open) fetchPayoutPreview();
+  }, [payoutModal.open, payoutWindow, fetchPayoutPreview]);
+
+  const handleProcessPayout = async () => {
+    setPayoutProcessing(true);
+    try {
+      const body =
+        payoutModal.scope === 'all'
+          ? { all: true, window: payoutWindow }
+          : { vendorIds: selectedVendorIds, window: payoutWindow };
+      const { data } = await api.post('/payouts/super-admin/settlements/process', body);
+      await downloadSettlementExcel(data.batchId);
+      alert(
+        `Payout processed: ₹${data.totalAmount.toFixed(2)} across ${data.vendorCount} vendor(s), ${data.totalBookings} booking(s).\n\n` +
+        `Status: Processing — confirm once the bank transfer is actually sent, from the "Pending Confirmation" panel below.`
+      );
+      setPayoutModal({ open: false, scope: 'selected' });
+      setSelectedVendorIds([]);
+      await Promise.all([fetchVendors(), fetchProcessingBatches()]);
+    } catch (error: any) {
+      console.error('Payout processing failed:', error);
+      alert(error?.response?.data?.message || 'Failed to process payout');
+    } finally {
+      setPayoutProcessing(false);
+    }
+  };
+
+  const handleConfirmBatch = async (batchId: string) => {
+    if (!window.confirm(`Confirm that this batch's bank transfer has actually been sent?\n\nBatch: ${batchId}\n\nThis marks it as PAID and cannot be undone via cancel afterward.`)) return;
+    try {
+      await api.post(`/payouts/super-admin/settlements/${batchId}/confirm`);
+      await fetchProcessingBatches();
+      alert('Settlement confirmed as paid.');
+    } catch (error: any) {
+      alert(error?.response?.data?.message || 'Failed to confirm settlement');
+    }
+  };
+
+  const handleCancelBatch = async (batchId: string) => {
+    const reason = window.prompt(`Cancel this processing batch and release its bookings back to unsettled?\n\nBatch: ${batchId}\n\nOptional reason:`);
+    if (reason === null) return;
+    try {
+      await api.post(`/payouts/super-admin/settlements/${batchId}/cancel`, { reason });
+      await Promise.all([fetchVendors(), fetchProcessingBatches()]);
+      alert('Settlement cancelled — bookings released back to unsettled.');
+    } catch (error: any) {
+      alert(error?.response?.data?.message || 'Failed to cancel settlement');
+    }
+  };
+
+  // Load pending-confirmation batches once, on mount.
+  React.useEffect(() => {
+    fetchProcessingBatches();
+  }, [fetchProcessingBatches]);
+
   // Render vendor list (Level 1)
   const renderVendors = () => {
     const columns = [
@@ -377,14 +528,71 @@ const SellerVendorReport: React.FC = () => {
           />
         </KPIGrid>
 
-        <SearchToolbar
-          searchQuery={filters.search}
-          onSearchChange={(search) => setFilters((prev) => ({ ...prev, search, page: 1 }))}
-          searchPlaceholder="Search vendors by name, email, or phone..."
-          onRefresh={() => setFilters((prev) => ({ ...prev, page: 1 }))}
-          isLoading={loading}
-          onExportExcel={handleExport}
-        />
+        {processingBatches.length > 0 && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+            <div className="text-sm font-bold text-amber-800 mb-2">
+              ⏳ Pending Confirmation — {processingBatches.length} batch{processingBatches.length === 1 ? '' : 'es'}
+              {' '}(money committed, not yet confirmed sent)
+            </div>
+            <div className="space-y-1.5">
+              {processingBatches.map((b) => (
+                <div key={b._id} className="flex items-center justify-between text-xs bg-white rounded-lg px-3 py-2 border border-amber-100">
+                  <div>
+                    <span className="font-semibold text-gray-800">{b.seller?.name || 'Unknown Vendor'}</span>
+                    {' — '}₹{b.amount.toFixed(2)} · {b.bookingCount} booking(s)
+                    <span className="text-gray-400 ml-2">batch: {b.batchId}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => downloadSettlementExcel(b.batchId)}
+                      className="px-2.5 py-1 rounded border border-gray-300 text-gray-600 hover:bg-gray-50"
+                    >
+                      Download
+                    </button>
+                    <button
+                      onClick={() => handleConfirmBatch(b.batchId)}
+                      className="px-2.5 py-1 rounded bg-emerald-600 text-white hover:bg-emerald-700 font-semibold"
+                    >
+                      Confirm Sent
+                    </button>
+                    <button
+                      onClick={() => handleCancelBatch(b.batchId)}
+                      className="px-2.5 py-1 rounded border border-rose-300 text-rose-600 hover:bg-rose-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          <SearchToolbar
+            searchQuery={filters.search}
+            onSearchChange={(search) => setFilters((prev) => ({ ...prev, search, page: 1 }))}
+            searchPlaceholder="Search vendors by name, email, or phone..."
+            onRefresh={() => setFilters((prev) => ({ ...prev, page: 1 }))}
+            isLoading={loading}
+            onExportExcel={handleExport}
+          />
+          <div className="flex gap-2">
+            <button
+              disabled={selectedVendorIds.length === 0}
+              onClick={() => openPayoutModal('selected')}
+              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 text-white text-sm font-semibold transition-colors whitespace-nowrap"
+            >
+              💸 Payout Selected ({selectedVendorIds.length})
+            </button>
+            <button
+              onClick={() => openPayoutModal('all')}
+              className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold transition-colors whitespace-nowrap"
+            >
+              💸 Payout All Vendors
+            </button>
+          </div>
+        </div>
 
         <div className="flex gap-4 mb-4">
           <div>
@@ -418,6 +626,9 @@ const SellerVendorReport: React.FC = () => {
           onPageChange={(page) => setFilters((prev) => ({ ...prev, page }))}
           onPageSizeChange={(limit) => setFilters((prev) => ({ ...prev, limit, page: 1 }))}
           onRowClick={handleVendorClick}
+          selectedIds={selectedVendorIds}
+          onSelectionChange={setSelectedVendorIds}
+          idAccessor={(item: Vendor) => item.vendorId}
           sortField={filters.sortField}
           sortOrder={filters.sortOrder}
           onSortChange={(field, order) => setFilters((prev) => ({ ...prev, sortField: field || 'totalCustomerPaid', sortOrder: order, page: 1 }))}
@@ -443,6 +654,92 @@ const SellerVendorReport: React.FC = () => {
             }
           }}
         />
+
+        {payoutModal.open && (
+          <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4">
+              <div>
+                <h3 className="text-lg font-bold text-gray-900">
+                  💸 Payout {payoutModal.scope === 'all' ? 'All Vendors' : `${selectedVendorIds.length} Selected Vendor${selectedVendorIds.length === 1 ? '' : 's'}`}
+                </h3>
+                <p className="text-xs text-gray-500 mt-1">
+                  Settles every eligible booking's Vendor Earning. Nothing else — no commission, fees, or GST shown to vendors.
+                </p>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-gray-600 uppercase">Include bookings from</label>
+                <select
+                  value={payoutWindow}
+                  onChange={(e) => setPayoutWindow(e.target.value as '3d' | '7d' | 'all')}
+                  className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
+                >
+                  <option value="3d">Everything 3+ days old</option>
+                  <option value="7d">Everything 7+ days old</option>
+                  <option value="all">Everything outstanding</option>
+                </select>
+                <p className="text-[11px] text-gray-400 mt-1">
+                  A shorter window leaves the most recent bookings unclaimed a little longer, giving cancellation/refund windows time to resolve before money is committed.
+                </p>
+              </div>
+
+              <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 min-h-[100px]">
+                {payoutPreviewLoading ? (
+                  <div className="text-sm text-gray-400 text-center py-4">Loading preview…</div>
+                ) : payoutPreview ? (
+                  payoutPreview.vendorCount === 0 ? (
+                    <div className="text-sm text-gray-500 text-center py-4">No eligible unsettled bookings in this window.</div>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Vendors</span>
+                        <span className="font-semibold">{payoutPreview.vendorCount}</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Bookings</span>
+                        <span className="font-semibold">{payoutPreview.totalBookings}</span>
+                      </div>
+                      <div className="flex justify-between text-base pt-2 border-t border-gray-200">
+                        <span className="font-bold text-gray-800">Total Payout</span>
+                        <span className="font-bold text-emerald-700">₹{payoutPreview.grandTotal.toFixed(2)}</span>
+                      </div>
+                      <div className="text-[11px] text-gray-400 pt-1">
+                        Cutoff: {new Date(payoutPreview.cutoff).toLocaleString('en-IN')} (IST)
+                      </div>
+                      {payoutPreview.vendorCount > 1 && (
+                        <div className="max-h-32 overflow-y-auto mt-2 border-t border-gray-200 pt-2 space-y-1">
+                          {payoutPreview.rows.map((r) => (
+                            <div key={r.vendorId} className="flex justify-between text-xs">
+                              <span className="text-gray-600 truncate">{r.vendorName}</span>
+                              <span className="font-medium">₹{r.payableAmount.toFixed(2)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )
+                ) : null}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  onClick={() => setPayoutModal({ open: false, scope: 'selected' })}
+                  disabled={payoutProcessing}
+                  className="px-4 py-2 rounded-xl border border-gray-300 text-gray-700 text-sm font-semibold hover:bg-gray-50 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleProcessPayout}
+                  disabled={payoutProcessing || payoutPreviewLoading || !payoutPreview || payoutPreview.vendorCount === 0}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 text-white text-sm font-semibold transition-colors"
+                >
+                  {payoutProcessing ? 'Processing…' : `Process Payout${payoutPreview ? ` (₹${payoutPreview.grandTotal.toFixed(2)})` : ''}`}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   };
