@@ -54,10 +54,22 @@ export async function migrateLegacySettlements() {
   }
 
   const now = new Date();
+  // NOT a plain `'settlement.status': 'unsettled'` equality filter — every
+  // booking that existed before the `settlement` field was added to the
+  // schema has NO `settlement` field at all (Mongoose schema `default:`s
+  // only apply to documents created/saved through the model; a raw query
+  // filter matches stored values, not un-applied defaults). An equality
+  // filter here matched ZERO of the 978 real pre-existing bookings, which
+  // made this migration silently no-op — it hit the `eligibleCount === 0`
+  // branch below, marked itself done, and never actually created the
+  // legacy batch or touched a single booking. `$nin` treats "missing" the
+  // same as any value not in the list, matching the actually-intended
+  // "not yet claimed or settled" semantics. See the same fix + longer
+  // explanation on UNSETTLED_FILTER in services/payoutSettlement.service.js.
   const eligibleMatch = {
     status: 'completed',
     paymentStatus: 'paid',
-    'settlement.status': 'unsettled',
+    'settlement.status': { $nin: ['processing', 'settled'] },
   };
 
   const eligibleCount = await Booking.countDocuments(eligibleMatch);

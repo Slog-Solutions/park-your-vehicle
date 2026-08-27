@@ -364,7 +364,10 @@ checkoutReminderSent: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'PayoutSettlement',
       default: null,
-      index: true,
+      // Indexed via the explicit bookingSchema.index({'settlement.settlementId':1})
+      // call below, not here — declaring it both ways ("index: true" +
+      // schema.index()) is what triggers Mongoose's "Duplicate schema
+      // index" warning at boot.
     },
     claimedAt: { type: Date, default: null },
     settledAt: { type: Date, default: null },

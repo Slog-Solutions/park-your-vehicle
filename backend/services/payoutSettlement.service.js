@@ -51,6 +51,22 @@ import {
 
 const toObjectId = (id) => new mongoose.Types.ObjectId(id);
 
+// A query FILTER for "eligible to be claimed" — deliberately NOT
+// `{ 'settlement.status': 'unsettled' }`. MongoDB queries match stored
+// field values, not Mongoose schema `default:`s for fields that were
+// never written — every booking that existed before the `settlement`
+// field was added to the schema has NO `settlement` field at all, not
+// even the literal string 'unsettled'. A plain equality filter matched
+// zero of them (confirmed live: 978 real bookings, 0 matches), which
+// silently no-op'd the legacy cutover migration AND made every real
+// payout preview/process call find nothing to settle. `$nin` treats a
+// missing field the same as any other value not in the list — it
+// matches "the field is either the literal string 'unsettled', or
+// doesn't exist yet", which is the actually-intended "not yet claimed or
+// settled" semantics. Never use a plain `'settlement.status': 'unsettled'`
+// filter anywhere in this file — only as a `$set` value when WRITING it.
+const UNSETTLED_FILTER = { 'settlement.status': { $nin: ['processing', 'settled'] } };
+
 // Asia/Kolkata is a fixed UTC+5:30 offset with no DST — safe to compute
 // directly rather than pulling in a timezone library for one calculation.
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
@@ -133,7 +149,7 @@ export const previewSettlement = async ({ vendorIds, all, window, from, to }) =>
   const match = {
     status: 'completed',
     paymentStatus: 'paid',
-    'settlement.status': 'unsettled',
+    ...UNSETTLED_FILTER,
     createdAt: createdAtRangeMatch(cutoff, rangeStart),
     ...(all ? {} : { providerId: { $in: vendorIds.map(toObjectId) } }),
   };
@@ -212,7 +228,7 @@ export const processSettlement = async ({ vendorIds, all, window, from, to, note
     targetVendorIds = await Booking.distinct('providerId', {
       status: 'completed',
       paymentStatus: 'paid',
-      'settlement.status': 'unsettled',
+      ...UNSETTLED_FILTER,
       createdAt: rangeMatch,
       providerId: { $ne: null },
     });
@@ -237,7 +253,7 @@ export const processSettlement = async ({ vendorIds, all, window, from, to, note
         providerId: vendorId,
         status: 'completed',
         paymentStatus: 'paid',
-        'settlement.status': 'unsettled',
+        ...UNSETTLED_FILTER,
         createdAt: rangeMatch,
       };
 
@@ -442,7 +458,7 @@ export const listSettlements = async ({ page = 1, limit = 25, vendorId, status }
 export const getSellerBalance = async ({ sellerId }) => {
   const [unsettled, processing, lastSettlement] = await Promise.all([
     Booking.aggregate([
-      { $match: { providerId: toObjectId(sellerId), status: 'completed', paymentStatus: 'paid', 'settlement.status': 'unsettled' } },
+      { $match: { providerId: toObjectId(sellerId), status: 'completed', paymentStatus: 'paid', ...UNSETTLED_FILTER } },
       { $group: { _id: null, total: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') }, count: { $sum: 1 } } },
     ]),
     PayoutSettlement.findOne({ seller: sellerId, status: 'processing' }).sort('-createdAt').lean(),
