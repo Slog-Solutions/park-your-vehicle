@@ -111,15 +111,15 @@ export default function AdminLayout({ activeTab, setActiveTab, children }: Admin
 
                 <button
                   type="button"
-                  onClick={() => handleSelectResult("payin")}
+                  onClick={() => handleSelectResult("sellervendorreport")}
                   className="flex items-center gap-3 p-2.5 rounded-xl border border-gray-100 hover:border-purple-300 hover:bg-purple-50/50 text-left transition-all group"
                 >
                   <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                     <MdConfirmationNumber className="text-lg" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-gray-800">Seller Pay-In Panel</div>
-                    <div className="text-[10px] text-gray-400">Weekly Payouts & Commission</div>
+                    <div className="text-xs font-semibold text-gray-800">Seller & Vendor Reports</div>
+                    <div className="text-[10px] text-gray-400">Vendor Revenue & Payout Settlement</div>
                   </div>
                 </button>
               </div>

@@ -45,14 +45,12 @@ RUN addgroup -g 1001 -S nodejs \
  && adduser  -S nodeuser -u 1001 -G nodejs
 
 # Copy production node_modules from deps stage
-COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps --chown=nodeuser:nodejs /app/node_modules ./node_modules
 
-# Copy application source (files excluded by .dockerignore are NOT copied)
-COPY . .
+COPY --chown=nodeuser:nodejs . .
 
-# Create uploads dir — used for temp file processing before Cloudinary upload
 RUN mkdir -p uploads \
- && chown -R nodeuser:nodejs /app
+ && chown nodeuser:nodejs uploads
 
 USER nodeuser
 

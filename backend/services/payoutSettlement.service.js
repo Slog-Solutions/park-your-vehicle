@@ -1,0 +1,560 @@
+// backend/services/payoutSettlement.service.js
+// ────────────────────────────────────────────────────────────────────
+// Payout Settlement — the booking-level replacement for the old
+// period-based weekly payout flow (getWeeklyPayoutPreviewRows &co,
+// payout.service.js), which re-derived commission from a flat
+// `commissionPercent` query param instead of reading each booking's own
+// financialBreakdown.vendorNetEarning (already computed once, correctly,
+// by the 4-tier revenue engine — see revenue.service.js). That meant two
+// sources of truth that silently disagreed whenever a vendor had a
+// custom commission rule, and a `sumRevenue({sellerId})` with no period
+// bound that recomputed "pending amount" as all-time-revenue minus
+// all-time-payouts on every single page load.
+//
+// This flow settles individual BOOKINGS, not time periods:
+//   - Payable amount is ALWAYS zeroIfRefunded('$financialBreakdown.
+//     vendorNetEarning') — the exact same shared expression the Seller &
+//     Vendor Reports page and the Payment Operations ledger already read.
+//     Never re-derived from a percentage here.
+//   - Every booking carries its own settlement.status (unsettled |
+//     processing | settled) — a backdated booking can never fall through
+//     a period boundary the way period-match settlements could.
+//   - Two-phase: `process` atomically CLAIMS eligible bookings and creates
+//     a 'processing' PayoutSettlement per vendor (sharing one batchId across
+//     the whole run) before any money is confirmed sent; `confirm` finalizes
+//     to 'paid' once the admin has actually sent the transfer; `cancel`
+//     releases the claim back to 'unsettled' if something goes wrong before
+//     confirmation. See docs/payout-settlement-design (design conversation)
+//     for the full rationale.
+//
+// Claim-then-sum, never sum-then-claim: two admins triggering a payout for
+// the same vendor at the same moment must never both pay the same booking.
+// The claim (`updateMany` matching `settlement.status:'unsettled'`) happens
+// FIRST; the total is computed only from what was actually, atomically,
+// claimed. A racing second claim matches zero rows and produces a ₹0 / empty
+// settlement for that vendor, not a double payment. withLock() below is an
+// additional per-vendor guard on top of that atomicity, not a substitute
+// for it — the correctness ultimately rests on the updateMany filter.
+// ────────────────────────────────────────────────────────────────────
+import mongoose from 'mongoose';
+import crypto from 'crypto';
+import Booking from '../models/Booking.js';
+import User from '../models/User.js';
+import ParkingSpace from '../models/ParkingSpace.js';
+import PayoutSettlement from '../models/PayoutSettlement.js';
+import { withLock } from './lockService.js';
+import { roundMoney } from './payout.service.js';
+import {
+  REFUND_AMOUNT_EXPR,
+  zeroIfRefunded,
+} from '../helpers/refundAggregationExpr.helper.js';
+
+const toObjectId = (id) => new mongoose.Types.ObjectId(id);
+
+// A query FILTER for "eligible to be claimed" — deliberately NOT
+// `{ 'settlement.status': 'unsettled' }`. MongoDB queries match stored
+// field values, not Mongoose schema `default:`s for fields that were
+// never written — every booking that existed before the `settlement`
+// field was added to the schema has NO `settlement` field at all, not
+// even the literal string 'unsettled'. A plain equality filter matched
+// zero of them (confirmed live: 978 real bookings, 0 matches), which
+// silently no-op'd the legacy cutover migration AND made every real
+// payout preview/process call find nothing to settle. `$nin` treats a
+// missing field the same as any other value not in the list — it
+// matches "the field is either the literal string 'unsettled', or
+// doesn't exist yet", which is the actually-intended "not yet claimed or
+// settled" semantics. Never use a plain `'settlement.status': 'unsettled'`
+// filter anywhere in this file — only as a `$set` value when WRITING it.
+const UNSETTLED_FILTER = { 'settlement.status': { $nin: ['processing', 'settled'] } };
+
+// Asia/Kolkata is a fixed UTC+5:30 offset with no DST — safe to compute
+// directly rather than pulling in a timezone library for one calculation.
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/** "Today, 00:00:00 IST" expressed as the equivalent UTC Date. */
+function istMidnightToday() {
+  const istNow = new Date(Date.now() + IST_OFFSET_MS);
+  return new Date(
+    Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate(), 0, 0, 0, 0) - IST_OFFSET_MS
+  );
+}
+
+/**
+ * Resolves a settlement run's date range. The cutoff (upper bound) is
+ * ALWAYS today's IST midnight — never user-selectable — so a run can
+ * never claim a booking that "hasn't happened yet" from the platform's
+ * own clock. `window` only controls how far back the LOWER bound reaches:
+ * a shorter window (e.g. '3d') deliberately leaves the most recent
+ * bookings unclaimed for a few more days, giving cancellation/refund
+ * windows time to resolve before a payout is locked in — refunds zero
+ * vendor earning at READ time, but money already wired out cannot be
+ * un-wired.
+ */
+function resolveWindow({ window, from, to }) {
+  const cutoff = istMidnightToday();
+
+  if (window === 'custom') {
+    if (!from) {
+      const err = new Error("'from' date is required for a custom window");
+      err.status = 400;
+      throw err;
+    }
+    const rangeStart = new Date(from);
+    if (Number.isNaN(rangeStart.getTime())) {
+      const err = new Error(`Invalid 'from' date: ${from}`);
+      err.status = 400;
+      throw err;
+    }
+    // Never allow settling past today's own cutoff, even if the caller
+    // passes a later `to` — the cutoff is the platform's own clock, not
+    // a client-suppliable value.
+    let rangeEnd = to ? new Date(to) : cutoff;
+    if (Number.isNaN(rangeEnd.getTime()) || rangeEnd > cutoff) rangeEnd = cutoff;
+    return { cutoff: rangeEnd, rangeStart, windowLabel: 'custom' };
+  }
+
+  if (window === 'all' || !window) {
+    return { cutoff, rangeStart: null, windowLabel: 'all' };
+  }
+
+  // Any 'Nd' shape (e.g. '3d', '4d', '7d', '14d') — generalized rather than
+  // a fixed {3d,7d} lookup so it can match any per-vendor
+  // payoutSettings.scheduleDays value (1-30, admin-configurable), not just
+  // two hardcoded presets.
+  const daysMatch = /^(\d+)d$/.exec(window);
+  if (!daysMatch) {
+    const err = new Error(`Unknown window '${window}' — expected 'Nd' (e.g. '3d', '7d'), 'all', or 'custom'`);
+    err.status = 400;
+    throw err;
+  }
+  const days = parseInt(daysMatch[1], 10);
+  if (days < 1 || days > 30) {
+    const err = new Error('Window days must be between 1 and 30');
+    err.status = 400;
+    throw err;
+  }
+  return { cutoff, rangeStart: new Date(cutoff.getTime() - days * 24 * 60 * 60 * 1000), windowLabel: window };
+}
+
+function createdAtRangeMatch(cutoff, rangeStart) {
+  return rangeStart ? { $gte: rangeStart, $lt: cutoff } : { $lt: cutoff };
+}
+
+/**
+ * Preview only — no writes. Shows exactly what a `process` call with the
+ * same inputs would claim, so the superadmin sees the total before
+ * committing to anything.
+ */
+export const previewSettlement = async ({ vendorIds, all, window, from, to }) => {
+  if (!all && (!Array.isArray(vendorIds) || vendorIds.length === 0)) {
+    const err = new Error('Provide vendorIds, or set all:true');
+    err.status = 400;
+    throw err;
+  }
+
+  const { cutoff, rangeStart, windowLabel } = resolveWindow({ window, from, to });
+
+  const match = {
+    status: 'completed',
+    paymentStatus: 'paid',
+    ...UNSETTLED_FILTER,
+    createdAt: createdAtRangeMatch(cutoff, rangeStart),
+    ...(all ? {} : { providerId: { $in: vendorIds.map(toObjectId) } }),
+  };
+
+  const rows = await Booking.aggregate([
+    { $match: match },
+    {
+      $group: {
+        _id: '$providerId',
+        bookingCount: { $sum: 1 },
+        // zeroIfRefunded guards against a booking that was refunded
+        // AFTER completion but before this payout run — it must never
+        // be counted as payable to the vendor regardless of the stored
+        // vendorNetEarning snapshot.
+        payableAmount: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
+        refundedWithinWindow: { $sum: { $cond: [{ $gt: [REFUND_AMOUNT_EXPR, 0] }, 1, 0] } },
+      },
+    },
+    {
+      $lookup: {
+        from: User.collection.name,
+        localField: '_id',
+        foreignField: '_id',
+        as: 'vendor',
+      },
+    },
+    { $unwind: { path: '$vendor', preserveNullAndEmptyArrays: true } },
+    {
+      $project: {
+        _id: 0,
+        vendorId: '$_id',
+        vendorName: { $ifNull: ['$vendor.name', 'Unknown Vendor'] },
+        vendorEmail: { $ifNull: ['$vendor.email', ''] },
+        vendorPhone: { $ifNull: ['$vendor.phone', ''] },
+        bookingCount: 1,
+        payableAmount: { $round: ['$payableAmount', 2] },
+        refundedWithinWindow: 1,
+      },
+    },
+    { $sort: { payableAmount: -1 } },
+  ]);
+
+  const grandTotal = roundMoney(rows.reduce((sum, r) => sum + r.payableAmount, 0));
+  const totalBookings = rows.reduce((sum, r) => sum + r.bookingCount, 0);
+
+  return {
+    cutoff,
+    rangeStart,
+    windowLabel,
+    rows,
+    grandTotal,
+    vendorCount: rows.length,
+    totalBookings,
+  };
+};
+
+/**
+ * Claims and settles (to 'processing') every eligible booking for the
+ * given vendors (or every vendor with eligible bookings, if `all`).
+ * Processed sequentially per vendor — this is an infrequent, admin-
+ * triggered bulk action, not a request-path hot loop, so simplicity and
+ * correctness win over parallelizing across vendors.
+ */
+export const processSettlement = async ({ vendorIds, all, window, from, to, note, paymentMethod, user }) => {
+  if (!all && (!Array.isArray(vendorIds) || vendorIds.length === 0)) {
+    const err = new Error('Provide vendorIds, or set all:true');
+    err.status = 400;
+    throw err;
+  }
+
+  const { cutoff, rangeStart, windowLabel } = resolveWindow({ window, from, to });
+  const rangeMatch = createdAtRangeMatch(cutoff, rangeStart);
+
+  let targetVendorIds;
+  if (all) {
+    targetVendorIds = await Booking.distinct('providerId', {
+      status: 'completed',
+      paymentStatus: 'paid',
+      ...UNSETTLED_FILTER,
+      createdAt: rangeMatch,
+      providerId: { $ne: null },
+    });
+  } else {
+    targetVendorIds = vendorIds.map(toObjectId);
+  }
+
+  if (targetVendorIds.length === 0) {
+    const err = new Error('No vendors have eligible unsettled bookings in this window');
+    err.status = 400;
+    throw err;
+  }
+
+  const batchId = `payout-${cutoff.toISOString().slice(0, 10)}-${crypto.randomBytes(4).toString('hex')}`;
+  const now = new Date();
+  const settlements = [];
+  const skipped = [];
+
+  for (const vendorId of targetVendorIds) {
+    const result = await withLock(`payout-settlement:${vendorId}`, 30000, async () => {
+      const eligibleMatch = {
+        providerId: vendorId,
+        status: 'completed',
+        paymentStatus: 'paid',
+        ...UNSETTLED_FILTER,
+        createdAt: rangeMatch,
+      };
+
+      // Shell created BEFORE the claim so there's a real _id to stamp onto
+      // claimed bookings. Starts at amount:0 — filled in once we know
+      // exactly what was claimed, never estimated in advance.
+      const shell = await PayoutSettlement.create({
+        seller: vendorId,
+        amount: 0,
+        grossRevenue: 0,
+        commissionPercent: 0,
+        commissionAmount: 0,
+        netAmount: 0,
+        periodStart: rangeStart || new Date(0),
+        periodEnd: cutoff,
+        status: 'processing',
+        paymentMethod: paymentMethod || 'manual',
+        batchId,
+        payoutType: 'booking_batch',
+        note: note || null,
+        cutoffAt: cutoff,
+        windowLabel,
+        bookingCount: 0,
+        paidBy: user._id,
+        paidAt: null,
+      });
+
+      // THE atomic claim. Only rows still 'unsettled' at this exact
+      // instant match — a concurrent claim (another admin, or this same
+      // vendor appearing in two overlapping runs) can never double-claim
+      // the same booking.
+      const claim = await Booking.updateMany(eligibleMatch, {
+        $set: {
+          'settlement.status': 'processing',
+          'settlement.settlementId': shell._id,
+          'settlement.claimedAt': now,
+        },
+      });
+
+      if (claim.modifiedCount === 0) {
+        await PayoutSettlement.deleteOne({ _id: shell._id });
+        return { skipped: true, vendorId };
+      }
+
+      // Freeze the per-booking payable amount NOW, via a pipeline update
+      // reusing the exact same expression the read side uses — so what
+      // gets paid is provably the same number the reports showed. Once
+      // frozen here, a later refund on this booking cannot retroactively
+      // change what this settlement already committed to.
+      await Booking.updateMany({ 'settlement.settlementId': shell._id }, [
+        { $set: { 'settlement.settledAmount': zeroIfRefunded('$financialBreakdown.vendorNetEarning') } },
+      ]);
+
+      const [sum] = await Booking.aggregate([
+        { $match: { 'settlement.settlementId': shell._id } },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: '$settlement.settledAmount' },
+            count: { $sum: 1 },
+            earliestCreatedAt: { $min: '$createdAt' },
+          },
+        },
+      ]);
+
+      const payableAmount = roundMoney(sum?.total || 0);
+      const bookingCount = sum?.count || 0;
+
+      const finalDoc = await PayoutSettlement.findOneAndUpdate(
+        { _id: shell._id },
+        {
+          $set: {
+            amount: payableAmount,
+            netAmount: payableAmount,
+            bookingCount,
+            periodStart: sum?.earliestCreatedAt || rangeStart || new Date(0),
+          },
+        },
+        { new: true }
+      ).lean();
+
+      return { skipped: false, settlement: finalDoc };
+    });
+
+    if (result.skipped) {
+      skipped.push(result.vendorId);
+    } else {
+      settlements.push(result.settlement);
+    }
+  }
+
+  if (settlements.length === 0) {
+    const err = new Error('Every targeted vendor was already claimed by a concurrent payout run — nothing to process');
+    err.status = 409;
+    throw err;
+  }
+
+  const totalAmount = roundMoney(settlements.reduce((sum, s) => sum + s.amount, 0));
+  const totalBookings = settlements.reduce((sum, s) => sum + s.bookingCount, 0);
+
+  return {
+    batchId,
+    cutoff,
+    rangeStart,
+    windowLabel,
+    vendorCount: settlements.length,
+    skippedVendorCount: skipped.length,
+    totalAmount,
+    totalBookings,
+    settlements,
+  };
+};
+
+/** processing -> paid. Bookings -> settled. Final; cannot be undone via cancel after this. */
+export const confirmSettlement = async ({ batchId, user }) => {
+  const settlements = await PayoutSettlement.find({ batchId, status: 'processing' });
+  if (settlements.length === 0) {
+    const err = new Error(`No processing settlements found for batch ${batchId}`);
+    err.status = 404;
+    throw err;
+  }
+
+  const now = new Date();
+  const settlementIds = settlements.map((s) => s._id);
+
+  await PayoutSettlement.updateMany(
+    { _id: { $in: settlementIds } },
+    { $set: { status: 'paid', confirmedAt: now, confirmedBy: user._id, paidAt: now } }
+  );
+
+  await Booking.updateMany(
+    { 'settlement.settlementId': { $in: settlementIds } },
+    { $set: { 'settlement.status': 'settled', 'settlement.settledAt': now } }
+  );
+
+  return {
+    batchId,
+    confirmedVendorCount: settlements.length,
+    totalAmount: roundMoney(settlements.reduce((sum, s) => sum + s.amount, 0)),
+  };
+};
+
+/** processing -> cancelled. Releases claimed bookings back to unsettled. Safety valve only — cannot cancel an already-paid batch. */
+export const cancelSettlement = async ({ batchId, user, reason }) => {
+  const settlements = await PayoutSettlement.find({ batchId, status: 'processing' });
+  if (settlements.length === 0) {
+    const err = new Error(`No processing settlements found for batch ${batchId} (already confirmed, cancelled, or unknown batch)`);
+    err.status = 404;
+    throw err;
+  }
+
+  const now = new Date();
+  const settlementIds = settlements.map((s) => s._id);
+
+  await PayoutSettlement.updateMany(
+    { _id: { $in: settlementIds } },
+    { $set: { status: 'cancelled', cancelledAt: now, cancelledBy: user._id, note: reason || null } }
+  );
+
+  await Booking.updateMany(
+    { 'settlement.settlementId': { $in: settlementIds } },
+    {
+      $set: { 'settlement.status': 'unsettled' },
+      $unset: { 'settlement.settlementId': '', 'settlement.claimedAt': '', 'settlement.settledAmount': '' },
+    }
+  );
+
+  return { batchId, cancelledVendorCount: settlements.length };
+};
+
+/** Paginated settlement batch history for the superadmin panel. */
+export const listSettlements = async ({ page = 1, limit = 25, vendorId, status }) => {
+  const pageNum = Math.max(1, parseInt(page, 10) || 1);
+  const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 25));
+  const match = {};
+  if (vendorId) match.seller = toObjectId(vendorId);
+  if (status) match.status = status;
+
+  const [rows, totalCount] = await Promise.all([
+    PayoutSettlement.find(match)
+      .populate('seller', 'name email phone')
+      .populate('paidBy', 'name')
+      .populate('confirmedBy', 'name')
+      .sort('-createdAt')
+      .skip((pageNum - 1) * limitNum)
+      .limit(limitNum)
+      .lean(),
+    PayoutSettlement.countDocuments(match),
+  ]);
+
+  return { rows, totalCount, page: pageNum, totalPages: Math.ceil(totalCount / limitNum) };
+};
+
+/**
+ * Seller-facing balance — deliberately minimal. Returns ONLY the vendor's
+ * own net earning: current unsettled balance, what's currently processing
+ * (with an ETA), and the last confirmed settlement. No commission, no GST,
+ * no gross revenue breakdown — the reason this exists at all is to replace
+ * a seller panel that showed recomputed numbers the vendor had no way to
+ * verify against anything.
+ */
+export const getSellerBalance = async ({ sellerId }) => {
+  const [unsettled, processing, lastSettlement, vendor] = await Promise.all([
+    Booking.aggregate([
+      { $match: { providerId: toObjectId(sellerId), status: 'completed', paymentStatus: 'paid', ...UNSETTLED_FILTER } },
+      { $group: { _id: null, total: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') }, count: { $sum: 1 } } },
+    ]),
+    PayoutSettlement.findOne({ seller: sellerId, status: 'processing' }).sort('-createdAt').lean(),
+    PayoutSettlement.findOne({ seller: sellerId, status: 'paid', payoutType: 'booking_batch' })
+      .sort('-confirmedAt')
+      .lean(),
+    User.findById(sellerId).select('payoutSettings').lean(),
+  ]);
+
+  return {
+    currentBalance: roundMoney(unsettled[0]?.total || 0),
+    currentBalanceBookingCount: unsettled[0]?.count || 0,
+    scheduleDays: vendor?.payoutSettings?.scheduleDays ?? 7,
+    processing: processing
+      ? {
+          amount: processing.amount,
+          bookingCount: processing.bookingCount,
+          since: processing.createdAt,
+          etaHours: 48,
+        }
+      : null,
+    lastSettlement: lastSettlement
+      ? {
+          amount: lastSettlement.amount,
+          date: lastSettlement.confirmedAt || lastSettlement.paidAt,
+          reference: lastSettlement.batchId,
+        }
+      : null,
+  };
+};
+
+/** Superadmin sets one vendor's default payout schedule (display + default-window only — see the field's own schema comment). */
+export const setVendorPayoutSchedule = async ({ vendorId, scheduleDays }) => {
+  const days = Number(scheduleDays);
+  if (!Number.isInteger(days) || days < 1 || days > 30) {
+    const err = new Error('scheduleDays must be an integer between 1 and 30');
+    err.status = 400;
+    throw err;
+  }
+  const vendor = await User.findByIdAndUpdate(
+    vendorId,
+    { $set: { 'payoutSettings.scheduleDays': days } },
+    { new: true }
+  ).select('name payoutSettings');
+  if (!vendor) {
+    const err = new Error('Vendor not found');
+    err.status = 404;
+    throw err;
+  }
+  return { vendorId: vendor._id, vendorName: vendor.name, scheduleDays: vendor.payoutSettings.scheduleDays };
+};
+
+/**
+ * Everything needed for the 4-sheet Excel export of one batch — Summary,
+ * Parking Spaces, Transactions, Batch Info. Kept as one data-assembly
+ * function; the controller owns the actual xlsx writing (matching the
+ * existing exportTransactionReportExcel split in payout.controller.js).
+ */
+export const getSettlementBatchExportData = async ({ batchId }) => {
+  const settlements = await PayoutSettlement.find({ batchId })
+    .populate('seller', 'name email phone')
+    .sort('-amount')
+    .lean();
+
+  if (settlements.length === 0) {
+    const err = new Error(`No settlements found for batch ${batchId}`);
+    err.status = 404;
+    throw err;
+  }
+
+  const settlementIds = settlements.map((s) => s._id);
+
+  const bookings = await Booking.find({ 'settlement.settlementId': { $in: settlementIds } })
+    .populate('user', 'name email')
+    .populate('parkingSpace', 'title address city')
+    .select(
+      '_id providerId parkingSpace user customerName contactNumber vehicleNumber ' +
+      'createdAt totalPrice financialBreakdown settlement bookingType'
+    )
+    .lean();
+
+  const bookingsBySettlement = new Map();
+  for (const b of bookings) {
+    const key = b.settlement?.settlementId?.toString();
+    if (!key) continue;
+    if (!bookingsBySettlement.has(key)) bookingsBySettlement.set(key, []);
+    bookingsBySettlement.get(key).push(b);
+  }
+
+  return { settlements, bookings, bookingsBySettlement, batchId };
+};

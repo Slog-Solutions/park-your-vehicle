@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 import { seedRevenueConfig } from '../scripts/seedRevenueConfig.js';
 import { seedSystemConfig } from '../scripts/seedSystemConfig.js';
 import { migrateRefundPolicy } from '../scripts/migrateRefundPolicy.js';
+import { migrateLegacySettlements } from '../scripts/migrateLegacySettlements.js';
 
 dotenv.config();
 
@@ -79,6 +80,16 @@ const connectDB = async () => {
       await seedSystemConfig();
     } catch (seedErr) {
       console.warn('⚠️ SystemConfig seeder warning (non-fatal):', seedErr.message);
+    }
+
+    // Payout Settlement go-live cutover — runs exactly once, guarded by
+    // SystemConfig.legacySettlementMigrationDoneAt (see the script's own
+    // header for why this must NOT be content-idempotent like the
+    // migrations above). Every subsequent boot is a fast no-op single read.
+    try {
+      await migrateLegacySettlements();
+    } catch (migrateErr) {
+      console.warn('⚠️ Legacy settlement cutover warning (non-fatal):', migrateErr.message);
     }
   } catch (error) {
     console.error(`❌ Database Connection Error: ${error.message}`);

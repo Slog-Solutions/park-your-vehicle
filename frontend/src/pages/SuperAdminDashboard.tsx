@@ -10,7 +10,6 @@ import Action from "./superadmin/Action";
 import CouponPage from "./superadmin/Coupon";
 import Banners from "./superadmin/Banners";
 import PaymentDetail from "./superadmin/PaymentDetail";
-import PayIn from "./superadmin/PayIn";
 import RevenueRules from "./superadmin/RevenueRules";
 import WithdrawalRules from "./superadmin/WithdrawalRules";
 import PaymentManagementHub from "./superadmin/PaymentManagementHub";
@@ -47,8 +46,6 @@ export default function SuperAdminDashboard() {
         return <PaymentManagementHub onNavigateToTab={setActiveTab} />;
       case "paymendetail":
         return <PaymentDetail />;
-      case "payin":
-        return <PayIn />;
       case "revenue_rules":
         return <PaymentManagementHub onNavigateToTab={setActiveTab} />;
       case "withdrawal_rules":
