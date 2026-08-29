@@ -2,7 +2,7 @@
   "Comment": [
     "Permissions for the EventBridge target role (parkfinder-prod-eventbridge-role).",
     "Its only job is to start the rollout automation when config-version changes.",
-    "It cannot touch instances, the ALB, or Parameter Store directly.",
+    "It cannot touch the instance or Parameter Store directly.",
     "Trust policy: iam-eventbridge-trust.json."
   ],
   "Version": "2012-10-17",

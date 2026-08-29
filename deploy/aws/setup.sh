@@ -8,9 +8,15 @@
 #
 #  Run it from a laptop/CI shell with admin-ish credentials, NOT from the EC2.
 #
+#  SINGLE-SERVER. There used to be two instances behind an ALB, which this
+#  script drained/re-registered around each converge and required
+#  TARGET_GROUP_ARN for. Both are gone — one instance now, nothing to drain
+#  it from, so that plumbing is gone from this script too. See
+#  ssm-doc-rollout.yml's header for the corresponding Automation-document
+#  side of this simplification.
+#
 #  Required environment (or pass inline):
-#      TARGET_GROUP_ARN   ALB target group the two instances are registered in
-#      INSTANCE_IDS       comma-separated production instance IDs, in rollout order
+#      INSTANCE_ID        the production EC2 instance ID
 #  Optional:
 #      AWS_REGION         default ap-south-1
 #      KMS_KEY_ID         key backing the SecureString parameters
@@ -35,7 +41,6 @@ ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
 AUTOMATION_ROLE=parkfinder-prod-automation-role
 EVENTBRIDGE_ROLE=parkfinder-prod-eventbridge-role
 DOC_ROLLOUT=parkfinder-prod-rollout
-DOC_INSTANCE=parkfinder-prod-instance-rollout
 RULE_NAME=parkfinder-prod-config-changed
 ASSOCIATION_NAME=parkfinder-prod-drift-correction
 
@@ -51,7 +56,6 @@ render() {
   out="$(mktemp)"
   sed -e "s|ACCOUNT_ID|$ACCOUNT_ID|g" \
       -e "s|REGION|$REGION|g" \
-      -e "s|TARGET_GROUP_ARN|${TARGET_GROUP_ARN:-*}|g" \
       -e "s|KMS_KEY_ID|${KMS_KEY_ID:-*}|g" \
       "$src" > "$out"
   # IAM rejects unknown top-level keys, so drop the human-readable Comment.
@@ -76,8 +80,7 @@ cmd_preflight() {
   say "Preflight"
   info "account          : $ACCOUNT_ID"
   info "region           : $REGION"
-  info "instances        : ${INSTANCE_IDS:-<unset>}"
-  info "target group     : ${TARGET_GROUP_ARN:-<unset>}"
+  info "instance         : ${INSTANCE_ID:-<unset>}"
   info "kms key for SSM  : $(resolve_kms)"
   echo
   info "Existing parameters:"
@@ -90,21 +93,6 @@ cmd_preflight() {
   aws ecr describe-repositories --region "$REGION" \
     --query 'repositories[?starts_with(repositoryName,`parkyourvehicle`)].repositoryName' \
     --output text 2>/dev/null | tr '\t' '\n' | sed 's/^/     /' || info "     (none)"
-  echo
-  if [ -n "${TARGET_GROUP_ARN:-}" ]; then
-    info "Target group health:"
-    aws elbv2 describe-target-health --target-group-arn "$TARGET_GROUP_ARN" --region "$REGION" \
-      --query 'TargetHealthDescriptions[].[Target.Id,Target.Port,TargetHealth.State]' \
-      --output text | sed 's/^/     /'
-    info "Deregistration delay (lower to ~30s or each rolling step costs 5 minutes):"
-    aws elbv2 describe-target-group-attributes --target-group-arn "$TARGET_GROUP_ARN" \
-      --region "$REGION" \
-      --query "Attributes[?Key=='deregistration_delay.timeout_seconds'].Value" \
-      --output text | sed 's/^/     /'
-    info "Health check path (should be /api/health, NOT a static nginx route):"
-    aws elbv2 describe-target-groups --target-group-arns "$TARGET_GROUP_ARN" --region "$REGION" \
-      --query 'TargetGroups[0].HealthCheckPath' --output text | sed 's/^/     /'
-  fi
 }
 
 # ── ecr ──────────────────────────────────────────────────────────────────────
@@ -222,20 +210,18 @@ cmd_documents() {
       info "$name created"
     fi
   }
-  # Child first — the parent references it by name.
-  upsert_doc "$DOC_INSTANCE" ssm-doc-instance-rollout.yml
-  upsert_doc "$DOC_ROLLOUT"  ssm-doc-rollout.yml
+  upsert_doc "$DOC_ROLLOUT" ssm-doc-rollout.yml
 }
 
 # ── eventbridge ──────────────────────────────────────────────────────────────
 cmd_eventbridge() {
-  need INSTANCE_IDS
+  need INSTANCE_ID
   say "EventBridge rule"
 
   # Native Parameter Store -> EventBridge integration. No CloudTrail data events
   # are required, and the parameter VALUE never appears in the event.
   aws events put-rule --name "$RULE_NAME" --region "$REGION" \
-    --description "ParkFinder: config-version changed -> rolling production reload" \
+    --description "ParkFinder: config-version changed -> production converge" \
     --event-pattern "file://eventbridge-rule-pattern.json" \
     --query RuleArn --output text >/dev/null
   info "rule $RULE_NAME upserted"
@@ -250,11 +236,10 @@ cmd_eventbridge() {
   automation_role_arn="arn:aws:iam::$ACCOUNT_ID:role/$AUTOMATION_ROLE"
   targets="$(mktemp)"
 
-  python3 - "$INSTANCE_IDS" "${TARGET_GROUP_ARN:-}" "$doc_arn" "$role_arn" "$automation_role_arn" \
+  python3 - "$INSTANCE_ID" "$doc_arn" "$role_arn" "$automation_role_arn" \
     > "$targets" <<'PYEOF'
 import json, sys
-raw_ids, tg, doc_arn, role_arn, automation_role_arn = sys.argv[1:6]
-ids = [s.strip() for s in raw_ids.split(',') if s.strip()]
+instance_id, doc_arn, role_arn, automation_role_arn = sys.argv[1:5]
 
 # Automation runtime parameters are always LISTS of strings, even for a single
 # scalar value — that is the StartAutomationExecution contract, not a typo.
@@ -264,9 +249,7 @@ print(json.dumps([{
     'RoleArn': role_arn,
     'Input': json.dumps({
         'AutomationAssumeRole': [automation_role_arn],
-        'InstanceIds': ids,
-        'TargetGroupArn': [tg],
-        'DrainFromAlb': ['true'],
+        'InstanceId': [instance_id],
     }),
 }], indent=2))
 PYEOF
@@ -281,7 +264,7 @@ PYEOF
 
 # ── association (drift correction) ───────────────────────────────────────────
 cmd_association() {
-  need INSTANCE_IDS
+  need INSTANCE_ID
   local mode="${1:---check}"
   say "State Manager association (30-minute drift correction), mode=$mode"
 
@@ -316,7 +299,7 @@ PYEOF
   aws ssm create-association \
     --association-name "$ASSOCIATION_NAME" \
     --name AWS-RunShellScript \
-    --targets "Key=InstanceIds,Values=$(echo "$INSTANCE_IDS" | tr -d ' ')" \
+    --targets "Key=InstanceIds,Values=$(echo "$INSTANCE_ID" | tr -d ' ')" \
     --parameters "file://$params" \
     --schedule-expression "rate(30 minutes)" \
     --max-concurrency 1 \
@@ -342,15 +325,12 @@ cmd_bump() {
 }
 
 cmd_rollout() {
-  need INSTANCE_IDS
+  need INSTANCE_ID
   say "Starting rollout by hand"
-  local ids_json args="${1:-}"
-  ids_json="$(echo "$INSTANCE_IDS" | tr ',' ' ')"
+  local args="${1:-}"
   local params=(
     "AutomationAssumeRole=arn:aws:iam::$ACCOUNT_ID:role/$AUTOMATION_ROLE"
-    "InstanceIds=$(echo "$INSTANCE_IDS" | tr -d ' ')"
-    "TargetGroupArn=${TARGET_GROUP_ARN:-}"
-    "DrainFromAlb=${DRAIN_FROM_ALB:-true}"
+    "InstanceId=$(echo "$INSTANCE_ID" | tr -d ' ')"
     "ConvergeArgs=$args"
   )
   local exec_id
@@ -385,10 +365,10 @@ cmd_status() {
     --query 'AutomationExecutionMetadataList[:5].[AutomationExecutionId,AutomationExecutionStatus,ExecutionStartTime]' \
     --output text | sed 's/^/   /' || true
 
-  if [ -n "${TARGET_GROUP_ARN:-}" ]; then
-    say "ALB target health"
-    aws elbv2 describe-target-health --target-group-arn "$TARGET_GROUP_ARN" --region "$REGION" \
-      --query 'TargetHealthDescriptions[].[Target.Id,TargetHealth.State]' --output text | sed 's/^/   /'
+  if [ -n "${INSTANCE_ID:-}" ]; then
+    say "Nginx health (public HTTPS endpoint — proves the whole stack, not just the instance)"
+    curl -fsS -o /dev/null -w '   HTTP %{http_code} in %{time_total}s\n' \
+      "https://parking.slogsolutions.com/health-nginx" || info "   unreachable"
   fi
 }
 

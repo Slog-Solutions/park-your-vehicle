@@ -1,9 +1,11 @@
 # ╔═══════════════════════════════════════════════════════════════════════════╗
 # ║  docker-compose.prod.yml — PRODUCTION (runs on EC2 from /opt/parkfinder)  ║
 # ║                                                                           ║
-# ║  Nothing is BUILT here. Both images are built in GitHub Actions and       ║
-# ║  pulled from ECR by tag. The EC2 instances have no source tree, no node,  ║
-# ║  no npm and no git checkout — they only pull and run.                     ║
+# ║  Nothing is BUILT here. backend/frontend images are built in GitHub       ║
+# ║  Actions and pulled from ECR by tag; nginx/certbot are stock upstream     ║
+# ║  images pulled from Docker Hub by pinned tag. The EC2 instance has no     ║
+# ║  source tree, no node, no npm and no git checkout — it only pulls and     ║
+# ║  runs.                                                                    ║
 # ║                                                                           ║
 # ║  Never invoked by hand. /opt/parkfinder/parkfinder-deploy.sh is the only  ║
 # ║  supported entry point: it resolves BACKEND_IMAGE / FRONTEND_IMAGE /      ║
@@ -16,8 +18,12 @@
 # ║  /run/parkfinder/backend.env — a tmpfs (RAM) path, wiped on reboot and    ║
 # ║  never written to the EBS volume. There is no persistent backend/.env.    ║
 # ║                                                                           ║
-# ║  Redis runs on a separate EC2; REDIS_URL comes from env-main like every   ║
-# ║  other backend variable.                                                  ║
+# ║  SINGLE-SERVER ARCHITECTURE. There used to be two EC2 instances behind    ║
+# ║  an ALB, which terminated TLS and load-balanced between them. Both are    ║
+# ║  gone — one box now, and nginx (below) does what the ALB used to do for   ║
+# ║  HTTPS, in addition to what it always did (serve the SPA, reverse-proxy   ║
+# ║  to the backend). See deploy/nginx/BOOTSTRAP.md for the one-time TLS      ║
+# ║  cert bootstrap this architecture needs on a fresh box.                   ║
 # ╚═══════════════════════════════════════════════════════════════════════════╝
 
 # Pin the project name explicitly.
@@ -42,7 +48,7 @@ services:
     image: ${BACKEND_IMAGE:?BACKEND_IMAGE must be set by parkfinder-deploy.sh}
     container_name: parkfinder_backend_prod
     expose:
-      - "5000"                      # Internal only — reached via the frontend nginx
+      - "5000"                      # Internal only — reached via nginx
     env_file:
       # ABSOLUTE, and on tmpfs. A relative path would resolve against
       # /opt/parkfinder and break the moment the git checkout is gone.
@@ -51,7 +57,7 @@ services:
     # step 5. Setting it flips backend/config/envValidation.js from "warn" to
     # process.exit(1) on a missing MONGODB_URI/JWT_SECRET, so it must only be
     # enabled after a converge has proven the assembled env is complete —
-    # otherwise it turns a degraded backend into a crash-loop on both boxes.
+    # otherwise it turns a degraded backend into a crash-loop.
     # Enable as its own separate deploy by uncommenting:
     # environment:
     #   NODE_ENV: production
@@ -75,10 +81,10 @@ services:
     healthcheck:
       # Deliberately SHALLOW (/health always returns 200).
       #
-      # This healthcheck feeds the frontend's `depends_on: service_healthy`, so
-      # making it deep would mean a MongoDB outage prevents the frontend from
-      # starting at all — taking the SPA down alongside the API. Worse, not
-      # better.
+      # This healthcheck feeds nginx's `depends_on: service_healthy`, so
+      # making it deep would mean a MongoDB outage prevents nginx from
+      # starting at all — taking the whole site down alongside the API.
+      # Worse, not better.
       #
       # The DEPLOY gate is the deep /health/ready probe, asserted explicitly by
       # parkfinder-deploy.sh after `compose up`. Liveness and deploy-worthiness
@@ -94,15 +100,46 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # ── Frontend (Nginx) ───────────────────────────────────────────────
+  # ── Frontend (build-output holder, NOT a server) ─────────────────────
+  # Copies its baked-in SPA build into the shared frontend_dist volume and
+  # exits 0. nginx serves directly from that volume — this container never
+  # listens on a port and never stays running. See frontend/Dockerfile.
   frontend:
     image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE must be set by parkfinder-deploy.sh}
     container_name: parkfinder_frontend_prod
+    volumes:
+      - frontend_dist:/output
+    restart: "no"                   # one-shot: copy files, exit successfully
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ── Nginx (the only internet-facing container) ────────────────────────
+  # Stock upstream image — config lives at /opt/parkfinder/nginx.conf,
+  # shipped there the same non-secret-artifact way docker-compose.yml and
+  # parkfinder-deploy.sh already are (see .github/workflows/deploy.yml).
+  # Long-lived and NOT recreated by a frontend-only or backend-only deploy
+  # (nothing about its own image/config/labels changes then), which is
+  # exactly what you want for a container holding TLS certs and an open
+  # 443 listener — it should only restart for its own config changes.
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: parkfinder_nginx_prod
     ports:
-      - "80:80"                     # The only internet-facing container
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /opt/parkfinder/nginx.conf:/etc/nginx/conf.d/app.conf:ro
+      - frontend_dist:/usr/share/nginx/html:ro
+      - letsencrypt:/etc/letsencrypt:ro
+      - certbot_webroot:/var/www/certbot:ro
     depends_on:
       backend:
         condition: service_healthy
+      frontend:
+        condition: service_completed_successfully
     restart: always
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health-nginx"]
@@ -116,12 +153,50 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # ── Certbot (TLS renewal sidecar) ─────────────────────────────────────
+  # Loops `certbot renew` every 12h; each call is a no-op unless the cert
+  # is within 30 days of expiry, so this is safe to leave running forever.
+  # Writes renewed certs into the SAME `letsencrypt` volume nginx reads
+  # from — nginx re-reads cert files on the next TLS handshake, no
+  # restart/reload needed for a routine renewal (unlike a proxy config
+  # change, which does need `nginx -s reload`).
+  #
+  # First cert issuance is a manual one-time step — see
+  # deploy/nginx/BOOTSTRAP.md. This service does NOT obtain the initial
+  # cert on its own (nginx can't start with `ssl_certificate` pointing at
+  # a file that doesn't exist yet, so there's a deliberate chicken-and-egg
+  # break here that has to happen once, by hand).
+  certbot:
+    image: certbot/certbot:latest
+    container_name: parkfinder_certbot_prod
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - certbot_webroot:/var/www/certbot
+    # List form, not a plain string — a string `command:` is shell-split on
+    # whitespace before being handed to entrypoint, which would tear this
+    # one script into a dozen bogus positional args instead of the single
+    # `-c "..."` argument it needs to be.
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"]
+    restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 volumes:
   uploads_data:
     # Explicit — this is the volume the running production stack already uses
     # (project `apps` + key `uploads_data`). Naming it here means a future
     # project rename can never silently swap in an empty one.
     name: apps_uploads_data
+  frontend_dist:
+    name: apps_frontend_dist
+  letsencrypt:
+    name: apps_letsencrypt
+  certbot_webroot:
+    name: apps_certbot_webroot
 
 networks:
   default:

@@ -1,12 +1,12 @@
 {
   "Comment": [
-    "Additions for the EC2 INSTANCE role (the profile attached to the production boxes).",
+    "Additions for the EC2 INSTANCE role (the profile attached to the production box).",
     "Attach alongside the AWS-managed AmazonSSMManagedInstanceCore, which the SSM agent needs.",
     "",
-    "DELIBERATELY ABSENT: elasticloadbalancing:*. The instance must not be able to deregister",
-    "itself or its peer. ALB draining is done by the SSM Automation role, in AWS, so that",
-    "compromising the most exposed component on the box does not hand an attacker a one-call",
-    "production outage. See iam-automation-role.json.",
+    "No elasticloadbalancing:* here, same as before: there used to be an ALB and a peer",
+    "instance this role was deliberately denied permission to deregister (that lived in the",
+    "SSM Automation role instead, in AWS). Both are gone now, so there is nothing left for",
+    "this role to be denied access to — the omission is just moot rather than load-bearing.",
     "",
     "Replace ACCOUNT_ID, REGION and KMS_KEY_ID before applying (setup.sh does this)."
   ],

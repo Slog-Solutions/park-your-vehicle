@@ -1,4 +1,4 @@
-name: Deploy to  Prod (ALB,EC2,ECR)
+name: Deploy to Prod (EC2, ECR)
 
 on:
   push:
@@ -100,20 +100,28 @@ jobs:
       run: |
         set -euo pipefail
 
-        # The three files the instance needs are shipped base64-encoded.
+        # The four files the instance needs are shipped base64-encoded.
         #
         # They contain heredocs, quotes and $-expansions of their own; embedding
         # them raw inside another heredoc inside a JSON payload is a quoting
         # minefield with a silent failure mode (a subtly corrupted deploy script
         # on a production box). base64 makes the transport opaque and exact.
+        #
+        # nginx.conf joined this list when nginx moved out of the frontend
+        # image into its own standalone container (single-server now — no
+        # ALB, so nginx does TLS termination too, and needs to survive a
+        # frontend-only redeploy rather than being rebuilt alongside it).
+        # See deploy/nginx/.
         COMPOSE_B64=$(base64 -w0 docker-compose.prod.yml)
         SCRIPT_B64=$(base64 -w0 deploy/parkfinder-deploy.sh)
         UNIT_B64=$(base64 -w0 deploy/parkfinder-config.service)
+        NGINX_CONF_B64=$(base64 -w0 deploy/nginx/nginx.conf)
 
         {
           echo "COMPOSE_B64='${COMPOSE_B64}'"
           echo "SCRIPT_B64='${SCRIPT_B64}'"
           echo "UNIT_B64='${UNIT_B64}'"
+          echo "NGINX_CONF_B64='${NGINX_CONF_B64}'"
           echo "AWS_REGION='${AWS_REGION}'"
           echo "ECR_REPOSITORY_BACKEND='${ECR_REPOSITORY_BACKEND}'"
           echo "ECR_REPOSITORY_FRONTEND='${ECR_REPOSITORY_FRONTEND}'"
@@ -123,13 +131,15 @@ jobs:
         set -e
         export AWS_REGION ECR_REPOSITORY_BACKEND ECR_REPOSITORY_FRONTEND
 
-        # 1. Install the deployment artifacts. All three are NON-SECRET: a
-        #    compose file, a shell script and a systemd unit. No credentials
-        #    are written to the EBS volume at any point — the backend
-        #    environment is materialised by the script below onto tmpfs.
+        # 1. Install the deployment artifacts. All four are NON-SECRET: a
+        #    compose file, a shell script, an nginx config and a systemd
+        #    unit. No credentials are written to the EBS volume at any
+        #    point — the backend environment is materialised by the script
+        #    below onto tmpfs.
         install -d -m 0755 /opt/parkfinder
-        printf '%s' "$COMPOSE_B64" | base64 -d > /opt/parkfinder/docker-compose.yml
-        printf '%s' "$SCRIPT_B64"  | base64 -d > /opt/parkfinder/parkfinder-deploy.sh
+        printf '%s' "$COMPOSE_B64"     | base64 -d > /opt/parkfinder/docker-compose.yml
+        printf '%s' "$SCRIPT_B64"      | base64 -d > /opt/parkfinder/parkfinder-deploy.sh
+        printf '%s' "$NGINX_CONF_B64"  | base64 -d > /opt/parkfinder/nginx.conf
         chmod 0755 /opt/parkfinder/parkfinder-deploy.sh
 
         # 2. Boot-time convergence. Without this, a reboot brings the containers
@@ -145,25 +155,25 @@ jobs:
         #    to run and what the backend environment is — comes from Parameter
         #    Store, fetched inside this script. There is no git checkout, no
         #    source tree, no npm and no build step on this box.
+        #
+        #    nginx.conf changing does NOT by itself force nginx to recreate —
+        #    it's a bind mount, not baked into an image, so `compose up`
+        #    doesn't see it as part of that service's config hash. If you
+        #    change deploy/nginx/nginx.conf, reload it explicitly after this
+        #    deploy lands: `docker exec parkfinder_nginx_prod nginx -s reload`
+        #    (or `-t` first to check syntax without applying it).
         exec /opt/parkfinder/parkfinder-deploy.sh
         EOF
 
         jq -n --arg cmd "$(cat run_deploy.sh)" '{"commands":[$cmd]}' > ssm_params.json
 
-        # ── Rolling, one instance at a time ──────────────────────────────────
-        # --max-concurrency 1 --max-errors 0 is the whole safety story for a
-        # two-instance fleet behind an ALB: instance 2 is never touched if
-        # instance 1 fails its health gate, so a bad config or image can only
-        # ever cost half the capacity, never the site.
+        # ── Single server, no ALB ─────────────────────────────────────────────
+        # EC2_INSTANCE_IDS holds exactly one instance id now (there used to be
+        # two, behind an ALB that load-balanced and drained them during a
+        # rolling deploy — both are gone). --max-concurrency 1 --max-errors 0
+        # is kept anyway: with one instance it's a no-op today, and it costs
+        # nothing to leave in place for whenever a second instance returns.
         #
-        # The old workflow passed --instance-ids with no rate control, which
-        # fanned out to BOTH boxes simultaneously — and ran `compose down`
-        # first, so both were down at the same moment.
-        #
-        # If SSM_ROLLOUT_DOCUMENT is configured (deploy/README.md, phase 3) the
-        # rollout additionally drains each instance from the ALB target group
-        # before recreating it. Until then, rate control alone gives a rolling
-        # deploy that is already strictly safer than what it replaces.
         COMMAND_ID=$(aws ssm send-command \
           --instance-ids ${INSTANCE_IDS//,/ } \
           --document-name "AWS-RunShellScript" \
@@ -171,7 +181,7 @@ jobs:
           --max-concurrency 1 \
           --max-errors 0 \
           --timeout-seconds 900 \
-          --comment "Deploy ${GITHUB_SHA::7} (rolling)" \
+          --comment "Deploy ${GITHUB_SHA::7}" \
           --region $AWS_REGION \
           --query "Command.CommandId" --output text)
 
