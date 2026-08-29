@@ -14,6 +14,7 @@ import api from '../../utils/api';
 interface SellerBalance {
   currentBalance: number;
   currentBalanceBookingCount: number;
+  scheduleDays: number;
   processing: { amount: number; bookingCount: number; since: string; etaHours: number } | null;
   lastSettlement: { amount: number; date: string; reference: string } | null;
 }
@@ -71,7 +72,7 @@ export default function SellerPayoutPanel() {
         </div>
         <div className="text-4xl font-extrabold mt-2">{fmt(balance.currentBalance)}</div>
         <div className="text-emerald-100 text-xs mt-1">
-          {balance.currentBalanceBookingCount} booking{balance.currentBalanceBookingCount === 1 ? '' : 's'} — will be included in an upcoming payout
+          {balance.currentBalanceBookingCount} booking{balance.currentBalanceBookingCount === 1 ? '' : 's'} — your balance is cleared every {balance.scheduleDays} day{balance.scheduleDays === 1 ? '' : 's'}
         </div>
       </div>
 

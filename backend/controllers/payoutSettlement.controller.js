@@ -94,6 +94,18 @@ export const getSellerBalance = async (req, res) => {
   }
 };
 
+export const setVendorPayoutSchedule = async (req, res) => {
+  try {
+    const result = await settlementService.setVendorPayoutSchedule({
+      vendorId: req.params.vendorId,
+      scheduleDays: req.body.scheduleDays,
+    });
+    return res.status(200).json({ success: true, ...result });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, message: error.message });
+  }
+};
+
 const fmt = (n) => Number(n || 0).toFixed(2);
 
 export const exportSettlementBatchExcel = async (req, res) => {

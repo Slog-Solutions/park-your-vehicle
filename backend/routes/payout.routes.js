@@ -20,6 +20,7 @@ import {
   cancelSettlement,
   listSettlements,
   getSellerBalance,
+  setVendorPayoutSchedule,
   exportSettlementBatchExcel,
 } from '../controllers/payoutSettlement.controller.js';
 
@@ -80,6 +81,10 @@ router.post('/super-admin/settlements/:batchId/confirm', protect, superAdminOnly
 router.post('/super-admin/settlements/:batchId/cancel', protect, superAdminOnly, cancelSettlement);
 router.get('/super-admin/settlements/:batchId/export', protect, superAdminOnly, exportSettlementBatchExcel);
 router.get('/super-admin/settlements', protect, superAdminOnly, listSettlements);
+
+// Per-vendor default payout schedule (display + default-window only —
+// see User.payoutSettings' own schema comment).
+router.put('/super-admin/vendors/:vendorId/payout-schedule', protect, superAdminOnly, setVendorPayoutSchedule);
 
 // ===== Seller balance (minimal — vendor earning only) =====
 router.get('/seller/balance', protect, getSellerBalance);

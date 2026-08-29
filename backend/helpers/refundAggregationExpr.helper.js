@@ -90,3 +90,37 @@ export const NET_CUSTOMER_PAID_EXPR = {
 export const PLATFORM_EARNING_EXPR = {
   $subtract: [NET_CUSTOMER_PAID_EXPR, zeroIfRefunded('$financialBreakdown.vendorNetEarning')],
 };
+
+// ── Payout Settlement expressions ──────────────────────────────────
+// Mirrors UNSETTLED_FILTER in services/payoutSettlement.service.js, but as
+// an AGGREGATION EXPRESSION (for use inside $cond/$group), not a query
+// filter — the two forms can't be shared directly. Keep them in sync:
+// "not yet claimed or settled" means status is neither 'processing' nor
+// 'settled', which is also true when the field is missing entirely (every
+// booking that predates the settlement field — see UNSETTLED_FILTER's own
+// comment for why an equality check against 'unsettled' is wrong).
+export const IS_UNSETTLED_EXPR = {
+  $not: { $in: ['$settlement.status', ['processing', 'settled']] },
+};
+
+// A booking counts toward a vendor's outstanding payout balance only if it
+// actually reached a payable state (completed + paid) AND hasn't been
+// claimed/settled yet. Used to distinguish "all-time revenue" columns
+// (which show a vendor's total business regardless of payout status) from
+// "what's actually still owed" — conflating the two is what made the
+// Seller & Vendor Reports table look like everything shown there was
+// payable, when most of it may already be settled.
+export const IS_PAYABLE_AND_UNSETTLED_EXPR = {
+  $and: [
+    { $eq: ['$status', 'completed'] },
+    { $eq: ['$paymentStatus', 'paid'] },
+    IS_UNSETTLED_EXPR,
+  ],
+};
+
+// The vendor's actual outstanding balance for one booking — 0 unless it's
+// both payable and unsettled, in which case it's the same refund-aware
+// vendorNetEarning every other report reads.
+export const UNSETTLED_BALANCE_EXPR = {
+  $cond: [IS_PAYABLE_AND_UNSETTLED_EXPR, zeroIfRefunded('$financialBreakdown.vendorNetEarning'), 0],
+};

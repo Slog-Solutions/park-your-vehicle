@@ -18,6 +18,7 @@ import {
   zeroIfRefunded,
   NET_CUSTOMER_PAID_EXPR,
   PLATFORM_EARNING_EXPR,
+  UNSETTLED_BALANCE_EXPR,
 } from '../helpers/refundAggregationExpr.helper.js';
 
 const toObjectId = (id) => new mongoose.Types.ObjectId(id);
@@ -409,6 +410,11 @@ export const getVendorsSummaryReport = async ({
         totalDiscount: { $sum: { $ifNull: ['$financialBreakdown.couponDiscount', 0] } },
         totalRefundAmount: { $sum: REFUND_AMOUNT_EXPR },
         totalVendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
+        // What's ACTUALLY still owed to this vendor via Payout Settlement —
+        // distinct from totalVendorNetEarning above, which is all-time and
+        // includes bookings already claimed/settled. Conflating the two is
+        // what made this table look like everything shown was payable.
+        totalUnsettledBalance: { $sum: UNSETTLED_BALANCE_EXPR },
         bookingCount: { $sum: 1 },
         parkingSpaces: { $addToSet: '$parkingSpace' },
       },
@@ -442,6 +448,7 @@ export const getVendorsSummaryReport = async ({
               vendorName: { $ifNull: ['$vendor.name', 'Unknown Vendor'] },
               vendorEmail: { $ifNull: ['$vendor.email', ''] },
               vendorPhone: { $ifNull: ['$vendor.phone', ''] },
+              payoutScheduleDays: { $ifNull: ['$vendor.payoutSettings.scheduleDays', 7] },
               parkingSpaceCount: { $size: '$parkingSpaces' },
               bookingCount: 1,
               totalCustomerPaid: { $round: ['$totalCustomerPaid', 2] },
@@ -465,6 +472,7 @@ export const getVendorsSummaryReport = async ({
               totalDiscount: { $round: ['$totalDiscount', 2] },
               totalRefundAmount: { $round: ['$totalRefundAmount', 2] },
               totalVendorNetEarning: { $round: ['$totalVendorNetEarning', 2] },
+              totalUnsettledBalance: { $round: ['$totalUnsettledBalance', 2] },
             },
           },
           {
@@ -494,6 +502,7 @@ export const getVendorsSummaryReport = async ({
               totalDiscount: { $sum: '$totalDiscount' },
               totalRefundAmount: { $sum: '$totalRefundAmount' },
               totalVendorNetEarning: { $sum: '$totalVendorNetEarning' },
+              totalUnsettledBalance: { $sum: '$totalUnsettledBalance' },
               vendorCount: { $sum: 1 },
             },
           },
@@ -521,6 +530,7 @@ export const getVendorsSummaryReport = async ({
               totalDiscount: { $round: ['$totalDiscount', 2] },
               totalRefundAmount: { $round: ['$totalRefundAmount', 2] },
               totalVendorNetEarning: { $round: ['$totalVendorNetEarning', 2] },
+              totalUnsettledBalance: { $round: ['$totalUnsettledBalance', 2] },
               vendorCount: 1,
             },
           },

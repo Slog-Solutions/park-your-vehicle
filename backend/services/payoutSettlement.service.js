@@ -79,8 +79,6 @@ function istMidnightToday() {
   );
 }
 
-const WINDOW_DAYS = { '3d': 3, '7d': 7 };
-
 /**
  * Resolves a settlement run's date range. The cutoff (upper bound) is
  * ALWAYS today's IST midnight — never user-selectable — so a run can
@@ -119,9 +117,19 @@ function resolveWindow({ window, from, to }) {
     return { cutoff, rangeStart: null, windowLabel: 'all' };
   }
 
-  const days = WINDOW_DAYS[window];
-  if (!days) {
-    const err = new Error(`Unknown window '${window}' — expected '3d', '7d', 'all', or 'custom'`);
+  // Any 'Nd' shape (e.g. '3d', '4d', '7d', '14d') — generalized rather than
+  // a fixed {3d,7d} lookup so it can match any per-vendor
+  // payoutSettings.scheduleDays value (1-30, admin-configurable), not just
+  // two hardcoded presets.
+  const daysMatch = /^(\d+)d$/.exec(window);
+  if (!daysMatch) {
+    const err = new Error(`Unknown window '${window}' — expected 'Nd' (e.g. '3d', '7d'), 'all', or 'custom'`);
+    err.status = 400;
+    throw err;
+  }
+  const days = parseInt(daysMatch[1], 10);
+  if (days < 1 || days > 30) {
+    const err = new Error('Window days must be between 1 and 30');
     err.status = 400;
     throw err;
   }
@@ -456,7 +464,7 @@ export const listSettlements = async ({ page = 1, limit = 25, vendorId, status }
  * verify against anything.
  */
 export const getSellerBalance = async ({ sellerId }) => {
-  const [unsettled, processing, lastSettlement] = await Promise.all([
+  const [unsettled, processing, lastSettlement, vendor] = await Promise.all([
     Booking.aggregate([
       { $match: { providerId: toObjectId(sellerId), status: 'completed', paymentStatus: 'paid', ...UNSETTLED_FILTER } },
       { $group: { _id: null, total: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') }, count: { $sum: 1 } } },
@@ -465,11 +473,13 @@ export const getSellerBalance = async ({ sellerId }) => {
     PayoutSettlement.findOne({ seller: sellerId, status: 'paid', payoutType: 'booking_batch' })
       .sort('-confirmedAt')
       .lean(),
+    User.findById(sellerId).select('payoutSettings').lean(),
   ]);
 
   return {
     currentBalance: roundMoney(unsettled[0]?.total || 0),
     currentBalanceBookingCount: unsettled[0]?.count || 0,
+    scheduleDays: vendor?.payoutSettings?.scheduleDays ?? 7,
     processing: processing
       ? {
           amount: processing.amount,
@@ -486,6 +496,27 @@ export const getSellerBalance = async ({ sellerId }) => {
         }
       : null,
   };
+};
+
+/** Superadmin sets one vendor's default payout schedule (display + default-window only — see the field's own schema comment). */
+export const setVendorPayoutSchedule = async ({ vendorId, scheduleDays }) => {
+  const days = Number(scheduleDays);
+  if (!Number.isInteger(days) || days < 1 || days > 30) {
+    const err = new Error('scheduleDays must be an integer between 1 and 30');
+    err.status = 400;
+    throw err;
+  }
+  const vendor = await User.findByIdAndUpdate(
+    vendorId,
+    { $set: { 'payoutSettings.scheduleDays': days } },
+    { new: true }
+  ).select('name payoutSettings');
+  if (!vendor) {
+    const err = new Error('Vendor not found');
+    err.status = 404;
+    throw err;
+  }
+  return { vendorId: vendor._id, vendorName: vendor.name, scheduleDays: vendor.payoutSettings.scheduleDays };
 };
 
 /**

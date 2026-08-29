@@ -35,6 +35,10 @@ interface Vendor {
   totalPlatformEarning: number;
   totalVendorNetEarning: number;
   totalRefundAmount: number;
+  // Payout Settlement — distinct from totalVendorNetEarning (all-time):
+  // this is what's ACTUALLY still owed via a payout run right now.
+  totalUnsettledBalance: number;
+  payoutScheduleDays: number;
 }
 
 interface ParkingSpace {
@@ -93,6 +97,7 @@ interface GrandTotals {
   totalDiscount: number;
   totalRefund?: number;
   totalRefundAmount?: number;
+  totalUnsettledBalance?: number;
   vendorCount?: number;
   parkingCount?: number;
 }
@@ -146,7 +151,10 @@ const SellerVendorReport: React.FC = () => {
     open: false,
     scope: 'selected',
   });
-  const [payoutWindow, setPayoutWindow] = useState<'3d' | '7d' | 'all'>('7d');
+  // 'Nd' (e.g. '3d', '4d', '7d') | 'all' — widened from a fixed {3d,7d}
+  // enum so it can match any per-vendor payoutSettings.scheduleDays
+  // (1-30, admin-configurable), not just two hardcoded presets.
+  const [payoutWindow, setPayoutWindow] = useState<string>('7d');
   const [payoutPreview, setPayoutPreview] = useState<PayoutPreview | null>(null);
   const [payoutPreviewLoading, setPayoutPreviewLoading] = useState(false);
   const [payoutProcessing, setPayoutProcessing] = useState(false);
@@ -347,6 +355,14 @@ const SellerVendorReport: React.FC = () => {
   }, []);
 
   const openPayoutModal = (scope: 'selected' | 'all') => {
+    // Default the window to the selected vendor's own configured schedule
+    // when exactly one is selected — for "Payout All" or a multi-select,
+    // there's no single vendor's schedule to default to, so leave whatever
+    // was last chosen.
+    if (scope === 'selected' && selectedVendorIds.length === 1) {
+      const v = vendors.find((x) => x.vendorId === selectedVendorIds[0]);
+      if (v) setPayoutWindow(`${v.payoutScheduleDays}d`);
+    }
     setPayoutModal({ open: true, scope });
     setPayoutPreview(null);
   };
@@ -422,6 +438,19 @@ const SellerVendorReport: React.FC = () => {
     }
   };
 
+  const handleUpdateSchedule = async (vendorId: string, scheduleDays: number) => {
+    // Optimistic — the table's own re-fetch on next page load will
+    // reconcile if this somehow fails, but this keeps the dropdown
+    // feeling instant.
+    setVendors((prev) => prev.map((v) => (v.vendorId === vendorId ? { ...v, payoutScheduleDays: scheduleDays } : v)));
+    try {
+      await api.put(`/payouts/super-admin/vendors/${vendorId}/payout-schedule`, { scheduleDays });
+    } catch (error: any) {
+      alert(error?.response?.data?.message || 'Failed to update payout schedule');
+      fetchVendors();
+    }
+  };
+
   // Load pending-confirmation batches once, on mount.
   React.useEffect(() => {
     fetchProcessingBatches();
@@ -484,6 +513,41 @@ const SellerVendorReport: React.FC = () => {
         width: 140,
         cell: (item: Vendor) => `₹${(item.totalVendorNetEarning || 0).toFixed(2)}`
       },
+      {
+        // The actionable number — what Payout Settlement would actually
+        // pay this vendor right now, distinct from the all-time "Vendor
+        // Earning ₹" column above.
+        header: 'Unsettled ₹',
+        accessorKey: 'totalUnsettledBalance',
+        sortable: true,
+        align: 'right' as const,
+        width: 140,
+        cell: (item: Vendor) => (item.totalUnsettledBalance || 0) > 0
+          ? <span className="text-amber-700 font-bold">₹{item.totalUnsettledBalance.toFixed(2)}</span>
+          : <span className="text-gray-400">₹0.00</span>
+      },
+      {
+        header: 'Payout Schedule',
+        accessorKey: 'payoutScheduleDays',
+        sortable: false,
+        align: 'center' as const,
+        width: 130,
+        cell: (item: Vendor) => (
+          <select
+            value={item.payoutScheduleDays}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => handleUpdateSchedule(item.vendorId, Number(e.target.value))}
+            className="text-xs border rounded-lg px-2 py-1 bg-white"
+            title="How many days this vendor's payout modal defaults to — purely a default, shown to them as 'balance clears every N days'"
+          >
+            <option value={3}>Every 3 days</option>
+            <option value={4}>Every 4 days</option>
+            <option value={7}>Every 7 days (weekly)</option>
+            <option value={14}>Every 14 days</option>
+            <option value={30}>Every 30 days (monthly)</option>
+          </select>
+        )
+      },
     ];
 
     return (
@@ -515,10 +579,18 @@ const SellerVendorReport: React.FC = () => {
             color="blue"
           />
           <StatsCard
-            title="Paid to Vendors"
+            title="Vendor Earning (All-Time)"
             value={`₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`}
+            subValue="Total ever earned — settled + unsettled"
             icon="🤝"
             color="indigo"
+          />
+          <StatsCard
+            title="Unsettled Balance (Owed Now)"
+            value={`₹${(grandTotals.totalUnsettledBalance || 0).toFixed(2)}`}
+            subValue="What Payout Settlement would actually pay out today"
+            icon="⏳"
+            color="amber"
           />
           <StatsCard
             title="Total Refunded"
@@ -649,6 +721,8 @@ const SellerVendorReport: React.FC = () => {
                 return <span className="text-blue-700">₹{(grandTotals.totalPlatformEarning || 0).toFixed(2)}</span>;
               case 'Vendor Earning ₹':
                 return `₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`;
+              case 'Unsettled ₹':
+                return <span className="text-amber-700 font-bold">₹{(grandTotals.totalUnsettledBalance || 0).toFixed(2)}</span>;
               default:
                 return null;
             }
@@ -671,12 +745,21 @@ const SellerVendorReport: React.FC = () => {
                 <label className="text-xs font-semibold text-gray-600 uppercase">Include bookings from</label>
                 <select
                   value={payoutWindow}
-                  onChange={(e) => setPayoutWindow(e.target.value as '3d' | '7d' | 'all')}
+                  onChange={(e) => setPayoutWindow(e.target.value)}
                   className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
                 >
                   <option value="3d">Everything 3+ days old</option>
-                  <option value="7d">Everything 7+ days old</option>
+                  <option value="4d">Everything 4+ days old</option>
+                  <option value="7d">Everything 7+ days old (weekly)</option>
+                  <option value="14d">Everything 14+ days old</option>
                   <option value="all">Everything outstanding</option>
+                  {/* Covers a vendor's own configured schedule (any 1-30
+                      days, set per vendor) when it isn't one of the presets
+                      above — keeps the dropdown showing the actual value
+                      instead of silently falling back to blank. */}
+                  {!['3d', '4d', '7d', '14d', 'all'].includes(payoutWindow) && (
+                    <option value={payoutWindow}>{payoutWindow.replace(/^(\d+)d$/, 'Everything $1+ days old')}</option>
+                  )}
                 </select>
                 <p className="text-[11px] text-gray-400 mt-1">
                   A shorter window leaves the most recent bookings unclaimed a little longer, giving cancellation/refund windows time to resolve before money is committed.
