@@ -16,7 +16,6 @@ const sidebarItems = [
   { id: "banners", label: "Banners"},
   { id: "payment_revenue_hub", label: "⚡ Payment & Revenue Hub" },
   { id: "paymendetail", label: "Payment details"},
-  { id: "payin", label: "Pay-In"},
   { id: "revenue_rules", label: "Revenue Engine & Rules"},
   { id: "withdrawal_rules", label: "Settlement & Withdrawals"},
   { id:"statepricing", label: "State Pricing"},

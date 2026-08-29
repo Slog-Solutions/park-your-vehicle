@@ -1,15 +1,18 @@
 {
   "Comment": [
     "Permissions for the SSM Automation role (parkfinder-prod-automation-role).",
-    "This role drives the rolling rollout: Run Command on the instances, plus the ALB",
-    "drain/restore that the instance role is deliberately denied.",
+    "This role drives the converge: Run Command on the single instance.",
+    "Single-server now — no ALB, so no drain/restore permissions live here",
+    "anymore (they used to be denied to the instance role deliberately, so a",
+    "compromised app container could never deregister its own peer; there is",
+    "no peer and no ALB left to deregister from).",
     "Trust policy: iam-automation-trust.json.",
-    "Replace ACCOUNT_ID, REGION and TARGET_GROUP_ARN before applying."
+    "Replace ACCOUNT_ID and REGION before applying."
   ],
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "RunConvergeOnInstances",
+      "Sid": "RunConvergeOnInstance",
       "Effect": "Allow",
       "Action": "ssm:SendCommand",
       "Resource": [
@@ -36,28 +39,6 @@
         "ssm:GetAutomationExecution"
       ],
       "Resource": "*"
-    },
-    {
-      "Sid": "RunTheChildDocumentPerInstance",
-      "Effect": "Allow",
-      "Action": "ssm:StartAutomationExecution",
-      "Resource": "arn:aws:ssm:REGION:ACCOUNT_ID:automation-definition/parkfinder-prod-instance-rollout:*"
-    },
-    {
-      "Sid": "AlbDrainAndRestore",
-      "Effect": "Allow",
-      "Action": [
-        "elasticloadbalancing:DescribeTargetHealth",
-        "elasticloadbalancing:DeregisterTargets",
-        "elasticloadbalancing:RegisterTargets"
-      ],
-      "Resource": "TARGET_GROUP_ARN"
-    },
-    {
-      "Sid": "PassItselfToTheChildAutomation",
-      "Effect": "Allow",
-      "Action": "iam:PassRole",
-      "Resource": "arn:aws:iam::ACCOUNT_ID:role/parkfinder-prod-automation-role"
     }
   ]
 }

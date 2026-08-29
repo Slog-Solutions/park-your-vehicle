@@ -7,43 +7,36 @@
 #      State Manager  (30-minute drift correction)
 #      an operator    (aws ssm start-automation-execution ...)
 #
-#  Having a single entry point is what makes concurrency tractable. The
-#  single-flight guard below is the only thing standing between "two parameter
-#  edits seconds apart" and "two rollouts draining both instances at once" —
-#  EventBridge will happily start N executions of the same document, and a
-#  per-instance flock cannot prevent a cross-instance outage.
+#  SINGLE-SERVER. There used to be a second per-instance document
+#  (parkfinder-prod-instance-rollout) that deregistered an instance from the
+#  ALB, drained it, converged it, and re-registered it — with THIS document
+#  calling it once per instance so a bad config could only ever cost half the
+#  fleet. The ALB and the second instance are both gone: there is nothing left
+#  to drain and nothing left to protect by going one at a time, so that
+#  document is deleted and this one converges the single remaining instance
+#  directly. parkfinder-deploy.sh is the safety net now — it health-gates
+#  itself against /health/ready and rolls this instance back to its previous
+#  config on failure (see its `rollback()`).
 #
-#  Instances are converged STRICTLY ONE AT A TIME with onFailure: Abort, so a
-#  bad configuration or image can only ever cost half the fleet.
-#
-#  ADDING A THIRD INSTANCE: copy the RolloutInstance2 step, rename it, and
-#  advance the InstanceIds index. Automation has no loop construct, so the
-#  per-instance steps are deliberately explicit rather than clever — with a
-#  handful of long-lived instances that is the readable trade.
+#  The single-flight guard below still matters even with one instance and one
+#  step: without it, a burst of parameter edits fires N overlapping
+#  executions, each running `parkfinder-deploy.sh` concurrently. The script's
+#  own flock (parkfinder-deploy.sh, `flock -w 300`) makes that safe rather
+#  than corrupting, but it is still wasted SSM command traffic and noisy
+#  CloudWatch history for no benefit — the debounce below collapses a burst
+#  into one execution instead.
 # =============================================================================
 schemaVersion: '0.3'
-description: Rolling, health-gated production rollout for ParkFinder (one EC2 at a time).
+description: Health-gated production converge for the single ParkFinder EC2 instance.
 assumeRole: '{{ AutomationAssumeRole }}'
 
 parameters:
   AutomationAssumeRole:
     type: String
     description: IAM role this automation assumes.
-  InstanceIds:
-    type: StringList
-    description: Production EC2 instance IDs, converged in the order given.
-  TargetGroupArn:
+  InstanceId:
     type: String
-    description: ALB target group to drain each instance from. Empty disables draining.
-    default: ''
-  TargetPort:
-    type: String
-    default: '80'
-  DrainFromAlb:
-    type: String
-    description: 'Set false to roll without touching the ALB (rate control only).'
-    default: 'true'
-    allowedValues: ['true', 'false']
+    description: The production EC2 instance to converge.
   ConvergeArgs:
     type: String
     description: 'Passed to parkfinder-deploy.sh. Use --check for a report-only run.'
@@ -59,11 +52,9 @@ mainSteps:
 
   # ── 1. Single-flight ────────────────────────────────────────────────────────
   # Rotating a secret normally means TWO put-parameter calls seconds apart, and
-  # each can raise its own EventBridge event. Without this guard, execution A
-  # drains instance 1 while execution B — reading a target-health API that is
-  # only eventually consistent — sees two healthy targets and drains instance 2.
-  # Both out. This is the cheap, adequate fix for a small fleet with
-  # human-paced changes.
+  # each can raise its own EventBridge event. Without this guard that becomes
+  # two overlapping executions racing to converge the same box. Cheap, adequate
+  # fix for a single instance with human-paced changes.
   - name: SingleFlightGuard
     action: aws:executeScript
     timeoutSeconds: 120
@@ -89,9 +80,8 @@ mainSteps:
             if others:
                 raise Exception(
                     'another rollout is already in progress (%s). Refusing to start a '
-                    'second one — concurrent rollouts can drain every instance at once. '
-                    'This execution is a safe no-op: the running rollout reads the same '
-                    'Parameter Store state and will pick up your change.'
+                    'second one. This execution is a safe no-op: the running rollout reads '
+                    'the same Parameter Store state and will pick up your change.'
                     % ', '.join(others))
             return {'clear': True}
 
@@ -101,40 +91,21 @@ mainSteps:
     inputs:
       Duration: 'PT{{ DebounceSeconds }}S'
 
-  # ── 3. Instance 1 ───────────────────────────────────────────────────────────
-  - name: RolloutInstance1
-    action: aws:executeAutomation
+  # ── 3. Converge ─────────────────────────────────────────────────────────────
+  # No ALB to drain, no peer to protect — just run the script and surface its
+  # output. It is level-triggered and idempotent: a no-op run (nothing changed
+  # since the last converge) exits 0 immediately.
+  - name: Converge
+    action: aws:runCommand
     onFailure: Abort
     maxAttempts: 1
     inputs:
-      DocumentName: parkfinder-prod-instance-rollout
-      RuntimeParameters:
-        AutomationAssumeRole: ['{{ AutomationAssumeRole }}']
-        InstanceId: ['{{ InstanceIds.0 }}']
-        TargetGroupArn: ['{{ TargetGroupArn }}']
-        TargetPort: ['{{ TargetPort }}']
-        DrainFromAlb: ['{{ DrainFromAlb }}']
-        ConvergeArgs: ['{{ ConvergeArgs }}']
-
-  # ── 4. Instance 2 ───────────────────────────────────────────────────────────
-  # Only reached if instance 1 fully converged AND passed its deep readiness
-  # gate. If it did not, this step never runs and instance 2 keeps serving the
-  # previous configuration — the correct safe state, and the reason a
-  # CloudWatch alarm on HealthyHostCount < 2 matters: half capacity is quiet.
-  - name: RolloutInstance2
-    action: aws:executeAutomation
-    onFailure: Abort
-    maxAttempts: 1
-    inputs:
-      DocumentName: parkfinder-prod-instance-rollout
-      RuntimeParameters:
-        AutomationAssumeRole: ['{{ AutomationAssumeRole }}']
-        InstanceId: ['{{ InstanceIds.1 }}']
-        TargetGroupArn: ['{{ TargetGroupArn }}']
-        TargetPort: ['{{ TargetPort }}']
-        DrainFromAlb: ['{{ DrainFromAlb }}']
-        ConvergeArgs: ['{{ ConvergeArgs }}']
+      DocumentName: AWS-RunShellScript
+      InstanceIds:
+        - '{{ InstanceId }}'
+      Parameters:
+        commands:
+          - '/opt/parkfinder/parkfinder-deploy.sh {{ ConvergeArgs }}'
 
 outputs:
-  - RolloutInstance1.Output
-  - RolloutInstance2.Output
+  - Converge.CommandId

@@ -1,8 +1,16 @@
 # Production deployment — ParkFinder
 
 Parameter Store is the source of truth. CI builds immutable per-SHA images. The EC2
-instances hold no source code and no persistent secrets, and converge to whatever
-Parameter Store says.
+instance holds no source code and no persistent secrets, and converges to whatever
+Parameter Store — plus one non-secret file, `nginx.conf` — says.
+
+**SINGLE-SERVER.** There used to be two EC2 instances behind an Application Load
+Balancer, which terminated HTTPS and rolling-deployed one instance at a time while
+the other kept serving. Both the ALB and the second instance have been removed —
+one box now. Nginx, running as its own standalone container alongside `backend` and
+`frontend`, does what the ALB used to do for HTTPS (via a Let's Encrypt cert it
+manages itself through a `certbot` sidecar), in addition to what it always did:
+serve the SPA and reverse-proxy to the backend. See `deploy/nginx/`.
 
 ---
 
@@ -27,36 +35,38 @@ Parameter Store says.
                                     ▼
         ┌──────────────────────────────────────────────────────────────┐
         │  SSM Automation  parkfinder-prod-rollout                     │
-        │    1. single-flight guard  (refuse a concurrent rollout)     │
+        │    1. single-flight guard  (refuse a concurrent execution)   │
         │    2. debounce 90s         (collapse a burst of edits)       │
-        │    3. instance 1 ─► parkfinder-prod-instance-rollout         │
-        │    4. instance 2 ─► same, ONLY if 1 fully passed             │
-        └──────────────────────────────────────────────────────────────┘
-                                    ▼  per instance
-        ┌──────────────────────────────────────────────────────────────┐
-        │  refuse unless a peer is healthy → deregister from ALB →      │
-        │  drain → re-verify peer → run parkfinder-deploy.sh →          │
-        │  deep /health/ready gate → re-register → wait healthy         │
-        │  (re-register runs in a `finally`: never left silently out)   │
+        │    3. converge the single instance via AWS-RunShellScript    │
         └──────────────────────────────────────────────────────────────┘
                                     ▼  on the box, no git / node / npm
    /opt/parkfinder/parkfinder-deploy.sh
      flock ─► ONE get-parameters call (coherent snapshot, --with-decryption)
-           ─► short-circuit: running container's config-version label matches? exit 0
+           ─► short-circuit: label AND nginx.conf hash both already match? exit 0
            ─► assemble → strip CR → validate → atomic mv → /run/parkfinder/backend.env
                                                             (tmpfs / RAM, 0640 root:docker)
            ─► ECR login → pull both images by SHA
            ─► docker compose up -d --no-build --wait     (recreate in place, never `down`)
-           ─► deep gate; on failure restore previous env, recreate, mark bad, exit 1
+           ─► deep gate over HTTPS; on failure restore previous env, recreate, mark bad, exit 1
+           ─► if nginx.conf changed: `nginx -t` then `nginx -s reload` (skip if test fails)
+                                    ▼
+     ┌────────────────────────────────────────────────────────────────────┐
+     │  nginx (long-lived, holds the TLS cert — NOT recreated by a        │
+     │  backend/frontend-only deploy)                                     │
+     │    :80  → ACME challenge, else 301 to :443                         │
+     │    :443 → TLS (Let's Encrypt via the certbot sidecar) → serves the │
+     │           SPA from the frontend_dist volume, proxies /api,         │
+     │           /socket.io, /uploads to the backend container            │
+     └────────────────────────────────────────────────────────────────────┘
                                     ▼
                  backend container  →  process.env   (application code unchanged)
 ```
 
 ### Data flow — does the app still get everything?
 
-Yes, and by the same mechanism. The container environment is still populated from
-`env_file`, still fed by the same two SecureString parameters, still in the same dotenv
-text. Only the **path** changed: `./backend/.env` → `/run/parkfinder/backend.env`.
+Yes, and by the same mechanism. The container environment is populated from
+`env_file`, fed by the same two SecureString parameters, in the same dotenv text.
+The path is `/run/parkfinder/backend.env` — tmpfs, never written to EBS.
 
 All ~60 variables the backend reads — `MONGODB_URI`, `JWT_SECRET`, `RAZORPAY_KEY_ID`,
 `RAZORPAY_KEY_SECRET`, every `FIREBASE_*`, `EXOTEL_*`, `KWIK_*`, `CLOUDINARY_*`, `SMTP*`,
@@ -69,135 +79,98 @@ are *not* subject to compose `${}` interpolation, while `environment:` values ar
 
 ---
 
-## Cutover — order matters, this is a live system
+## Cutover — removing the ALB and the second instance
 
-### Step 1 — safety nets (deploys through the CURRENT pipeline)
+This is the runbook for the migration this repo currently describes: from
+two-instances-behind-an-ALB to one instance with nginx terminating TLS itself.
+If the ALB and second instance are already gone in AWS (as of this writing they
+are), what's left is standing the new nginx/certbot stack up on the one
+remaining box and rewiring the AWS side to match.
 
-`/health/ready`, the firebase guard, and the nginx fix must be live **before** anything
-switches to recreate-in-place. Merge to `prod` with the *old* workflow still in place, or
-merge everything and accept that the first deploy is the old-style one.
+### Step 1 — DNS and security group, before anything else
 
-Then, on ONE instance, prove the nginx fix took:
-
-```bash
-cd /home/ubuntu/apps
-docker compose -f docker-compose.prod.yml up -d --force-recreate backend
-curl -f localhost/api/health          # MUST return 200
-curl -f localhost/api/health/ready    # MUST return 200
-```
-
-**If `/api/health` 502s here, stop.** Nginx is still caching the old backend IP and every
-later step is unsafe. Nothing else in this document may proceed.
-
-Then move the ALB target group health check to `/api/health` (it traverses nginx → backend,
-so a stale-DNS frontend actually falls out of the load balancer) and lower
-`deregistration_delay` to ~30s, or each rolling step costs five minutes:
+`parking.slogsolutions.com` must resolve **directly to the instance's public
+IP** now, not to the ALB's DNS name (which no longer exists). Update the A
+record and confirm propagation:
 
 ```bash
-aws elbv2 modify-target-group --target-group-arn "$TARGET_GROUP_ARN" \
-  --health-check-path /api/health
-aws elbv2 modify-target-group-attributes --target-group-arn "$TARGET_GROUP_ARN" \
-  --attributes Key=deregistration_delay.timeout_seconds,Value=30
+dig +short parking.slogsolutions.com
 ```
 
-### Step 2 — instance prerequisites
+The instance's security group must allow inbound **80 and 443 from
+0.0.0.0/0** directly — it likely only allowed those ports from the ALB's
+security group before, since the ALB was the only thing that talked to it on
+those ports.
 
-`parkfinder-deploy.sh` checks these itself and fails with a clear message, but check
-them first so you find out now rather than mid-rollout. On **each** instance:
+### Step 2 — ship the new artifacts
+
+Push to `prod` (or `workflow_dispatch`). This ships the updated
+`docker-compose.yml`, `parkfinder-deploy.sh`, and — new — `nginx.conf` to
+`/opt/parkfinder/`, then runs `parkfinder-deploy.sh`.
+
+**This first run is expected to fail**, and that's fine: `nginx.conf`'s `:443`
+block points `ssl_certificate` at a file that doesn't exist yet on a fresh
+box, so nginx can't start, `docker compose up -d --wait` never reaches
+healthy, and the script rolls back and exits 1. The artifacts are on disk
+regardless — they're written before the script runs — so this failure is
+purely "nginx has no cert yet," not a lost deploy.
+
+### Step 3 — bootstrap the TLS certificate (once, by hand)
+
+Follow **`deploy/nginx/BOOTSTRAP.md`** in full. Short version: bring up
+`backend`/`frontend`/`certbot` without nginx, start nginx with a throwaway
+self-signed cert so it can bind :443 and pass the ACME challenge over :80,
+get the real cert from Let's Encrypt via the webroot challenge, then reload.
+`certbot` (already running) renews it forever after this with no further
+action needed.
+
+### Step 4 — re-run the converge
 
 ```bash
-docker compose version --short   # must be 2.17+ — older has no --wait-timeout,
-                                 # so `up -d --wait` can hang forever on a crash-loop
-python3 --version                # ships with Ubuntu; used to parse/validate config
-aws --version                    # v2; the script also looks in /usr/local/bin/aws
-command -v curl flock            # curl for the health gate, flock to serialise triggers
-findmnt -no FSTYPE /run          # must print "tmpfs" — this is what keeps secrets off EBS
+sudo /opt/parkfinder/parkfinder-deploy.sh --force
 ```
 
-If `/run` is not tmpfs, stop: the whole "no secrets on disk" property depends on it.
+nginx can now actually start, so `docker compose up -d --wait` reaches
+healthy and the deep gate (now over HTTPS) passes. Verify:
 
-### Step 3 — AWS resources
+```bash
+curl -I https://parking.slogsolutions.com/health-nginx     # 200, valid cert
+curl -I https://parking.slogsolutions.com/api/health/ready  # 200, through the proxy
+```
+
+### Step 5 — rewire the AWS side
 
 ```bash
 cd deploy/aws
 export AWS_REGION=ap-south-1
-export INSTANCE_IDS=i-xxxxxxxx,i-yyyyyyyy          # rollout order
-export TARGET_GROUP_ARN=arn:aws:elasticloadbalancing:...
+export INSTANCE_ID=i-xxxxxxxx        # the one remaining instance
 
-./setup.sh preflight     # read-only: shows what it found, changes nothing
+./setup.sh iam          # re-applies the trimmed automation/eventbridge roles
+                         # (no more elasticloadbalancing:* anywhere)
+./setup.sh documents     # upserts the single parkfinder-prod-rollout document
+./setup.sh eventbridge   # rewires the rule's target to the new singular InstanceId shape
 ```
 
-Seed the image tag with what is deployed **right now**, then:
+Delete the now-orphaned per-instance document — `setup.sh` no longer manages
+it, since there's no per-instance ALB drain/restore step left to run:
 
 ```bash
-aws ssm put-parameter --name /parkfinder/prod/image-tag \
-  --value "$(git rev-parse origin/prod)" --type String --region ap-south-1
-
-./setup.sh all           # ecr + params + iam roles + automation documents
+aws ssm delete-document --name parkfinder-prod-instance-rollout --region ap-south-1
 ```
 
-`setup.sh iam` writes `rendered-ec2-instance-role.json` and `rendered-github-actions.json`
-(gitignored). Attach those two yourself — the script will not guess which roles they are.
-The EC2 role additions are **required before the new deploy will work**: `ssm:GetParameters`,
-`kms:Decrypt`, and ECR pull on **both** repositories.
+If a State Manager association exists from before, it already targets the
+right (only) instance ID and needs no change. If you're setting it up fresh,
+see Step 6 of the old cutover pattern: `./setup.sh association --check`
+first, confirm `IN SYNC` for a while, then `./setup.sh association ''`.
 
-> The EC2 instance role deliberately gets **no** `elasticloadbalancing:*`. Draining happens
-> in the Automation role, in AWS. A compromised application container must not hold a
-> one-call production outage.
+### Step 6 — decommission the old AWS resources
 
-### Step 4 — first new-style deploy
-
-Merge to `prod`. The workflow now builds **both** images, publishes the image tag, ships
-`/opt/parkfinder/{docker-compose.yml,parkfinder-deploy.sh}` plus the systemd unit, and
-converges — with `--max-concurrency 1 --max-errors 0`, so one instance at a time.
-
-Verify on each box, **while the git checkout is still present and untouched**:
-
-```bash
-docker compose ls                        # exactly ONE project, named "apps"
-docker volume ls | grep uploads          # apps_uploads_data, and NO new volume
-docker network ls | grep parkfinder      # the existing network, not a second one
-docker inspect -f '{{index .Config.Labels "com.parkfinder.config-version"}}' parkfinder_backend_prod
-ls -l /run/parkfinder/backend.env        # 0640 root:docker, on tmpfs
-findmnt -no FSTYPE /run                  # tmpfs — confirms secrets never hit EBS
-```
-
-Leave the old checkout in place for a month as a rollback path. Before deleting it:
-
-```bash
-sudo grep -rl '/home/ubuntu/apps' /etc/cron* /etc/systemd /home/ubuntu 2>/dev/null
-```
-
-Delete `.git` last.
-
-### Step 5 — NODE_ENV=production (its own deploy, deliberately last)
-
-Confirm from the logs that nothing required is missing, then uncomment the `environment:`
-block in `docker-compose.prod.yml` and deploy. It flips `envValidation.js` from *warn* to
-`process.exit(1)`; doing it before the env is proven complete converts a degraded backend
-into a crash-loop on both boxes. CORS is unaffected — the permissive branch keys off
-`'development'`, not the absence of a value.
-
-### Step 6 — automation
-
-```bash
-./setup.sh eventbridge              # config-version change → rolling reload
-./setup.sh association --check      # drift correction, REPORT-ONLY first
-```
-
-Run the association in `--check` for a week and confirm it logs `IN SYNC` every time.
-Only then switch it to converge: `./setup.sh association ''`.
-
-Finally, alarm on half-capacity — with `MaxErrors: 0` a failed instance-1 rollout correctly
-leaves you at one instance, but that is *quiet*:
-
-```bash
-aws cloudwatch put-metric-alarm --alarm-name parkfinder-prod-healthy-hosts \
-  --metric-name HealthyHostCount --namespace AWS/ApplicationELB \
-  --statistic Minimum --period 60 --evaluation-periods 3 \
-  --threshold 2 --comparison-operator LessThanThreshold \
-  --dimensions Name=TargetGroup,Value=<tg-suffix> Name=LoadBalancer,Value=<lb-suffix>
-```
+If not already done: delete the ALB, its target group, its listeners, and
+the second EC2 instance (and its EBS volumes) in the console or via `aws
+elbv2 delete-load-balancer` / `aws ec2 terminate-instances`. Also remove any
+CloudWatch alarm that referenced `HealthyHostCount` on the deleted target
+group — it has nothing to measure anymore (see "Day-to-day" below for what
+replaces it).
 
 ---
 
@@ -213,39 +186,45 @@ cd deploy/aws && ./setup.sh bump      # bump config-version LAST — this is the
 ./setup.sh status
 ```
 
-**Always bump `config-version` last, once, after all parameter edits.** That is the whole
-concurrency design: secrets live in two parameters, so a rotation is two writes. If
-EventBridge watched those directly, one rotation would raise two events, start two
-rollouts, and they could drain both instances at once — and a rollout could fire *between*
-the two writes and deploy a torn pair (new `env-main`, old `firebase-key`).
+**Always bump `config-version` last, once, after all parameter edits.** That is the
+whole concurrency design: secrets live in two parameters, so a rotation is two writes.
+If EventBridge watched those directly, one rotation would raise two events and start
+two overlapping converges — and a converge could fire *between* the two writes and
+deploy a torn pair (new `env-main`, old `firebase-key`).
 
 No image is rebuilt. No ECR push. No git involved.
 
 ### What happens, exactly
 
 **You change `/parkfinder/prod/env-main`** → nothing yet. You bump `config-version` →
-EventBridge fires → the rollout starts, debounces 90s, refuses if another rollout is running
-→ instance 1: peer confirmed healthy → deregistered and drained → peer re-verified →
-`parkfinder-deploy.sh` fetches all three parameters in one call, sees a new
-`CONFIG_VERSION`, assembles/validates/atomically installs the tmpfs env file → `compose up
--d --wait` recreates **only the backend** (the label changed, so the compose config hash
-changed; the frontend image is unchanged, so nginx keeps serving and re-resolves the new
-backend IP within 10s) → `/health/ready` must pass both directly and through nginx →
-re-registered, waits healthy → instance 2 repeats. If instance 1 fails: its env rolls back
-on that box, the version is recorded in `/var/lib/parkfinder/failed-versions`, `MaxErrors: 0`
-aborts, instance 2 keeps serving the old config, and the `HealthyHostCount` alarm fires.
+EventBridge fires → the rollout starts, debounces 90s, refuses if another execution is
+already running → `parkfinder-deploy.sh` fetches all three parameters in one call,
+sees a new `CONFIG_VERSION`, assembles/validates/atomically installs the tmpfs env
+file → `compose up -d --wait` recreates **only the backend** (the label changed, so
+the compose config hash changed; nginx and frontend are unchanged, so nginx keeps
+serving and re-resolves the new backend IP within 10s) → the deep gate must pass both
+directly against the backend and through nginx over HTTPS. If it fails: the env rolls
+back on this box, the version is recorded in `/var/lib/parkfinder/failed-versions`,
+and the script exits 1 — the previous config keeps serving.
 
-**You change `/parkfinder/prod/firebase-key`** → identical path. The `FIREBASE_*` values
-build the service account at module load in `backend/utils/firebase.js`. A malformed key now
-surfaces as a Firebase credential error rather than the old unguarded-`.replace()`
-`TypeError`, so `/health/ready` is what catches it — which is exactly why that endpoint had
-to exist first. The `\n` handling is unchanged: same parameter text, same `env_file` parser,
-same `.replace()`.
+**You change `/parkfinder/prod/firebase-key`** → identical path. The `FIREBASE_*`
+values build the service account at module load in `backend/utils/firebase.js`. A
+malformed key surfaces as a Firebase credential error, which the deep gate catches.
 
-**You push backend or frontend source to `prod`** → CI builds and pushes **both** images
-tagged with the commit SHA, writes that SHA to `/parkfinder/prod/image-tag`, ships the
-artifacts, and converges — rolling, health-gated, same as above. The job fails if the
-rollout fails.
+**You push backend or frontend source to `prod`** → CI builds and pushes **both**
+images tagged with the commit SHA, writes that SHA to `/parkfinder/prod/image-tag`,
+ships the artifacts, and converges. The job fails if the converge fails.
+
+**You edit `deploy/nginx/nginx.conf`** → pushed to `prod` like anything else, and
+ships to `/opt/parkfinder/nginx.conf` on every deploy regardless of what else
+changed. Unlike the backend/frontend images, a bind-mounted config file doesn't
+change compose's config hash, so `compose up` alone would never notice it changed —
+`parkfinder-deploy.sh` tracks its hash separately (`/var/lib/parkfinder/nginx-conf.sha256`)
+and, when it differs, runs `nginx -t` then `nginx -s reload` on the running container
+after the rest of the converge succeeds. A syntax error is caught by `nginx -t` and
+the reload is skipped — the last-known-good config keeps serving, and the script logs
+a warning rather than failing the whole converge (a bad nginx edit shouldn't roll back
+an unrelated, correct backend change that happened to land in the same push).
 
 > A `VITE_*` change **always requires a rebuild** — Vite inlines those into the bundle at
 > build time. The "config change without a rebuild" guarantee covers **backend** config only.
@@ -260,8 +239,8 @@ Four independent layers:
    noticing `env_file` *content* changes — that behaviour has regressed across compose v2
    minors, and its failure mode is silent (deploy reports success, container keeps the old
    secrets).
-2. **`parkfinder-deploy.sh` compares that label explicitly** and is the authority on
-   no-op vs converge.
+2. **`parkfinder-deploy.sh` compares that label (and the nginx.conf hash) explicitly**
+   and is the authority on no-op vs converge.
 3. **EventBridge** reacts within ~2 minutes.
 4. **The 30-minute association and the boot-time systemd unit** catch missed events and
    reboots. This matters: `env_file` is read at container-*create* time and baked into
@@ -286,7 +265,11 @@ for (const k of ['MONGODB_URI','JWT_SECRET','RAZORPAY_KEY_SECRET','FIREBASE_PRIV
 docker exec parkfinder_backend_prod printenv | cut -d= -f1 | sort
 
 docker inspect -f '{{.State.StartedAt}}' parkfinder_backend_prod   # proves recreation
-curl -fsS localhost/api/health/ready                                # deep gate through nginx
+curl -fsSk https://localhost/api/health/ready                       # deep gate through nginx
+                                                                      # (-k: cert is for the
+                                                                      # public hostname, not
+                                                                      # "localhost"; plain :80
+                                                                      # only 301-redirects here)
 /opt/parkfinder/parkfinder-deploy.sh --check                        # drift, changes nothing
 ```
 
@@ -296,9 +279,10 @@ Never run bare `printenv`. Always `--format` / `cut`.
 ### End-to-end test of the whole loop
 
 Add a harmless key (`DEPLOY_CANARY=1`) to `env-main`, `./setup.sh bump`, then watch: the
-EventBridge invocation → the automation execution → per-instance output → the label changing
-on instance 1 then instance 2 → `HealthyHostCount` staying at 2 throughout → the canary
-appearing in `printenv | cut -d= -f1`. Remove it the same way.
+EventBridge invocation → the automation execution → the converge output → the
+`com.parkfinder.config-version` label changing → `curl -fsS https://parking.slogsolutions.com/health-nginx`
+staying green throughout → the canary appearing in `printenv | cut -d= -f1`. Remove it the
+same way.
 
 ---
 
@@ -327,8 +311,20 @@ aws ssm put-parameter --name /parkfinder/prod/image-tag --value <old-sha> \
 cd deploy/aws && ./setup.sh rollout
 ```
 
-**The whole migration.** The git checkout stays on the boxes for a month; reverting the
-workflow file restores the previous behaviour exactly.
+**Bad nginx.conf.** `parkfinder-deploy.sh` already refuses to apply a config that
+fails `nginx -t` — the previous config keeps serving automatically, no action needed
+beyond fixing `deploy/nginx/nginx.conf` and redeploying. To force a specific known-good
+version back immediately without waiting for a redeploy: revert the file in git, push,
+or reload by hand on the box (`docker exec parkfinder_nginx_prod nginx -s reload` after
+manually restoring a previous `/opt/parkfinder/nginx.conf`).
+
+**The ALB/second-instance removal itself.** Unlike a config or image rollback, this one
+isn't a single command — it means recreating AWS resources (a new ALB, target group,
+listeners, a second instance) that were deliberately deleted, not just reverting a git
+commit. If single-server nginx+certbot turns out to be wrong, treat that as a fresh
+migration back, not a rollback: `git revert` the compose/Dockerfile/nginx commits (the
+frontend image needs a rebuild either way, since `frontend/Dockerfile` no longer bakes
+nginx in), then rebuild the AWS side from `deploy/README.md`'s history.
 
 ---
 
@@ -355,9 +351,11 @@ What this design *does* guarantee:
 - `parkfinder-deploy.sh` never echoes a fetched value and never enables `set -x` past the
   fetch — SSM command output is captured by GitHub Actions and CloudWatch.
 - Secrets reach the parser on **stdin**, never in argv: `/proc/<pid>/cmdline` is world-readable.
+- TLS certs live in the `letsencrypt` named volume, never in git or an image layer; `certbot`
+  only ever writes there and to the `certbot_webroot` ACME-challenge volume.
 
-**Verify once, on a box, before trusting the migration** — confirm compose-go does not mangle
-a `$` inside a secret. This is a pre-existing risk, not one this change introduces:
+**Verify once, on the box, before trusting a fresh setup** — confirm compose-go does not
+mangle a `$` inside a secret. This is a pre-existing risk, not one specific to this design:
 
 ```bash
 docker exec parkfinder_backend_prod printenv MONGODB_URI | sha256sum
@@ -368,26 +366,30 @@ docker exec parkfinder_backend_prod printenv MONGODB_URI | sha256sum
 
 ## Known issues, not addressed here
 
-Found while doing this work. Each deserves its own PR.
+Found while doing earlier work on this deploy. Each deserves its own PR.
 
-- **`app.set('trust proxy', 1)`** (`backend/index.js`) is off by one for a
-  client → ALB → nginx → backend chain, so `req.ip` resolves to the ALB's private IP. The auth
-  rate limiter (`max: 20` / 15 min) is therefore a **single global counter for all users** —
-  20 login attempts platform-wide per window, and a trivial DoS. Should be `2`, or use an
-  explicit `keyGenerator`.
 - **No Socket.IO Redis adapter exists.** `index.js` constructs `new Server(...)` with no
-  `createAdapter` anywhere in the codebase, so cross-instance emits do not work: a user
-  connected to instance A never receives an event emitted from instance B. Socket.IO also
-  starts on long-polling, so without target-group stickiness the handshake bounces between
-  instances. Rolling deregistration reshuffles this — confirm whether stickiness is on.
-- **`/uploads/` is now routed** (it 404'd before, while the DB accumulated `/uploads/<file>`
-  URLs), but `uploads_data` is a per-instance local volume, so ~50% of those reads still miss.
-  These belong in Cloudinary/S3.
+  `createAdapter` anywhere in the codebase. Harmless for correctness on a single instance —
+  there's no peer to miss an emit to — but re-adding a second instance later would silently
+  reintroduce the original cross-instance bug (a user connected to instance A never receiving
+  an event emitted from instance B) unless this is fixed first.
+- **`uploads_data` is a container-local volume.** No longer a cross-instance mismatch now
+  that there's only one instance, but it still doesn't survive a volume loss. Belongs in
+  Cloudinary/S3 regardless.
 - **Empty `VITE_GOOGLE_CLIENT_ID` / `VITE_BASE_URL` / `VITE_SOCKET_URL`** in production. These
   are reproduced as-is in `deploy/frontend-build.env` so the CI move is a byte-for-byte no-op.
   Fixing them is a functional change and needs its own deploy.
 - **Long-lived AWS access keys** in GitHub secrets. Replace with OIDC; it changes only the
   trust policy, not the permissions in `iam-github-actions.json`.
+
+**Resolved as a side effect of removing the ALB, not by direct fix:**
+`app.set('trust proxy', 1)` (`backend/index.js:137`) used to be off by one for the
+client → ALB → nginx → backend chain, making the auth rate limiter a single global
+counter across every user. The chain is now client → nginx → backend — exactly one
+hop — so `trust proxy: 1` is now correct. Worth a deliberate test rather than taking
+this on faith (hit the login endpoint enough times from one IP to trip the limiter,
+confirm a second IP is unaffected), since nothing here was written to *guarantee* it,
+only removed the thing that broke it.
 
 ---
 
@@ -398,9 +400,10 @@ Found while doing this work. Each deserves its own PR.
 | `deploy/parkfinder-deploy.sh` | The converge script. Installed to `/opt/parkfinder/`. |
 | `deploy/parkfinder-config.service` | systemd unit — regenerates the env file at boot. |
 | `deploy/frontend-build.env` | Public `VITE_*` build args consumed by CI. |
+| `deploy/nginx/nginx.conf` | Standalone nginx config — TLS termination, SPA serving, reverse proxy. Shipped to `/opt/parkfinder/nginx.conf`. |
+| `deploy/nginx/BOOTSTRAP.md` | One-time manual TLS cert bootstrap for a fresh box. |
 | `deploy/aws/setup.sh` | Creates/updates every AWS resource. Idempotent. |
-| `deploy/aws/ssm-doc-rollout.yml` | Parent automation: single-flight, debounce, per-instance. |
-| `deploy/aws/ssm-doc-instance-rollout.yml` | Per-instance: ALB drain → converge → gate → restore. |
+| `deploy/aws/ssm-doc-rollout.yml` | The one automation document: single-flight, debounce, converge. |
 | `deploy/aws/iam-*.json` | Least-privilege policies, one per identity. |
-| `docker-compose.prod.yml` | Shipped to `/opt/parkfinder/docker-compose.yml`. |
-| `.github/workflows/deploy.yml` | Builds both images, publishes the tag, triggers the rollout. |
+| `docker-compose.prod.yml` | Shipped to `/opt/parkfinder/docker-compose.yml`. Defines `backend`, `frontend` (build-output copier), `nginx`, `certbot`. |
+| `.github/workflows/deploy.yml` | Builds both images, publishes the tag, ships all artifacts, triggers the converge. |

@@ -102,6 +102,19 @@ termsAcceptedAt: {
     default:false
   },
 
+  // Payout Settlement — how many days a superadmin's payout run should
+  // leave this vendor's most recent bookings unclaimed by default (see
+  // payoutSettlement.service.js's resolveWindow — a shorter window gives
+  // cancellation/refund windows time to resolve before money is
+  // committed). Purely a DEFAULT: the superadmin's payout modal
+  // pre-selects this per vendor but can still override it per run.
+  // Also shown to the vendor themselves ("your balance clears every N
+  // days") on their balance page, purely for communicating expectations —
+  // does not drive any automated/scheduled payout on its own.
+  payoutSettings: {
+    scheduleDays: { type: Number, default: 7, min: 1, max: 30 },
+  },
+
   isPolice: {
     type: Boolean,
     default: false,

@@ -8,7 +8,6 @@ import StatePricing from "./superadmin/StatePricing";
 import AdminSupportTickets from "./superadmin/AdminSupportTickets";
 import Action from "./superadmin/Action";
 import MakeCaptain from "./superadmin/MakeCaptain";
-import PayIn from "./superadmin/PayIn";
 import PaymentDetail from "./superadmin/PaymentDetail";
 import Partners from "./superadmin/Partners";
 import TermsManagement from "./superadmin/TermsManagement";
@@ -31,7 +30,7 @@ const [disableDuration, setDisableDuration] = useState("");
   })();
   const isSuperAdmin = Boolean(currentUser?.isSuperAdmin);
 
-  const superAdminOnlyTabs = ["banners", "partnershipbanners", "statepricing", "action", "makecaptain", "payin", "paymentdetail", "partners"];
+  const superAdminOnlyTabs = ["banners", "partnershipbanners", "statepricing", "action", "makecaptain", "paymentdetail", "partners"];
   const visibleSidebarItems = sidebarItems.filter((item) => {
     if (superAdminOnlyTabs.includes(item.id)) {
       return isSuperAdmin;
@@ -1310,9 +1309,6 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
 
       case "notification":
         return <Notification />;
-
-      case "payin":
-        return <PayIn />;
 
       case "paymentdetail":
         return <PaymentDetail />;

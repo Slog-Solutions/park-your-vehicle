@@ -19,11 +19,18 @@
 #      /parkfinder/prod/env-main      SecureString  backend env, part 1
 #      /parkfinder/prod/firebase-key  SecureString  backend env, part 2
 #      /parkfinder/prod/image-tag     String        git SHA to run
+#  ...plus one non-secret file, /opt/parkfinder/nginx.conf, shipped by the
+#  same deploy step. It's not a parameter (it's not a secret and there's
+#  nothing to rotate independently of a deploy), but this script treats a
+#  change to it as drift too — see "Apply nginx.conf drift" below.
 #
-#  This script does LOCAL convergence only. It deliberately holds no
-#  elasticloadbalancing:* permission — ALB drain/restore is done by the SSM
-#  Automation document, in AWS, so that a compromised app container cannot
-#  deregister its peer and take production down.
+#  SINGLE-SERVER. There used to be two instances behind an ALB, and this
+#  script deliberately held no elasticloadbalancing:* permission so a
+#  compromised app container could never deregister its peer — the SSM
+#  Automation document did that drain/restore, in AWS, outside the box. Both
+#  the ALB and the second instance are gone; this script now converges the
+#  one remaining box directly, with nothing left for an Automation document
+#  to orchestrate around it.
 #
 #  Usage:
 #      parkfinder-deploy.sh            converge (no-op if already correct)
@@ -78,10 +85,10 @@ if [ -z "$AWS_BIN" ] && [ -x /usr/local/bin/aws ]; then AWS_BIN=/usr/local/bin/a
 [ -n "$AWS_BIN" ] || die "aws CLI not found (looked on PATH and /usr/local/bin/aws)"
 
 # ── Dependencies ─────────────────────────────────────────────────────────────
-# Check up front. Discovering a missing tool halfway through — after the ALB has
-# already drained this instance — turns a clear prerequisite error into an
-# outage on one box.
-for dep in docker python3 curl flock mktemp install; do
+# Check up front. Discovering a missing tool halfway through — after the env
+# file has already been swapped out from under the running containers — turns
+# a clear prerequisite error into a half-converged box.
+for dep in docker python3 curl flock mktemp install sha256sum; do
   command -v "$dep" >/dev/null 2>&1 || die "required command '$dep' not found on PATH"
 done
 # --wait-timeout landed in Compose v2.17. Without it `up -d --wait` can block
@@ -140,17 +147,24 @@ CUR_FRONTEND_IMAGE="$(running_image parkfinder_frontend_prod)"
 # ── Deep readiness gate ──────────────────────────────────────────────────────
 # The container healthcheck is /health, which returns 200 unconditionally and
 # therefore proves nothing about configuration. /health/ready is the endpoint
-# allowed to fail, and it is what decides whether this rollout is permitted to
-# proceed to the second instance.
+# allowed to fail, and it is what decides whether this converge is allowed to
+# report success — a failure here rolls this instance back (see rollback()).
 gate() {
   # 1. Backend directly — isolates the app from the proxy.
   docker exec parkfinder_backend_prod \
     wget -q -T 5 -O /dev/null http://localhost:5000/health/ready >/dev/null 2>&1 || return 1
-  # 2. Through the frontend nginx — proves the proxy resolved the NEW backend
-  #    container IP. This is the check that catches stale-DNS 502s, which are
-  #    otherwise invisible: /health-nginx is a static 200 and stays green while
-  #    the entire API is down.
-  curl -fsS -m 5 http://localhost/api/health/ready >/dev/null 2>&1 || return 1
+  # 2. Through nginx — proves the proxy resolved the NEW backend container IP.
+  #    This is the check that catches stale-DNS 502s, which are otherwise
+  #    invisible: /health-nginx is a static 200 and stays green while the
+  #    entire API is down.
+  #
+  #    HTTPS, not plain :80 — nginx.conf's port-80 server block 301-redirects
+  #    every path except /health-nginx and the ACME challenge to https, and
+  #    `curl -fsS` treats a 301 as success without -L (it never follows it,
+  #    so it would never actually reach the backend and this check would
+  #    silently rubber-stamp a broken proxy forever). -k because the
+  #    certificate is issued for the public hostname, not "localhost".
+  curl -fsSk -m 5 https://localhost/api/health/ready >/dev/null 2>&1 || return 1
 }
 
 # Defined before first use — bash resolves functions at call time, and calling
@@ -264,13 +278,29 @@ eval "$META"                              # CONFIG_VERSION, IMAGE_TAG, KEY_COUNT
 BACKEND_IMAGE="$REGISTRY/$BACKEND_REPO:$IMAGE_TAG"
 FRONTEND_IMAGE="$REGISTRY/$FRONTEND_REPO:$IMAGE_TAG"
 
+# ── nginx.conf drift ─────────────────────────────────────────────────────────
+# nginx.conf is a bind mount (/opt/parkfinder/nginx.conf), not baked into an
+# image, so it never changes CUR_*_IMAGE or the config-version label above —
+# compose has no way to notice it changed on its own. Track it by hash so an
+# nginx-only edit still counts as drift instead of silently never converging
+# until some unrelated image bump happens to touch the nginx service too.
+NGINX_CONF_FILE="$SCRIPT_DIR/nginx.conf"
+NGINX_HASH_FILE="$STATE_DIR/nginx-conf.sha256"
+NGINX_CHANGED=no
+if [ -f "$NGINX_CONF_FILE" ]; then
+  NEW_NGINX_HASH="$(sha256sum "$NGINX_CONF_FILE" | awk '{print $1}')"
+  OLD_NGINX_HASH="$(cat "$NGINX_HASH_FILE" 2>/dev/null || true)"
+  [ "$NEW_NGINX_HASH" = "$OLD_NGINX_HASH" ] || NGINX_CHANGED=yes
+fi
+
 log "desired: $CONFIG_VERSION image=$IMAGE_TAG keys=$KEY_COUNT"
 log "running: ${PREV_CONFIG_VERSION:-<none>} backend=${CUR_BACKEND_IMAGE:-<none>} frontend=${CUR_FRONTEND_IMAGE:-<none>}"
 
 IN_SYNC=no
 if [ "$PREV_CONFIG_VERSION" = "$CONFIG_VERSION" ] \
    && [ "$CUR_BACKEND_IMAGE"  = "$BACKEND_IMAGE" ] \
-   && [ "$CUR_FRONTEND_IMAGE" = "$FRONTEND_IMAGE" ]; then
+   && [ "$CUR_FRONTEND_IMAGE" = "$FRONTEND_IMAGE" ] \
+   && [ "$NGINX_CHANGED" = no ]; then
   IN_SYNC=yes
 fi
 
@@ -278,7 +308,9 @@ if [ "$MODE" = check ]; then
   if [ "$IN_SYNC" = yes ]; then
     log "IN SYNC — a converge would take no action"
   else
-    log "DRIFT — a converge would recreate containers"
+    [ "$NGINX_CHANGED" = yes ] && log "DRIFT — nginx.conf changed, a converge would reload nginx"
+    [ "$PREV_CONFIG_VERSION" = "$CONFIG_VERSION" ] && [ "$CUR_BACKEND_IMAGE" = "$BACKEND_IMAGE" ] && [ "$CUR_FRONTEND_IMAGE" = "$FRONTEND_IMAGE" ] \
+      || log "DRIFT — a converge would recreate containers"
   fi
   exit 0
 fi
@@ -354,6 +386,36 @@ done
 FINAL_LABEL="$(running_label)"
 [ "$FINAL_LABEL" = "$CONFIG_VERSION" ] \
   || die "post-converge label mismatch: expected $CONFIG_VERSION, container reports ${FINAL_LABEL:-<none>}"
+
+# ── Apply nginx.conf drift ────────────────────────────────────────────────────
+# `compose up` above never recreates nginx for a bind-mount content change, so
+# if only nginx.conf changed the old config is still what its workers are
+# running. Test before reload — a bad edit should leave the last-known-good
+# config serving traffic, not take the site down for a typo.
+if [ "$NGINX_CHANGED" = yes ]; then
+  if docker inspect -f '{{.State.Running}}' parkfinder_nginx_prod >/dev/null 2>&1; then
+    log "nginx.conf changed — validating before reload"
+    if docker exec parkfinder_nginx_prod nginx -t >/dev/null 2>&1; then
+      if docker exec parkfinder_nginx_prod nginx -s reload >/dev/null 2>&1; then
+        log "nginx reloaded with new config"
+        echo "$NEW_NGINX_HASH" > "$NGINX_HASH_FILE"
+      else
+        log "WARNING: nginx -s reload failed — /opt/parkfinder/nginx.conf changed but is NOT applied. Reload manually: docker exec parkfinder_nginx_prod nginx -s reload"
+      fi
+    else
+      log "WARNING: new nginx.conf failed 'nginx -t' — NOT reloading, previous config is still what's live. Fix deploy/nginx/nginx.conf and redeploy."
+      docker exec parkfinder_nginx_prod nginx -t || true
+    fi
+  else
+    # nginx not up yet at all — e.g. pre-BOOTSTRAP.md on a fresh box, or it's
+    # about to be created for the first time by this very `compose up`, in
+    # which case it reads the current file on disk on its own first start.
+    # Either way there is nothing to reload; record the hash so a later run
+    # doesn't re-report drift for a file that was never actually stale.
+    log "nginx.conf changed but parkfinder_nginx_prod is not running — nothing to reload (it will read the current file on next start)"
+    echo "$NEW_NGINX_HASH" > "$NGINX_HASH_FILE"
+  fi
+fi
 
 rm -f "$ENV_PREV"
 
