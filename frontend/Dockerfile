@@ -1,14 +1,7 @@
 # ╔═══════════════════════════════════════════════════════════════╗
 # ║  ParkYourVehicle — Frontend Dockerfile                       ║
 # ║  Stage 1: Build Vite/React app on Node                      ║
-# ║  Stage 2: Hold the built files for the standalone nginx      ║
-# ║           container to serve — this image does NOT run       ║
-# ║           nginx itself anymore. See deploy/nginx/ and         ║
-# ║           docker-compose.prod.yml's `nginx` service: a single ║
-# ║           box has no ALB to terminate TLS anymore, so nginx   ║
-# ║           needs to be a long-lived container (holding certs)  ║
-# ║           independent of every frontend redeploy, not rebuilt ║
-# ║           and recreated alongside the SPA bundle each time.   ║
+# ║  Stage 2: Serve with Nginx (tiny image, ~25MB total)         ║
 # ╚═══════════════════════════════════════════════════════════════╝
 
 # ── Stage 1: Build ────────────────────────────────────────────────────
@@ -49,17 +42,27 @@ ENV VITE_RAZORPAY_KEY=$VITE_RAZORPAY_KEY \
 COPY . .
 RUN npm run build
 
-# ── Stage 2: Hold the build output ────────────────────────────────────
-# Deliberately NOT nginx — this container's only job is to exist as a
-# vessel for `docker cp`-equivalent volume population. On `docker compose
-# up`, its entrypoint copies /dist into the shared frontend_dist volume
-# and exits 0; the nginx container's `depends_on: condition:
-# service_completed_successfully` waits for exactly that exit before it
-# starts (or, on a redeploy, before nginx is considered converged — nginx
-# itself isn't recreated just because this ran again, since plain nginx
-# static serving reads files fresh off disk on every request rather than
-# holding cached handles, so the new files are visible immediately with
-# no reload needed).
-FROM alpine:3.20 AS runner
-COPY --from=builder /app/dist /dist
-CMD ["sh", "-c", "cp -a /dist/. /output/ && echo 'frontend: build output synced to /output'"]
+# ── Stage 2: Serve with Nginx ─────────────────────────────────────────
+FROM nginx:1.27-alpine AS runner
+
+# Remove default nginx config
+RUN rm /etc/nginx/conf.d/default.conf
+
+# Copy our custom nginx config
+COPY nginx.conf /etc/nginx/conf.d/app.conf
+
+# Copy built static files from builder stage
+COPY --from=builder /app/dist /usr/share/nginx/html
+
+# Nginx runs on 80
+EXPOSE 80
+
+# Nginx health check
+HEALTHCHECK \
+  --interval=30s \
+  --timeout=3s   \
+  --start-period=5s \
+  --retries=3 \
+  CMD wget -qO- http://127.0.0.1/health-nginx || exit 1
+
+CMD ["nginx", "-g", "daemon off;"]
