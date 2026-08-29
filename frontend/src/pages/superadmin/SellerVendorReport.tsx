@@ -551,7 +551,7 @@ const SellerVendorReport: React.FC = () => {
     ];
 
     return (
-      <div className="space-y-6">
+      <div className="space-y-2">
         <KPIGrid>
           <StatsCard
             title="Total Vendors"
