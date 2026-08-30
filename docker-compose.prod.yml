@@ -17,11 +17,12 @@
 # ║                     resolves ${VITE_*} below from THAT file.             ║
 # ║                                                                           ║
 # ║  SINGLE-SERVER, no ALB. There used to be one behind an ALB that          ║
-# ║  terminated HTTPS; both are gone. `nginx` below does that job now (via   ║
-# ║  the `certbot` sidecar's Let's Encrypt cert) and nothing else — it just  ║
-# ║  forwards every request to `frontend`, which does the real proxying     ║
-# ║  (same nginx config frontend has always run, unchanged). First-time      ║
-# ║  cert bootstrap on a fresh box: deploy/nginx/BOOTSTRAP.md.               ║
+# ║  terminated HTTPS; both are gone. `nginx` below is PLAIN HTTP ONLY for   ║
+# ║  now, by choice — it just forwards every request to `frontend`, which   ║
+# ║  does the real proxying (same nginx config frontend has always run,      ║
+# ║  unchanged). HTTPS is added manually later, once ready — issue a cert,   ║
+# ║  add a :443 server block to deploy/nginx/nginx.conf, reload. See         ║
+# ║  deploy/nginx/BOOTSTRAP.md for that when the time comes.                 ║
 # ╚═══════════════════════════════════════════════════════════════════════════╝
 
 # Pinned explicitly so `docker compose` always resolves the SAME volumes
@@ -98,20 +99,20 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # ── Nginx (the only internet-facing container — TLS only) ─────────────
+  # ── Nginx (the only internet-facing container) ─────────────────────────
   # Stock upstream image, nothing built. Config is deploy/nginx/nginx.conf,
-  # mounted straight from this checkout (no separate artifact-shipping step
-  # needed now that the whole repo already lives on the box).
+  # mounted straight from this checkout. PLAIN HTTP ONLY for now — no
+  # certbot, no TLS wiring — by deliberate choice, so the stack comes up
+  # clean with nothing to block it. Adding HTTPS is a manual step later
+  # (issue a cert, add a :443 server block, reload) — see
+  # deploy/nginx/BOOTSTRAP.md when ready for that.
   nginx:
     image: nginx:1.27-alpine
     container_name: parkfinder_nginx_prod
     ports:
       - "80:80"
-      - "443:443"
     volumes:
       - ./deploy/nginx/nginx.conf:/etc/nginx/conf.d/app.conf:ro
-      - letsencrypt:/etc/letsencrypt:ro
-      - certbot_webroot:/var/www/certbot:ro
     depends_on:
       frontend:
         condition: service_healthy
@@ -128,35 +129,9 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # ── Certbot (TLS renewal sidecar) ─────────────────────────────────────
-  # Loops `certbot renew` every 12h; each call is a no-op unless the cert
-  # is within 30 days of expiry. First cert issuance is a manual one-time
-  # step — see deploy/nginx/BOOTSTRAP.md. This service does not obtain the
-  # initial cert on its own.
-  certbot:
-    image: certbot/certbot:latest
-    container_name: parkfinder_certbot_prod
-    volumes:
-      - letsencrypt:/etc/letsencrypt
-      - certbot_webroot:/var/www/certbot
-    # List form, not a plain string — a string `command:` is shell-split on
-    # whitespace before being handed to entrypoint, which would tear this
-    # one script into a dozen bogus positional args instead of the single
-    # `-c "..."` argument it needs to be.
-    entrypoint: ["/bin/sh", "-c"]
-    command: ["trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"]
-    restart: always
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
 volumes:
   uploads_data:
     name: apps_uploads_data       # existing volume — see the pin note above
-  letsencrypt:
-  certbot_webroot:
 
 networks:
   default:

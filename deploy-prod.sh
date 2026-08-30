@@ -7,9 +7,9 @@
 # to exist on this box. No repo-root .env is used. This script does not
 # create secrets, it just builds and runs.
 #
-# First time on a fresh box: run this once, then follow
-# deploy/nginx/BOOTSTRAP.md to issue the TLS certificate (nginx can't start
-# without one — chicken-and-egg on a brand-new box, explained there).
+# HTTPS: nginx runs plain HTTP only, by choice — no cert, no certbot, so
+# there's nothing here to block the stack from coming up clean. Add TLS
+# manually later, whenever ready — see deploy/nginx/BOOTSTRAP.md.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -47,14 +47,11 @@ else
   exit 1
 fi
 
-echo "🩺 Health check — nginx (plain :80, always answers even before a TLS cert exists)..."
+echo "🩺 Health check — nginx..."
 if curl -fsS http://localhost/health-nginx >/dev/null 2>&1; then
   echo "   ✅ nginx OK"
   echo "✅ Deploy complete"
 else
-  echo "   ⚠️  nginx is not answering. If this is a FRESH box with no TLS"
-  echo "      cert yet, that's expected — nginx refuses to start without one."
-  echo "      Follow deploy/nginx/BOOTSTRAP.md now to issue the cert, then"
-  echo "      re-run this script."
-  echo "⚠️  Deploy partially complete — backend/frontend are up, nginx is not."
+  echo "   ❌ nginx did not come up — check: docker logs parkfinder_nginx_prod"
+  exit 1
 fi
