@@ -1,76 +1,79 @@
-# Adding TLS/HTTPS (do this whenever you're ready — not required to run)
+# Adding TLS/HTTPS
 
-`nginx` currently runs **plain HTTP only** — deliberately, so the stack has
-nothing blocking it from coming up clean. There's no `certbot` service in
-`docker-compose.prod.yml` right now and no `:443` block in
-`deploy/nginx/nginx.conf`. This is the manual procedure for adding HTTPS
-when you decide to switch it on.
+`nginx` terminates TLS itself (see `deploy/nginx/nginx.conf`'s `:443` block)
+using a cert issued by certbot in **standalone mode**, run ad-hoc — there's
+no persistent `certbot` container. The cert lives at `/etc/letsencrypt` on
+the **host**, bind-mounted read-only into the `nginx` container.
 
 ## Prerequisites
 
 - DNS for `parking.slogsolutions.com` already points at this box's public IP.
 - Security group allows inbound 80 **and** 443 from the internet.
-- `./deploy-prod.sh` has already been run at least once (backend/frontend/nginx
-  are up and healthy over plain HTTP).
+- `./deploy-prod.sh` has already been run at least once.
 
-## Steps
+## First-time cert issuance
+
+**Order matters**: the cert must exist on the host *before* `nginx` starts
+with the current config — `ssl_certificate` pointing at a missing file is
+fatal, nginx won't even start. If `nginx` is currently running an *older*
+HTTP-only config (no `:443` block), get the cert first, then deploy the new
+config; if it's already running the current config and crash-looping because
+the cert doesn't exist yet, stop it first so certbot can bind :80.
 
 ```bash
-cd ~/apps   # or wherever this checkout lives
+cd ~/apps
 
-# 1. Get a certificate. Ad-hoc container, host-mounted directories — no
-#    compose service needed for this one-off.
+# Make sure nothing else is holding port 80 (stop nginx if it's up)
+docker compose -f docker-compose.prod.yml stop nginx 2>/dev/null || true
+
+# Get the real certificate — standalone binds port 80 itself
 sudo mkdir -p /etc/letsencrypt /var/lib/letsencrypt
-docker run --rm \
+sudo docker run --rm -p 80:80 \
   -v /etc/letsencrypt:/etc/letsencrypt \
   -v /var/lib/letsencrypt:/var/lib/letsencrypt \
-  -p 80:80 \
   certbot/certbot certonly --standalone \
   -d parking.slogsolutions.com \
   --email <your-admin-email> --agree-tos --no-eff-email
-#   --standalone binds port 80 itself, so stop nginx first if it's already
-#   holding that port: `docker compose -f docker-compose.prod.yml stop nginx`,
-#   run the command above, then start nginx again in step 3.
-#   Add --staging first if you want a rate-limit-safe dry run.
+#   Add --staging first for a rate-limit-safe dry run (5 real certs/domain/week).
 
-# 2. Add a :443 server block to deploy/nginx/nginx.conf, e.g.:
-#
-#   server {
-#       listen 443 ssl;
-#       listen [::]:443 ssl;
-#       http2 on;
-#       server_name parking.slogsolutions.com;
-#       ssl_certificate     /etc/letsencrypt/live/parking.slogsolutions.com/fullchain.pem;
-#       ssl_certificate_key /etc/letsencrypt/live/parking.slogsolutions.com/privkey.pem;
-#       ssl_protocols       TLSv1.2 TLSv1.3;
-#       # ... same location / block as the existing :80 server ...
-#   }
-#
-#   And mount the real cert into the nginx service in
-#   docker-compose.prod.yml (it's currently NOT mounted there at all):
-#     volumes:
-#       - ./deploy/nginx/nginx.conf:/etc/nginx/conf.d/app.conf:ro
-#       - /etc/letsencrypt:/etc/letsencrypt:ro
+# Bring nginx up with the current config — it can find the cert now
+git pull origin prod   # if you haven't already, to get the :443 block
+./deploy-prod.sh
 
-# 3. Apply it.
-docker compose -f docker-compose.prod.yml up -d nginx   # recreates with the new mount
-# or, if only nginx.conf changed and the mount was already in place:
-docker exec parkfinder_nginx_prod nginx -s reload
-
-# 4. Verify.
-curl -I https://parking.slogsolutions.com/health-nginx   # expect: 200, valid cert
+# Verify
+curl -I http://parking.slogsolutions.com    # expect: 301 -> https
+curl -I https://parking.slogsolutions.com   # expect: 200, valid cert
 ```
 
 ## Renewal
 
-`certbot renew` needs to run periodically (Let's Encrypt certs expire every
-90 days). Simplest for a manual setup: a cron job on the box —
+Let's Encrypt certs expire every 90 days. `renew-cert.sh` (below) stops
+`nginx` briefly (a few seconds), renews, restarts it — schedule it weekly;
+`certbot renew` no-ops unless the cert is within 30 days of expiry, so a
+weekly cadence is fine.
 
-```cron
-0 3 * * 1 docker run --rm -v /etc/letsencrypt:/etc/letsencrypt -v /var/lib/letsencrypt:/var/lib/letsencrypt certbot/certbot renew --quiet && docker exec parkfinder_nginx_prod nginx -s reload
+**`~/apps/renew-cert.sh`:**
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+docker compose -f docker-compose.prod.yml stop nginx
+docker run --rm -p 80:80 \
+  -v /etc/letsencrypt:/etc/letsencrypt \
+  -v /var/lib/letsencrypt:/var/lib/letsencrypt \
+  certbot/certbot renew --standalone --quiet
+docker compose --env-file deploy/frontend-build.env -f docker-compose.prod.yml up -d nginx
 ```
 
-(weekly is fine — `certbot renew` no-ops unless the cert is within 30 days
-of expiry). A persistent `certbot` sidecar container doing this same loop is
-the alternative if you'd rather not use cron — ask if you want that added
-back into `docker-compose.prod.yml`.
+```bash
+chmod +x ~/apps/renew-cert.sh
+crontab -e
+# add:
+0 3 * * 1 /home/ubuntu/apps/renew-cert.sh >> /home/ubuntu/renew-cert.log 2>&1
+```
+
+Test it works without waiting for the real schedule:
+```bash
+~/apps/renew-cert.sh
+curl -I https://parking.slogsolutions.com
+```
