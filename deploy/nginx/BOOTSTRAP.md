@@ -24,7 +24,10 @@ the cert doesn't exist yet, stop it first so certbot can bind :80.
 cd ~/apps
 
 # Make sure nothing else is holding port 80 (stop nginx if it's up)
-docker compose -f docker-compose.prod.yml stop nginx 2>/dev/null || true
+# Use ./dc-prod.sh, not raw `docker compose` — the compose file requires
+# VITE_* build args to interpolate even for a plain `stop`, and dc-prod.sh
+# is what supplies --env-file deploy/frontend-build.env for you.
+./dc-prod.sh stop nginx 2>/dev/null || true
 
 # Get the real certificate — standalone binds port 80 itself
 sudo mkdir -p /etc/letsencrypt /var/lib/letsencrypt
@@ -57,12 +60,12 @@ weekly cadence is fine.
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-docker compose -f docker-compose.prod.yml stop nginx
+./dc-prod.sh stop nginx
 docker run --rm -p 80:80 \
   -v /etc/letsencrypt:/etc/letsencrypt \
   -v /var/lib/letsencrypt:/var/lib/letsencrypt \
   certbot/certbot renew --standalone --quiet
-docker compose --env-file deploy/frontend-build.env -f docker-compose.prod.yml up -d nginx
+./dc-prod.sh up -d nginx
 ```
 
 ```bash
