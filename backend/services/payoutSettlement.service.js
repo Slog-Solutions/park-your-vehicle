@@ -82,13 +82,18 @@ function istMidnightToday() {
 /**
  * Resolves a settlement run's date range. The cutoff (upper bound) is
  * ALWAYS today's IST midnight — never user-selectable — so a run can
- * never claim a booking that "hasn't happened yet" from the platform's
- * own clock. `window` only controls how far back the LOWER bound reaches:
- * a shorter window (e.g. '3d') deliberately leaves the most recent
- * bookings unclaimed for a few more days, giving cancellation/refund
- * windows time to resolve before a payout is locked in — refunds zero
- * vendor earning at READ time, but money already wired out cannot be
- * un-wired.
+ * never claim a booking created today, giving same-day cancellations at
+ * least until tomorrow to resolve before a payout locks them in (refunds
+ * zero vendor earning at READ time, but money already wired out cannot be
+ * un-wired).
+ *
+ * `window` picks how far back a run reaches: 'Nd' (e.g. '3d', '7d') means
+ * exactly what it says on the tin — settle whatever unsettled transactions
+ * happened in the PAST N DAYS, i.e. a rolling recent sweep. Pick '3d' for a
+ * quick catch-up sweep of the last few days, '30d'/'all' to sweep up
+ * anything further back that an earlier, smaller-window run left behind
+ * (a booking older than whatever window you've been running does NOT get
+ * auto-included by a later small-window run — 'all' is how you reach it).
  */
 function resolveWindow({ window, from, to }) {
   const cutoff = istMidnightToday();
@@ -133,6 +138,10 @@ function resolveWindow({ window, from, to }) {
     err.status = 400;
     throw err;
   }
+  // "Nd" = the past N days, a rolling window ending at today's cutoff — see
+  // this function's own doc-comment above. A booking older than N days is
+  // simply not part of THIS run; it's still sitting there `unsettled` and
+  // a later 'all' (or a large enough Nd) run picks it up same as ever.
   return { cutoff, rangeStart: new Date(cutoff.getTime() - days * 24 * 60 * 60 * 1000), windowLabel: window };
 }
 
@@ -464,7 +473,7 @@ export const listSettlements = async ({ page = 1, limit = 25, vendorId, status }
  * verify against anything.
  */
 export const getSellerBalance = async ({ sellerId }) => {
-  const [unsettled, processing, lastSettlement, vendor] = await Promise.all([
+  const [unsettled, processing, lastSettlement, recentSettlements, vendor] = await Promise.all([
     Booking.aggregate([
       { $match: { providerId: toObjectId(sellerId), status: 'completed', paymentStatus: 'paid', ...UNSETTLED_FILTER } },
       { $group: { _id: null, total: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') }, count: { $sum: 1 } } },
@@ -472,6 +481,14 @@ export const getSellerBalance = async ({ sellerId }) => {
     PayoutSettlement.findOne({ seller: sellerId, status: 'processing' }).sort('-createdAt').lean(),
     PayoutSettlement.findOne({ seller: sellerId, status: 'paid', payoutType: 'booking_batch' })
       .sort('-confirmedAt')
+      .lean(),
+    // At-a-glance recent history for the balance widget — the full
+    // paginated history lives at getSellerSettlementHistory() below; this
+    // is just enough for "what happened lately" without a second screen.
+    PayoutSettlement.find({ seller: sellerId, status: { $in: ['paid', 'cancelled'] } })
+      .sort('-createdAt')
+      .limit(10)
+      .select('batchId amount bookingCount status windowLabel confirmedAt cancelledAt paidAt createdAt')
       .lean(),
     User.findById(sellerId).select('payoutSettings').lean(),
   ]);
@@ -495,7 +512,158 @@ export const getSellerBalance = async ({ sellerId }) => {
           reference: lastSettlement.batchId,
         }
       : null,
+    recentSettlements: recentSettlements.map(settlementSummaryRow),
   };
+};
+
+// Shared by getSellerBalance's `recentSettlements` and
+// getSellerSettlementHistory's full list, so the two never drift into
+// showing a different date for the same settlement.
+function settlementSummaryRow(s) {
+  return {
+    batchId: s.batchId,
+    amount: s.amount,
+    bookingCount: s.bookingCount,
+    status: s.status,
+    windowLabel: s.windowLabel,
+    date: s.status === 'paid' ? (s.confirmedAt || s.paidAt)
+        : s.status === 'cancelled' ? s.cancelledAt
+        : s.createdAt,
+  };
+}
+
+/**
+ * Seller-facing: full paginated history of the vendor's own past
+ * settlements — "how many transactions settled, which ones, on which
+ * date." One row per payout batch; use getSellerSettlementBookings for the
+ * individual bookings inside one batch.
+ */
+export const getSellerSettlementHistory = async ({ sellerId, page = 1, limit = 20, status }) => {
+  const pageNum = Math.max(1, parseInt(page, 10) || 1);
+  const limitNum = Math.max(1, Math.min(50, parseInt(limit, 10) || 20));
+  const match = { seller: toObjectId(sellerId) };
+  // Default view omits 'processing' — it's already surfaced by
+  // getSellerBalance's own `processing` field with an ETA; a vendor asking
+  // "show me everything" can still pass status=processing explicitly.
+  match.status = status ? status : { $in: ['paid', 'cancelled'] };
+
+  const [rows, totalCount] = await Promise.all([
+    PayoutSettlement.find(match)
+      .sort('-createdAt')
+      .skip((pageNum - 1) * limitNum)
+      .limit(limitNum)
+      .select('batchId amount bookingCount status windowLabel periodStart periodEnd paymentMethod note confirmedAt cancelledAt paidAt createdAt')
+      .lean(),
+    PayoutSettlement.countDocuments(match),
+  ]);
+
+  return {
+    rows: rows.map((s) => ({
+      ...settlementSummaryRow(s),
+      periodStart: s.periodStart,
+      periodEnd: s.periodEnd,
+      paymentMethod: s.paymentMethod,
+      note: s.note,
+    })),
+    totalCount,
+    page: pageNum,
+    totalPages: Math.ceil(totalCount / limitNum),
+  };
+};
+
+/**
+ * Seller-facing: the individual bookings paid out in ONE of this vendor's
+ * own past settlements — "which are they." Ownership is enforced by
+ * matching `seller` on the PayoutSettlement itself, not just trusting the
+ * batchId — a vendor can never see another vendor's batch by guessing its
+ * id.
+ */
+export const getSellerSettlementBookings = async ({ sellerId, batchId }) => {
+  const settlement = await PayoutSettlement.findOne({ batchId, seller: sellerId }).lean();
+  if (!settlement) {
+    const err = new Error('Settlement not found');
+    err.status = 404;
+    throw err;
+  }
+
+  const bookings = await Booking.find({ 'settlement.settlementId': settlement._id })
+    .populate('parkingSpace', 'title address city')
+    .select('_id parkingSpace createdAt customerName vehicleNumber financialBreakdown settlement bookingType')
+    .sort('-createdAt')
+    .lean();
+
+  return {
+    batchId,
+    status: settlement.status,
+    amount: settlement.amount,
+    date: settlement.status === 'paid' ? (settlement.confirmedAt || settlement.paidAt) : settlement.createdAt,
+    bookings: bookings.map((b) => ({
+      bookingId: b._id,
+      date: b.createdAt,
+      parkingSpace: b.parkingSpace?.title || 'Deleted Parking',
+      vehicleNumber: b.vehicleNumber || '',
+      customerName: b.customerName || '',
+      amount: b.settlement?.settledAmount ?? 0,
+    })),
+  };
+};
+
+// A vendor may pay via bank transfer (accountNumber+ifscCode+bankName) or
+// UPI (upiId) — validate whichever they're actually filling in, but don't
+// force both. IFSC: 4 letters, a literal 0, 5 alphanumeric — the standard
+// RBI format every real IFSC code follows.
+const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+
+/** Vendor reads their own saved payout bank details. */
+export const getSellerBankDetails = async ({ sellerId }) => {
+  const vendor = await User.findById(sellerId).select('payoutSettings.bankDetails').lean();
+  if (!vendor) {
+    const err = new Error('Vendor not found');
+    err.status = 404;
+    throw err;
+  }
+  return vendor.payoutSettings?.bankDetails || {};
+};
+
+/** Vendor sets/updates their own payout bank details. Self-service — never touches another vendor's row. */
+export const updateSellerBankDetails = async ({ sellerId, accountHolderName, accountNumber, ifscCode, bankName, upiId }) => {
+  const ifsc = ifscCode ? String(ifscCode).trim().toUpperCase() : null;
+  if (ifsc && !IFSC_RE.test(ifsc)) {
+    const err = new Error(`Invalid IFSC code '${ifsc}' — expected format like HDFC0001234`);
+    err.status = 400;
+    throw err;
+  }
+  if (ifsc && !accountNumber) {
+    const err = new Error('An account number is required alongside an IFSC code');
+    err.status = 400;
+    throw err;
+  }
+  if (accountNumber && !ifsc) {
+    const err = new Error('An IFSC code is required alongside an account number');
+    err.status = 400;
+    throw err;
+  }
+
+  const bankDetails = {
+    accountHolderName: accountHolderName?.trim() || null,
+    accountNumber: accountNumber?.trim() || null,
+    ifscCode: ifsc,
+    bankName: bankName?.trim() || null,
+    upiId: upiId?.trim() || null,
+    updatedAt: new Date(),
+  };
+
+  const vendor = await User.findByIdAndUpdate(
+    sellerId,
+    { $set: { 'payoutSettings.bankDetails': bankDetails } },
+    { new: true }
+  ).select('payoutSettings.bankDetails');
+  if (!vendor) {
+    const err = new Error('Vendor not found');
+    err.status = 404;
+    throw err;
+  }
+  return vendor.payoutSettings.bankDetails;
 };
 
 /** Superadmin sets one vendor's default payout schedule (display + default-window only — see the field's own schema comment). */
@@ -527,7 +695,7 @@ export const setVendorPayoutSchedule = async ({ vendorId, scheduleDays }) => {
  */
 export const getSettlementBatchExportData = async ({ batchId }) => {
   const settlements = await PayoutSettlement.find({ batchId })
-    .populate('seller', 'name email phone')
+    .populate('seller', 'name email phone payoutSettings.bankDetails')
     .sort('-amount')
     .lean();
 

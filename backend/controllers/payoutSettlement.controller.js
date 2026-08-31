@@ -94,6 +94,57 @@ export const getSellerBalance = async (req, res) => {
   }
 };
 
+export const getSellerSettlementHistory = async (req, res) => {
+  try {
+    const result = await settlementService.getSellerSettlementHistory({
+      sellerId: req.user._id,
+      page: req.query.page,
+      limit: req.query.limit,
+      status: req.query.status,
+    });
+    return res.status(200).json({ success: true, ...result });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, message: error.message });
+  }
+};
+
+export const getSellerBankDetails = async (req, res) => {
+  try {
+    const result = await settlementService.getSellerBankDetails({ sellerId: req.user._id });
+    return res.status(200).json({ success: true, bankDetails: result });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, message: error.message });
+  }
+};
+
+export const updateSellerBankDetails = async (req, res) => {
+  try {
+    const result = await settlementService.updateSellerBankDetails({
+      sellerId: req.user._id,
+      accountHolderName: req.body.accountHolderName,
+      accountNumber: req.body.accountNumber,
+      ifscCode: req.body.ifscCode,
+      bankName: req.body.bankName,
+      upiId: req.body.upiId,
+    });
+    return res.status(200).json({ success: true, bankDetails: result });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, message: error.message });
+  }
+};
+
+export const getSellerSettlementBookings = async (req, res) => {
+  try {
+    const result = await settlementService.getSellerSettlementBookings({
+      sellerId: req.user._id,
+      batchId: req.params.batchId,
+    });
+    return res.status(200).json({ success: true, ...result });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, message: error.message });
+  }
+};
+
 export const setVendorPayoutSchedule = async (req, res) => {
   try {
     const result = await settlementService.setVendorPayoutSchedule({
@@ -115,23 +166,36 @@ export const exportSettlementBatchExcel = async (req, res) => {
 
     const workbook = xlsx.utils.book_new();
 
-    // ── Sheet 1: Summary — one row per vendor ──
-    const summaryRows = settlements.map((s) => ({
-      'Vendor': s.seller?.name || 'Unknown Vendor',
-      'Email': s.seller?.email || '',
-      'Phone': s.seller?.phone || '',
-      'Bookings Settled': s.bookingCount,
-      'Vendor Earning ₹': fmt(s.amount),
-      'Status': s.status,
-      'Settlement ID': s._id.toString(),
-    }));
+    // ── Sheet 1: Summary — one row per vendor, with transfer details ──
+    // Bank fields come from the vendor's own payoutSettings.bankDetails
+    // (backend/models/User.js) — self-service, set by the vendor via
+    // PUT /payouts/seller/bank-details. Blank here means that vendor
+    // hasn't filled it in yet, not a data-loss bug — pay them by whatever
+    // channel you'd otherwise use and follow up for these details.
+    const summaryRows = settlements.map((s) => {
+      const bank = s.seller?.payoutSettings?.bankDetails || {};
+      return {
+        'Vendor': s.seller?.name || 'Unknown Vendor',
+        'Email': s.seller?.email || '',
+        'Phone': s.seller?.phone || '',
+        'Account Holder Name': bank.accountHolderName || '',
+        'Account Number': bank.accountNumber || '',
+        'IFSC Code': bank.ifscCode || '',
+        "Bank's Name": bank.bankName || '',
+        'UPI ID': bank.upiId || '',
+        'Bookings Settled': s.bookingCount,
+        'Vendor Earning ₹': fmt(s.amount),
+        'Status': s.status,
+        'Settlement ID': s._id.toString(),
+      };
+    });
     summaryRows.push({
       'Vendor': 'TOTAL',
       'Bookings Settled': settlements.reduce((n, s) => n + s.bookingCount, 0),
       'Vendor Earning ₹': fmt(settlements.reduce((n, s) => n + s.amount, 0)),
     });
     const summarySheet = xlsx.utils.json_to_sheet(summaryRows);
-    summarySheet['!cols'] = [24, 26, 15, 16, 16, 12, 26].map((w) => ({ wch: w }));
+    summarySheet['!cols'] = [24, 26, 15, 22, 20, 14, 20, 20, 16, 16, 12, 26].map((w) => ({ wch: w }));
     xlsx.utils.book_append_sheet(workbook, summarySheet, 'Summary');
 
     // ── Sheet 2: Parking Spaces — per vendor, per space ──
