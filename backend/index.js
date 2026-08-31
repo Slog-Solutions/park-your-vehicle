@@ -127,6 +127,7 @@ const AllowedOrigin = [
   'http://localhost:5173',
   'http://localhost:3000',
   'https://apark-phi.vercel.app',
+  '15.252.76.113',
 ].filter(Boolean);
 
 // ------------------------------
