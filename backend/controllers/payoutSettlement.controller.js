@@ -167,22 +167,21 @@ export const exportSettlementBatchExcel = async (req, res) => {
     const workbook = xlsx.utils.book_new();
 
     // ── Sheet 1: Summary — one row per vendor, with transfer details ──
-    // Bank fields come from the vendor's own payoutSettings.bankDetails
-    // (backend/models/User.js) — self-service, set by the vendor via
-    // PUT /payouts/seller/bank-details. Blank here means that vendor
-    // hasn't filled it in yet, not a data-loss bug — pay them by whatever
-    // channel you'd otherwise use and follow up for these details.
+    // Bank fields come from the vendor's CaptainProfile (filled in,
+    // required, at onboarding) — see resolveVendorBankDetails in
+    // payoutSettlement.service.js. A vendor's own payoutSettings.bankDetails
+    // self-service override is the fallback only if that's somehow missing.
+    // Still blank here means neither source has anything for that vendor —
+    // pay them by whatever channel you'd otherwise use and follow up.
     const summaryRows = settlements.map((s) => {
-      const bank = s.seller?.payoutSettings?.bankDetails || {};
+      const bank = s.bankDetails || {};
       return {
         'Vendor': s.seller?.name || 'Unknown Vendor',
         'Email': s.seller?.email || '',
-        'Phone': s.seller?.phone || '',
         'Account Holder Name': bank.accountHolderName || '',
         'Account Number': bank.accountNumber || '',
         'IFSC Code': bank.ifscCode || '',
         "Bank's Name": bank.bankName || '',
-        'UPI ID': bank.upiId || '',
         'Bookings Settled': s.bookingCount,
         'Vendor Earning ₹': fmt(s.amount),
         'Status': s.status,

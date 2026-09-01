@@ -119,7 +119,7 @@ export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagem
   const [formLateExitFeeType, setFormLateExitFeeType] = useState<"hourly_multiplier" | "fixed_fine">("hourly_multiplier");
   const [formLateExitMultiplier, setFormLateExitMultiplier] = useState<number>(1);
   const [formLateExitFixedFine, setFormLateExitFixedFine] = useState<number>(0);
-  const [formHoldHours, setFormHoldHours] = useState<number>(48);
+  const [formHoldHours, setFormHoldHours] = useState<number>(0);
 
   // Rule Preview Test Bench State
   const [previewBookingAmount, setPreviewBookingAmount] = useState<number>(100);
@@ -222,7 +222,12 @@ export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagem
       setFormLateExitFeeType(cfg.lateExitRule?.feeType === "fixed_fine" ? "fixed_fine" : "hourly_multiplier");
       setFormLateExitMultiplier(cfg.lateExitRule?.multiplier || 1);
       setFormLateExitFixedFine(cfg.lateExitRule?.fixedFine || 0);
-      setFormHoldHours(cfg.withdrawalRule?.holdPeriodHours || 48);
+      // `?? 0`, not `|| 48` — 0 (settle immediately, the real value most
+      // configs now hold) is falsy, and `||` would silently swap it back
+      // for the old 48h default every time this edit form opens, risking
+      // an admin re-introducing the hold on save without ever touching
+      // this field themselves.
+      setFormHoldHours(cfg.withdrawalRule?.holdPeriodHours ?? 0);
     } else {
       setEditingConfig(null);
       setFormScope("vendor_type");
@@ -240,7 +245,7 @@ export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagem
       setFormLateExitFeeType("hourly_multiplier");
       setFormLateExitMultiplier(1);
       setFormLateExitFixedFine(0);
-      setFormHoldHours(48);
+      setFormHoldHours(0);
     }
     setIsModalOpen(true);
   };
@@ -260,13 +265,17 @@ export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagem
           multiplier: Number(formLateExitMultiplier),
           fixedFine: Number(formLateExitFixedFine)
         },
-        withdrawalRule: {
-          holdPeriodHours: Number(formHoldHours),
-          minWithdrawalAmount: 100,
-          maxWithdrawalAmount: 500000,
-          settlementCycle: "weekly",
-          requireAdminApproval: false,
-        },
+        // Dot-notation key, not a nested `withdrawalRule: {...}` object —
+        // upsertRevenueConfig does `$set: updateData` verbatim
+        // (admin.controller.js), and MongoDB's $set REPLACES an entire
+        // subdocument when the value is a nested object, it doesn't merge
+        // it. This form only ever edits holdPeriodHours; sending a whole
+        // withdrawalRule object here previously clobbered every sibling
+        // field (minWithdrawalAmount, maxWithdrawalAmount, settlementCycle,
+        // requireAdminApproval, ...) back to hardcoded values on every
+        // save — including ones set through the dedicated Withdrawal Rules
+        // editor. The dotted key patches just this one field.
+        "withdrawalRule.holdPeriodHours": Number(formHoldHours),
         isActive: true,
       };
 
@@ -484,7 +493,13 @@ export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagem
               <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
                 <span className="text-xs font-semibold uppercase text-red-600">Settlement Hold</span>
                 <p className="mt-2 text-2xl font-black text-slate-900">
-                  {configs[0]?.withdrawalRule?.holdPeriodHours || 48}h
+                  {/* `?? 0` not `|| 48` — 0 (settle immediately, the actual
+                      default now) is a real, meaningful value that `||`
+                      would wrongly treat as falsy and replace with a stale
+                      fallback. configs.find(...scope==='global') matches
+                      the Global Default card above — configs[0] isn't
+                      guaranteed to be the global-scope doc. */}
+                  {configs.find((c) => c.scope === "global")?.withdrawalRule?.holdPeriodHours ?? 0}h
                 </p>
                 <p className="mt-1 text-xs text-slate-500">Security hold period before withdrawal</p>
               </div>
@@ -1405,32 +1420,55 @@ export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagem
         {activeTab === "policies" && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h3 className="text-lg font-bold text-slate-900">Settlement Hold Period & Rules</h3>
-              <p className="mt-1 text-xs text-slate-500">
-                Configure when earnings transition from "Hold" to "Withdrawable" in seller wallets.
-              </p>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">Settlement Hold Period</h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    How long a completed, paid booking must sit before Payout Settlement will claim it —
+                    live value, not a mockup. Edit it from Revenue Rules, or Manage → below.
+                  </p>
+                </div>
+                {onNavigateToTab && (
+                  <button
+                    onClick={() => onNavigateToTab("withdrawal_rules")}
+                    className="shrink-0 px-3 py-1.5 rounded-lg bg-purple-50 text-purple-700 text-xs font-bold hover:bg-purple-100"
+                  >
+                    Manage →
+                  </button>
+                )}
+              </div>
 
               <div className="mt-6 space-y-4 text-sm">
                 <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50">
                   <div>
-                    <span className="font-bold text-slate-900 block">Default Hold Period</span>
-                    <span className="text-xs text-slate-500">Security hold for chargebacks</span>
+                    <span className="font-bold text-slate-900 block">Hold Period</span>
+                    <span className="text-xs text-slate-500">
+                      {(configs.find((c) => c.scope === "global")?.withdrawalRule?.holdPeriodHours ?? 0) === 0
+                        ? "Settleable immediately after checkout"
+                        : "Buffer before a same-day cancellation can be locked into a payout"}
+                    </span>
                   </div>
-                  <span className="text-lg font-extrabold text-red-600">48 Hours</span>
+                  <span className="text-lg font-extrabold text-red-600">
+                    {configs.find((c) => c.scope === "global")?.withdrawalRule?.holdPeriodHours ?? 0} Hours
+                  </span>
                 </div>
-                <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50">
+                <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50 opacity-60">
                   <div>
                     <span className="font-bold text-slate-900 block">Minimum Withdrawal Limit</span>
-                    <span className="text-xs text-slate-500">Minimum balance required for request</span>
+                    <span className="text-xs text-slate-500">Stored, not yet enforced anywhere</span>
                   </div>
-                  <span className="font-extrabold text-slate-900">₹100</span>
+                  <span className="font-extrabold text-slate-900">
+                    ₹{configs.find((c) => c.scope === "global")?.withdrawalRule?.minWithdrawalAmount ?? 500}
+                  </span>
                 </div>
-                <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50">
+                <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50 opacity-60">
                   <div>
                     <span className="font-bold text-slate-900 block">Maximum Single Payout</span>
-                    <span className="text-xs text-slate-500">Requires manual review if exceeded</span>
+                    <span className="text-xs text-slate-500">Stored, not yet enforced anywhere</span>
                   </div>
-                  <span className="font-extrabold text-slate-900">₹5,00,000</span>
+                  <span className="font-extrabold text-slate-900">
+                    ₹{(configs.find((c) => c.scope === "global")?.withdrawalRule?.maxWithdrawalAmount ?? 200000).toLocaleString("en-IN")}
+                  </span>
                 </div>
               </div>
             </div>

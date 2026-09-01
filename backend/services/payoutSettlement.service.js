@@ -42,8 +42,10 @@ import Booking from '../models/Booking.js';
 import User from '../models/User.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import PayoutSettlement from '../models/PayoutSettlement.js';
+import CaptainProfile from '../models/CaptainProfile.model.js';
 import { withLock } from './lockService.js';
 import { roundMoney } from './payout.service.js';
+import { resolveRevenueConfig } from './revenue.service.js';
 import {
   REFUND_AMOUNT_EXPR,
   zeroIfRefunded,
@@ -67,25 +69,36 @@ const toObjectId = (id) => new mongoose.Types.ObjectId(id);
 // filter anywhere in this file — only as a `$set` value when WRITING it.
 const UNSETTLED_FILTER = { 'settlement.status': { $nin: ['processing', 'settled'] } };
 
-// Asia/Kolkata is a fixed UTC+5:30 offset with no DST — safe to compute
-// directly rather than pulling in a timezone library for one calculation.
-const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-
-/** "Today, 00:00:00 IST" expressed as the equivalent UTC Date. */
-function istMidnightToday() {
-  const istNow = new Date(Date.now() + IST_OFFSET_MS);
-  return new Date(
-    Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate(), 0, 0, 0, 0) - IST_OFFSET_MS
-  );
+/**
+ * How long after checkout a booking must sit before it's settleable —
+ * RevenueConfig.withdrawalRule.holdPeriodHours (backend/models/RevenueConfig.js),
+ * resolved through the same cached 4-tier resolver revenue.service.js uses
+ * everywhere else (60s TTL, invalidated on save via
+ * invalidateRevenueConfigCache()). Global tier only — see this file's own
+ * design note in resolveWindow() below for why a per-vendor hold isn't
+ * supported here.
+ *
+ * This field existed long before this file used it: it was already
+ * editable in the superadmin UI (PaymentManagementHub's "Settlement Hold"
+ * card) but had never been read by any settlement logic — changing it did
+ * nothing. Default is 0 (settle immediately); raise it if same-day
+ * cancellations turn out to need more buffer than the two-phase
+ * claim→confirm flow already provides.
+ */
+async function resolveHoldHours() {
+  const config = await resolveRevenueConfig({});
+  const hours = Number(config?.withdrawalRule?.holdPeriodHours);
+  return Number.isFinite(hours) && hours > 0 ? hours : 0;
 }
 
 /**
  * Resolves a settlement run's date range. The cutoff (upper bound) is
- * ALWAYS today's IST midnight — never user-selectable — so a run can
- * never claim a booking created today, giving same-day cancellations at
- * least until tomorrow to resolve before a payout locks them in (refunds
- * zero vendor earning at READ time, but money already wired out cannot be
- * un-wired).
+ * "now, minus the configured hold" — with the default hold of 0 hours,
+ * that's simply "now": a booking is settleable the moment it's completed
+ * and paid. A non-zero hold delays same-day cancellations from being
+ * locked into a payout before they've had time to resolve (refunds zero
+ * vendor earning at READ time, but money already wired out cannot be
+ * un-wired) — see resolveHoldHours() above for where that setting lives.
  *
  * `window` picks how far back a run reaches: 'Nd' (e.g. '3d', '7d') means
  * exactly what it says on the tin — settle whatever unsettled transactions
@@ -95,8 +108,8 @@ function istMidnightToday() {
  * (a booking older than whatever window you've been running does NOT get
  * auto-included by a later small-window run — 'all' is how you reach it).
  */
-function resolveWindow({ window, from, to }) {
-  const cutoff = istMidnightToday();
+function resolveWindow({ window, from, to, holdHours }) {
+  const cutoff = new Date(Date.now() - Math.max(0, holdHours || 0) * 60 * 60 * 1000);
 
   if (window === 'custom') {
     if (!from) {
@@ -161,7 +174,8 @@ export const previewSettlement = async ({ vendorIds, all, window, from, to }) =>
     throw err;
   }
 
-  const { cutoff, rangeStart, windowLabel } = resolveWindow({ window, from, to });
+  const holdHours = await resolveHoldHours();
+  const { cutoff, rangeStart, windowLabel } = resolveWindow({ window, from, to, holdHours });
 
   const match = {
     status: 'completed',
@@ -237,7 +251,8 @@ export const processSettlement = async ({ vendorIds, all, window, from, to, note
     throw err;
   }
 
-  const { cutoff, rangeStart, windowLabel } = resolveWindow({ window, from, to });
+  const holdHours = await resolveHoldHours();
+  const { cutoff, rangeStart, windowLabel } = resolveWindow({ window, from, to, holdHours });
   const rangeMatch = createdAtRangeMatch(cutoff, rangeStart);
 
   let targetVendorIds;
@@ -473,7 +488,7 @@ export const listSettlements = async ({ page = 1, limit = 25, vendorId, status }
  * verify against anything.
  */
 export const getSellerBalance = async ({ sellerId }) => {
-  const [unsettled, processing, lastSettlement, recentSettlements, vendor] = await Promise.all([
+  const [unsettled, processing, lastSettlement, recentSettlements, vendor, bankDetails] = await Promise.all([
     Booking.aggregate([
       { $match: { providerId: toObjectId(sellerId), status: 'completed', paymentStatus: 'paid', ...UNSETTLED_FILTER } },
       { $group: { _id: null, total: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') }, count: { $sum: 1 } } },
@@ -491,12 +506,19 @@ export const getSellerBalance = async ({ sellerId }) => {
       .select('batchId amount bookingCount status windowLabel confirmedAt cancelledAt paidAt createdAt')
       .lean(),
     User.findById(sellerId).select('payoutSettings').lean(),
+    // So a vendor sees, right on their own balance page, exactly what
+    // account/UPI a payout would actually be sent to — same resolver the
+    // superadmin's Excel export uses (CaptainProfile first, self-service
+    // override as fallback), so this can never show something different
+    // from what actually ends up on the transfer.
+    resolveVendorBankDetails(sellerId),
   ]);
 
   return {
     currentBalance: roundMoney(unsettled[0]?.total || 0),
     currentBalanceBookingCount: unsettled[0]?.count || 0,
     scheduleDays: vendor?.payoutSettings?.scheduleDays ?? 7,
+    bankDetails,
     processing: processing
       ? {
           amount: processing.amount,
@@ -614,18 +636,43 @@ export const getSellerSettlementBookings = async ({ sellerId, batchId }) => {
 // RBI format every real IFSC code follows.
 const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 
-/** Vendor reads their own saved payout bank details. */
-export const getSellerBankDetails = async ({ sellerId }) => {
-  const vendor = await User.findById(sellerId).select('payoutSettings.bankDetails').lean();
-  if (!vendor) {
-    const err = new Error('Vendor not found');
-    err.status = 404;
-    throw err;
+/**
+ * A vendor's real bank details live on their CaptainProfile — filled in
+ * (required, validated) during onboarding, one profile per user
+ * (CaptainProfile.model.js: `user` is unique). That is the source of
+ * truth, NOT the payoutSettings.bankDetails on User below, which only
+ * exists as a self-service override for a vendor who needs to correct
+ * something without going through a full re-KYB. CaptainProfile wins
+ * whenever it has real data; the User-model field is the fallback, not
+ * the other way around.
+ */
+async function resolveVendorBankDetails(sellerId) {
+  const [profile, vendor] = await Promise.all([
+    CaptainProfile.findOne({ user: sellerId }).select('bankDetails').lean(),
+    User.findById(sellerId).select('payoutSettings.bankDetails').lean(),
+  ]);
+
+  if (profile?.bankDetails?.accountNumber) {
+    return { ...profile.bankDetails, source: 'captainProfile' };
   }
-  return vendor.payoutSettings?.bankDetails || {};
+  if (vendor?.payoutSettings?.bankDetails?.accountNumber || vendor?.payoutSettings?.bankDetails?.upiId) {
+    return { ...vendor.payoutSettings.bankDetails, source: 'selfService' };
+  }
+  return { source: 'none' };
+}
+
+/** Vendor reads their own payout bank details — CaptainProfile first, self-service override as fallback. */
+export const getSellerBankDetails = async ({ sellerId }) => {
+  return resolveVendorBankDetails(sellerId);
 };
 
-/** Vendor sets/updates their own payout bank details. Self-service — never touches another vendor's row. */
+/**
+ * Vendor sets/updates a SELF-SERVICE OVERRIDE of their payout bank details.
+ * Never touches CaptainProfile (that's the onboarding/KYB document, changed
+ * through its own update-request flow) — this only fills the fallback
+ * getSellerBankDetails/exportSettlementBatchExcel use when CaptainProfile
+ * has nothing usable.
+ */
 export const updateSellerBankDetails = async ({ sellerId, accountHolderName, accountNumber, ifscCode, bankName, upiId }) => {
   const ifsc = ifscCode ? String(ifscCode).trim().toUpperCase() : null;
   if (ifsc && !IFSC_RE.test(ifsc)) {
@@ -695,7 +742,7 @@ export const setVendorPayoutSchedule = async ({ vendorId, scheduleDays }) => {
  */
 export const getSettlementBatchExportData = async ({ batchId }) => {
   const settlements = await PayoutSettlement.find({ batchId })
-    .populate('seller', 'name email phone payoutSettings.bankDetails')
+    .populate('seller', 'name email phone')
     .sort('-amount')
     .lean();
 
@@ -703,6 +750,22 @@ export const getSettlementBatchExportData = async ({ batchId }) => {
     const err = new Error(`No settlements found for batch ${batchId}`);
     err.status = 404;
     throw err;
+  }
+
+  // Bank details per vendor, resolved the same way getSellerBankDetails
+  // does (CaptainProfile — filled at onboarding — first, the self-service
+  // override as fallback). NOT a populate('seller', '...bankDetails')
+  // select string: Mongoose doesn't reliably project a single NESTED
+  // subdocument field that way, and even if it did, CaptainProfile (the
+  // real source) isn't reachable through `seller` at all — it's a
+  // separate collection.
+  const bankDetailsByVendor = new Map(
+    await Promise.all(
+      settlements.map(async (s) => [s.seller?._id?.toString(), await resolveVendorBankDetails(s.seller?._id)])
+    )
+  );
+  for (const s of settlements) {
+    s.bankDetails = bankDetailsByVendor.get(s.seller?._id?.toString()) || { source: 'none' };
   }
 
   const settlementIds = settlements.map((s) => s._id);

@@ -31,6 +31,7 @@ interface SellerBalance {
   // /payouts/seller/settlements if a "view all" page is ever built; this is
   // enough for "what happened lately" right on the dashboard.
   recentSettlements: SettlementSummary[];
+  bankDetails: BankDetails;
 }
 
 interface BankDetails {
@@ -39,6 +40,10 @@ interface BankDetails {
   ifscCode?: string | null;
   bankName?: string | null;
   upiId?: string | null;
+  // 'captainProfile' = your real, verified onboarding details (the normal
+  // case). 'selfService' = a manual override you entered here because
+  // CaptainProfile had nothing usable. 'none' = neither exists yet.
+  source?: 'captainProfile' | 'selfService' | 'none';
 }
 
 const fmt = (n: number) => `₹${(n || 0).toFixed(2)}`;
@@ -58,8 +63,13 @@ export default function SellerPayoutPanel() {
     setLoading(true);
     setError(null);
     try {
+      // getSellerBalance already resolves bankDetails the same way the
+      // dedicated GET /payouts/seller/bank-details endpoint does (that
+      // endpoint exists for the edit form's own use, not for this initial
+      // load) — no need for a second request just to display it.
       const { data }: any = await api.get('/payouts/seller/balance');
       setBalance(data);
+      setBankDetails(data.bankDetails || {});
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Failed to load balance');
     } finally {
@@ -67,20 +77,9 @@ export default function SellerPayoutPanel() {
     }
   }, []);
 
-  const fetchBankDetails = useCallback(async () => {
-    try {
-      const { data }: any = await api.get('/payouts/seller/bank-details');
-      setBankDetails(data.bankDetails || {});
-    } catch {
-      // Non-fatal — the balance card is the important part of this panel.
-      // A vendor who can't load their bank details yet still sees their balance.
-    }
-  }, []);
-
   useEffect(() => {
     fetchBalance();
-    fetchBankDetails();
-  }, [fetchBalance, fetchBankDetails]);
+  }, [fetchBalance]);
 
   const startEditingBank = () => {
     setBankForm({
@@ -96,8 +95,13 @@ export default function SellerPayoutPanel() {
   const saveBankDetails = async () => {
     setBankSaving(true);
     try {
-      const { data }: any = await api.put('/payouts/seller/bank-details', bankForm);
-      setBankDetails(data.bankDetails);
+      await api.put('/payouts/seller/bank-details', bankForm);
+      // Re-resolve rather than trust the PUT response verbatim — if a
+      // verified CaptainProfile already exists, IT still wins over this
+      // override, and re-fetching is what actually shows the vendor which
+      // one is really going to be used rather than optimistically
+      // displaying what they just typed.
+      await fetchBalance();
       setBankEditing(false);
       toast.success('Bank details saved');
     } catch (err: any) {
@@ -213,8 +217,10 @@ export default function SellerPayoutPanel() {
         </div>
       )}
 
-      {/* Payout bank details — self-service, so the superadmin's settlement
-          Excel actually has real transfer details instead of blanks. */}
+      {/* Payout bank details — this is exactly what the superadmin's
+          settlement Excel shows for you. Normally your verified onboarding
+          details (CaptainProfile); the edit here is a manual OVERRIDE, not
+          a change to your real onboarding profile. */}
       <div className="bg-white border border-gray-200 rounded-2xl p-5">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2 text-gray-500 text-xs font-bold uppercase tracking-wide">
@@ -227,24 +233,31 @@ export default function SellerPayoutPanel() {
               className="flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:text-emerald-700"
             >
               <MdEdit className="text-sm" />
-              {hasBankDetails ? 'Edit' : 'Add'}
+              {hasBankDetails ? 'Override' : 'Add'}
             </button>
           )}
         </div>
 
         {!bankEditing && !hasBankDetails && (
           <p className="text-xs text-gray-400">
-            Add your bank account or UPI ID so we know where to send your payouts.
+            No payout account on file yet. Add a bank account or UPI ID so we know where to send your payouts.
           </p>
         )}
 
         {!bankEditing && hasBankDetails && (
-          <div className="text-sm text-gray-700 space-y-1">
-            {bankDetails?.accountHolderName && <div><span className="text-gray-400">Name: </span>{bankDetails.accountHolderName}</div>}
-            {bankDetails?.accountNumber && <div><span className="text-gray-400">Account: </span>••••{bankDetails.accountNumber.slice(-4)}</div>}
-            {bankDetails?.ifscCode && <div><span className="text-gray-400">IFSC: </span>{bankDetails.ifscCode}</div>}
-            {bankDetails?.bankName && <div><span className="text-gray-400">Bank: </span>{bankDetails.bankName}</div>}
-            {bankDetails?.upiId && <div><span className="text-gray-400">UPI: </span>{bankDetails.upiId}</div>}
+          <div>
+            <div className="text-sm text-gray-700 space-y-1">
+              {bankDetails?.accountHolderName && <div><span className="text-gray-400">Name: </span>{bankDetails.accountHolderName}</div>}
+              {bankDetails?.accountNumber && <div><span className="text-gray-400">Account: </span>••••{bankDetails.accountNumber.slice(-4)}</div>}
+              {bankDetails?.ifscCode && <div><span className="text-gray-400">IFSC: </span>{bankDetails.ifscCode}</div>}
+              {bankDetails?.bankName && <div><span className="text-gray-400">Bank: </span>{bankDetails.bankName}</div>}
+              {bankDetails?.upiId && <div><span className="text-gray-400">UPI: </span>{bankDetails.upiId}</div>}
+            </div>
+            <div className="text-[10px] text-gray-400 mt-2">
+              {bankDetails?.source === 'captainProfile'
+                ? 'From your verified onboarding profile.'
+                : 'Manually entered — no verified profile found.'}
+            </div>
           </div>
         )}
 

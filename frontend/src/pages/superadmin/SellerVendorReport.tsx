@@ -815,21 +815,24 @@ const SellerVendorReport: React.FC = () => {
                   onChange={(e) => setPayoutWindow(e.target.value)}
                   className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
                 >
-                  <option value="3d">Everything 3+ days old</option>
-                  <option value="4d">Everything 4+ days old</option>
-                  <option value="7d">Everything 7+ days old (weekly)</option>
-                  <option value="14d">Everything 14+ days old</option>
+                  <option value="3d">Last 3 days</option>
+                  <option value="4d">Last 4 days</option>
+                  <option value="7d">Last 7 days (weekly)</option>
+                  <option value="14d">Last 14 days</option>
                   <option value="all">Everything outstanding</option>
                   {/* Covers a vendor's own configured schedule (any 1-30
                       days, set per vendor) when it isn't one of the presets
                       above — keeps the dropdown showing the actual value
                       instead of silently falling back to blank. */}
                   {!['3d', '4d', '7d', '14d', 'all'].includes(payoutWindow) && (
-                    <option value={payoutWindow}>{payoutWindow.replace(/^(\d+)d$/, 'Everything $1+ days old')}</option>
+                    <option value={payoutWindow}>{payoutWindow.replace(/^(\d+)d$/, 'Last $1 days')}</option>
                   )}
                 </select>
                 <p className="text-[11px] text-gray-400 mt-1">
-                  A shorter window leaves the most recent bookings unclaimed a little longer, giving cancellation/refund windows time to resolve before money is committed.
+                  A booking older than this window isn't included in this run — it's still sitting there
+                  unsettled and a wider window (or "Everything outstanding") picks it up later. The Settlement
+                  Hold Period (Payment Ops → Withdrawal Rules) controls how soon after checkout a booking
+                  becomes eligible at all, regardless of window.
                 </p>
               </div>
 
