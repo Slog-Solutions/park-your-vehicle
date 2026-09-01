@@ -1,88 +1,58 @@
 # ╔═══════════════════════════════════════════════════════════════════════════╗
-# ║  docker-compose.prod.yml — PRODUCTION (runs on EC2 from /opt/parkfinder)  ║
+# ║  docker-compose.prod.yml — PRODUCTION (runs on the single EC2 instance)   ║
 # ║                                                                           ║
-# ║  Nothing is BUILT here. Both images are built in GitHub Actions and       ║
-# ║  pulled from ECR by tag. The EC2 instances have no source tree, no node,  ║
-# ║  no npm and no git checkout — they only pull and run.                     ║
+# ║  Same shape as docker-compose.dev.yml: images are BUILT HERE, on the box, ║
+# ║  from the git checkout — no ECR, no Parameter Store, no CI pipeline in    ║
+# ║  the loop. Deploy is: git pull, then ./deploy-prod.sh. See that file.     ║
 # ║                                                                           ║
-# ║  Never invoked by hand. /opt/parkfinder/parkfinder-deploy.sh is the only  ║
-# ║  supported entry point: it resolves BACKEND_IMAGE / FRONTEND_IMAGE /      ║
-# ║  CONFIG_VERSION from SSM Parameter Store and materialises the backend     ║
-# ║  env file before calling compose. Running `docker compose` directly will  ║
-# ║  fail on the `:?` guards below, which is intentional.                     ║
+# ║  Environment variables — NO root .env file is used:                      ║
+# ║    backend/.env  — runtime secrets (Mongo, JWT, Razorpay LIVE keys,      ║
+# ║                     etc.), read via env_file: below. Never committed —   ║
+# ║                     create it once on the box and leave it there.        ║
+# ║    deploy/frontend-build.env — VITE_* build args. Committed to git,      ║
+# ║                     because Vite inlines these into the browser bundle   ║
+# ║                     at build time anyway — every visitor already        ║
+# ║                     downloads them, so there is nothing to keep secret.  ║
+# ║                     deploy-prod.sh passes it as --env-file so Compose    ║
+# ║                     resolves ${VITE_*} below from THAT file.             ║
 # ║                                                                           ║
-# ║  Backend secrets: assembled from the SecureString parameters              ║
-# ║  /parkfinder/prod/env-main and /parkfinder/prod/firebase-key into         ║
-# ║  /run/parkfinder/backend.env — a tmpfs (RAM) path, wiped on reboot and    ║
-# ║  never written to the EBS volume. There is no persistent backend/.env.    ║
-# ║                                                                           ║
-# ║  Redis runs on a separate EC2; REDIS_URL comes from env-main like every   ║
-# ║  other backend variable.                                                  ║
+# ║  SINGLE-SERVER, no ALB. There used to be one behind an ALB that          ║
+# ║  terminated HTTPS; both are gone. `nginx` below is PLAIN HTTP ONLY for   ║
+# ║  now, by choice — it just forwards every request to `frontend`, which   ║
+# ║  does the real proxying (same nginx config frontend has always run,      ║
+# ║  unchanged). HTTPS is added manually later, once ready — issue a cert,   ║
+# ║  add a :443 server block to deploy/nginx/nginx.conf, reload. See         ║
+# ║  deploy/nginx/BOOTSTRAP.md for that when the time comes.                 ║
 # ╚═══════════════════════════════════════════════════════════════════════════╝
 
-# Pin the project name explicitly.
-#
-# Compose otherwise derives it from the directory basename, so moving the stack
-# from /home/ubuntu/apps to /opt/parkfinder would silently rename the project
-# `apps` → `parkfinder`. That is not cosmetic: the existing network carries
-# com.docker.compose.project=apps and compose REFUSES to adopt it under a
-# different project ("has incorrect label"), the explicit container_names
-# collide with the still-running old project, port 80 is already allocated, and
-# uploads_data resolves to a NEW EMPTY volume while apps_uploads_data is
-# orphaned — taking every {host}/uploads/{file} URL already persisted in
-# MongoDB with it. Keeping the name `apps` makes the directory move invisible.
+# Pinned explicitly so `docker compose` always resolves the SAME volumes
+# regardless of what directory this checkout happens to live in — in
+# particular `apps_uploads_data`, which already holds real, previously
+# uploaded user files under this exact name. Losing that pin would silently
+# create a new empty volume instead of finding the existing one.
 name: apps
 
 services:
 
   # ── Backend ────────────────────────────────────────────────────────
   backend:
-    # `:?` — fail loudly rather than interpolating to empty and reporting the
-    # confusing "no image nor build context" error.
-    image: ${BACKEND_IMAGE:?BACKEND_IMAGE must be set by parkfinder-deploy.sh}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      # No INSTALL_MODE arg here — stays on the strict, reproducible
+      # `npm ci` default (see docker-compose.dev.yml for the dev override).
+    image: parkfinder-backend:prod
     container_name: parkfinder_backend_prod
     expose:
-      - "5000"                      # Internal only — reached via the frontend nginx
+      - "5000"                      # Internal only — reached via frontend's /api/ proxy
     env_file:
-      # ABSOLUTE, and on tmpfs. A relative path would resolve against
-      # /opt/parkfinder and break the moment the git checkout is gone.
-      - /run/parkfinder/backend.env
-    # NODE_ENV is intentionally NOT set yet — see deploy/README.md, cutover
-    # step 5. Setting it flips backend/config/envValidation.js from "warn" to
-    # process.exit(1) on a missing MONGODB_URI/JWT_SECRET, so it must only be
-    # enabled after a converge has proven the assembled env is complete —
-    # otherwise it turns a degraded backend into a crash-loop on both boxes.
-    # Enable as its own separate deploy by uncommenting:
-    # environment:
-    #   NODE_ENV: production
-    labels:
-      # The rollout's correctness hinges on this label.
-      #
-      # It carries the SSM parameter VERSIONS (never values), which makes it (a)
-      # the thing that changes the compose config hash and therefore FORCES a
-      # recreate when configuration changes, and (b) the only safe way to ask a
-      # running container "which config are you on?" without printing secrets.
-      #
-      # Do not rely on compose noticing env_file CONTENT changes instead —
-      # whether env_file contents feed the config hash has regressed across
-      # compose v2 minors, and the failure mode is silent (deploy reports
-      # success, container keeps the old secrets). A label change is part of the
-      # documented service definition and is reliable.
-      com.parkfinder.config-version: "${CONFIG_VERSION:?CONFIG_VERSION must be set by parkfinder-deploy.sh}"
+      - ./backend/.env
+    environment:
+      NODE_ENV: production
     volumes:
-      - uploads_data:/app/uploads   # Persist temp uploads
+      - uploads_data:/app/uploads
     restart: always
     healthcheck:
-      # Deliberately SHALLOW (/health always returns 200).
-      #
-      # This healthcheck feeds the frontend's `depends_on: service_healthy`, so
-      # making it deep would mean a MongoDB outage prevents the frontend from
-      # starting at all — taking the SPA down alongside the API. Worse, not
-      # better.
-      #
-      # The DEPLOY gate is the deep /health/ready probe, asserted explicitly by
-      # parkfinder-deploy.sh after `compose up`. Liveness and deploy-worthiness
-      # are different questions and get different endpoints.
       test: ["CMD", "wget", "-qO-", "http://localhost:5000/health"]
       interval: 10s
       timeout: 5s
@@ -94,12 +64,25 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # ── Frontend (Nginx) ───────────────────────────────────────────────
+  # ── Frontend (Nginx — serves the SPA, proxies to backend) ────────────
   frontend:
-    image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE must be set by parkfinder-deploy.sh}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_RAZORPAY_KEY: ${VITE_RAZORPAY_KEY:?VITE_RAZORPAY_KEY must be set in deploy/frontend-build.env — use a rzp_live_ key for prod}
+        VITE_API_BASE: ${VITE_API_BASE:-/api}
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-}
+        VITE_BASE_URL: ${VITE_BASE_URL:-}
+        VITE_SOCKET_URL: ${VITE_SOCKET_URL:-}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+    image: parkfinder-frontend:prod
     container_name: parkfinder_frontend_prod
-    ports:
-      - "80:80"                     # The only internet-facing container
+    # No host port published — only `nginx` below is internet-facing.
+    # Reachable from other containers on the compose network as frontend:80.
+    expose:
+      - "80"
     depends_on:
       backend:
         condition: service_healthy
@@ -116,12 +99,51 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # ── Nginx (the only internet-facing container) ─────────────────────────
+  # Stock upstream image, nothing built. Config is deploy/nginx/nginx.conf,
+  # mounted straight from this checkout. Terminates TLS itself — the cert
+  # is issued manually (certbot, standalone mode, run ad-hoc — see
+  # deploy/nginx/BOOTSTRAP.md) and lands in /etc/letsencrypt on the HOST,
+  # bind-mounted in below. No certbot sidecar: renewal is a small cron job
+  # on the host instead (also in BOOTSTRAP.md) — one less always-running
+  # container for something that only ever needs to act a few times a year.
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: parkfinder_nginx_prod
+    # The stock image ships its own /etc/nginx/conf.d/default.conf, and
+    # nginx's main config `include`s everything under conf.d/ — so without
+    # this, THAT server block (which knows nothing about /health-nginx or
+    # proxying to `frontend`) loads alongside app.conf below and answers
+    # requests instead of it. frontend/Dockerfile avoids this the normal way
+    # (`RUN rm` at build time, since it's a custom image); this service
+    # deliberately stays on the stock image with no Dockerfile, so the same
+    # removal happens here, at container start, instead.
+    command: ["/bin/sh", "-c", "rm -f /etc/nginx/conf.d/default.conf && nginx -g 'daemon off;'"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/conf.d/app.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    depends_on:
+      frontend:
+        condition: service_healthy
+    restart: always
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health-nginx"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 volumes:
   uploads_data:
-    # Explicit — this is the volume the running production stack already uses
-    # (project `apps` + key `uploads_data`). Naming it here means a future
-    # project rename can never silently swap in an empty one.
-    name: apps_uploads_data
+    name: apps_uploads_data       # existing volume — see the pin note above
 
 networks:
   default:

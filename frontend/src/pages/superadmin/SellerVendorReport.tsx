@@ -159,6 +159,12 @@ const SellerVendorReport: React.FC = () => {
   const [payoutPreviewLoading, setPayoutPreviewLoading] = useState(false);
   const [payoutProcessing, setPayoutProcessing] = useState(false);
   const [processingBatches, setProcessingBatches] = useState<SettlementBatch[]>([]);
+  // Past batches (paid/cancelled) — separate from processingBatches so the
+  // Excel stays downloadable AFTER confirmation, not just while pending.
+  // Before this, confirming a batch made it vanish from the only place
+  // that had a Download button.
+  const [settlementHistory, setSettlementHistory] = useState<SettlementBatch[]>([]);
+  const [settlementHistoryOpen, setSettlementHistoryOpen] = useState(false);
 
   const [filters, setFilters] = useState<FilterState>({
     search: '',
@@ -354,6 +360,20 @@ const SellerVendorReport: React.FC = () => {
     }
   }, []);
 
+  // No 'processing' status filter here — those already live in
+  // processingBatches above; this is everything ELSE (paid + cancelled),
+  // newest first, so a confirmed batch's Excel stays reachable forever.
+  const fetchSettlementHistory = useCallback(async () => {
+    try {
+      const { data } = await api.get('/payouts/super-admin/settlements', {
+        params: { limit: 100 },
+      });
+      setSettlementHistory((data.rows || []).filter((b: SettlementBatch) => b.status !== 'processing'));
+    } catch (error) {
+      console.error('Failed to fetch settlement history:', error);
+    }
+  }, []);
+
   const openPayoutModal = (scope: 'selected' | 'all') => {
     // Default the window to the selected vendor's own configured schedule
     // when exactly one is selected — for "Payout All" or a multi-select,
@@ -419,7 +439,7 @@ const SellerVendorReport: React.FC = () => {
     if (!window.confirm(`Confirm that this batch's bank transfer has actually been sent?\n\nBatch: ${batchId}\n\nThis marks it as PAID and cannot be undone via cancel afterward.`)) return;
     try {
       await api.post(`/payouts/super-admin/settlements/${batchId}/confirm`);
-      await fetchProcessingBatches();
+      await Promise.all([fetchProcessingBatches(), fetchSettlementHistory()]);
       alert('Settlement confirmed as paid.');
     } catch (error: any) {
       alert(error?.response?.data?.message || 'Failed to confirm settlement');
@@ -431,7 +451,7 @@ const SellerVendorReport: React.FC = () => {
     if (reason === null) return;
     try {
       await api.post(`/payouts/super-admin/settlements/${batchId}/cancel`, { reason });
-      await Promise.all([fetchVendors(), fetchProcessingBatches()]);
+      await Promise.all([fetchVendors(), fetchProcessingBatches(), fetchSettlementHistory()]);
       alert('Settlement cancelled — bookings released back to unsettled.');
     } catch (error: any) {
       alert(error?.response?.data?.message || 'Failed to cancel settlement');
@@ -451,10 +471,12 @@ const SellerVendorReport: React.FC = () => {
     }
   };
 
-  // Load pending-confirmation batches once, on mount.
+  // Load pending-confirmation batches, and the confirmed/cancelled history
+  // behind them, once on mount.
   React.useEffect(() => {
     fetchProcessingBatches();
-  }, [fetchProcessingBatches]);
+    fetchSettlementHistory();
+  }, [fetchProcessingBatches, fetchSettlementHistory]);
 
   // Render vendor list (Level 1)
   const renderVendors = () => {
@@ -640,6 +662,51 @@ const SellerVendorReport: React.FC = () => {
           </div>
         )}
 
+        {settlementHistory.length > 0 && (
+          <div className="bg-white border border-gray-200 rounded-xl p-4">
+            <button
+              onClick={() => setSettlementHistoryOpen((o) => !o)}
+              className="flex items-center justify-between w-full text-sm font-bold text-gray-700"
+            >
+              <span>📜 Settlement History — {settlementHistory.length} batch{settlementHistory.length === 1 ? '' : 'es'}</span>
+              <span className="text-xs text-gray-400 font-normal">{settlementHistoryOpen ? 'Hide' : 'Show'}</span>
+            </button>
+            {settlementHistoryOpen && (
+              <div className="space-y-1.5 mt-3">
+                {settlementHistory.map((b) => (
+                  <div key={b._id} className="flex items-center justify-between text-xs bg-gray-50 rounded-lg px-3 py-2 border border-gray-100">
+                    <div>
+                      <span className="font-semibold text-gray-800">{b.seller?.name || 'Unknown Vendor'}</span>
+                      {' — '}₹{b.amount.toFixed(2)} · {b.bookingCount} booking(s)
+                      <span
+                        className={`ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          b.status === 'paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-500'
+                        }`}
+                      >
+                        {b.status}
+                      </span>
+                      <span className="text-gray-400 ml-2">
+                        {new Date(b.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        {' · '}batch: {b.batchId}
+                      </span>
+                    </div>
+                    {/* Permanent — unlike the Pending Confirmation panel above,
+                        this Download button never disappears once confirmed.
+                        exportSettlementBatchExcel doesn't care about status,
+                        so this always works for any batch in this list. */}
+                    <button
+                      onClick={() => downloadSettlementExcel(b.batchId)}
+                      className="px-2.5 py-1 rounded border border-gray-300 text-gray-600 hover:bg-gray-100 bg-white"
+                    >
+                      Download
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <SearchToolbar
             searchQuery={filters.search}
@@ -748,21 +815,24 @@ const SellerVendorReport: React.FC = () => {
                   onChange={(e) => setPayoutWindow(e.target.value)}
                   className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
                 >
-                  <option value="3d">Everything 3+ days old</option>
-                  <option value="4d">Everything 4+ days old</option>
-                  <option value="7d">Everything 7+ days old (weekly)</option>
-                  <option value="14d">Everything 14+ days old</option>
+                  <option value="3d">Last 3 days</option>
+                  <option value="4d">Last 4 days</option>
+                  <option value="7d">Last 7 days (weekly)</option>
+                  <option value="14d">Last 14 days</option>
                   <option value="all">Everything outstanding</option>
                   {/* Covers a vendor's own configured schedule (any 1-30
                       days, set per vendor) when it isn't one of the presets
                       above — keeps the dropdown showing the actual value
                       instead of silently falling back to blank. */}
                   {!['3d', '4d', '7d', '14d', 'all'].includes(payoutWindow) && (
-                    <option value={payoutWindow}>{payoutWindow.replace(/^(\d+)d$/, 'Everything $1+ days old')}</option>
+                    <option value={payoutWindow}>{payoutWindow.replace(/^(\d+)d$/, 'Last $1 days')}</option>
                   )}
                 </select>
                 <p className="text-[11px] text-gray-400 mt-1">
-                  A shorter window leaves the most recent bookings unclaimed a little longer, giving cancellation/refund windows time to resolve before money is committed.
+                  A booking older than this window isn't included in this run — it's still sitting there
+                  unsettled and a wider window (or "Everything outstanding") picks it up later. The Settlement
+                  Hold Period (Payment Ops → Withdrawal Rules) controls how soon after checkout a booking
+                  becomes eligible at all, regardless of window.
                 </p>
               </div>
 

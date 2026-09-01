@@ -113,6 +113,20 @@ termsAcceptedAt: {
   // does not drive any automated/scheduled payout on its own.
   payoutSettings: {
     scheduleDays: { type: Number, default: 7, min: 1, max: 30 },
+    // Filled in by the vendor themselves (see /payouts/seller/bank-details)
+    // so the superadmin's settlement Excel export can carry real transfer
+    // details instead of the vendor's name/email/phone alone. All optional
+    // at the schema level — a vendor who hasn't filled this in yet simply
+    // exports with blank columns, not a validation error blocking payouts
+    // for everyone else.
+    bankDetails: {
+      accountHolderName: { type: String, trim: true, default: null },
+      accountNumber: { type: String, trim: true, default: null },
+      ifscCode: { type: String, trim: true, uppercase: true, default: null },
+      bankName: { type: String, trim: true, default: null },
+      upiId: { type: String, trim: true, default: null },
+      updatedAt: { type: Date, default: null },
+    },
   },
 
   isPolice: {

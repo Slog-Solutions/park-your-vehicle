@@ -21,7 +21,8 @@ import {
   MdOutlineAttachMoney,
   MdNotificationsActive,
   MdAdminPanelSettings,
-  MdVerifiedUser
+  MdVerifiedUser,
+  MdAccessTime
 } from "react-icons/md";
 
 export interface NavItem {
@@ -103,6 +104,7 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     defaultOpen: false,
     items: [
        { id: "refundPolicy", label: "Refund Policy", icon: <MdOutlineAttachMoney /> },
+      { id: "withdrawal_rules", label: "Settlement Hold & Withdrawal Rules", icon: <MdAccessTime /> },
       { id: "coupon", label: "Coupon Management", icon: <MdOutlineCardGiftcard /> },
       { id: "banners", label: "App Banners", icon: <MdOutlineCampaign /> },
       { id: "terms", label: "Terms & Conditions", icon: <MdOutlineGavel /> },

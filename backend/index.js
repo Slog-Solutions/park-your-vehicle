@@ -127,6 +127,11 @@ const AllowedOrigin = [
   'http://localhost:5173',
   'http://localhost:3000',
   'https://apark-phi.vercel.app',
+  // A browser's Origin header is always scheme://host — never a bare IP —
+  // so this must include http:// to ever match via the exact-match check
+  // below. (No https:// entry: nginx doesn't terminate TLS yet, so a
+  // browser can never actually send Origin: https://15.252.76.113 today.)
+  'http://15.252.76.113',
 ].filter(Boolean);
 
 // ------------------------------
@@ -165,7 +170,12 @@ app.use(
       if (process.env.NODE_ENV === 'development') {
         return cb(null, true);
       }
-      if (!origin || AllowedOrigin.includes(origin) || origin.includes('slogsolution.com') || origin.includes('elb.amazonaws.com')) {
+      // 'slogsolution.com' (missing the trailing 's') never matched the
+      // real domain 'slogsolutions.com' as a substring — every character
+      // up to '.com' lines up EXCEPT the real domain has an extra 's'
+      // right before '.com' that this pattern doesn't account for, so this
+      // whole clause was silently dead for the actual company domain.
+      if (!origin || AllowedOrigin.includes(origin) || origin.includes('slogsolutions.com') || origin.includes('elb.amazonaws.com')) {
         return cb(null, true);
       }
       return cb(new Error('CORS not allowed'));
