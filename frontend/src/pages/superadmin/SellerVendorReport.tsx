@@ -1,6 +1,6 @@
 // frontend/src/pages/superadmin/SellerVendorReport.tsx
 import React, { useState, useCallback, useMemo } from 'react';
-import { FaArrowLeft, FaDownload } from 'react-icons/fa';
+import { Building, CircleDollarSign, ChartNoAxesCombined, HandCoins, HeartHandshake, RotateCwFadingClock, Undo2, ChartArea } from 'lucide-react';
 import api from '../../utils/api';
 import PageHeader from '../../components/superadmin/common/PageHeader';
 import StatsCard, { KPIGrid } from '../../components/superadmin/common/StatsCard';
@@ -554,57 +554,60 @@ const SellerVendorReport: React.FC = () => {
       <div className="space-y-2">
         <KPIGrid>
           <StatsCard
-            title="Total Vendors"
+            title="Vendors"
             value={grandTotals.vendorCount || 0}
-            icon="🏢"
+            icon={<Building className="w-4 h-4" />}
             color="purple"
           />
           <StatsCard
-            title="Total Revenue Collected"
-            value={`₹${(grandTotals.totalCustomerPaid || 0).toFixed(2)}`}
-            icon="💰"
+            title="Revenue"
+            value={`₹${(grandTotals.totalCustomerPaid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+            icon={<CircleDollarSign className="w-4 h-4" />}
             color="emerald"
           />
           <StatsCard
-            title="Platform Commission"
-            value={`₹${(grandTotals.totalCommission || 0).toFixed(2)}`}
-            icon="📊"
+            title="Commission"
+            value={`₹${(grandTotals.totalCommission || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+            icon={<ChartNoAxesCombined className="w-4 h-4" />}
             color="blue"
           />
           <StatsCard
-            title="Platform Earning (Our Revenue)"
-            value={`₹${(grandTotals.totalPlatformEarning || 0).toFixed(2)}`}
+            title="Platform Earning"
+            value={`₹${(grandTotals.totalPlatformEarning || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
             subValue="Commission + fees + GST, net of refunds"
-            icon="🏦"
+            icon={<HandCoins className="w-4 h-4" />}
             color="blue"
           />
           <StatsCard
-            title="Vendor Earning (All-Time)"
-            value={`₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`}
+            title="Vendor Earning"
+            value={`₹${(grandTotals.totalVendorNetEarning || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
             subValue="Total ever earned — settled + unsettled"
-            icon="🤝"
+            icon={<HeartHandshake className="w-4 h-4" />}
             color="indigo"
           />
           <StatsCard
-            title="Unsettled Balance (Owed Now)"
-            value={`₹${(grandTotals.totalUnsettledBalance || 0).toFixed(2)}`}
+            title="Unsettled Balance"
+            value={`₹${(grandTotals.totalUnsettledBalance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
             subValue="What Payout Settlement would actually pay out today"
-            icon="⏳"
+            icon={<RotateCwFadingClock className="w-4 h-4" />}
             color="amber"
           />
           <StatsCard
-            title="Total Refunded"
-            value={`₹${(grandTotals.totalRefundAmount || 0).toFixed(2)}`}
-            icon="↩️"
+            title="Refunded"
+            value={`₹${(grandTotals.totalRefundAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+            icon={<Undo2 className="w-4 h-4" />}
             color="red"
           />
         </KPIGrid>
 
         {processingBatches.length > 0 && (
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-            <div className="text-sm font-bold text-amber-800 mb-2">
-              ⏳ Pending Confirmation — {processingBatches.length} batch{processingBatches.length === 1 ? '' : 'es'}
-              {' '}(money committed, not yet confirmed sent)
+            <div className="text-sm font-bold text-amber-800 mb-2 flex items-center gap-1.5">
+              <RotateCwFadingClock className="w-4 h-4 shrink-0" />
+              <span>
+                Pending Confirmation — {processingBatches.length} batch{processingBatches.length === 1 ? '' : 'es'}
+                {' '}(money committed, not yet confirmed sent)
+              </span>
             </div>
             <div className="space-y-1.5">
               {processingBatches.map((b) => (
@@ -655,13 +658,13 @@ const SellerVendorReport: React.FC = () => {
               onClick={() => openPayoutModal('selected')}
               className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 text-white text-sm font-semibold transition-colors whitespace-nowrap"
             >
-              💸 Payout Selected ({selectedVendorIds.length})
+               Payout Selected ({selectedVendorIds.length})
             </button>
             <button
               onClick={() => openPayoutModal('all')}
               className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold transition-colors whitespace-nowrap"
             >
-              💸 Payout All Vendors
+               Payout All Vendors
             </button>
           </div>
         </div>
@@ -908,7 +911,7 @@ const SellerVendorReport: React.FC = () => {
           <h3 className="text-lg font-semibold text-gray-900">{selectedVendor?.vendorName}</h3>
         </div>
 
-        <KPIGrid>
+        <KPIGrid cols={6}>
           <StatsCard
             title="Total Spaces"
             value={parkingSpaces.length}
@@ -918,31 +921,31 @@ const SellerVendorReport: React.FC = () => {
           <StatsCard
             title="Total Revenue Collected"
             value={`₹${(grandTotals.totalCustomerPaid || 0).toFixed(2)}`}
-            icon="💰"
+            icon={<CircleDollarSign className="w-4 h-4" />}
             color="emerald"
           />
           <StatsCard
             title="Platform Commission"
             value={`₹${(grandTotals.totalCommission || 0).toFixed(2)}`}
-            icon="📊"
+            icon={<ChartNoAxesCombined className="w-4 h-4" />}
             color="blue"
           />
           <StatsCard
             title="Platform Earning (Our Revenue)"
             value={`₹${(grandTotals.totalPlatformEarning || 0).toFixed(2)}`}
-            icon="🏦"
+            icon={<HandCoins className="w-4 h-4" />}
             color="blue"
           />
           <StatsCard
             title="Vendor Earning"
             value={`₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`}
-            icon="🤝"
+            icon={<HeartHandshake className="w-4 h-4" />}
             color="indigo"
           />
           <StatsCard
             title="Total Refunded"
             value={`₹${(grandTotals.totalRefundAmount || 0).toFixed(2)}`}
-            icon="↩️"
+            icon={<Undo2 className="w-4 h-4" />}
             color="red"
           />
         </KPIGrid>
@@ -1077,13 +1080,12 @@ const SellerVendorReport: React.FC = () => {
           const isOnline = item.bookingType === 'buyer';
           const isFastag = item.bookingType === 'fastag';
           return (
-            <span className={`px-2 py-1 rounded text-xs font-medium ${
-              isOnline
-                ? 'bg-blue-100 text-blue-800'
-                : isFastag
+            <span className={`px-2 py-1 rounded text-xs font-medium ${isOnline
+              ? 'bg-blue-100 text-blue-800'
+              : isFastag
                 ? 'bg-green-100 text-green-800'
                 : 'bg-gray-100 text-gray-800'
-            }`}>
+              }`}>
               {isOnline ? '🌐 Online' : isFastag ? '🚗 FASTag' : '🚶 Walk-in'}
             </span>
           );
@@ -1294,7 +1296,7 @@ const SellerVendorReport: React.FC = () => {
         </div>
 
         <div>
-          <KPIGrid>
+          <KPIGrid cols={6}>
             <StatsCard
               title="Total Paid"
               value={`₹${(grandTotals.totalCustomerPaid || 0).toFixed(2)}`}
@@ -1310,25 +1312,27 @@ const SellerVendorReport: React.FC = () => {
             <StatsCard
               title="Commission"
               value={`₹${(grandTotals.totalCommission || 0).toFixed(2)}`}
-              icon="📊"
+              icon={<ChartNoAxesCombined className="w-4 h-4" />}
               color="blue"
             />
             <StatsCard
               title="Platform Earning (Our Revenue)"
               value={`₹${(grandTotals.totalPlatformEarning || 0).toFixed(2)}`}
-              icon="🏦"
+              icon={<HandCoins className="w-4 h-4" />}
+
+
               color="blue"
             />
             <StatsCard
               title="To Vendor"
               value={`₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`}
-              icon="🤝"
+              icon={<HeartHandshake className="w-4 h-4" />}
               color="indigo"
             />
             <StatsCard
               title="Total Refunded"
               value={`₹${(grandTotals.totalRefund || 0).toFixed(2)}`}
-              icon="↩️"
+              icon={<Undo2 className="w-4 h-4" />}
               color="red"
             />
           </KPIGrid>
@@ -1513,7 +1517,7 @@ const SellerVendorReport: React.FC = () => {
       <PageHeader
         title="Seller & Vendor Reports"
         subtitle="View detailed transaction breakdowns and financial summaries for each vendor"
-        icon="📊"
+        icon={<ChartArea className="w-6 h-6" />}
       />
 
       {drillLevel === 'vendors' && renderVendors()}

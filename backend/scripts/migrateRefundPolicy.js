@@ -31,12 +31,11 @@ const DEFAULT_REFUNDABLE_COMPONENTS = {
 
 export async function migrateRefundPolicy() {
   let migrated = 0;
-  const collection = RevenueConfig.collection;
 
   // Every scope/tier that has cancellationRules.tiers set is a candidate —
   // not just 'global'. Vendor/parking overrides that customized tiers
   // before this change also need the new sub-fields and a retain-fee reset.
-  const cursor = collection.find({ 'cancellationRules.tiers.0': { $exists: true } });
+  const cursor = RevenueConfig.find({ 'cancellationRules.tiers.0': { $exists: true } }).cursor();
 
   for await (const doc of cursor) {
     const rules = doc.cancellationRules || {};

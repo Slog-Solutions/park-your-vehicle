@@ -925,7 +925,7 @@ export default function PaymentDetail() {
       />
 
       {/* Primary KPI Grid (Financial Summary) */}
-      <KPIGrid>
+      <KPIGrid cols={4}>
         <StatsCard
           title="Today's Revenue"
           value={`₹${stats?.today?.toLocaleString() || "0"}`}
