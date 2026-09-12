@@ -30,8 +30,8 @@ export default function AdminLayout({ activeTab, setActiveTab, children }: Admin
         <AdminTopbar onOpenSearch={() => setIsSearchOpen(true)} />
 
         {/* Content Area */}
-        <main className="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
-          <div className="max-w-7xl mx-auto space-y-6">
+        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 custom-scrollbar">
+          <div className="w-full max-w-[1600px] mx-auto space-y-6">
             {children}
           </div>
         </main>

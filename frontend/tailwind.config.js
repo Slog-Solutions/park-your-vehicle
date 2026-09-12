@@ -4,8 +4,13 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', '"Inter"', 'ui-sans-serif', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-        display: ['"Outfit"', '"Plus Jakarta Sans"', '"Inter"', 'sans-serif'],
+        // New primary type system
+        headline: ['"Poiret One"', 'sans-serif'],          // hero titles, h1/h2
+        body: ['"Quicksand"', 'ui-sans-serif', 'sans-serif'], // all general text
+        // Legacy aliases kept for backward compat
+        sans: ['"Quicksand"', 'ui-sans-serif', 'sans-serif'],
+        display: ['"Poiret One"', 'sans-serif'],
+        lato: ['"Quicksand"', 'sans-serif'],
       },
       animation: {
         pop: 'pop 1s infinite',

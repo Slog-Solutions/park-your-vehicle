@@ -6,7 +6,7 @@ import SEO from '../components/SEO';
 import { GoogleLogin } from '@react-oauth/google';
 import { UserPlus, Sparkles, ShieldCheck, MapPin, ArrowRight } from 'lucide-react';
 import appLogo from '../assest/app_logo.png';
-import feature4 from '../assest/feature4.jpg';
+import feature4 from '../assest/feature4.png';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { registerSchema, RegisterInput } from '../schemas';

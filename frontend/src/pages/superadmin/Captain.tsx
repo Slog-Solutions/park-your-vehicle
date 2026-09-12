@@ -360,7 +360,7 @@ export default function Captains() {
       />
 
       {/* KPI Summary Grid */}
-      <KPIGrid>
+      <KPIGrid cols={4}>
         <StatsCard
           title="Total Registered Captains"
           value={totalCount}

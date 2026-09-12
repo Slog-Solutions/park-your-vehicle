@@ -4,12 +4,16 @@
 
 @layer base {
   body {
-    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Quicksand', ui-sans-serif, sans-serif;
     letter-spacing: -0.01em;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     @apply antialiased text-ink dark:text-white bg-paper dark:bg-ink selection:bg-brand-500 selection:text-white;
+  }
+
+  h1, h2 {
+    font-family: 'Poiret One', sans-serif;
   }
 }
 

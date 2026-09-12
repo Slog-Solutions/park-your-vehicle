@@ -67,7 +67,7 @@ export default function AdminTopbar({ onOpenSearch }: AdminTopbarProps) {
           </kbd>
         </button>
 
-        {/* Notifications Bell */}
+        {/* Notifications Bell
         <button
           type="button"
           className="relative p-2 text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors"
@@ -77,7 +77,7 @@ export default function AdminTopbar({ onOpenSearch }: AdminTopbarProps) {
           {notificationsCount > 0 && (
             <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white" />
           )}
-        </button>
+        </button> */}
 
         {/* Theme switcher (ui placeholder) */}
         <button

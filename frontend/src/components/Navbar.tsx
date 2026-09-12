@@ -28,6 +28,7 @@ export default function Navbar() {
   );
   const [unreadCount] = useState(0);
   const [showLogoutDialog, setShowLogoutDialog] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
 
   const handleLogout = () => {
     setShowLogoutDialog(false);
@@ -46,8 +47,14 @@ export default function Navbar() {
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
+    const handleScroll = () => setIsScrolled(window.scrollY > 20);
+    handleScroll();
     window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("scroll", handleScroll);
+    };
   }, []);
 
   // ---- Guarded refreshUser: call only once per user id ----
@@ -112,8 +119,12 @@ export default function Navbar() {
   const isActive = (path: string) => location.pathname === path;
   const getNavItemClass = (path: string) =>
     isActive(path)
-      ? "bg-slate-100 text-red-600 font-bold border border-slate-200/90 rounded-xl px-3.5 py-2 shadow-xs transition-all flex items-center gap-2"
-      : "text-slate-700 hover:text-slate-900 hover:bg-slate-100/70 rounded-xl px-3.5 py-2 transition-all font-semibold text-sm flex items-center gap-2";
+      ? isScrolled
+        ? "bg-white/20 text-white font-bold border border-white/30 rounded-xl px-3.5 py-2 shadow-xs transition-all flex items-center gap-2"
+        : "bg-slate-100 text-red-600 font-bold border border-slate-200/90 rounded-xl px-3.5 py-2 shadow-xs transition-all flex items-center gap-2"
+      : isScrolled
+        ? "text-white/80 hover:text-white hover:bg-white/10 rounded-xl px-3.5 py-2 transition-all font-semibold text-sm flex items-center gap-2"
+        : "text-slate-700 hover:text-slate-900 hover:bg-slate-100/70 rounded-xl px-3.5 py-2 transition-all font-semibold text-sm flex items-center gap-2";
 
   // -------------------------
   // Robust KYC visibility check
@@ -255,7 +266,11 @@ export default function Navbar() {
 
   return (
     <>
-      <nav className="sticky top-0 z-50 w-full border-b border-slate-200/80 bg-white/95 backdrop-blur-2xl text-slate-900 shadow-sm transition-all">
+      <nav className={`sticky top-0 z-50 w-full transition-all duration-300 ${
+        isScrolled
+          ? "bg-black/35 backdrop-blur-md border-b border-white/10"
+          : "bg-white border-b border-slate-200/80 text-slate-900"
+      }`}>
         <div className="w-full px-4 sm:px-8 lg:px-14">
           <div className="flex h-16 items-center justify-between gap-4">
             {/* Brand Logo & Role Badge */}
@@ -264,43 +279,37 @@ export default function Navbar() {
                 <div className="grid h-10 w-10 place-items-center rounded-2xl border border-red-500/20 bg-red-50 text-red-600 shadow-xs group-hover:scale-105 transition-transform">
                   <img className="h-6 w-6 object-contain" src={logoUrl} alt="ParkYourVehicles" />
                 </div>
-                <span className="text-lg font-black tracking-tight text-slate-900">
+                <span className={`text-lg font-black tracking-tight transition-colors duration-300 ${
+                  isScrolled ? "text-white" : "text-slate-900"
+                }`}>
                   ParkYourVehicles
                 </span>
               </Link>
 
-              {isAuthenticated && (
-                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border backdrop-blur-md ${
-                  (user as any)?.isSuperAdmin
-                    ? 'bg-purple-50 text-purple-700 border-purple-200'
-                    : (user as any)?.isAdmin
+              {isAuthenticated && role !== 'buyer' && (role === 'seller' || user?.isCaptain || (user as any)?.isAdmin || (user as any)?.isSuperAdmin) && (
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border backdrop-blur-md ${(user as any)?.isSuperAdmin
+                  ? 'bg-purple-50 text-purple-700 border-purple-200'
+                  : (user as any)?.isAdmin
                     ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
                     : user?.isCaptain
-                    ? 'bg-blue-50 text-blue-700 border-blue-200'
-                    : role === 'seller'
-                    ? 'bg-teal-50 text-teal-700 border-teal-200'
-                    : 'bg-rose-50 text-rose-700 border-rose-200'
-                }`}>
-                  <span className={`h-1.5 w-1.5 rounded-full ${
-                    (user as any)?.isSuperAdmin
-                      ? 'bg-purple-500'
-                      : (user as any)?.isAdmin
+                      ? 'bg-blue-50 text-blue-700 border-blue-200'
+                      : 'bg-teal-50 text-teal-700 border-teal-200'
+                  }`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${(user as any)?.isSuperAdmin
+                    ? 'bg-purple-500'
+                    : (user as any)?.isAdmin
                       ? 'bg-indigo-500'
                       : user?.isCaptain
-                      ? 'bg-blue-500'
-                      : role === 'seller'
-                      ? 'bg-teal-500'
-                      : 'bg-rose-500'
-                  } animate-pulse`} />
+                        ? 'bg-blue-500'
+                        : 'bg-teal-500'
+                    } animate-pulse`} />
                   {(user as any)?.isSuperAdmin
                     ? 'Super Admin'
                     : (user as any)?.isAdmin
-                    ? 'Admin'
-                    : user?.isCaptain
-                    ? 'Captain'
-                    : role === 'seller'
-                    ? 'Seller'
-                    : 'Buyer'}
+                      ? 'Admin'
+                      : user?.isCaptain
+                        ? 'Captain'
+                        : 'Seller'}
                 </span>
               )}
             </div>
@@ -413,7 +422,11 @@ export default function Navbar() {
                 <div className="flex items-center gap-3">
                   <Link
                     to="/login"
-                    className="px-5 py-2.5 rounded-2xl border border-slate-200 bg-white text-slate-800 text-xs font-bold transition hover:bg-slate-50 shadow-xs"
+                    className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition duration-300 ${
+                      isScrolled
+                        ? "border border-white/30 bg-white/10 text-white hover:bg-white/20 backdrop-blur-sm"
+                        : "border border-slate-200 bg-white text-slate-800 hover:bg-slate-50 shadow-xs"
+                    }`}
                   >
                     Login
                   </Link>

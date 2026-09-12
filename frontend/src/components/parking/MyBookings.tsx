@@ -1176,17 +1176,26 @@ const MyBookings: React.FC = () => {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#F0F2F8]">
-        <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #0f0f0fff 0%, #3a0404ff  100%)' }}>
-          <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/[0.07]" />
-          <div className="pointer-events-none absolute -bottom-6 left-20 h-24 w-24 rounded-full bg-white/[0.05]" />
+        {/* ── Pink hero banner — loading skeleton ── */}
+        <div
+          className="relative overflow-hidden"
+          style={{
+            backgroundImage: `url('/my-bookings-bg.png')`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            minHeight: 200,
+          }}
+        >
+          {/* soft left scrim so text is readable */}
+          <div className="absolute inset-0 bg-gradient-to-r from-pink-500/60 via-pink-400/30 to-transparent" />
           <div className="relative px-5 pb-8 pt-12">
-            <h1 className="text-2xl font-black tracking-tight text-white">My Bookings</h1>
-            <p className="mt-0.5 text-[12px] text-white/65 font-medium">Track & manage your bookings</p>
+            <h1 className="font-headline text-2xl font-bold tracking-wide text-white drop-shadow">My Bookings</h1>
+            <p className="mt-0.5 text-[12px] text-white/80 font-medium">Track &amp; manage your bookings</p>
             <div className="mt-6 grid grid-cols-4 gap-2">
               {['Upcoming', 'Active', 'Overdue', 'Done'].map((l) => (
-                <div key={l} className="rounded-2xl bg-white/10 border border-white/20 p-3 text-center animate-pulse">
-                  <div className="h-6 w-6 rounded-full bg-white/20 mx-auto mb-1" />
-                  <div className="h-2 w-10 rounded bg-white/20 mx-auto" />
+                <div key={l} className="rounded-2xl bg-white/80 border border-white/60 p-3 text-center animate-pulse backdrop-blur-sm">
+                  <div className="h-6 w-6 rounded-full bg-pink-200 mx-auto mb-1" />
+                  <div className="h-2 w-10 rounded bg-pink-100 mx-auto" />
                 </div>
               ))}
             </div>
@@ -1202,13 +1211,22 @@ const MyBookings: React.FC = () => {
   if (error) {
     return (
       <div className="min-h-screen bg-[#F0F2F8] flex flex-col">
-        <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)' }}>
+        <div
+          className="relative overflow-hidden"
+          style={{
+            backgroundImage: `url('/my-bookings-bg.png')`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            minHeight: 160,
+          }}
+        >
+          <div className="absolute inset-0 bg-gradient-to-r from-pink-500/60 via-pink-400/30 to-transparent" />
           <div className="relative px-5 pb-8 pt-12">
             <button type="button" onClick={() => navigate(-1)}
-              className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/20 border border-white/30 text-white mb-4">
+              className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/30 backdrop-blur-sm border border-white/40 text-white mb-4 transition-all active:scale-95">
               <FaArrowLeft size={14} />
             </button>
-            <h1 className="text-2xl font-black tracking-tight text-white">My Bookings</h1>
+            <h1 className="font-headline text-2xl font-bold tracking-wide text-white drop-shadow">My Bookings</h1>
           </div>
         </div>
         <div className="flex flex-1 items-center justify-center p-8">
@@ -1217,7 +1235,7 @@ const MyBookings: React.FC = () => {
               <FaExclamationTriangle className="text-red-500 text-2xl" />
             </div>
             <div>
-              <p className="font-black text-[#1C1C2E]">Failed to load</p>
+              <p className="font-bold text-[#1C1C2E]">Failed to load</p>
               <p className="text-sm text-[#9CA3AF] mt-1">{error}</p>
             </div>
           </div>
@@ -1230,35 +1248,56 @@ const MyBookings: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#F0F2F8] md:pb-0 pb-24">
 
-      {/* ── Header with embedded stats ── */}
-      <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #0f0f0fff 0%, #3a0404ff 100%)' }}>
-        <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/[0.07]" />
-        <div className="pointer-events-none absolute -bottom-8 left-20 h-28 w-28 rounded-full bg-white/[0.05]" />
-        <div className="pointer-events-none absolute right-28 top-10 h-16 w-16 rounded-full bg-white/[0.04]" />
+      {/* ── Pink hero header with embedded stats ── */}
+      <div
+        className="relative overflow-hidden"
+        style={{
+          backgroundImage: `url('/src/assest/my bookings.png')`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center top',
+          minHeight: 210,
+        }}
+      >
+        {/* Left-side scrim for legibility */}
+        <div className="absolute inset-0 bg-gradient-to-r from-pink-600/55 via-pink-400/25 to-transparent pointer-events-none" />
+        {/* Bottom fade into page bg */}
+        <div className="absolute bottom-0 inset-x-0 h-8 bg-gradient-to-t from-[#F0F2F8] to-transparent pointer-events-none" />
 
-        <div className="relative px-5 pt-12 pb-6">
-          <div className="flex items-center gap-3 mb-6">
+        {/* "Drive Park Repeat" italic callout — top-right */}
+        <div className="absolute top-5 right-5 text-right pointer-events-none select-none">
+          <p className="font-headline text-[22px] italic leading-tight text-white/90 drop-shadow-md">Drive</p>
+          <p className="font-headline text-[22px] italic leading-tight text-white/90 drop-shadow-md">Park</p>
+          <p className="font-headline text-[22px] italic leading-tight text-white/90 drop-shadow-md">Repeat</p>
+        </div>
+
+        <div className="relative px-5 pt-10 pb-5">
+          {/* Back + Title */}
+          <div className="flex items-center gap-3 mb-5">
             <button type="button" onClick={() => navigate(-1)}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm border border-white/30 text-white transition-all active:scale-95">
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/30 backdrop-blur-sm border border-white/40 text-white transition-all active:scale-95 shadow">
               <FaArrowLeft size={14} />
             </button>
             <div>
-              <h1 className="text-[22px] font-black tracking-tight text-white leading-tight">My Bookings</h1>
-              <p className="text-[12px] text-white/60 font-medium">Track & manage your bookings</p>
+              <h1 className="font-headline text-[22px] font-bold tracking-wide text-white leading-tight drop-shadow">My Bookings</h1>
+              <p className="text-[12px] text-white/80 font-medium">Track &amp; manage your bookings</p>
             </div>
           </div>
 
-          {/* Stats in header */}
+          {/* Stat cards */}
           <div className="grid grid-cols-4 gap-2">
             {([
-              { label: 'Upcoming', count: statCounts.upcoming, color: '#A5B4FC' },
-              { label: 'Active', count: statCounts.active, color: '#6EE7B7' },
-              { label: 'Overdue', count: statCounts.overdue, color: '#FCA5A5' },
-              { label: 'Done', count: statCounts.completed, color: '#DDD6FE' },
-            ] as { label: string; count: number; color: string }[]).map((s) => (
-              <div key={s.label} className="flex flex-col items-center gap-1 rounded-2xl bg-white/[0.12] border border-white/[0.18] py-3 px-2">
-                <span className="text-xl font-black leading-none" style={{ color: s.color }}>{s.count}</span>
-                <span className="text-[9px] font-bold text-white/50">{s.label}</span>
+              { label: 'Upcoming', count: statCounts.upcoming,  icon: <FaClock  className="text-indigo-400" size={16} /> },
+              { label: 'Active',   count: statCounts.active,    icon: <FaCheckCircle className="text-emerald-500" size={16} /> },
+              { label: 'Overdue', count: statCounts.overdue,   icon: <FaExclamationTriangle className="text-rose-500" size={16} /> },
+              { label: 'Done',    count: statCounts.completed, icon: <FaHistory className="text-sky-500" size={16} /> },
+            ] as { label: string; count: number; icon: React.ReactNode }[]).map((s) => (
+              <div
+                key={s.label}
+                className="flex flex-col items-center gap-1 rounded-2xl bg-white/85 backdrop-blur-md border border-white/60 py-3 px-2 shadow-sm"
+              >
+                {s.icon}
+                <span className="text-xl font-bold leading-none text-[#1C1C2E]">{s.count}</span>
+                <span className="text-[9px] font-semibold text-[#6B7280]">{s.label}</span>
               </div>
             ))}
           </div>

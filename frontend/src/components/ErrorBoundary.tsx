@@ -42,7 +42,7 @@ export class ErrorBoundary extends Component<Props, State> {
               Something Went Wrong
             </h2>
 
-            <p className="text-sm font-medium text-slate-400 mb-6 leading-relaxed">
+            <p className="text-sm  font-medium text-slate-400 mb-6 leading-relaxed">
               An unexpected application error occurred. Don't worry, your account and active session are safe.
             </p>
 
