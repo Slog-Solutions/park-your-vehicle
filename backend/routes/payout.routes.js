@@ -13,6 +13,10 @@ import {
   cancelSettlement,
   listSettlements,
   getSellerBalance,
+  getSellerSettlementHistory,
+  getSellerSettlementBookings,
+  getSellerBankDetails,
+  updateSellerBankDetails,
   setVendorPayoutSchedule,
   exportSettlementBatchExcel,
 } from '../controllers/payoutSettlement.controller.js';
@@ -61,5 +65,20 @@ router.put('/super-admin/vendors/:vendorId/payout-schedule', protect, superAdmin
 
 // ===== Seller balance (minimal — vendor earning only) =====
 router.get('/seller/balance', protect, getSellerBalance);
+
+// Full payout history: one row per past batch (date, amount, how many
+// bookings, status). getSellerBalance already includes the last 10 as
+// `recentSettlements`; this is the "view all" page behind it.
+router.get('/seller/settlements', protect, getSellerSettlementHistory);
+
+// Which individual bookings were paid out in one of THIS vendor's own past
+// batches. Ownership is enforced in the service (matches `seller` on the
+// PayoutSettlement itself), not just by trusting the batchId in the URL.
+router.get('/seller/settlements/:batchId/bookings', protect, getSellerSettlementBookings);
+
+// Vendor's own payout bank/UPI details — self-service, feeds the
+// superadmin's settlement Excel export (see exportSettlementBatchExcel).
+router.get('/seller/bank-details', protect, getSellerBankDetails);
+router.put('/seller/bank-details', protect, updateSellerBankDetails);
 
 export default router;

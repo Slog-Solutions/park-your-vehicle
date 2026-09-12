@@ -152,7 +152,12 @@ const revenueConfigSchema = new mongoose.Schema({
 
   // ── 6. Withdrawal & Settlement Rules ────────────────────────────
   withdrawalRule: {
-    holdPeriodHours: { type: Number, default: 48 },
+    // Hours a completed+paid booking must sit before Payout Settlement
+    // (payoutSettlement.service.js) will claim it — 0 means settleable
+    // immediately. Actually enforced there via resolveHoldHours(); every
+    // other field below this one is still display-only, unread by any
+    // backend settlement logic.
+    holdPeriodHours: { type: Number, default: 0, min: 0 },
     settlementCycle: {
       type: String,
       enum: ['instant', 'daily', 'weekly', 'monthly', 'on_demand'],

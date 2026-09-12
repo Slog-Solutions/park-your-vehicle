@@ -96,7 +96,9 @@ const SEED_DATA = [
       autoCompleteAfterHours: 24,
     },
     withdrawalRule: {
-      holdPeriodHours: 48,
+      // Settleable immediately by default — see the field's own schema
+      // comment in RevenueConfig.js for what actually enforces this.
+      holdPeriodHours: 0,
       settlementCycle: 'weekly',
       minWithdrawalAmount: 500,
       maxWithdrawalAmount: 200000,

@@ -49,7 +49,7 @@ export default function SuperAdminDashboard() {
       case "revenue_rules":
         return <PaymentManagementHub onNavigateToTab={setActiveTab} />;
       case "withdrawal_rules":
-        return <PaymentManagementHub onNavigateToTab={setActiveTab} />;
+        return <WithdrawalRules />;
       case "statepricing":
         return <StatePricing />;
       case "makecaptain":

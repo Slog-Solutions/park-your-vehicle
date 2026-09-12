@@ -4,6 +4,7 @@ import { seedRevenueConfig } from '../scripts/seedRevenueConfig.js';
 import { seedSystemConfig } from '../scripts/seedSystemConfig.js';
 import { migrateRefundPolicy } from '../scripts/migrateRefundPolicy.js';
 import { migrateLegacySettlements } from '../scripts/migrateLegacySettlements.js';
+import { migrateWithdrawalHoldPeriod } from '../scripts/migrateWithdrawalHoldPeriod.js';
 
 dotenv.config();
 
@@ -71,6 +72,15 @@ const connectDB = async () => {
       await migrateRefundPolicy();
     } catch (migrateErr) {
       console.warn('⚠️ RefundPolicy migration warning (non-fatal):', migrateErr.message);
+    }
+
+    // Reset withdrawalRule.holdPeriodHours 48 -> 0 on docs still holding
+    // the old default, now that it's actually enforced by Payout Settlement
+    // (idempotent — see script).
+    try {
+      await migrateWithdrawalHoldPeriod();
+    } catch (migrateErr) {
+      console.warn('⚠️ Withdrawal hold period migration warning (non-fatal):', migrateErr.message);
     }
 
     // Auto-seed SystemConfig on first boot (idempotent — safe to call every restart).

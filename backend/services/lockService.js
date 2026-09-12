@@ -46,7 +46,19 @@ export const withLock = async (key, ttlMs, operation) => {
       try {
         return await operation();
       } finally {
-        await lock.release();
+        // A `finally` that throws REPLACES whatever the try block just
+        // returned — including a fully successful, already-committed
+        // operation() result — with the release error instead. That
+        // turned "the payout settled fine" into a false 500 for the
+        // caller, who had no way to tell the two apart. The lock has a
+        // TTL either way, so a failed release just means it expires a
+        // little late — swallow it here rather than let it erase a
+        // genuine success.
+        try {
+          await lock.release();
+        } catch (releaseError) {
+          console.error(`withLock: failed to release lock '${key}' (will expire via TTL):`, releaseError);
+        }
       }
     }
     
