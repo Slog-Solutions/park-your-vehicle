@@ -35,6 +35,7 @@ import {
   MdPublic,
 } from 'react-icons/md';
 import { FaParking, FaMapMarkerAlt, FaShieldAlt, FaBolt, FaWheelchair, FaVideo, FaUmbrella } from 'react-icons/fa';
+import { Car, Motorbike, CarFront, Truck } from 'lucide-react';
 import LoadingScreen from './LoadingScreen';
 import { useSocket } from '../context/SocketContext';
 
@@ -97,6 +98,29 @@ export default function Home() {
   const [isSearchFilterActive, setIsSearchFilterActive] = useState(false);
   const [searchResults, setSearchResults] = useState<GeocodingResult[]>([]);
   const [showSearchResults, setShowSearchResults] = useState(false);
+  const [showNearbyList, setShowNearbyList] = useState(false);
+
+  // Filter chips scroll state
+  const chipsScrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+
+  const checkChipsScroll = useCallback(() => {
+    if (chipsScrollRef.current) {
+      setCanScrollLeft(chipsScrollRef.current.scrollLeft > 10);
+    }
+  }, []);
+
+  const scrollChipsRight = useCallback(() => {
+    if (chipsScrollRef.current) {
+      chipsScrollRef.current.scrollBy({ left: 220, behavior: 'smooth' });
+    }
+  }, []);
+
+  const scrollChipsLeft = useCallback(() => {
+    if (chipsScrollRef.current) {
+      chipsScrollRef.current.scrollBy({ left: -220, behavior: 'smooth' });
+    }
+  }, []);
 
   // Time filter state
   const [startTime, setStartTime] = useState<string | null>(null);
@@ -1253,172 +1277,224 @@ export default function Home() {
     >
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-44 bg-gradient-to-b from-[#f6f3ee]/95 via-[#f6f3ee]/54 to-transparent dark:from-[#0f1012]/95 dark:via-[#0f1012]/54" />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-44 bg-gradient-to-t from-black/20 to-transparent" />
-      {/* ── Zomato-style Location Header + Filter Chips ──────────────────── */}
-      <div className="absolute left-0 right-0 top-0 z-30 animate-fade-in-down">
-
-          {/* Location Header Bar */}
-          <div className={`flex items-center gap-2 px-3 py-2.5 sm:px-4 sm:py-3 ${panelClass}`}>
-            {/* Back button */}
-            <button
-              type="button"
-              onClick={handleBackButton}
-              className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-2xl bg-black/[0.055] text-black/70 transition hover:bg-black/10 dark:bg-white/[0.07] dark:text-white/80"
-              aria-label="Back"
-            >
-              <MdArrowBack className="text-xl" />
-            </button>
-
-            {/* Location chip / search toggle */}
-            {!showLocationSearch ? (
+      {/* ── Google Maps-style Top Bar (Search on Left + Chips on Right + Scroll Button) ── */}
+      <div className="absolute left-3 right-3 sm:left-4 sm:right-4 top-3 sm:top-4 z-30 animate-fade-in-down">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 w-full">
+          
+          {/* Left: Google Maps-style Search Bar */}
+          <div className="relative w-full sm:w-[360px] md:w-[400px] shrink-0">
+            <div className="flex items-center h-12 w-full rounded-full bg-white dark:bg-slate-900 shadow-[0_4px_16px_rgba(0,0,0,0.12)] px-3 transition-all focus-within:shadow-[0_4px_20px_rgba(0,0,0,0.18)]">
+              {/* Back button */}
               <button
                 type="button"
-                onClick={() => setShowLocationSearch(true)}
-                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl bg-black/[0.04] px-3.5 py-2.5 text-left transition hover:bg-black/[0.07] dark:bg-white/[0.06] dark:hover:bg-white/[0.1]"
+                onClick={handleBackButton}
+                className="grid h-8 w-8 place-items-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition mr-1.5 shrink-0"
+                aria-label="Back"
+                title="Back"
               >
-                <span className="grid h-7 w-7 flex-shrink-0 place-items-center rounded-xl bg-[#ff3b30]/12 text-[#ff3b30]">
-                  <MdLocationOn className="text-base" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-black/45 dark:text-white/45">Parking near</p>
-                  <p className="truncate text-sm font-bold text-black dark:text-white">{locationLabel}</p>
-                </div>
-                <MdEditLocation className="flex-shrink-0 text-lg text-black/30 dark:text-white/30" />
+                <MdArrowBack className="text-xl" />
               </button>
-            ) : (
-              <div className="relative flex-1">
-                <div className="absolute left-3 top-1/2 z-10 -translate-y-1/2">
-                  <MdSearch className="text-lg text-black/42 dark:text-white/42" />
-                </div>
-                <input
-                  // eslint-disable-next-line jsx-a11y/no-autofocus
-                  autoFocus
-                  type="text"
-                  placeholder="Search locations, areas…"
-                  value={searchQuery}
-                  onChange={(e) => handleSearchInputChange(e.target.value)}
-                  className={`h-11 w-full rounded-2xl pl-9 pr-10 text-sm font-semibold text-black outline-none transition placeholder:text-black/38 focus:ring-2 focus:ring-[#ff3b30]/25 dark:text-white dark:placeholder:text-white/38 ${panelClass}`}
-                />
+
+              {/* Search input */}
+              <input
+                type="text"
+                placeholder={locationLabel ? `Parking near ${locationLabel}…` : "Search locations, areas…"}
+                value={searchQuery}
+                onFocus={() => setShowLocationSearch(true)}
+                onChange={(e) => {
+                  handleSearchInputChange(e.target.value);
+                  setShowLocationSearch(true);
+                }}
+                className="flex-1 min-w-0 bg-transparent text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none border-0 ring-0 focus:ring-0 shadow-none p-0"
+              />
+
+              {/* Clear button */}
+              {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => {
-                    setShowLocationSearch(false);
+                    setSearchQuery('');
                     setShowSearchResults(false);
-                    if (!searchQuery) {
-                      setIsSearchFilterActive(false);
-                    }
+                    setIsSearchFilterActive(false);
                   }}
-                  className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-black/42 transition hover:bg-black/5 dark:text-white/52"
-                  aria-label="Close search"
+                  className="grid h-7 w-7 place-items-center rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition mr-1 shrink-0"
+                  aria-label="Clear search"
                 >
                   <MdClose className="text-base" />
                 </button>
+              )}
+
+              {/* Search Magnifier icon */}
+              <span className="grid h-8 w-8 place-items-center text-slate-400 shrink-0">
+                <MdSearch className="text-xl" />
+              </span>
+
+              {/* Divider */}
+              <div className="h-5 w-px bg-slate-200 dark:bg-slate-700 mx-1 shrink-0" />
+
+              {/* Directions / GPS button (Teal diamond like Google Maps in Photo 2) */}
+              <button
+                type="button"
+                onClick={handleGoToCurrentLocation}
+                className="grid h-8 w-8 place-items-center rounded-full bg-teal-600 hover:bg-teal-700 text-white shadow-sm transition hover:scale-105 shrink-0"
+                title="My Location"
+                aria-label="My location"
+              >
+                <MdDirections className="text-base" />
+              </button>
+            </div>
+
+            {/* Search Results Autocomplete Dropdown */}
+            {showLocationSearch && showSearchResults && searchResults.length > 0 && (
+              <div className="absolute top-full left-0 right-0 mt-2 max-h-72 overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 py-1.5 z-50 animate-fade-in-up">
+                {searchResults.map((result, index) => (
+                  <button
+                    key={index}
+                    onClick={() => {
+                      handleLocationSelect(result);
+                      setShowLocationSearch(false);
+                    }}
+                    className="flex w-full items-center gap-3 border-b border-slate-100 dark:border-slate-800 px-4 py-3 text-left transition last:border-b-0 hover:bg-rose-50/50 dark:hover:bg-slate-800/60"
+                  >
+                    <span className="grid h-8 w-8 flex-shrink-0 place-items-center rounded-xl bg-rose-500/10 text-rose-600">
+                      <MdLocationOn className="text-base" />
+                    </span>
+                    <div className="min-w-0">
+                      {(() => {
+                        const placeName = result.placeName ?? '';
+                        const parts = placeName.split(',');
+                        const label = parts[0]?.trim() || 'Unknown location';
+                        const subtitle = parts.slice(1).join(',').trim();
+                        return (
+                          <>
+                            <div className="truncate text-sm font-bold text-slate-900 dark:text-white">{label}</div>
+                            <div className="truncate text-xs font-medium text-slate-400">{subtitle}</div>
+                          </>
+                        );
+                      })()}
+                    </div>
+                  </button>
+                ))}
               </div>
             )}
-
-            {/* GPS button */}
-            <button
-              onClick={handleGoToCurrentLocation}
-              className={`group grid h-10 w-10 flex-shrink-0 place-items-center rounded-2xl transition hover:-translate-y-0.5 ${panelClass}`}
-              title="My location"
-            >
-              <MdGpsFixed className="text-lg text-[#ff3b30] transition-transform group-hover:scale-110" />
-            </button>
           </div>
 
-          {/* Search Results Dropdown */}
-          {showLocationSearch && showSearchResults && searchResults.length > 0 && (
-            <div className={`mx-3 mt-1 max-h-60 overflow-y-auto rounded-[1.25rem] animate-fade-in-up sm:mx-4 ${panelClass}`}>
-              {searchResults.map((result, index) => (
-                <button
-                  key={index}
-                  onClick={() => { handleLocationSelect(result); setShowLocationSearch(false); }}
-                  className="flex w-full items-center gap-3 border-b border-black/5 px-4 py-3 text-left transition last:border-b-0 hover:bg-[#fff5f4] dark:border-white/10 dark:hover:bg-white/[0.07]"
-                >
-                  <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-2xl bg-[#ff3b30]/10 text-[#ff3b30]">
-                    <MdLocationOn className="text-base" />
-                  </span>
-                  <div className="min-w-0">
-                    {(() => {
-                      const placeName = result.placeName ?? '';
-                      const parts = placeName.split(',');
-                      const label = parts[0]?.trim() || 'Unknown location';
-                      const subtitle = parts.slice(1).join(',').trim();
-                      return (
-                        <>
-                          <div className="truncate text-sm font-bold text-black dark:text-white">{label}</div>
-                          <div className="truncate text-xs font-medium text-black/45 dark:text-white/45">{subtitle}</div>
-                        </>
-                      );
-                    })()}
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
+          {/* Right: Scrollable Filter Chips + Right Scroll Button */}
+          <div className="relative flex-1 min-w-0 flex items-center">
+            {/* Left Scroll Arrow (if scrolled) */}
+            {canScrollLeft && (
+              <button
+                type="button"
+                onClick={scrollChipsLeft}
+                className="mr-1.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white dark:bg-slate-900 shadow-md border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition z-10"
+                aria-label="Scroll left"
+              >
+                <MdChevronLeft className="text-xl" />
+              </button>
+            )}
 
-          {/* Filter Chips Row */}
-          <div className="flex gap-2 overflow-x-auto px-3 pb-2.5 pt-2 sm:px-4 [mask-image:linear-gradient(to_right,black_90%,transparent)] [&::-webkit-scrollbar]:hidden">
-            <button type="button" onClick={() => setShowFilters(true)} className={chipClass(activeFilterCount > 0)}>
-              <MdFilterList className="text-sm" />
-              Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
-            </button>
-            <button type="button" onClick={() => setShowHighRatedOnly(!showHighRatedOnly)} className={chipClass(showHighRatedOnly)}>
-              <MdStar className="text-sm" />
-              Rated 3.5+
-            </button>
-                        <button
-              type="button"
-              onClick={() => {
-                const newVal = !ignoreLocation;
-                setIgnoreLocation(newVal);
-                if (newVal) {
-                  setSearchedLocation(null);
-                  setSearchQuery('');
-                  setNearbyModeActive(false);
-                } else if (currentLocation) {
-                  loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
+            {/* Scrollable chips container */}
+            <div
+              ref={chipsScrollRef}
+              onScroll={checkChipsScroll}
+              className="flex-1 flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth py-1"
+            >
+              {/* Nearby Parking List Chip (to the left of Filters) */}
+              <button
+                type="button"
+                onClick={() => setShowNearbyList((prev) => !prev)}
+                className={chipClass(showNearbyList)}
+                aria-label={showNearbyList ? "Hide nearby parking list" : "Show nearby parking list"}
+                title={showNearbyList ? "Hide nearby parking list" : "Show nearby parking list"}
+              >
+                <FaParking className="text-sm" />
+                <span>Nearby Parking{filteredSpaces.length > 0 ? ` (${filteredSpaces.length})` : ''}</span>
+              </button>
+
+              <button type="button" onClick={() => setShowFilters(true)} className={chipClass(activeFilterCount > 0)}>
+                <MdFilterList className="text-sm" />
+                <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+              </button>
+
+              <button type="button" onClick={() => setShowHighRatedOnly(!showHighRatedOnly)} className={chipClass(showHighRatedOnly)}>
+                <MdStar className="text-sm" />
+                <span>Rated 3.5+</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const newVal = !ignoreLocation;
+                  setIgnoreLocation(newVal);
+                  if (newVal) {
+                    setSearchedLocation(null);
+                    setSearchQuery('');
+                    setNearbyModeActive(false);
+                  } else if (currentLocation) {
+                    loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
+                  }
+                }}
+                className={chipClass(ignoreLocation)}
+              >
+                <MdPublic className="text-sm" />
+                <span>Anywhere</span>
+              </button>
+
+              <button type="button" onClick={() => setShowOffersOnly(!showOffersOnly)} className={chipClass(showOffersOnly)}>
+                <MdLocalOffer className="text-sm" />
+                <span>Offers</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowPinkParkingOnly(!showPinkParkingOnly)}
+                className={showPinkParkingOnly 
+                  ? 'inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold transition bg-pink-500 text-white border border-pink-500 shadow-md shadow-pink-500/30 shrink-0'
+                  : 'inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold transition bg-white text-slate-800 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-800 shadow-md shrink-0'
                 }
-              }}
-              className={chipClass(ignoreLocation)}
-            >
-              <MdPublic className="text-sm" /> Anywhere
-            </button>
-            <button type="button" onClick={() => setShowOffersOnly(!showOffersOnly)} className={chipClass(showOffersOnly)}>
-              <MdLocalOffer className="text-sm" />
-              Offers
-            </button>
-            <button type="button" onClick={() => setShowPinkParkingOnly(!showPinkParkingOnly)}
-              className={showPinkParkingOnly 
-                ? 'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition bg-pink-500 text-white border border-pink-500 shadow-[0_2px_8px_rgba(236,72,153,0.3)] shrink-0'
-                : 'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition bg-white text-slate-800 border border-slate-200 hover:bg-slate-50 dark:bg-slate-850 dark:text-slate-200 dark:border-slate-800 shrink-0'
-              }
-            >
-              <span className="text-[12px] font-black">♀</span>
-              Pink Parking
-            </button>
-            <select
-              value={selectedParkingType}
-              onChange={(e) => setSelectedParkingType(e.target.value)}
-              className="rounded-full px-3 py-1.5 text-[11px] font-extrabold transition bg-white text-slate-800 border border-slate-200 hover:bg-slate-50 dark:bg-slate-850 dark:text-slate-200 dark:border-slate-800 shrink-0 cursor-pointer"
-            >
-              <option value="all">All Types</option>
-              <option value="private">Private Commercial</option>
-              <option value="government">Government / Smart City</option>
-              <option value="home">Home / Residential</option>
-            </select>
-            <button type="button" onClick={() => setShowTimeFilter(!showTimeFilter)} className={chipClass(Boolean(startTime || endTime))}>
-              <MdSchedule className="text-sm" />
-              {startTime && endTime ? formatDisplayTime(startTime).slice(0, 8) + '…' : 'Time'}
-            </button>
-            <button type="button" onClick={() => handleFilterToggle('charging')} className={chipClass(filters.amenities.charging)}>
-              <FaBolt className="text-sm" />
-              EV Charging
-            </button>
-            <div className={chipClass(true)}>
-              <MdList className="text-sm" />
-              List ({filteredSpaces.length})
+              >
+                <span className="text-[12px] font-black">♀</span>
+                <span>Pink Parking</span>
+              </button>
+
+              <div className="relative shrink-0">
+                <select
+                  value={selectedParkingType}
+                  onChange={(e) => setSelectedParkingType(e.target.value)}
+                  className="rounded-full px-4 py-2 text-xs font-extrabold transition bg-white text-slate-800 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-800 shadow-md shrink-0 cursor-pointer outline-none"
+                >
+                  <option value="all">All Types</option>
+                  <option value="private">Private Commercial</option>
+                  <option value="government">Government / Smart City</option>
+                  <option value="home">Home / Residential</option>
+                </select>
+              </div>
+
+              <button type="button" onClick={() => setShowTimeFilter(!showTimeFilter)} className={chipClass(Boolean(startTime || endTime))}>
+                <MdSchedule className="text-sm" />
+                <span>{startTime && endTime ? formatDisplayTime(startTime).slice(0, 8) + '…' : 'Time'}</span>
+              </button>
+
+              <button type="button" onClick={() => handleFilterToggle('charging')} className={chipClass(filters.amenities.charging)}>
+                <FaBolt className="text-sm" />
+                <span>EV Charging</span>
+              </button>
             </div>
+
+            {/* Right Scroll Arrow */}
+            <button
+              type="button"
+              onClick={scrollChipsRight}
+              className="ml-1.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white dark:bg-slate-900 shadow-md border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition hover:scale-105 z-10"
+              aria-label="Scroll right"
+              title="Scroll right"
+            >
+              <MdChevronRight className="text-xl" />
+            </button>
           </div>
+
         </div>
+      </div>
 
         {/* Time Filter Modal - Centered on screen */}
         {showTimeFilter && (
@@ -1846,9 +1922,9 @@ export default function Home() {
         </div>
 
         {/* ── Parking Panel — right-side vertical scrollable ─ */}
-        {filteredSpaces.length > 0 && (
+        {showNearbyList && (
           <div
-            className="absolute inset-x-3 md:bottom-3 bottom-12 z-30 flex max-h-[52vh] flex-col overflow-hidden rounded-[1.35rem] border border-white/70 bg-white/92 shadow-[0_22px_80px_rgba(0,0,0,0.22)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#171717]/92 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-[7.6rem] sm:max-h-none sm:w-[min(440px,calc(100vw-2rem))]"
+            className="absolute inset-x-3 md:bottom-3 bottom-12 z-30 flex max-h-[52vh] flex-col overflow-hidden rounded-[1.35rem] border border-white/70 bg-white/92 shadow-[0_22px_80px_rgba(0,0,0,0.22)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#171717]/92 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-[7.6rem] sm:max-h-none sm:w-[min(440px,calc(100vw-2rem))] animate-fade-in-up"
           >
             {/* Panel header */}
             <div
@@ -1858,18 +1934,38 @@ export default function Home() {
                 <p className="text-[15px] font-extrabold text-black dark:text-white">{ignoreLocation ? "All Parking Spaces" : "Nearby Parking"}</p>
                 <p className="text-[11px] font-semibold text-black/45 dark:text-white/45">{filteredSpaces.length} spaces found</p>
               </div>
-              <div
-                className="flex items-center gap-2 rounded-full bg-emerald-500/10 px-3 py-1.5"
-              >
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Live</span>
+              <div className="flex items-center gap-2">
+                <div
+                  className="flex items-center gap-2 rounded-full bg-emerald-500/10 px-3 py-1.5"
+                >
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Live</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowNearbyList(false)}
+                  className="grid h-7 w-7 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition"
+                  aria-label="Close parking list"
+                  title="Close"
+                >
+                  <MdClose className="text-lg" />
+                </button>
               </div>
             </div>
 
-            {/* Scrollable cards */}
-            <div
-              className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            >
+            {/* Scrollable cards or empty state */}
+            {filteredSpaces.length === 0 ? (
+              <div className="flex flex-col items-center justify-center p-8 text-center">
+                <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-rose-500/10 text-rose-500">
+                  <FaParking className="text-2xl" />
+                </div>
+                <p className="text-sm font-bold text-slate-800 dark:text-white">No parking spaces found</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Try zooming out or searching another area.</p>
+              </div>
+            ) : (
+              <div
+                className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
               {filteredSpaces.map((space) => {
                 const spaceId = (space as any)._id
                   ? typeof (space as any)._id === 'object'
@@ -2048,6 +2144,7 @@ export default function Home() {
                 );
               })}
             </div>
+            )}
           </div>
         )}
 
@@ -2325,12 +2422,13 @@ export default function Home() {
                 <p className="text-sm font-bold text-slate-800 mb-3">Vehicle Type</p>
                 <div className="flex gap-2.5">
                   {[
-                    { id: "all", label: "All", icon: "🚗" },
-                    { id: "twoWheeler", label: "2 Wheeler", icon: "🏍️" },
-                    { id: "fourWheeler", label: "4 Wheeler", icon: "🚘" },
-                    { id: "heavyWheeler", label: "HV", icon: "🚚" },
+                    { id: "all", label: "All", Icon: Car },
+                    { id: "twoWheeler", label: "2 Wheeler", Icon: Motorbike },
+                    { id: "fourWheeler", label: "4 Wheeler", Icon: CarFront },
+                    { id: "heavyWheeler", label: "HV", Icon: Truck },
                   ].map((v) => {
                     const isSelected = easyVehicleType === v.id;
+                    const IconComponent = v.Icon;
                     return (
                       <button
                         key={v.id}
@@ -2342,7 +2440,9 @@ export default function Home() {
                             : "bg-[#f3f4f6] text-slate-600 border-transparent hover:bg-slate-100"
                         }`}
                       >
-                        <span className="text-lg mb-1">{v.icon}</span>
+                        <span className="mb-1.5 flex items-center justify-center">
+                          <IconComponent size={20} />
+                        </span>
                         <span className="text-[10px] font-extrabold whitespace-nowrap">{v.label}</span>
                       </button>
                     );

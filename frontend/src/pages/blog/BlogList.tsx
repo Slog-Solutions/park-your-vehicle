@@ -3,6 +3,7 @@ import { BreadcrumbSchema } from '../../components/SchemaMarkup';
 import BlogCard from '../../components/blog/BlogCard';
 import { blogs } from '../../data/blogs';
 import { Link } from 'react-router-dom';
+import vehiclesParkedImg from '../../assest/vehicles-parked.png';
 
 const BASE_URL = 'https://parking.slogsolutions.com';
 
@@ -30,26 +31,61 @@ export default function BlogList() {
         ]}
       />
 
-      <section className="bg-[#171717] px-4 py-16 text-white sm:px-6 lg:px-10">
-        <div className="mx-auto max-w-[1220px]">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#ff3232]">
+      <section className="relative overflow-hidden px-4 py-16 text-white sm:px-6 lg:px-10 min-h-[320px] flex items-center">
+        {/* Full-bleed background */}
+        <div className="absolute inset-0 pointer-events-none select-none">
+          <img
+            src={vehiclesParkedImg}
+            alt="Vehicles parked in a modern facility"
+            className="h-full w-full object-cover object-center"
+          />
+          {/* Heavy dark overlay so text remains crisp */}
+          <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/75 to-black/55" />
+          {/* Bottom vignette to blend into next section */}
+          <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/80 to-transparent" />
+        </div>
+
+        {/* Content */}
+        <div className="relative z-10 mx-auto max-w-[1220px] w-full">
+          {/* Label */}
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.2em] text-[#ff3232]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#ff3232] inline-block" />
             ParkYourVehicles Blog
           </p>
-          <h1 className="mt-3 text-[clamp(2rem,5vw,4rem)] font-semibold leading-none tracking-tight">
-            Parking guides, city tips
-            <br />and smarter bookings.
+
+          {/* Headline — mixed white + red */}
+          <h1 className="mt-4 text-[clamp(2rem,5vw,3.75rem)] font-black leading-[1.1] tracking-tight">
+            <span className="text-white">Find </span>
+            <span className="text-[#ff3232]">your spot.</span>
+            <br />
+            <span className="text-white">Own </span>
+            <span className="text-[#ff3232]">the journey.</span>
           </h1>
-          <p className="mt-5 max-w-2xl text-lg leading-8 text-white/60">
-            Practical advice for drivers across India - from finding parking in Dehradun to
-            planning better airport and station trips.
+
+          {/* Description */}
+          <p className="mt-5 max-w-md text-sm leading-6 text-white/65 sm:text-base sm:leading-7">
+            Real parking guides. Local city tips.
+            <br />Smarter booking advice. All in one place.
           </p>
-          <div className="mt-8 flex flex-wrap gap-3 text-xs font-bold uppercase tracking-[0.14em] text-white/65">
-            <span className="rounded-full border border-white/12 bg-white/8 px-4 py-2">Updated for 2026</span>
-            <span className="rounded-full border border-white/12 bg-white/8 px-4 py-2">Free-use article images</span>
-            <span className="rounded-full border border-white/12 bg-white/8 px-4 py-2">City guides and booking tips</span>
+
+          {/* Pills with colored dots */}
+          <div className="mt-7 flex flex-wrap gap-3 text-xs font-bold uppercase tracking-[0.12em]">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/40 px-4 py-2 text-white/80 backdrop-blur-sm">
+              <span className="h-2 w-2 rounded-full bg-green-400 shrink-0" />
+              Latest Guides
+            </span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/40 px-4 py-2 text-white/80 backdrop-blur-sm">
+              <span className="h-2 w-2 rounded-full bg-amber-400 shrink-0" />
+              City Parking
+            </span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/40 px-4 py-2 text-white/80 backdrop-blur-sm">
+              <span className="h-2 w-2 rounded-full bg-rose-400 shrink-0" />
+              Smart Bookings
+            </span>
           </div>
         </div>
       </section>
+
 
       <section className="sticky top-0 z-10 border-b border-black/8 bg-white/90 px-4 py-3 backdrop-blur sm:px-6 lg:px-10">
         <div className="mx-auto flex max-w-[1220px] gap-2 overflow-x-auto pb-1">

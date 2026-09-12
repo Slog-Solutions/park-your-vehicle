@@ -40,13 +40,15 @@ export default function StatsCard({
 
   if (isLoading) {
     return (
-      <div className="bg-white rounded-2xl p-5 border border-gray-200 shadow-xs animate-pulse">
-        <div className="flex items-center justify-between mb-4">
-          <div className="h-4 bg-gray-200 rounded w-24" />
-          <div className="w-10 h-10 rounded-xl bg-gray-200" />
+      <div className="bg-white rounded-xl p-3 sm:p-3.5 border border-gray-200 shadow-xs animate-pulse flex flex-col justify-between min-h-[110px]">
+        <div className="flex items-start justify-between gap-1 mb-2">
+          <div className="h-3 bg-gray-200 rounded w-16" />
+          <div className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg bg-gray-200 shrink-0 -mr-1 sm:-mr-1.5" />
         </div>
-        <div className="h-8 bg-gray-200 rounded w-32 mb-2" />
-        <div className="h-3 bg-gray-200 rounded w-20" />
+        <div>
+          <div className="h-6 bg-gray-200 rounded w-20 mb-1" />
+          <div className="h-2.5 bg-gray-200 rounded w-14" />
+        </div>
       </div>
     );
   }
@@ -57,68 +59,84 @@ export default function StatsCard({
   return (
     <div
       onClick={onClick}
-      className={`bg-white rounded-2xl p-5 border transition-all duration-200 relative overflow-hidden ${
-        onClick ? "cursor-pointer hover:shadow-md hover:-translate-y-0.5" : ""
-      } ${
-        isActive
+      className={`bg-white rounded-xl p-3 sm:p-3.5 border transition-all duration-200 flex flex-col justify-between min-h-[110px] ${onClick ? "cursor-pointer hover:shadow-md hover:-translate-y-0.5" : ""
+        } ${isActive
           ? "border-purple-500 ring-2 ring-purple-500/20 shadow-md bg-purple-50/10"
           : "border-gray-200 shadow-2xs hover:border-gray-300"
-      }`}
+        }`}
     >
-      <div className="flex items-center justify-between gap-3 mb-3">
-        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider truncate">
-          {title}
-        </span>
-        <div
-          className={`w-10 h-10 rounded-xl ${styles.bg} ${styles.text} flex items-center justify-center text-xl shrink-0 transition-transform group-hover:scale-105`}
-        >
-          {icon}
-        </div>
-      </div>
-
-      <div className="flex items-baseline justify-between gap-2">
-        <div className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
-          {value}
-        </div>
-
-        {trend && (
+      <div>
+        <div className="flex items-start justify-between gap-1 mb-2">
+          <span className="text-[10px] font-bold text-gray-500 uppercase tracking-tight leading-tight line-clamp-3 flex-1 min-w-0 pr-0.5">
+            {title}
+          </span>
           <div
-            className={`flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold ${
-              isPositiveTrend
-                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                : isNegativeTrend
-                ? "bg-red-50 text-red-700 border border-red-200"
-                : "bg-gray-100 text-gray-700"
-            }`}
+            className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg ${styles.bg} ${styles.text} flex items-center justify-center text-sm shrink-0 shadow-2xs -mr-1 sm:-mr-1.5`}
           >
-            {isPositiveTrend ? (
-              <MdTrendingUp className="text-sm" />
-            ) : isNegativeTrend ? (
-              <MdTrendingDown className="text-sm" />
-            ) : (
-              <MdTrendingFlat className="text-sm" />
-            )}
-            <span>
-              {isPositiveTrend ? "+" : ""}
-              {trend.value}%
-            </span>
+            {icon}
           </div>
-        )}
+        </div>
+
+        <div className="flex items-baseline justify-between gap-1 flex-wrap">
+          <div className="text-lg sm:text-xl xl:text-[22px] font-black text-gray-900 tracking-tight whitespace-nowrap overflow-hidden text-ellipsis">
+            {value}
+          </div>
+
+          {trend && (
+            <div
+              className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold shrink-0 ${isPositiveTrend
+                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                  : isNegativeTrend
+                    ? "bg-red-50 text-red-700 border border-red-200"
+                    : "bg-gray-100 text-gray-700"
+                }`}
+            >
+              {isPositiveTrend ? (
+                <MdTrendingUp className="text-[10px]" />
+              ) : isNegativeTrend ? (
+                <MdTrendingDown className="text-[10px]" />
+              ) : (
+                <MdTrendingFlat className="text-[10px]" />
+              )}
+              <span>
+                {isPositiveTrend ? "+" : ""}
+                {trend.value}%
+              </span>
+            </div>
+          )}
+        </div>
       </div>
 
       {(subValue || trend?.label) && (
-        <div className="mt-2 flex items-center justify-between text-xs text-gray-500 font-medium">
-          <span>{subValue}</span>
-          {trend?.label && <span className="text-gray-400">{trend.label}</span>}
+        <div className="mt-2 pt-1.5 border-t border-gray-100 flex items-center justify-between text-[10px] text-gray-400 font-medium leading-tight">
+          <span className="line-clamp-2">{subValue}</span>
+          {trend?.label && <span className="text-gray-400 shrink-0 ml-1">{trend.label}</span>}
         </div>
       )}
     </div>
   );
 }
 
-export function KPIGrid({ children }: { children: React.ReactNode }) {
+export function KPIGrid({
+  children,
+  cols,
+  className = "",
+}: {
+  children: React.ReactNode;
+  cols?: 4 | 5 | 6 | 7;
+  className?: string;
+}) {
+  const colClass =
+    cols === 4
+      ? "grid-cols-2 md:grid-cols-4"
+      : cols === 5
+      ? "grid-cols-2 md:grid-cols-3 lg:grid-cols-5"
+      : cols === 6
+      ? "grid-cols-2 md:grid-cols-3 lg:grid-cols-6"
+      : "grid-cols-2 md:grid-cols-4 lg:grid-cols-7";
+
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-7 gap-4">
+    <div className={`grid ${colClass} ${className} gap-2.5 w-full`}>
       {children}
     </div>
   );

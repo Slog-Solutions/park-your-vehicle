@@ -3,24 +3,30 @@ import SEO from '../components/SEO';
 import { BreadcrumbSchema } from '../components/SchemaMarkup';
 import {
   ArrowRight,
+  BadgePercent,
   BatteryCharging,
   CalendarCheck,
   Car,
+  CarFront,
   CheckCircle2,
   Clock3,
   Compass,
   CreditCard,
   LocateFixed,
   Map,
+  MapPinSearch,
+  Motorbike,
   Navigation2,
+  Receipt,
+  ScrollText,
   Search,
   ShieldCheck,
   ShieldAlert,
   Sparkles,
   Star,
-  TimerReset,
-  Receipt,
   Store,
+  Ticket,
+  TimerReset,
   X,
   ExternalLink,
 } from 'lucide-react';
@@ -47,22 +53,15 @@ import navImg from '../assest/navigation.jpg';
 import parkingSpot from '../assest/parking-spot.jpg';
 import realTime from '../assest/real-time.jpg';
 import securePark from '../assest/secure-parking.jpg';
-import feature1 from '../assest/feature1.jpg';
-import feature4 from '../assest/feature4.jpg';
-import feature5 from '../assest/feature5.jpg';
-
-import offerBanner1 from '../assest/offer_banner.webp';
-import offerBanner2 from '../assest/offer_banner2.webp';
-
-import icoBookParking from '../assest/book_parking.png';
-import icoKyc from '../assest/kyc.png';
-import icoCurrentLoc from '../assest/current_location.png';
-import icoOffers from '../assest/offers.png';
-import icoMyVehicles from '../assest/my_vehicles.png';
-import icoTicket from '../assest/ticket.png';
-import icoRate from '../assest/rate.png';
-import icoProfile from '../assest/profile.png';
+import feature1 from '../assest/feature1.png';
+import feature2 from '../assest/feature2.png';
+import feature3 from '../assest/feature3.png';
+import feature4 from '../assest/feature4.png';
+import feature5 from '../assest/feature5.png';
+import offerImg from '../assest/offer.png';
 import appLogo from '../assest/app_logo.png';
+
+
 
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -102,8 +101,6 @@ const services = [
   { id: '6', imageUrl: parkingSpot, title: 'Useful Spots', description: 'Find practical spaces near your destination.', Icon: LocateFixed },
 ];
 
-const offerBanners = [offerBanner1, offerBanner2];
-
 const stats = [
   { Icon: Car, value: '10K+', label: 'listed spaces' },
   { Icon: Map, value: '50+', label: 'active cities' },
@@ -140,7 +137,6 @@ export default function Front({ onProceed }: Props) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isPassesOpen, setIsPassesOpen] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
-  const [activeBanner, setActiveBanner] = useState(0);
   const [showKycPrompt, setShowKycPrompt] = useState(false);
 
   useEffect(() => {
@@ -161,14 +157,6 @@ export default function Front({ onProceed }: Props) {
     const timer = window.setInterval(() => {
       setActiveSlide((current) => (current + 1) % heroSlides.length);
     }, 5200);
-    return () => window.clearInterval(timer);
-  }, [reduceMotion]);
-
-  useEffect(() => {
-    if (reduceMotion) return;
-    const timer = window.setInterval(() => {
-      setActiveBanner((current) => (current + 1) % offerBanners.length);
-    }, 4200);
     return () => window.clearInterval(timer);
   }, [reduceMotion]);
 
@@ -197,12 +185,12 @@ export default function Front({ onProceed }: Props) {
 
   const quickActions = useMemo(
     () => [
-      { icon: icoBookParking, label: 'Book', action: openSearch },
-      { icon: icoKyc, label: 'KYC', action: () => navigate('/kyc') },
-      { icon: icoCurrentLoc, label: 'Nearby', action: () => navigate('/', { replace: true, state: { showHome: true, nearby: true } }) },
-      { icon: icoOffers, label: 'Offers', action: openSearch },
-      { icon: icoMyVehicles, label: 'Vehicles', action: () => navigate('/check-vehicle') },
-      { icon: icoTicket, label: 'Passes', action: () => setIsPassesOpen(true) },
+      { icon: CarFront, label: 'Book', action: openSearch },
+      { icon: ScrollText, label: 'KYC', action: () => navigate('/kyc') },
+      { icon: MapPinSearch, label: 'Nearby', action: () => navigate('/', { replace: true, state: { showHome: true, nearby: true } }) },
+      { icon: BadgePercent, label: 'Offers', action: openSearch },
+      { icon: Motorbike, label: 'Vehicles', action: () => navigate('/check-vehicle') },
+      { icon: Ticket, label: 'Passes', action: () => setIsPassesOpen(true) },
       { icon: Receipt, label: 'Recharge', action: () => navigate('/recharge-bills') },
     ],
     [navigate, openSearch],
@@ -285,24 +273,26 @@ export default function Front({ onProceed }: Props) {
         className="min-h-screen overflow-x-hidden bg-[#f5f3ee] text-[#171717]"
         style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" }}
       >
-        <section className="relative min-h-[580px] overflow-hidden bg-[#111111] text-white">
+        <section className="relative min-h-[580px] overflow-hidden bg-[#0a0f1d] text-white">
           <AnimatePresence mode="wait">
             <motion.img
               key={activeSlide}
               src={heroSlides[activeSlide].url}
               alt=""
-              className="absolute inset-0 h-full w-full object-cover"
+              className="absolute inset-0 h-full w-full object-cover brightness-105 contrast-105"
               fetchpriority={activeSlide === 0 ? 'high' : 'auto'}
               loading="eager"
               initial={{ opacity: 0, scale: reduceMotion ? 1 : 1.05 }}
-              animate={{ opacity: 0.66, scale: 1 }}
+              animate={{ opacity: 0.96, scale: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 1.1, ease: EASE }}
             />
-          </AnimatePresence>        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(225,29,72,0.22),transparent_60%)]" />
-          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(15,23,42,0.4),rgba(15,23,42,0.85),rgba(15,23,42,0.98))]" />
+          </AnimatePresence>
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(225,29,72,0.18),transparent_60%)] pointer-events-none" />
+          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/70 via-slate-950/35 to-black/10 pointer-events-none" />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-black/20 pointer-events-none" />
           <div className="relative w-full flex min-h-[460px] flex-col justify-between px-4 py-4 sm:px-8 lg:px-14">
-            <div className="grid flex-1 items-center gap-8 py-6 lg:grid-cols-[minmax(0,1.2fr)_440px]">
+            <div className="grid flex-1 items-center gap-8 py-6 lg:grid-cols-[minmax(0,1.2fr)_360px]">
               <div className="w-full">
                 <motion.div
                   initial={{ opacity: 0, y: 18 }}
@@ -318,20 +308,18 @@ export default function Front({ onProceed }: Props) {
                   initial={{ opacity: 0, y: reduceMotion ? 0 : 34 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.85, delay: 0.08, ease: EASE }}
-                  className="text-4xl sm:text-6xl lg:text-7xl font-black leading-[1.05] tracking-tight text-white"
+                  className="text-3xl sm:text-4xl lg:text-[52px] font-black leading-[1.08] tracking-tight text-white"
                 >
-                  Park faster.
+                  Park <span className="text-rose-500">faster.</span>
                   <br />
-                  <span className="bg-gradient-to-r from-rose-400 via-rose-500 to-amber-300 bg-clip-text text-transparent">
-                    Arrive calmer.
-                  </span>
+                  Arrive <span className="text-rose-500">calmer.</span>
                 </motion.h1>
 
                 <motion.p
                   initial={{ opacity: 0, y: reduceMotion ? 0 : 22 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.72, delay: 0.18, ease: EASE }}
-                  className="mt-4 max-w-3xl text-base leading-relaxed text-slate-300 sm:text-lg font-medium"
+                  className="mt-4 max-w-3xl text-xs sm:text-[14px] leading-relaxed text-slate-300 font-medium"
                 >
                   Discover verified parking spaces near your destination, compare real-time slot rates, and get turn-by-turn guidance straight to the gate.
                 </motion.p>
@@ -345,10 +333,10 @@ export default function Front({ onProceed }: Props) {
                   <button
                     type="button"
                     onClick={openSearch}
-                    className="group inline-flex min-h-14 items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-500 px-8 text-sm font-black text-white shadow-xl shadow-rose-600/35 transition-all duration-200 hover:shadow-2xl hover:shadow-rose-600/50 hover:scale-[1.02] active:scale-[0.98]"
+                    className="group inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-500 px-5 text-[10px] uppercase font-black tracking-wider text-white shadow-xl shadow-rose-600/35 transition-all duration-200 hover:shadow-2xl hover:shadow-rose-600/50 hover:scale-[1.02] active:scale-[0.98]"
                   >
                     <span>Find Parking Near Me</span>
-                    <ArrowRight size={18} className="transition group-hover:translate-x-1.5" />
+                    <ArrowRight size={14} className="transition group-hover:translate-x-1.5" />
                   </button>
                 </motion.div>
               </div>
@@ -357,33 +345,33 @@ export default function Front({ onProceed }: Props) {
                 initial={{ opacity: 0, x: reduceMotion ? 0 : 32 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.8, delay: 0.16, ease: EASE }}
-                className="hidden rounded-3xl border border-slate-800 bg-slate-900/80 p-5 backdrop-blur-xl lg:block shadow-2xl text-white"
+                className="hidden rounded-3xl border border-slate-800 bg-slate-900/80 p-4 backdrop-blur-xl lg:block shadow-2xl text-white max-w-[360px]"
               >
                 <>
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                     <div>
-                      <span className="text-[11px] font-black uppercase tracking-widest text-rose-400">Featured Location</span>
-                      <h2 className="mt-0.5 text-xl font-black text-white tracking-tight">{activeArea.title}</h2>
+                      <span className="text-[10px] font-black uppercase tracking-widest text-rose-400">Featured Location</span>
+                      <h2 className="mt-0.5 text-base font-black text-white tracking-tight">{activeArea.title}</h2>
                     </div>
                     <button
                       type="button"
                       onClick={openSearch}
-                      className="grid h-10 w-10 place-items-center rounded-xl bg-rose-600 text-white transition hover:bg-rose-500 shadow-md shadow-rose-600/30"
+                      className="grid h-8 w-8 place-items-center rounded-lg bg-rose-600 text-white transition hover:bg-rose-500 shadow-md shadow-rose-600/30"
                       aria-label="Open recommended parking"
                     >
-                      <Navigation2 size={18} />
+                      <Navigation2 size={15} />
                     </button>
                   </div>
-                  <div className="mt-4 overflow-hidden rounded-2xl bg-slate-950 border border-slate-800/80">
-                    <img src={activeArea.imageUrl} alt={activeArea.title} className="h-[240px] w-full object-cover transition-transform duration-500 hover:scale-105" loading="lazy" decoding="async" />
+                  <div className="mt-3 overflow-hidden rounded-xl bg-slate-950 border border-slate-800/80">
+                    <img src={activeArea.imageUrl} alt={activeArea.title} className="h-[165px] w-full object-cover transition-transform duration-500 hover:scale-105" loading="lazy" decoding="async" />
                   </div>
-                  <p className="mt-3 text-xs leading-relaxed text-slate-300 font-medium">{activeArea.description}</p>
-                  <div className="mt-4 grid grid-cols-3 gap-2.5">
+                  <p className="mt-2.5 text-[11px] leading-relaxed text-slate-300 font-medium">{activeArea.description}</p>
+                  <div className="mt-3 grid grid-cols-3 gap-2">
                     {trustSignals.map(({ Icon, value, label }) => (
-                      <div key={label} className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 text-center">
-                        <Icon size={16} className="mx-auto text-rose-400" />
-                        <p className="mt-1.5 text-sm font-black text-white">{value}</p>
-                        <p className="text-[10px] font-bold text-slate-400">{label}</p>
+                      <div key={label} className="rounded-lg border border-slate-800 bg-slate-950/60 p-2 text-center">
+                        <Icon size={14} className="mx-auto text-rose-400" />
+                        <p className="mt-1 text-xs font-black text-white">{value}</p>
+                        <p className="text-[9px] font-bold text-slate-400">{label}</p>
                       </div>
                     ))}
                   </div>
@@ -427,7 +415,7 @@ export default function Front({ onProceed }: Props) {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[11px] font-black uppercase tracking-widest text-rose-600">Where are you heading?</span>
-                <span className="mt-0.5 block truncate text-base font-black text-slate-900 sm:text-xl">
+                <span className="mt-0.5 block truncate text-base font-black text-slate-900 sm:text-xl font-headline">
                   Search destination, landmark, or parking area
                 </span>
               </span>
@@ -453,11 +441,7 @@ export default function Front({ onProceed }: Props) {
                   className="group flex min-h-[100px] flex-col items-center justify-center gap-2.5 rounded-2xl bg-white p-3.5 text-center shadow-sm border border-slate-100 transition-all duration-200 hover:border-rose-500/25 hover:shadow-xl hover:shadow-rose-500/5"
                 >
                   <span className="grid h-11 w-11 place-items-center rounded-xl bg-slate-50 transition-colors duration-200 group-hover:bg-rose-50 border border-slate-100 group-hover:border-rose-100">
-                    {typeof item.icon === 'string' ? (
-                      <img src={item.icon} alt="" className="h-6 w-6 object-contain" loading="lazy" decoding="async" />
-                    ) : (
-                      <item.icon className="h-5 w-5 text-slate-700 group-hover:text-rose-600 transition-colors" />
-                    )}
+                    <item.icon className="h-5 w-5 text-slate-700 group-hover:text-rose-600 transition-colors stroke-[2]" />
                   </span>
                   <span className="text-xs font-black text-slate-700 group-hover:text-slate-900">{item.label}</span>
                 </motion.button>
@@ -467,35 +451,39 @@ export default function Front({ onProceed }: Props) {
 
           {/* How It Works & Stats */}
           <section className="px-4 py-16 sm:px-8 lg:px-14 w-full">
-            <div className="grid gap-12 lg:grid-cols-2 items-center w-full">
-              <motion.div {...reveal}>
-                <span className="text-xs font-black uppercase tracking-widest text-rose-600">Simple & Seamless</span>
-                <h2 className="mt-2 text-3xl sm:text-5xl font-black text-slate-900 tracking-tight leading-tight">
-                  The last mile of your drive, completely handled.
-                </h2>
-                <p className="mt-4 text-base leading-relaxed text-slate-600 font-medium">
-                  ParkYourVehicle connects drivers to open spaces in real time. Compare prices, reserve upfront, and drive directly to your reserved spot.
-                </p>
-                <div className="mt-8 space-y-4">
-                  {steps.map((step, index) => (
-                    <div key={step} className="flex items-center gap-4 p-3.5 rounded-2xl bg-white border border-slate-100 shadow-sm transition hover:border-rose-100">
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-sm font-black text-white shadow-md shadow-rose-500/20">
-                        {index + 1}
-                      </span>
-                      <span className="font-extrabold text-slate-800 text-sm">{step}</span>
-                    </div>
-                  ))}
-                </div>
+            <motion.div {...reveal} className="w-full">
+              <h2 className="text-xl sm:text-2xl lg:text-[28px] font-black text-slate-900 tracking-tight leading-tight">
+                The last mile of your drive, completely handled.
+              </h2>
+              <p className="mt-2 text-xs sm:text-sm leading-relaxed text-slate-600 font-medium">
+                ParkYourVehicle connects drivers to open spaces in real time. Compare prices, reserve upfront, and drive directly to your reserved spot.
+              </p>
+            </motion.div>
+
+            <div className="mt-6 grid gap-5 lg:gap-6 lg:grid-cols-12 items-stretch w-full">
+              {/* How It Works Steps */}
+              <motion.div {...reveal} className="lg:col-span-7 flex flex-col justify-between gap-3 h-full">
+                {steps.map((step, index) => (
+                  <div key={step} className="flex-1 flex items-center gap-4 px-4 py-3.5 rounded-2xl bg-white border border-slate-100 shadow-sm transition hover:border-rose-100 hover:shadow-md">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-sm font-black text-white shadow-md shadow-rose-500/20">
+                      {index + 1}
+                    </span>
+                    <span className="font-black text-slate-800 text-sm sm:text-base font-headline">{step}</span>
+                  </div>
+                ))}
               </motion.div>
 
-              <motion.div {...reveal} className="grid gap-4 sm:grid-cols-2">
+              {/* Small Stat Cards right of How It Works */}
+              <motion.div {...reveal} className="lg:col-span-5 grid grid-cols-2 gap-3 h-full w-full">
                 {stats.map(({ Icon, value, label }) => (
-                  <div key={label} className="group rounded-3xl bg-white p-7 shadow-sm border border-slate-100 transition-all duration-300 hover:shadow-xl hover:border-rose-100 hover:-translate-y-1">
-                    <div className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 transition-colors group-hover:bg-rose-600 group-hover:text-white">
-                      <Icon size={24} />
+                  <div key={label} className="group rounded-2xl bg-white p-3.5 sm:p-4 shadow-sm border border-slate-100 transition-all duration-300 hover:shadow-xl hover:border-rose-100 hover:-translate-y-0.5 flex flex-col justify-between">
+                    <div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 transition-colors group-hover:bg-rose-600 group-hover:text-white">
+                      <Icon size={18} />
                     </div>
-                    <p className="mt-6 text-4xl font-black text-slate-900 tracking-tight">{value}</p>
-                    <p className="mt-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-400">{label}</p>
+                    <div className="mt-2.5">
+                      <p className="text-[24px] font-black text-slate-900 tracking-tight leading-none">{value}</p>
+                      <p className="mt-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-400 leading-snug">{label}</p>
+                    </div>
                   </div>
                 ))}
               </motion.div>
@@ -510,30 +498,23 @@ export default function Front({ onProceed }: Props) {
               {...reveal}
               className="group relative min-h-[440px] overflow-hidden bg-slate-950 text-left cursor-pointer"
             >
-              <AnimatePresence mode="wait">
-                <motion.img
-                  key={activeBanner}
-                  src={offerBanners[activeBanner]}
-                  alt=""
-                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  loading="lazy"
-                  decoding="async"
-                  initial={{ opacity: 0, scale: reduceMotion ? 1 : 1.04 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.65, ease: EASE }}
-                />
-              </AnimatePresence>
-              <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/60 to-transparent" />
+              <img
+                src={offerImg}
+                alt="Special Parking Offers & Deals"
+                className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                loading="lazy"
+                decoding="async"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/45 to-transparent pointer-events-none" />
               <div className="relative flex min-h-[440px] flex-col justify-between p-8 sm:p-12">
                 <span className="w-fit rounded-full border border-rose-500/30 bg-rose-500/20 px-4 py-1.5 text-xs font-black uppercase tracking-widest text-rose-300 backdrop-blur-md">
                   Special Offers
                 </span>
                 <div>
                   <h2 className="text-3xl sm:text-5xl font-black text-white leading-tight tracking-tight">
-                    Park closer.
+                    Park <span className="text-rose-500">closer.</span>
                     <br />
-                    Pay smarter.
+                    Pay <span className="text-rose-500">smarter.</span>
                   </h2>
                   <span className="mt-6 inline-flex items-center gap-2 text-sm font-extrabold text-rose-400 transition-all duration-200 group-hover:gap-4">
                     <span>Explore Live Deals</span>
