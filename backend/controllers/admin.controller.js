@@ -2,6 +2,7 @@
 import * as adminService from "../services/admin.service.js";
 import RevenueConfig from "../models/RevenueConfig.js";
 import * as revenueService from "../services/revenue.service.js";
+import * as vehicleTracker from "../services/vehicleTracker.service.js";
 import User from "../models/User.js";
 import ParkingSpace from "../models/ParkingSpace.js";
 import Booking from "../models/Booking.js";
@@ -256,6 +257,36 @@ export const bulkDeleteBookings = async (req, res) => {
     return res.status(200).json(result);
   } catch (err) {
     console.error("Error bulk deleting bookings:", err);
+    return res.status(err.status || 500).json({ error: err.message });
+  }
+};
+
+export const searchVehicleByNumber = async (req, res) => {
+  try {
+    const result = await vehicleTracker.searchVehiclesByNumber({ q: req.query.q });
+    return res.status(200).json({ success: true, ...result });
+  } catch (err) {
+    console.error("Error searching vehicle:", err);
+    return res.status(err.status || 500).json({ error: err.message });
+  }
+};
+
+export const getParkingOccupancy = async (req, res) => {
+  try {
+    const result = await vehicleTracker.getParkingOccupancy(req.query);
+    return res.status(200).json({ success: true, ...result });
+  } catch (err) {
+    console.error("Error fetching parking occupancy:", err);
+    return res.status(err.status || 500).json({ error: err.message });
+  }
+};
+
+export const getParkingSpaceOccupancy = async (req, res) => {
+  try {
+    const result = await vehicleTracker.getParkingSpaceOccupancy(req.params.id);
+    return res.status(200).json({ success: true, ...result });
+  } catch (err) {
+    console.error("Error fetching parking space occupancy:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };

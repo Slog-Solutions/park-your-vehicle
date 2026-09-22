@@ -27,6 +27,9 @@ import {
   updateBookingStatus,
   deleteBookingById,
   bulkDeleteBookings,
+  searchVehicleByNumber,
+  getParkingOccupancy,
+  getParkingSpaceOccupancy,
   getPaginatedParkingSpaces,
   updateParkingSpaceById,
   updateParkingSpaceStatus,
@@ -90,6 +93,11 @@ router.put("/bookings/:id", protect, adminOnly, updateBookingById);
 router.patch("/bookings/:id/status", protect, adminOnly, updateBookingStatus);
 router.delete("/bookings/:id", protect, adminOnly, deleteBookingById);
 router.post("/bookings/bulk-delete", protect, adminOnly, bulkDeleteBookings);
+
+// === VEHICLE TRACKING (search by vehicle number, live parking occupancy) ===
+router.get("/vehicles/search", protect, adminOnly, searchVehicleByNumber);
+router.get("/parking-occupancy", protect, adminOnly, getParkingOccupancy);
+router.get("/parking-occupancy/:id", protect, adminOnly, getParkingSpaceOccupancy);
 
 // === PARKING SPACE MANAGEMENT & BULK ACTIONS ===
 router.get("/parkingspaces", protect, adminOnly, getPaginatedParkingSpaces);
