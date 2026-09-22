@@ -69,6 +69,7 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     items: [
       { id: "users", label: "All Users & KYC", icon: <MdPeople /> },
       { id: "admin", label: "Platform Admins", icon: <MdAdminPanelSettings /> },
+      { id: "vehicletracker", label: "Vehicle Tracker", icon: <MdAdminPanelSettings /> },
     ],
   },
   {
