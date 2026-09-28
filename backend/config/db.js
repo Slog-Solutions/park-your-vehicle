@@ -5,6 +5,7 @@ import { seedSystemConfig } from '../scripts/seedSystemConfig.js';
 import { migrateRefundPolicy } from '../scripts/migrateRefundPolicy.js';
 import { migrateLegacySettlements } from '../scripts/migrateLegacySettlements.js';
 import { migrateWithdrawalHoldPeriod } from '../scripts/migrateWithdrawalHoldPeriod.js';
+import { backfillParkingId } from '../scripts/backfillParkingId.js';
 
 dotenv.config();
 
@@ -100,6 +101,14 @@ const connectDB = async () => {
       await migrateLegacySettlements();
     } catch (migrateErr) {
       console.warn('⚠️ Legacy settlement cutover warning (non-fatal):', migrateErr.message);
+    }
+
+    // Backfill parkingId ("PYV-XXXXXX") onto any ParkingSpace saved before
+    // that field existed (idempotent — see script).
+    try {
+      await backfillParkingId();
+    } catch (migrateErr) {
+      console.warn('⚠️ ParkingSpace parkingId backfill warning (non-fatal):', migrateErr.message);
     }
   } catch (error) {
     console.error(`❌ Database Connection Error: ${error.message}`);
