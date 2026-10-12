@@ -20,6 +20,7 @@ import Partners from "./superadmin/Partners";
 import SellerVendorReport from "./superadmin/SellerVendorReport";
 import RefundPolicy from "./superadmin/RefundPolicy";
 import TermsManagement from "./superadmin/TermsManagement";
+import VehicleTracker from "./superadmin/VehicleTracker";
 
 export default function SuperAdminDashboard() {
   const [activeTab, setActiveTab] = useState("paymendetail"); // Default to Payment Operations Ecosystem
@@ -36,6 +37,8 @@ export default function SuperAdminDashboard() {
         return <Captains />;
       case "admin":
         return <Admins />;
+      case "vehicletracker":
+        return <VehicleTracker />;
       case "action":
         return <Action />;
       case "coupon":

@@ -11,6 +11,7 @@ import MakeCaptain from "./superadmin/MakeCaptain";
 import PaymentDetail from "./superadmin/PaymentDetail";
 import Partners from "./superadmin/Partners";
 import TermsManagement from "./superadmin/TermsManagement";
+import VehicleTracker from "./superadmin/VehicleTracker";
 
 import {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, sidebarSections, StatCard} from "../card/admin/UserCard";
 import BannerUpload from "./BannerUpload";
@@ -1286,6 +1287,9 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
         );
       }
 
+      case "vehicletracker":
+        return <VehicleTracker />;
+
       case "coupon":
         return <CouponPage />;
 
@@ -1318,7 +1322,7 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
 
       case "terms":
         return <TermsManagement />;
-
+    
       default:
         return <DashboardContent />;
     }
