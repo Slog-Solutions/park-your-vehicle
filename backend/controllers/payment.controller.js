@@ -2354,7 +2354,19 @@ if(!booking.invoiceUrl){
  await booking.save();
 }
 
-return res.redirect(booking.invoiceUrl);
+    const wantsRedirect =
+      req.query.redirect === 'true' ||
+      (!req.xhr && req.headers.accept?.includes('text/html') && !req.headers.accept?.includes('application/json'));
+
+    if (wantsRedirect) {
+      return res.redirect(booking.invoiceUrl);
+    }
+
+    return res.status(200).json({
+      success: true,
+      invoiceUrl: booking.invoiceUrl,
+      invoiceNumber: booking.invoiceNumber,
+    });
 
 }catch(err){
 

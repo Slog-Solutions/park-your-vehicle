@@ -1,6 +1,21 @@
 // backend/models/ParkingSpace.js
 import mongoose from "mongoose";
 
+// Human-facing unique ID (e.g. "PYV-7F3K9A") — distinct from Mongo's _id, meant to be
+// short enough to read over a call and type into search. Crockford-safe alphabet:
+// no 0/O or 1/I, so a misread character is never ambiguous between two symbols.
+const PARKING_ID_PREFIX = "PYV-";
+const PARKING_ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const PARKING_ID_LENGTH = 6;
+
+export function generateParkingId() {
+  let code = "";
+  for (let i = 0; i < PARKING_ID_LENGTH; i++) {
+    code += PARKING_ID_ALPHABET.charAt(Math.floor(Math.random() * PARKING_ID_ALPHABET.length));
+  }
+  return `${PARKING_ID_PREFIX}${code}`;
+}
+
 const parkingSpaceSchema = new mongoose.Schema({
   owner: {
     type: mongoose.Schema.Types.ObjectId,
@@ -9,6 +24,16 @@ const parkingSpaceSchema = new mongoose.Schema({
   },
   approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'ParkFinderSecondUser' },
   approvedAt: { type: Date },
+
+  // sparse: existing documents don't have this yet (backfilled by
+  // scripts/backfillParkingId.js) — a plain unique index would fail to build
+  // the moment more than one document has the field missing.
+  parkingId: {
+    type: String,
+    unique: true,
+    sparse: true,
+    immutable: true,
+  },
 
   title: {
     type: String,
@@ -312,6 +337,26 @@ slotOverrides: [
 {
   toJSON: { virtuals: true },
   toObject: { virtuals: true },
+});
+
+parkingSpaceSchema.pre("validate", async function (next) {
+  if (this.parkingId) return next();
+
+  // Astronomically unlikely to ever loop (32^6 ≈ 1.07B combinations against a
+  // collection that will never be remotely that large), but a cheap collision
+  // check here means a duplicate never reaches the DB's unique index at all.
+  // If every attempt somehow collided, .save() still fails safely on the
+  // unique index below instead of silently storing a duplicate.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidate = generateParkingId();
+    // eslint-disable-next-line no-await-in-loop
+    const exists = await this.constructor.exists({ parkingId: candidate });
+    if (!exists) {
+      this.parkingId = candidate;
+      break;
+    }
+  }
+  next();
 });
 
 parkingSpaceSchema.index({ location: "2dsphere" });

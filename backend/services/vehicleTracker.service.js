@@ -29,7 +29,9 @@ const BOOKING_FIELDS = [
 ].join(" ");
 
 const SPACE_FIELDS =
-  "title address location status isOnline isDeleted parkingType region totalSpots availableSpots vehicleSpots owner";
+  "parkingId title address location status isOnline isDeleted parkingType region totalSpots availableSpots vehicleSpots owner";
+
+const PARKING_ID_PREFIX = "PYV-";
 
 // ── Mongo filters (classify() below mirrors these — keep them in sync) ──────────
 
@@ -120,7 +122,7 @@ export const searchVehiclesByNumber = async ({ q }) => {
     .populate("user", "name email phone")
     .populate({
       path: "parkingSpace",
-      select: "title address location owner",
+      select: "parkingId title address location owner",
       populate: { path: "owner", select: "name phone" },
     })
     .sort({ createdAt: -1 })
@@ -212,7 +214,12 @@ export const getParkingOccupancy = async ({ q, occupied, page, limit }) => {
   const text = String(q ?? "").trim();
   if (text) {
     const rx = new RegExp(escapeRegex(text), "i");
-    and.push({ $or: [{ title: rx }, { "address.street": rx }, { "address.city": rx }, { "address.state": rx }, { "address.zipCode": rx }] });
+    and.push({
+      $or: [
+        { title: rx }, { "address.street": rx }, { "address.city": rx }, { "address.state": rx }, { "address.zipCode": rx },
+        { parkingId: rx }, // matches "PYV-7F3K9A" whole or a partial tail like "7F3K9A"
+      ],
+    });
   }
 
   const spaces = await ParkingSpace.find({ $and: and })
@@ -245,12 +252,18 @@ export const getParkingOccupancy = async ({ q, occupied, page, limit }) => {
  * One parking space: every vehicle parked there now and every open booking.
  */
 export const getParkingSpaceOccupancy = async (id) => {
-  if (!mongoose.isValidObjectId(id)) throw badRequest("Invalid parking space id");
+  // Accept either a Mongo _id or a parkingId code ("PYV-7F3K9A", or just "7F3K9A" —
+  // the prefix is filled in if missing) so a search result or a typed-in code both work.
+  let space;
+  if (mongoose.isValidObjectId(id)) {
+    space = await ParkingSpace.findById(id).select(SPACE_FIELDS).populate("owner", "name email phone").lean();
+  } else {
+    const raw = String(id ?? "").trim().toUpperCase();
+    if (!raw) throw badRequest("Invalid parking space id");
+    const normalized = raw.startsWith(PARKING_ID_PREFIX) ? raw : `${PARKING_ID_PREFIX}${raw}`;
+    space = await ParkingSpace.findOne({ parkingId: normalized }).select(SPACE_FIELDS).populate("owner", "name email phone").lean();
+  }
 
-  const space = await ParkingSpace.findById(id)
-    .select(SPACE_FIELDS)
-    .populate("owner", "name email phone")
-    .lean();
   if (!space) {
     const err = new Error("Parking space not found");
     err.status = 404;
@@ -259,7 +272,7 @@ export const getParkingSpaceOccupancy = async (id) => {
 
   const now = new Date();
   const find = (filter, sort) =>
-    Booking.find({ parkingSpace: id, ...filter })
+    Booking.find({ parkingSpace: space._id, ...filter })
       .select(BOOKING_FIELDS)
       .populate("user", "name email phone")
       .sort(sort)

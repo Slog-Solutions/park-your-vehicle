@@ -1125,28 +1125,55 @@ const MyBookings: React.FC = () => {
     completed: bookings.filter(b => b.status === 'completed').length,
   };
 
-  const handleDownloadInvoice = async (bookingId: string) => {
+  const handleDownloadInvoice = async (bookingOrId: Booking | string) => {
     try {
-      const res = await api.get(`payment/invoice/${bookingId}`);
+      const bookingObj = typeof bookingOrId === "object" ? bookingOrId : bookings.find(b => b._id === bookingOrId);
+      const bookingId = typeof bookingOrId === "string" ? bookingOrId : bookingOrId._id;
 
-      if (!res.data?.invoiceUrl) {
-        alert("Invoice not available");
+      let invoiceUrl = bookingObj?.invoiceUrl;
+      let invoiceNumber = bookingObj?.invoiceNumber;
+
+      if (!invoiceUrl) {
+        const res = await api.get(`payment/invoice/${bookingId}`);
+        if (res.data?.invoiceUrl) {
+          invoiceUrl = res.data.invoiceUrl;
+          invoiceNumber = res.data.invoiceNumber || invoiceNumber;
+        } else if (typeof res.data === 'string' && res.data.startsWith('%PDF')) {
+          const blob = new Blob([res.data], { type: 'application/pdf' });
+          const blobUrl = window.URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = blobUrl;
+          a.download = `${invoiceNumber || `invoice-${bookingId}`}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(blobUrl);
+          return;
+        }
+      }
+
+      if (!invoiceUrl) {
+        alert("Invoice not available for this booking yet");
         return;
       }
 
-      const fileResponse = await fetch(res.data.invoiceUrl + "?fl_attachment");
-      const blob = await fileResponse.blob();
-      const blobUrl = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = blobUrl;
-      a.download = `${res.data.invoiceNumber}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(blobUrl);
+      try {
+        const fileResponse = await fetch(invoiceUrl + "?fl_attachment");
+        const blob = await fileResponse.blob();
+        const blobUrl = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = `${invoiceNumber || `invoice-${bookingId}`}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(blobUrl);
+      } catch {
+        window.open(invoiceUrl, "_blank");
+      }
     } catch (err) {
-      console.error(err);
-      alert("Download failed");
+      console.error("Download failed:", err);
+      alert("Failed to download invoice. Please try again later.");
     }
   };
 
@@ -1857,7 +1884,7 @@ const MyBookings: React.FC = () => {
                   {booking.paymentStatus === "paid" && (
                     <button
                       type="button"
-                      onClick={() => handleDownloadInvoice(booking._id)}
+                      onClick={() => handleDownloadInvoice(booking)}
                       className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                       style={{ background: 'linear-gradient(135deg,#0f766e,#14b8a6)' }}
                     >
