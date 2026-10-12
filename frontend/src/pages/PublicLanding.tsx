@@ -89,7 +89,7 @@ export default function PublicLanding() {
             >
               Park <span className="text-rose-500">smarter.</span>
               <br />
-              Arrive  Laksh <span className="text-rose-500">faster.</span>
+              Arrive <span className="text-rose-500">faster.</span>
             </motion.h1>
 
             {/* Sub-description with left accent bar */}
@@ -311,10 +311,10 @@ export default function PublicLanding() {
                 <div
                   key={chip.label}
                   className={`flex items-center gap-2 rounded-2xl border px-3.5 py-2.5 text-[11px] font-bold ${chip.color === "rose"
-                      ? "border-rose-500/20 bg-rose-500/10 text-rose-300"
-                      : chip.color === "teal"
-                        ? "border-teal-500/20 bg-teal-500/10 text-teal-300"
-                        : "border-white/10 bg-white/5 text-white/70"
+                    ? "border-rose-500/20 bg-rose-500/10 text-rose-300"
+                    : chip.color === "teal"
+                      ? "border-teal-500/20 bg-teal-500/10 text-teal-300"
+                      : "border-white/10 bg-white/5 text-white/70"
                     }`}
                 >
                   <CheckCircle2 size={13} className={chip.color === "rose" ? "text-rose-400" : chip.color === "teal" ? "text-teal-400" : "text-emerald-400"} />
