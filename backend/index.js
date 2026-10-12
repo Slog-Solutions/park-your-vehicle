@@ -247,7 +247,9 @@ app.get('/api/health', healthCheckHandler);
 const readinessHandler = (req, res) => {
   const mongoConnected = mongoose.connection.readyState === 1;
   const ready = mongoConnected;
+  
   res.status(ready ? 200 : 503).json({
+    laksh: "laksh",
     ready,
     mongoConnected,
     env: process.env.NODE_ENV || 'development',
