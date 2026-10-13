@@ -354,6 +354,7 @@ if (durationType === "pass") {
       passType,
       coupon: null,
       isOverdue: false,
+      parkingSpace,
     });
 
     // ── Vehicle overlap validation ───────────────────────────────────────────
@@ -451,36 +452,6 @@ if (durationType === "pass") {
       await Reservation.findByIdAndUpdate(consumedReservation._id, { bookingId: booking._id }, { session }).catch(() => {});
     }
 
-await sendNotificationToUser(
-  booking,
-  "Booking Created",
-  "Your parking is booked. Pay now to avoid cancellation."
-);
-
-
-
-const availableVehicleTypes = [];
-
-if (activePricing.hourly?.twoWheeler?.slabs?.length > 0 ||
-    activePricing.day?.twoWheeler ||
-    activePricing.pass?.weekly?.twoWheeler) {
-  availableVehicleTypes.push("twoWheeler");
-}
-
-if (activePricing.hourly?.fourWheeler?.slabs?.length > 0 ||
-    activePricing.day?.fourWheeler ||
-    activePricing.pass?.weekly?.fourWheeler) {
-  availableVehicleTypes.push("fourWheeler");
-}
-
-if (activePricing.hourly?.heavyWheeler?.slabs?.length > 0 ||
-    activePricing.day?.heavyWheeler ||
-    activePricing.pass?.weekly?.heavyWheeler) {
-  availableVehicleTypes.push("heavyWheeler");
-}
-
-parkingSpace.availableVehicleTypes = availableVehicleTypes;
-
     // Audit
     try {
       const bs = new BookedSlot({
@@ -495,37 +466,74 @@ parkingSpace.availableVehicleTypes = availableVehicleTypes;
       console.warn('[createBooking] failed to create BookedSlot', errBs);
     }
 
-    // Emit socket
-    try {
-      if (global.io) {
-        const populated = await Booking.findById(booking._id)
-          .populate('parkingSpace')
-          .populate('user', 'name email');
-        global.io.emit('booking-created', { booking: populated });
-          if (booking.providerId) {
-    global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
-      booking: populated,
-      type: "created"
-    });
-  }
-      }
-    } catch (emitErr) {
-      console.warn('[createBooking] emit error', emitErr);
-    }
-
-    // ✅ Commit transaction before emitting events
+    // ✅ Commit transaction immediately so database locks are released in milliseconds
     await session.commitTransaction();
     session.endSession();
 
+    const availableVehicleTypes = [];
+
+    if (activePricing.hourly?.twoWheeler?.slabs?.length > 0 ||
+        activePricing.day?.twoWheeler ||
+        activePricing.pass?.weekly?.twoWheeler) {
+      availableVehicleTypes.push("twoWheeler");
+    }
+
+    if (activePricing.hourly?.fourWheeler?.slabs?.length > 0 ||
+        activePricing.day?.fourWheeler ||
+        activePricing.pass?.weekly?.fourWheeler) {
+      availableVehicleTypes.push("fourWheeler");
+    }
+
+    if (activePricing.hourly?.heavyWheeler?.slabs?.length > 0 ||
+        activePricing.day?.heavyWheeler ||
+        activePricing.pass?.weekly?.heavyWheeler) {
+      availableVehicleTypes.push("heavyWheeler");
+    }
+
+    parkingSpace.availableVehicleTypes = availableVehicleTypes;
+
+    // ⚡ Asynchronous non-blocking push notification (never blocks client response)
+    setImmediate(() => {
+      sendNotificationToUser(
+        booking,
+        "Booking Created",
+        "Your parking is booked. Pay now to avoid cancellation."
+      ).catch((notifErr) => {
+        console.error('[createBooking] Background notification error:', notifErr?.message || notifErr);
+      });
+    });
+
+    // ⚡ Asynchronous socket emits after transaction has committed
+    if (global.io) {
+      setImmediate(async () => {
+        try {
+          const populated = await Booking.findById(booking._id)
+            .populate('parkingSpace')
+            .populate('user', 'name email');
+          if (populated) {
+            global.io.emit('booking-created', { booking: populated });
+            if (booking.providerId) {
+              global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
+                booking: populated,
+                type: "created"
+              });
+            }
+          }
+        } catch (emitErr) {
+          console.warn('[createBooking] emit error', emitErr);
+        }
+      });
+    }
+
     if (booking.isPass) {
-  return res.status(201).json({
-    message: "Pass booking created",
-    passCode: booking.passCode,
-    validTill: booking.passEnd,
-    booking,
-    availableVehicleTypes
-  });
-}
+      return res.status(201).json({
+        message: "Pass booking created",
+        passCode: booking.passCode,
+        validTill: booking.passEnd,
+        booking,
+        availableVehicleTypes
+      });
+    }
 
     return res.status(201).json({ message: 'Booking created and auto-accepted; proceed to payment', booking, availableVehicleTypes });
   } catch (error) {

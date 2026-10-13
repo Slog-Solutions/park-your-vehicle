@@ -19,6 +19,7 @@ class OneSignalService {
             'Content-Type': 'application/json',
             Authorization: `Basic ${process.env.ONESIGNAL_API_KEY}`,
           },
+          timeout: 4000,
         }
       );
 
