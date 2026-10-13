@@ -22,16 +22,29 @@ export const sendNotificationToUser = async (booking, title, body) => {
 
     if (!tokens.length) return;
 
-    for (const token of tokens) {
-      try {
-        await NotificationService.sendToDevice(token, title, body);
-      } catch (err) {
-        if (err.code === 'messaging/registration-token-not-registered') {
-          console.warn(`Invalid token removed: ${token}`);
-          await UserToken.deleteOne({ token });
-        } else {
-          console.error('FCM error:', err);
+    // Send to all tokens in a single multicast batch call instead of serial loop
+    const res = await NotificationService.sendToMultiple(tokens, title, body);
+
+    // Automatically purge dead/invalid tokens from DB so they never slow down future notifications
+    if (res && Array.isArray(res.responses)) {
+      const deadTokens = [];
+      res.responses.forEach((resp, idx) => {
+        if (!resp.success) {
+          const code = resp.error?.code || resp.error?.message;
+          if (
+            code === 'messaging/registration-token-not-registered' ||
+            code === 'messaging/mismatched-credential' ||
+            code === 'messaging/invalid-argument' ||
+            code === 'messaging/invalid-registration-token'
+          ) {
+            deadTokens.push(tokens[idx]);
+          }
         }
+      });
+
+      if (deadTokens.length > 0) {
+        console.warn(`[NotificationHelper] Purging ${deadTokens.length} dead token(s) for user ${userId}`);
+        await UserToken.deleteMany({ token: { $in: deadTokens } }).catch(() => {});
       }
     }
   } catch (err) {

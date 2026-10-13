@@ -245,10 +245,13 @@ export async function calculateBookingBreakdown({
   isOverdue = false,
   customBaseRate = null,
   vendorType: paramVendorType = null,
+  parkingSpace: preloadedParking = null,
 }) {
-  // 1. Load parking space for base rate calculation (if parkingSpaceId provided)
-  let parking = null;
-  if (parkingSpaceId) {
+  // 1. Load parking space for base rate calculation (if parkingSpaceId provided and not already preloaded)
+  let parking = preloadedParking
+    ? (typeof preloadedParking.toObject === 'function' ? preloadedParking.toObject() : preloadedParking)
+    : null;
+  if (!parking && parkingSpaceId) {
     parking = await ParkingSpace.findById(parkingSpaceId).lean();
   }
   if (!parking && customBaseRate == null) {
