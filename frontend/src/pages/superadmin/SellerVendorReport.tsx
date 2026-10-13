@@ -1,6 +1,7 @@
 // frontend/src/pages/superadmin/SellerVendorReport.tsx
 import React, { useState, useCallback, useMemo } from 'react';
 import { Building, CircleDollarSign, ChartNoAxesCombined, HandCoins, HeartHandshake, RotateCwFadingClock, Undo2, ChartArea } from 'lucide-react';
+import { FaArrowLeft, FaDownload } from 'react-icons/fa';
 import api from '../../utils/api';
 import PageHeader from '../../components/superadmin/common/PageHeader';
 import StatsCard, { KPIGrid } from '../../components/superadmin/common/StatsCard';
@@ -1105,8 +1106,8 @@ const SellerVendorReport: React.FC = () => {
             let date: Date;
             if (typeof item.createdAt === 'string') {
               date = new Date(item.createdAt);
-            } else if (item.createdAt instanceof Date) {
-              date = item.createdAt;
+            } else if ((item.createdAt as unknown) instanceof Date) {
+              date = item.createdAt as Date;
             } else {
               console.warn('Unknown createdAt type:', typeof item.createdAt, item.createdAt);
               return '-';
