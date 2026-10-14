@@ -5,6 +5,7 @@ import {
   updateTicketStatus,
   assignAgent as assign,
   getOpenTickets,
+  getAllTickets,
   getSellerTickets as fetchSellerTickets,
   getCaptainTickets as fetchCaptainTickets,
 } from "../services/ticket.service.js";
@@ -147,6 +148,15 @@ export const createTicket = async (req, res) => {
 
   const io = req.app.get("io");
   if (io) {
+    // Notify the SuperAdmin Support Workspace in real time
+    io.to("support-admin").emit("new_buyer_ticket", {
+      ticketId: ticket._id.toString(),
+      buyerName: ticket.userName,
+      subject: ticket.subject,
+      category: ticket.category,
+      createdAt: ticket.createdAt,
+    });
+
     if (sellerInfo) {
       io.to(`seller-${sellerInfo.sellerId}`).emit("new_buyer_ticket", {
         ticketId: ticket._id.toString(),
@@ -224,8 +234,10 @@ export const updateStatus = async (req, res) => {
     };
 
     io.to(`ticket_${req.params.ticketId}`).emit("ticket_status_change", payload);
+    io.to("support-admin").emit("ticket_status_change", payload);
     if (status === "closed" || status === "resolved") {
       io.to(`ticket_${req.params.ticketId}`).emit("ticket_closed", payload);
+      io.to("support-admin").emit("ticket_closed", payload);
     }
 
     if (ticket.userId) {
@@ -271,17 +283,23 @@ export const assignAgent = async (req, res) => {
 };
 
 export const getAgentQueue = async (req, res) => {
-  if (req.user?.role !== "agent" && req.user?.role !== "admin") {
+  if (req.user?.role !== "agent" && req.user?.role !== "admin" && !req.user?.isSuperAdmin && !req.user?.isAdmin) {
     return res.status(403).json({ error: "Agents only" });
   }
-  const { page = 1, limit = 20 } = req.query;
-  const tickets = await getOpenTickets({ page: +page, limit: +limit });
+  const { status, page = 1, limit = 50 } = req.query;
+  const tickets = await getOpenTickets({ status, page: +page, limit: +limit });
   res.json({ success: true, ...tickets });
 };
 
 // Seller sees tickets from their buyers (where metadata.sellerId matches)
+// SuperAdmin and Platform Admins see all tickets across the platform
 export const getSellerQueue = async (req, res) => {
-  const { status, page = 1, limit = 20 } = req.query;
+  const { status, page = 1, limit = 50 } = req.query;
+  const isSuperAdminOrAdmin = !!(req.user?.isSuperAdmin || req.user?.isAdmin || req.user?.role === "admin" || req.user?.role === "agent");
+  if (isSuperAdminOrAdmin) {
+    const tickets = await getAllTickets({ status, page: +page, limit: +limit });
+    return res.json({ success: true, ...tickets });
+  }
   const sellerId = (req.user?._id || req.user?.id)?.toString();
   const tickets = await fetchSellerTickets(sellerId, { status, page: +page, limit: +limit });
   res.json({ success: true, ...tickets });

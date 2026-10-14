@@ -36,6 +36,20 @@ import {
   MdCreditCard,
   MdOutlineAssignmentReturn,
   MdOutlineDescription,
+  MdAccessTime,
+  MdDirectionsCar,
+  MdSpeed,
+  MdVerified,
+  MdInfoOutline,
+  MdOutlineWarning,
+  MdArrowForward,
+  MdSchedule,
+  MdLocationOn,
+  MdPhone,
+  MdEmail,
+  MdShield,
+  MdTimer,
+  MdSwapHoriz,
 } from "react-icons/md";
 
 // Enterprise Common Component System
@@ -93,6 +107,32 @@ interface PaymentRecord {
   completedAt?: string;
   cancelledAt?: string;
   cancelReason?: string;
+  cancelledBy?: string;
+  startTime?: string;
+  endTime?: string;
+  sessionEndAt?: string;
+  vehicleType?: string;
+  vehicleModel?: string;
+  customerName?: string;
+  pricePerHour?: number;
+  basePrice?: number;
+  durationType?: string;
+  isPass?: boolean;
+  passType?: string;
+  bookingType?: string;
+  financialBreakdown?: {
+    parkingRevenue?: number;
+    convenienceFee?: number;
+    handlingFee?: number;
+    bookingFee?: number;
+    customerPaid?: number;
+    platformCommission?: number;
+    vendorNetEarning?: number;
+    refundAmount?: number;
+    refundPercent?: number;
+    cancellationFeeRetained?: number;
+    refundReason?: string;
+  };
   refund?: {
     percent?: number;
     amount?: number;
@@ -108,9 +148,14 @@ interface PaymentRecord {
   parkingSpace?: {
     _id: string;
     title: string;
-    address?: string;
+    parkingId?: string;
+    address?: any;
     city?: string;
-    owner?: { _id: string; name: string; email?: string };
+    totalSpots?: number;
+    availableSpots?: number;
+    spaceType?: string;
+    pricePerHour?: number;
+    owner?: { _id: string; name: string; email?: string; phone?: string };
   };
 }
 
@@ -160,6 +205,232 @@ const formatAddress = (addr: any, city?: string): string => {
   }
   return String(addr);
 };
+
+const formatDateTime = (dateStr?: string | null): string => {
+  if (!dateStr) return "N/A";
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return "N/A";
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+};
+
+interface RefundEvaluation {
+  hoursBeforeStart: number | null;
+  advanceBookingHours: number | null;
+  ruleTitle: string;
+  ruleDescription: string;
+  matchedSlabId: "slab_0" | "slab_40" | "slab_60" | "slab_85";
+  appliedPercent: number;
+  refundAmount: number;
+  retainedAmount: number;
+  timingBadgeText: string;
+  timingBadgeColor: string;
+  isCancelled: boolean;
+  cancelActor: string;
+}
+
+const REFUND_SLAB_DEFS = [
+  {
+    id: "slab_0" as const,
+    label: "No-Show / < 2h",
+    sublabel: "< 2h or Post-Start",
+    percentRange: "0%",
+    nominalPercent: 0,
+    gradient: "from-rose-500 to-red-600",
+    bgLight: "bg-rose-50",
+    textDark: "text-rose-900",
+    borderColor: "border-rose-300",
+    meterOffset: "12.5%",
+  },
+  {
+    id: "slab_40" as const,
+    label: "Late Notice",
+    sublabel: "2h – 24h Before",
+    percentRange: "40%",
+    nominalPercent: 40,
+    gradient: "from-amber-400 to-orange-500",
+    bgLight: "bg-amber-50",
+    textDark: "text-amber-900",
+    borderColor: "border-amber-300",
+    meterOffset: "37.5%",
+  },
+  {
+    id: "slab_60" as const,
+    label: "Moderate Notice",
+    sublabel: "24h – 72h Before",
+    percentRange: "60%",
+    nominalPercent: 60,
+    gradient: "from-sky-400 to-blue-600",
+    bgLight: "bg-sky-50",
+    textDark: "text-sky-900",
+    borderColor: "border-sky-300",
+    meterOffset: "62.5%",
+  },
+  {
+    id: "slab_85" as const,
+    label: "Advance / Host Cancel",
+    sublabel: "> 72h or Host-Cancelled",
+    percentRange: "85% - 100%",
+    nominalPercent: 85,
+    gradient: "from-emerald-400 to-teal-600",
+    bgLight: "bg-emerald-50",
+    textDark: "text-emerald-900",
+    borderColor: "border-emerald-300",
+    meterOffset: "87.5%",
+  },
+];
+
+function evaluateRefundSlab(record: PaymentRecord): RefundEvaluation {
+  const isCancelled =
+    record.status === "cancelled" ||
+    record.paymentStatus === "refunded" ||
+    !!record.cancelledAt ||
+    !!record.refund?.refundRequestedAt;
+
+  const startTs = record.startTime ? new Date(record.startTime).getTime() : null;
+  const bookedTs = record.createdAt ? new Date(record.createdAt).getTime() : null;
+  const cancelTs = (record.cancelledAt || record.refund?.refundRequestedAt || record.refund?.processedAt)
+    ? new Date(record.cancelledAt || record.refund!.refundRequestedAt || record.refund!.processedAt!).getTime()
+    : null;
+
+  const advanceBookingHours = (startTs && bookedTs)
+    ? (startTs - bookedTs) / (1000 * 60 * 60)
+    : null;
+
+  const hoursBeforeStart = (startTs && cancelTs)
+    ? (startTs - cancelTs) / (1000 * 60 * 60)
+    : null;
+
+  const cancelReason = record.cancelReason || record.refund?.reason || "";
+  const isSellerCancel =
+    cancelReason === "seller_cancellation" ||
+    (record.cancelledBy && String(record.cancelledBy).toLowerCase().includes("seller"));
+  const isAdminCancel =
+    cancelReason === "admin_cancellation" ||
+    (record.cancelledBy && String(record.cancelledBy).toLowerCase().includes("admin"));
+  const isNoShow =
+    cancelReason === "no_show" || (hoursBeforeStart !== null && hoursBeforeStart < 0);
+
+  let cancelActor = "Customer (Self-Cancellation)";
+  if (isSellerCancel) cancelActor = "Parking Host / Seller";
+  else if (isAdminCancel) cancelActor = "Platform Super Admin";
+  else if (isNoShow) cancelActor = "System (Customer No-Show)";
+
+  const recordedPercent =
+    record.refund?.percent ?? record.financialBreakdown?.refundPercent;
+  const recordedAmount =
+    record.resolvedRefundAmount ??
+    record.refund?.amount ??
+    record.financialBreakdown?.refundAmount ??
+    0;
+  const totalPaid = record.netCustomerPaid ?? record.totalPrice ?? 0;
+
+  let matchedSlabId: RefundEvaluation["matchedSlabId"] = "slab_85";
+  let appliedPercent = 85;
+  let ruleTitle = "";
+  let ruleDescription = "";
+  let timingBadgeText = "";
+  let timingBadgeColor = "";
+
+  if (isSellerCancel || isAdminCancel) {
+    matchedSlabId = "slab_85";
+    appliedPercent = 100;
+    ruleTitle = "Host / Admin Cancellation (100% Full Refund Guarantee)";
+    ruleDescription =
+      "Cancellation was initiated by the parking space host or an administrator. Under platform terms, the customer receives a 100% full refund with zero cancellation penalty.";
+    timingBadgeText = "Host/Admin Cancelled • 100% Refund Protected";
+    timingBadgeColor = "bg-purple-100 text-purple-800 border-purple-200";
+  } else if (isNoShow) {
+    matchedSlabId = "slab_0";
+    appliedPercent = 0;
+    ruleTitle = "No-Show & Post-Start Policy (0% Refund)";
+    ruleDescription =
+      "The reservation was cancelled after the scheduled parking start time or recorded as a No-Show. The parking space was reserved exclusively and is non-refundable.";
+    timingBadgeText =
+      hoursBeforeStart !== null
+        ? `${Math.abs(hoursBeforeStart).toFixed(1)}h Post-Start (No-Show)`
+        : "No-Show Policy Triggered";
+    timingBadgeColor = "bg-rose-100 text-rose-800 border-rose-200";
+  } else if (hoursBeforeStart !== null && hoursBeforeStart < 2) {
+    matchedSlabId = "slab_0";
+    appliedPercent = recordedPercent !== undefined ? recordedPercent : 0;
+    ruleTitle = "Last-Minute Cancellation Tier (< 2h Before Start)";
+    ruleDescription =
+      "Cancellation occurred less than 2 hours before the scheduled parking slot. Falls into the last-minute non-refundable window to protect host availability.";
+    timingBadgeText = `${hoursBeforeStart.toFixed(1)}h Before Start (< 2h Window)`;
+    timingBadgeColor = "bg-rose-100 text-rose-800 border-rose-200";
+  } else if (hoursBeforeStart !== null && hoursBeforeStart < 24) {
+    matchedSlabId = "slab_40";
+    appliedPercent = recordedPercent !== undefined ? recordedPercent : 40;
+    ruleTitle = "Late Notice Tier (2h to 24h Before Start)";
+    ruleDescription =
+      "Cancelled between 2 and 24 hours prior to parking commencement. 40% parking fee refund is credited; convenience & platform retain fee applied.";
+    timingBadgeText = `${hoursBeforeStart.toFixed(1)}h Before Start (2h–24h Window)`;
+    timingBadgeColor = "bg-amber-100 text-amber-800 border-amber-200";
+  } else if (hoursBeforeStart !== null && hoursBeforeStart < 72) {
+    matchedSlabId = "slab_60";
+    appliedPercent = recordedPercent !== undefined ? recordedPercent : 60;
+    ruleTitle = "Moderate Advance Tier (24h to 72h Before Start)";
+    ruleDescription =
+      "Cancelled between 1 and 3 days before the scheduled slot. 60% refund tier applies on parking fee components.";
+    timingBadgeText = `${hoursBeforeStart.toFixed(1)}h Before Start (24h–72h Window)`;
+    timingBadgeColor = "bg-sky-100 text-sky-800 border-sky-200";
+  } else if (hoursBeforeStart !== null && hoursBeforeStart >= 72) {
+    matchedSlabId = "slab_85";
+    appliedPercent = recordedPercent !== undefined ? recordedPercent : 85;
+    ruleTitle = "Early Advance Notice Tier (> 72h Before Start)";
+    ruleDescription =
+      "Cancelled more than 3 days ahead of the scheduled slot. Eligible for maximum advance refund tier (85% to 100%).";
+    timingBadgeText = `${hoursBeforeStart.toFixed(1)}h Before Start (> 72h Notice)`;
+    timingBadgeColor = "bg-emerald-100 text-emerald-800 border-emerald-200";
+  } else {
+    if (recordedPercent !== undefined) {
+      appliedPercent = recordedPercent;
+      if (appliedPercent >= 80) matchedSlabId = "slab_85";
+      else if (appliedPercent >= 50) matchedSlabId = "slab_60";
+      else if (appliedPercent > 0) matchedSlabId = "slab_40";
+      else matchedSlabId = "slab_0";
+    }
+    ruleTitle = isCancelled
+      ? "Recorded Platform Refund Policy"
+      : "Active Booking • Policy Simulation";
+    ruleDescription = isCancelled
+      ? "Refund processed under platform cancellation guidelines."
+      : "Booking is currently active. The meter below illustrates which refund slab applies if cancelled now.";
+    timingBadgeText =
+      advanceBookingHours !== null
+        ? `Booked ${advanceBookingHours.toFixed(1)}h in advance`
+        : "Standard Booking Window";
+    timingBadgeColor = "bg-gray-100 text-gray-800 border-gray-200";
+  }
+
+  const finalRefundAmount =
+    recordedAmount > 0
+      ? recordedAmount
+      : totalPaid * (appliedPercent / 100);
+  const retainedAmount = Math.max(0, totalPaid - finalRefundAmount);
+
+  return {
+    hoursBeforeStart,
+    advanceBookingHours,
+    ruleTitle,
+    ruleDescription,
+    matchedSlabId,
+    appliedPercent,
+    refundAmount: finalRefundAmount,
+    retainedAmount,
+    timingBadgeText,
+    timingBadgeColor,
+    isCancelled,
+    cancelActor,
+  };
+}
 
 export default function PaymentDetail() {
   // Navigation Tabs inside Payment Console
@@ -1649,6 +1920,7 @@ export default function PaymentDetail() {
       <DetailDrawer
         isOpen={!!selectedRecord}
         onClose={() => setSelectedRecord(null)}
+        width="full"
         title={`Transaction #${selectedRecord?._id.slice(-8).toUpperCase()}`}
         subtitle={`Booking placed on ${
           selectedRecord ? new Date(selectedRecord.createdAt).toLocaleString() : "-"
@@ -1663,7 +1935,7 @@ export default function PaymentDetail() {
         }
         tabs={[
           { id: "summary", label: "Financial Summary" },
-          { id: "buyer", label: "Buyer & Parking Info" },
+          { id: "buyer", label: "Buyer, Parking & Refund Rules" },
           { id: "gateway", label: "Gateway & Webhooks" },
           { id: "timeline", label: "Audit Timeline" },
         ]}
@@ -1808,51 +2080,438 @@ export default function PaymentDetail() {
               </div>
             )}
 
-            {/* Tab 2: Buyer & Parking Info */}
-            {drawerTab === "buyer" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-4 rounded-2xl border border-gray-200 space-y-2">
-                  <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider">
-                    Buyer / Customer Details
-                  </h4>
-                  <div className="text-sm font-bold text-gray-800">
-                    {selectedRecord.user?.name || "Guest Customer"}
-                  </div>
-                  <div className="text-xs text-gray-600">
-                    Email: {selectedRecord.user?.email || "N/A"}
-                  </div>
-                  <div className="text-xs text-gray-600">
-                    Phone: {selectedRecord.contactNumber || selectedRecord.user?.phone || "N/A"}
-                  </div>
-                  <div className="text-xs text-gray-600">
-                    Vehicle:{" "}
-                    <span className="font-mono font-bold text-purple-600">
-                      {selectedRecord.vehicleNumber || "Not specified"}
-                    </span>
-                  </div>
-                </div>
+            {/* Tab 2: Buyer & Parking Info (with Complete Booking Details & Refund Slab Meter) */}
+            {drawerTab === "buyer" && selectedRecord && (() => {
+              const refundEval = evaluateRefundSlab(selectedRecord);
+              const activeSlabIndex = REFUND_SLAB_DEFS.findIndex((s) => s.id === refundEval.matchedSlabId);
 
-                <div className="p-4 rounded-2xl border border-gray-200 space-y-2">
-                  <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider">
-                    Parking Facility Info
-                  </h4>
-                  <div className="text-sm font-bold text-gray-800">
-                    {selectedRecord.parkingSpace?.title || "Parking Facility"}
+              // Duration in hours
+              let durationHoursDisplay = "Hourly";
+              if (selectedRecord.startTime && selectedRecord.endTime) {
+                const diffMs = new Date(selectedRecord.endTime).getTime() - new Date(selectedRecord.startTime).getTime();
+                if (diffMs > 0) {
+                  const hrs = diffMs / (1000 * 60 * 60);
+                  durationHoursDisplay = `${hrs >= 24 ? (hrs / 24).toFixed(1) + " Days" : hrs.toFixed(1) + " Hours"} (${selectedRecord.durationType || "Hourly"})`;
+                }
+              }
+
+              return (
+                <div className="space-y-6">
+                  {/* Top Status & Timing Badge Banner */}
+                  <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-lg flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300 text-xl font-bold">
+                        <MdSpeed />
+                      </div>
+                      <div>
+                        <div className="text-xs uppercase tracking-wider text-indigo-300 font-semibold">
+                          Cancellation & Booking Operations
+                        </div>
+                        <div className="text-sm font-bold text-white flex items-center gap-2">
+                          <span>Booking ID: #{selectedRecord._id.slice(-8).toUpperCase()}</span>
+                          <span className="text-gray-400">•</span>
+                          <span className="text-emerald-400 font-semibold">{selectedRecord.status || "Confirmed"}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <div className={`px-3 py-1.5 rounded-xl border text-xs font-bold ${refundEval.timingBadgeColor}`}>
+                        ⏱️ {refundEval.timingBadgeText}
+                      </div>
+                      <div className="px-3 py-1.5 rounded-xl bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-xs font-bold flex items-center gap-1.5">
+                        <MdVerified className="text-emerald-400" />
+                        <span>Slab: {refundEval.appliedPercent}% Refund</span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-xs text-gray-600">
-                    Address:{" "}
-                    {formatAddress(
-                      selectedRecord.parkingSpace?.address,
-                      selectedRecord.parkingSpace?.city
-                    )}
+
+                  {/* Section 1: Buyer & Vehicle Dossier + Parking Space & Host Card */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Buyer & Customer Dossier */}
+                    <div className="p-5 rounded-2xl border border-gray-200 bg-white shadow-sm space-y-3">
+                      <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
+                        <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
+                          <MdPerson className="text-base text-indigo-600" />
+                          <span>Buyer & Customer Details</span>
+                        </h4>
+                        <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-bold uppercase tracking-wide">
+                          {selectedRecord.bookingType || "App Buyer"}
+                        </span>
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="flex justify-between items-baseline">
+                          <span className="text-xs text-gray-500">Customer Name:</span>
+                          <span className="text-sm font-bold text-gray-900">
+                            {selectedRecord.user?.name || selectedRecord.customerName || "Guest Customer"}
+                          </span>
+                        </div>
+
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="text-gray-500">Email Address:</span>
+                          <span className="font-medium text-gray-800 flex items-center gap-1">
+                            <MdEmail className="text-gray-400" />
+                            {selectedRecord.user?.email || "N/A"}
+                          </span>
+                        </div>
+
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="text-gray-500">Contact Number:</span>
+                          <span className="font-medium text-gray-800 flex items-center gap-1">
+                            <MdPhone className="text-emerald-600" />
+                            {selectedRecord.contactNumber || selectedRecord.user?.phone || "N/A"}
+                          </span>
+                        </div>
+
+                        {/* License Plate Graphic Display */}
+                        <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
+                          <span className="text-xs text-gray-500">Vehicle Registered:</span>
+                          <div className="inline-flex items-center rounded-md border-2 border-slate-800 bg-amber-50 px-2.5 py-0.5 shadow-xs font-mono font-black text-xs text-slate-900 tracking-wider">
+                            <span className="text-[9px] text-blue-800 font-bold mr-1.5 border-r border-slate-400 pr-1">IND</span>
+                            {selectedRecord.vehicleNumber || "NOT SPECIFIED"}
+                          </div>
+                        </div>
+
+                        {(selectedRecord.vehicleType || selectedRecord.vehicleModel) && (
+                          <div className="flex justify-between text-xs text-gray-500">
+                            <span>Vehicle Specs:</span>
+                            <span className="text-gray-800 font-medium">
+                              {selectedRecord.vehicleType ? `${selectedRecord.vehicleType.toUpperCase()} • ` : ""}
+                              {selectedRecord.vehicleModel || "Standard Model"}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Parking Space & Host Card */}
+                    <div className="p-5 rounded-2xl border border-gray-200 bg-white shadow-sm space-y-3">
+                      <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
+                        <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
+                          <MdLocalParking className="text-base text-emerald-600" />
+                          <span>Parking Facility & Host</span>
+                        </h4>
+                        {selectedRecord.parkingSpace?.parkingId && (
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-mono font-bold">
+                            {selectedRecord.parkingSpace.parkingId}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="flex justify-between items-baseline">
+                          <span className="text-xs text-gray-500">Facility Name:</span>
+                          <span className="text-sm font-bold text-gray-900">
+                            {selectedRecord.parkingSpace?.title || "Parking Facility"}
+                          </span>
+                        </div>
+
+                        <div className="flex justify-between items-start text-xs">
+                          <span className="text-gray-500 shrink-0 mr-2">Address:</span>
+                          <span className="text-right text-gray-800 font-medium line-clamp-2">
+                            {formatAddress(selectedRecord.parkingSpace?.address, selectedRecord.parkingSpace?.city)}
+                          </span>
+                        </div>
+
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="text-gray-500">Space Host / Partner:</span>
+                          <span className="text-gray-800 font-semibold">
+                            {selectedRecord.parkingSpace?.owner?.name || "Direct Platform Partner"}
+                          </span>
+                        </div>
+
+                        {selectedRecord.parkingSpace?.owner?.phone && (
+                          <div className="flex justify-between items-center text-xs">
+                            <span className="text-gray-500">Host Phone:</span>
+                            <span className="text-gray-800 font-medium flex items-center gap-1">
+                              <MdPhone className="text-gray-400" />
+                              {selectedRecord.parkingSpace.owner.phone}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs">
+                          <span className="text-gray-500">Capacity & Rate:</span>
+                          <span className="font-semibold text-emerald-700">
+                            ₹{selectedRecord.pricePerHour || selectedRecord.parkingSpace?.pricePerHour || selectedRecord.basePrice || "0"}/hr
+                            {selectedRecord.parkingSpace?.totalSpots ? ` • ${selectedRecord.parkingSpace.totalSpots} Total Spots` : ""}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-xs text-gray-600">
-                    Owner Name:{" "}
-                    {selectedRecord.parkingSpace?.owner?.name || "Direct Partner"}
+
+                  {/* Section 2: Booking Timing Breakdown ("from when to when") */}
+                  <div className="p-5 rounded-2xl border border-indigo-100 bg-indigo-50/30 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-bold text-indigo-950 uppercase tracking-wider flex items-center gap-2">
+                        <MdDateRange className="text-base text-indigo-600" />
+                        <span>Booking Schedule & Reserved Duration ("From When to When")</span>
+                      </h4>
+                      <span className="text-xs font-bold text-indigo-700 bg-white px-2.5 py-1 rounded-lg border border-indigo-200 shadow-2xs">
+                        {durationHoursDisplay}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      {/* Scheduled Start Time */}
+                      <div className="p-3.5 rounded-xl bg-white border border-indigo-100 shadow-2xs space-y-1">
+                        <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wide flex items-center gap-1">
+                          <MdSchedule className="text-emerald-600" />
+                          <span>Reserved Start (From)</span>
+                        </div>
+                        <div className="text-xs font-bold text-gray-900">
+                          {formatDateTime(selectedRecord.startTime || selectedRecord.createdAt)}
+                        </div>
+                        <div className="text-[10px] text-gray-400">Scheduled entry time</div>
+                      </div>
+
+                      {/* Scheduled End Time */}
+                      <div className="p-3.5 rounded-xl bg-white border border-indigo-100 shadow-2xs space-y-1">
+                        <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wide flex items-center gap-1">
+                          <MdSchedule className="text-rose-600" />
+                          <span>Reserved End (To)</span>
+                        </div>
+                        <div className="text-xs font-bold text-gray-900">
+                          {formatDateTime(selectedRecord.endTime || selectedRecord.sessionEndAt)}
+                        </div>
+                        <div className="text-[10px] text-gray-400">Scheduled exit expiry</div>
+                      </div>
+
+                      {/* Actual Physical Check-In */}
+                      <div className="p-3.5 rounded-xl bg-white border border-indigo-100 shadow-2xs space-y-1">
+                        <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wide flex items-center gap-1">
+                          <MdCheckCircle className="text-indigo-600" />
+                          <span>Actual Vehicle Check-In</span>
+                        </div>
+                        <div className="text-xs font-bold text-gray-900">
+                          {selectedRecord.startedAt ? formatDateTime(selectedRecord.startedAt) : "Not Checked In"}
+                        </div>
+                        <div className="text-[10px] text-gray-400">Gate sensor / OTP check-in</div>
+                      </div>
+
+                      {/* Actual Physical Check-Out */}
+                      <div className="p-3.5 rounded-xl bg-white border border-indigo-100 shadow-2xs space-y-1">
+                        <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wide flex items-center gap-1">
+                          <MdOutlineHistory className="text-indigo-600" />
+                          <span>Actual Vehicle Exit</span>
+                        </div>
+                        <div className="text-xs font-bold text-gray-900">
+                          {selectedRecord.completedAt ? formatDateTime(selectedRecord.completedAt) : "Pending / Active"}
+                        </div>
+                        <div className="text-[10px] text-gray-400">Gate sensor / OTP checkout</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section 3: Timing Delta Before Parking Start */}
+                  <div className="p-4 rounded-2xl border border-gray-200 bg-slate-50 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-sm">
+                          <MdTimer />
+                        </div>
+                        <div>
+                          <span className="text-xs font-bold text-gray-800">Booking & Cancellation Lead Times</span>
+                          <span className="text-xs text-gray-500 block">How much time before the parking slot was booked & cancelled</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {refundEval.advanceBookingHours !== null && (
+                          <span className="px-2.5 py-1 rounded-lg bg-blue-100/70 text-blue-800 text-xs font-semibold">
+                            Booked {refundEval.advanceBookingHours.toFixed(1)}h ahead
+                          </span>
+                        )}
+                        {refundEval.hoursBeforeStart !== null && (
+                          <span className={`px-2.5 py-1 rounded-lg border text-xs font-bold ${refundEval.timingBadgeColor}`}>
+                            {refundEval.hoursBeforeStart >= 0
+                              ? `Cancelled ${refundEval.hoursBeforeStart.toFixed(1)}h before start`
+                              : `Cancelled ${Math.abs(refundEval.hoursBeforeStart).toFixed(1)}h after start (No-Show)`}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
+                      <div className="p-3 rounded-xl bg-white border border-gray-200">
+                        <span className="text-gray-500 block text-[11px]">Booking Placed At:</span>
+                        <span className="font-bold text-gray-800">{formatDateTime(selectedRecord.createdAt)}</span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-white border border-gray-200">
+                        <span className="text-gray-500 block text-[11px]">Cancellation Recorded:</span>
+                        <span className="font-bold text-gray-800">
+                          {formatDateTime(selectedRecord.cancelledAt || selectedRecord.refund?.refundRequestedAt || selectedRecord.refund?.processedAt) || "Not Cancelled"}
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-white border border-gray-200">
+                        <span className="text-gray-500 block text-[11px]">Cancellation Initiator:</span>
+                        <span className="font-bold text-indigo-700">{refundEval.cancelActor}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section 4: Visual Refund Slab Meter & Rules Engine */}
+                  <div className="p-6 rounded-3xl border-2 border-indigo-200/80 bg-gradient-to-b from-white via-indigo-50/20 to-slate-50 shadow-md space-y-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4">
+                      <div>
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold uppercase tracking-wider mb-1">
+                          <MdSpeed className="text-base" />
+                          <span>Platform Policy Rules Engine</span>
+                        </div>
+                        <h3 className="text-base font-black text-gray-900 tracking-tight">
+                          Refund Slab Evaluation & Meter
+                        </h3>
+                        <p className="text-xs text-gray-500">
+                          Visual gauge indicating which policy refund slab this booking triggered and the financial apportionment.
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-gray-500 font-semibold">Matched Tier:</span>
+                        <span className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-mono font-black text-sm shadow-sm">
+                          {refundEval.appliedPercent}% REFUND SLAB
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* THE REFUND SLAB GAUGE / METER */}
+                    <div className="space-y-3 pt-2">
+                      {/* Active Slab Pointer Callout */}
+                      <div className="relative h-9 flex items-center">
+                        <div
+                          className="absolute transition-all duration-500 ease-out flex flex-col items-center -translate-x-1/2"
+                          style={{
+                            left: REFUND_SLAB_DEFS[activeSlabIndex >= 0 ? activeSlabIndex : 3]?.meterOffset || "50%",
+                          }}
+                        >
+                          <div className="px-3 py-1 rounded-lg bg-gray-900 text-white text-[11px] font-black uppercase tracking-wider shadow-lg flex items-center gap-1.5 animate-bounce">
+                            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block"></span>
+                            <span>ACTIVE SLAB: {refundEval.appliedPercent}%</span>
+                          </div>
+                          <div className="w-0 h-0 border-x-4 border-x-transparent border-t-6 border-t-gray-900"></div>
+                        </div>
+                      </div>
+
+                      {/* Horizontal Gradient Multi-Segment Track */}
+                      <div className="grid grid-cols-4 gap-2 p-1.5 bg-gray-100/90 rounded-2xl border border-gray-200">
+                        {REFUND_SLAB_DEFS.map((slab, idx) => {
+                          const isActive = idx === activeSlabIndex;
+                          return (
+                            <div
+                              key={slab.id}
+                              className={`relative rounded-xl p-3 transition-all duration-300 flex flex-col items-center justify-center text-center ${
+                                isActive
+                                  ? `bg-gradient-to-br ${slab.gradient} text-white shadow-md ring-4 ring-indigo-400/40 scale-102 z-10`
+                                  : "bg-white text-gray-600 opacity-60 hover:opacity-85 border border-gray-200"
+                              }`}
+                            >
+                              <div className="text-[10px] font-black uppercase tracking-wider mb-0.5 opacity-90">
+                                {slab.label}
+                              </div>
+                              <div className={`text-base font-black ${isActive ? "text-white" : "text-gray-900"}`}>
+                                {slab.percentRange}
+                              </div>
+                              <div className="text-[10px] opacity-80 mt-0.5 leading-tight">
+                                {slab.sublabel}
+                              </div>
+                              {isActive && (
+                                <div className="absolute -top-2.5 right-2 px-1.5 py-0.5 rounded-full bg-white text-gray-900 text-[9px] font-black shadow-xs flex items-center gap-0.5">
+                                  <MdCheckCircle className="text-emerald-600" />
+                                  <span>MATCHED</span>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Scale Marker Ticks */}
+                      <div className="flex justify-between px-3 text-[10px] font-mono text-gray-400 font-semibold">
+                        <span>0% (No-Show)</span>
+                        <span>24h Window (40%)</span>
+                        <span>72h Window (60%)</span>
+                        <span>&gt; 72h / Host Guarantee (100%)</span>
+                      </div>
+                    </div>
+
+                    {/* Matched Policy Rule Explanation Card */}
+                    <div className="p-4 rounded-2xl bg-white border border-gray-200 space-y-3 shadow-xs">
+                      <div className="flex items-start gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center shrink-0 text-base font-bold">
+                          <MdInfoOutline />
+                        </div>
+                        <div className="space-y-1">
+                          <h4 className="text-xs font-bold text-gray-900 flex items-center gap-2">
+                            <span>{refundEval.ruleTitle}</span>
+                            <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+                              Triggered Rule
+                            </span>
+                          </h4>
+                          <p className="text-xs text-gray-600 leading-relaxed">
+                            {refundEval.ruleDescription}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Financial Ledger Apportionment Breakdown */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-gray-100">
+                        <div className="p-2.5 rounded-xl bg-gray-50 border border-gray-100">
+                          <span className="text-[10px] text-gray-400 block font-semibold uppercase">Total Customer Paid</span>
+                          <span className="text-sm font-bold text-gray-900">
+                            ₹{(selectedRecord.netCustomerPaid ?? selectedRecord.totalPrice ?? 0).toFixed(2)}
+                          </span>
+                        </div>
+
+                        <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100">
+                          <span className="text-[10px] text-emerald-600 block font-semibold uppercase">Refund Amount ({refundEval.appliedPercent}%)</span>
+                          <span className="text-sm font-bold text-emerald-700">
+                            ₹{refundEval.refundAmount.toFixed(2)}
+                          </span>
+                        </div>
+
+                        <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-100">
+                          <span className="text-[10px] text-amber-600 block font-semibold uppercase">Platform / Retained Fee</span>
+                          <span className="text-sm font-bold text-amber-700">
+                            ₹{refundEval.retainedAmount.toFixed(2)}
+                          </span>
+                        </div>
+
+                        <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-100">
+                          <span className="text-[10px] text-blue-600 block font-semibold uppercase">Refund Status</span>
+                          <span className="text-sm font-bold text-blue-700 uppercase">
+                            {selectedRecord.refund?.status || (selectedRecord.paymentStatus === "refunded" ? "PROCESSED" : "PENDING")}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Razorpay Refund ID & Notes if present */}
+                      {(selectedRecord.refund?.razorpayRefundId || selectedRecord.refund?.reason || selectedRecord.cancelReason) && (
+                        <div className="p-3 rounded-xl bg-slate-900 text-gray-300 font-mono text-[11px] space-y-1">
+                          {selectedRecord.refund?.razorpayRefundId && (
+                            <div className="flex justify-between">
+                              <span className="text-gray-400">Gateway Refund ID:</span>
+                              <span className="text-emerald-400 font-bold">{selectedRecord.refund.razorpayRefundId}</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between">
+                            <span className="text-gray-400">Policy Reason Code:</span>
+                            <span className="text-amber-400">{selectedRecord.refund?.reason || selectedRecord.cancelReason || "user_cancellation"}</span>
+                          </div>
+                          {selectedRecord.refund?.message && (
+                            <div className="flex justify-between">
+                              <span className="text-gray-400">Customer Explanation:</span>
+                              <span className="text-white italic">"{selectedRecord.refund.message}"</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Tab 3: Gateway & Webhooks */}
             {drawerTab === "gateway" && (

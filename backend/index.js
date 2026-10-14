@@ -409,6 +409,10 @@ io.on('connection', (socket) => {
     socket.join(`captain-${captainUserId}`);
   });
 
+  socket.on('join-support-admin', () => {
+    socket.join('support-admin');
+  });
+
   socket.on('join-kwik-bbps-order', (orderId) => {
     if (!orderId) return;
     socket.join(`kwik-bbps-order:${orderId}`);

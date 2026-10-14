@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 import { io, Socket } from "socket.io-client";
 import { ticketApi, chatApi } from "../../chatsupport/services/api";
 import type { Ticket, TicketStatus } from "../../chatsupport/services/api";
+import { useAuth } from "../../context/AuthContext";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -26,6 +27,7 @@ interface SellerTicket extends Ticket {
 interface Props {
   provider: { _id?: string; id?: string; name?: string } | null;
   darkMode?: boolean;
+  isAdmin?: boolean;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -148,9 +150,12 @@ function Bubble({ msg, sellerId, userId, outBg, outText, inBg, inText }: {
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
-export default function SellerChatSupport({ provider, darkMode }: Props) {
-  const sellerId = (provider?._id || provider?.id || "") as string;
-  const sellerName = provider?.name || "Seller";
+export default function SellerChatSupport({ provider, darkMode, isAdmin }: Props) {
+  const { user: authUser } = useAuth();
+  const effectiveUser = (provider?._id || provider?.id) ? provider : authUser;
+  const sellerId = (effectiveUser?._id || effectiveUser?.id || "") as string;
+  const sellerName = provider?.name || authUser?.name || "Support";
+  const isSuperAdmin = !!(isAdmin || authUser?.isSuperAdmin || authUser?.isAdmin || provider?.name === "SuperAdmin");
 
   const [tickets, setTickets] = useState<SellerTicket[]>([]);
   const [loadingTickets, setLoadingTickets] = useState(true);
@@ -192,20 +197,28 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
             sock.emit("join_ticket", { ticketId: t._id });
         });
       }
-    } catch { setTickets([]); }
-    finally { setLoadingTickets(false); }
+    } catch (err) {
+      console.error("[SellerChatSupport] Error loading tickets:", err);
+      setTickets([]);
+    } finally {
+      setLoadingTickets(false);
+    }
   }, []);
+
+  // ── Always trigger loadTickets on mount ────────────────────────────────────
+  useEffect(() => {
+    loadTickets();
+  }, [loadTickets]);
 
   // ── Socket ─────────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!sellerId) return;
     const token = localStorage.getItem("token");
     const SOCKET_URL = (import.meta as any).env?.VITE_SOCKET_URL || (import.meta as any).env?.VITE_BASE_URL || (typeof window !== 'undefined' ? window.location.origin : '');
 
     const sock = io(SOCKET_URL, {
       transports: ["websocket", "polling"],
       withCredentials: true,
-      auth: { userId: sellerId, name: sellerName, role: "seller", token: token || "" },
+      auth: { userId: sellerId || authUser?._id, name: sellerName, role: isSuperAdmin ? "admin" : "seller", token: token || "" },
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
@@ -213,7 +226,15 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
     socketRef.current = sock;
 
     sock.on("connect", () => {
-      sock.emit("join-seller", sellerId);
+      console.log("[SupportSocket] Connected, socket ID:", sock.id);
+      const uid = sellerId || authUser?._id;
+      if (uid) {
+        sock.emit("join-seller", uid);
+        sock.emit("join-user", uid);
+      }
+      if (isSuperAdmin) {
+        sock.emit("join-support-admin");
+      }
       if (activeTicketRef.current) {
         sock.emit("join_ticket", { ticketId: activeTicketRef.current });
       }
@@ -224,7 +245,10 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
       });
     });
 
-    sock.on("new_buyer_ticket", () => loadTickets());
+    sock.on("new_buyer_ticket", () => {
+      console.log("[SupportSocket] New ticket notification received");
+      loadTickets();
+    });
 
     const getTicketId = (msg: any) => {
       if (!msg) return "";
@@ -257,14 +281,23 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
       setBuyerTyping(isTyping);
     });
 
+    sock.on("ticket_status_change", ({ ticketId, status, ticket }: any) => {
+      if (!ticketId) return;
+      const newStatus = (status || ticket?.status) as TicketStatus;
+      if (newStatus === "closed" || newStatus === "resolved") {
+        setClosedIds(prev => new Set(prev).add(String(ticketId)));
+      }
+      setSelectedTicket(prev => (prev && String(prev._id) === String(ticketId) ? { ...prev, status: newStatus } : prev));
+      setTickets(prev => prev.map(t => String(t._id) === String(ticketId) ? { ...t, status: newStatus } : t));
+    });
+
     sock.on("ticket_closed", ({ ticketId }: { ticketId: string }) => {
       setClosedIds(prev => new Set(prev).add(ticketId));
       setSelectedTicket(prev => (prev && String(prev._id) === String(ticketId) ? { ...prev, status: "closed" as TicketStatus } : prev));
       setTickets(prev => prev.map(t => String(t._id) === String(ticketId) ? { ...t, status: "closed" as TicketStatus } : t));
     });
 
-    loadTickets();
-    const poll = setInterval(loadTickets, 10000);
+    const poll = setInterval(loadTickets, 15000);
 
     // ── Per-ticket message polling so buyer messages arrive without refresh ──
     let msgPollId: ReturnType<typeof setInterval> | null = null;
@@ -292,7 +325,7 @@ export default function SellerChatSupport({ provider, darkMode }: Props) {
       sock.disconnect();
       socketRef.current = null;
     };
-  }, [sellerId]);
+  }, [sellerId, sellerName, isSuperAdmin, loadTickets, authUser?._id]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, buyerTyping]);
 

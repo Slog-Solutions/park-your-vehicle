@@ -4,6 +4,7 @@ import { Ticket } from "../models/Ticket.js";
 const VALID_ROLES = ["buyer", "seller", "agent", "captain", "ai", "system"];
 
 const resolveRole = (user) => {
+  if (user?.isSuperAdmin || user?.isAdmin || user?.role === "admin") return "agent";
   // Captain users have isCaptain:true on the User model, not necessarily role:"captain"
   if (user?.isCaptain || user?.isCaptainHired) return "captain";
   const r = user?.role;
@@ -15,7 +16,7 @@ const isAllowed = async (ticket, user) => {
   if (!uid) return false;
 
   const owner        = ticket.userId?.toString() === uid;
-  const staff        = user?.role === "agent" || user?.role === "admin" || user?.isAdmin;
+  const staff        = user?.role === "agent" || user?.role === "admin" || user?.isAdmin || user?.isSuperAdmin;
   const linkedSeller = ticket?.metadata?.sellerId?.toString() === uid;
 
   // Captains (isCaptain:true on the User model) are area support workers.
@@ -76,6 +77,7 @@ export const sendMessage = async (req, res) => {
       const cleanMsg = sanitizeMsg(msgObj);
       if (!cleanMsg) return;
       io.to(`ticket_${ticketId}`).emit("new_message", { message: cleanMsg });
+      io.to("support-admin").emit("new_message", { message: cleanMsg });
       if (ticket.userId) {
         io.to(`user-${ticket.userId}`).emit("new_message", { message: cleanMsg });
       }
