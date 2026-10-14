@@ -10,8 +10,10 @@ import feature4 from '../assest/feature4.png';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { registerSchema, RegisterInput } from '../schemas';
+import { useTranslation } from 'react-i18next';
 
 export default function Register() {
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const { register: authRegister, googleLogin } = useAuth();
   const navigate = useNavigate();
@@ -120,21 +122,21 @@ export default function Register() {
               <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-rose-50 border border-rose-100 text-rose-600 shadow-sm">
                 <UserPlus className="h-7 w-7" />
               </div>
-              <h2 className="mt-4 text-3xl font-black tracking-tight text-slate-900">Create Account</h2>
-              <p className="mt-1.5 text-xs font-bold text-slate-500">Join today for easy parking bookings</p>
+              <h2 className="mt-4 text-3xl font-black tracking-tight text-slate-900">{t("auth.createAccount")}</h2>
+              <p className="mt-1.5 text-xs font-bold text-slate-500">{t("auth.createAccountSubtitle")}</p>
             </div>
 
             <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
               <div>
                 <label htmlFor="name" className="block text-xs font-black uppercase tracking-wider text-slate-700">
-                  Full Name
+                  {t("auth.fullNameLabel")}
                 </label>
                 <input
                   id="name"
                   type="text"
                   className="mt-1 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 transition-all"
                   {...register('name')}
-                  placeholder="John Doe"
+                  placeholder={t("auth.fullNamePlaceholder")}
                 />
                 {errors.name && (
                   <p className="mt-1 text-xs font-semibold text-rose-500">{errors.name.message}</p>
@@ -143,14 +145,14 @@ export default function Register() {
 
               <div>
                 <label htmlFor="email" className="block text-xs font-black uppercase tracking-wider text-slate-700">
-                  Email Address
+                  {t("auth.emailLabel")}
                 </label>
                 <input
                   id="email"
                   type="email"
                   className="mt-1 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 transition-all"
                   {...register('email')}
-                  placeholder="name@example.com"
+                  placeholder={t("auth.emailPlaceholder")}
                 />
                 {errors.email && (
                   <p className="mt-1 text-xs font-semibold text-rose-500">{errors.email.message}</p>
@@ -159,14 +161,14 @@ export default function Register() {
 
               <div>
                 <label htmlFor="password" className="block text-xs font-black uppercase tracking-wider text-slate-700">
-                  Password
+                  {t("auth.passwordLabel")}
                 </label>
                 <input
                   id="password"
                   type="password"
                   className="mt-1 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 transition-all"
                   {...register('password')}
-                  placeholder="Create a strong password"
+                  placeholder={t("auth.passwordPlaceholder")}
                 />
                 {errors.password && (
                   <p className="mt-1 text-xs font-semibold text-rose-500">{errors.password.message}</p>
@@ -175,14 +177,14 @@ export default function Register() {
 
               <div>
                 <label htmlFor="confirmPassword" className="block text-xs font-black uppercase tracking-wider text-slate-700">
-                  Confirm Password
+                  {t("auth.confirmPasswordLabel")}
                 </label>
                 <input
                   id="confirmPassword"
                   type="password"
                   className="mt-1 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 transition-all"
                   {...register('confirmPassword')}
-                  placeholder="Repeat your password"
+                  placeholder={t("auth.confirmPasswordPlaceholder")}
                 />
                 {errors.confirmPassword && (
                   <p className="mt-1 text-xs font-semibold text-rose-500">{errors.confirmPassword.message}</p>
@@ -194,7 +196,7 @@ export default function Register() {
                 disabled={loading}
                 className="w-full flex items-center justify-center gap-2 py-3 px-6 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-500 text-sm font-black text-white shadow-lg shadow-rose-600/30 hover:shadow-xl hover:shadow-rose-600/40 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 transition-all duration-200 mt-2"
               >
-                <span>{loading ? 'Creating Account...' : 'Create Account'}</span>
+                <span>{loading ? t("auth.creatingAccount") : t("auth.createAccountButton")}</span>
                 <ArrowRight size={16} />
               </button>
             </form>
@@ -204,7 +206,7 @@ export default function Register() {
                 <div className="w-full border-t border-slate-200" />
               </div>
               <div className="relative flex justify-center text-xs uppercase tracking-widest font-black text-slate-400">
-                <span className="bg-white px-3">Or continue with</span>
+                <span className="bg-white px-3">{t("auth.orContinueWith")}</span>
               </div>
             </div>
 
@@ -216,9 +218,9 @@ export default function Register() {
             </div>
 
             <p className="text-center text-xs font-bold text-slate-600 pt-2">
-              Already have an account?{' '}
+              {t("auth.alreadyHaveAccount")}{' '}
               <Link to="/login" className="font-black text-rose-600 hover:text-rose-500 transition-colors">
-                Sign in here
+                {t("auth.signInHere")}
               </Link>
             </p>
           </div>

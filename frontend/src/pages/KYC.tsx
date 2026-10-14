@@ -6,6 +6,7 @@ import LoadingScreen from './LoadingScreen';
 import SEO from '../components/SEO';
 import api from '../utils/api';
 import { kycDlSchema, kycDigilockerSchema } from '../schemas';
+import { useTranslation } from 'react-i18next';
 import {
   MdArrowBackIosNew,
   MdVerifiedUser,
@@ -16,6 +17,7 @@ import {
 } from 'react-icons/md';
 
 export default function KYC() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { user, refreshUser } = useAuth();
   const [kycStatus, setKycStatus] = useState<string | null>(null);
@@ -208,10 +210,10 @@ export default function KYC() {
 
             <div className="flex-1 min-w-0">
               <h1 className="text-white font-black text-[22px] leading-tight" style={{ letterSpacing: -0.4 }}>
-                {isUpdateMode ? 'Update KYC' : 'KYC Verification'}
+                {isUpdateMode ? t('profilePage.updateKyc', 'Update KYC') : t('kyc.title', 'KYC Verification')}
               </h1>
               <p className="text-[12px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,0.72)' }}>
-                {selectedMethod === 'drivingLicense' ? 'Driving License Method' : selectedMethod === 'digilocker' ? 'DigiLocker Method' : 'Verify your identity securely'}
+                {selectedMethod === 'drivingLicense' ? 'Driving License Method' : selectedMethod === 'digilocker' ? 'DigiLocker Method' : t('kyc.subtitle', 'Verify your identity securely')}
               </p>
             </div>
           </div>
@@ -226,7 +228,7 @@ export default function KYC() {
             >
               <MdVerifiedUser className="text-[52px]" style={{ color: '#16A34A' }} />
             </div>
-            <h3 className="text-[20px] font-black mb-2" style={{ color: '#1C1C2E' }}>KYC Approved</h3>
+            <h3 className="text-[20px] font-black mb-2" style={{ color: '#1C1C2E' }}>{t('kyc.verified', 'KYC Approved')}</h3>
             <p className="text-[13px] font-medium leading-relaxed mb-6 max-w-xs text-gray-500">
               Your identity has been verified. You can now access all booking and parking features.
             </p>
@@ -235,7 +237,7 @@ export default function KYC() {
               className="flex items-center gap-2 px-7 py-3 rounded-[12px] bg-[#16A34A] text-white text-[14px] font-extrabold hover:bg-emerald-700 active:scale-[0.98] transition"
             >
               <MdCheckCircle className="text-[18px]" />
-              Go to Profile
+              {t('common.profile', 'Go to Profile')}
             </button>
           </div>
         ) : (

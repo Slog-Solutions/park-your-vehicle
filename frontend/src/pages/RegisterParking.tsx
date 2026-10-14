@@ -846,6 +846,7 @@
 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import { Info, MapPin, Star, Upload, Clock, Calendar, Shield, Zap, Eye, Accessibility, Car, Truck, Bike, Plus, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
 import 'mapbox-gl/dist/mapbox-gl.css';
@@ -968,6 +969,7 @@ const defaultPricing = (): Pricing => ({
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function RegisterParking() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { viewport, setViewport } = useMapContext();
   const [loading, setLoading] = useState(false);
@@ -1305,10 +1307,10 @@ export default function RegisterParking() {
         {/* Header */}
         <div className="glass-panel rounded-3xl p-6 sm:p-8 shadow-xl border border-white/60 dark:border-white/10 text-center">
           <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Register Your Parking Space
+            {t('registerSpacePage.title')}
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 max-w-xl mx-auto font-medium">
-            List your parking space, configure slot capacities, set pricing slabs, and start earning today.
+            {t('registerSpacePage.subtitle')}
           </p>
         </div>
 
@@ -1324,28 +1326,28 @@ export default function RegisterParking() {
                     <Star className="h-6 w-6 text-red-600 dark:text-red-400" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Basic Information</h2>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Tell us about your parking space</p>
+                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">{t('registerSpacePage.basicInfo')}</h2>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">{t('registerSpacePage.basicInfoSub')}</p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <div>
-                    <label className={labelCls}>Parking Space Title</label>
+                    <label className={labelCls}>{t('registerSpacePage.spaceTitle')}</label>
                     <input type="text" required className={inputCls} value={formData.title}
                       onChange={e => { setField('title', e.target.value); }} placeholder="e.g., Secure Downtown Parking" />
                     {errors.title && <div className={errorCls}>{errors.title}</div>}
                   </div>
 
                   <div>
-                    <label className={labelCls}>Total Available Spots</label>
+                    <label className={labelCls}>{t('registerSpacePage.totalSpots')}</label>
                     <input type="number" required min="1" className={inputCls} value={String(formData.totalSpots)}
                       onChange={e => { const v = parseInt(normalizeNumericString(e.target.value, false) || '0', 10); setField('totalSpots', isNaN(v) ? 0 : v); }} />
                     {errors.totalSpots && <div className={errorCls}>{errors.totalSpots}</div>}
                   </div>
                   
                   <div>
-                    <label className={labelCls}>Walk-in Reserve (%)</label>
+                    <label className={labelCls}>{t('registerSpacePage.walkInReserve')}</label>
                     <input type="number" min="0" max="100" className={inputCls} value={String(formData.walkInReservePercent)}
                       onChange={e => { setField('walkInReservePercent', e.target.value); }} placeholder="Default: 10" />
                     <p className="text-xs text-gray-500 mt-1">Leave empty to use global default (10%)</p>
@@ -1848,7 +1850,7 @@ export default function RegisterParking() {
               <div className="flex justify-end">
                 <button type="submit"
                   className="px-8 py-4 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white font-semibold rounded-xl shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all duration-200">
-                  Register Parking Space
+                  {t('registerSpacePage.submitBtn')}
                 </button>
               </div>
             </form>

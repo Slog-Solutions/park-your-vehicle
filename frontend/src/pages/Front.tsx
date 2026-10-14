@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import SEO from '../components/SEO';
 import { BreadcrumbSchema } from '../components/SchemaMarkup';
 import {
@@ -132,6 +133,7 @@ export default function Front({ onProceed }: Props) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { openWidget } = useSupport();
+  const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -185,15 +187,15 @@ export default function Front({ onProceed }: Props) {
 
   const quickActions = useMemo(
     () => [
-      { icon: CarFront, label: 'Book', action: openSearch },
-      { icon: ScrollText, label: 'KYC', action: () => navigate('/kyc') },
-      { icon: MapPinSearch, label: 'Nearby', action: () => navigate('/', { replace: true, state: { showHome: true, nearby: true } }) },
-      { icon: BadgePercent, label: 'Offers', action: openSearch },
-      { icon: Motorbike, label: 'Vehicles', action: () => navigate('/check-vehicle') },
-      { icon: Ticket, label: 'Passes', action: () => setIsPassesOpen(true) },
-      { icon: Receipt, label: 'Recharge', action: () => navigate('/recharge-bills') },
+      { icon: CarFront, label: t('frontMore.book'), action: openSearch },
+      { icon: ScrollText, label: t('frontMore.kyc'), action: () => navigate('/kyc') },
+      { icon: MapPinSearch, label: t('frontMore.nearby'), action: () => navigate('/', { replace: true, state: { showHome: true, nearby: true } }) },
+      { icon: BadgePercent, label: t('frontMore.offers'), action: openSearch },
+      { icon: Motorbike, label: t('frontMore.vehicles'), action: () => navigate('/check-vehicle') },
+      { icon: Ticket, label: t('frontMore.passes'), action: () => setIsPassesOpen(true) },
+      { icon: Receipt, label: t('frontMore.recharge'), action: () => navigate('/recharge-bills') },
     ],
-    [navigate, openSearch],
+    [navigate, openSearch, t],
   );
 
   const reveal = {
@@ -301,7 +303,7 @@ export default function Front({ onProceed }: Props) {
                   className="mb-4 inline-flex items-center gap-2.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-4 py-1.5 text-xs font-extrabold uppercase tracking-widest text-rose-400 backdrop-blur-md shadow-lg shadow-rose-500/10"
                 >
                   <Sparkles size={14} className="text-rose-400 animate-pulse" />
-                  Smart City Mobility & Parking
+                  {t('frontMore.smartMobility')}
                 </motion.div>
 
                 <motion.h1
@@ -310,9 +312,9 @@ export default function Front({ onProceed }: Props) {
                   transition={{ duration: 0.85, delay: 0.08, ease: EASE }}
                   className="text-3xl sm:text-4xl lg:text-[52px] font-black leading-[1.08] tracking-tight text-white"
                 >
-                  Park <span className="text-rose-500">faster.</span>
+                  {t('frontMore.parkFaster')} <span className="text-rose-500">{t('frontMore.fasterAccent')}</span>
                   <br />
-                  Arrive <span className="text-rose-500">calmer.</span>
+                  {t('frontMore.arriveCalmer')} <span className="text-rose-500">{t('frontMore.calmerAccent')}</span>
                 </motion.h1>
 
                 <motion.p
@@ -321,7 +323,7 @@ export default function Front({ onProceed }: Props) {
                   transition={{ duration: 0.72, delay: 0.18, ease: EASE }}
                   className="mt-4 max-w-3xl text-xs sm:text-[14px] leading-relaxed text-slate-300 font-medium"
                 >
-                  Discover verified parking spaces near your destination, compare real-time slot rates, and get turn-by-turn guidance straight to the gate.
+                  {t('frontMore.heroDescription')}
                 </motion.p>
 
                 <motion.div
@@ -335,7 +337,7 @@ export default function Front({ onProceed }: Props) {
                     onClick={openSearch}
                     className="group inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-500 px-5 text-[10px] uppercase font-black tracking-wider text-white shadow-xl shadow-rose-600/35 transition-all duration-200 hover:shadow-2xl hover:shadow-rose-600/50 hover:scale-[1.02] active:scale-[0.98]"
                   >
-                    <span>Find Parking Near Me</span>
+                    <span>{t('frontMore.findParkingNearMe')}</span>
                     <ArrowRight size={14} className="transition group-hover:translate-x-1.5" />
                   </button>
                 </motion.div>
@@ -350,7 +352,7 @@ export default function Front({ onProceed }: Props) {
                 <>
                   <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                     <div>
-                      <span className="text-[10px] font-black uppercase tracking-widest text-rose-400">Featured Location</span>
+                      <span className="text-[10px] font-black uppercase tracking-widest text-rose-400">{t('frontMore.featuredLocation')}</span>
                       <h2 className="mt-0.5 text-base font-black text-white tracking-tight">{activeArea.title}</h2>
                     </div>
                     <button
@@ -414,13 +416,13 @@ export default function Front({ onProceed }: Props) {
                 <Search size={22} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[11px] font-black uppercase tracking-widest text-rose-600">Where are you heading?</span>
+                <span className="block text-[11px] font-black uppercase tracking-widest text-rose-600">{t('frontMore.whereHeading')}</span>
                 <span className="mt-0.5 block truncate text-base font-black text-slate-900 sm:text-xl font-headline">
-                  Search destination, landmark, or parking area
+                  {t('frontMore.searchPrompt')}
                 </span>
               </span>
               <span className="hidden h-12 items-center gap-2 rounded-2xl bg-slate-900 px-6 text-xs font-extrabold text-white transition-colors duration-200 group-hover:bg-rose-600 sm:inline-flex shadow-sm">
-                <span>Open Map</span>
+                <span>{t('frontMore.openMap')}</span>
                 <ArrowRight size={16} />
               </span>
             </motion.button>
@@ -453,18 +455,18 @@ export default function Front({ onProceed }: Props) {
           <section className="px-4 py-16 sm:px-8 lg:px-14 w-full">
             <motion.div {...reveal} className="w-full">
               <h2 className="text-xl sm:text-2xl lg:text-[28px] font-black text-slate-900 tracking-tight leading-tight">
-                The last mile of your drive, completely handled.
+                {t('frontMore.lastMileTitle')}
               </h2>
               <p className="mt-2 text-xs sm:text-sm leading-relaxed text-slate-600 font-medium">
-                ParkYourVehicle connects drivers to open spaces in real time. Compare prices, reserve upfront, and drive directly to your reserved spot.
+                {t('frontMore.lastMileSub')}
               </p>
             </motion.div>
 
             <div className="mt-6 grid gap-5 lg:gap-6 lg:grid-cols-12 items-stretch w-full">
               {/* How It Works Steps */}
               <motion.div {...reveal} className="lg:col-span-7 flex flex-col justify-between gap-3 h-full">
-                {steps.map((step, index) => (
-                  <div key={step} className="flex-1 flex items-center gap-4 px-4 py-3.5 rounded-2xl bg-white border border-slate-100 shadow-sm transition hover:border-rose-100 hover:shadow-md">
+                {[t('frontMore.step1'), t('frontMore.step2'), t('frontMore.step3')].map((step, index) => (
+                  <div key={index} className="flex-1 flex items-center gap-4 px-4 py-3.5 rounded-2xl bg-white border border-slate-100 shadow-sm transition hover:border-rose-100 hover:shadow-md">
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-sm font-black text-white shadow-md shadow-rose-500/20">
                       {index + 1}
                     </span>
@@ -475,7 +477,12 @@ export default function Front({ onProceed }: Props) {
 
               {/* Small Stat Cards right of How It Works */}
               <motion.div {...reveal} className="lg:col-span-5 grid grid-cols-2 gap-3 h-full w-full">
-                {stats.map(({ Icon, value, label }) => (
+                {[
+                  { Icon: Car, value: '10K+', label: t('frontMore.statSpaces') },
+                  { Icon: Map, value: '50+', label: t('frontMore.statCities') },
+                  { Icon: Star, value: '4.8', label: t('frontMore.statRating') },
+                  { Icon: ShieldCheck, value: '24/7', label: t('frontMore.statSupport') },
+                ].map(({ Icon, value, label }) => (
                   <div key={label} className="group rounded-2xl bg-white p-3.5 sm:p-4 shadow-sm border border-slate-100 transition-all duration-300 hover:shadow-xl hover:border-rose-100 hover:-translate-y-0.5 flex flex-col justify-between">
                     <div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 transition-colors group-hover:bg-rose-600 group-hover:text-white">
                       <Icon size={18} />
@@ -508,16 +515,16 @@ export default function Front({ onProceed }: Props) {
               <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/45 to-transparent pointer-events-none" />
               <div className="relative flex min-h-[440px] flex-col justify-between p-8 sm:p-12">
                 <span className="w-fit rounded-full border border-rose-500/30 bg-rose-500/20 px-4 py-1.5 text-xs font-black uppercase tracking-widest text-rose-300 backdrop-blur-md">
-                  Special Offers
+                  {t('frontMore.specialOffers')}
                 </span>
                 <div>
                   <h2 className="text-3xl sm:text-5xl font-black text-white leading-tight tracking-tight">
-                    Park <span className="text-rose-500">closer.</span>
+                    {t('frontMore.parkCloser')} <span className="text-rose-500">{t('frontMore.closerAccent')}</span>
                     <br />
-                    Pay <span className="text-rose-500">smarter.</span>
+                    {t('frontMore.paySmarter')} <span className="text-rose-500">{t('frontMore.smarterAccent')}</span>
                   </h2>
                   <span className="mt-6 inline-flex items-center gap-2 text-sm font-extrabold text-rose-400 transition-all duration-200 group-hover:gap-4">
-                    <span>Explore Live Deals</span>
+                    <span>{t('frontMore.exploreDeals')}</span>
                     <ArrowRight size={18} />
                   </span>
                 </div>
@@ -527,12 +534,16 @@ export default function Front({ onProceed }: Props) {
             {/* Driver Confidence */}
             <div className="flex items-center bg-slate-900/90 px-6 py-16 sm:px-10 lg:px-14 border-t lg:border-t-0 lg:border-l border-slate-800">
               <motion.div {...reveal} className="w-full">
-                <span className="text-xs font-black uppercase tracking-widest text-rose-400">Driver Confidence</span>
+                <span className="text-xs font-black uppercase tracking-widest text-rose-400">{t('frontMore.driverConfidence')}</span>
                 <h2 className="mt-2 text-3xl sm:text-4xl font-black text-white tracking-tight leading-tight">
-                  Know before you go.
+                  {t('frontMore.knowBeforeYouGo')}
                 </h2>
                 <div className="mt-8 grid gap-4">
-                  {trustSignals.map(({ Icon, value, label }) => (
+                  {[
+                    { Icon: Clock3, label: t('frontMore.avgBooking'), value: '38 sec' },
+                    { Icon: BatteryCharging, label: t('frontMore.evReady'), value: '500+' },
+                    { Icon: Compass, label: t('frontMore.entranceGuidance'), value: 'Live' },
+                  ].map(({ Icon, value, label }) => (
                     <div key={label} className="flex items-center justify-between rounded-2xl bg-slate-950/80 p-5 border border-slate-800/80 shadow-md">
                       <div>
                         <p className="text-xs font-extrabold uppercase tracking-wider text-slate-400">{label}</p>
@@ -553,13 +564,13 @@ export default function Front({ onProceed }: Props) {
             <div className="w-full flex flex-col lg:flex-row items-center justify-between gap-8">
               <div className="max-w-2xl space-y-3">
                 <span className="inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-widest text-teal-400">
-                  <Store size={14} /> Partner & Earn
+                  <Store size={14} /> {t('frontMore.partnerEarn')}
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight leading-tight">
-                  Have an empty garage, driveway, or commercial space?
+                  {t('frontMore.partnerHeading')}
                 </h2>
                 <p className="text-slate-300 text-sm sm:text-base font-medium leading-relaxed">
-                  Join hundreds of space owners earning steady passive income by listing their parking slots on ParkYourVehicle.
+                  {t('frontMore.partnerSub')}
                 </p>
               </div>
 
@@ -570,7 +581,7 @@ export default function Front({ onProceed }: Props) {
                   className="inline-flex items-center gap-2.5 rounded-2xl bg-teal-500 px-6 py-3.5 text-sm font-black text-slate-950 shadow-xl shadow-teal-500/20 hover:bg-teal-400 transition hover:scale-[1.02] active:scale-[0.98]"
                 >
                   <Store size={18} />
-                  <span>List Your Space</span>
+                  <span>{t('frontMore.listYourSpace')}</span>
                   <ArrowRight size={16} />
                 </button>
               </div>
@@ -596,39 +607,39 @@ export default function Front({ onProceed }: Props) {
                 </span>
               </div>
               <p className="mt-4 text-xs leading-relaxed text-slate-400 font-medium">
-                Intelligent parking discovery, real-time booking, and entrance guidance for everyday urban trips.
+                {t('frontMore.footerDesc')}
               </p>
             </div>
 
             {/* Navigation */}
             <div>
               <h3 className="text-xs font-black uppercase tracking-widest text-slate-400">
-                Navigation
+                {t('frontMore.footerNav')}
               </h3>
               <div className="mt-4 space-y-2.5 text-xs font-semibold">
                 <button
                   onClick={() => navigate('/find')}
                   className="block text-slate-300 hover:text-rose-400 transition-colors text-left"
                 >
-                  Find Parking
+                  {t('front.directions')}
                 </button>
                 <button
                   onClick={() => navigate('/blogs')}
                   className="block text-slate-300 hover:text-rose-400 transition-colors text-left"
                 >
-                  Blog & Guides
+                  {t('common.blog')}
                 </button>
                 <button
                   onClick={() => navigate('/help')}
                   className="block text-slate-300 hover:text-rose-400 transition-colors text-left"
                 >
-                  Help & Support
+                  {t('common.helpAndSupport')}
                 </button>
                 <button
                   onClick={() => navigate('/terms')}
                   className="block text-slate-300 hover:text-rose-400 transition-colors text-left"
                 >
-                  Terms & Conditions
+                  {t('common.termsAndConditions')}
                 </button>
               </div>
             </div>
@@ -636,26 +647,26 @@ export default function Front({ onProceed }: Props) {
             {/* Account */}
             <div>
               <h3 className="text-xs font-black uppercase tracking-widest text-slate-400">
-                Account
+                {t('frontMore.footerAccount')}
               </h3>
               <div className="mt-4 space-y-2.5 text-xs font-semibold">
                 <button
                   onClick={() => navigate('/bookings')}
                   className="block text-slate-300 hover:text-rose-400 transition-colors text-left"
                 >
-                  My Bookings
+                  {t('common.myBookings')}
                 </button>
                 <button
                   onClick={() => navigate('/favorite')}
                   className="block text-slate-300 hover:text-rose-400 transition-colors text-left"
                 >
-                  Favorites
+                  {t('favorites.title')}
                 </button>
                 <button
                   onClick={() => navigate('/profileuser')}
                   className="block text-slate-300 hover:text-rose-400 transition-colors text-left"
                 >
-                  Profile
+                  {t('common.profile')}
                 </button>
               </div>
             </div>
@@ -663,15 +674,15 @@ export default function Front({ onProceed }: Props) {
             {/* Newsletter */}
             <div>
               <h3 className="text-xs font-black uppercase tracking-widest text-slate-400">
-                Newsletter
+                {t('frontMore.footerNewsletter')}
               </h3>
               <p className="mt-4 text-xs text-slate-400 leading-relaxed font-medium">
-                Get parking updates and city mobility insights directly to your inbox.
+                {t('frontMore.newsletterSub')}
               </p>
               <form onSubmit={(e) => { e.preventDefault(); alert('Subscribed to newsletter!'); }} className="mt-4 flex items-center rounded-2xl border border-slate-800 bg-slate-900 p-1.5 shadow-sm focus-within:ring-2 focus-within:ring-rose-500/50">
                 <input
                   type="email"
-                  placeholder="Enter your email"
+                  placeholder={t('frontMore.enterEmail')}
                   required
                   className="flex-1 bg-transparent px-3 py-2 text-xs text-white outline-none placeholder:text-slate-500 font-medium"
                 />
@@ -679,7 +690,7 @@ export default function Front({ onProceed }: Props) {
                   type="submit"
                   className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2 text-xs font-black text-white transition hover:opacity-90 shadow-md shadow-rose-600/20"
                 >
-                  <span>Subscribe</span>
+                  <span>{t('frontMore.subscribe')}</span>
                   <ArrowRight size={14} />
                 </button>
               </form>
@@ -688,7 +699,7 @@ export default function Front({ onProceed }: Props) {
 
           {/* Bottom */}
           <div className="w-full mt-12 border-t border-slate-800/80 pt-6 text-center text-xs font-semibold text-slate-500">
-            © {new Date().getFullYear()} ParkYourVehicle. All rights reserved.
+            © {new Date().getFullYear()} ParkYourVehicle. {t('frontMore.allRights')}
           </div>
         </footer>
 
@@ -699,8 +710,8 @@ export default function Front({ onProceed }: Props) {
             <div className="relative z-60 w-[min(720px,96%)] rounded-2xl bg-white p-6 shadow-xl">
               <div className="flex items-start justify-between">
                 <div>
-                  <h3 className="text-lg font-bold">Recommended for you</h3>
-                  <p className="text-sm text-gray-600">Book again at your recent parking</p>
+                  <h3 className="text-lg font-bold">{t('frontMore.recTitle')}</h3>
+                  <p className="text-sm text-gray-600">{t('frontMore.recSub')}</p>
                 </div>
                 <button
                   onClick={() => { recommendationsDismissed.current = true; setShowRecommendationModal(false); }}
@@ -730,7 +741,7 @@ export default function Front({ onProceed }: Props) {
                       </div>
                     </div>
                     <div className="flex-shrink-0 self-start">
-                      <button onClick={() => handleBookNow(recommendation.parkingSpaceId)} className="rounded-md bg-[#ff3b30] px-4 py-2 text-xs font-bold text-black">Book</button>
+                      <button onClick={() => handleBookNow(recommendation.parkingSpaceId)} className="rounded-md bg-[#ff3b30] px-4 py-2 text-xs font-bold text-black">{t('front.bookSlot')}</button>
                     </div>
                   </div>
                 ) : (
@@ -755,9 +766,9 @@ export default function Front({ onProceed }: Props) {
                   <ShieldAlert className="text-amber-500 text-3xl" />
                 </div>
 
-                <h3 className="text-[18px] font-black text-slate-800 tracking-tight">Identity Verification Required</h3>
+                <h3 className="text-[18px] font-black text-slate-800 tracking-tight">{t('frontMore.kycRequired')}</h3>
                 <p className="mt-2 text-xs leading-relaxed text-slate-500 font-semibold max-w-sm">
-                  Verify your identity using your government authorized Driving License or DigiLocker account to ensure hassle-free bookings.
+                  {t('frontMore.kycDesc')}
                 </p>
               </div>
 
@@ -770,14 +781,14 @@ export default function Front({ onProceed }: Props) {
                   }}
                   className="w-full h-11 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition active:scale-[0.98]"
                 >
-                  Verify KYC Now
+                  {t('frontMore.verifyKycNow')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowKycPrompt(false)}
                   className="w-full h-11 bg-slate-50 hover:bg-slate-100 text-slate-600 font-extrabold text-xs rounded-xl flex items-center justify-center transition active:scale-[0.98] border border-slate-200"
                 >
-                  Remind Me Later
+                  {t('frontMore.remindLater')}
                 </button>
               </div>
             </div>

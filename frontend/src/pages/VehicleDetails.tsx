@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   MdArrowBackIosNew, MdDirectionsCar, MdTwoWheeler, MdLocalShipping,
   MdAddCircle, MdCheckCircle, MdAccessTime, MdCalendarToday, MdNumbers,
@@ -252,6 +253,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 // ─── main ─────────────────────────────────────────────────────────────────────
 
 export default function VehicleDetails() {
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate  = useNavigate();
 
@@ -763,10 +765,10 @@ export default function VehicleDetails() {
 
           <div className="flex-1 min-w-0">
             <h1 className="text-white font-black text-[22px] leading-tight" style={{ letterSpacing: -0.4 }}>
-              {step === 'select' ? 'Select Vehicle' : 'Complete Booking'}
+              {step === 'select' ? t('vehicles.selectVehicle', 'Select Vehicle') : t('vehicles.completeBooking', 'Complete Booking')}
             </h1>
             <p className="text-[12px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,0.72)' }}>
-              {step === 'select' ? 'Choose a vehicle to continue' : 'Review & confirm your reservation'}
+              {step === 'select' ? t('vehicles.chooseVehicleToContinue', 'Choose a vehicle to continue') : t('vehicles.reviewAndConfirm', 'Review & confirm your reservation')}
             </p>
           </div>
 
@@ -777,7 +779,7 @@ export default function VehicleDetails() {
               style={{ backgroundColor: 'rgba(255,255,255,0.20)', border: '1px solid rgba(255,255,255,0.30)' }}
             >
               <MdAddCircle className="text-white text-[16px]" />
-              <span className="text-white text-[12px] font-extrabold">Add</span>
+              <span className="text-white text-[12px] font-extrabold">{t('vehicles.add', 'Add')}</span>
             </button>
           )}
         </div>
@@ -800,16 +802,16 @@ export default function VehicleDetails() {
                    style={{ backgroundColor: 'white', border: `1.2px solid #F0F0F5`, boxShadow: '0 4px 14px rgba(0,0,0,0.05)' }}>
                 <MdDirectionsCar className="text-[52px]" style={{ color: 'rgba(220,38,38,0.35)' }} />
               </div>
-              <h3 className="text-[20px] font-black mb-2" style={{ color: DARK }}>No Vehicles Yet</h3>
+              <h3 className="text-[20px] font-black mb-2" style={{ color: DARK }}>{t('vehicles.noVehicles', 'No Vehicles Yet')}</h3>
               <p className="text-[13px] text-center font-medium mb-6 leading-relaxed" style={{ color: MUTED }}>
-                Add your first vehicle to start parking.
+                {t('vehicles.addVehicleDesc', 'Add your vehicle to quickly book parking spots')}
               </p>
               <button
                 onClick={() => navigate('/add-vehicle')}
                 className="flex items-center gap-2 px-7 py-3 rounded-[12px] text-white text-[14px] font-extrabold"
                 style={{ backgroundColor: RED }}
               >
-                <MdAddCircle className="text-[18px]" /> Add Vehicle
+                <MdAddCircle className="text-[18px]" /> {t('vehicles.addVehicle', 'Add Vehicle')}
               </button>
             </div>
           ) : (
@@ -846,7 +848,7 @@ export default function VehicleDetails() {
                 style={{ backgroundColor: '#F6F7F9', border: `1px solid ${BORDER}` }}
               >
                 <MdChevronLeft className="text-[14px]" style={{ color: MUTED }} />
-                <span className="text-[11px] font-bold" style={{ color: MUTED }}>Change</span>
+                <span className="text-[11px] font-bold" style={{ color: MUTED }}>{t('common.edit', 'Change')}</span>
               </button>
             </div>
 
@@ -976,7 +978,7 @@ export default function VehicleDetails() {
 
               {/* Date/time pickers */}
               <DateTimeCard
-                label="Check-In"
+                label={t('vehicles.checkIn', 'Check-In')}
                 accentColor={RED}
                 date={startDate}
                 time={startTimeStr}
@@ -996,7 +998,7 @@ export default function VehicleDetails() {
               />
 
               <DateTimeCard
-                label="Check-Out"
+                label={t('vehicles.checkOut', 'Check-Out')}
                 accentColor="#10B981"
                 date={endDate}
                 time={endTimeStr}
@@ -1012,7 +1014,7 @@ export default function VehicleDetails() {
                 <div className="rounded-[12px] px-4 py-2.5"
                      style={{ backgroundColor: 'rgba(220,38,38,0.06)', border: '1px solid rgba(220,38,38,0.15)' }}>
                   <div className="flex items-center justify-between">
-                    <span className="text-[12px] font-medium" style={{ color: '#B91C1C' }}>Estimated Total</span>
+                    <span className="text-[12px] font-medium" style={{ color: '#B91C1C' }}>{t('vehicles.estimatedTotal', 'Estimated Total')}</span>
                     <span className="text-[14px] font-black" style={{ color: RED }}>
                       ₹{feePreview ? feePreview.totalAmount.toFixed(2) : Number(calculatedTotal).toFixed(2)}
                     </span>
@@ -1105,7 +1107,9 @@ export default function VehicleDetails() {
                     </svg>
                   )}
                 </div>
-                <span className="text-[12px] font-medium" style={{ color: '#6B7280' }}>I agree to the terms and conditions</span>
+                <span className="text-[12px] font-medium" style={{ color: '#6B7280' }}>
+                  {t('vehicles.termsAgreement', 'I agree to the terms and cancellation policy')}
+                </span>
               </div>
               {formErrors.terms && <p className="text-[11px] mt-1.5 pl-1" style={{ color: RED }}>{formErrors.terms}</p>}
             </div>
@@ -1121,7 +1125,7 @@ export default function VehicleDetails() {
               {loading ? (
                 <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
               ) : (
-                <><MdCheckCircle className="text-[20px]" /> Confirm Booking</>
+                <><MdCheckCircle className="text-[20px]" /> {t('vehicles.confirmSelection', 'Confirm Booking')}</>
               )}
             </button>
           </>

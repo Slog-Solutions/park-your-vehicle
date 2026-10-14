@@ -14,6 +14,8 @@ import {
   PowerOff,
 } from 'lucide-react';
 
+import { useTranslation } from 'react-i18next';
+
 interface MobileDrawerProps {
   isOpen: boolean;
   onClose: () => void;
@@ -24,17 +26,6 @@ interface MobileDrawerProps {
   ticketCount?: number;
 }
 
-const menuItems = [
-  { icon: PlusSquare,         label: 'Register Space',   id: 'register',        badge: false },
-  { icon: LucideParkingMeter, label: 'Spaces',           id: 'spaces',          badge: false },
-  { icon: BellRing,           label: 'Requests',         id: 'requests',        badge: false },
-  { icon: CalendarDays,       label: 'Walk-in Booking',  id: 'walkin-booking',  badge: false },
-  { icon: LayoutDashboard,    label: 'Walk-in List',     id: 'walkin-list',     badge: false },
-  { icon: WalletCards,        label: 'Your Pass',        id: 'your-pass',       badge: false },
-  { icon: MessageSquare,      label: 'Buyer Chats',      id: 'buyer-chats',     badge: true  },
-  { icon: Banknote,           label: 'Pay-Out',          id: 'pay-out',         badge: false },
-];
-
 export function MobileDrawer({
   isOpen,
   onClose,
@@ -44,6 +35,18 @@ export function MobileDrawer({
   onToggleDarkMode,
   ticketCount = 0,
 }: MobileDrawerProps) {
+  const { t } = useTranslation();
+
+  const menuItems = [
+    { icon: PlusSquare,         label: t('common.registerSpace', 'Register Space'),   id: 'register',        badge: false },
+    { icon: LucideParkingMeter, label: t('seller.spaces', 'Spaces'),           id: 'spaces',          badge: false },
+    { icon: BellRing,           label: t('dashboard.requests', 'Requests'),         id: 'requests',        badge: false },
+    { icon: CalendarDays,       label: t('seller.walkInBooking', 'Walk-in Booking'),  id: 'walkin-booking',  badge: false },
+    { icon: LayoutDashboard,    label: t('dashboard.walkInList', 'Walk-in List'),     id: 'walkin-list',     badge: false },
+    { icon: WalletCards,        label: t('dashboard.yourPass', 'Your Pass'),        id: 'your-pass',       badge: false },
+    { icon: MessageSquare,      label: t('dashboard.buyerChats', 'Buyer Chats'),      id: 'buyer-chats',     badge: true  },
+    { icon: Banknote,           label: t('seller.payouts', 'Pay-Out'),          id: 'pay-out',         badge: false },
+  ];
   useEffect(() => {
     document.body.style.overflow = isOpen ? 'hidden' : '';
     return () => { document.body.style.overflow = ''; };
@@ -74,7 +77,7 @@ export function MobileDrawer({
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-800">
           <div className="flex items-center gap-2">
             <PowerOff className="h-5 w-5 text-teal-600 dark:text-teal-400" />
-            <span className="text-base font-bold text-gray-900 dark:text-white">Provider Dashboard</span>
+            <span className="text-base font-bold text-gray-900 dark:text-white">{t('dashboard.providerDashboard', 'Provider Dashboard')}</span>
           </div>
           <button
             onClick={onClose}

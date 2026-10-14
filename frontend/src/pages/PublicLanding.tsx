@@ -26,8 +26,10 @@ import icoTicket from "../assest/ticket.png";
 import icoProfile from "../assest/profile.png";
 import park1PageImg from "../assest/park1page.png";
 import lightingImg from "../assest/lighting.png";
+import { useTranslation } from "react-i18next";
 
 export default function PublicLanding() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const reduceMotion = useReducedMotion();
   const [appModal, setAppModal] = useState<{ isOpen: boolean; platform: "google" | "apple" }>({
@@ -73,7 +75,7 @@ export default function PublicLanding() {
         >
           <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 backdrop-blur-md px-4 py-1.5 text-[11px] font-bold text-white/80 tracking-wide">
             <MapPinSearch size={12} className="text-rose-400 animate-pulse" />
-            SMART PARKING SOLUTIONS
+            {t("landing.badge")}
           </div>
         </motion.div>
 
@@ -87,9 +89,9 @@ export default function PublicLanding() {
               transition={{ duration: 0.6 }}
               className="text-[42px] sm:text-[52px] lg:text-[60px] font-black tracking-[-0.04em] leading-[1.06] text-white"
             >
-              Park <span className="text-rose-500">smarter.</span>
+              {t("landing.heroTitle1")} <span className="text-rose-500">{t("landing.heroTitleAccent1")}</span>
               <br />
-              Arrive <span className="text-rose-500">faster.</span>
+              {t("landing.heroTitle2")} <span className="text-rose-500">{t("landing.heroTitleAccent2")}</span>
             </motion.h1>
 
             {/* Sub-description with left accent bar */}
@@ -101,7 +103,7 @@ export default function PublicLanding() {
             >
               <div className="w-[3px] rounded-full bg-rose-500 shrink-0 self-stretch" />
               <p className="text-[14px] leading-[1.7] text-white/60 font-medium max-w-sm">
-                Find, book, and navigate to parking without the hassle. Save time. Save money. Every time.
+                {t("landing.heroSubtitle")}
               </p>
             </motion.div>
 
@@ -117,7 +119,7 @@ export default function PublicLanding() {
                 className="inline-flex items-center gap-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 px-6 py-3 text-[13px] font-black text-white shadow-lg shadow-rose-600/40 transition-all hover:scale-[1.03] active:scale-[0.97]"
               >
                 <Search size={15} />
-                Find Parking
+                {t("landing.findParkingBtn")}
                 <ArrowRight size={14} />
               </button>
               <button
@@ -125,7 +127,7 @@ export default function PublicLanding() {
                 className="inline-flex items-center gap-2.5 rounded-2xl border border-white/20 bg-white/10 backdrop-blur-sm hover:bg-white/20 px-6 py-3 text-[13px] font-black text-white transition-all hover:scale-[1.03] active:scale-[0.97]"
               >
                 <Store size={15} />
-                List Your Space
+                {t("landing.listSpaceBtn")}
               </button>
             </motion.div>
 

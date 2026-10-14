@@ -8,6 +8,7 @@ import AiChatWindow from "./chat/AiChatWindow";
 import { useAuth } from "../context/AuthContext";
 import { useRole } from "../context/RoleContext";
 import HelpSupport from "../components/dashboard/HelpSupport";
+import { useTranslation } from "react-i18next";
 
 type ViewType = "list" | "create" | "chat" | "ai-chat" | "ticket-list";
 
@@ -26,6 +27,7 @@ const BackIcon: React.FC = () => (
 );
 
 const SupportPage: React.FC = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
   const { role } = useRole();
@@ -53,11 +55,11 @@ const SupportPage: React.FC = () => {
   };
 
   const getTitle = (): string => {
-    if (view === "chat") return activeTicket?.subject || "Support Chat";
-    if (view === "create") return "New Ticket";
-    if (view === "ai-chat") return "AI Parking Assistant";
-    if (view === "ticket-list") return "Support Tickets";
-    return "Help & Support";
+    if (view === "chat") return activeTicket?.subject || t("support.title", "Support Chat");
+    if (view === "create") return t("support.openTicket", "New Ticket");
+    if (view === "ai-chat") return t("support.chatWithBot", "AI Parking Assistant");
+    if (view === "ticket-list") return t("support.ticketHistory", "Support Tickets");
+    return t("common.helpAndSupport", "Help & Support");
   };
 
   if (view === "list" && role === "seller") {
@@ -112,7 +114,7 @@ const SupportPage: React.FC = () => {
             )}
             {view === "list" && (
               <p className="text-[12px] font-medium mt-0.5" style={{ color: "rgba(255,255,255,0.60)" }}>
-                Chat with AI or a live agent
+                {t("support.chatWithAiOrAgent", "Chat with AI or a live agent")}
               </p>
             )}
           </div>
@@ -127,7 +129,7 @@ const SupportPage: React.FC = () => {
                 border: "1px solid rgba(255,255,255,0.25)",
               }}
             >
-              + New
+              {t("support.newTicket", "+ New")}
             </button>
           )}
         </div>
@@ -141,9 +143,11 @@ const SupportPage: React.FC = () => {
               🔒
             </div>
             <div>
-              <p className="font-black text-[18px] text-[#1C1C2E]">Login to access support</p>
+              <p className="font-black text-[18px] text-[#1C1C2E]">
+                {t("support.loginToAccess", "Login to access support")}
+              </p>
               <p className="text-[13px] text-[#9CA3AF] mt-1 leading-relaxed">
-                Sign in to chat with our support team, create tickets, and track your issues.
+                {t("support.loginToAccessDesc", "Sign in to chat with our support team, create tickets, and track your issues.")}
               </p>
             </div>
             <button
@@ -151,7 +155,7 @@ const SupportPage: React.FC = () => {
               className="h-12 px-8 rounded-[13px] text-[14px] font-extrabold text-white transition active:scale-95"
               style={{ backgroundColor: "#DC2626" }}
             >
-              Sign In
+              {t("support.signIn", "Sign In")}
             </button>
           </div>
         ) : (
