@@ -294,7 +294,7 @@ export default function Profile() {
         {/* Top bar */}
         <div className="relative flex items-center justify-between px-5 pt-12 pb-4">
           <h1 className="text-[20px] font-black text-white tracking-tight">
-            {isSellerRole ? "Partner Profile" : "Driver Profile"}
+            {isSellerRole ? t("profilePage.partnerProfile", "Partner Profile") : t("profilePage.driverProfile", "Driver Profile")}
           </h1>
           <div className="flex items-center gap-2">
             <button
@@ -457,7 +457,7 @@ export default function Profile() {
             <InfoTile
               iconBg={iconTileBg}
               icon={<MdCreditCard className="text-[20px]" style={{ color: accentHex }} />}
-              label="Aadhar Linked"
+              label={t("profilePage.aadharLinked", "Aadhaar Linked")}
               value={formatAadhar(profile?.adharNumber)}
             />
           )}
@@ -470,7 +470,7 @@ export default function Profile() {
             onClick={() => setShowDeleteModal(true)}
             className="w-full py-3 rounded-xl text-red-600 font-semibold border border-red-200 bg-red-50 hover:bg-red-100 active:scale-95 transition-transform"
           >
-            Delete Account
+            {t("profilePage.deleteAccount", "Delete Account")}
           </button>
         </div>
       </div>
@@ -481,40 +481,40 @@ export default function Profile() {
           <div className="bg-white rounded-2xl p-6 w-full max-w-sm text-center shadow-xl">
             {confirmStep === 1 ? (
               <>
-                <h3 className="text-lg font-bold text-gray-800 mb-2">Delete Account?</h3>
-                <p className="text-sm text-gray-500 mb-6">This action cannot be undone.</p>
+                <h3 className="text-lg font-bold text-gray-800 mb-2">{t("profilePage.confirmDeleteTitle", "Delete Account?")}</h3>
+                <p className="text-sm text-gray-500 mb-6">{t("profilePage.confirmDeleteDesc", "This action cannot be undone.")}</p>
                 <div className="flex gap-3">
                   <button
                     onClick={() => setShowDeleteModal(false)}
                     className="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-semibold hover:bg-gray-200 transition-colors"
                   >
-                    Cancel
+                    {t("common.cancel", "Cancel")}
                   </button>
                   <button
                     onClick={() => setConfirmStep(2)}
                     className="flex-1 py-2.5 rounded-xl bg-red-500 text-white font-semibold hover:bg-red-600 transition-colors"
                   >
-                    Continue
+                    {t("common.apply", "Continue")}
                   </button>
                 </div>
               </>
             ) : (
               <>
-                <h3 className="text-lg font-bold text-red-600 mb-2">Final Confirmation ⚠️</h3>
-                <p className="text-sm text-gray-500 mb-6">Are you absolutely sure? Your account & data will be permanently deleted.</p>
+                <h3 className="text-lg font-bold text-red-600 mb-2">{t("profilePage.finalConfirmTitle", "Final Confirmation ⚠️")}</h3>
+                <p className="text-sm text-gray-500 mb-6">{t("profilePage.finalConfirmDesc", "Are you absolutely sure? Your account & data will be permanently deleted.")}</p>
                 <div className="flex gap-3">
                   <button
                     onClick={() => { setConfirmStep(1); setShowDeleteModal(false); }}
                     className="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-semibold hover:bg-gray-200 transition-colors"
                   >
-                    Cancel
+                    {t("common.cancel", "Cancel")}
                   </button>
                   <button
                     onClick={handleDeleteAccount}
                     disabled={loadingDelete}
                     className="flex-1 py-2.5 rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700 transition-colors disabled:opacity-50"
                   >
-                    {loadingDelete ? "Deleting..." : "Delete Permanently"}
+                    {loadingDelete ? t("profilePage.deleting", "Deleting...") : t("profilePage.deletePermanently", "Delete Permanently")}
                   </button>
                 </div>
               </>

@@ -1354,10 +1354,10 @@ export default function RegisterParking() {
                   </div>
 
                   <div className="md:col-span-3">
-                    <label className={labelCls}>Description</label>
+                    <label className={labelCls}>{t('registerSpacePage.description', 'Description')}</label>
                     <textarea rows={4} className={inputCls} value={formData.description}
                       onChange={e => setField('description', e.target.value)}
-                      placeholder="Describe your parking space features, access instructions, and any rules..." />
+                      placeholder={t('registerSpacePage.descriptionPlaceholder', 'Describe your parking space features, access instructions, and any rules...')} />
                     {errors.description && <div className={errorCls}>{errors.description}</div>}
                   </div>
                 </div>
@@ -1370,8 +1370,8 @@ export default function RegisterParking() {
                     <Shield className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Parking Facility Category</h2>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Select the governance or property classification</p>
+                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">{t('registerSpacePage.operatingTypeTitle', 'Parking Facility Category')}</h2>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">{t('registerSpacePage.operatingType', 'Select the governance or property classification')}</p>
                   </div>
                 </div>
 
@@ -1393,7 +1393,9 @@ export default function RegisterParking() {
                         checked={formData.parkingType === type}
                         onChange={() => setField('parkingType', type)}
                       />
-                      <span className="capitalize font-semibold text-base">{type}</span>
+                      <span className="capitalize font-semibold text-base">
+                        {type === 'private' ? t('registerSpacePage.commercial', 'Private') : type === 'government' ? t('registerSpacePage.government', 'Government') : t('registerSpacePage.residential', 'Home')}
+                      </span>
                       <span className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                         {type === 'private'
                           ? 'Commercial & business lots'
@@ -1413,8 +1415,8 @@ export default function RegisterParking() {
                     <Calendar className="h-6 w-6 text-orange-600 dark:text-orange-400" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Registration Type</h2>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Permanent listing or fixed duration?</p>
+                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">{t('registerSpacePage.regTypeTitle', 'Registration Type')}</h2>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">{t('registerSpacePage.regTypeSub', 'Permanent listing or fixed duration?')}</p>
                   </div>
                 </div>
 
@@ -1425,7 +1427,7 @@ export default function RegisterParking() {
                       <input type="radio" className="hidden" name="registrationType" value={type}
                         checked={formData.registrationType === type}
                         onChange={() => setField('registrationType', type)} />
-                      <span className="font-medium capitalize">{type}</span>
+                      <span className="font-medium capitalize">{type === 'permanent' ? t('registerSpacePage.permanent', 'Permanent') : t('registerSpacePage.duration', 'Duration')}</span>
                     </label>
                   ))}
                 </div>
@@ -1455,8 +1457,8 @@ export default function RegisterParking() {
                     <Car className="h-6 w-6 text-cyan-600 dark:text-cyan-400" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Vehicle Spots</h2>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Spots per vehicle type (leave 0 if not applicable)</p>
+                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">{t('registerSpacePage.vehicleSpotsTitle', 'Vehicle Spots')}</h2>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">{t('registerSpacePage.vehicleSpotsSub', 'Spots per vehicle type (leave 0 if not applicable)')}</p>
                   </div>
                 </div>
 
@@ -1486,18 +1488,18 @@ export default function RegisterParking() {
                     <Clock className="h-6 w-6 text-green-600 dark:text-green-400" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Pricing Details</h2>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Set your rates and discounts</p>
+                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">{t('registerSpacePage.pricingDetailsTitle', 'Pricing Details')}</h2>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">{t('registerSpacePage.pricingDetailsSub', 'Set your rates and discounts')}</p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
                   <div>
-                    <label className={labelCls}>Late Fee per Hour (₹)</label>
+                    <label className={labelCls}>{t('registerSpacePage.lateFeePerHour', 'Late Fee per Hour (₹)')}</label>
                     <input type="number" required min="0" step="0.01" className={inputCls} value={String(formData.lateFeePerHour)}
                       onChange={e => { const v = parseFloat(normalizeNumericString(e.target.value, true) || '0'); setField('lateFeePerHour', isNaN(v) ? 0 : v); }}
-                      placeholder="Additional charge for overtime" />
+                      placeholder={t('registerSpacePage.lateFeePlaceholder', 'Additional charge for overtime')} />
                     {errors.lateFeePerHour && <div className={errorCls}>{errors.lateFeePerHour}</div>}
                   </div>
 

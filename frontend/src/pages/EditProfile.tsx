@@ -10,6 +10,7 @@ import { Button } from '../components/ui/button';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { editProfileSchema, ProfileInput } from '../schemas';
+import { useTranslation } from 'react-i18next';
 
 function initials(name: string) {
   const parts = name?.trim().split(/\s+/).filter(Boolean) ?? [];
@@ -64,6 +65,7 @@ const Field = React.forwardRef<HTMLInputElement, FieldProps>(
 Field.displayName = 'Field';
 
 export default function EditProfile() {
+  const { t } = useTranslation();
   const { user, refreshUser } = useAuth() as any;
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -97,7 +99,7 @@ export default function EditProfile() {
     if (loading) return;
 
     if (!adharMasked && !data.adhar?.trim()) {
-      toast.error('Aadhaar number is required.');
+      toast.error(t('editProfile.aadhaarRequired', 'Aadhaar number is required.'));
       return;
     }
 
@@ -118,10 +120,10 @@ export default function EditProfile() {
 
       await api.patch('/auth/me', payload);
       await refreshUser();
-      toast.success('Profile updated!');
+      toast.success(t('editProfile.profileUpdated', 'Profile updated!'));
       navigate(-1);
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to update profile.');
+      toast.error(err?.response?.data?.message || t('common.somethingWentWrong', 'Failed to update profile.'));
     } finally {
       setLoading(false);
     }
@@ -150,14 +152,14 @@ export default function EditProfile() {
 
           <div>
             <div className="flex items-center gap-1.5 mb-1">
-              <Badge variant="purple">Account Details</Badge>
+              <Badge variant="purple">{t('editProfile.contactLocation', 'Account Details')}</Badge>
               <Sparkles className="w-3.5 h-3.5 text-rose-500" />
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              Edit Profile
+              {t('editProfile.title', 'Edit Profile')}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-              Update your personal credentials and home address
+              {t('editProfile.subtitle', 'Update your personal credentials and home address')}
             </p>
           </div>
         </div>
@@ -168,12 +170,12 @@ export default function EditProfile() {
         {/* Personal Information */}
         <Card variant="glass">
           <CardContent className="pt-6">
-            <SectionHeader icon={<User className="w-4 h-4" />} label="Personal Information" />
+            <SectionHeader icon={<User className="w-4 h-4" />} label={t('editProfile.personalInfo', 'Personal Information')} />
             <Field
-              label="Full Name"
+              label={t('editProfile.fullName', 'Full Name')}
               icon={<AlignLeft className="w-4 h-4" />}
               {...register('name')}
-              placeholder="Enter your full name"
+              placeholder={t('editProfile.fullName', 'Enter your full name')}
             />
             {errors.name && (
               <p className="mt-1 text-xs font-semibold text-rose-500">{errors.name.message}</p>
@@ -184,12 +186,12 @@ export default function EditProfile() {
         {/* Location Details */}
         <Card variant="glass">
           <CardContent className="pt-6 space-y-4">
-            <SectionHeader icon={<MapPin className="w-4 h-4" />} label="Location Details" />
+            <SectionHeader icon={<MapPin className="w-4 h-4" />} label={t('editProfile.contactLocation', 'Location Details')} />
             <Field
-              label="Address"
+              label={t('editProfile.address', 'Address')}
               icon={<MapPin className="w-4 h-4" />}
               {...register('address')}
-              placeholder="Street / area"
+              placeholder={t('editProfile.address', 'Street / area')}
             />
             {errors.address && (
               <p className="mt-1 text-xs font-semibold text-rose-500">{errors.address.message}</p>
@@ -197,10 +199,10 @@ export default function EditProfile() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <Field
-                  label="City"
+                  label={t('editProfile.city', 'City')}
                   icon={<Building2 className="w-4 h-4" />}
                   {...register('city')}
-                  placeholder="City"
+                  placeholder={t('editProfile.city', 'City')}
                 />
                 {errors.city && (
                   <p className="mt-1 text-xs font-semibold text-rose-500">{errors.city.message}</p>
@@ -208,10 +210,10 @@ export default function EditProfile() {
               </div>
               <div>
                 <Field
-                  label="State"
+                  label={t('editProfile.state', 'State')}
                   icon={<Map className="w-4 h-4" />}
                   {...register('state')}
-                  placeholder="State"
+                  placeholder={t('editProfile.state', 'State')}
                 />
                 {errors.state && (
                   <p className="mt-1 text-xs font-semibold text-rose-500">{errors.state.message}</p>
@@ -219,10 +221,10 @@ export default function EditProfile() {
               </div>
               <div>
                 <Field
-                  label="Pincode"
+                  label={t('editProfile.pincode', 'Pincode')}
                   icon={<Hash className="w-4 h-4" />}
                   {...register('pincode')}
-                  placeholder="6-digit pincode"
+                  placeholder={t('editProfile.pincodePlaceholder', '6-digit pincode')}
                   type="number"
                 />
                 {errors.pincode && (
@@ -236,11 +238,11 @@ export default function EditProfile() {
         {/* Identity Verification */}
         <Card variant="glass">
           <CardContent className="pt-6">
-            <SectionHeader icon={<CreditCard className="w-4 h-4" />} label="Identity Verification" />
+            <SectionHeader icon={<CreditCard className="w-4 h-4" />} label={t('editProfile.identityVerification', 'Identity Verification')} />
             <Field
-              label="Aadhaar Number"
+              label={t('editProfile.aadhaarNumber', 'Aadhaar Number')}
               icon={<CreditCard className="w-4 h-4" />}
-              placeholder="12-digit Aadhaar number"
+              placeholder={t('editProfile.aadhaarPlaceholder', '12-digit Aadhaar number')}
               type="number"
               masked={adharMasked}
               {...register('adhar')}
@@ -256,7 +258,7 @@ export default function EditProfile() {
             )}
             {(user as any)?.isAdharNumberGiven && adharMasked && (
               <p className="text-[11px] text-slate-400 font-semibold mt-1.5 pl-1">
-                Tap the input above to update your 12-digit Aadhaar number
+                {t('editProfile.tapToUpdateAadhaar', 'Tap the input above to update your 12-digit Aadhaar number')}
               </p>
             )}
           </CardContent>
@@ -270,7 +272,7 @@ export default function EditProfile() {
           className="flex-1 py-3"
           onClick={() => navigate(-1)}
         >
-          Cancel
+          {t('editProfile.cancel', 'Cancel')}
         </Button>
         <Button
           variant="primary"
@@ -279,7 +281,7 @@ export default function EditProfile() {
           isLoading={loading}
         >
           <Check className="w-4 h-4 mr-1.5" />
-          <span>Save Changes</span>
+          <span>{loading ? t('editProfile.saving', 'Saving...') : t('editProfile.saveChanges', 'Save Changes')}</span>
         </Button>
       </div>
 

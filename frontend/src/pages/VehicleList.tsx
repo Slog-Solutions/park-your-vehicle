@@ -78,9 +78,9 @@ function VehicleCard({ vehicle, onDelete }: { vehicle: any; onDelete: (id: strin
         style={{ backgroundColor: '#F6F7F9' }}
       >
         {[
-          { Icon: MdCalendarToday, label: 'Year', value: vehicle.year?.toString() || '—' },
-          { Icon: MdNumbers, label: 'Chassis', value: shortenChassis(vehicle.chassisNumber) },
-          { Icon: MdVerified, label: 'Reg.', value: fmtDate(vehicle.registrationDate) },
+          { Icon: MdCalendarToday, label: t('vehicles.year', 'Year'), value: vehicle.year?.toString() || '—' },
+          { Icon: MdNumbers, label: t('vehicles.chassis', 'Chassis'), value: shortenChassis(vehicle.chassisNumber) },
+          { Icon: MdVerified, label: t('vehicles.regDate', 'Reg.'), value: fmtDate(vehicle.registrationDate) },
         ].map(({ Icon, label, value }) => (
           <div key={label} className="flex items-center gap-1">
             <Icon className="text-[10px] flex-shrink-0" style={{ color: '#B0B7C3' }} />
@@ -113,7 +113,7 @@ function VehicleCard({ vehicle, onDelete }: { vehicle: any; onDelete: (id: strin
           className="mx-3 mb-3 h-8 rounded-[8px] flex items-center justify-center gap-1 border border-gray-100 text-[11px] font-bold text-gray-400 hover:border-red-200 hover:text-[#DC2626] transition-colors"
         >
           <MdDeleteOutline className="text-sm" />
-          {t('common.delete', 'Remove')}
+          {t('vehicles.removeVehicle', 'Remove')}
         </button>
       )}
     </div>
@@ -157,6 +157,7 @@ function EmptyState({ onAdd }: { onAdd: () => void }) {
 // ── Error state ───────────────────────────────────────────────────────────────
 
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center justify-center flex-1 px-8 py-16">
       <div
@@ -171,7 +172,7 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
         className="flex items-center gap-2 px-7 py-3 rounded-[12px] text-white text-[14px] font-extrabold"
         style={{ backgroundColor: '#DC2626' }}
       >
-        Retry
+        {t('vehicles.retry', 'Retry')}
       </button>
     </div>
   );
@@ -226,9 +227,9 @@ export default function VehicleList() {
         headers: { Authorization: `Bearer ${token}` },
       });
       setVehicles((prev) => prev.filter((v) => v._id !== vehicleId));
-      toast.success('Vehicle removed.');
+      toast.success(t('vehicles.vehicleRemoved', 'Vehicle removed.'));
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to delete vehicle.');
+      toast.error(err.response?.data?.message || t('vehicles.failedDelete', 'Failed to delete vehicle.'));
     }
   };
 

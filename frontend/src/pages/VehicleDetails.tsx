@@ -854,7 +854,7 @@ export default function VehicleDetails() {
 
             {/* ── Parking Duration section ── */}
             <div className="mb-5">
-              <SectionHeader icon={<MdAccessTime />} label="Parking Duration" />
+              <SectionHeader icon={<MdAccessTime />} label={t('vehicles.parkingDuration', 'Parking Duration')} />
 
               {/* Duration type tabs */}
               <div className="flex gap-2.5 mb-4">
@@ -866,7 +866,7 @@ export default function VehicleDetails() {
                   })
                   .map((type) => {
                     const selected = durationType === type;
-                    const label = type === 'hourly' ? 'Hourly' : 'Day';
+                    const label = type === 'hourly' ? t('vehicles.hourly', 'Hourly') : t('vehicles.day', 'Day');
                     return (
                       <button
                         key={type}
@@ -908,7 +908,7 @@ export default function VehicleDetails() {
                     })}
                   </div>
 
-                  <InfoNote text="Prices may be reduced if you book for longer hours." />
+                  <InfoNote text={t('vehicles.durationNoteHourly', 'Prices may be reduced if you book for longer hours.')} />
 
                   {/* Exact hour selector */}
                   {slabIndex !== null && exactHours !== null && (
@@ -916,7 +916,7 @@ export default function VehicleDetails() {
                          style={{ backgroundColor: 'white', border: `1.2px solid ${BORDER}` }}>
                       <div className="flex items-center gap-2">
                         <MdAccessTime className="text-[17px]" style={{ color: RED }} />
-                        <span className="text-[14px] font-extrabold" style={{ color: DARK }}>Exact Hours</span>
+                        <span className="text-[14px] font-extrabold" style={{ color: DARK }}>{t('vehicles.exactHours', 'Exact Hours')}</span>
                       </div>
                       <div className="flex items-center gap-3">
                         <button
@@ -970,7 +970,7 @@ export default function VehicleDetails() {
                       );
                     })}
                   </div>
-                  <InfoNote text="You will be charged the full day price whether you book for 1 hour or the entire day." />
+                  <InfoNote text={t('vehicles.durationNoteDay', 'You will be charged the full day price whether you book for 1 hour or the entire day.')} />
                 </>
               )}
 
@@ -1022,24 +1022,24 @@ export default function VehicleDetails() {
                   {feePreview && (
                     <div className="mt-1.5 pt-1.5 space-y-0.5" style={{ borderTop: '1px dashed rgba(220,38,38,0.15)' }}>
                       <div className="flex justify-between text-[10px]" style={{ color: '#6B7280' }}>
-                        <span>Parking price</span>
+                        <span>{t('vehicles.parkingPrice', 'Parking price')}</span>
                         <span className="font-semibold" style={{ color: DARK }}>₹{feePreview.baseAmount.toFixed(2)}</span>
                       </div>
                       {feePreview.convenienceFee > 0 && (
                         <div className="flex justify-between text-[10px]" style={{ color: '#6B7280' }}>
-                          <span>Convenience fee</span>
+                          <span>{t('vehicles.convenienceFee', 'Convenience fee')}</span>
                           <span className="font-semibold" style={{ color: '#16a34a' }}>₹{feePreview.convenienceFee.toFixed(2)}</span>
                         </div>
                       )}
                       {feePreview.handlingFee > 0 && (
                         <div className="flex justify-between text-[10px]" style={{ color: '#6B7280' }}>
-                          <span>Handling fee</span>
+                          <span>{t('vehicles.handlingFee', 'Handling fee')}</span>
                           <span className="font-semibold" style={{ color: '#16a34a' }}>₹{feePreview.handlingFee.toFixed(2)}</span>
                         </div>
                       )}
                       {feePreview.gstAmount > 0 && (
                         <div className="flex justify-between text-[10px]" style={{ color: '#6B7280' }}>
-                          <span>GST</span>
+                          <span>{t('vehicles.gst', 'GST')}</span>
                           <span className="font-semibold" style={{ color: DARK }}>₹{feePreview.gstAmount.toFixed(2)}</span>
                         </div>
                       )}
@@ -1052,16 +1052,16 @@ export default function VehicleDetails() {
             {/* ── Vehicle Details ── */}
             <div className="bg-white rounded-[20px] p-4 mb-4"
                  style={{ border: `1.2px solid #F0F0F5`, boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}>
-              <SectionHeader icon={<MdDirectionsCar />} label="Vehicle Details" />
-              <InfoRow label="Make"          value={selectedVehicle.make || '—'} />
-              <InfoRow label="Model"         value={selectedVehicle.model || '—'} />
-              <InfoRow label="License Plate" value={selectedVehicle.licensePlate || '—'} />
-              <InfoRow label="Year"          value={selectedVehicle.year?.toString() || '—'} />
-              <InfoRow label="Chassis"       value={shortenChassis(selectedVehicle.chassisNumber)} />
+              <SectionHeader icon={<MdDirectionsCar />} label={t('vehicles.vehicleDetails', 'Vehicle Details')} />
+              <InfoRow label={t('vehicles.make', 'Make')}                  value={selectedVehicle.make || '—'} />
+              <InfoRow label={t('vehicles.model', 'Model')}                value={selectedVehicle.model || '—'} />
+              <InfoRow label={t('vehicles.licensePlate', 'License Plate')} value={selectedVehicle.licensePlate || '—'} />
+              <InfoRow label={t('vehicles.year', 'Year')}                  value={selectedVehicle.year?.toString() || '—'} />
+              <InfoRow label={t('vehicles.chassis', 'Chassis')}            value={shortenChassis(selectedVehicle.chassisNumber)} />
 
               <div className="mt-3">
                 <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: MUTED }}>
-                  Contact Number <span style={{ color: RED }}>*</span>
+                  {t('vehicles.contactInfo', 'Contact Number')} <span style={{ color: RED }}>*</span>
                 </span>
                 <div className="flex items-center gap-2 rounded-[13px] px-3 py-3"
                      style={{ backgroundColor: '#FAFAFB', border: `1.5px solid ${formErrors.phone ? RED : BORDER}` }}>
@@ -1071,7 +1071,7 @@ export default function VehicleDetails() {
                     value={contactNumber}
                     maxLength={10}
                     inputMode="numeric"
-                    placeholder="10-digit mobile number"
+                    placeholder={t('kyc.mobilePlaceholder', '10-digit mobile number')}
                     onChange={(e) => {
                       setContactNumber(e.target.value.replace(/\D/g, '').slice(0, 10));
                       setFormErrors((p) => ({ ...p, phone: '' }));
@@ -1087,12 +1087,12 @@ export default function VehicleDetails() {
             {/* ── Terms ── */}
             <div className="bg-white rounded-[20px] p-4 mb-5"
                  style={{ border: `1.2px solid #F0F0F5`, boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}>
-              <SectionHeader icon={<MdShield />} label="Terms & Conditions" />
+              <SectionHeader icon={<MdShield />} label={t('common.termsAndConditions', 'Terms & Conditions')} />
               <p className="text-[12px] leading-relaxed mb-3" style={{ color: '#6B7280' }}>
-                By confirming, you agree that all vehicle details are accurate and you'll abide by the parking facility rules.
+                {t('vehicles.termsNotice', "By confirming, you agree that all vehicle details are accurate and you'll abide by the parking facility rules.")}
               </p>
               <button onClick={() => setShowTerms(true)} className="flex items-center gap-1 mb-3">
-                <span className="text-[12px] font-bold underline" style={{ color: RED }}>View full terms</span>
+                <span className="text-[12px] font-bold underline" style={{ color: RED }}>{t('vehicles.viewFullTerms', 'View full terms')}</span>
                 <MdChevronRight className="text-[14px]" style={{ color: RED }} />
               </button>
               <div
@@ -1164,7 +1164,7 @@ export default function VehicleDetails() {
                 className="w-full rounded-[14px] text-white text-[14px] font-extrabold"
                 style={{ height: 50, backgroundColor: RED }}
               >
-                Accept & Close
+                {t('vehicles.acceptAndClose', 'Accept & Close')}
               </button>
             </div>
           </div>

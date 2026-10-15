@@ -691,6 +691,7 @@
 
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { useTranslation } from 'react-i18next';
 import {
   Clock,
   CheckCircle,
@@ -906,6 +907,7 @@ interface DashboardProps {
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 
 export function Dashboard({ provider }: DashboardProps) {
+  const { t } = useTranslation();
   const [stats, setStats] = useState<ProviderStats | null>(null);
   const [spaceOptions, setSpaceOptions] = useState<SpaceOption[]>([]);
   const [selectedSpace, setSelectedSpace] = useState<PerSpaceStats | null>(null);
@@ -1051,15 +1053,15 @@ export function Dashboard({ provider }: DashboardProps) {
       {/* ── Page header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-indigo-500 mb-1">Provider Dashboard</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-indigo-500 mb-1">{t('dashboard.providerDashboard', 'Provider Dashboard')}</p>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-            {provider?.name ? `Welcome back, ${provider.name}` : 'Overview'}
+            {provider?.name ? `${t('auth.welcomeBack', 'Welcome back')}, ${provider.name}` : t('seller.overview', 'Overview')}
           </h1>
-          <p className="text-sm text-gray-400 dark:text-gray-500 mt-0.5">Your parking business at a glance</p>
+          <p className="text-sm text-gray-400 dark:text-gray-500 mt-0.5">{t('seller.dashboardTitle', 'Host Dashboard')}</p>
         </div>
         <div className="flex items-center gap-3">
           <div className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl px-5 py-3 text-right shadow-sm">
-            <p className="text-[10px] uppercase tracking-widest text-gray-400 mb-0.5">Total Balance</p>
+            <p className="text-[10px] uppercase tracking-widest text-gray-400 mb-0.5">{t('dashboard.totalEarnings', 'Total Earnings')}</p>
             <p className="text-xl font-bold text-gray-900 dark:text-white">₹{stats.totalEarnings.toFixed(2)}</p>
           </div>
         </div>
@@ -1067,7 +1069,7 @@ export function Dashboard({ provider }: DashboardProps) {
 
       {/* ── Space selector chips ── */}
       <div className="flex flex-wrap gap-2">
-        {[{ id: 'all', label: 'Total' }, ...spaceOptions.map((s) => ({ id: s.parkingSpaceId, label: s.title }))].map(
+        {[{ id: 'all', label: t('dashboard.allSpaces', 'Total') }, ...spaceOptions.map((s) => ({ id: s.parkingSpaceId, label: s.title }))].map(
           (chip) => {
             const active = selectedSpaceId === chip.id;
             return (
@@ -1090,30 +1092,30 @@ export function Dashboard({ provider }: DashboardProps) {
       {/* ── Primary KPI row ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Earnings"
+          title={t('dashboard.earnings', 'Earnings')}
           value={`₹${view.earnings.toFixed(2)}`}
           icon={<IndianRupee size={18} />}
           accent="bg-emerald-50 dark:bg-emerald-900/20"
           iconColor="text-emerald-600 dark:text-emerald-400"
-          subtext={selectedSpace ? selectedSpace.title : 'All spaces combined'}
+          subtext={selectedSpace ? selectedSpace.title : t('dashboard.allSpaces', 'All spaces combined')}
         />
         <StatCard
-          title="Total Bookings"
+          title={t('dashboard.totalBookings', 'Total Bookings')}
           value={view.totalBookings}
           icon={<Calendar size={18} />}
           accent="bg-indigo-50 dark:bg-indigo-900/20"
           iconColor="text-indigo-600 dark:text-indigo-400"
-          subtext={`${view.completed} completed`}
+          subtext={`${view.completed} ${t('common.completed', 'completed').toLowerCase()}`}
         />
         <StatCard
-          title="Completed"
+          title={t('common.completed', 'Completed')}
           value={view.completed}
           icon={<CheckCircle size={18} />}
           accent="bg-green-50 dark:bg-green-900/20"
           iconColor="text-green-600 dark:text-green-400"
         />
         <StatCard
-          title="Pending"
+          title={t('common.pending', 'Pending')}
           value={view.pending}
           icon={<Clock size={18} />}
           accent="bg-amber-50 dark:bg-amber-900/20"
@@ -1124,28 +1126,28 @@ export function Dashboard({ provider }: DashboardProps) {
       {/* ── Secondary KPI row ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Active Now"
+          title={t('dashboard.liveOccupancy', 'Active Now')}
           value={view.active}
           icon={<Activity size={18} />}
           accent="bg-sky-50 dark:bg-sky-900/20"
           iconColor="text-sky-600 dark:text-sky-400"
         />
         <StatCard
-          title="Overdue"
+          title={t('common.status', 'Overdue')}
           value={view.overdue}
           icon={<XCircle size={18} />}
           accent="bg-red-50 dark:bg-red-900/20"
           iconColor="text-red-600 dark:text-red-400"
         />
         <StatCard
-          title="Cancellation Rate"
+          title={t('dashboard.cancellationRate', 'Cancellation Rate')}
           value={`${view.cancellationRate.toFixed(1)}%`}
           icon={<Percent size={18} />}
           accent="bg-orange-50 dark:bg-orange-900/20"
           iconColor="text-orange-600 dark:text-orange-400"
         />
         <StatCard
-          title="Avg Session"
+          title={t('common.time', 'Avg Session')}
           value={`${view.avgSession.toFixed(0)} min`}
           icon={<Clock size={18} />}
           accent="bg-violet-50 dark:bg-violet-900/20"
@@ -1159,11 +1161,11 @@ export function Dashboard({ provider }: DashboardProps) {
         {/* Monthly bar chart */}
         <div className="xl:col-span-5 bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
           <SectionHeader
-            title="Monthly Earnings"
+            title={t('dashboard.monthlyEarnings', 'Monthly Earnings')}
             sub="Revenue performance over time"
             right={
               <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-2.5 py-1 rounded-full">
-                <TrendingUp size={13} /> Revenue
+                <TrendingUp size={13} /> {t('dashboard.earnings', 'Revenue')}
               </span>
             }
           />
@@ -1190,7 +1192,7 @@ export function Dashboard({ provider }: DashboardProps) {
           {/* Revenue snapshot — only show for "Total" (all-spaces) view */}
           {selectedSpaceId === 'all' && (
             <div className="bg-gray-950 dark:bg-gray-900 text-white rounded-2xl p-5 border border-gray-800 shadow-sm">
-              <p className="text-[10px] uppercase tracking-widest text-gray-500 mb-3">Revenue Snapshot</p>
+              <p className="text-[10px] uppercase tracking-widest text-gray-500 mb-3">{t('dashboard.monthlyEarnings', 'Revenue Snapshot')}</p>
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-2xl font-bold">₹{stats.revenueThisMonth.toFixed(2)}</p>
@@ -1213,15 +1215,15 @@ export function Dashboard({ provider }: DashboardProps) {
                 sub={toStringSafe(selectedSpace.address) || 'No address'}
               />
               <div className="grid grid-cols-2 gap-3">
-                <MiniKpi label="Revenue" value={`$${toNumberSafe(selectedSpace.revenue).toFixed(2)}`} />
-                <MiniKpi label="Bookings" value={selectedSpace.bookings} />
-                <MiniKpi label="Completed" value={selectedSpace.completedBookings ?? 0} />
-                <MiniKpi label="Pending" value={selectedSpace.pendingRequests ?? 0} />
-                <MiniKpi label="Active" value={selectedSpace.active} />
-                <MiniKpi label="Overdue" value={selectedSpace.overdue} />
-                <MiniKpi label="Cancellation" value={`${toNumberSafe(selectedSpace.cancellationRate).toFixed(1)}%`} />
-                <MiniKpi label="Avg Session" value={`${toNumberSafe(selectedSpace.avgSessionMinutes).toFixed(0)} min`} />
-                <MiniKpi label="Utilization (30d)" value={`${toNumberSafe(selectedSpace.utilization).toFixed(1)}%`} span />
+                <MiniKpi label={t('dashboard.earnings', 'Revenue')} value={`₹${toNumberSafe(selectedSpace.revenue).toFixed(2)}`} />
+                <MiniKpi label={t('dashboard.bookings', 'Bookings')} value={selectedSpace.bookings} />
+                <MiniKpi label={t('common.completed', 'Completed')} value={selectedSpace.completedBookings ?? 0} />
+                <MiniKpi label={t('common.pending', 'Pending')} value={selectedSpace.pendingRequests ?? 0} />
+                <MiniKpi label={t('dashboard.liveOccupancy', 'Active')} value={selectedSpace.active} />
+                <MiniKpi label={t('common.status', 'Overdue')} value={selectedSpace.overdue} />
+                <MiniKpi label={t('dashboard.cancellationRate', 'Cancellation')} value={`${toNumberSafe(selectedSpace.cancellationRate).toFixed(1)}%`} />
+                <MiniKpi label={t('common.time', 'Avg Session')} value={`${toNumberSafe(selectedSpace.avgSessionMinutes).toFixed(0)} min`} />
+                <MiniKpi label={t('dashboard.utilization', 'Utilization (30d)')} value={`${toNumberSafe(selectedSpace.utilization).toFixed(1)}%`} span />
               </div>
             </div>
           )}
@@ -1266,7 +1268,7 @@ export function Dashboard({ provider }: DashboardProps) {
         {/* Bookings trend */}
         <div className="xl:col-span-5 bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
           <SectionHeader
-            title="Bookings — Last 7 Days"
+            title={t('dashboard.bookingTrends', 'Bookings — Last 7 Days')}
             sub="Daily booking momentum"
             right={
               <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 bg-gray-50 dark:bg-gray-700 px-2.5 py-1 rounded-full">
@@ -1299,19 +1301,19 @@ export function Dashboard({ provider }: DashboardProps) {
           {/* Utilization progress bars */}
           <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
             <SectionHeader
-              title="Utilization & Cancellation"
+              title={t('dashboard.utilization', 'Utilization & Cancellation')}
               sub="Past 30 days"
               right={<ShieldCheck size={16} className="text-emerald-500" />}
             />
             <div className="flex flex-col gap-4">
-              <ProgressBar label="Utilization" value={view.utilization} color="bg-emerald-500" />
-              <ProgressBar label="Cancellation Rate" value={view.cancellationRate} color="bg-orange-400" />
+              <ProgressBar label={t('dashboard.utilization', 'Utilization')} value={view.utilization} color="bg-emerald-500" />
+              <ProgressBar label={t('dashboard.cancellationRate', 'Cancellation Rate')} value={view.cancellationRate} color="bg-orange-400" />
             </div>
           </div>
 
           {/* Space status pie */}
           <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
-            <SectionHeader title="Space Status" />
+            <SectionHeader title={t('dashboard.spaceStatus', 'Space Status')} />
             {spacePie.length === 0 ? (
               <p className="text-sm text-gray-400 text-center py-4">No space data available.</p>
             ) : (
@@ -1334,7 +1336,7 @@ export function Dashboard({ provider }: DashboardProps) {
 
           {/* Booking status pie */}
           <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
-            <SectionHeader title="Booking Status" />
+            <SectionHeader title={t('dashboard.bookingStatus', 'Booking Status')} />
             {bookingPie.length === 0 ? (
               <p className="text-sm text-gray-400 text-center py-4">No booking data available.</p>
             ) : (
