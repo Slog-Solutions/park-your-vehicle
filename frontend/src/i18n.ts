@@ -13,6 +13,7 @@ const getInitialLanguage = (): string => {
     console.warn('Could not read saved language from localStorage', e);
   }
   return 'en';
+  //test
 };
 
 const initialLang = getInitialLanguage();
