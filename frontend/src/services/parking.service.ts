@@ -167,6 +167,12 @@ export const parkingService = {
     return response.data;
   },  
 
+  // Update walk-in reserve percent
+  async updateReservePercent(spaceId: string, walkInReservePercent: number) {
+    const response = await api.patch(`/parking/${spaceId}/reserve`, { walkInReservePercent });
+    return response.data;
+  },
+
   // Soft-delete a parking space
   async deleteSpace(spaceId: string) {
     const response = await api.delete(`/parking/${spaceId}`);

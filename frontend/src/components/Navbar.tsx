@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { MdCalendarMonth, MdDashboard, MdHome, MdMap, MdPerson } from "react-icons/md";
 import { useRole } from "../context/RoleContext";
+import { useTranslation } from "react-i18next";
+import LanguageSwitcher from "./LanguageSwitcher";
 
 
 // Vite serves files from public/ at the root path — use the root path instead of importing from /public
@@ -18,6 +20,7 @@ const logoUrl = "/Park_your_Vehicle_log.png";
 
 
 export default function Navbar() {
+  const { t } = useTranslation();
   // NOTE: we request refreshUser so Navbar always shows up-to-date kycStatus
   const { isAuthenticated, logout, user, refreshUser } = useAuth();
   const { role } = useRole();
@@ -137,10 +140,37 @@ export default function Navbar() {
 
   if (isMobile) {
     return (
-      <nav className="fixed bottom-3 left-3 right-3 z-50 rounded-3xl border border-slate-200/90 bg-white/95 p-2 shadow-xl backdrop-blur-2xl text-slate-900">
-        <div className="flex items-center justify-around">
-          {isAuthenticated ? (
-            <>
+      <>
+        {/* Mobile top bar with logo and language selector */}
+        <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 py-2 flex items-center justify-between">
+          <Link to="/" className="flex items-center gap-2">
+            <img className="h-7 w-7 object-contain" src={logoUrl} alt="ParkYourVehicles" />
+            <span className="text-sm font-black text-slate-900 tracking-tight">ParkYourVehicles</span>
+          </Link>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher compact />
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={() => navigate('/notifications')}
+                aria-label={t("nav.notifications") || "Notifications"}
+                className="relative flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700"
+              >
+                <Bell size={15} />
+                {unreadCount > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-rose-600 px-0.5 text-[8px] font-black text-white">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+        </header>
+
+        <nav className="fixed bottom-3 left-3 right-3 z-50 rounded-3xl border border-slate-200/90 bg-white/95 p-2 shadow-xl backdrop-blur-2xl text-slate-900">
+          <div className="flex items-center justify-around">
+            {isAuthenticated ? (
+              <>
               {/* Home */}
               <Link to="/" className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/") ? "bg-slate-100 text-red-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}>
                 <MdHome className="h-5 w-5" />
@@ -261,6 +291,7 @@ export default function Navbar() {
           )}
         </div>
       </nav>
+      </>
     );
   }
 
@@ -316,6 +347,9 @@ export default function Navbar() {
 
             {/* Desktop Right Nav Items */}
             <div className="hidden lg:flex items-center gap-3">
+              {/* Language Switcher */}
+              <LanguageSwitcher />
+
               {/* Blog Link */}
               <Link to="/blogs" className={getNavItemClass("/blogs")}>
                 <span>Blog</span>

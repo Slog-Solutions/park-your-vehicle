@@ -672,7 +672,8 @@ export const initiatePayment = async (req, res) => {
       excludeBookingId: booking._id,
     });
 
-    if (!avail || avail.availableForWalkIn <= 0) {
+    const physicalFree = avail ? (avail.capacity - avail.occupied) : 0;
+    if (!avail || (avail.availableForWalkIn <= 0 && physicalFree <= 0)) {
       return res.status(400).json({
         success: false,
         message: "No slots available"

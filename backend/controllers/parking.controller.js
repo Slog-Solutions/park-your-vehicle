@@ -155,6 +155,7 @@ export const getParkingSpaceById = async (req, res) => {
   try {
     const obj = await parkingService.getParkingSpaceById({
       id: req.params.id,
+      query: req.query,
       protocol: req.protocol,
       host: req.get('host')
     });
@@ -207,5 +208,59 @@ export const updateParkingSlots = async (req, res) => {
     }
     console.error('Error updating parking slots', error);
     return res.status(500).json({ message: 'Failed to update parking slots' });
+  }
+};
+
+export const updateReservePercent = async (req, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ message: 'Not authorized, user missing' });
+
+    const walkInReservePercent = req.body.walkInReservePercent !== undefined 
+      ? req.body.walkInReservePercent 
+      : req.body.reservePercent;
+
+    if (walkInReservePercent === undefined || walkInReservePercent === null || walkInReservePercent === '') {
+      return res.status(400).json({ message: 'walkInReservePercent is required' });
+    }
+
+    const result = await parkingService.updateReservePercent({
+      id: req.params.id,
+      user: req.user,
+      walkInReservePercent,
+      protocol: req.protocol,
+      host: req.get('host'),
+    });
+
+    return res.json(result);
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Error updating reserve percentage:', error);
+    return res.status(500).json({ message: error.message || 'Failed to update reserve percentage' });
+  }
+};
+
+export const updateParkingPricing = async (req, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ message: 'Not authorized, user missing' });
+
+    const updatedObj = await parkingService.updateParkingSpace({
+      id: req.params.id,
+      user: req.user,
+      body: req.body,
+      newPhotos: [],
+      protocol: req.protocol,
+      host: req.get('host')
+    });
+
+    await parkingCacheService.bustParkingSearchCache();
+    res.json(updatedObj);
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Error updating pricing:', error);
+    res.status(500).json({ message: error.message || 'Failed to update parking pricing' });
   }
 };

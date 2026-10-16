@@ -116,6 +116,38 @@ export default function Home() {
     }
   }, []);
 
+  const handleScrollRightOrShowAllParkings = useCallback(async () => {
+    if (chipsScrollRef.current) {
+      chipsScrollRef.current.scrollBy({ left: 220, behavior: 'smooth' });
+    }
+
+    if (!showNearbyList) {
+      setIgnoreLocation(true);
+      setNearbyOrigin(null);
+      setShowNearbyList(true);
+
+      if (parkingSpaces.length === 0) {
+        try {
+          setLoading(true);
+          const all = await (parkingService as any).getAllSpaces();
+          const spacesWithDecor = (all || []).map((s: any) => decorateSpace(s));
+          setParkingSpaces(onlyApproved(spacesWithDecor));
+        } catch (err) {
+          console.error('Failed to load all spaces:', err);
+        } finally {
+          setLoading(false);
+        }
+      }
+    } else {
+      if (!ignoreLocation) {
+        setIgnoreLocation(true);
+        setNearbyOrigin(null);
+      } else {
+        setShowNearbyList(false);
+      }
+    }
+  }, [showNearbyList, ignoreLocation, parkingSpaces.length]);
+
   const scrollChipsLeft = useCallback(() => {
     if (chipsScrollRef.current) {
       chipsScrollRef.current.scrollBy({ left: -220, behavior: 'smooth' });
@@ -400,7 +432,7 @@ export default function Home() {
     if (selectedParkingType && selectedParkingType !== 'all') {
       spaces = spaces.filter((s: any) => (s.parkingType || 'private') === selectedParkingType);
     }
-    if (nearbyOrigin && nearbyRadiusKm != null) {
+    if (!ignoreLocation && nearbyOrigin && nearbyRadiusKm != null) {
       spaces = spaces.filter((s: any) => {
         const coords = s.location?.coordinates;
         if (!coords || coords.length < 2) return false;
@@ -408,7 +440,7 @@ export default function Home() {
       });
     }
     setFilteredSpaces(spaces);
-  }, [parkingSpaces, showHighRatedOnly, showOffersOnly, showAvailableOnly, showPinkParkingOnly, selectedParkingType, nearbyOrigin, nearbyRadiusKm]);
+  }, [parkingSpaces, showHighRatedOnly, showOffersOnly, showAvailableOnly, showPinkParkingOnly, selectedParkingType, nearbyOrigin, nearbyRadiusKm, ignoreLocation]);
 
   useEffect(() => {
     if (location.state?.nearby) {
@@ -1430,6 +1462,7 @@ export default function Home() {
                     setSearchedLocation(null);
                     setSearchQuery('');
                     setNearbyModeActive(false);
+                    setNearbyOrigin(null);
                   } else if (currentLocation) {
                     loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
                   }
@@ -1481,10 +1514,10 @@ export default function Home() {
               </button>
             </div>
 
-            {/* Right Scroll Arrow */}
+            {/* Right Scroll Arrow & Show All Parkings Toggle */}
             <button
               type="button"
-              onClick={scrollChipsRight}
+              onClick={handleScrollRightOrShowAllParkings}
               className="ml-1.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white dark:bg-slate-900 shadow-md border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition hover:scale-105 z-10"
               aria-label="Scroll right"
               title="Scroll right"
@@ -1961,6 +1994,21 @@ export default function Home() {
                 </div>
                 <p className="text-sm font-bold text-slate-800 dark:text-white">No parking spaces found</p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Try zooming out or searching another area.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIgnoreLocation(true);
+                    setNearbyOrigin(null);
+                    setShowHighRatedOnly(false);
+                    setShowOffersOnly(false);
+                    setShowAvailableOnly(false);
+                    setShowPinkParkingOnly(false);
+                    setSelectedParkingType('all');
+                  }}
+                  className="mt-3 rounded-full bg-slate-900 dark:bg-white dark:text-slate-900 px-4 py-2 text-xs font-bold text-white shadow hover:opacity-90 transition cursor-pointer"
+                >
+                  View All Parkings Everywhere
+                </button>
               </div>
             ) : (
               <div

@@ -5,24 +5,8 @@ import hiTranslation from './locales/hi.json';
 
 const getInitialLanguage = (): string => {
   try {
-    const token = localStorage.getItem('token');
-    if (!token) return 'en'; // Guests / unauthenticated users always get English
-
-    // Check if user is a seller
-    const parts = token.split('.');
-    if (parts.length === 3) {
-      try {
-        const payload = JSON.parse(atob(parts[1]));
-        if (payload.role !== 'seller' && !payload.isSeller) {
-          return 'en'; // Buyers and other non-seller roles always get English
-        }
-      } catch {
-        return 'en';
-      } //laksh
-    }
-
     const saved = localStorage.getItem('i18nextLng') || localStorage.getItem('language');
-    if (saved && (saved === 'hi' || saved.startsWith('hi-'))) {
+    if (saved && (saved === 'hi' || saved.startsWith('hi'))) {
       return 'hi';
     }
   } catch (e) {
@@ -58,10 +42,11 @@ if (typeof document !== 'undefined') {
 
 i18n.on('languageChanged', (lng) => {
   try {
-    localStorage.setItem('i18nextLng', lng);
-    localStorage.setItem('language', lng);
+    const normalized = lng?.startsWith('hi') ? 'hi' : 'en';
+    localStorage.setItem('i18nextLng', normalized);
+    localStorage.setItem('language', normalized);
     if (typeof document !== 'undefined') {
-      document.documentElement.lang = lng;
+      document.documentElement.lang = normalized;
     }
   } catch (e) {
     console.warn('Could not persist language to localStorage', e);

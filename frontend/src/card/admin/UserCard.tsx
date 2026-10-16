@@ -1026,6 +1026,7 @@ useEffect(() => {
             <Input label="Late Fee / Hour" name="lateFeePerHour" type="number" value={formData.lateFeePerHour} onChange={handleChange} />
             <Input label="Total Spots" name="totalSpots" type="number" value={formData.totalSpots} onChange={handleChange} />
             <Input label="Available Spots" name="availableSpots" type="number" value={formData.availableSpots} onChange={handleChange} />
+            <Input label="Walk-In Reserve Quota (%)" name="walkInReservePercent" type="number" min="10" max="100" value={formData.walkInReservePercent ?? 10} onChange={handleChange} />
             <Input label="Discount (%)" name="discount" type="number" value={formData.discount} onChange={handleChange} />
           </div>
 

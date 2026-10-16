@@ -42,6 +42,8 @@ console.error = function (...args) {
 };
 // ---------------------------------------------------
 
+// Initialize i18n
+import './i18n';
 import App from './App.tsx';
 import './index.css';
 

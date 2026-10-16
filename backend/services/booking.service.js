@@ -310,9 +310,11 @@ for (const override of bookingOverrides) {
 // =====================
 
 if (durationType === "hourly") {
-  const slabs = activePricing?.hourly?.[vehicleType]?.slabs;
+  const vtPricing = activePricing?.hourly?.[vehicleType];
+  const slabs = vtPricing?.slabs;
+  const rate = vtPricing?.rate;
 
-  if (!slabs || slabs.length === 0) {
+  if ((!slabs || slabs.length === 0) && (!rate || rate <= 0)) {
     return res.status(400).json({
       message: `Hourly pricing not available for ${vehicleType}`
     });
@@ -320,7 +322,7 @@ if (durationType === "hourly") {
 }
 
 if (durationType === "day") {
-  const price = activePricing?.day?.[vehicleType];
+  const price = activePricing?.day?.[vehicleType] ?? (typeof activePricing?.day?.rate === 'number' ? activePricing.day.rate : undefined);
 
   if (!price) {
     return res.status(400).json({
@@ -692,7 +694,8 @@ if (durationType === "pass") {
       end: isPayOut ? undefined : parsedEnd,
     });
 
-    if (!walkInAvail || walkInAvail.availableForWalkIn <= 0) {
+    const physicalFree = walkInAvail ? (walkInAvail.capacity - walkInAvail.occupied) : 0;
+    if (!walkInAvail || (walkInAvail.availableForWalkIn <= 0 && physicalFree <= 0)) {
       return res.status(400).json({ message: 'No slots available for the selected time interval' });
     }
 
