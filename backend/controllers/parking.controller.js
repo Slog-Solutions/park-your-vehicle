@@ -209,3 +209,64 @@ export const updateParkingSlots = async (req, res) => {
     return res.status(500).json({ message: 'Failed to update parking slots' });
   }
 };
+
+export const updateReservePercent = async (req, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ message: 'Not authorized, user missing' });
+
+    const { walkInReservePercent } = req.body;
+    if (walkInReservePercent === undefined || walkInReservePercent === null) {
+      return res.status(400).json({ message: 'walkInReservePercent is required' });
+    }
+
+    const id = req.params.id;
+    const protocol = req.protocol;
+    const host = req.get('host');
+
+    const result = await parkingService.updateReservePercent({
+      id,
+      user: req.user,
+      walkInReservePercent,
+      protocol,
+      host
+    });
+    return res.json(result);
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Error updating reserve percent', error);
+    return res.status(500).json({ message: 'Failed to update reserve percentage' });
+  }
+};
+
+export const updateParkingPricing = async (req, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ message: 'Not authorized, user missing' });
+
+    const id = req.params.id;
+    const protocol = req.protocol;
+    const host = req.get('host');
+
+    const updatedObj = await parkingService.updateParkingSpace({
+      id,
+      user: req.user,
+      body: req.body,
+      newPhotos: null,
+      protocol,
+      host
+    });
+
+    await parkingCacheService.bustParkingSearchCache();
+    return res.json({
+      message: 'Parking pricing updated successfully',
+      parkingSpace: updatedObj
+    });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Error updating parking pricing', error);
+    return res.status(500).json({ message: 'Failed to update parking pricing', error: error.message });
+  }
+};

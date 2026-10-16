@@ -1027,6 +1027,7 @@ useEffect(() => {
             <Input label="Total Spots" name="totalSpots" type="number" value={formData.totalSpots} onChange={handleChange} />
             <Input label="Available Spots" name="availableSpots" type="number" value={formData.availableSpots} onChange={handleChange} />
             <Input label="Discount (%)" name="discount" type="number" value={formData.discount} onChange={handleChange} />
+            <Input label="Walk-in Reserve (%) [Min 10%]" name="walkInReservePercent" type="number" min="10" max="100" value={formData.walkInReservePercent ?? 10} onChange={handleChange} />
           </div>
 
           {/* ================= VEHICLE SPOTS ================= */}

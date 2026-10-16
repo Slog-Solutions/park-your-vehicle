@@ -70,7 +70,7 @@ async function resolveReserve(parkingSpace, capacity, config) {
     minSlots = config ? config.globalWalkInReserveMinSlots : 1;
   }
   if (reservePercent > 0) {
-    return Math.max(minSlots, Math.round(capacity * (reservePercent / 100)));
+    return Math.max(minSlots, Math.ceil(capacity * (reservePercent / 100)));
   }
   return 0;
 }
@@ -166,11 +166,11 @@ export async function getAvailability(parkingOrId, opts = {}) {
   const start = opts.start ? new Date(opts.start) : now;
   const end = opts.end ? new Date(opts.end) : now;
 
-  const [bookedCount, heldCount] = await Promise.all([
-    Booking.countDocuments({
+  const [bookedRows, heldCount] = await Promise.all([
+    Booking.find({
       parkingSpace: parking._id,
       ...occupiedMatch({ vehicleType, start, end, excludeBookingId: opts.excludeBookingId }),
-    }),
+    }).select('bookingType').lean(),
     Reservation.countDocuments({
       parkingSpace: parking._id,
       ...(vehicleType ? { vehicleType } : {}),
@@ -181,16 +181,29 @@ export async function getAvailability(parkingOrId, opts = {}) {
     }),
   ]);
 
-  const occupied = bookedCount + heldCount;
+  let occupiedWalkIn = 0;
+  let occupiedOnline = heldCount;
+  for (const b of bookedRows) {
+    if (b.bookingType === 'walkin') {
+      occupiedWalkIn++;
+    } else {
+      occupiedOnline++;
+    }
+  }
+
+  const occupied = occupiedWalkIn + occupiedOnline;
   const reserved = await resolveReserve(parking, capacity, opts.config);
+  const onlineCapacity = Math.max(0, capacity - reserved);
 
   return {
     parking,
     capacity,
     occupied,
+    occupiedOnline,
+    occupiedWalkIn,
     reserved,
-    available: Math.max(0, capacity - occupied - reserved),
-    availableForWalkIn: Math.max(0, capacity - occupied),
+    available: Math.max(0, onlineCapacity - occupiedOnline),
+    availableForWalkIn: Math.max(0, reserved - occupiedWalkIn),
   };
 }
 
@@ -214,7 +227,14 @@ export async function getAvailabilityForSpaces(spaces, opts = {}) {
   const end = opts.end ? new Date(opts.end) : now;
   const ids = spaces.map((s) => s._id);
 
-  const groupStage = { _id: { space: '$parkingSpace', vehicleType: '$vehicleType' }, count: { $sum: 1 } };
+  const groupStage = {
+    _id: {
+      space: '$parkingSpace',
+      vehicleType: '$vehicleType',
+      isWalkIn: { $eq: ['$bookingType', 'walkin'] }
+    },
+    count: { $sum: 1 }
+  };
 
   const [bookedRows, heldRows] = await Promise.all([
     Booking.aggregate([
@@ -231,19 +251,51 @@ export async function getAvailabilityForSpaces(spaces, opts = {}) {
           endTime: { $gt: start },
         },
       },
-      { $group: groupStage },
+      {
+        $group: {
+          _id: { space: '$parkingSpace', vehicleType: '$vehicleType', isWalkIn: false },
+          count: { $sum: 1 }
+        }
+      },
     ]),
   ]);
 
-  // spaceId -> { total, byType: { twoWheeler, ... } }
+  // spaceId -> { total, walkIn, online, byType: { twoWheeler, ... } }
   const occupiedByspace = new Map();
   for (const row of [...bookedRows, ...heldRows]) {
     const spaceId = row._id.space.toString();
     const vt = row._id.vehicleType;
-    const entry = occupiedByspace.get(spaceId) || { total: 0, byType: {} };
-    entry.total += row.count;
+    const isWalkIn = Boolean(row._id.isWalkIn);
+    const count = row.count;
+
+    const entry = occupiedByspace.get(spaceId) || {
+      total: 0,
+      walkIn: 0,
+      online: 0,
+      byType: {
+        twoWheeler: { total: 0, walkIn: 0, online: 0 },
+        fourWheeler: { total: 0, walkIn: 0, online: 0 },
+        heavyWheeler: { total: 0, walkIn: 0, online: 0 },
+      }
+    };
+
+    entry.total += count;
+    if (isWalkIn) {
+      entry.walkIn += count;
+    } else {
+      entry.online += count;
+    }
+
     if (VEHICLE_TYPES.includes(vt)) {
-      entry.byType[vt] = (entry.byType[vt] || 0) + row.count;
+      if (!entry.byType[vt]) {
+        entry.byType[vt] = { total: 0, walkIn: 0, online: 0 };
+      }
+      entry.byType[vt].total += count;
+      if (isWalkIn) {
+        entry.byType[vt].walkIn += count;
+      } else {
+        entry.byType[vt].online += count;
+      }
     }
     occupiedByspace.set(spaceId, entry);
   }
@@ -252,32 +304,67 @@ export async function getAvailabilityForSpaces(spaces, opts = {}) {
 
   for (const parking of spaces) {
     const spaceId = parking._id.toString();
-    const occ = occupiedByspace.get(spaceId) || { total: 0, byType: {} };
+    const occ = occupiedByspace.get(spaceId) || {
+      total: 0,
+      walkIn: 0,
+      online: 0,
+      byType: {
+        twoWheeler: { total: 0, walkIn: 0, online: 0 },
+        fourWheeler: { total: 0, walkIn: 0, online: 0 },
+        heavyWheeler: { total: 0, walkIn: 0, online: 0 },
+      }
+    };
 
     const capacity = getCapacity(parking, null);
     const reserved = await resolveReserve(parking, capacity, config);
-    const available = Math.max(0, capacity - occ.total - reserved);
-    const availableForWalkIn = Math.max(0, capacity - occ.total);
+    const onlineCapacity = Math.max(0, capacity - reserved);
 
     const vehicleAvailability = {};
+    const vehicleReserved = {};
+    const vehicleOccupied = {};
+    const vehicleAvailableForWalkIn = {};
+    let totalVehicleReserved = 0;
+    let hasVehicleSpots = false;
+
     for (const vt of VEHICLE_TYPES) {
       const vtCapacity = getCapacity(parking, vt);
       if (!vtCapacity) {
         vehicleAvailability[vt] = 0;
+        vehicleReserved[vt] = 0;
+        vehicleOccupied[vt] = 0;
+        vehicleAvailableForWalkIn[vt] = 0;
         continue;
       }
-      const vtOccupied = occ.byType[vt] || 0;
+      hasVehicleSpots = true;
+      const vtOccupiedWalkIn = occ.byType[vt]?.walkIn || 0;
+      const vtOccupiedOnline = occ.byType[vt]?.online || 0;
+      const vtOccupiedTotal = vtOccupiedWalkIn + vtOccupiedOnline;
+
       const vtReserved = await resolveReserve(parking, vtCapacity, config);
-      vehicleAvailability[vt] = Math.max(0, vtCapacity - vtOccupied - vtReserved);
+      const vtOnlineCapacity = Math.max(0, vtCapacity - vtReserved);
+
+      totalVehicleReserved += vtReserved;
+      vehicleReserved[vt] = vtReserved;
+      vehicleOccupied[vt] = vtOccupiedTotal;
+      vehicleAvailability[vt] = Math.max(0, vtOnlineCapacity - vtOccupiedOnline);
+      vehicleAvailableForWalkIn[vt] = Math.max(0, vtReserved - vtOccupiedWalkIn);
     }
+
+    const effectiveReserved = hasVehicleSpots ? totalVehicleReserved : reserved;
+    const effectiveOnlineCapacity = hasVehicleSpots ? Math.max(0, capacity - totalVehicleReserved) : onlineCapacity;
 
     result.set(spaceId, {
       capacity,
       occupied: occ.total,
-      reserved,
-      available,
-      availableForWalkIn,
+      occupiedOnline: occ.online,
+      occupiedWalkIn: occ.walkIn,
+      reserved: effectiveReserved,
+      available: Math.max(0, effectiveOnlineCapacity - occ.online),
+      availableForWalkIn: Math.max(0, effectiveReserved - occ.walkIn),
       vehicleAvailability,
+      vehicleReserved,
+      vehicleOccupied,
+      vehicleAvailableForWalkIn,
     });
   }
 

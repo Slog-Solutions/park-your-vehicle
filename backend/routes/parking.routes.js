@@ -35,6 +35,8 @@ import {
   getParkingSpaceAvailability,
   setOnlineStatus,
   updateParkingSlots,
+  updateReservePercent,
+  updateParkingPricing,
 } from '../controllers/parking.controller.js';
 import multer from 'multer';
 import path from 'path';
@@ -62,16 +64,18 @@ const router = express.Router();
 
 router.post('/', protect, upload.array('photos', 5), registerParkingSpace);
 router.put('/:id', protect, upload.array('photos', 5), updateParkingSpace);
+router.patch('/:id', protect, upload.array('photos', 5), updateParkingSpace);
 
 // Specific routes before parameterized ones
 router.get('/my-spaces', protect, getMyParkingSpaces);
 router.get('/:id/availability', protect, getParkingSpaceAvailability);
 router.get('/:id', getParkingSpaceById);
 
-// New route: toggle per-space online status
+// Specific patch routes
 router.patch('/:id/online', protect, setOnlineStatus);
-
 router.patch('/:id/slots', protect, updateParkingSlots); 
+router.patch('/:id/reserve', protect, updateReservePercent);
+router.patch('/:id/pricing', protect, updateParkingPricing);
 router.delete('/:id', protect, deleteParkingSpace);
 router.get('/', getParkingSpaces);
 

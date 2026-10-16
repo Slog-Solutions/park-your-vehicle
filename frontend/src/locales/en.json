@@ -596,6 +596,11 @@
     "spaceTitle": "Parking Space Title",
     "totalSpots": "Total Available Spots",
     "walkInReserve": "Walk-in Reserve (%)",
+    "walkInReserveHelper": "Minimum 10%. Reserved for offline/walk-in drive-ins and hidden from online buyers.",
+    "reservedSlotsPreview": "Reserved Slots Breakdown (Ceil Rounding)",
+    "reservedCount": "Reserved",
+    "availableForOnline": "Available for Online",
+    "reserveMinError": "Reserve percentage cannot be less than 10%",
     "vehicleSlots": "Vehicle Slot Allocations",
     "locationDetails": "Location Details",
     "operatingType": "Operating Type & Schedule",
@@ -761,5 +766,16 @@
     "itemSpaces": "Parking listings",
     "dataRetention": "Data Retention:",
     "dataRetentionDesc": "Some data may be retained for legal purposes for up to 30 days."
+  },
+  "reserveManagement": {
+    "title": "Reserved Parking Slots",
+    "subtitle": "Configure reserved capacity for walk-in / drive-in customers per vehicle type. Hidden from online buyers.",
+    "reservePercent": "Reserve Percentage",
+    "minReserveNote": "Minimum 10% required. Ceil rounding applies per vehicle type.",
+    "saveSuccess": "Reserve percentage updated successfully!",
+    "saveBtn": "Save Reserve Settings",
+    "reservedCount": "Reserved",
+    "onlineAvailable": "Online Available",
+    "totalCapacity": "Total Capacity"
   }
 }

@@ -32,7 +32,7 @@ test('config supplied (a real SystemConfig-shaped object) — uses it directly, 
   const reserved = await resolveReserve(spaceNoOverride, CAPACITY, config);
 
   assert.equal(findOne.mock.callCount(), 0, 'must not query SystemConfig when a value was supplied');
-  assert.equal(reserved, Math.max(2, Math.round(CAPACITY * 0.2))); // 4
+  assert.equal(reserved, Math.max(2, Math.ceil(CAPACITY * 0.2))); // 4
 });
 
 test('config omitted (undefined, not supplied at all) — resolves it itself, exactly once', async () => {
@@ -44,7 +44,7 @@ test('config omitted (undefined, not supplied at all) — resolves it itself, ex
   const reserved = await resolveReserve(spaceNoOverride, CAPACITY); // 3rd arg not passed -> undefined
 
   assert.equal(findOne.mock.callCount(), 1, 'must fetch exactly once when not supplied at all');
-  assert.equal(reserved, Math.max(1, Math.round(CAPACITY * 0.1))); // 2
+  assert.equal(reserved, Math.max(1, Math.ceil(CAPACITY * 0.1))); // 2
 });
 
 test('config resolved to null (caller already checked — SystemConfig genuinely does not exist) — reused as-is, never re-queried', async () => {
@@ -57,8 +57,8 @@ test('config resolved to null (caller already checked — SystemConfig genuinely
   const reserved = await resolveReserve(spaceNoOverride, CAPACITY, null);
 
   assert.equal(findOne.mock.callCount(), 0, 'a resolved null must be trusted, not re-fetched');
-  // Preserves the existing empty/null fallback exactly: 10% / min 1 slot.
-  assert.equal(reserved, Math.max(1, Math.round(CAPACITY * 0.1))); // 2
+  // Preserves the existing empty/null fallback exactly: 10% / min 1 slot with ceil.
+  assert.equal(reserved, Math.max(1, Math.ceil(CAPACITY * 0.1))); // 2
 });
 
 test('multiple resolveReserve calls in one "request", reusing the same resolved config — SystemConfig is queried at most once total', async () => {
@@ -94,7 +94,7 @@ test('per-space override (walkInReservePercent set) — never touches SystemConf
   const reserved = await resolveReserve(spaceWithOverride, CAPACITY, undefined);
 
   assert.equal(findOne.mock.callCount(), 0, 'a per-space override must short-circuit before any config lookup');
-  assert.equal(reserved, Math.round(CAPACITY * 0.25)); // 5
+  assert.equal(reserved, Math.ceil(CAPACITY * 0.25)); // 5
 });
 
 test('capacity <= 1 — short-circuits to 0 before touching config at all (existing behavior preserved)', async () => {
@@ -115,4 +115,16 @@ test('reservePercent of 0 (explicitly configured off) — returns 0, no minimum 
 
   const reserved = await resolveReserve(spaceNoOverride, CAPACITY, undefined);
   assert.equal(reserved, 0);
+});
+
+test('fractional reserve calculations round UP with Math.ceil (e.g. 15 spots * 10% = 1.5 -> 2)', async () => {
+  const config = { globalWalkInReservePercent: 10, globalWalkInReserveMinSlots: 1 };
+  const reserved15 = await resolveReserve(spaceNoOverride, 15, config);
+  assert.equal(reserved15, 2, '15 * 10% = 1.5 must ceil to 2');
+
+  const reserved8 = await resolveReserve(spaceNoOverride, 8, config);
+  assert.equal(reserved8, 1, '8 * 10% = 0.8 must ceil to 1');
+
+  const reserved25 = await resolveReserve({ walkInReservePercent: 15 }, 15, config);
+  assert.equal(reserved25, 3, '15 * 15% = 2.25 must ceil to 3');
 });

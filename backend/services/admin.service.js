@@ -593,6 +593,16 @@ export const getParkingSpacesPaginated = async () => {
 export const updateParkingSpace = async ({ id, body }) => {
   const updateData = body || {};
 
+  if (updateData.walkInReservePercent !== undefined && updateData.walkInReservePercent !== null && updateData.walkInReservePercent !== '') {
+    const parsed = Number(updateData.walkInReservePercent);
+    if (isNaN(parsed) || parsed < 10 || parsed > 100) {
+      const err = new Error('Reserve percentage must be between 10% and 100%');
+      err.status = 400;
+      throw err;
+    }
+    updateData.walkInReservePercent = parsed;
+  }
+
   console.log("🔧 Admin updating parking:", id);
   console.log("📦 Incoming updateData:", updateData);
 

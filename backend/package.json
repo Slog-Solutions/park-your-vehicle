@@ -8,7 +8,7 @@
     "build": "tsc",
     "lint": "eslint .",
     "server": "node --watch index.js",
-    "test": "node --test services/availabilityService.test.js"
+    "test": "node --test services/availabilityService.test.js services/reservePercent.test.js services/walkInQuota.test.js services/datePricingOverride.test.js"
   },
   "dependencies": {
     "@faker-js/faker": "^10.0.0",

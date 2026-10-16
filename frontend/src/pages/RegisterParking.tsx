@@ -1161,6 +1161,13 @@ export default function RegisterParking() {
       }
     }
 
+    if (formData.walkInReservePercent !== '') {
+      const val = Number(formData.walkInReservePercent);
+      if (isNaN(val) || val < 10 || val > 100) {
+        newErrors['walkInReservePercent'] = t('registerSpacePage.reserveMinError', 'Reserve percentage cannot be less than 10%');
+      }
+    }
+
     setErrors(newErrors);
     const isValid = Object.keys(newErrors).length === 0;
     if (!isValid) toast.error('Please fill all the fields correctly before submitting.');
@@ -1348,9 +1355,10 @@ export default function RegisterParking() {
                   
                   <div>
                     <label className={labelCls}>{t('registerSpacePage.walkInReserve')}</label>
-                    <input type="number" min="0" max="100" className={inputCls} value={String(formData.walkInReservePercent)}
-                      onChange={e => { setField('walkInReservePercent', e.target.value); }} placeholder="Default: 10" />
-                    <p className="text-xs text-gray-500 mt-1">Leave empty to use global default (10%)</p>
+                    <input type="number" min="10" max="100" className={inputCls} value={String(formData.walkInReservePercent)}
+                      onChange={e => { setField('walkInReservePercent', e.target.value); }} placeholder="10" />
+                    <p className="text-xs text-gray-500 mt-1">{t('registerSpacePage.walkInReserveHelper', 'Minimum 10%. Reserved for offline/walk-in drive-ins and hidden from online buyers.')}</p>
+                    {errors.walkInReservePercent && <div className={errorCls}>{errors.walkInReservePercent}</div>}
                   </div>
 
                   <div className="md:col-span-3">
@@ -1478,6 +1486,44 @@ export default function RegisterParking() {
                       </div>
                     );
                   })}
+                </div>
+
+                {/* ── Per-Vehicle-Type Reserved Breakdown Preview ── */}
+                <div className="mt-6 pt-5 border-t border-gray-100 dark:border-gray-700">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-sm font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
+                      <Shield className="w-4 h-4 text-emerald-500" />
+                      {t('registerSpacePage.reservedSlotsPreview', 'Reserved Slots Breakdown (Ceil Rounding)')} ({Math.max(10, Math.min(100, Number(formData.walkInReservePercent) || 10))}%)
+                    </span>
+                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                      Hidden from buyers
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {(['twoWheeler', 'fourWheeler', 'heavyWheeler'] as const).map(v => {
+                      const capacity = formData.vehicleSpots[v];
+                      const reservePct = Math.max(10, Math.min(100, Number(formData.walkInReservePercent) || 10));
+                      const reserved = capacity <= 1 ? 0 : Math.max(1, Math.ceil(capacity * (reservePct / 100)));
+                      const online = Math.max(0, capacity - reserved);
+                      const { label } = vehicleLabels[v];
+                      return (
+                        <div key={v} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700">
+                          <div className="flex justify-between items-center text-xs font-semibold mb-1">
+                            <span className="text-gray-700 dark:text-gray-300">{label}</span>
+                            <span className="text-gray-500 dark:text-gray-400">{capacity} total</span>
+                          </div>
+                          <div className="flex justify-between items-center text-xs">
+                            <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                              {reserved} {t('registerSpacePage.reservedCount', 'Reserved')}
+                            </span>
+                            <span className="text-indigo-600 dark:text-indigo-400 font-medium">
+                              {online} {t('registerSpacePage.availableForOnline', 'Online')}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 

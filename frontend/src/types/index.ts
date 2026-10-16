@@ -92,6 +92,89 @@ export interface PerSpaceStats {
   completedBookings?: number;
   pendingRequests?: number;
   avgSessionMinutes?: number;
+  timeframeStats?: TimeframeStats;
+  channelBreakdown?: ChannelBreakdown;
+  vehicleTypeStats?: VehicleTypeStats;
+  hourlyTraffic?: HourlyTrafficItem[];
+  liveSlotSummary?: LiveSlotSummary;
+  paymentMethodStats?: PaymentMethodStats;
+  paymentModeStats?: PaymentModeStats;
+  customerInsights?: CustomerInsights;
+}
+
+export interface TimeframeStatItem {
+  revenue: number;
+  bookings: number;
+}
+
+export interface TimeframeStats {
+  today: TimeframeStatItem;
+  last7Days: TimeframeStatItem;
+  last30Days: TimeframeStatItem;
+  allTime: TimeframeStatItem;
+}
+
+export interface ChannelDetail {
+  revenue: number;
+  bookings: number;
+  revenuePercent: number;
+  bookingsPercent: number;
+}
+
+export interface ChannelBreakdown {
+  online: ChannelDetail;
+  walkIn: ChannelDetail;
+}
+
+export interface VehicleTypeStatItem {
+  revenue: number;
+  bookings: number;
+}
+
+export interface VehicleTypeStats {
+  twoWheeler: VehicleTypeStatItem;
+  fourWheeler: VehicleTypeStatItem;
+  heavyWheeler: VehicleTypeStatItem;
+}
+
+export interface HourlyTrafficItem {
+  hour: number;
+  label: string;
+  count: number;
+}
+
+export interface LiveSlotSummary {
+  totalCapacity: number;
+  reservedForWalkIn: number;
+  allocatedOnline: number;
+  availableOnline: number;
+  availableWalkIn: number;
+  occupiedOnline: number;
+  occupiedWalkIn: number;
+  totalOccupied: number;
+  occupancyRate: number;
+}
+
+export interface PaymentStatItem {
+  revenue: number;
+  count: number;
+}
+
+export interface PaymentMethodStats {
+  cash: PaymentStatItem;
+  razorpay: PaymentStatItem;
+  fastag: PaymentStatItem;
+}
+
+export interface PaymentModeStats {
+  pay_in: PaymentStatItem;
+  pay_out: PaymentStatItem;
+}
+
+export interface CustomerInsights {
+  uniqueCustomers: number;
+  repeatCustomers: number;
+  repeatCustomerRate: number;
 }
 
 export interface ProviderStats {
@@ -111,4 +194,12 @@ export interface ProviderStats {
   revenueThisMonth: number;
   revenueLastMonth: number;
   revenueMoM: number | null;
+  timeframeStats?: TimeframeStats;
+  channelBreakdown?: ChannelBreakdown;
+  vehicleTypeStats?: VehicleTypeStats;
+  hourlyTraffic?: HourlyTrafficItem[];
+  liveSlotSummary?: LiveSlotSummary;
+  paymentMethodStats?: PaymentMethodStats;
+  paymentModeStats?: PaymentModeStats;
+  customerInsights?: CustomerInsights;
 }

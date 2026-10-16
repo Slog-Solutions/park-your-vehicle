@@ -28,6 +28,8 @@ import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '../ui/card
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
+import { useAuth } from '../../context/AuthContext';
+import ReserveManagementModal from './ReserveManagementModal';
 
 interface Location {
   _id: string;
@@ -44,6 +46,24 @@ interface Location {
   ratingCount?: number;
   totalSpots: number;
   availableSpots: number;
+  reservedSpots?: number;
+  effectiveReservePercent?: number;
+  walkInReservePercent?: number;
+  vehicleSpots?: {
+    twoWheeler?: number;
+    fourWheeler?: number;
+    heavyWheeler?: number;
+  };
+  availableVehicleSpots?: {
+    twoWheeler?: number;
+    fourWheeler?: number;
+    heavyWheeler?: number;
+  };
+  reservedVehicleSpots?: {
+    twoWheeler?: number;
+    fourWheeler?: number;
+    heavyWheeler?: number;
+  };
   status: string;
   isOnline: boolean;
 }
@@ -60,12 +80,17 @@ interface Review {
 }
 
 const ProviderLocations: React.FC = () => {
+  const { user } = useAuth();
+  const role = (user as any)?.role;
+  const isSeller = role === 'seller';
+
   const [locations, setLocations] = useState<Location[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedSpace, setSelectedSpace] = useState<Location | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [slotModalSpace, setSlotModalSpace] = useState<Location | null>(null);
+  const [reserveModalSpace, setReserveModalSpace] = useState<Location | null>(null);
   const [editSpace, setEditSpace] = useState<Location | null>(null);
 
   useEffect(() => {
@@ -115,6 +140,12 @@ const ProviderLocations: React.FC = () => {
             priceParking: Number(item.priceParking ?? 0),
             totalSpots: Number(item.totalSpots ?? 0),
             availableSpots: Number(item.availableSpots ?? item.totalSpots ?? 0),
+            reservedSpots: Number(item.reservedSpots ?? 0),
+            effectiveReservePercent: item.effectiveReservePercent ?? item.walkInReservePercent ?? 10,
+            walkInReservePercent: item.walkInReservePercent !== undefined && item.walkInReservePercent !== null ? Number(item.walkInReservePercent) : (item.effectiveReservePercent ?? 10),
+            vehicleSpots: item.vehicleSpots || { twoWheeler: 0, fourWheeler: 0, heavyWheeler: 0 },
+            availableVehicleSpots: item.availableVehicleSpots || item.vehicleSpots || { twoWheeler: 0, fourWheeler: 0, heavyWheeler: 0 },
+            reservedVehicleSpots: item.reservedVehicleSpots || { twoWheeler: 0, fourWheeler: 0, heavyWheeler: 0 },
             rating: Number(item.rating ?? 0),
             amenities: Array.isArray(item.amenities) ? item.amenities : [],
             status: item.status || 'pending',
@@ -294,6 +325,20 @@ const ProviderLocations: React.FC = () => {
     );
   };
 
+  const handleReserveModalOpen = (space: Location) => {
+    setReserveModalSpace(space);
+  };
+
+  const handleReserveModalClose = () => {
+    setReserveModalSpace(null);
+  };
+
+  const handleReserveUpdate = (updatedSpace: Location) => {
+    setLocations((prev) =>
+      prev.map((loc) => (loc._id === updatedSpace._id ? { ...loc, ...updatedSpace } : loc))
+    );
+  };
+
   const handleEditOpen = (space: Location) => {
     setEditSpace(space);
   };
@@ -405,15 +450,48 @@ const ProviderLocations: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Slot Capacity */}
-                <div className="mb-4 p-3.5 rounded-2xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/60 flex items-center justify-between">
-                  <div className="flex items-center text-xs font-bold text-slate-700 dark:text-slate-300">
-                    <Layers3 className="h-4 w-4 mr-2 text-rose-500" />
-                    Hosted Slots
+                {/* Slot Capacity & Reserve Breakdown */}
+                <div className="mb-4 p-3.5 rounded-2xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/60 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center text-xs font-bold text-slate-700 dark:text-slate-300">
+                      <Layers3 className="h-4 w-4 mr-2 text-rose-500" />
+                      Total Hosted Slots
+                    </div>
+                    <span className="text-base font-black text-slate-900 dark:text-white">
+                      {location.totalSpots} spots
+                    </span>
                   </div>
-                  <span className="text-base font-black text-slate-900 dark:text-white">
-                    {location.totalSpots} spots
-                  </span>
+
+                  {isSeller && (
+                    <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between text-xs font-semibold">
+                      <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                        <Shield className="w-3.5 h-3.5" />
+                        {location.reservedSpots ?? 0} Reserved ({location.effectiveReservePercent ?? 10}%)
+                      </span>
+                      <span className="text-indigo-600 dark:text-indigo-400">
+                        {location.availableSpots} Online Open
+                      </span>
+                    </div>
+                  )}
+
+                  {isSeller && location.vehicleSpots && (
+                    <div className="grid grid-cols-3 gap-1 pt-1 text-[10px]">
+                      {(['twoWheeler', 'fourWheeler', 'heavyWheeler'] as const).map((vt) => {
+                        const total = location.vehicleSpots?.[vt] || 0;
+                        const res = location.reservedVehicleSpots?.[vt] || 0;
+                        const avail = location.availableVehicleSpots?.[vt] ?? Math.max(0, total - res);
+                        const labelShort = vt === 'twoWheeler' ? '2W' : vt === 'fourWheeler' ? '4W' : 'Heavy';
+                        return (
+                          <div key={vt} className="p-1.5 rounded-lg bg-white/70 dark:bg-slate-800/70 border border-slate-200/50 dark:border-slate-700/50 text-center">
+                            <span className="font-bold text-slate-600 dark:text-slate-300 block">{labelShort} ({total})</span>
+                            <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">{res} res</span>
+                            <span className="text-slate-400 mx-0.5">/</span>
+                            <span className="text-indigo-600 dark:text-indigo-400 font-extrabold">{avail} on</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {/* Amenities */}
@@ -453,6 +531,17 @@ const ProviderLocations: React.FC = () => {
                   <Button size="sm" variant="glass" onClick={() => handleSlotModalOpen(location)}>
                     <Settings className="h-3.5 w-3.5 mr-1 text-indigo-500" /> Slots
                   </Button>
+
+                  {isSeller && (
+                    <Button
+                      size="sm"
+                      variant="glass"
+                      onClick={() => handleReserveModalOpen(location)}
+                      className="text-emerald-600 dark:text-emerald-400 border-emerald-500/20 hover:border-emerald-500/40"
+                    >
+                      <Shield className="h-3.5 w-3.5 mr-1 text-emerald-500" /> Reserve ({location.walkInReservePercent ?? 10}%)
+                    </Button>
+                  )}
 
                   <Button size="sm" variant="glass" onClick={() => handleEditOpen(location)}>
                     <Edit3 className="h-3.5 w-3.5 mr-1 text-amber-500" /> Edit
@@ -504,6 +593,15 @@ const ProviderLocations: React.FC = () => {
           space={slotModalSpace}
           onClose={handleSlotModalClose}
           onUpdate={handleSlotUpdate}
+        />
+      )}
+
+      {/* Reserve Management Modal (Seller Only) */}
+      {isSeller && reserveModalSpace && (
+        <ReserveManagementModal
+          space={reserveModalSpace}
+          onClose={handleReserveModalClose}
+          onUpdate={handleReserveUpdate}
         />
       )}
 
