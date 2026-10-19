@@ -847,7 +847,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { Info, MapPin, Star, Upload, Clock, Calendar, Shield, Zap, Eye, Accessibility, Car, Truck, Bike, Plus, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
+import { Info, MapPin, Star, Upload, Clock, Calendar, Shield, Zap, Eye, Accessibility, Car, Truck, Bike, Plus, Trash2, ChevronDown, ChevronUp, Building2, Landmark, Home as HomeIcon } from 'lucide-react';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import Map, { Marker } from 'react-map-gl';
 import { parkingService } from '../services/parking.service';
@@ -1374,12 +1374,16 @@ export default function RegisterParking() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-2">
-                  {(['private', 'government', 'home'] as const).map(type => (
+                  {[
+                    { type: 'private', label: 'Private Commercial', desc: 'Commercial & business lots', icon: Building2 },
+                    { type: 'government', label: 'Government', desc: 'Municipal & smart city', icon: Landmark },
+                    { type: 'home', label: 'Home Parking', desc: 'Residential driveway, garage or home', icon: HomeIcon },
+                  ].map(({ type, label, desc, icon: Icon }) => (
                     <label
                       key={type}
                       className={`flex flex-col items-center justify-center p-4 rounded-xl border-2 cursor-pointer transition-all text-center ${
                         formData.parkingType === type
-                          ? 'border-red-500 bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 font-bold'
+                          ? 'border-red-500 bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 font-bold shadow-sm'
                           : 'border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500 text-gray-700 dark:text-gray-300'
                       }`}
                     >
@@ -1389,15 +1393,12 @@ export default function RegisterParking() {
                         name="parkingType"
                         value={type}
                         checked={formData.parkingType === type}
-                        onChange={() => setField('parkingType', type)}
+                        onChange={() => setField('parkingType', type as any)}
                       />
-                      <span className="capitalize font-semibold text-base">{type}</span>
+                      <Icon className="h-6 w-6 mb-2 text-current" />
+                      <span className="font-semibold text-base">{label}</span>
                       <span className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                        {type === 'private'
-                          ? 'Commercial & business lots'
-                          : type === 'government'
-                          ? 'Municipal & smart city'
-                          : 'Residential driveway / house'}
+                        {desc}
                       </span>
                     </label>
                   ))}

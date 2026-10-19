@@ -1297,7 +1297,7 @@ export const getProviderBookings = async (req) => {
   const res = createServiceRes();
   try {
     const providerId = req.user._id;
-    const { bookingType } = req.query;
+    const { bookingType, status, parkingSpaceId } = req.query;
     const page = Number.parseInt(req.query.page, 10);
     const requestedLimit = Number.parseInt(req.query.limit, 10) || 15;
     const limit = Math.min(Math.max(requestedLimit, 1), 100);
@@ -1309,6 +1309,7 @@ export const getProviderBookings = async (req) => {
     if (!spaces.length) {
       return res.status(200).json({
         bookings: [],
+        statusCounts: { all: 0 },
         ...(shouldPaginate
           ? {
               pagination: {
@@ -1330,6 +1331,30 @@ export const getProviderBookings = async (req) => {
       bookingQuery.bookingType = bookingType;
     }
 
+    if (parkingSpaceId && spaceIds.some((id) => id.toString() === parkingSpaceId.toString())) {
+      bookingQuery.parkingSpace = parkingSpaceId;
+    }
+
+    if (status && status !== 'all') {
+      if (typeof status === 'string' && status.includes(',')) {
+        const statusList = status.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+        bookingQuery.status = { $in: statusList };
+      } else if (Array.isArray(status)) {
+        bookingQuery.status = { $in: status.map((s) => String(s).trim().toLowerCase()) };
+      } else {
+        bookingQuery.status = String(status).trim().toLowerCase();
+      }
+    }
+
+    // Base query for tab status counts across all bookings for this provider's spaces
+    const baseCountQuery = { parkingSpace: { $in: spaceIds } };
+    if (['buyer', 'walkin'].includes(bookingType)) {
+      baseCountQuery.bookingType = bookingType;
+    }
+    if (parkingSpaceId && spaceIds.some((id) => id.toString() === parkingSpaceId.toString())) {
+      baseCountQuery.parkingSpace = parkingSpaceId;
+    }
+
     // populate the *title* from ParkingSpace (schema uses 'title')
     const bookingFind = Booking.find(bookingQuery)
       .populate('user', 'name email contactNumber')
@@ -1341,10 +1366,24 @@ export const getProviderBookings = async (req) => {
       bookingFind.skip(skip).limit(limit);
     }
 
-    const [bookings, totalBookings] = await Promise.all([
+    const [bookings, totalBookings, statusAggregation] = await Promise.all([
       bookingFind,
       shouldPaginate ? Booking.countDocuments(bookingQuery) : Promise.resolve(null),
+      Booking.aggregate([
+        { $match: baseCountQuery },
+        { $group: { _id: '$status', count: { $sum: 1 } } }
+      ])
     ]);
+
+    const statusCounts = { all: 0 };
+    let totalAll = 0;
+    (statusAggregation || []).forEach(({ _id, count }) => {
+      if (_id) {
+        statusCounts[_id] = count;
+        totalAll += count;
+      }
+    });
+    statusCounts.all = totalAll;
 
     const pairKeys = new Set();
     const userIds = [];
@@ -1502,6 +1541,7 @@ const text =
     }
     return res.status(200).json({
       bookings: shaped,
+      statusCounts,
       ...(shouldPaginate
         ? {
             pagination: {

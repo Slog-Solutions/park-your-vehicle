@@ -18,7 +18,7 @@ export const registerParkingSpaceSchema = z.object({
   totalSpots: z.coerce.number().int().positive().optional(),
   amenities: z.union([z.string(), z.array(z.string())]).optional(),
   pinkParking: z.coerce.boolean().optional(),
-  parkingType: z.enum(['government', 'private']).default('private').optional(),
+  parkingType: z.enum(['government', 'private', 'home']).default('private').optional(),
   discount: z.coerce.number().nonnegative().optional(),
   registrationType: z.string().optional(),
   startDateTime: z.string().optional(),

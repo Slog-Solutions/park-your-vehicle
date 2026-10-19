@@ -1497,9 +1497,9 @@ export default function Home() {
                   className="rounded-full px-4 py-2 text-xs font-extrabold transition bg-white text-slate-800 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-800 shadow-md shrink-0 cursor-pointer outline-none"
                 >
                   <option value="all">All Types</option>
+                  <option value="home">Home Parking</option>
                   <option value="private">Private Commercial</option>
                   <option value="government">Government / Smart City</option>
-                  <option value="home">Home / Residential</option>
                 </select>
               </div>
 
@@ -1765,9 +1765,9 @@ export default function Home() {
                   <div className="flex flex-wrap gap-2">
                     {[
                       { id: 'all', label: 'All Types' },
+                      { id: 'home', label: 'Home Parking' },
                       { id: 'private', label: 'Private Commercial' },
                       { id: 'government', label: 'Government / Smart City' },
-                      { id: 'home', label: 'Home / Residential' },
                     ].map(({ id, label }) => {
                       const active = selectedParkingType === id;
                       return (

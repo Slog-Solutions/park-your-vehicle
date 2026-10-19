@@ -51,8 +51,12 @@ export function makePhotoUrlFromString(req, photoStr) {
  */
 export function uploadBufferToCloudinary(buffer, originalName, folder) {
   return new Promise((resolve, reject) => {
+    if (!buffer) {
+      return reject(new Error('No image buffer provided for upload'));
+    }
+
     const opts = {
-      folder: folder || process.env.CLOUDINARY_UPLOAD_FOLDER || 'aparkfinder/parking',
+      folder: folder || process.env.CLOUDINARY_FOLDER || process.env.CLOUDINARY_UPLOAD_FOLDER || 'parkfinder/parking',
       public_id: originalName ? originalName.replace(/\.[^/.]+$/, '') + '-' + Date.now() : undefined,
       overwrite: false,
       resource_type: 'image',
@@ -63,6 +67,8 @@ export function uploadBufferToCloudinary(buffer, originalName, folder) {
       if (error) return reject(error);
       resolve(result);
     });
+
+    uploadStream.on('error', (err) => reject(err));
 
     streamifier.createReadStream(buffer).pipe(uploadStream);
   });
