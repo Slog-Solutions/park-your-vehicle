@@ -17,6 +17,10 @@ import {
   MdStorefront,
   MdPayment,
   MdRefresh,
+  MdDateRange,
+  MdSpeed,
+  MdShield,
+  MdCalendarToday,
 } from 'react-icons/md';
 import { toast } from 'react-toastify';
 import api from '../../utils/api';
@@ -39,6 +43,22 @@ interface BankDetails {
   source?: 'captainProfile' | 'selfService' | 'none';
 }
 
+export interface WeeklyForecast {
+  currentWeekEarned: number;
+  currentWeekBookingCount: number;
+  projectedNextPayoutDate: string;
+  readyForSettlementAmount: number;
+  onHoldAmount: number;
+  holdPeriodHours: number;
+}
+
+export interface PayoutHealth {
+  allTimeSettledAmount: number;
+  lifetimeBookingsSettled: number;
+  averageBatchPayout: number;
+  fulfillmentRate: number;
+}
+
 interface SellerBalance {
   currentBalance: number;
   currentBalanceBookingCount: number;
@@ -47,6 +67,69 @@ interface SellerBalance {
   lastSettlement: { amount: number; date: string; reference: string } | null;
   recentSettlements: SettlementSummary[];
   bankDetails: BankDetails;
+  weeklyForecast?: WeeklyForecast;
+  payoutHealth?: PayoutHealth;
+}
+
+export interface WeeklyBreakdownRow {
+  isoYear: number;
+  isoWeek: number;
+  weekLabel: string;
+  startDate: string;
+  endDate: string;
+  bookingCount: number;
+  grossCustomerPaid: number;
+  vendorNetEarning: number;
+  platformCommission: number;
+  settledAmount: number;
+  unsettledAmount: number;
+  processingAmount: number;
+  settlementStatus: 'settled' | 'processing' | 'unsettled' | 'partially_settled';
+}
+
+export interface PayoutAnalyticsData {
+  timeframe: {
+    type: string;
+    label: string;
+  };
+  financialSummary: {
+    grossCustomerPaid: number;
+    vendorNetEarning: number;
+    platformCommission: number;
+    platformCustomerFees: number;
+    settledAmount: number;
+    processingAmount: number;
+    unsettledAmount: number;
+    refundImpact: number;
+    totalBookings: number;
+    completedBookings: number;
+    cancelledBookings: number;
+  };
+  payoutPerformanceMetrics: {
+    settlementFulfillmentRate: number;
+    avgEarningPerBooking: number;
+    cancellationDisputeRate: number;
+    activeSpacesCount: number;
+    speedOfDisbursement: string;
+  };
+  weeklyBreakdown: WeeklyBreakdownRow[];
+  dailyTrend: Array<{
+    date: string;
+    dayOfWeek: string;
+    bookingsCount: number;
+    grossRevenue: number;
+    vendorNetEarning: number;
+  }>;
+  spaceBreakdown: Array<{
+    spaceId: string;
+    title: string;
+    parkingId: string;
+    address: string;
+    bookingCount: number;
+    grossRevenue: number;
+    vendorNetEarning: number;
+    shareOfTotalPercent: number;
+  }>;
 }
 
 interface VehicleStat {
@@ -104,6 +187,7 @@ const emptyBankForm: BankDetails = { accountHolderName: '', accountNumber: '', i
 export default function SellerPayoutPanel() {
   const [balance, setBalance] = useState<SellerBalance | null>(null);
   const [analytics, setAnalytics] = useState<DeepAnalytics | null>(null);
+  const [payoutAnalytics, setPayoutAnalytics] = useState<PayoutAnalyticsData | null>(null);
   const [topSpaces, setTopSpaces] = useState<TopSpace[]>([]);
   const [timeframe, setTimeframe] = useState<'today' | '7d' | '30d' | 'all'>('30d');
   const [loading, setLoading] = useState(true);
@@ -118,13 +202,19 @@ export default function SellerPayoutPanel() {
   const fetchData = useCallback(async () => {
     setError(null);
     try {
-      const [balanceRes, statsRes]: any = await Promise.all([
+      const payoutTimeframe = timeframe === 'today' ? 'this_week' : (timeframe === '7d' ? 'last_4_weeks' : (timeframe === 'all' ? 'all' : 'this_month'));
+      const [balanceRes, statsRes, payoutAnalyticsRes]: any = await Promise.all([
         api.get('/payouts/seller/balance'),
         api.get(`/dashboard/provider-stats?timeframe=${timeframe}`),
+        api.get(`/payouts/seller/analytics?timeframe=${payoutTimeframe}`),
       ]);
 
       setBalance(balanceRes.data);
       setBankDetails(balanceRes.data.bankDetails || {});
+
+      if (payoutAnalyticsRes.data?.success) {
+        setPayoutAnalytics(payoutAnalyticsRes.data);
+      }
 
       if (statsRes.data?.deepAnalytics) {
         setAnalytics(statsRes.data.deepAnalytics);
@@ -402,6 +492,67 @@ export default function SellerPayoutPanel() {
         </div>
       </div>
 
+      {/* Ola/Uber Style Weekly Forecast & Payout Health Banner */}
+      {balance?.weeklyForecast && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="p-5 rounded-3xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 shadow-sm space-y-2">
+            <div className="flex items-center justify-between text-emerald-800 dark:text-emerald-300 text-xs font-bold uppercase tracking-wider">
+              <span className="flex items-center gap-1.5">
+                <MdCalendarToday className="text-base text-emerald-600 dark:text-emerald-400" />
+                This Week's Earnings
+              </span>
+              <span className="bg-emerald-200/60 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full text-[10px] font-black">
+                Current Mon–Sun
+              </span>
+            </div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white">
+              {fmt(balance.weeklyForecast.currentWeekEarned)}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {balance.weeklyForecast.currentWeekBookingCount} booking{balance.weeklyForecast.currentWeekBookingCount === 1 ? '' : 's'} completed this calendar week
+            </p>
+          </div>
+
+          <div className="p-5 rounded-3xl bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/50 shadow-sm space-y-2">
+            <div className="flex items-center justify-between text-indigo-800 dark:text-indigo-300 text-xs font-bold uppercase tracking-wider">
+              <span className="flex items-center gap-1.5">
+                <MdSpeed className="text-base text-indigo-600 dark:text-indigo-400" />
+                Projected Next Payout
+              </span>
+              <span className="bg-indigo-200/60 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-300 px-2 py-0.5 rounded-full text-[10px] font-black">
+                {new Date(balance.weeklyForecast.projectedNextPayoutDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+              </span>
+            </div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white">
+              {fmt(balance.weeklyForecast.readyForSettlementAmount)}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {balance.weeklyForecast.onHoldAmount > 0
+                ? `${fmt(balance.weeklyForecast.onHoldAmount)} pending ${balance.weeklyForecast.holdPeriodHours}h hold clearance`
+                : 'All cleared earnings ready for scheduled transfer'}
+            </p>
+          </div>
+
+          <div className="p-5 rounded-3xl bg-teal-50/80 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800/50 shadow-sm space-y-2">
+            <div className="flex items-center justify-between text-teal-800 dark:text-teal-300 text-xs font-bold uppercase tracking-wider">
+              <span className="flex items-center gap-1.5">
+                <MdShield className="text-base text-teal-600 dark:text-teal-400" />
+                Settlement Fulfillment
+              </span>
+              <span className="bg-teal-200/60 dark:bg-teal-900/50 text-teal-800 dark:text-teal-300 px-2 py-0.5 rounded-full text-[10px] font-black">
+                {balance.payoutHealth?.fulfillmentRate || 100}% Health
+              </span>
+            </div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white">
+              {fmt(balance.payoutHealth?.allTimeSettledAmount || 0)}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {balance.payoutHealth?.lifetimeBookingsSettled || 0} lifetime bookings successfully disbursed
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Vehicle Type Deep Revenue Breakdown (2-Wheeler, 4-Wheeler, Heavy) */}
       <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -627,6 +778,85 @@ export default function SellerPayoutPanel() {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Ola/Uber Driver Partner Style: Week-by-Week Payout Statements */}
+      <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-4">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+              Ola / Uber Style Partner Statements
+            </span>
+            <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <MdDateRange className="text-emerald-500" />
+              Weekly Disbursement Breakdown
+            </h3>
+          </div>
+          <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+            {payoutAnalytics?.weeklyBreakdown?.length || 0} Week{(payoutAnalytics?.weeklyBreakdown?.length || 0) === 1 ? '' : 's'} in Selected Window
+          </span>
+        </div>
+
+        {(!payoutAnalytics?.weeklyBreakdown || payoutAnalytics.weeklyBreakdown.length === 0) ? (
+          <div className="text-center py-8 text-xs text-slate-400">
+            No weekly earning statements found for the selected timeframe.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  <th className="pb-3 font-bold">Week Period</th>
+                  <th className="pb-3 font-bold text-center">Bookings</th>
+                  <th className="pb-3 font-bold text-right">Gross Paid</th>
+                  <th className="pb-3 font-bold text-right">Commission</th>
+                  <th className="pb-3 font-bold text-right">Your Net Earning</th>
+                  <th className="pb-3 font-bold text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                {payoutAnalytics.weeklyBreakdown.map((row) => (
+                  <tr key={`${row.isoYear}-W${row.isoWeek}`} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
+                    <td className="py-3.5 pr-3 font-bold text-slate-800 dark:text-slate-200">
+                      {row.weekLabel}
+                    </td>
+                    <td className="py-3.5 px-2 text-center text-slate-600 dark:text-slate-300 font-medium">
+                      {row.bookingCount}
+                    </td>
+                    <td className="py-3.5 px-2 text-right font-medium text-slate-500">
+                      {fmt(row.grossCustomerPaid)}
+                    </td>
+                    <td className="py-3.5 px-2 text-right font-medium text-rose-500/80">
+                      -{fmt(row.platformCommission)}
+                    </td>
+                    <td className="py-3.5 pl-2 text-right font-black text-emerald-600 dark:text-emerald-400 text-sm">
+                      {fmt(row.vendorNetEarning)}
+                    </td>
+                    <td className="py-3.5 pl-3 text-center">
+                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                        row.settlementStatus === 'settled'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800'
+                          : row.settlementStatus === 'processing'
+                          ? 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800'
+                          : row.settlementStatus === 'partially_settled'
+                          ? 'bg-sky-50 text-sky-700 border border-sky-200 dark:bg-sky-950/40 dark:text-sky-400 dark:border-sky-800'
+                          : 'bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+                      }`}>
+                        {row.settlementStatus === 'settled'
+                          ? 'Settled'
+                          : row.settlementStatus === 'processing'
+                          ? 'In Transit'
+                          : row.settlementStatus === 'partially_settled'
+                          ? 'Partial'
+                          : 'Pending'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Past Payouts History & Bank Details */}

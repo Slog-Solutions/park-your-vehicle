@@ -260,7 +260,24 @@ export const updateParkingPricing = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error('Error updating pricing:', error);
     res.status(500).json({ message: error.message || 'Failed to update parking pricing' });
+  }
+};
+
+// Get Parking Space Insights (Historical tracks, driver behaviors, demand level & reliability metrics)
+export const getParkingSpaceInsights = async (req, res) => {
+  try {
+    const { getParkingSpaceInsights } = await import('../services/parkingInsights.service.js');
+    const result = await getParkingSpaceInsights({
+      spaceId: req.params.id,
+      days: req.query.days ? parseInt(req.query.days, 10) : 0,
+    });
+    return res.status(200).json({ success: true, ...result });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ success: false, message: error.message });
+    }
+    console.error('Error fetching parking space insights:', error);
+    return res.status(500).json({ success: false, message: error.message || 'Failed to fetch parking space insights' });
   }
 };

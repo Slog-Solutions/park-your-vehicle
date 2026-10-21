@@ -488,36 +488,104 @@ export const listSettlements = async ({ page = 1, limit = 25, vendorId, status }
  * verify against anything.
  */
 export const getSellerBalance = async ({ sellerId }) => {
-  const [unsettled, processing, lastSettlement, recentSettlements, vendor, bankDetails] = await Promise.all([
+  const now = new Date();
+  const d = now.getDay();
+  const diffToMonday = (d === 0 ? -6 : 1) - d;
+  const currentWeekMonday = new Date(now);
+  currentWeekMonday.setDate(now.getDate() + diffToMonday);
+  currentWeekMonday.setHours(0, 0, 0, 0);
+
+  const holdHours = await resolveHoldHours();
+  const holdCutoff = new Date(now.getTime() - holdHours * 60 * 60 * 1000);
+
+  const [
+    unsettled,
+    unsettledReady,
+    currentWeekStats,
+    processing,
+    lastSettlement,
+    recentSettlements,
+    allTimeSettledStats,
+    vendor,
+    bankDetails
+  ] = await Promise.all([
+    // All unsettled eligible bookings
     Booking.aggregate([
       { $match: { providerId: toObjectId(sellerId), status: 'completed', paymentStatus: 'paid', ...UNSETTLED_FILTER } },
+      { $group: { _id: null, total: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') }, count: { $sum: 1 } } },
+    ]),
+    // Unsettled bookings past the hold period (ready for disbursement)
+    Booking.aggregate([
+      {
+        $match: {
+          providerId: toObjectId(sellerId),
+          status: 'completed',
+          paymentStatus: 'paid',
+          createdAt: { $lte: holdCutoff },
+          ...UNSETTLED_FILTER
+        }
+      },
+      { $group: { _id: null, total: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') }, count: { $sum: 1 } } },
+    ]),
+    // Current calendar week's completed earnings
+    Booking.aggregate([
+      {
+        $match: {
+          providerId: toObjectId(sellerId),
+          status: 'completed',
+          paymentStatus: 'paid',
+          createdAt: { $gte: currentWeekMonday }
+        }
+      },
       { $group: { _id: null, total: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') }, count: { $sum: 1 } } },
     ]),
     PayoutSettlement.findOne({ seller: sellerId, status: 'processing' }).sort('-createdAt').lean(),
     PayoutSettlement.findOne({ seller: sellerId, status: 'paid', payoutType: 'booking_batch' })
       .sort('-confirmedAt')
       .lean(),
-    // At-a-glance recent history for the balance widget — the full
-    // paginated history lives at getSellerSettlementHistory() below; this
-    // is just enough for "what happened lately" without a second screen.
     PayoutSettlement.find({ seller: sellerId, status: { $in: ['paid', 'cancelled'] } })
       .sort('-createdAt')
       .limit(10)
       .select('batchId amount bookingCount status windowLabel confirmedAt cancelledAt paidAt createdAt')
       .lean(),
+    // All-time confirmed settlement total for this vendor
+    PayoutSettlement.aggregate([
+      { $match: { seller: toObjectId(sellerId), status: 'paid' } },
+      {
+        $group: {
+          _id: null,
+          totalAmount: { $sum: '$amount' },
+          totalBookings: { $sum: '$bookingCount' },
+          batchCount: { $sum: 1 }
+        }
+      }
+    ]),
     User.findById(sellerId).select('payoutSettings').lean(),
-    // So a vendor sees, right on their own balance page, exactly what
-    // account/UPI a payout would actually be sent to — same resolver the
-    // superadmin's Excel export uses (CaptainProfile first, self-service
-    // override as fallback), so this can never show something different
-    // from what actually ends up on the transfer.
     resolveVendorBankDetails(sellerId),
   ]);
 
+  const currentBal = roundMoney(unsettled[0]?.total || 0);
+  const readyBal = roundMoney(unsettledReady[0]?.total || 0);
+  const onHoldBal = Math.max(0, roundMoney(currentBal - readyBal));
+  const weekEarned = roundMoney(currentWeekStats[0]?.total || 0);
+  const weekBookingCount = currentWeekStats[0]?.count || 0;
+
+  const scheduleDays = vendor?.payoutSettings?.scheduleDays ?? 7;
+  const nextPayoutDate = new Date(now);
+  nextPayoutDate.setDate(now.getDate() + ((scheduleDays - (now.getDay() || 7) + 7) % scheduleDays || scheduleDays));
+  nextPayoutDate.setHours(18, 0, 0, 0);
+
+  const settledAgg = allTimeSettledStats[0] || { totalAmount: 0, totalBookings: 0, batchCount: 0 };
+  const lifetimeSettled = roundMoney(settledAgg.totalAmount || 0);
+  const lifetimeBookings = settledAgg.totalBookings || 0;
+  const fulfillmentRate = (lifetimeSettled + currentBal) > 0
+    ? Number(((lifetimeSettled / (lifetimeSettled + currentBal)) * 100).toFixed(1))
+    : 100.0;
+
   return {
-    currentBalance: roundMoney(unsettled[0]?.total || 0),
+    currentBalance: currentBal,
     currentBalanceBookingCount: unsettled[0]?.count || 0,
-    scheduleDays: vendor?.payoutSettings?.scheduleDays ?? 7,
+    scheduleDays,
     bankDetails,
     processing: processing
       ? {
@@ -535,6 +603,24 @@ export const getSellerBalance = async ({ sellerId }) => {
         }
       : null,
     recentSettlements: recentSettlements.map(settlementSummaryRow),
+
+    // Enhanced week and dynamic forecast
+    weeklyForecast: {
+      currentWeekEarned: weekEarned,
+      currentWeekBookingCount: weekBookingCount,
+      projectedNextPayoutDate: nextPayoutDate.toISOString(),
+      readyForSettlementAmount: readyBal,
+      onHoldAmount: onHoldBal,
+      holdPeriodHours: holdHours,
+    },
+
+    // Payout Health & Lifetime Metrics (Ola/Uber driver statement equivalent)
+    payoutHealth: {
+      allTimeSettledAmount: lifetimeSettled,
+      lifetimeBookingsSettled: lifetimeBookings,
+      averageBatchPayout: settledAgg.batchCount > 0 ? roundMoney(lifetimeSettled / settledAgg.batchCount) : 0,
+      fulfillmentRate,
+    },
   };
 };
 
@@ -788,4 +874,618 @@ export const getSettlementBatchExportData = async ({ batchId }) => {
   }
 
   return { settlements, bookings, bookingsBySettlement, batchId };
+};
+
+// ── Dynamic & Week-wise Payout Analytics (Ola/Uber Partner Model) ──────────
+
+/**
+ * Resolves date boundaries for an ISO week (Monday to Sunday)
+ */
+function getIsoWeekDateRange(year, week) {
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const day = jan4.getUTCDay() || 7;
+  const mondayWeek1 = new Date(jan4.getTime() - (day - 1) * 24 * 60 * 60 * 1000);
+  const weekStart = new Date(mondayWeek1.getTime() + (week - 1) * 7 * 24 * 60 * 60 * 1000);
+  const weekEnd = new Date(weekStart.getTime() + 6 * 24 * 60 * 60 * 1000 + 23 * 60 * 60 * 1000 + 59 * 60 * 1000 + 999);
+  return { weekStart, weekEnd };
+}
+
+/**
+ * Resolves dynamic timeframe filters into start/end Date objects
+ */
+function resolveDynamicTimeframe(timeframe = 'this_month', customStart, customEnd) {
+  const now = new Date();
+  let start = null;
+  let end = new Date(now);
+  let label = '';
+
+  switch (timeframe) {
+    case 'this_week': {
+      const d = now.getDay();
+      const diff = (d === 0 ? -6 : 1) - d;
+      start = new Date(now);
+      start.setDate(now.getDate() + diff);
+      start.setHours(0, 0, 0, 0);
+      label = 'This Week';
+      break;
+    }
+    case 'last_week': {
+      const d = now.getDay();
+      const diff = (d === 0 ? -6 : 1) - d - 7;
+      start = new Date(now);
+      start.setDate(now.getDate() + diff);
+      start.setHours(0, 0, 0, 0);
+      end = new Date(start);
+      end.setDate(start.getDate() + 6);
+      end.setHours(23, 59, 59, 999);
+      label = 'Last Week';
+      break;
+    }
+    case 'last_4_weeks': {
+      start = new Date(now);
+      start.setDate(now.getDate() - 28);
+      start.setHours(0, 0, 0, 0);
+      label = 'Last 4 Weeks';
+      break;
+    }
+    case 'this_month': {
+      start = new Date(now.getFullYear(), now.getMonth(), 1);
+      label = 'This Month';
+      break;
+    }
+    case 'last_month': {
+      start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+      label = 'Last Month';
+      break;
+    }
+    case 'last_90_days': {
+      start = new Date(now);
+      start.setDate(now.getDate() - 90);
+      start.setHours(0, 0, 0, 0);
+      label = 'Last 90 Days';
+      break;
+    }
+    case 'year_to_date': {
+      start = new Date(now.getFullYear(), 0, 1);
+      label = 'Year to Date';
+      break;
+    }
+    case 'all': {
+      start = null;
+      label = 'All Time';
+      break;
+    }
+    case 'custom': {
+      if (customStart) start = new Date(customStart);
+      if (customEnd) {
+        end = new Date(customEnd);
+        end.setHours(23, 59, 59, 999);
+      }
+      label = 'Custom Range';
+      break;
+    }
+    default: {
+      start = new Date(now.getFullYear(), now.getMonth(), 1);
+      label = 'This Month';
+      break;
+    }
+  }
+
+  return { start, end, label };
+}
+
+/**
+ * Seller-facing: Comprehensive Dynamic & Week-wise Payout Analytics.
+ * Modeled after Ola/Uber Driver Partner statement and payout intelligence.
+ *
+ * @param {Object} params
+ * @param {string} params.sellerId - Vendor/Seller ID
+ * @param {string} [params.timeframe='this_month'] - this_week | last_week | last_4_weeks | this_month | last_month | last_90_days | year_to_date | all | custom
+ * @param {string} [params.startDate] - Custom range start date
+ * @param {string} [params.endDate] - Custom range end date
+ * @param {string} [params.spaceId] - Optional parking space filter
+ */
+export const getSellerPayoutAnalytics = async ({
+  sellerId,
+  timeframe = 'this_month',
+  startDate,
+  endDate,
+  spaceId,
+}) => {
+  const { start, end, label: timeframeLabel } = resolveDynamicTimeframe(timeframe, startDate, endDate);
+
+  const baseMatch = { providerId: toObjectId(sellerId) };
+  if (spaceId && spaceId !== 'all' && mongoose.Types.ObjectId.isValid(spaceId)) {
+    baseMatch.parkingSpace = toObjectId(spaceId);
+  }
+
+  const timeMatch = { ...baseMatch };
+  if (start || end) {
+    timeMatch.createdAt = {};
+    if (start) timeMatch.createdAt.$gte = start;
+    if (end) timeMatch.createdAt.$lte = end;
+  }
+
+  const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  const [
+    financialSummaryRaw,
+    weeklyBreakdownRaw,
+    dailyTrendRaw,
+    spaceBreakdownRaw,
+    sellerSpaces
+  ] = await Promise.all([
+    // 1. Overall Financial Summary in the active window
+    Booking.aggregate([
+      { $match: timeMatch },
+      {
+        $group: {
+          _id: null,
+          totalBookings: { $sum: 1 },
+          completedBookings: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] } },
+          cancelledBookings: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
+          grossCustomerPaid: { $sum: '$totalPrice' },
+          vendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
+          platformCommission: {
+            $sum: {
+              $cond: [
+                { $and: [{ $eq: ['$status', 'completed'] }, { $eq: ['$paymentStatus', 'paid'] }] },
+                { $ifNull: ['$financialBreakdown.platformCommission', 0] },
+                0
+              ]
+            }
+          },
+          platformCustomerFees: {
+            $sum: {
+              $cond: [
+                { $and: [{ $eq: ['$status', 'completed'] }, { $eq: ['$paymentStatus', 'paid'] }] },
+                {
+                  $add: [
+                    { $ifNull: ['$convenienceFee', 0] },
+                    { $ifNull: ['$handlingFee', 0] },
+                    { $ifNull: ['$lateFee', 0] }
+                  ]
+                },
+                0
+              ]
+            }
+          },
+          settledAmount: {
+            $sum: {
+              $cond: [
+                { $eq: ['$settlement.status', 'settled'] },
+                zeroIfRefunded('$financialBreakdown.vendorNetEarning'),
+                0
+              ]
+            }
+          },
+          processingAmount: {
+            $sum: {
+              $cond: [
+                { $eq: ['$settlement.status', 'processing'] },
+                zeroIfRefunded('$financialBreakdown.vendorNetEarning'),
+                0
+              ]
+            }
+          },
+          unsettledAmount: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ['$status', 'completed'] },
+                    { $eq: ['$paymentStatus', 'paid'] },
+                    { $not: [{ $in: ['$settlement.status', ['processing', 'settled']] }] }
+                  ]
+                },
+                zeroIfRefunded('$financialBreakdown.vendorNetEarning'),
+                0
+              ]
+            }
+          },
+          refundImpact: { $sum: { $ifNull: ['$refund.amount', 0] } }
+        }
+      }
+    ]),
+
+    // 2. Week-by-Week Breakdown (ISO weeks)
+    Booking.aggregate([
+      {
+        $match: {
+          ...timeMatch,
+          status: 'completed',
+          paymentStatus: 'paid'
+        }
+      },
+      {
+        $group: {
+          _id: {
+            isoYear: { $isoWeekYear: '$createdAt' },
+            isoWeek: { $isoWeek: '$createdAt' }
+          },
+          bookingCount: { $sum: 1 },
+          grossCustomerPaid: { $sum: '$totalPrice' },
+          vendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
+          platformCommission: { $sum: { $ifNull: ['$financialBreakdown.platformCommission', 0] } },
+          settledAmount: {
+            $sum: {
+              $cond: [
+                { $eq: ['$settlement.status', 'settled'] },
+                zeroIfRefunded('$financialBreakdown.vendorNetEarning'),
+                0
+              ]
+            }
+          },
+          unsettledAmount: {
+            $sum: {
+              $cond: [
+                { $not: [{ $in: ['$settlement.status', ['processing', 'settled']] }] },
+                zeroIfRefunded('$financialBreakdown.vendorNetEarning'),
+                0
+              ]
+            }
+          },
+          processingAmount: {
+            $sum: {
+              $cond: [
+                { $eq: ['$settlement.status', 'processing'] },
+                zeroIfRefunded('$financialBreakdown.vendorNetEarning'),
+                0
+              ]
+            }
+          }
+        }
+      },
+      { $sort: { '_id.isoYear': -1, '_id.isoWeek': -1 } }
+    ]),
+
+    // 3. Daily Earning Trend
+    Booking.aggregate([
+      {
+        $match: {
+          ...timeMatch,
+          status: 'completed',
+          paymentStatus: 'paid'
+        }
+      },
+      {
+        $group: {
+          _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+          dayOfWeekNum: { $first: { $dayOfWeek: '$createdAt' } },
+          bookingsCount: { $sum: 1 },
+          grossRevenue: { $sum: '$totalPrice' },
+          vendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') }
+        }
+      },
+      { $sort: { '_id': 1 } }
+    ]),
+
+    // 4. Space-wise Earning Breakdown
+    Booking.aggregate([
+      {
+        $match: {
+          ...timeMatch,
+          status: 'completed',
+          paymentStatus: 'paid'
+        }
+      },
+      {
+        $group: {
+          _id: '$parkingSpace',
+          bookingCount: { $sum: 1 },
+          grossRevenue: { $sum: '$totalPrice' },
+          vendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') }
+        }
+      },
+      { $sort: { vendorNetEarning: -1 } }
+    ]),
+
+    // 5. Seller's own active parking spaces list (for titles and empty-space preservation)
+    ParkingSpace.find({ owner: sellerId, isDeleted: false })
+      .select('_id title address totalSpots parkingId')
+      .lean()
+  ]);
+
+  const summary = financialSummaryRaw[0] || {
+    totalBookings: 0,
+    completedBookings: 0,
+    cancelledBookings: 0,
+    grossCustomerPaid: 0,
+    vendorNetEarning: 0,
+    platformCommission: 0,
+    platformCustomerFees: 0,
+    settledAmount: 0,
+    processingAmount: 0,
+    unsettledAmount: 0,
+    refundImpact: 0,
+  };
+
+  const totalGross = roundMoney(summary.grossCustomerPaid || 0);
+  const totalNet = roundMoney(summary.vendorNetEarning || 0);
+  const totalCommission = roundMoney(summary.platformCommission || 0);
+  const totalPlatformFees = roundMoney(summary.platformCustomerFees || 0);
+  const totalSettled = roundMoney(summary.settledAmount || 0);
+  const totalProcessing = roundMoney(summary.processingAmount || 0);
+  const totalUnsettled = roundMoney(summary.unsettledAmount || 0);
+  const totalRefund = roundMoney(summary.refundImpact || 0);
+
+  const completedCount = summary.completedBookings || 0;
+  const totalBookingsCount = summary.totalBookings || 0;
+  const cancelledCount = summary.cancelledBookings || 0;
+
+  // Process Week-by-Week Breakdown
+  const weeklyBreakdown = weeklyBreakdownRaw.map((w) => {
+    const { weekStart, weekEnd } = getIsoWeekDateRange(w._id.isoYear, w._id.isoWeek);
+    const startStr = weekStart.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+    const endStr = weekEnd.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' });
+    const weekLabel = `Week ${w._id.isoWeek} (${startStr} - ${endStr})`;
+
+    const net = roundMoney(w.vendorNetEarning || 0);
+    const settled = roundMoney(w.settledAmount || 0);
+    const unsettled = roundMoney(w.unsettledAmount || 0);
+    const proc = roundMoney(w.processingAmount || 0);
+
+    let status = 'unsettled';
+    if (settled > 0 && unsettled === 0 && proc === 0) status = 'settled';
+    else if (proc > 0 && unsettled === 0) status = 'processing';
+    else if (settled > 0 && (unsettled > 0 || proc > 0)) status = 'partially_settled';
+
+    return {
+      isoYear: w._id.isoYear,
+      isoWeek: w._id.isoWeek,
+      weekLabel,
+      startDate: weekStart.toISOString(),
+      endDate: weekEnd.toISOString(),
+      bookingCount: w.bookingCount,
+      grossCustomerPaid: roundMoney(w.grossCustomerPaid || 0),
+      vendorNetEarning: net,
+      platformCommission: roundMoney(w.platformCommission || 0),
+      settledAmount: settled,
+      unsettledAmount: unsettled,
+      processingAmount: proc,
+      settlementStatus: status,
+    };
+  });
+
+  // Process Daily Earning Trend
+  const dailyTrend = dailyTrendRaw.map((d) => {
+    const dayName = DAY_NAMES[(d.dayOfWeekNum - 1 + 7) % 7] || '';
+    return {
+      date: d._id,
+      dayOfWeek: dayName,
+      bookingsCount: d.bookingsCount,
+      grossRevenue: roundMoney(d.grossRevenue || 0),
+      vendorNetEarning: roundMoney(d.vendorNetEarning || 0),
+    };
+  });
+
+  // Process Space Breakdown
+  const spaceMap = new Map(sellerSpaces.map((s) => [s._id.toString(), s]));
+  const spaceBreakdown = spaceBreakdownRaw.map((sb) => {
+    const spaceInfo = spaceMap.get(sb._id?.toString()) || {};
+    const spaceNet = roundMoney(sb.vendorNetEarning || 0);
+    const sharePercent = totalNet > 0 ? Number(((spaceNet / totalNet) * 100).toFixed(1)) : 0;
+
+    return {
+      spaceId: sb._id,
+      title: spaceInfo.title || 'Untitled Space',
+      parkingId: spaceInfo.parkingId || `PYV-${String(sb._id).slice(-6).toUpperCase()}`,
+      address: spaceInfo.address?.city || spaceInfo.address?.street || 'N/A',
+      bookingCount: sb.bookingCount,
+      grossRevenue: roundMoney(sb.grossRevenue || 0),
+      vendorNetEarning: spaceNet,
+      shareOfTotalPercent: sharePercent,
+    };
+  });
+
+  // Payout Quality & Health Metrics
+  const settlementFulfillmentRate = totalNet > 0
+    ? Number(((totalSettled / totalNet) * 100).toFixed(1))
+    : 100.0;
+  const avgEarningPerBooking = completedCount > 0
+    ? roundMoney(totalNet / completedCount)
+    : 0;
+  const cancellationDisputeRate = totalBookingsCount > 0
+    ? Number(((cancelledCount / totalBookingsCount) * 100).toFixed(1))
+    : 0;
+
+  return {
+    timeframe: {
+      type: timeframe,
+      label: timeframeLabel,
+      startDate: start ? start.toISOString() : null,
+      endDate: end ? end.toISOString() : null,
+      spaceFilter: spaceId || 'all',
+    },
+
+    financialSummary: {
+      grossCustomerPaid: totalGross,
+      vendorNetEarning: totalNet,
+      platformCommission: totalCommission,
+      platformCustomerFees: totalPlatformFees,
+      settledAmount: totalSettled,
+      processingAmount: totalProcessing,
+      unsettledAmount: totalUnsettled,
+      refundImpact: totalRefund,
+      totalBookings: totalBookingsCount,
+      completedBookings: completedCount,
+      cancelledBookings: cancelledCount,
+    },
+
+    payoutPerformanceMetrics: {
+      settlementFulfillmentRate,
+      avgEarningPerBooking,
+      cancellationDisputeRate,
+      activeSpacesCount: spaceBreakdown.length,
+      speedOfDisbursement: 'T+7 Standard Scheduled Payout',
+    },
+
+    weeklyBreakdown,
+    dailyTrend,
+    spaceBreakdown,
+  };
+};
+
+/**
+ * Superadmin-facing: Platform-wide Dynamic & Week-wise Payout Analytics.
+ * Enables platform oversight of weekly disbursements, vendor liquidity, and commission yield.
+ */
+export const getSuperAdminPayoutAnalytics = async ({
+  timeframe = 'this_month',
+  startDate,
+  endDate,
+  vendorId,
+}) => {
+  const { start, end, label: timeframeLabel } = resolveDynamicTimeframe(timeframe, startDate, endDate);
+
+  const timeMatch = { status: 'completed', paymentStatus: 'paid' };
+  if (vendorId && mongoose.Types.ObjectId.isValid(vendorId)) {
+    timeMatch.providerId = toObjectId(vendorId);
+  }
+  if (start || end) {
+    timeMatch.createdAt = {};
+    if (start) timeMatch.createdAt.$gte = start;
+    if (end) timeMatch.createdAt.$lte = end;
+  }
+
+  const [platformSummaryRaw, weeklyBreakdownRaw, topEarningVendorsRaw] = await Promise.all([
+    // Platform summary
+    Booking.aggregate([
+      { $match: timeMatch },
+      {
+        $group: {
+          _id: null,
+          totalBookings: { $sum: 1 },
+          grossCustomerPaid: { $sum: '$totalPrice' },
+          vendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
+          platformCommission: { $sum: { $ifNull: ['$financialBreakdown.platformCommission', 0] } },
+          settledAmount: {
+            $sum: {
+              $cond: [
+                { $eq: ['$settlement.status', 'settled'] },
+                zeroIfRefunded('$financialBreakdown.vendorNetEarning'),
+                0
+              ]
+            }
+          },
+          unsettledAmount: {
+            $sum: {
+              $cond: [
+                { $not: [{ $in: ['$settlement.status', ['processing', 'settled']] }] },
+                zeroIfRefunded('$financialBreakdown.vendorNetEarning'),
+                0
+              ]
+            }
+          }
+        }
+      }
+    ]),
+
+    // Platform weekly disbursement pattern
+    Booking.aggregate([
+      { $match: timeMatch },
+      {
+        $group: {
+          _id: {
+            isoYear: { $isoWeekYear: '$createdAt' },
+            isoWeek: { $isoWeek: '$createdAt' }
+          },
+          bookingCount: { $sum: 1 },
+          grossCustomerPaid: { $sum: '$totalPrice' },
+          vendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
+          platformCommission: { $sum: { $ifNull: ['$financialBreakdown.platformCommission', 0] } },
+          settledAmount: {
+            $sum: {
+              $cond: [
+                { $eq: ['$settlement.status', 'settled'] },
+                zeroIfRefunded('$financialBreakdown.vendorNetEarning'),
+                0
+              ]
+            }
+          },
+          unsettledAmount: {
+            $sum: {
+              $cond: [
+                { $not: [{ $in: ['$settlement.status', ['processing', 'settled']] }] },
+                zeroIfRefunded('$financialBreakdown.vendorNetEarning'),
+                0
+              ]
+            }
+          }
+        }
+      },
+      { $sort: { '_id.isoYear': -1, '_id.isoWeek': -1 } }
+    ]),
+
+    // Top earning vendors in this window
+    Booking.aggregate([
+      { $match: timeMatch },
+      {
+        $group: {
+          _id: '$providerId',
+          bookingCount: { $sum: 1 },
+          grossVolume: { $sum: '$totalPrice' },
+          vendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
+          platformCommission: { $sum: { $ifNull: ['$financialBreakdown.platformCommission', 0] } }
+        }
+      },
+      { $sort: { vendorNetEarning: -1 } },
+      { $limit: 10 }
+    ])
+  ]);
+
+  const pSum = platformSummaryRaw[0] || {
+    totalBookings: 0,
+    grossCustomerPaid: 0,
+    vendorNetEarning: 0,
+    platformCommission: 0,
+    settledAmount: 0,
+    unsettledAmount: 0,
+  };
+
+  const weeklyBreakdown = weeklyBreakdownRaw.map((w) => {
+    const { weekStart, weekEnd } = getIsoWeekDateRange(w._id.isoYear, w._id.isoWeek);
+    const startStr = weekStart.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+    const endStr = weekEnd.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' });
+    return {
+      isoYear: w._id.isoYear,
+      isoWeek: w._id.isoWeek,
+      weekLabel: `Week ${w._id.isoWeek} (${startStr} - ${endStr})`,
+      startDate: weekStart.toISOString(),
+      endDate: weekEnd.toISOString(),
+      bookingCount: w.bookingCount,
+      grossCustomerPaid: roundMoney(w.grossCustomerPaid || 0),
+      vendorNetEarning: roundMoney(w.vendorNetEarning || 0),
+      platformCommission: roundMoney(w.platformCommission || 0),
+      settledAmount: roundMoney(w.settledAmount || 0),
+      unsettledAmount: roundMoney(w.unsettledAmount || 0),
+    };
+  });
+
+  return {
+    timeframe: {
+      type: timeframe,
+      label: timeframeLabel,
+      startDate: start ? start.toISOString() : null,
+      endDate: end ? end.toISOString() : null,
+      vendorFilter: vendorId || 'all',
+    },
+    platformFinancials: {
+      totalBookings: pSum.totalBookings,
+      grossCustomerPaid: roundMoney(pSum.grossCustomerPaid || 0),
+      vendorNetEarning: roundMoney(pSum.vendorNetEarning || 0),
+      platformCommission: roundMoney(pSum.platformCommission || 0),
+      settledAmount: roundMoney(pSum.settledAmount || 0),
+      unsettledAmount: roundMoney(pSum.unsettledAmount || 0),
+    },
+    weeklyBreakdown,
+    topVendors: topEarningVendorsRaw.map((v) => ({
+      vendorId: v._id,
+      bookingCount: v.bookingCount,
+      grossVolume: roundMoney(v.grossVolume || 0),
+      vendorNetEarning: roundMoney(v.vendorNetEarning || 0),
+      platformCommission: roundMoney(v.platformCommission || 0),
+    })),
+  };
 };
