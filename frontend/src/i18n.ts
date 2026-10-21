@@ -6,13 +6,14 @@ import hiTranslation from './locales/hi.json';
 const getInitialLanguage = (): string => {
   try {
     const saved = localStorage.getItem('i18nextLng') || localStorage.getItem('language');
-    if (saved && (saved === 'hi' || saved.startsWith('hi-'))) {
+    if (saved && (saved === 'hi' || saved.startsWith('hi'))) {
       return 'hi';
     }
   } catch (e) {
     console.warn('Could not read saved language from localStorage', e);
   }
   return 'en';
+  //test
 };
 
 const initialLang = getInitialLanguage();
@@ -42,10 +43,11 @@ if (typeof document !== 'undefined') {
 
 i18n.on('languageChanged', (lng) => {
   try {
-    localStorage.setItem('i18nextLng', lng);
-    localStorage.setItem('language', lng);
+    const normalized = lng?.startsWith('hi') ? 'hi' : 'en';
+    localStorage.setItem('i18nextLng', normalized);
+    localStorage.setItem('language', normalized);
     if (typeof document !== 'undefined') {
-      document.documentElement.lang = lng;
+      document.documentElement.lang = normalized;
     }
   } catch (e) {
     console.warn('Could not persist language to localStorage', e);

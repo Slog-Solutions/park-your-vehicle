@@ -18,14 +18,22 @@ export const registerParkingSpaceSchema = z.object({
   totalSpots: z.coerce.number().int().positive().optional(),
   amenities: z.union([z.string(), z.array(z.string())]).optional(),
   pinkParking: z.coerce.boolean().optional(),
-  parkingType: z.enum(['government', 'private']).default('private').optional(),
+  parkingType: z.enum(['government', 'private', 'home']).default('private').optional(),
   discount: z.coerce.number().nonnegative().optional(),
   registrationType: z.string().optional(),
   startDateTime: z.string().optional(),
   endDateTime: z.string().optional(),
   pricing: z.union([z.string(), z.array(z.any()), z.object(z.any())]).optional(),
+  pricingOverrides: z.union([z.string(), z.array(z.any())]).optional(),
+  pricingOverride: z.union([z.string(), z.object(z.any())]).optional(),
+  date: z.string().optional(),
+  selectedDate: z.string().optional(),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+  slotOverrides: z.union([z.string(), z.array(z.any())]).optional(),
   lateFeePerHour: z.coerce.number().nonnegative().optional(),
-  vehicleSpots: z.union([z.string(), z.array(z.any())]).optional()
+  vehicleSpots: z.union([z.string(), z.array(z.any())]).optional(),
+  walkInReservePercent: z.coerce.number().min(10, { message: 'Reserve percentage cannot be less than 10%' }).max(100, { message: 'Reserve percentage cannot exceed 100%' }).optional()
 });
 
 export const updateParkingSpaceSchema = registerParkingSpaceSchema.partial();
@@ -57,6 +65,15 @@ export const updateParkingSlotsSchema = z.object({
     slots: z.array(z.any()).optional(),
     vehicleSpots: z.union([z.array(z.any()), z.object(z.any())]).optional()
   }),
+  params: z.object({
+    id: objectIdSchema
+  }).strict()
+});
+
+export const updateReservePercentSchema = z.object({
+  body: z.object({
+    walkInReservePercent: z.coerce.number().min(10, { message: 'Reserve percentage cannot be less than 10%' }).max(100, { message: 'Reserve percentage cannot exceed 100%' })
+  }).strict(),
   params: z.object({
     id: objectIdSchema
   }).strict()

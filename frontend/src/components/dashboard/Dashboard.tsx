@@ -691,7 +691,6 @@
 
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { useTranslation } from 'react-i18next';
 import {
   Clock,
   CheckCircle,
@@ -708,6 +707,11 @@ import {
   Sparkles,
   AlertCircle,
   IndianRupee,
+  Users,
+  Car,
+  Smartphone,
+  Layers,
+  Compass,
 } from 'lucide-react';
 import { Booking, Provider, ProviderStats, MonthlyEarning, PerSpaceStats, SpaceOption } from '../../types';
 import {
@@ -907,7 +911,6 @@ interface DashboardProps {
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 
 export function Dashboard({ provider }: DashboardProps) {
-  const { t } = useTranslation();
   const [stats, setStats] = useState<ProviderStats | null>(null);
   const [spaceOptions, setSpaceOptions] = useState<SpaceOption[]>([]);
   const [selectedSpace, setSelectedSpace] = useState<PerSpaceStats | null>(null);
@@ -915,51 +918,52 @@ export function Dashboard({ provider }: DashboardProps) {
   const [spaceLoading, setSpaceLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedSpaceId, setSelectedSpaceId] = useState<string>('all');
+  const [timeframe, setTimeframe] = useState<'today' | '7d' | '30d' | 'all'>('30d');
 
   const API_BASE_URL = import.meta.env.VITE_BASE_URL as string;
 
-  useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const token = localStorage.getItem('token');
-        const res = await axios.get(`${API_BASE_URL}/api/dashboard/provider-stats`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        setStats(res.data);
-        setSpaceOptions(res.data.spaces ?? []);
-      } catch (err) {
-        console.error('Error fetching dashboard stats:', err);
-        setError('Failed to load dashboard statistics. Please try again.');
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchStats();
-  }, [API_BASE_URL]);
-
-  const fetchSpaceStats = async (spaceId: string) => {
-    setSpaceLoading(true);
+  const fetchDashboardData = async (tf = timeframe, spId = selectedSpaceId) => {
     try {
       const token = localStorage.getItem('token');
-      const res = await axios.get(`${API_BASE_URL}/api/dashboard/provider-stats/${spaceId}`, {
+      const params = new URLSearchParams({ timeframe: tf });
+      if (spId !== 'all') params.set('spaceId', spId);
+
+      const res = await axios.get(`${API_BASE_URL}/api/dashboard/provider-stats?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      setSelectedSpace(res.data as PerSpaceStats);
+      setStats(res.data);
+      setSpaceOptions(res.data.spaces ?? []);
+
+      if (spId !== 'all') {
+        const spaceRes = await axios.get(`${API_BASE_URL}/api/dashboard/provider-stats/${spId}?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        setSelectedSpace(spaceRes.data as PerSpaceStats);
+      } else {
+        setSelectedSpace(null);
+      }
     } catch (err) {
-      console.error('Error fetching space stats:', err);
-      setError('Failed to load selected parking space statistics.');
+      console.error('Error fetching dashboard stats:', err);
+      setError('Failed to load dashboard statistics. Please try again.');
     } finally {
+      setLoading(false);
       setSpaceLoading(false);
     }
   };
 
+  useEffect(() => {
+    fetchDashboardData('30d', 'all');
+  }, [API_BASE_URL]);
+
+  const handleTimeframeChange = (tf: 'today' | '7d' | '30d' | 'all') => {
+    setTimeframe(tf);
+    fetchDashboardData(tf, selectedSpaceId);
+  };
+
   const handleSpaceSelection = async (spaceId: string) => {
     setSelectedSpaceId(spaceId);
-    if (spaceId === 'all') {
-      setSelectedSpace(null);
-      return;
-    }
-    await fetchSpaceStats(spaceId);
+    setSpaceLoading(true);
+    await fetchDashboardData(timeframe, spaceId);
   };
 
   // ── Loading ────────────────────────────────────────────────────────────────
@@ -1053,69 +1057,99 @@ export function Dashboard({ provider }: DashboardProps) {
       {/* ── Page header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-indigo-500 mb-1">{t('dashboard.providerDashboard', 'Provider Dashboard')}</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-indigo-500 mb-1">Provider Dashboard</p>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-            {provider?.name ? `${t('auth.welcomeBack', 'Welcome back')}, ${provider.name}` : t('seller.overview', 'Overview')}
+            {provider?.name ? `Welcome back, ${provider.name}` : 'Overview'}
           </h1>
-          <p className="text-sm text-gray-400 dark:text-gray-500 mt-0.5">{t('seller.dashboardTitle', 'Host Dashboard')}</p>
+          <p className="text-sm text-gray-400 dark:text-gray-500 mt-0.5">Your parking business at a glance</p>
         </div>
         <div className="flex items-center gap-3">
           <div className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl px-5 py-3 text-right shadow-sm">
-            <p className="text-[10px] uppercase tracking-widest text-gray-400 mb-0.5">{t('dashboard.totalEarnings', 'Total Earnings')}</p>
+            <p className="text-[10px] uppercase tracking-widest text-gray-400 mb-0.5">Total Balance</p>
             <p className="text-xl font-bold text-gray-900 dark:text-white">₹{stats.totalEarnings.toFixed(2)}</p>
           </div>
         </div>
       </div>
 
-      {/* ── Space selector chips ── */}
-      <div className="flex flex-wrap gap-2">
-        {[{ id: 'all', label: t('dashboard.allSpaces', 'Total') }, ...spaceOptions.map((s) => ({ id: s.parkingSpaceId, label: s.title }))].map(
-          (chip) => {
-            const active = selectedSpaceId === chip.id;
+      {/* ── Filter Bar: Timeframe & Space selector ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl p-3 shadow-sm">
+        
+        {/* Timeframe Selector */}
+        <div className="flex items-center gap-1.5 bg-gray-50 dark:bg-gray-800/80 p-1 rounded-xl border border-gray-200/50 dark:border-gray-700/50">
+          {[
+            { id: 'today', label: 'Today' },
+            { id: '7d', label: '7 Days' },
+            { id: '30d', label: '30 Days' },
+            { id: 'all', label: 'All Time' },
+          ].map((tf) => {
+            const active = timeframe === tf.id;
             return (
               <button
-                key={chip.id}
-                onClick={() => handleSpaceSelection(chip.id)}
-                disabled={spaceLoading && !active}
-                className={`px-4 py-1.5 rounded-full text-sm font-medium border transition-all duration-150 ${active
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                  : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-indigo-400 hover:text-indigo-600'
-                  } ${spaceLoading && !active ? 'opacity-60 cursor-not-allowed' : ''}`}
+                key={tf.id}
+                onClick={() => handleTimeframeChange(tf.id as any)}
+                className={`px-3 py-1 text-xs font-bold rounded-lg transition-all duration-150 ${
+                  active
+                    ? 'bg-white dark:bg-gray-700 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'
+                }`}
               >
-                {chip.label}
+                {tf.label}
               </button>
             );
-          }
-        )}
+          })}
+        </div>
+
+        {/* Space selector chips */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+          {[{ id: 'all', label: 'All Spaces' }, ...spaceOptions.map((s) => ({ id: s.parkingSpaceId, label: s.title }))].map(
+            (chip) => {
+              const active = selectedSpaceId === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  onClick={() => handleSpaceSelection(chip.id)}
+                  disabled={spaceLoading && !active}
+                  className={`px-3.5 py-1 rounded-xl text-xs font-semibold whitespace-nowrap border transition-all duration-150 ${
+                    active
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                      : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-indigo-400'
+                  } ${spaceLoading && !active ? 'opacity-60 cursor-not-allowed' : ''}`}
+                >
+                  {chip.label}
+                </button>
+              );
+            }
+          )}
+        </div>
       </div>
 
       {/* ── Primary KPI row ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title={t('dashboard.earnings', 'Earnings')}
+          title="Earnings"
           value={`₹${view.earnings.toFixed(2)}`}
           icon={<IndianRupee size={18} />}
           accent="bg-emerald-50 dark:bg-emerald-900/20"
           iconColor="text-emerald-600 dark:text-emerald-400"
-          subtext={selectedSpace ? selectedSpace.title : t('dashboard.allSpaces', 'All spaces combined')}
+          subtext={selectedSpace ? selectedSpace.title : 'All spaces combined'}
         />
         <StatCard
-          title={t('dashboard.totalBookings', 'Total Bookings')}
+          title="Total Bookings"
           value={view.totalBookings}
           icon={<Calendar size={18} />}
           accent="bg-indigo-50 dark:bg-indigo-900/20"
           iconColor="text-indigo-600 dark:text-indigo-400"
-          subtext={`${view.completed} ${t('common.completed', 'completed').toLowerCase()}`}
+          subtext={`${view.completed} completed`}
         />
         <StatCard
-          title={t('common.completed', 'Completed')}
+          title="Completed"
           value={view.completed}
           icon={<CheckCircle size={18} />}
           accent="bg-green-50 dark:bg-green-900/20"
           iconColor="text-green-600 dark:text-green-400"
         />
         <StatCard
-          title={t('common.pending', 'Pending')}
+          title="Pending"
           value={view.pending}
           icon={<Clock size={18} />}
           accent="bg-amber-50 dark:bg-amber-900/20"
@@ -1126,28 +1160,28 @@ export function Dashboard({ provider }: DashboardProps) {
       {/* ── Secondary KPI row ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title={t('dashboard.liveOccupancy', 'Active Now')}
+          title="Active Now"
           value={view.active}
           icon={<Activity size={18} />}
           accent="bg-sky-50 dark:bg-sky-900/20"
           iconColor="text-sky-600 dark:text-sky-400"
         />
         <StatCard
-          title={t('common.status', 'Overdue')}
+          title="Overdue"
           value={view.overdue}
           icon={<XCircle size={18} />}
           accent="bg-red-50 dark:bg-red-900/20"
           iconColor="text-red-600 dark:text-red-400"
         />
         <StatCard
-          title={t('dashboard.cancellationRate', 'Cancellation Rate')}
+          title="Cancellation Rate"
           value={`${view.cancellationRate.toFixed(1)}%`}
           icon={<Percent size={18} />}
           accent="bg-orange-50 dark:bg-orange-900/20"
           iconColor="text-orange-600 dark:text-orange-400"
         />
         <StatCard
-          title={t('common.time', 'Avg Session')}
+          title="Avg Session"
           value={`${view.avgSession.toFixed(0)} min`}
           icon={<Clock size={18} />}
           accent="bg-violet-50 dark:bg-violet-900/20"
@@ -1161,11 +1195,11 @@ export function Dashboard({ provider }: DashboardProps) {
         {/* Monthly bar chart */}
         <div className="xl:col-span-5 bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
           <SectionHeader
-            title={t('dashboard.monthlyEarnings', 'Monthly Earnings')}
+            title="Monthly Earnings"
             sub="Revenue performance over time"
             right={
               <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-2.5 py-1 rounded-full">
-                <TrendingUp size={13} /> {t('dashboard.earnings', 'Revenue')}
+                <TrendingUp size={13} /> Revenue
               </span>
             }
           />
@@ -1192,7 +1226,7 @@ export function Dashboard({ provider }: DashboardProps) {
           {/* Revenue snapshot — only show for "Total" (all-spaces) view */}
           {selectedSpaceId === 'all' && (
             <div className="bg-gray-950 dark:bg-gray-900 text-white rounded-2xl p-5 border border-gray-800 shadow-sm">
-              <p className="text-[10px] uppercase tracking-widest text-gray-500 mb-3">{t('dashboard.monthlyEarnings', 'Revenue Snapshot')}</p>
+              <p className="text-[10px] uppercase tracking-widest text-gray-500 mb-3">Revenue Snapshot</p>
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-2xl font-bold">₹{stats.revenueThisMonth.toFixed(2)}</p>
@@ -1215,15 +1249,15 @@ export function Dashboard({ provider }: DashboardProps) {
                 sub={toStringSafe(selectedSpace.address) || 'No address'}
               />
               <div className="grid grid-cols-2 gap-3">
-                <MiniKpi label={t('dashboard.earnings', 'Revenue')} value={`₹${toNumberSafe(selectedSpace.revenue).toFixed(2)}`} />
-                <MiniKpi label={t('dashboard.bookings', 'Bookings')} value={selectedSpace.bookings} />
-                <MiniKpi label={t('common.completed', 'Completed')} value={selectedSpace.completedBookings ?? 0} />
-                <MiniKpi label={t('common.pending', 'Pending')} value={selectedSpace.pendingRequests ?? 0} />
-                <MiniKpi label={t('dashboard.liveOccupancy', 'Active')} value={selectedSpace.active} />
-                <MiniKpi label={t('common.status', 'Overdue')} value={selectedSpace.overdue} />
-                <MiniKpi label={t('dashboard.cancellationRate', 'Cancellation')} value={`${toNumberSafe(selectedSpace.cancellationRate).toFixed(1)}%`} />
-                <MiniKpi label={t('common.time', 'Avg Session')} value={`${toNumberSafe(selectedSpace.avgSessionMinutes).toFixed(0)} min`} />
-                <MiniKpi label={t('dashboard.utilization', 'Utilization (30d)')} value={`${toNumberSafe(selectedSpace.utilization).toFixed(1)}%`} span />
+                <MiniKpi label="Revenue" value={`$${toNumberSafe(selectedSpace.revenue).toFixed(2)}`} />
+                <MiniKpi label="Bookings" value={selectedSpace.bookings} />
+                <MiniKpi label="Completed" value={selectedSpace.completedBookings ?? 0} />
+                <MiniKpi label="Pending" value={selectedSpace.pendingRequests ?? 0} />
+                <MiniKpi label="Active" value={selectedSpace.active} />
+                <MiniKpi label="Overdue" value={selectedSpace.overdue} />
+                <MiniKpi label="Cancellation" value={`${toNumberSafe(selectedSpace.cancellationRate).toFixed(1)}%`} />
+                <MiniKpi label="Avg Session" value={`${toNumberSafe(selectedSpace.avgSessionMinutes).toFixed(0)} min`} />
+                <MiniKpi label="Utilization (30d)" value={`${toNumberSafe(selectedSpace.utilization).toFixed(1)}%`} span />
               </div>
             </div>
           )}
@@ -1268,7 +1302,7 @@ export function Dashboard({ provider }: DashboardProps) {
         {/* Bookings trend */}
         <div className="xl:col-span-5 bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
           <SectionHeader
-            title={t('dashboard.bookingTrends', 'Bookings — Last 7 Days')}
+            title="Bookings — Last 7 Days"
             sub="Daily booking momentum"
             right={
               <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 bg-gray-50 dark:bg-gray-700 px-2.5 py-1 rounded-full">
@@ -1301,19 +1335,19 @@ export function Dashboard({ provider }: DashboardProps) {
           {/* Utilization progress bars */}
           <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
             <SectionHeader
-              title={t('dashboard.utilization', 'Utilization & Cancellation')}
+              title="Utilization & Cancellation"
               sub="Past 30 days"
               right={<ShieldCheck size={16} className="text-emerald-500" />}
             />
             <div className="flex flex-col gap-4">
-              <ProgressBar label={t('dashboard.utilization', 'Utilization')} value={view.utilization} color="bg-emerald-500" />
-              <ProgressBar label={t('dashboard.cancellationRate', 'Cancellation Rate')} value={view.cancellationRate} color="bg-orange-400" />
+              <ProgressBar label="Utilization" value={view.utilization} color="bg-emerald-500" />
+              <ProgressBar label="Cancellation Rate" value={view.cancellationRate} color="bg-orange-400" />
             </div>
           </div>
 
           {/* Space status pie */}
           <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
-            <SectionHeader title={t('dashboard.spaceStatus', 'Space Status')} />
+            <SectionHeader title="Space Status" />
             {spacePie.length === 0 ? (
               <p className="text-sm text-gray-400 text-center py-4">No space data available.</p>
             ) : (
@@ -1336,7 +1370,7 @@ export function Dashboard({ provider }: DashboardProps) {
 
           {/* Booking status pie */}
           <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
-            <SectionHeader title={t('dashboard.bookingStatus', 'Booking Status')} />
+            <SectionHeader title="Booking Status" />
             {bookingPie.length === 0 ? (
               <p className="text-sm text-gray-400 text-center py-4">No booking data available.</p>
             ) : (
@@ -1358,6 +1392,215 @@ export function Dashboard({ provider }: DashboardProps) {
           </div>
         </div>
       </div>
+
+      {/* ── Deep Analytics & Channel Intelligence Suite ── */}
+      {stats.deepAnalytics && (
+        <div className="space-y-6 pt-2">
+          <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-widest text-indigo-500 mb-0.5">Deep Analytics & Intelligence</p>
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Channel & Traffic Deep-Dive</h2>
+            </div>
+            <span className="text-xs text-gray-400 font-medium bg-gray-100 dark:bg-gray-800 px-3 py-1 rounded-full">
+              Period: {timeframe === 'today' ? 'Today' : timeframe === '7d' ? 'Last 7 Days' : timeframe === '30d' ? 'Last 30 Days' : 'All Time'}
+            </span>
+          </div>
+
+          {/* 1. Live Slots & Quota Allocation Card */}
+          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
+            <SectionHeader
+              title="Real-Time Capacity & Quota Allocation"
+              sub="Live inventory balance across your hosted spaces"
+              right={<ShieldCheck size={18} className="text-emerald-500" />}
+            />
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-gray-900/60 border border-slate-100 dark:border-gray-800">
+                <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Total Capacity</p>
+                <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
+                  {stats.deepAnalytics.liveCapacitySummary.totalCapacity}
+                </p>
+                <span className="text-[10px] text-slate-400">hosted spots</span>
+              </div>
+              <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40">
+                <p className="text-[10px] uppercase font-bold tracking-wider text-emerald-600 dark:text-emerald-400">Online Available</p>
+                <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+                  {stats.deepAnalytics.liveCapacitySummary.onlineAvailable}
+                </p>
+                <span className="text-[10px] text-emerald-500/80">for pre-booking</span>
+              </div>
+              <div className="p-3.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/40">
+                <p className="text-[10px] uppercase font-bold tracking-wider text-indigo-600 dark:text-indigo-400">Walk-In Quota</p>
+                <p className="text-xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
+                  {stats.deepAnalytics.liveCapacitySummary.walkInReserved}
+                </p>
+                <span className="text-[10px] text-indigo-500/80">reserved for drive-in</span>
+              </div>
+              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/40">
+                <p className="text-[10px] uppercase font-bold tracking-wider text-amber-600 dark:text-amber-400">Currently Parked</p>
+                <p className="text-xl font-black text-amber-600 dark:text-amber-400 mt-1">
+                  {stats.deepAnalytics.liveCapacitySummary.currentlyOccupied}
+                </p>
+                <span className="text-[10px] text-amber-500/80">active vehicles</span>
+              </div>
+              <div className="p-3.5 rounded-xl bg-sky-50 dark:bg-sky-950/20 border border-sky-100 dark:border-sky-900/40">
+                <p className="text-[10px] uppercase font-bold tracking-wider text-sky-600 dark:text-sky-400">Live Occupancy</p>
+                <p className="text-xl font-black text-sky-600 dark:text-sky-400 mt-1">
+                  {stats.deepAnalytics.liveCapacitySummary.occupancyRate.toFixed(1)}%
+                </p>
+                <span className="text-[10px] text-sky-500/80">utilization</span>
+              </div>
+            </div>
+          </div>
+
+          {/* 2. Channel Breakdown + Vehicle Breakdown */}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            
+            {/* Channel Performance (Online Pre-booking vs Walk-in) */}
+            <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm space-y-4">
+              <SectionHeader
+                title="Channel Performance"
+                sub="Online Pre-bookings vs. Walk-In Drive-ins"
+                right={<Compass size={18} className="text-indigo-500" />}
+              />
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-4 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-100 dark:border-sky-900/50">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-bold text-sky-700 dark:text-sky-300">Online Pre-Booking</span>
+                    <Smartphone size={15} className="text-sky-500" />
+                  </div>
+                  <p className="text-2xl font-black text-slate-900 dark:text-white">
+                    {stats.deepAnalytics.channels.online.bookings}
+                    <span className="text-xs text-gray-400 font-normal ml-1">bookings</span>
+                  </p>
+                  <p className="text-sm font-bold text-sky-600 dark:text-sky-400 mt-1">
+                    ₹{stats.deepAnalytics.channels.online.revenue.toFixed(2)}
+                  </p>
+                  <div className="mt-3">
+                    <div className="flex justify-between text-[11px] text-gray-500 mb-1">
+                      <span>Booking Share</span>
+                      <span className="font-bold">{stats.deepAnalytics.channels.online.bookingShare}%</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
+                      <div className="h-full bg-sky-500 rounded-full" style={{ width: `${stats.deepAnalytics.channels.online.bookingShare}%` }} />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/50">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-bold text-purple-700 dark:text-purple-300">Walk-In Onsite</span>
+                    <Car size={15} className="text-purple-500" />
+                  </div>
+                  <p className="text-2xl font-black text-slate-900 dark:text-white">
+                    {stats.deepAnalytics.channels.walkIn.bookings}
+                    <span className="text-xs text-gray-400 font-normal ml-1">bookings</span>
+                  </p>
+                  <p className="text-sm font-bold text-purple-600 dark:text-purple-400 mt-1">
+                    ₹{stats.deepAnalytics.channels.walkIn.revenue.toFixed(2)}
+                  </p>
+                  <div className="mt-3">
+                    <div className="flex justify-between text-[11px] text-gray-500 mb-1">
+                      <span>Booking Share</span>
+                      <span className="font-bold">{stats.deepAnalytics.channels.walkIn.bookingShare}%</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
+                      <div className="h-full bg-purple-500 rounded-full" style={{ width: `${stats.deepAnalytics.channels.walkIn.bookingShare}%` }} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Vehicle Category Breakdown */}
+            <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm space-y-4">
+              <SectionHeader
+                title="Vehicle Distribution"
+                sub="Booking demand across vehicle categories"
+                right={<Layers size={18} className="text-amber-500" />}
+              />
+
+              <div className="grid grid-cols-3 gap-3">
+                <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-800 text-center">
+                  <p className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase">2-Wheeler</p>
+                  <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
+                    {stats.deepAnalytics.vehicles.twoWheeler.bookings}
+                  </p>
+                  <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                    ₹{stats.deepAnalytics.vehicles.twoWheeler.revenue.toFixed(0)}
+                  </p>
+                  <span className="text-[10px] text-gray-400 block mt-1">{stats.deepAnalytics.vehicles.twoWheeler.share}% share</span>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-800 text-center">
+                  <p className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase">4-Wheeler</p>
+                  <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
+                    {stats.deepAnalytics.vehicles.fourWheeler.bookings}
+                  </p>
+                  <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                    ₹{stats.deepAnalytics.vehicles.fourWheeler.revenue.toFixed(0)}
+                  </p>
+                  <span className="text-[10px] text-gray-400 block mt-1">{stats.deepAnalytics.vehicles.fourWheeler.share}% share</span>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-800 text-center">
+                  <p className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase">Heavy Vehicle</p>
+                  <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
+                    {stats.deepAnalytics.vehicles.heavyWheeler.bookings}
+                  </p>
+                  <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                    ₹{stats.deepAnalytics.vehicles.heavyWheeler.revenue.toFixed(0)}
+                  </p>
+                  <span className="text-[10px] text-gray-400 block mt-1">{stats.deepAnalytics.vehicles.heavyWheeler.share}% share</span>
+                </div>
+              </div>
+
+              {/* Customer Insights Mini Banner */}
+              <div className="p-3 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100/60 dark:border-indigo-900/40 flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-300">
+                  <Users size={16} className="text-indigo-500" />
+                  <span>Unique Customers: <strong className="font-bold">{stats.deepAnalytics.customerInsights.uniqueCustomers}</strong></span>
+                </div>
+                <div className="text-indigo-600 dark:text-indigo-400 font-semibold">
+                  Repeat Customer Rate: <strong className="font-bold">{stats.deepAnalytics.customerInsights.repeatCustomerRate}%</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. 24-Hour Traffic Heatmap */}
+          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
+            <SectionHeader
+              title="24-Hour Traffic & Demand Pattern"
+              sub="Distribution of driver arrivals throughout the day"
+              right={
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 px-2.5 py-1 rounded-full">
+                  <Clock size={13} /> Peak Hour Analysis
+                </span>
+              }
+            />
+            <ResponsiveContainer width="100%" height={220}>
+              <BarChart data={stats.deepAnalytics.hourlyTraffic} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} strokeOpacity={0.4} />
+                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 10 }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 10 }} allowDecimals={false} />
+                <Tooltip
+                  content={({ active, payload, label }: any) => {
+                    if (!active || !payload?.length) return null;
+                    return (
+                      <div className="bg-gray-900 text-white text-xs px-3 py-2 rounded-lg shadow-xl border border-gray-700">
+                        <p className="font-semibold mb-1">Time: {label}</p>
+                        <p className="text-sky-400">Bookings: <span className="font-bold">{payload[0].value}</span></p>
+                      </div>
+                    );
+                  }}
+                />
+                <Bar dataKey="count" fill="#6366f1" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

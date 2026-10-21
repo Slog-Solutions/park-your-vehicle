@@ -12,9 +12,10 @@ export const parkingService = {
     startTime?: string | null,
     endTime?: string | null,
     onlyAvailable?: boolean,
-    vehicleType?: string | null
+    vehicleType?: string | null,
+    parkingType?: string | null
   ) {
-    const res = await this.getNearbySpacesPaginated(lat, lng, startTime, endTime, onlyAvailable, vehicleType, 1, 1000);
+    const res = await this.getNearbySpacesPaginated(lat, lng, startTime, endTime, onlyAvailable, vehicleType, 1, 1000, parkingType);
     return res.data;
   },
 
@@ -29,11 +30,12 @@ export const parkingService = {
     onlyAvailable?: boolean,
     vehicleType?: string | null,
     page?: number,
-    limit?: number
+    limit?: number,
+    parkingType?: string | null
   ) {
     // If lat/lng are not provided, delegate to getAllSpacesPaginated
     if (lat == null || lng == null) {
-      return this.getAllSpacesPaginated(startTime, endTime, onlyAvailable, vehicleType, page, limit);
+      return this.getAllSpacesPaginated(startTime, endTime, onlyAvailable, vehicleType, page, limit, parkingType);
     }
 
     const params = new URLSearchParams({
@@ -45,6 +47,7 @@ export const parkingService = {
     if (endTime) params.set('endTime', endTime);
     if (onlyAvailable) params.set('onlyAvailable', 'true');
     if (vehicleType) params.set('vehicleType', vehicleType);
+    if (parkingType && parkingType !== 'all') params.set('parkingType', parkingType);
     if (page) params.set('page', page.toString());
     if (limit) params.set('limit', limit.toString());
 
@@ -60,9 +63,10 @@ export const parkingService = {
     startTime?: string | null,
     endTime?: string | null,
     onlyAvailable?: boolean,
-    vehicleType?: string | null
+    vehicleType?: string | null,
+    parkingType?: string | null
   ) {
-    const res = await this.getAllSpacesPaginated(startTime, endTime, onlyAvailable, vehicleType, 1, 1000);
+    const res = await this.getAllSpacesPaginated(startTime, endTime, onlyAvailable, vehicleType, 1, 1000, parkingType);
     return res.data;
   },
 
@@ -75,13 +79,15 @@ export const parkingService = {
     onlyAvailable?: boolean,
     vehicleType?: string | null,
     page?: number,
-    limit?: number
+    limit?: number,
+    parkingType?: string | null
   ) {
     const params = new URLSearchParams();
     if (startTime) params.set('startTime', startTime);
     if (endTime) params.set('endTime', endTime);
     if (onlyAvailable) params.set('onlyAvailable', 'true');
     if (vehicleType) params.set('vehicleType', vehicleType);
+    if (parkingType && parkingType !== 'all') params.set('parkingType', parkingType);
     if (page) params.set('page', page.toString());
     if (limit) params.set('limit', limit.toString());
 
@@ -166,6 +172,12 @@ export const parkingService = {
     const response = await api.patch(`/parking/${spaceId}/slots`, { totalSpots });
     return response.data;
   },  
+
+  // Update walk-in reserve percent
+  async updateReservePercent(spaceId: string, walkInReservePercent: number) {
+    const response = await api.patch(`/parking/${spaceId}/reserve`, { walkInReservePercent });
+    return response.data;
+  },
 
   // Soft-delete a parking space
   async deleteSpace(spaceId: string) {

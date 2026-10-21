@@ -104,19 +104,21 @@ const ProviderBookings = () => {
   const [statusFilter, setStatusFilter] = useState<
     'all' | 'pending' | 'accepted' | 'rejected' | 'confirmed' | 'active' | 'completed' | 'cancelled'
   >('all');
+  const [serverStatusCounts, setServerStatusCounts] = useState<Record<string, number> | null>(null);
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month' | 'specific'>('all');
   const [specificDate, setSpecificDate] = useState<string>('');
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'paid' | 'pending'>('all');
   const [parkingSelection, setParkingSelection] = useState<string>('');
 
   const statusCounts = useMemo(() => {
+    if (serverStatusCounts) return serverStatusCounts;
     const map: Record<string, number> = { all: bookings.length };
     bookings.forEach((b) => {
       const st = b.status || 'pending';
       map[st] = (map[st] || 0) + 1;
     });
     return map;
-  }, [bookings]);
+  }, [bookings, serverStatusCounts]);
 
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
   const [selectedBooking, setSelectedBooking] = useState<string | null>(null);
@@ -181,8 +183,9 @@ const [pagination, setPagination] = useState({
     const fetchBookings = async (page = 1) => {
       try {
         const token = localStorage.getItem('token');
+        const statusQuery = statusFilter && statusFilter !== 'all' ? `&status=${encodeURIComponent(statusFilter)}` : '';
         const response = await fetch(
-          `${import.meta.env.VITE_BASE_URL}/api/booking/provider-bookings?page=${page}&bookingType=buyer`,
+          `${import.meta.env.VITE_BASE_URL}/api/booking/provider-bookings?page=${page}&bookingType=buyer${statusQuery}`,
           { method: 'GET', headers: { Authorization: `Bearer ${token}` } }
         );
 
@@ -198,9 +201,12 @@ const [pagination, setPagination] = useState({
         });
 
         setBookings(sorted);
+        if (data.statusCounts) {
+          setServerStatusCounts(data.statusCounts);
+        }
         if (data.pagination) {
-  setPagination(data.pagination);
-}
+          setPagination(data.pagination);
+        }
 
         try {
           const uniqueBuyerIds = Array.from(
@@ -241,7 +247,7 @@ const [pagination, setPagination] = useState({
     };
 
     fetchBookings(currentPage);
-  }, [currentPage]);
+  }, [currentPage, statusFilter]);
 
   useEffect(() => {
     if (!authUserId) return;
@@ -733,7 +739,10 @@ const [pagination, setPagination] = useState({
             return (
               <button
                 key={tab.id}
-                onClick={() => setStatusFilter(tab.id as any)}
+                onClick={() => {
+                  setStatusFilter(tab.id as any);
+                  setCurrentPage(1);
+                }}
                 className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all duration-200 border ${
                   isActive
                     ? 'bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-600/20'

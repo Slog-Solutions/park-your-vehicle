@@ -1,7 +1,285 @@
 import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import User from '../models/User.js';
+import SystemConfig from '../models/SystemConfig.js';
+import { getAvailabilityForSpaces } from '../services/availabilityService.js';
 import mongoose from 'mongoose';
+
+export async function computeDeepAnalytics(providerId, { timeframe = '30d', spaceId = 'all' } = {}) {
+  const now = new Date();
+  let startDate = null;
+
+  if (timeframe === 'today') {
+    startDate = new Date(now);
+    startDate.setHours(0, 0, 0, 0);
+  } else if (timeframe === '7d') {
+    startDate = new Date(now);
+    startDate.setDate(now.getDate() - 6);
+    startDate.setHours(0, 0, 0, 0);
+  } else if (timeframe === '30d') {
+    startDate = new Date(now);
+    startDate.setDate(now.getDate() - 29);
+    startDate.setHours(0, 0, 0, 0);
+  }
+
+  const baseMatch = { providerId };
+  if (spaceId && spaceId !== 'all' && mongoose.Types.ObjectId.isValid(spaceId)) {
+    baseMatch.parkingSpace = new mongoose.Types.ObjectId(spaceId);
+  }
+  const timeMatch = { ...baseMatch };
+  if (startDate) {
+    timeMatch.createdAt = { $gte: startDate };
+  }
+
+  const [
+    channelStatsRaw,
+    vehicleStatsRaw,
+    paymentStatsRaw,
+    hourlyStatsRaw,
+    customerStatsRaw,
+    spacesList,
+    sysConfig,
+  ] = await Promise.all([
+    // Channel Breakdown (online vs walkin vs other)
+    Booking.aggregate([
+      { $match: timeMatch },
+      {
+        $group: {
+          _id: { $ifNull: ['$bookingType', 'buyer'] },
+          count: { $sum: 1 },
+          revenue: {
+            $sum: {
+              $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalPrice', 0]
+            }
+          },
+          completed: {
+            $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] }
+          },
+          active: {
+            $sum: { $cond: [{ $eq: ['$status', 'active'] }, 1, 0] }
+          }
+        }
+      }
+    ]),
+
+    // Vehicle Type Breakdown
+    Booking.aggregate([
+      { $match: timeMatch },
+      {
+        $group: {
+          _id: { $ifNull: ['$vehicleType', 'twoWheeler'] },
+          count: { $sum: 1 },
+          revenue: {
+            $sum: {
+              $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalPrice', 0]
+            }
+          }
+        }
+      }
+    ]),
+
+    // Payment Method Breakdown
+    Booking.aggregate([
+      { $match: timeMatch },
+      {
+        $group: {
+          _id: { $ifNull: ['$paymentMethod', 'razorpay'] },
+          count: { $sum: 1 },
+          revenue: {
+            $sum: {
+              $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalPrice', 0]
+            }
+          }
+        }
+      }
+    ]),
+
+    // 24-hr traffic heatmap
+    Booking.aggregate([
+      { $match: timeMatch },
+      {
+        $group: {
+          _id: { $hour: '$createdAt' },
+          count: { $sum: 1 },
+          revenue: {
+            $sum: {
+              $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalPrice', 0]
+            }
+          }
+        }
+      },
+      { $sort: { '_id': 1 } }
+    ]),
+
+    // Customer metrics
+    Booking.aggregate([
+      { $match: timeMatch },
+      {
+        $group: {
+          _id: '$user',
+          bookingCount: { $sum: 1 },
+          spent: {
+            $sum: {
+              $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalPrice', 0]
+            }
+          }
+        }
+      }
+    ]),
+
+    // Live capacity across provider spaces
+    ParkingSpace.find({
+      owner: providerId,
+      isDeleted: false,
+      ...(spaceId && spaceId !== 'all' && mongoose.Types.ObjectId.isValid(spaceId) ? { _id: spaceId } : {})
+    }),
+
+    SystemConfig.findOne()
+  ]);
+
+  // Channel processing
+  let totalBookingsInPeriod = 0;
+  let totalRevenueInPeriod = 0;
+  channelStatsRaw.forEach(c => {
+    totalBookingsInPeriod += c.count;
+    totalRevenueInPeriod += c.revenue;
+  });
+
+  const channels = {
+    online: { bookings: 0, revenue: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
+    walkIn: { bookings: 0, revenue: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
+    fastag: { bookings: 0, revenue: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
+  };
+
+  channelStatsRaw.forEach(c => {
+    const key = c._id === 'walkin' ? 'walkIn' : (c._id === 'fastag' ? 'fastag' : 'online');
+    if (channels[key]) {
+      channels[key].bookings += c.count;
+      channels[key].revenue += c.revenue;
+      channels[key].completed += c.completed;
+      channels[key].active += c.active;
+    }
+  });
+
+  if (totalBookingsInPeriod > 0) {
+    channels.online.bookingShare = Number(((channels.online.bookings / totalBookingsInPeriod) * 100).toFixed(1));
+    channels.walkIn.bookingShare = Number(((channels.walkIn.bookings / totalBookingsInPeriod) * 100).toFixed(1));
+    channels.fastag.bookingShare = Number(((channels.fastag.bookings / totalBookingsInPeriod) * 100).toFixed(1));
+  }
+  if (totalRevenueInPeriod > 0) {
+    channels.online.revenueShare = Number(((channels.online.revenue / totalRevenueInPeriod) * 100).toFixed(1));
+    channels.walkIn.revenueShare = Number(((channels.walkIn.revenue / totalRevenueInPeriod) * 100).toFixed(1));
+    channels.fastag.revenueShare = Number(((channels.fastag.revenue / totalRevenueInPeriod) * 100).toFixed(1));
+  }
+
+  // Vehicles processing
+  const vehicles = {
+    twoWheeler: { bookings: 0, revenue: 0, share: 0 },
+    fourWheeler: { bookings: 0, revenue: 0, share: 0 },
+    heavyWheeler: { bookings: 0, revenue: 0, share: 0 },
+  };
+
+  vehicleStatsRaw.forEach(v => {
+    if (vehicles[v._id]) {
+      vehicles[v._id].bookings += v.count;
+      vehicles[v._id].revenue += v.revenue;
+      if (totalBookingsInPeriod > 0) {
+        vehicles[v._id].share = Number(((v.count / totalBookingsInPeriod) * 100).toFixed(1));
+      }
+    }
+  });
+
+  // Payment processing
+  const paymentMethods = {
+    cash: { bookings: 0, revenue: 0 },
+    razorpay: { bookings: 0, revenue: 0 },
+    fastag: { bookings: 0, revenue: 0 },
+    other: { bookings: 0, revenue: 0 },
+  };
+  paymentStatsRaw.forEach(p => {
+    const k = ['cash', 'razorpay', 'fastag'].includes(p._id) ? p._id : 'other';
+    paymentMethods[k].bookings += p.count;
+    paymentMethods[k].revenue += p.revenue;
+  });
+
+  // Hourly Heatmap (0..23)
+  const hourlyTraffic = Array.from({ length: 24 }).map((_, h) => {
+    const found = hourlyStatsRaw.find(row => row._id === h);
+    return {
+      hour: h,
+      label: `${h}:00`,
+      count: found ? found.count : 0,
+      revenue: found ? found.revenue : 0,
+    };
+  });
+
+  // Customer insights
+  const uniqueCustomers = customerStatsRaw.length;
+  const repeatCustomers = customerStatsRaw.filter(c => c.bookingCount > 1).length;
+  const repeatCustomerRate = uniqueCustomers > 0
+    ? Number(((repeatCustomers / uniqueCustomers) * 100).toFixed(1))
+    : 0;
+
+  // Live Capacity across spaces
+  const availMap = await getAvailabilityForSpaces(spacesList, { config: sysConfig });
+  let liveCapacity = 0;
+  let liveOccupied = 0;
+  let liveOnlineAvailable = 0;
+  let liveWalkInReserved = 0;
+  let liveWalkInAvailable = 0;
+
+  for (const space of spacesList) {
+    const avail = availMap.get(space._id.toString());
+    if (avail) {
+      liveCapacity += avail.capacity;
+      liveOccupied += avail.occupied;
+      liveOnlineAvailable += avail.available;
+      liveWalkInReserved += avail.reserved;
+      liveWalkInAvailable += avail.walkInQuotaAvailable;
+    } else {
+      const cap = Number(space.totalSpots || 0);
+      const pct = typeof space.walkInReservePercent === 'number' ? space.walkInReservePercent : (sysConfig?.walkInReservePercent || 10);
+      const res = Math.max(1, Math.ceil(cap * (pct / 100)));
+      liveCapacity += cap;
+      liveOnlineAvailable += Math.max(0, cap - res);
+      liveWalkInReserved += res;
+      liveWalkInAvailable += res;
+    }
+  }
+
+  const liveOccupancyRate = liveCapacity > 0
+    ? Number(((liveOccupied / liveCapacity) * 100).toFixed(1))
+    : 0;
+
+  return {
+    timeframe,
+    spaceId,
+    overview: {
+      totalRevenue: totalRevenueInPeriod,
+      totalBookings: totalBookingsInPeriod,
+      completedBookings: channels.online.completed + channels.walkIn.completed,
+      activeBookings: channels.online.active + channels.walkIn.active,
+    },
+    channels,
+    vehicles,
+    paymentMethods,
+    hourlyTraffic,
+    customerInsights: {
+      uniqueCustomers,
+      repeatCustomers,
+      repeatCustomerRate,
+    },
+    liveCapacitySummary: {
+      totalSpaces: spacesList.length,
+      totalCapacity: liveCapacity,
+      currentlyOccupied: liveOccupied,
+      onlineAvailable: liveOnlineAvailable,
+      walkInReserved: liveWalkInReserved,
+      walkInAvailable: liveWalkInAvailable,
+      occupancyRate: liveOccupancyRate,
+    }
+  };
+}
 
 /**
  * Get comprehensive statistics for the provider dashboard.
@@ -311,6 +589,11 @@ export const getProviderStats = async (req, res) => {
       title: space.title || 'Unnamed space',
     }));
 
+    const deepAnalytics = await computeDeepAnalytics(providerId, {
+      timeframe: req.query.timeframe || '30d',
+      spaceId: req.query.spaceId || 'all',
+    });
+
     res.status(200).json({
       totalEarnings,
       totalSpaces,
@@ -331,6 +614,7 @@ export const getProviderStats = async (req, res) => {
       revenueMoM,
       topSpaces,
       spaces: spaceOptions,
+      deepAnalytics,
     });
   } catch (error) {
     console.error('Error fetching provider stats:', error);
@@ -400,6 +684,11 @@ export const getProviderSpaceStats = async (req, res) => {
       ? Number(((totalBookedMsSpace / 1000 / 60 / 60) / capacityHoursSpace * 100).toFixed(1))
       : 0;
 
+    const deepAnalytics = await computeDeepAnalytics(providerId, {
+      timeframe: req.query.timeframe || '30d',
+      spaceId: spaceId.toString(),
+    });
+
     res.status(200).json({
       parkingSpaceId: spaceId.toString(),
       title: space.title || 'Unnamed space',
@@ -415,9 +704,23 @@ export const getProviderSpaceStats = async (req, res) => {
       completedBookings: completedCount,
       pendingRequests: pendingCount,
       avgSessionMinutes: avgSessionMinutesSpace,
+      deepAnalytics,
     });
   } catch (error) {
     console.error('Error fetching provider space stats:', error);
     res.status(500).json({ message: 'Server error fetching space statistics', error: error.message });
+  }
+};
+
+export const getProviderDeepAnalytics = async (req, res) => {
+  try {
+    const providerId = new mongoose.Types.ObjectId(req.user._id);
+    const { timeframe = '30d', spaceId = 'all' } = req.query;
+
+    const analytics = await computeDeepAnalytics(providerId, { timeframe, spaceId });
+    res.status(200).json(analytics);
+  } catch (error) {
+    console.error('Error fetching provider deep analytics:', error);
+    res.status(500).json({ message: 'Server error fetching deep analytics', error: error.message });
   }
 };

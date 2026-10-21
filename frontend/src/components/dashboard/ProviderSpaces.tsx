@@ -3,6 +3,8 @@ import axios from 'axios';
 import LoadingScreen from '../../pages/LoadingScreen';
 import parkingService from '../../services/parking.service';
 import SlotManagementModal from './SlotManagementModal';
+import ReserveManagementModal from './ReserveManagementModal';
+import DatePricingModal from './DatePricingModal';
 import {
   MapPin,
   Star,
@@ -10,6 +12,7 @@ import {
   DollarSign,
   Clock,
   Shield,
+  ShieldCheck,
   Car,
   Wifi,
   Power,
@@ -22,6 +25,7 @@ import {
   Plus,
   Sparkles,
   Edit3,
+  Calendar,
 } from 'lucide-react';
 import { SpaceEditModal } from '../../card/admin/UserCard';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '../ui/card';
@@ -44,8 +48,29 @@ interface Location {
   ratingCount?: number;
   totalSpots: number;
   availableSpots: number;
+  walkInReservePercent?: number;
+  effectiveReservePercent?: number;
+  reservedSpots?: number;
+  availableSpotsForWalkIn?: number;
+  vehicleSpots?: {
+    twoWheeler?: number;
+    fourWheeler?: number;
+    heavyWheeler?: number;
+  };
   status: string;
   isOnline: boolean;
+  pricingOverrides?: any[];
+  availableVehicleSpots?: {
+    twoWheeler?: number;
+    fourWheeler?: number;
+    heavyWheeler?: number;
+  };
+  reservedVehicleSpots?: {
+    twoWheeler?: number;
+    fourWheeler?: number;
+    heavyWheeler?: number;
+  };
+  pricing?: any;
 }
 
 interface Review {
@@ -66,6 +91,8 @@ const ProviderLocations: React.FC = () => {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [slotModalSpace, setSlotModalSpace] = useState<Location | null>(null);
+  const [reserveModalSpace, setReserveModalSpace] = useState<Location | null>(null);
+  const [datePricingSpace, setDatePricingSpace] = useState<Location | null>(null);
   const [editSpace, setEditSpace] = useState<Location | null>(null);
 
   useEffect(() => {
@@ -115,6 +142,15 @@ const ProviderLocations: React.FC = () => {
             priceParking: Number(item.priceParking ?? 0),
             totalSpots: Number(item.totalSpots ?? 0),
             availableSpots: Number(item.availableSpots ?? item.totalSpots ?? 0),
+            walkInReservePercent: Number(item.walkInReservePercent ?? item.effectiveReservePercent ?? 10),
+            effectiveReservePercent: Number(item.effectiveReservePercent ?? item.walkInReservePercent ?? 10),
+            reservedSpots: Number(item.reservedSpots ?? 0),
+            availableSpotsForWalkIn: Number(item.availableSpotsForWalkIn ?? 0),
+            vehicleSpots: item.vehicleSpots || null,
+            availableVehicleSpots: item.availableVehicleSpots || null,
+            reservedVehicleSpots: item.reservedVehicleSpots || null,
+            pricingOverrides: item.pricingOverrides || [],
+            pricing: item.pricing || null,
             rating: Number(item.rating ?? 0),
             amenities: Array.isArray(item.amenities) ? item.amenities : [],
             status: item.status || 'pending',
@@ -294,6 +330,34 @@ const ProviderLocations: React.FC = () => {
     );
   };
 
+  const handleReserveModalOpen = (space: Location) => {
+    setReserveModalSpace(space);
+  };
+
+  const handleReserveModalClose = () => {
+    setReserveModalSpace(null);
+  };
+
+  const handleReserveUpdate = (updatedSpace: any) => {
+    setLocations((prev) =>
+      prev.map((loc) => (loc._id === updatedSpace._id ? { ...loc, ...updatedSpace } : loc))
+    );
+  };
+
+  const handleDatePricingOpen = (space: Location) => {
+    setDatePricingSpace(space);
+  };
+
+  const handleDatePricingClose = () => {
+    setDatePricingSpace(null);
+  };
+
+  const handleDatePricingUpdate = (updatedSpace: any) => {
+    setLocations((prev) =>
+      prev.map((loc) => (loc._id === updatedSpace._id ? { ...loc, ...updatedSpace } : loc))
+    );
+  };
+
   const handleEditOpen = (space: Location) => {
     setEditSpace(space);
   };
@@ -405,15 +469,75 @@ const ProviderLocations: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Slot Capacity */}
-                <div className="mb-4 p-3.5 rounded-2xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/60 flex items-center justify-between">
-                  <div className="flex items-center text-xs font-bold text-slate-700 dark:text-slate-300">
-                    <Layers3 className="h-4 w-4 mr-2 text-rose-500" />
-                    Hosted Slots
+                {/* Slot Capacity & Quota Breakdown */}
+                <div className="mb-4 p-3.5 rounded-2xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200/50 dark:border-slate-800/60 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center text-xs font-bold text-slate-700 dark:text-slate-300">
+                      <Layers3 className="h-4 w-4 mr-2 text-rose-500" />
+                      Total Hosted Slots
+                    </div>
+                    <span className="text-base font-black text-slate-900 dark:text-white">
+                      {location.totalSpots} spots
+                    </span>
                   </div>
-                  <span className="text-base font-black text-slate-900 dark:text-white">
-                    {location.totalSpots} spots
-                  </span>
+
+                  <div className="pt-2 border-t border-slate-200/40 dark:border-slate-800/40 grid grid-cols-2 gap-2 text-xs">
+                    <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300">
+                      <span className="text-[10px] font-bold uppercase tracking-wider block">Available Slots</span>
+                      <span className="text-sm font-extrabold">{location.availableSpots} spots</span>
+                      <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-medium block mt-0.5">Online & Walk-In</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-700 dark:text-indigo-300">
+                      <span className="text-[10px] font-bold uppercase tracking-wider block">Reserved Slots</span>
+                      <span className="text-sm font-extrabold">
+                        {location.reservedSpots || Math.max(1, Math.ceil(location.totalSpots * ((location.walkInReservePercent || 10) / 100)))} spots
+                      </span>
+                      <span className="text-[9px] text-indigo-600 dark:text-indigo-400 font-medium block mt-0.5">({location.walkInReservePercent || 10}% Quota)</span>
+                    </div>
+                  </div>
+
+                  {/* Vehicle breakdown */}
+                  {location.vehicleSpots && (
+                    <div className="pt-2 border-t border-slate-200/40 dark:border-slate-800/40 grid grid-cols-3 gap-1.5 text-center text-xs">
+                      <div className="p-1.5 rounded-lg bg-white/60 dark:bg-slate-800/60">
+                        <span className="text-[10px] text-slate-400 font-semibold block">2-Wheeler ({location.vehicleSpots.twoWheeler ?? 0})</span>
+                        <span className="text-xs font-extrabold text-slate-800 dark:text-white block">
+                          {location.availableVehicleSpots?.twoWheeler ?? location.vehicleSpots.twoWheeler ?? 0} avail
+                        </span>
+                        <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-medium block">
+                          {location.reservedVehicleSpots?.twoWheeler ?? 0} reserved
+                        </span>
+                      </div>
+                      <div className="p-1.5 rounded-lg bg-white/60 dark:bg-slate-800/60">
+                        <span className="text-[10px] text-slate-400 font-semibold block">4-Wheeler ({location.vehicleSpots.fourWheeler ?? 0})</span>
+                        <span className="text-xs font-extrabold text-slate-800 dark:text-white block">
+                          {location.availableVehicleSpots?.fourWheeler ?? location.vehicleSpots.fourWheeler ?? 0} avail
+                        </span>
+                        <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-medium block">
+                          {location.reservedVehicleSpots?.fourWheeler ?? 0} reserved
+                        </span>
+                      </div>
+                      <div className="p-1.5 rounded-lg bg-white/60 dark:bg-slate-800/60">
+                        <span className="text-[10px] text-slate-400 font-semibold block">Heavy ({location.vehicleSpots.heavyWheeler ?? 0})</span>
+                        <span className="text-xs font-extrabold text-slate-800 dark:text-white block">
+                          {location.availableVehicleSpots?.heavyWheeler ?? location.vehicleSpots.heavyWheeler ?? 0} avail
+                        </span>
+                        <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-medium block">
+                          {location.reservedVehicleSpots?.heavyWheeler ?? 0} reserved
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Active Day-wise Pricing indicator */}
+                  {Array.isArray(location.pricingOverrides) && location.pricingOverrides.length > 0 && (
+                    <div className="pt-1 flex items-center justify-between text-[11px] text-sky-600 dark:text-sky-400 font-bold">
+                      <span className="flex items-center gap-1">
+                        <Calendar className="h-3.5 w-3.5" />
+                        {location.pricingOverrides.length} Day-Wise Price Override{location.pricingOverrides.length > 1 ? 's' : ''} Active
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Amenities */}
@@ -437,7 +561,7 @@ const ProviderLocations: React.FC = () => {
 
               {/* Action Buttons */}
               <div className="pt-4 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center justify-between gap-2">
-                <div className="flex items-center space-x-2">
+                <div className="flex items-center space-x-2 flex-wrap gap-y-1.5">
                   <button
                     onClick={() => handleToggleOnline(location._id, location.isOnline)}
                     className={`flex items-center px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
@@ -450,8 +574,16 @@ const ProviderLocations: React.FC = () => {
                     {location.isOnline ? 'Online' : 'Offline'}
                   </button>
 
+                  <Button size="sm" variant="glass" onClick={() => handleDatePricingOpen(location)}>
+                    <Calendar className="h-3.5 w-3.5 mr-1 text-sky-500" /> Day Price
+                  </Button>
+
                   <Button size="sm" variant="glass" onClick={() => handleSlotModalOpen(location)}>
                     <Settings className="h-3.5 w-3.5 mr-1 text-indigo-500" /> Slots
+                  </Button>
+
+                  <Button size="sm" variant="glass" onClick={() => handleReserveModalOpen(location)}>
+                    <ShieldCheck className="h-3.5 w-3.5 mr-1 text-emerald-500" /> Reserve
                   </Button>
 
                   <Button size="sm" variant="glass" onClick={() => handleEditOpen(location)}>
@@ -507,12 +639,30 @@ const ProviderLocations: React.FC = () => {
         />
       )}
 
+      {/* Reserve Management Modal */}
+      {reserveModalSpace && (
+        <ReserveManagementModal
+          space={reserveModalSpace}
+          onClose={handleReserveModalClose}
+          onUpdate={handleReserveUpdate}
+        />
+      )}
+
       {/* Edit Space Modal */}
       {editSpace && (
         <SpaceEditModal
           space={editSpace}
           onClose={handleEditClose}
           onSave={handleEditSave}
+        />
+      )}
+
+      {/* Day-Wise Pricing Modal */}
+      {datePricingSpace && (
+        <DatePricingModal
+          space={datePricingSpace}
+          onClose={handleDatePricingClose}
+          onUpdate={handleDatePricingUpdate}
         />
       )}
     </div>
