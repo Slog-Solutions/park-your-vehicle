@@ -273,3 +273,32 @@ export const exportSettlementBatchExcel = async (req, res) => {
     return res.status(error.status || 500).json({ success: false, message: error.message });
   }
 };
+
+export const getSellerPayoutAnalytics = async (req, res) => {
+  try {
+    const result = await settlementService.getSellerPayoutAnalytics({
+      sellerId: req.user._id,
+      timeframe: req.query.timeframe,
+      startDate: req.query.startDate,
+      endDate: req.query.endDate,
+      spaceId: req.query.spaceId,
+    });
+    return res.status(200).json({ success: true, ...result });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, message: error.message });
+  }
+};
+
+export const getSuperAdminPayoutAnalytics = async (req, res) => {
+  try {
+    const result = await settlementService.getSuperAdminPayoutAnalytics({
+      timeframe: req.query.timeframe,
+      startDate: req.query.startDate,
+      endDate: req.query.endDate,
+      vendorId: req.query.vendorId,
+    });
+    return res.status(200).json({ success: true, ...result });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, message: error.message });
+  }
+};
