@@ -29,6 +29,7 @@ import { useAuth } from "../../context/AuthContext";
 import BookingChatModal from "../../bookingchat/components/BookingChatModal";
 import { fetchBookingChatUnreadSummary } from "../../bookingchat/services/api";
 import { getBookingChatSocket, onBookingChatUnread } from "../../bookingchat/services/socket";
+import { useTranslation } from "react-i18next";
 
 type Refund = {
   percent?: number;
@@ -190,6 +191,7 @@ const QrExpiryTimer: React.FC<{ expiresAt: number; onExpire: () => void }> = ({ 
 };
 
 const MyBookings: React.FC = () => {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const authUserId = user?.id || user?._id || "";
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -1104,12 +1106,12 @@ const MyBookings: React.FC = () => {
   };
 
   const FILTERS = [
-    { id: 'all', label: 'All' },
-    { id: 'upcoming', label: 'Upcoming' },
-    { id: 'active', label: 'Active' },
+    { id: 'all', label: t('common.all', 'All') },
+    { id: 'upcoming', label: t('common.upcoming', 'Upcoming') },
+    { id: 'active', label: t('common.active', 'Active') },
     { id: 'overdue', label: 'Overdue' },
-    { id: 'completed', label: 'Completed' },
-    { id: 'cancelled', label: 'Cancelled' },
+    { id: 'completed', label: t('common.completed', 'Completed') },
+    { id: 'cancelled', label: t('common.cancelled', 'Cancelled') },
   ];
 
   const displayedBookings = bookings.filter((b) => {
@@ -1305,18 +1307,18 @@ const MyBookings: React.FC = () => {
               <FaArrowLeft size={14} />
             </button>
             <div>
-              <h1 className="font-headline text-[22px] font-bold tracking-wide text-white leading-tight drop-shadow">My Bookings</h1>
-              <p className="text-[12px] text-white/80 font-medium">Track &amp; manage your bookings</p>
+              <h1 className="font-headline text-[22px] font-bold tracking-wide text-white leading-tight drop-shadow">{t('bookings.title', 'My Bookings')}</h1>
+              <p className="text-[12px] text-white/80 font-medium">{t('bookings.subtitle', 'Track & manage your bookings')}</p>
             </div>
           </div>
 
           {/* Stat cards */}
           <div className="grid grid-cols-4 gap-2">
             {([
-              { label: 'Upcoming', count: statCounts.upcoming,  icon: <FaClock  className="text-indigo-400" size={16} /> },
-              { label: 'Active',   count: statCounts.active,    icon: <FaCheckCircle className="text-emerald-500" size={16} /> },
+              { label: t('common.upcoming', 'Upcoming'), count: statCounts.upcoming,  icon: <FaClock  className="text-indigo-400" size={16} /> },
+              { label: t('common.active', 'Active'),   count: statCounts.active,    icon: <FaCheckCircle className="text-emerald-500" size={16} /> },
               { label: 'Overdue', count: statCounts.overdue,   icon: <FaExclamationTriangle className="text-rose-500" size={16} /> },
-              { label: 'Done',    count: statCounts.completed, icon: <FaHistory className="text-sky-500" size={16} /> },
+              { label: t('common.completed', 'Done'),    count: statCounts.completed, icon: <FaHistory className="text-sky-500" size={16} /> },
             ] as { label: string; count: number; icon: React.ReactNode }[]).map((s) => (
               <div
                 key={s.label}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   MdArrowBackIosNew, MdEmail, MdPhone, MdLanguage,
   MdDescription, MdChevronRight, MdKeyboardArrowDown,
@@ -195,6 +196,7 @@ const FAQS = [
 
 export default function HelpSupport() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
 
   return (
     <div
@@ -222,10 +224,10 @@ export default function HelpSupport() {
 
           <div className="flex-1 min-w-0">
             <h1 className="text-white font-black text-[22px] leading-tight" style={{ letterSpacing: -0.4 }}>
-              Help & Support
+              {t('helpSupport.title')}
             </h1>
             <p className="text-[12px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,0.72)' }}>
-              Get answers, reach our team
+              {t('helpSupport.subtitle')}
             </p>
           </div>
         </div>
@@ -247,7 +249,7 @@ export default function HelpSupport() {
             <div className="flex items-center gap-2">
               <div className="w-[3px] h-[14px] rounded-full" style={{ backgroundColor: '#DC2626' }} />
               <span className="text-[10px] font-extrabold tracking-[1.2px]" style={{ color: '#9CA3AF' }}>
-                CONTACT SUPPORT
+                {t('helpSupport.contactSupport')}
               </span>
             </div>
             {/* Online badge */}
@@ -256,44 +258,44 @@ export default function HelpSupport() {
               style={{ backgroundColor: '#ECFDF5', border: '1px solid #BBF7D0' }}
             >
               <div className="w-[5px] h-[5px] rounded-full" style={{ backgroundColor: '#10B981' }} />
-              <span className="text-[10px] font-extrabold" style={{ color: '#10B981' }}>Online</span>
+              <span className="text-[10px] font-extrabold" style={{ color: '#10B981' }}>{t('helpSupport.online')}</span>
             </div>
           </div>
 
           <div className="px-4 pt-4 pb-5">
             <p className="text-[15px] font-black mb-1" style={{ color: '#1C1C2E', letterSpacing: -0.2 }}>
-              Need help right now?
+              {t('helpSupport.needHelpNow')}
             </p>
             <p className="text-[12px] font-medium mb-4 leading-relaxed" style={{ color: '#6B7280', lineHeight: 1.55 }}>
-              Our support team helps with booking issues, payment concerns, refunds, active passes, and account-related questions.
+              {t('helpSupport.needHelpDesc')}
             </p>
 
             <ContactRow
               icon={<MdEmail />} iconColor="#DC2626"
               iconBg="rgba(220,38,38,0.09)"
-              label="Email" value={SUPPORT_EMAIL}
+              label={t('helpSupport.email')} value={SUPPORT_EMAIL}
             />
             <div className="h-2.5" />
             <ContactRow
               icon={<MdPhone />} iconColor="#10B981"
               iconBg="#ECFDF5"
-              label="Phone" value={SUPPORT_PHONE}
+              label={t('helpSupport.phone')} value={SUPPORT_PHONE}
             />
 
             <div className="flex gap-3 mt-4">
-              <ActionBtn label="Email Us" icon={<MdEmail />} filled onTap={openEmail} />
-              <ActionBtn label="Call Support" icon={<MdPhone />} filled={false} onTap={openPhone} />
+              <ActionBtn label={t('helpSupport.emailUs')} icon={<MdEmail />} filled onTap={openEmail} />
+              <ActionBtn label={t('helpSupport.callSupport')} icon={<MdPhone />} filled={false} onTap={openPhone} />
             </div>
           </div>
         </div>
 
         {/* FAQ section */}
         <SectionCard
-          label="FAQs"
+          label={t('helpSupport.faqs')}
           accentColor="#F59E0B"
           icon={<MdQuestionAnswer />}
-          title="Frequently Asked Questions"
-          subtitle="Quick answers for common booking issues"
+          title={t('helpSupport.faqTitle')}
+          subtitle={t('helpSupport.faqSubtitle')}
         >
           {FAQS.map((faq, i) => (
             <FaqItem
@@ -307,25 +309,25 @@ export default function HelpSupport() {
 
         {/* More ways section */}
         <SectionCard
-          label="REACH US"
+          label={t('helpSupport.reachUs')}
           accentColor="#3B82F6"
           icon={<MdLanguage />}
-          title="More Ways To Reach Us"
-          subtitle="Choose the channel that works best for you"
+          title={t('helpSupport.moreWays')}
+          subtitle={t('helpSupport.moreWaysSub')}
         >
           <ReachTile
             icon={<MdLanguage />}
             iconColor="#3B82F6" iconBg="#EFF6FF"
-            title="Visit Website"
-            subtitle="Read updates and access platform resources"
+            title={t('helpSupport.visitWebsite')}
+            subtitle={t('helpSupport.visitWebsiteSub')}
             onTap={openWebsite}
           />
           <div className="h-px my-3" style={{ backgroundColor: '#F0F0F5' }} />
           <ReachTile
             icon={<MdDescription />}
             iconColor="#10B981" iconBg="#ECFDF5"
-            title="Share An Issue"
-            subtitle="Send screenshots or listing details over email"
+            title={t('helpSupport.shareIssue')}
+            subtitle={t('helpSupport.shareIssueSub')}
             onTap={openEmail}
           />
         </SectionCard>

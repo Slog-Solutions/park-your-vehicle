@@ -1,5 +1,6 @@
 // src/pages/Home.tsx
 import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import SEO from '../components/SEO';
 import Map, { Source, Layer } from 'react-map-gl';
@@ -40,6 +41,7 @@ import LoadingScreen from './LoadingScreen';
 import { useSocket } from '../context/SocketContext';
 
 export default function Home() {
+  const { t } = useTranslation();
   const { viewport, setViewport } = useMapContext();
   const { user } = useAuth();
   const socket = useSocket();
@@ -115,38 +117,6 @@ export default function Home() {
       chipsScrollRef.current.scrollBy({ left: 220, behavior: 'smooth' });
     }
   }, []);
-
-  const handleScrollRightOrShowAllParkings = useCallback(async () => {
-    if (chipsScrollRef.current) {
-      chipsScrollRef.current.scrollBy({ left: 220, behavior: 'smooth' });
-    }
-
-    if (!showNearbyList) {
-      setIgnoreLocation(true);
-      setNearbyOrigin(null);
-      setShowNearbyList(true);
-
-      if (parkingSpaces.length === 0) {
-        try {
-          setLoading(true);
-          const all = await (parkingService as any).getAllSpaces();
-          const spacesWithDecor = (all || []).map((s: any) => decorateSpace(s));
-          setParkingSpaces(onlyApproved(spacesWithDecor));
-        } catch (err) {
-          console.error('Failed to load all spaces:', err);
-        } finally {
-          setLoading(false);
-        }
-      }
-    } else {
-      if (!ignoreLocation) {
-        setIgnoreLocation(true);
-        setNearbyOrigin(null);
-      } else {
-        setShowNearbyList(false);
-      }
-    }
-  }, [showNearbyList, ignoreLocation, parkingSpaces.length]);
 
   const scrollChipsLeft = useCallback(() => {
     if (chipsScrollRef.current) {
@@ -432,7 +402,7 @@ export default function Home() {
     if (selectedParkingType && selectedParkingType !== 'all') {
       spaces = spaces.filter((s: any) => (s.parkingType || 'private') === selectedParkingType);
     }
-    if (!ignoreLocation && nearbyOrigin && nearbyRadiusKm != null) {
+    if (nearbyOrigin && nearbyRadiusKm != null) {
       spaces = spaces.filter((s: any) => {
         const coords = s.location?.coordinates;
         if (!coords || coords.length < 2) return false;
@@ -440,7 +410,7 @@ export default function Home() {
       });
     }
     setFilteredSpaces(spaces);
-  }, [parkingSpaces, showHighRatedOnly, showOffersOnly, showAvailableOnly, showPinkParkingOnly, selectedParkingType, nearbyOrigin, nearbyRadiusKm, ignoreLocation]);
+  }, [parkingSpaces, showHighRatedOnly, showOffersOnly, showAvailableOnly, showPinkParkingOnly, selectedParkingType, nearbyOrigin, nearbyRadiusKm]);
 
   useEffect(() => {
     if (location.state?.nearby) {
@@ -1330,7 +1300,7 @@ export default function Home() {
               {/* Search input */}
               <input
                 type="text"
-                placeholder={locationLabel ? `Parking near ${locationLabel}…` : "Search locations, areas…"}
+                placeholder={locationLabel ? `${t('home.nearbyParking', 'Nearby Parking')} ${locationLabel}…` : t('front.searchPlaceholder', 'Search locations, areas…')}
                 value={searchQuery}
                 onFocus={() => setShowLocationSearch(true)}
                 onChange={(e) => {
@@ -1440,17 +1410,17 @@ export default function Home() {
                 title={showNearbyList ? "Hide nearby parking list" : "Show nearby parking list"}
               >
                 <FaParking className="text-sm" />
-                <span>Nearby Parking{filteredSpaces.length > 0 ? ` (${filteredSpaces.length})` : ''}</span>
+                <span>{t('home.nearbyParking', 'Nearby Parking')}{filteredSpaces.length > 0 ? ` (${filteredSpaces.length})` : ''}</span>
               </button>
 
               <button type="button" onClick={() => setShowFilters(true)} className={chipClass(activeFilterCount > 0)}>
                 <MdFilterList className="text-sm" />
-                <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+                <span>{t('home.filters', 'Filters')}{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
               </button>
 
               <button type="button" onClick={() => setShowHighRatedOnly(!showHighRatedOnly)} className={chipClass(showHighRatedOnly)}>
                 <MdStar className="text-sm" />
-                <span>Rated 3.5+</span>
+                <span>{t('home.rated35', 'Rated 3.5+')}</span>
               </button>
 
               <button
@@ -1462,7 +1432,6 @@ export default function Home() {
                     setSearchedLocation(null);
                     setSearchQuery('');
                     setNearbyModeActive(false);
-                    setNearbyOrigin(null);
                   } else if (currentLocation) {
                     loadDefaultParkingMarkers(currentLocation.lat, currentLocation.lng);
                   }
@@ -1470,12 +1439,12 @@ export default function Home() {
                 className={chipClass(ignoreLocation)}
               >
                 <MdPublic className="text-sm" />
-                <span>Anywhere</span>
+                <span>{t('home.anywhere', 'Anywhere')}</span>
               </button>
 
               <button type="button" onClick={() => setShowOffersOnly(!showOffersOnly)} className={chipClass(showOffersOnly)}>
                 <MdLocalOffer className="text-sm" />
-                <span>Offers</span>
+                <span>{t('home.offers', 'Offers')}</span>
               </button>
 
               <button
@@ -1487,7 +1456,7 @@ export default function Home() {
                 }
               >
                 <span className="text-[12px] font-black">♀</span>
-                <span>Pink Parking</span>
+                <span>{t('home.pinkParking', 'Pink Parking')}</span>
               </button>
 
               <div className="relative shrink-0">
@@ -1496,28 +1465,28 @@ export default function Home() {
                   onChange={(e) => setSelectedParkingType(e.target.value)}
                   className="rounded-full px-4 py-2 text-xs font-extrabold transition bg-white text-slate-800 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-800 shadow-md shrink-0 cursor-pointer outline-none"
                 >
-                  <option value="all">All Types</option>
-                  <option value="home">Home Parking</option>
-                  <option value="private">Private Commercial</option>
-                  <option value="government">Government / Smart City</option>
+                  <option value="all">{t('home.allTypes', 'All Types')}</option>
+                  <option value="private">{t('home.privateCommercial', 'Private Commercial')}</option>
+                  <option value="government">{t('home.govtSmartCity', 'Government / Smart City')}</option>
+                  <option value="home">{t('home.homeResidential', 'Home / Residential')}</option>
                 </select>
               </div>
 
               <button type="button" onClick={() => setShowTimeFilter(!showTimeFilter)} className={chipClass(Boolean(startTime || endTime))}>
                 <MdSchedule className="text-sm" />
-                <span>{startTime && endTime ? formatDisplayTime(startTime).slice(0, 8) + '…' : 'Time'}</span>
+                <span>{startTime && endTime ? formatDisplayTime(startTime).slice(0, 8) + '…' : t('home.time', 'Time')}</span>
               </button>
 
               <button type="button" onClick={() => handleFilterToggle('charging')} className={chipClass(filters.amenities.charging)}>
                 <FaBolt className="text-sm" />
-                <span>EV Charging</span>
+                <span>{t('home.evCharging', 'EV Charging')}</span>
               </button>
             </div>
 
-            {/* Right Scroll Arrow & Show All Parkings Toggle */}
+            {/* Right Scroll Arrow */}
             <button
               type="button"
-              onClick={handleScrollRightOrShowAllParkings}
+              onClick={scrollChipsRight}
               className="ml-1.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white dark:bg-slate-900 shadow-md border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition hover:scale-105 z-10"
               aria-label="Scroll right"
               title="Scroll right"
@@ -1765,9 +1734,9 @@ export default function Home() {
                   <div className="flex flex-wrap gap-2">
                     {[
                       { id: 'all', label: 'All Types' },
-                      { id: 'home', label: 'Home Parking' },
                       { id: 'private', label: 'Private Commercial' },
                       { id: 'government', label: 'Government / Smart City' },
+                      { id: 'home', label: 'Home / Residential' },
                     ].map(({ id, label }) => {
                       const active = selectedParkingType === id;
                       return (
@@ -1994,21 +1963,6 @@ export default function Home() {
                 </div>
                 <p className="text-sm font-bold text-slate-800 dark:text-white">No parking spaces found</p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Try zooming out or searching another area.</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIgnoreLocation(true);
-                    setNearbyOrigin(null);
-                    setShowHighRatedOnly(false);
-                    setShowOffersOnly(false);
-                    setShowAvailableOnly(false);
-                    setShowPinkParkingOnly(false);
-                    setSelectedParkingType('all');
-                  }}
-                  className="mt-3 rounded-full bg-slate-900 dark:bg-white dark:text-slate-900 px-4 py-2 text-xs font-bold text-white shadow hover:opacity-90 transition cursor-pointer"
-                >
-                  View All Parkings Everywhere
-                </button>
               </div>
             ) : (
               <div
@@ -2183,7 +2137,7 @@ export default function Home() {
                             disabled={isFull}
                             className="flex h-10 w-full items-center justify-center rounded-xl bg-[#171717] px-3 text-[12px] font-extrabold text-white transition hover:bg-[#ff3b30] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black dark:hover:bg-[#ff3b30] dark:hover:text-white"
                           >
-                            Book now
+                            {t('home.bookNow', 'Book now')}
                           </button>
                         </div>
                       </div>

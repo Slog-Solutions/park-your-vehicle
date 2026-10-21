@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import {
   MdArrowBackIosNew, MdFavorite, MdFavoriteBorder, MdLocationOn,
@@ -39,6 +40,7 @@ function spotsColor(available: number, total: number) {
 function FavoriteCard({
   space, onBook, onRemove,
 }: { space: ParkingSpace; onBook: () => void; onRemove: () => void }) {
+  const { t } = useTranslation();
   const [confirmRemove, setConfirmRemove] = useState(false);
   const available = space.availableSpots ?? 0;
   const total = space.totalSpots ?? 0;
@@ -84,7 +86,7 @@ function FavoriteCard({
           style={{ backgroundColor: color + '15' }}
         >
           <span className="text-[15px] font-black leading-tight" style={{ color }}>{available}</span>
-          <span className="text-[9px] font-bold uppercase" style={{ color }}>spots</span>
+          <span className="text-[9px] font-bold uppercase" style={{ color }}>{t('favorites.spots')}</span>
         </div>
       </div>
 
@@ -95,12 +97,12 @@ function FavoriteCard({
       >
         <div className="flex items-center gap-1.5">
           <MdDirectionsCar className="text-[13px]" style={{ color: '#9CA3AF' }} />
-          <span className="text-[11px] font-medium" style={{ color: '#9CA3AF' }}>Total</span>
+          <span className="text-[11px] font-medium" style={{ color: '#9CA3AF' }}>{t('favorites.total')}</span>
           <span className="text-[11px] font-bold" style={{ color: '#1C1C2E' }}>{total}</span>
         </div>
         {space.priceParking != null && (
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-medium" style={{ color: '#9CA3AF' }}>Rate</span>
+            <span className="text-[11px] font-medium" style={{ color: '#9CA3AF' }}>{t('favorites.rate')}</span>
             <span className="text-[11px] font-bold" style={{ color: '#1C1C2E' }}>₹{space.priceParking}/hr</span>
           </div>
         )}
@@ -122,14 +124,14 @@ function FavoriteCard({
               className="flex-1 h-9 rounded-[10px] text-[12px] font-bold border"
               style={{ borderColor: '#E9EBF0', color: '#6B7280' }}
             >
-              Cancel
+              {t('favorites.cancel')}
             </button>
             <button
               onClick={() => { onRemove(); setConfirmRemove(false); }}
               className="flex-1 h-9 rounded-[10px] text-[12px] font-bold text-white"
               style={{ backgroundColor: '#DC2626' }}
             >
-              Remove
+              {t('favorites.remove')}
             </button>
           </>
         ) : (
@@ -146,7 +148,7 @@ function FavoriteCard({
               className="flex-1 h-9 rounded-[10px] text-white text-[13px] font-extrabold"
               style={{ backgroundColor: '#DC2626' }}
             >
-              Book Now
+              {t('favorites.bookNow')}
             </button>
           </>
         )}
@@ -159,6 +161,7 @@ function FavoriteCard({
 
 function EmptyState() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center justify-center flex-1 px-8 py-16">
       <div
@@ -167,9 +170,9 @@ function EmptyState() {
       >
         <MdFavoriteBorder className="text-[52px]" style={{ color: 'rgba(220,38,38,0.35)' }} />
       </div>
-      <h3 className="text-[20px] font-black mb-2" style={{ color: '#1C1C2E' }}>No Saved Spaces</h3>
+      <h3 className="text-[20px] font-black mb-2" style={{ color: '#1C1C2E' }}>{t('favorites.noSavedSpaces')}</h3>
       <p className="text-[13px] font-medium text-center leading-relaxed mb-6" style={{ color: '#9CA3AF' }}>
-        Tap the heart icon on any parking space to save it here.
+        {t('favorites.noSavedDesc')}
       </p>
       <button
         onClick={() => navigate('/')}
@@ -177,7 +180,7 @@ function EmptyState() {
         style={{ backgroundColor: '#DC2626' }}
       >
         <MdLocalParking className="text-[18px]" />
-        Find Parking
+        {t('favorites.findParking')}
       </button>
     </div>
   );
@@ -186,6 +189,7 @@ function EmptyState() {
 // ── Error state ────────────────────────────────────────────────────────────────
 
 function ErrorState({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center justify-center flex-1 px-8 py-16">
       <div
@@ -195,7 +199,7 @@ function ErrorState({ onRetry }: { onRetry: () => void }) {
         <MdErrorOutline className="text-[52px] text-[#EF4444]" />
       </div>
       <p className="text-[15px] text-center mb-6 font-medium" style={{ color: '#6B7280' }}>
-        Failed to load parking spaces.
+        {t('favorites.failedToLoad')}
       </p>
       <button
         onClick={onRetry}
@@ -203,7 +207,7 @@ function ErrorState({ onRetry }: { onRetry: () => void }) {
         style={{ backgroundColor: '#DC2626' }}
       >
         <MdRefresh className="text-[18px]" />
-        Retry
+        {t('favorites.retry')}
       </button>
     </div>
   );
@@ -226,6 +230,7 @@ function ShimmerList() {
 export default function Favorite() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const [spaces, setSpaces] = useState<ParkingSpace[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -251,7 +256,7 @@ export default function Favorite() {
     toggleFavoriteId(id);
     setSpaces((prev) => prev.filter((s) => s._id !== id));
     setFavIds((prev) => prev.filter((f) => f !== id));
-    toast.success('Removed from saved.');
+    toast.success(t('favorites.removedSuccess'));
   };
 
   const handleBook = (space: ParkingSpace) => {
@@ -284,10 +289,12 @@ export default function Favorite() {
 
           <div className="flex-1 min-w-0">
             <h1 className="text-white font-black text-[22px] leading-tight" style={{ letterSpacing: -0.4 }}>
-              Saved Parking
+              {t('favorites.title')}
             </h1>
             <p className="text-[12px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,0.72)' }}>
-              {favIds.length > 0 ? `${favIds.length} saved space${favIds.length !== 1 ? 's' : ''}` : 'Your favourite spots'}
+              {favIds.length > 0
+                ? (favIds.length === 1 ? t('favorites.savedSpaces', { count: favIds.length }) : t('favorites.savedSpacesPlural', { count: favIds.length }))
+                : t('favorites.favouriteSpots')}
             </p>
           </div>
 

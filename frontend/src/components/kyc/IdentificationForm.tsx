@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   MdCreditCard, MdCheckCircle, MdRadioButtonUnchecked,
   MdSend, MdRefresh,
@@ -58,6 +59,7 @@ function StyledInput({
 }
 
 export default function IdentificationForm({ formData, onChange, onOtpSent, onOtpValidated }: Props) {
+  const { t } = useTranslation();
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -143,8 +145,8 @@ export default function IdentificationForm({ formData, onChange, onOtpSent, onOt
           <MdCreditCard className="text-[20px]" style={{ color: '#DC2626' }} />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-[12px] font-extrabold" style={{ color: '#1C1C2E' }}>Aadhaar Card</p>
-          <p className="text-[10px] font-medium" style={{ color: '#9CA3AF' }}>Govt. of India · UIDAI</p>
+          <p className="text-[12px] font-extrabold" style={{ color: '#1C1C2E' }}>{t('kyc.aadhaarCard', 'Aadhaar Card')}</p>
+          <p className="text-[10px] font-medium" style={{ color: '#9CA3AF' }}>{t('kyc.govtUidai', 'Govt. of India · UIDAI')}</p>
         </div>
         <div
           className="flex items-center gap-1 rounded-[20px] px-2.5 py-1"
@@ -157,7 +159,7 @@ export default function IdentificationForm({ formData, onChange, onOtpSent, onOt
             ? <MdCheckCircle className="text-[11px]" style={{ color: '#16A34A' }} />
             : <MdRadioButtonUnchecked className="text-[11px]" style={{ color: '#D97706' }} />}
           <span className="text-[10px] font-bold" style={{ color: otpSent ? '#16A34A' : '#D97706' }}>
-            {otpSent ? 'Verified' : 'Pending'}
+            {otpSent ? t('kyc.verified', 'Verified') : t('kyc.pending', 'Pending')}
           </span>
         </div>
       </div>
@@ -165,7 +167,7 @@ export default function IdentificationForm({ formData, onChange, onOtpSent, onOt
       {/* Aadhaar input */}
       <div className="mb-1">
         <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>
-          Aadhaar Number
+          {t('kyc.aadhaarNumber', 'Aadhaar Number')}
         </span>
         <input
           type="number"
@@ -186,13 +188,13 @@ export default function IdentificationForm({ formData, onChange, onOtpSent, onOt
         />
         <div className="flex items-center justify-between mt-1.5 px-1">
           <span className="text-[11px] font-medium" style={{ color: '#9CA3AF' }}>
-            {!aadhaarValid ? 'Enter 12-digit Aadhaar number' : ''}
+            {!aadhaarValid ? t('kyc.enterAadhaarNotice', 'Enter 12-digit Aadhaar number') : ''}
           </span>
           <span
             className="text-[11px] font-bold"
             style={{ color: aadhaarValid ? '#10B981' : '#9CA3AF' }}
           >
-            {aadhaarLen}/12 digits
+            {aadhaarLen}/12 {t('kyc.digits', 'digits')}
           </span>
         </div>
       </div>
@@ -210,13 +212,13 @@ export default function IdentificationForm({ formData, onChange, onOtpSent, onOt
       {otpSent && (
         <div className="mt-4">
           <StyledInput
-            label="Enter OTP"
+            label={t('kyc.enterOtp', 'Enter OTP')}
             value={otp}
             onChange={setOtp}
-            placeholder="6-digit OTP"
+            placeholder={t('kyc.otpPlaceholder', '6-digit OTP')}
             type="number"
             maxLength={6}
-            hint="OTP sent to your Aadhaar-linked mobile number"
+            hint={t('kyc.otpHint', 'OTP sent to your Aadhaar-linked mobile number')}
           />
           <button
             type="button"
@@ -224,7 +226,7 @@ export default function IdentificationForm({ formData, onChange, onOtpSent, onOt
             className="flex items-center gap-1.5 mt-1 mb-3"
           >
             <MdRefresh className="text-[13px]" style={{ color: '#DC2626' }} />
-            <span className="text-[12px] font-bold underline" style={{ color: '#DC2626' }}>Resend / Start Over</span>
+            <span className="text-[12px] font-bold underline" style={{ color: '#DC2626' }}>{t('kyc.resendOrStartOver', 'Resend / Start Over')}</span>
           </button>
         </div>
       )}
@@ -243,7 +245,7 @@ export default function IdentificationForm({ formData, onChange, onOtpSent, onOt
           ) : (
             <>
               <MdSend className="text-[17px]" />
-              Send OTP
+              {t('kyc.sendOtp', 'Send OTP')}
             </>
           )}
         </button>
@@ -260,7 +262,7 @@ export default function IdentificationForm({ formData, onChange, onOtpSent, onOt
           ) : (
             <>
               <MdCheckCircle className="text-[17px]" />
-              Validate OTP
+              {t('kyc.validateOtp', 'Validate OTP')}
             </>
           )}
         </button>

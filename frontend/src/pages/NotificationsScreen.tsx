@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Bell, Trash2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -9,17 +10,6 @@ interface AppNotification {
   message: string;
   time: string;
   isRead: boolean;
-}
-
-function formatTime(iso: string) {
-  const diff = Date.now() - new Date(iso).getTime();
-  const min = Math.floor(diff / 60000);
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min} min ago`;
-  const hrs = Math.floor(min / 60);
-  if (hrs < 24) return `${hrs} hr${hrs > 1 ? 's' : ''} ago`;
-  const days = Math.floor(hrs / 24);
-  return `${days} day${days > 1 ? 's' : ''} ago`;
 }
 
 function load(): AppNotification[] {
@@ -33,7 +23,19 @@ function save(ns: AppNotification[]) {
 
 export default function NotificationsScreen() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const [notifications, setNotifications] = useState<AppNotification[]>(load);
+
+  const formatTime = (iso: string) => {
+    const diff = Date.now() - new Date(iso).getTime();
+    const min = Math.floor(diff / 60000);
+    if (min < 1) return t('notificationsPage.justNow');
+    if (min < 60) return t('notificationsPage.minAgo', { count: min });
+    const hrs = Math.floor(min / 60);
+    if (hrs < 24) return t('notificationsPage.hrsAgo', { count: hrs });
+    const days = Math.floor(hrs / 24);
+    return t('notificationsPage.daysAgo', { count: days });
+  };
 
   const markRead = (id: string) =>
     setNotifications((prev) => {
@@ -66,9 +68,9 @@ export default function NotificationsScreen() {
             <ArrowLeft size={18} className="text-white" />
           </button>
           <div className="flex-1">
-            <h1 className="text-white font-black text-lg leading-tight">Notifications</h1>
+            <h1 className="text-white font-black text-lg leading-tight">{t('notificationsPage.title')}</h1>
             <p className="text-white/70 text-[12px] font-medium mt-0.5">
-              {unread > 0 ? `${unread} unread` : 'All caught up'}
+              {unread > 0 ? t('notificationsPage.unread', { count: unread }) : t('notificationsPage.allCaughtUp')}
             </p>
           </div>
           {notifications.length > 0 && (
@@ -89,8 +91,8 @@ export default function NotificationsScreen() {
             <div className="w-16 h-16 rounded-full bg-[#DC2626]/10 flex items-center justify-center mb-3">
               <Bell size={28} className="text-[#DC2626]" />
             </div>
-            <p className="text-[14px] font-bold text-[#1C1C2E]">No notifications yet</p>
-            <p className="text-[12px] text-[#9CA3AF] mt-1">You're all caught up!</p>
+            <p className="text-[14px] font-bold text-[#1C1C2E]">{t('notificationsPage.noNotifications')}</p>
+            <p className="text-[12px] text-[#9CA3AF] mt-1">{t('notificationsPage.allCaughtUpDesc')}</p>
           </div>
         ) : (
           <AnimatePresence initial={false}>

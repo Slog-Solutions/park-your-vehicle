@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import Map, { Marker, Popup } from 'react-map-gl';
 import { useNavigate } from 'react-router-dom';
 import 'mapbox-gl/dist/mapbox-gl.css';
@@ -54,6 +55,7 @@ function getSpacePrice(space: ParkingLike) {
 }
 
 export default function FindParking() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const socket = useSocket();
   const [loading, setLoading] = useState(true);
@@ -188,10 +190,10 @@ export default function FindParking() {
             <div className="bg-[#171717] px-6 py-8 text-white">
               <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
                 <div className="max-w-2xl">
-                  <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/55">Find Parking</p>
-                  <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Live parking view with map and quick booking</h1>
+                  <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/55">{t('findParking.tag')}</p>
+                  <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{t('findParking.heading')}</h1>
                   <p className="mt-3 text-sm font-medium leading-6 text-white/72">
-                    This page now uses the same visible parking rules as the main experience, so approved and online spaces appear clearly on both the map and the list.
+                    {t('findParking.subheading')}
                   </p>
                 </div>
 
@@ -201,7 +203,7 @@ export default function FindParking() {
                     className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#ff3b30] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#e23227]"
                   >
                     <MdMyLocation className="text-lg" />
-                    Use Current Location
+                    {t('findParking.useCurrentLocation')}
                   </button>
                   <button
                     onClick={() => {
@@ -211,7 +213,7 @@ export default function FindParking() {
                     className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/8 px-5 py-3 text-sm font-extrabold text-white transition hover:bg-white/14"
                   >
                     <FaParking className="text-sm" />
-                    Show All Parking
+                    {t('findParking.showAll')}
                   </button>
                 </div>
               </div>
@@ -222,12 +224,12 @@ export default function FindParking() {
                 <div className="border-b border-black/6 px-5 py-4">
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <p className="text-sm font-black text-[#171717]">{spaces.length} parking spaces visible</p>
+                      <p className="text-sm font-black text-[#171717]">{t('findParking.spacesVisible', { count: spaces.length })}</p>
                       <p className="mt-1 text-xs font-semibold text-black/55">{statusText}</p>
                     </div>
                     {userLocation && (
                       <div className="rounded-full bg-[#ffede9] px-3 py-1 text-[11px] font-bold text-[#d9342b]">
-                        Nearby mode
+                        {t('findParking.nearbyMode')}
                       </div>
                     )}
                   </div>
@@ -238,9 +240,9 @@ export default function FindParking() {
                     <LoadingScreen />
                   ) : spaces.length === 0 ? (
                     <div className="rounded-3xl border border-dashed border-black/10 bg-white p-8 text-center">
-                      <p className="text-lg font-black text-[#171717]">No parking spaces found</p>
+                      <p className="text-lg font-black text-[#171717]">{t('findParking.noSpaces')}</p>
                       <p className="mt-2 text-sm font-medium text-black/55">
-                        Try current location again or switch back to all visible parking.
+                        {t('findParking.noSpacesDesc')}
                       </p>
                     </div>
                   ) : (
@@ -270,22 +272,22 @@ export default function FindParking() {
                                 </div>
                               </div>
                               <div className="rounded-full bg-[#171717] px-3 py-1 text-[11px] font-bold text-white">
-                                {available}/{total || '?'} free
+                                {available}/{total || '?'} {t('findParking.free')}
                               </div>
                             </div>
 
                             <div className="mt-4 flex items-center justify-between gap-3">
                               <div className="grid grid-cols-2 gap-2">
                                 <div className="rounded-2xl bg-[#f6f3ee] px-3 py-2">
-                                  <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-black/40">Price</div>
+                                  <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-black/40">{t('findParking.price')}</div>
                                   <div className="mt-1 text-sm font-black text-[#171717]">
-                                    {price > 0 ? `Rs ${price}` : 'Check rate'}
+                                    {price > 0 ? `₹${price}` : t('findParking.checkRate')}
                                   </div>
                                 </div>
                                 <div className="rounded-2xl bg-[#f6f3ee] px-3 py-2">
-                                  <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-black/40">Status</div>
+                                  <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-black/40">{t('common.status')}</div>
                                   <div className="mt-1 text-sm font-black text-emerald-600">
-                                    {available > 0 ? 'Available' : 'Full'}
+                                    {available > 0 ? t('findParking.available') : t('findParking.full')}
                                   </div>
                                 </div>
                               </div>
@@ -299,7 +301,7 @@ export default function FindParking() {
                                   className="inline-flex items-center justify-center gap-2 rounded-xl border border-black/10 bg-white px-3 py-2 text-xs font-bold text-[#171717] transition hover:bg-[#f6f3ee]"
                                 >
                                   <FaLocationArrow className="text-[11px]" />
-                                  View
+                                  {t('findParking.view')}
                                 </button>
                                 <button
                                   onClick={(event) => {
@@ -309,7 +311,7 @@ export default function FindParking() {
                                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#171717] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#ff3b30]"
                                 >
                                   <MdDirectionsCar className="text-sm" />
-                                  Open
+                                  {t('findParking.open')}
                                 </button>
                               </div>
                             </div>
@@ -369,7 +371,7 @@ export default function FindParking() {
                         <p className="mt-1 text-xs font-medium text-black/65">{getSpaceAddress(selectedSpace)}</p>
                         <div className="mt-3 flex items-center justify-between gap-3">
                           <div>
-                            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/35">Available</p>
+                            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/35">{t('findParking.available')}</p>
                             <p className="text-sm font-black text-emerald-600">
                               {selectedSpace.availableSpots}/{selectedSpace.totalSpots || '?'}
                             </p>
@@ -378,7 +380,7 @@ export default function FindParking() {
                             onClick={() => navigate(`/parking-details/${selectedSpace._id}`)}
                             className="rounded-xl bg-[#171717] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#ff3b30]"
                           >
-                            Open details
+                            {t('spaceDetails.details')}
                           </button>
                         </div>
                       </div>

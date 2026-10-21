@@ -11,6 +11,7 @@ import {
   MdDashboard, MdStar, MdVerifiedUser, MdErrorOutline,
   MdBadge, MdCreditCard,
 } from "react-icons/md";
+import { useTranslation } from "react-i18next";
 
 // helpers
 function getInitials(name?: string) {
@@ -112,6 +113,7 @@ function Field({ label, value, colored }: { label: string; value: React.ReactNod
 
 // Main component
 export default function Profile() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { user: authUser, logout, refreshUser } = useAuth();
   const { role: contextRole } = useRole();
@@ -292,7 +294,7 @@ export default function Profile() {
         {/* Top bar */}
         <div className="relative flex items-center justify-between px-5 pt-12 pb-4">
           <h1 className="text-[20px] font-black text-white tracking-tight">
-            {isSellerRole ? "Partner Profile" : "Driver Profile"}
+            {isSellerRole ? t("profilePage.partnerProfile", "Partner Profile") : t("profilePage.driverProfile", "Driver Profile")}
           </h1>
           <div className="flex items-center gap-2">
             <button
@@ -308,7 +310,7 @@ export default function Profile() {
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-[13px] font-semibold text-white active:scale-95 transition-all"
               style={{ background: "rgba(255,255,255,0.15)", border: "1px solid rgba(255,255,255,0.2)" }}
             >
-              <MdEdit className="text-white" /> Edit
+              <MdEdit className="text-white" /> {t("profilePage.edit", "Edit")}
             </button>
           </div>
         </div>
@@ -325,11 +327,11 @@ export default function Profile() {
             <p className={`text-[12px] mt-0.5 ${isSellerRole ? "text-[#A3D3C6]" : "text-rose-100"}`}>{profile?.email || ""}</p>
             {isVerified ? (
               <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-white bg-white/20 px-2 py-0.5 rounded-full">
-                <MdVerifiedUser className="text-[13px]" /> Verified
+                <MdVerifiedUser className="text-[13px]" /> {t("profilePage.verified", "Verified")}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-amber-200 bg-amber-500/30 px-2 py-0.5 rounded-full">
-                <MdErrorOutline className="text-[13px]" /> Unverified
+                <MdErrorOutline className="text-[13px]" /> {t("profilePage.unverified", "Unverified")}
               </span>
             )}
           </div>
@@ -357,22 +359,22 @@ export default function Profile() {
         <div className="px-7 pt-6 pb-2">
           <p className={`text-[11px] font-extrabold uppercase tracking-widest ${isSellerRole ? "text-[#1B7C63]" : "text-red-600"} mb-5 flex items-center gap-2`}>
             <div className={`w-1.5 h-1.5 rounded-full ${isSellerRole ? "bg-[#1B7C63]" : "bg-red-600"}`}></div>
-            Personal Information
+            {t("profilePage.personalInfo", "Personal Information")}
           </p>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-5">
-            <Field label="Full Name" value={profile?.name} />
-            <Field label="Email" value={profile?.email} />
-            <Field label="Phone" value={profile?.kycData?.phoneNumber || profile?.phone || profile?.mobileNumber} />
-            <Field label="Address" value={profile?.kycData?.address || profile?.address || profile?.userAddress?.address} />
-            <Field label="City" value={city} />
+            <Field label={t("profilePage.fullName", "Full Name")} value={profile?.name} />
+            <Field label={t("profilePage.email", "Email")} value={profile?.email} />
+            <Field label={t("profilePage.phone", "Phone")} value={profile?.kycData?.phoneNumber || profile?.phone || profile?.mobileNumber} />
+            <Field label={t("profilePage.address", "Address")} value={profile?.kycData?.address || profile?.address || profile?.userAddress?.address} />
+            <Field label={t("profilePage.city", "City")} value={city} />
             <Field
-              label="KYC Status"
-              value={isVerified ? "Verified" : "Pending"}
+              label={t("profilePage.kycStatus", "KYC Status")}
+              value={isVerified ? t("profilePage.verified", "Verified") : t("profilePage.pending", "Pending")}
               colored={isVerified ? (isSellerRole ? "text-[#1B7C63] font-semibold" : "text-red-600 font-semibold") : "text-amber-500 font-semibold"}
             />
-            <Field label="Member Since" value={memberSince} />
+            <Field label={t("profilePage.memberSince", "Member Since")} value={memberSince} />
             {profile?.isAdharNumberGiven && (
-              <Field label="Aadhar Number" value={formatAadhar(profile?.adharNumber)} />
+              <Field label={t("profilePage.aadharNumber", "Aadhaar Number")} value={formatAadhar(profile?.adharNumber)} />
             )}
           </div>
         </div>
@@ -383,7 +385,7 @@ export default function Profile() {
         <div className="px-7 pb-2">
           <p className={`text-[11px] font-extrabold uppercase tracking-widest ${isSellerRole ? "text-[#1B7C63]" : "text-red-600"} mb-4 flex items-center gap-2`}>
             <div className={`w-1.5 h-1.5 rounded-full ${isSellerRole ? "bg-[#1B7C63]" : "bg-red-600"}`}></div>
-            My Email Address
+            {t("profilePage.myEmail", "My Email Address")}
           </p>
           <div className="flex items-center gap-4 py-3.5 px-4 rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50">
             <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${isSellerRole ? "bg-[#E8F5F1] text-[#1B7C63]" : "bg-rose-50 text-red-600"}`}>
@@ -402,15 +404,15 @@ export default function Profile() {
         <div className="px-7 pb-4">
           <p className={`text-[11px] font-extrabold uppercase tracking-widest ${isSellerRole ? "text-[#1B7C63]" : "text-red-600"} mb-2 flex items-center gap-2`}>
             <div className={`w-1.5 h-1.5 rounded-full ${isSellerRole ? "bg-[#1B7C63]" : "bg-red-600"}`}></div>
-            Account & Settings
+            {t("profilePage.accountSettings", "Account & Settings")}
           </p>
           {!isVerified ? (
             <InfoTile
               isFirst
               iconBg="rgba(245,158,11,0.10)"
               icon={<MdBadge className="text-[20px]" style={{ color: "#D97706" }} />}
-              label="KYC Verification"
-              value="Verify your identity to unlock all features"
+              label={t("profilePage.kycVerification", "KYC Verification")}
+              value={t("profilePage.kycVerificationSub", "Verify your identity to unlock all features")}
               showArrow
               onClick={() => navigate("/kyc")}
             />
@@ -419,8 +421,8 @@ export default function Profile() {
               isFirst
               iconBg={iconTileBg}
               icon={<MdBadge className="text-[20px]" style={{ color: accentHex }} />}
-              label="Update KYC"
-              value="Update your verified DL or DigiLocker info"
+              label={t("profilePage.updateKyc", "Update KYC")}
+              value={t("profilePage.updateKycSub", "Update your verified DL or DigiLocker info")}
               showArrow
               onClick={() => navigate("/kyc?update=true")}
             />
@@ -429,8 +431,8 @@ export default function Profile() {
             isFirst={isVerified}
             iconBg={iconTileBg}
             icon={<MdNotificationsNone className="text-[20px]" style={{ color: accentHex }} />}
-            label="Notifications"
-            value="Manage push and email alerts"
+            label={t("profilePage.notifications", "Notifications")}
+            value={t("profilePage.notificationsSub", "Manage push and email alerts")}
             toggled={notifications}
             onToggle={handleToggleNotifications}
             activeBgClass={isSellerRole ? "bg-[#1B7C63]" : "bg-red-600"}
@@ -438,16 +440,16 @@ export default function Profile() {
           <InfoTile
             iconBg={iconTileBg}
             icon={<MdSecurity className="text-[20px]" style={{ color: accentHex }} />}
-            label="Terms & Conditions"
-            value="Read user platform terms"
+            label={t("common.termsAndConditions", "Terms & Conditions")}
+            value={t("profilePage.termsSub", "Read user platform terms")}
             showArrow
             onClick={() => navigate("/terms")}
           />
           <InfoTile
             iconBg={iconTileBg}
             icon={<MdHelp className="text-[20px]" style={{ color: accentHex }} />}
-            label="Help & Support"
-            value="FAQs and contact support"
+            label={t("common.helpAndSupport", "Help & Support")}
+            value={t("profilePage.helpSub", "FAQs and contact support")}
             showArrow
             onClick={() => navigate("/help")}
           />
@@ -455,7 +457,7 @@ export default function Profile() {
             <InfoTile
               iconBg={iconTileBg}
               icon={<MdCreditCard className="text-[20px]" style={{ color: accentHex }} />}
-              label="Aadhar Linked"
+              label={t("profilePage.aadharLinked", "Aadhaar Linked")}
               value={formatAadhar(profile?.adharNumber)}
             />
           )}
@@ -468,7 +470,7 @@ export default function Profile() {
             onClick={() => setShowDeleteModal(true)}
             className="w-full py-3 rounded-xl text-red-600 font-semibold border border-red-200 bg-red-50 hover:bg-red-100 active:scale-95 transition-transform"
           >
-            Delete Account
+            {t("profilePage.deleteAccount", "Delete Account")}
           </button>
         </div>
       </div>
@@ -479,40 +481,40 @@ export default function Profile() {
           <div className="bg-white rounded-2xl p-6 w-full max-w-sm text-center shadow-xl">
             {confirmStep === 1 ? (
               <>
-                <h3 className="text-lg font-bold text-gray-800 mb-2">Delete Account?</h3>
-                <p className="text-sm text-gray-500 mb-6">This action cannot be undone.</p>
+                <h3 className="text-lg font-bold text-gray-800 mb-2">{t("profilePage.confirmDeleteTitle", "Delete Account?")}</h3>
+                <p className="text-sm text-gray-500 mb-6">{t("profilePage.confirmDeleteDesc", "This action cannot be undone.")}</p>
                 <div className="flex gap-3">
                   <button
                     onClick={() => setShowDeleteModal(false)}
                     className="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-semibold hover:bg-gray-200 transition-colors"
                   >
-                    Cancel
+                    {t("common.cancel", "Cancel")}
                   </button>
                   <button
                     onClick={() => setConfirmStep(2)}
                     className="flex-1 py-2.5 rounded-xl bg-red-500 text-white font-semibold hover:bg-red-600 transition-colors"
                   >
-                    Continue
+                    {t("common.apply", "Continue")}
                   </button>
                 </div>
               </>
             ) : (
               <>
-                <h3 className="text-lg font-bold text-red-600 mb-2">Final Confirmation ⚠️</h3>
-                <p className="text-sm text-gray-500 mb-6">Are you absolutely sure? Your account & data will be permanently deleted.</p>
+                <h3 className="text-lg font-bold text-red-600 mb-2">{t("profilePage.finalConfirmTitle", "Final Confirmation ⚠️")}</h3>
+                <p className="text-sm text-gray-500 mb-6">{t("profilePage.finalConfirmDesc", "Are you absolutely sure? Your account & data will be permanently deleted.")}</p>
                 <div className="flex gap-3">
                   <button
                     onClick={() => { setConfirmStep(1); setShowDeleteModal(false); }}
                     className="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-semibold hover:bg-gray-200 transition-colors"
                   >
-                    Cancel
+                    {t("common.cancel", "Cancel")}
                   </button>
                   <button
                     onClick={handleDeleteAccount}
                     disabled={loadingDelete}
                     className="flex-1 py-2.5 rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700 transition-colors disabled:opacity-50"
                   >
-                    {loadingDelete ? "Deleting..." : "Delete Permanently"}
+                    {loadingDelete ? t("profilePage.deleting", "Deleting...") : t("profilePage.deletePermanently", "Delete Permanently")}
                   </button>
                 </div>
               </>

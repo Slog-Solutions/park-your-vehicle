@@ -14,6 +14,8 @@ import {
   MessageSquare,
 } from 'lucide-react';
 
+import { useTranslation } from 'react-i18next';
+
 interface SidebarProps {
   currentPage: string;
   onNavigate: (page: string) => void;
@@ -34,15 +36,16 @@ export function Sidebar({
   className = '',
   ticketCount = 0,
 }: SidebarProps) {
-  const menuItems = [
+  const { t } = useTranslation();
 
-    { icon: LucideParkingMeter, label: 'Spaces', id: 'spaces' },
-    { icon: BellRing, label: 'Requests', id: 'requests' },
-    { icon: CalendarDays, label: 'Walk-in Booking', id: 'walkin-booking' },
-    { icon: LayoutDashboard, label: 'Walk-in List', id: 'walkin-list' },
-    { icon: WalletCards, label: 'Your Pass', id: 'your-pass' },
-    { icon: MessageSquare, label: 'Buyer Chats', id: 'buyer-chats', badge: true },
-    { icon: Banknote, label: 'Pay-Out', id: 'pay-out' },
+  const menuItems = [
+    { icon: LucideParkingMeter, label: t('seller.spaces', 'Spaces'), id: 'spaces' },
+    { icon: BellRing, label: t('dashboard.requests', 'Requests'), id: 'requests' },
+    { icon: CalendarDays, label: t('seller.walkInBooking', 'Walk-in Booking'), id: 'walkin-booking' },
+    { icon: LayoutDashboard, label: t('dashboard.walkInList', 'Walk-in List'), id: 'walkin-list' },
+    { icon: WalletCards, label: t('dashboard.yourPass', 'Your Pass'), id: 'your-pass' },
+    { icon: MessageSquare, label: t('dashboard.buyerChats', 'Buyer Chats'), id: 'buyer-chats', badge: true },
+    { icon: Banknote, label: t('seller.payouts', 'Pay-Out'), id: 'pay-out' },
   ];
 
   const handleKeyToggle = (handler: () => void) => (e: React.KeyboardEvent) => {
@@ -54,7 +57,7 @@ export function Sidebar({
       <div className="p-6 border-b border-gray-200 dark:border-gray-800">
         <h1 className="text-xl font-bold text-gray-900 dark:text-white flex items-center">
           <PowerOff className="h-6 w-6 text-teal-600 dark:text-teal-400 mr-2" />
-          Provider Dashboard
+          {t('dashboard.providerDashboard', 'Provider Dashboard')}
         </h1>
       </div>
 
@@ -90,7 +93,7 @@ export function Sidebar({
             {/* Theme toggle */}
             <li className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-800">
               <div className="flex items-center justify-between px-4 py-2">
-                <span className="font-medium text-gray-600 dark:text-gray-400">Theme</span>
+                <span className="font-medium text-gray-600 dark:text-gray-400">{t('dashboard.theme', 'Theme')}</span>
                 <div
                   role="switch"
                   aria-checked={darkMode}

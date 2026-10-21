@@ -6,6 +6,7 @@ import LoadingScreen from './LoadingScreen';
 import SEO from '../components/SEO';
 import api from '../utils/api';
 import { kycDlSchema, kycDigilockerSchema } from '../schemas';
+import { useTranslation } from 'react-i18next';
 import {
   MdArrowBackIosNew,
   MdVerifiedUser,
@@ -16,6 +17,7 @@ import {
 } from 'react-icons/md';
 
 export default function KYC() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { user, refreshUser } = useAuth();
   const [kycStatus, setKycStatus] = useState<string | null>(null);
@@ -144,7 +146,7 @@ export default function KYC() {
       };
 
       await api.patch('/auth/me', payload);
-      toast.success('KYC verified successfully!');
+      toast.success(t('kyc.dlVerifiedSuccess', 'KYC verified successfully!'));
       await refreshUser();
       navigate('/profileuser');
     } catch (err: any) {
@@ -208,10 +210,10 @@ export default function KYC() {
 
             <div className="flex-1 min-w-0">
               <h1 className="text-white font-black text-[22px] leading-tight" style={{ letterSpacing: -0.4 }}>
-                {isUpdateMode ? 'Update KYC' : 'KYC Verification'}
+                {isUpdateMode ? t('profilePage.updateKyc', 'Update KYC') : t('kyc.title', 'KYC Verification')}
               </h1>
               <p className="text-[12px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,0.72)' }}>
-                {selectedMethod === 'drivingLicense' ? 'Driving License Method' : selectedMethod === 'digilocker' ? 'DigiLocker Method' : 'Verify your identity securely'}
+                {selectedMethod === 'drivingLicense' ? t('kyc.drivingLicenseMethod', 'Driving License Method') : selectedMethod === 'digilocker' ? t('kyc.digilockerMethod', 'DigiLocker Method') : t('kyc.subtitle', 'Verify your identity securely')}
               </p>
             </div>
           </div>
@@ -226,16 +228,16 @@ export default function KYC() {
             >
               <MdVerifiedUser className="text-[52px]" style={{ color: '#16A34A' }} />
             </div>
-            <h3 className="text-[20px] font-black mb-2" style={{ color: '#1C1C2E' }}>KYC Approved</h3>
+            <h3 className="text-[20px] font-black mb-2" style={{ color: '#1C1C2E' }}>{t('kyc.kycApprovedTitle', 'KYC Approved')}</h3>
             <p className="text-[13px] font-medium leading-relaxed mb-6 max-w-xs text-gray-500">
-              Your identity has been verified. You can now access all booking and parking features.
+              {t('kyc.kycApprovedDesc', 'Your identity has been verified. You can now access all booking and parking features.')}
             </p>
             <button
               onClick={() => navigate('/profileuser')}
               className="flex items-center gap-2 px-7 py-3 rounded-[12px] bg-[#16A34A] text-white text-[14px] font-extrabold hover:bg-emerald-700 active:scale-[0.98] transition"
             >
               <MdCheckCircle className="text-[18px]" />
-              Go to Profile
+              {t('kyc.goToProfile', 'Go to Profile')}
             </button>
           </div>
         ) : (
@@ -244,8 +246,8 @@ export default function KYC() {
             {!selectedMethod && (
               <div className="space-y-4">
                 <div className="mb-2 text-center">
-                  <h2 className="text-base font-black text-slate-800">Select Verification Method</h2>
-                  <p className="text-xs text-slate-500 mt-1">Select one of the government authorized methods below</p>
+                  <h2 className="text-base font-black text-slate-800">{t('kyc.selectMethod', 'Select Verification Method')}</h2>
+                  <p className="text-xs text-slate-500 mt-1">{t('kyc.selectMethodDesc', 'Select one of the government authorized methods below')}</p>
                 </div>
 
                 {/* Driving License */}
@@ -258,8 +260,8 @@ export default function KYC() {
                     <MdBadge className="text-[24px]" />
                   </div>
                   <div>
-                    <h3 className="text-[14px] font-black text-slate-800">Verify via Driving License</h3>
-                    <p className="text-[11px] text-slate-500 mt-0.5">Fill in license number and address manually</p>
+                    <h3 className="text-[14px] font-black text-slate-800">{t('kyc.verifyViaDl', 'Verify via Driving License')}</h3>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{t('kyc.verifyViaDlDesc', 'Fill in license number and address manually')}</p>
                   </div>
                 </button>
 
@@ -273,8 +275,8 @@ export default function KYC() {
                     <MdDocumentScanner className="text-[24px]" />
                   </div>
                   <div>
-                    <h3 className="text-[14px] font-black text-slate-800">Verify via DigiLocker</h3>
-                    <p className="text-[11px] text-slate-500 mt-0.5">Instant verification using DigiLocker Document ID</p>
+                    <h3 className="text-[14px] font-black text-slate-800">{t('kyc.verifyViaDigilocker', 'Verify via DigiLocker')}</h3>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{t('kyc.verifyViaDigilockerDesc', 'Instant verification using DigiLocker Document ID')}</p>
                   </div>
                 </button>
               </div>
@@ -285,31 +287,31 @@ export default function KYC() {
               <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm animate-fadeIn">
                 <div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-100">
                   <MdBadge className="text-indigo-600 text-lg" />
-                  <span className="text-[13px] font-black uppercase tracking-wider text-slate-800">License Information</span>
+                  <span className="text-[13px] font-black uppercase tracking-wider text-slate-800">{t('kyc.licenseInfo', 'License Information')}</span>
                 </div>
 
                 {/* Full Name */}
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Full Name (as in DL)</label>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.fullNameDl', 'Full Name (as in DL)')}</label>
                   <input
                     type="text"
                     name="fullName"
                     value={dlData.fullName}
                     onChange={handleDlChange}
-                    placeholder="Enter full name"
+                    placeholder={t('kyc.fullNamePlaceholder', 'Enter full name')}
                     className="w-full h-11 border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
                 {/* DL Number */}
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Driving License Number</label>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.licenseNumber', 'Driving License Number')}</label>
                   <input
                     type="text"
                     name="licenseNumber"
                     value={dlData.licenseNumber}
                     onChange={handleDlChange}
-                    placeholder="e.g. DL1420110012345"
+                    placeholder={t('kyc.licensePlaceholder', 'e.g. DL1420110012345')}
                     className="w-full h-11 border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500 uppercase"
                   />
                 </div>
@@ -317,7 +319,7 @@ export default function KYC() {
                 {/* DOB & Gender */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Date of Birth</label>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.dob', 'Date of Birth')}</label>
                     <input
                       type="date"
                       name="dob"
@@ -327,16 +329,16 @@ export default function KYC() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Gender</label>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.gender', 'Gender')}</label>
                     <select
                       name="gender"
                       value={dlData.gender}
                       onChange={handleDlChange}
                       className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
                     >
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                      <option value="other">Other</option>
+                      <option value="male">{t('kyc.male', 'Male')}</option>
+                      <option value="female">{t('kyc.female', 'Female')}</option>
+                      <option value="other">{t('kyc.other', 'Other')}</option>
                     </select>
                   </div>
                 </div>
@@ -344,24 +346,24 @@ export default function KYC() {
                 {/* Father's Name & Blood Group */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Father's Name</label>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.fatherName', "Father's Name")}</label>
                     <input
                       type="text"
                       name="fatherName"
                       value={dlData.fatherName}
                       onChange={handleDlChange}
-                      placeholder="Father's name"
+                      placeholder={t('kyc.fatherPlaceholder', "Father's name")}
                       className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Blood Group</label>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.bloodGroup', 'Blood Group')}</label>
                     <input
                       type="text"
                       name="bloodGroup"
                       value={dlData.bloodGroup}
                       onChange={handleDlChange}
-                      placeholder="e.g. O+ / B+"
+                      placeholder={t('kyc.bloodGroupPlaceholder', 'e.g. O+ / B+')}
                       className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
                     />
                   </div>
@@ -370,7 +372,7 @@ export default function KYC() {
                 {/* Valid From & Valid To */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Valid From</label>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.validFrom', 'Valid From')}</label>
                     <input
                       type="date"
                       name="validFrom"
@@ -380,7 +382,7 @@ export default function KYC() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Valid To</label>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.validTo', 'Valid To')}</label>
                     <input
                       type="date"
                       name="validTo"
@@ -393,25 +395,25 @@ export default function KYC() {
 
                 {/* RTO */}
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Issuing Authority / RTO</label>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.rto', 'Issuing Authority / RTO')}</label>
                   <input
                     type="text"
                     name="rto"
                     value={dlData.rto}
                     onChange={handleDlChange}
-                    placeholder="e.g. Delhi Mall Road RTO"
+                    placeholder={t('kyc.rtoPlaceholder', 'e.g. Delhi Mall Road RTO')}
                     className="w-full h-11 border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
                 {/* Address */}
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Address (as in DL)</label>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.addressDl', 'Address (as in DL)')}</label>
                   <textarea
                     name="address"
                     value={dlData.address}
                     onChange={handleDlChange}
-                    placeholder="Enter complete address as printed on DL"
+                    placeholder={t('kyc.addressDlPlaceholder', 'Enter complete address as printed on DL')}
                     rows={3}
                     className="w-full border border-slate-200 rounded-xl p-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500 resize-none"
                   />
@@ -434,7 +436,7 @@ export default function KYC() {
                   ) : (
                     <>
                       <MdCheckCircle className="text-lg" />
-                      Verify License Details
+                      {t('kyc.verifyDlBtn', 'Verify License Details')}
                     </>
                   )}
                 </button>
@@ -446,25 +448,25 @@ export default function KYC() {
               <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm animate-fadeIn">
                 <div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-100">
                   <MdDocumentScanner className="text-emerald-600 text-lg" />
-                  <span className="text-[13px] font-black uppercase tracking-wider text-slate-800">DigiLocker Integration</span>
+                  <span className="text-[13px] font-black uppercase tracking-wider text-slate-800">{t('kyc.digilockerIntegration', 'DigiLocker Integration')}</span>
                 </div>
 
                 <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-emerald-50/50 border border-emerald-100">
                   <MdInfoOutline className="text-emerald-600 text-lg shrink-0 mt-0.5" />
                   <p className="text-[11px] font-semibold text-emerald-800 leading-relaxed">
-                    Provide your DigiLocker Document reference ID to automatically sync and verify your Driving License.
+                    {t('kyc.digilockerNotice', 'Provide your DigiLocker Document reference ID to automatically sync and verify your Driving License.')}
                   </p>
                 </div>
 
                 {/* Document ID */}
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">DigiLocker Document ID</label>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.digilockerDocId', 'DigiLocker Document ID')}</label>
                   <input
                     type="text"
                     name="documentId"
                     value={digilockerData.documentId}
                     onChange={handleDigilockerChange}
-                    placeholder="Enter DigiLocker DL Document ID"
+                    placeholder={t('kyc.digilockerDocPlaceholder', 'Enter DigiLocker DL Document ID')}
                     className="w-full h-11 border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
@@ -486,7 +488,7 @@ export default function KYC() {
                   ) : (
                     <>
                       <MdCheckCircle className="text-lg" />
-                      Verify and Link DigiLocker
+                      {t('kyc.verifyDigilockerBtn', 'Verify and Link DigiLocker')}
                     </>
                   )}
                 </button>
