@@ -3,6 +3,7 @@ export const ROLES = Object.freeze({
   SELLER: 'seller',
   ADMIN: 'admin',
   CAPTAIN: 'captain',
+  OPERATOR: 'operator',
 });
 
 export default ROLES;

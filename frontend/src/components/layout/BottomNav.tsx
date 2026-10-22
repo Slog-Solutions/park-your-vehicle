@@ -14,18 +14,20 @@ interface BottomNavProps {
   onNavigate: (page: string) => void;
   onOpenDrawer: () => void;
   ticketCount?: number;
+  canAccess?: (page: string) => boolean;
 }
 
-export function BottomNav({ currentPage, onNavigate, onOpenDrawer, ticketCount = 0 }: BottomNavProps) {
+export function BottomNav({ currentPage, onNavigate, onOpenDrawer, ticketCount = 0, canAccess = () => true }: BottomNavProps) {
   const navigate = useNavigate();
   const { t } = useTranslation();
 
-  const navItems = [
+  const allNavItems = [
     { icon: LayoutDashboard, label: t('common.dashboard', 'Dashboard'), id: 'dashboard', badge: false },
     { icon: LucideParkingMeter, label: t('seller.spaces', 'Spaces'), id: 'spaces', badge: false },
     { icon: BellRing, label: t('dashboard.requests', 'Requests'), id: 'requests', badge: false },
     { icon: MessageSquare, label: t('dashboard.buyerChats', 'Buyer Chats'), id: 'buyer-chats', badge: true },
   ];
+  const navItems = allNavItems.filter((i) => canAccess(i.id));
 
   return (
     <nav className="md:hidden fixed z-30 bottom-0 left-0 right-0 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 pb-safe">

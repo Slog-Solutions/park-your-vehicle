@@ -12,6 +12,7 @@ import {
   PlusSquare,
   MessageCircle,
   MessageSquare,
+  Users,
 } from 'lucide-react';
 
 import { useTranslation } from 'react-i18next';
@@ -26,6 +27,9 @@ interface SidebarProps {
   onLogout: () => void;
   className?: string;
   ticketCount?: number;
+  canAccess?: (page: string) => boolean;
+  isOperator?: boolean;
+  workingFor?: string | null;
 }
 
 export function Sidebar({
@@ -35,10 +39,14 @@ export function Sidebar({
   onToggleDarkMode,
   className = '',
   ticketCount = 0,
+  canAccess = () => true,
+  isOperator = false,
+  workingFor = null,
 }: SidebarProps) {
   const { t } = useTranslation();
 
-  const menuItems = [
+  const allItems = [
+    ...(isOperator ? [{ icon: LayoutDashboard, label: t('common.dashboard', 'Dashboard'), id: 'dashboard', badge: false }] : []),
     { icon: LucideParkingMeter, label: t('seller.spaces', 'Spaces'), id: 'spaces' },
     { icon: BellRing, label: t('dashboard.requests', 'Requests'), id: 'requests' },
     { icon: CalendarDays, label: t('seller.walkInBooking', 'Walk-in Booking'), id: 'walkin-booking' },
@@ -46,7 +54,9 @@ export function Sidebar({
     { icon: WalletCards, label: t('dashboard.yourPass', 'Your Pass'), id: 'your-pass' },
     { icon: MessageSquare, label: t('dashboard.buyerChats', 'Buyer Chats'), id: 'buyer-chats', badge: true },
     { icon: Banknote, label: t('seller.payouts', 'Pay-Out'), id: 'pay-out' },
+    { icon: Users, label: t('seller.operators', 'Operators'), id: 'operators' },
   ];
+  const menuItems = allItems.filter((i) => canAccess(i.id));
 
   const handleKeyToggle = (handler: () => void) => (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handler(); }
@@ -57,8 +67,11 @@ export function Sidebar({
       <div className="p-6 border-b border-gray-200 dark:border-gray-800">
         <h1 className="text-xl font-bold text-gray-900 dark:text-white flex items-center">
           <PowerOff className="h-6 w-6 text-teal-600 dark:text-teal-400 mr-2" />
-          {t('dashboard.providerDashboard', 'Provider Dashboard')}
+          {isOperator ? t('operator.console', 'Operator Console') : t('dashboard.providerDashboard', 'Provider Dashboard')}
         </h1>
+        {isOperator && workingFor && (
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Working for <b>{workingFor}</b></p>
+        )}
       </div>
 
       {/* Nav box */}

@@ -2,6 +2,7 @@
 import { validationResult } from 'express-validator';
 import * as authService from '../services/auth.service.js';
 import * as userService from '../services/user.service.js';
+import { toOperatorSelfDTO } from '../utils/operatorDto.js';
 
 // ==========================================
 // AUTHENTICATION & OTP HANDLERS (authService)
@@ -261,8 +262,46 @@ export const selectRole = async (req, res) => {
 // USER PROFILE & ONBOARDING HANDLERS (userService)
 // ==========================================
 
+export const operatorLogin = async (req, res) => {
+  try {
+    const { username, password } = req.body || {};
+    const result = await authService.operatorLogin({ username, password });
+    res.set('Cache-Control', 'no-store');
+    return res.json(result);
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message, ...(error.code && { code: error.code }) });
+    }
+    console.error('Operator login error');
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+export const changeOperatorPassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    const result = await authService.changeOperatorPassword({
+      operatorId: req.operator?._id,
+      currentPassword,
+      newPassword,
+    });
+    res.set('Cache-Control', 'no-store');
+    return res.json(result);
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message, ...(error.code && { code: error.code }) });
+    }
+    console.error('Operator change-password error');
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
 export const getMe = async (req, res) => {
   try {
+    if (req.operator) {
+      // Operators never receive the seller's document.
+      return res.json({ user: toOperatorSelfDTO(req.operator, req.operatorSeller) });
+    }
     const user = await userService.getMe({ userId: req.user._id });
     res.json(user);
   } catch (error) {

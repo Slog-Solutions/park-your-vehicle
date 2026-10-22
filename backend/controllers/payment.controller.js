@@ -1066,6 +1066,17 @@ export const cashPayment = async (req, res) => {
 
     const targetParking = await ParkingSpace.findById(booking.parkingSpace);
 
+    // Only the space owner (or a super admin) may record cash for this booking.
+    if (
+      !req.user?.isSuperAdmin &&
+      (!targetParking?.owner || targetParking.owner.toString() !== req.user._id.toString())
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "Not authorized to collect payment for this booking"
+      });
+    }
+
     if (actualEndTime && (isNaN(actualEndTime) || actualEndTime.getTime() <= new Date(booking.startTime).getTime())) {
       return res.status(400).json({
         success: false,

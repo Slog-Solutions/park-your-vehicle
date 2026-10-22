@@ -33,6 +33,18 @@ async googleLogin(token: string) {
 
   async getMe() {
     const response = await api.get('auth/me');
+    const d = response.data;
+    // Operators receive { user } (never the seller's document); unwrap it.
+    return d?.user?.role === 'operator' ? d.user : d;
+  },
+
+  async operatorLogin(username: string, password: string) {
+    const response = await api.post('auth/operator/login', { username, password });
+    return response.data;
+  },
+
+  async operatorChangePassword(currentPassword: string, newPassword: string) {
+    const response = await api.post('auth/operator/change-password', { currentPassword, newPassword });
     return response.data;
   },
 

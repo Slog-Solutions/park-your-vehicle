@@ -1,6 +1,7 @@
 // backend/middlewares/auth.js
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { handleOperatorRequest } from './operatorAccess.js';
 
 export const protect = async (req, res, next) => {
   let token;
@@ -15,6 +16,9 @@ export const protect = async (req, res, next) => {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       const user = await User.findById(decoded.id).select('-password');
       if (!user) return res.status(401).json({ message: 'Not authorized, user not found' });
+      if (user.role === 'operator') {
+        return await handleOperatorRequest(req, res, next, user, decoded);
+      }
       req.user = user;
       return next();
     } catch (err) {
@@ -23,6 +27,14 @@ export const protect = async (req, res, next) => {
     }
   }
   return res.status(401).json({ message: 'Not authorized, no token' });
+};
+
+// Seller-only (never an operator acting for a seller). Used by operator management.
+export const sellerOnly = (req, res, next) => {
+  if (req.user && req.user.role === 'seller' && !req.operator) {
+    return next();
+  }
+  return res.status(403).json({ success: false, message: 'Access denied, seller only' });
 };
 
 export const captainOnly = (req, res, next) => {
@@ -77,7 +89,7 @@ export const optionalAuth = async (req, res, next) => {
       const token = req.headers.authorization.split(' ')[1];
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       const user = await User.findById(decoded.id).select('-password');
-      if (user) req.user = user;
+      if (user && user.role !== 'operator') req.user = user; // operators are treated as anonymous on public routes
     } catch (err) {
       // Ignore token errors for optional auth
     }

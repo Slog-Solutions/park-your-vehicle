@@ -40,6 +40,7 @@ import { Message } from './models/Message.js';
 
 // Routes
 import authRoutes from './routes/auth.routes.js';
+import operatorRoutes from './routes/operator.routes.js';
 import kycRoutes from './routes/kyc.routes.js';
 import parkingRoutes from './routes/parking.routes.js';
 import bookingRoutes from './routes/booking.routes.js';
@@ -207,6 +208,7 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
 });
 app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/operator/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 app.use('/api/auth/forgot-password', authLimiter);
 app.use('/api/auth/reset-password', authLimiter);
@@ -263,6 +265,8 @@ app.get('/api/health/ready', readinessHandler);
 // Routes
 app.use('/api/users', userTokensRouter);
 app.use('/api/auth', authRoutes);
+// Seller-managed operators (set OPERATORS_ENABLED=false to switch off)
+if (process.env.OPERATORS_ENABLED !== 'false') app.use('/api/operators', operatorRoutes);
 app.use('/api/kyc', kycRoutes);
 app.use('/api/parking', parkingRoutes);
 

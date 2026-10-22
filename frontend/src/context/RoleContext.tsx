@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useAuth } from "./AuthContext";
 
-type Role = "buyer" | "seller" | "none";
+type Role = "buyer" | "seller" | "none" | "operator";
 interface RoleContextType {
   role: Role;
   setRole: (role: Role) => void;
@@ -17,7 +17,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (user) {
       const uRole = (user as any).role;
-      if (uRole === "buyer" || uRole === "seller" || uRole === "none") {
+      if (uRole === "buyer" || uRole === "seller" || uRole === "none" || uRole === "operator") {
         setRoleState(uRole);
       } else {
         setRoleState("none");
