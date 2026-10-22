@@ -3,6 +3,7 @@
 
 // Dashboard page id -> permission an operator needs (null = never for operators)
 const PAGE_PERMISSION: Record<string, string | null> = {
+  home: 'ANY', // operator control panel: every operator can open it
   spaces: 'parking.operate',
   register: 'parking.register',
   requests: 'bookings.operate',
@@ -20,7 +21,7 @@ const PAGE_PERMISSION: Record<string, string | null> = {
   Profile: null,
 };
 
-const OPERATOR_LANDING_ORDER = ['spaces', 'requests', 'walkin-booking', 'dashboard'];
+const OPERATOR_LANDING_ORDER = ['home'];
 
 export const isOperator = (user: any): boolean => user?.role === 'operator';
 
@@ -28,11 +29,12 @@ export const canAccessPage = (user: any, page: string): boolean => {
   if (!isOperator(user)) return true;
   const key = page.startsWith('walkin-slot-') ? 'walkin-booking' : page;
   const perm = PAGE_PERMISSION[key];
+  if (perm === 'ANY') return true;
   return !!perm && (user.permissions || []).includes(perm);
 };
 
 export const firstAllowedPage = (user: any): string =>
-  OPERATOR_LANDING_ORDER.find((p) => canAccessPage(user, p)) || 'spaces';
+  OPERATOR_LANDING_ORDER.find((p) => canAccessPage(user, p)) || 'home';
 
 export interface Preset {
   id: string;

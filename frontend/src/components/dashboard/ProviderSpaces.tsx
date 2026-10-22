@@ -84,7 +84,13 @@ interface Review {
   createdAt?: string;
 }
 
-const ProviderLocations: React.FC = () => {
+interface ProviderLocationsProps {
+  /** Opens the register-parking form; button is hidden when omitted/false. */
+  onRegister?: () => void;
+  canRegister?: boolean;
+}
+
+const ProviderLocations: React.FC<ProviderLocationsProps> = ({ onRegister, canRegister = true }) => {
   const [locations, setLocations] = useState<Location[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedSpace, setSelectedSpace] = useState<Location | null>(null);
@@ -399,6 +405,14 @@ const ProviderLocations: React.FC = () => {
             Manage slots, pricing options, live availability & user reviews
           </p>
         </div>
+        {canRegister && onRegister && (
+          <button
+            onClick={onRegister}
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold shadow-md transition-colors"
+          >
+            <span className="text-xl leading-none">+</span> Register new parking
+          </button>
+        )}
       </div>
 
       {locations.length === 0 ? (
@@ -408,6 +422,14 @@ const ProviderLocations: React.FC = () => {
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
             Get started by adding your first parking location to receive reservations.
           </p>
+          {canRegister && onRegister && (
+            <button
+              onClick={onRegister}
+              className="mt-5 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold shadow-md transition-colors"
+            >
+              <span className="text-xl leading-none">+</span> Register your first parking
+            </button>
+          )}
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

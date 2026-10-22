@@ -7,6 +7,7 @@ import SEO from '../components/SEO';
 import api from '../utils/api';
 import { kycDlSchema, kycDigilockerSchema } from '../schemas';
 import { useTranslation } from 'react-i18next';
+import { clearDraft, draftKey, loadDraft, saveDraft } from '../utils/formDraft';
 import {
   MdArrowBackIosNew,
   MdVerifiedUser,
@@ -25,8 +26,12 @@ export default function KYC() {
   const [isUpdateMode, setIsUpdateMode] = useState(false);
 
   // Method Selection: null | 'drivingLicense' | 'digilocker'
-  const [selectedMethod, setSelectedMethod] = useState<'drivingLicense' | 'digilocker' | null>(null);
-  const [hasManuallySelected, setHasManuallySelected] = useState(false);
+  // Progress is autosaved so closing the app mid-way loses nothing.
+  const DRAFT_KEY = draftKey('kyc', user);
+  const savedDraft = React.useMemo(() => loadDraft<any>(DRAFT_KEY)?.data, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [selectedMethod, setSelectedMethod] = useState<'drivingLicense' | 'digilocker' | null>(savedDraft?.selectedMethod ?? null);
+  const [hasManuallySelected, setHasManuallySelected] = useState(!!savedDraft?.selectedMethod);
 
   // DL Form Fields
   const [dlData, setDlData] = useState({
@@ -40,12 +45,21 @@ export default function KYC() {
     gender: 'male',
     rto: '',
     address: '',
+    ...(savedDraft?.dlData || {}),
   });
 
   // DigiLocker Form Fields
   const [digilockerData, setDigilockerData] = useState({
     documentId: '',
+    ...(savedDraft?.digilockerData || {}),
   });
+
+  // Save instantly on every change (cheap), so a refresh or closed tab loses nothing.
+  useEffect(() => {
+    if (!user) return;
+    if (!selectedMethod && !dlData.licenseNumber && !dlData.fullName && !digilockerData.documentId) return;
+    saveDraft(DRAFT_KEY, { selectedMethod, dlData, digilockerData });
+  }, [selectedMethod, dlData, digilockerData, DRAFT_KEY, user]);
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -147,6 +161,7 @@ export default function KYC() {
 
       await api.patch('/auth/me', payload);
       toast.success(t('kyc.dlVerifiedSuccess', 'KYC verified successfully!'));
+      clearDraft(DRAFT_KEY);
       await refreshUser();
       navigate('/profileuser');
     } catch (err: any) {

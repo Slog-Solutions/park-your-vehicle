@@ -27,6 +27,7 @@ import SellerSupportTicket from './components/dashboard/SellerSupportTicket';
 import SellerPayoutPanel from './components/dashboard/SellerPayoutPanel';
 import { ticketApi } from './chatsupport/services/api';
 import { getMyBookingChats } from './bookingchat/services/api';
+import OperatorHome from './components/dashboard/operators/OperatorHome';
 import OperatorManagement from './components/dashboard/operators/OperatorManagement';
 import OperatorChangePassword from './pages/OperatorChangePassword';
 import { canAccessPage, firstAllowedPage, isOperator as isOperatorUser } from './utils/operatorAccess';
@@ -215,7 +216,10 @@ function Dash() {
 
         {currentPage === 'spaces' && (
           <div className="p-6 max-w-7xl mx-auto">
-            <ProviderLocations />
+            <ProviderLocations
+              onRegister={() => handleNavigate('register')}
+              canRegister={canAccess('register')}
+            />
           </div>
         )}
 
@@ -261,6 +265,10 @@ function Dash() {
 
         {currentPage === 'operators' && <OperatorManagement />}
 
+        {currentPage === 'home' && operator && (
+          <OperatorHome operator={provider} onNavigate={handleNavigate} />
+        )}
+
         {currentPage === 'pay-out' && (
           <SellerPayoutPanel />
         )}
@@ -276,6 +284,7 @@ function Dash() {
         onOpenDrawer={() => setDrawerOpen(true)}
         ticketCount={buyerChatCount}
         canAccess={canAccess}
+        isOperator={operator}
       />
 
       <MobileDrawer

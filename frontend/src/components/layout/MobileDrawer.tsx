@@ -13,6 +13,7 @@ import {
   Moon,
   PowerOff,
   Users,
+  Home,
 } from 'lucide-react';
 
 import { useTranslation } from 'react-i18next';
@@ -43,7 +44,7 @@ export function MobileDrawer({
   const { t } = useTranslation();
 
   const allItems = [
-    ...(isOperator ? [{ icon: LayoutDashboard, label: t('common.dashboard', 'Dashboard'), id: 'dashboard', badge: false }] : []),
+    ...(isOperator ? [{ icon: Home, label: t('operator.controlPanel', 'Control Panel'), id: 'home', badge: false }, { icon: LayoutDashboard, label: t('common.dashboard', 'Dashboard'), id: 'dashboard', badge: false }] : []),
     { icon: PlusSquare,         label: t('common.registerSpace', 'Register Space'),   id: 'register',        badge: false },
     { icon: LucideParkingMeter, label: t('seller.spaces', 'Spaces'),           id: 'spaces',          badge: false },
     { icon: BellRing,           label: t('dashboard.requests', 'Requests'),         id: 'requests',        badge: false },

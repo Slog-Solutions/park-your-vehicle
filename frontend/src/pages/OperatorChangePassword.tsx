@@ -24,7 +24,7 @@ export default function OperatorChangePassword() {
     setLoading(true);
     setError('');
     try {
-      const res = await authService.operatorChangePassword(current, next);
+      const res: any = await authService.operatorChangePassword(current, next);
       await applyOperatorToken(res.token);
       toast.success('Password updated');
     } catch (err: any) {
