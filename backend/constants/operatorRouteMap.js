@@ -8,6 +8,7 @@ export const OPERATOR_ROUTE_PERMISSIONS = Object.freeze(
     ...P('parking.operate', [
       'GET /api/parking/my-spaces',
       'GET /api/parking/:id/availability',
+      'GET /api/parking/:id/slot-grid',
       'PATCH /api/parking/:id/online',
       'PATCH /api/parking/:id/slots',
       'PATCH /api/parking/:id/reserve',

@@ -38,6 +38,7 @@ import {
   updateReservePercent,
   updateParkingPricing,
   getParkingSpaceInsights,
+  getSlotGrid,
 } from '../controllers/parking.controller.js';
 import multer from 'multer';
 import path from 'path';
@@ -73,6 +74,7 @@ router.patch('/:id', protect, upload.array('photos', 10), updateParkingSpace);
 router.get('/my-spaces', protect, getMyParkingSpaces);
 router.get('/:id/availability', protect, getParkingSpaceAvailability);
 router.get('/:id/insights', getParkingSpaceInsights);
+router.get('/:id/slot-grid', protect, getSlotGrid);
 router.get('/:id', getParkingSpaceById);
 
 // Reserve and pricing patch routes
