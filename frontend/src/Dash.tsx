@@ -28,9 +28,12 @@ import SellerPayoutPanel from './components/dashboard/SellerPayoutPanel';
 import { ticketApi } from './chatsupport/services/api';
 import { getMyBookingChats } from './bookingchat/services/api';
 import OperatorHome from './components/dashboard/operators/OperatorHome';
+import LayoutDesignerPage from './components/parking-layout/LayoutDesignerPage';
+import SlotControlPanel from './components/parking-layout/SlotControlPanel';
 import OperatorManagement from './components/dashboard/operators/OperatorManagement';
 import OperatorChangePassword from './pages/OperatorChangePassword';
 import { canAccessPage, firstAllowedPage, isOperator as isOperatorUser } from './utils/operatorAccess';
+import { toast } from 'react-toastify';
 
 function Dash() {
   const navigate = useNavigate();
@@ -158,11 +161,25 @@ function Dash() {
     try { localStorage.setItem('darkMode', JSON.stringify(newMode)); } catch { }
   };
 
+  // This screen is the seller workspace. A buyer (or anyone without a
+  // seller/operator account) landing here — e.g. a stale bookmark, a typed
+  // URL — would otherwise see the full seller shell and only discover the
+  // problem when a seller-only API call comes back 403. Send them off with
+  // an explanation instead.
+  const deniedRole = !loading && provider && !operator && (provider as any)?.role !== 'seller';
+
+  useEffect(() => {
+    if (deniedRole) {
+      toast.info("This dashboard is for parking sellers.");
+      navigate('/become-seller', { replace: true });
+    }
+  }, [deniedRole, navigate]);
+
   if (!loading && operator && (provider as any)?.mustChangePassword) {
     return <OperatorChangePassword />;
   }
 
-  if (loading) {
+  if (loading || deniedRole) {
     return (
       <div className="h-[calc(100vh-64px)] flex items-center justify-center">
         <LoadingScreen />
@@ -264,6 +281,17 @@ function Dash() {
         )}
 
         {currentPage === 'operators' && <OperatorManagement />}
+
+        {currentPage === 'layout-designer' && <LayoutDesignerPage />}
+
+        {currentPage === 'slot-control' && (
+          <SlotControlPanel
+            canBlock={!operator || ((provider as any)?.permissions || []).includes('slots.manage')}
+            canMove={!operator || ((provider as any)?.permissions || []).includes('bookings.operate')}
+            canDesign={canAccess('layout-designer')}
+            onOpenDesigner={() => handleNavigate('layout-designer')}
+          />
+        )}
 
         {currentPage === 'home' && operator && (
           <OperatorHome operator={provider} onNavigate={handleNavigate} />

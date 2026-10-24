@@ -276,15 +276,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // };
 
   const logout = async () => {
-  try {
-    const fcmToken = localStorage.getItem("fcm_token");
-
-    if (fcmToken) {
-      // Call your backend delete-token endpoint (POST)
+  // Best-effort push-token cleanup. It must never block signing out: a failed
+  // or forbidden call (network error, 403, expired session) used to throw
+  // here and skip clearing the session, leaving the user logged in.
+  const fcmToken = localStorage.getItem("fcm_token");
+  if (fcmToken) {
+    try {
       await api.post("/users/delete-token", { fcmToken });
-      localStorage.removeItem("fcm_token");
+    } catch (e) {
+      console.warn("[WEB DEBUG] delete-token failed during logout (ignored):", e);
     }
+    localStorage.removeItem("fcm_token");
+  }
 
+  try {
     // remove auth/session token
     localStorage.removeItem("token");
     resetUser();

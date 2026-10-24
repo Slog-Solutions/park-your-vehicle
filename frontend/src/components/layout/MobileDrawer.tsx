@@ -14,6 +14,8 @@ import {
   PowerOff,
   Users,
   Home,
+  PenTool,
+  LayoutGrid,
 } from 'lucide-react';
 
 import { useTranslation } from 'react-i18next';
@@ -47,6 +49,8 @@ export function MobileDrawer({
     ...(isOperator ? [{ icon: Home, label: t('operator.controlPanel', 'Control Panel'), id: 'home', badge: false }, { icon: LayoutDashboard, label: t('common.dashboard', 'Dashboard'), id: 'dashboard', badge: false }] : []),
     { icon: PlusSquare,         label: t('common.registerSpace', 'Register Space'),   id: 'register',        badge: false },
     { icon: LucideParkingMeter, label: t('seller.spaces', 'Spaces'),           id: 'spaces',          badge: false },
+    { icon: LayoutGrid,         label: t('seller.slotControl', 'Slot Control'),   id: 'slot-control',    badge: false },
+    { icon: PenTool,            label: t('seller.layoutDesigner', 'Layout Designer'), id: 'layout-designer', badge: false },
     { icon: BellRing,           label: t('dashboard.requests', 'Requests'),         id: 'requests',        badge: false },
     { icon: CalendarDays,       label: t('seller.walkInBooking', 'Walk-in Booking'),  id: 'walkin-booking',  badge: false },
     { icon: LayoutDashboard,    label: t('dashboard.walkInList', 'Walk-in List'),     id: 'walkin-list',     badge: false },

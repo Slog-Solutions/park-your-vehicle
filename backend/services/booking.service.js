@@ -16,6 +16,7 @@ import { AuditLog } from '../models/AuditLog.js';
 import { withLock } from '../services/lockService.js';
 import { getCapacity } from '../services/inventoryService.js';
 import { getAvailability, findVehicleOverlap } from '../services/availabilityService.js';
+import { pickSlot, claimSlot, confirmClaim, releaseClaim, slotsEnabled, toBookingSlot } from './slot.service.js';
 import { calculateBookingBreakdown } from '../services/revenue.service.js';
 import { HOLD_WINDOW_MS, PAYMENT_WINDOW_MS } from '../config/timings.js';
 
@@ -58,7 +59,7 @@ function normalizeVehicleNumber(vehicleNumber) {
 export const holdSlot = async (req) => {
   const res = createServiceRes();
   try {
-    const { parkingSpaceId, vehicleType, startTime, endTime } = req.body;
+    const { parkingSpaceId, vehicleType, startTime, endTime, slotId } = req.body;
 
     console.log(`[holdSlot] ▶ INCOMING body:`, JSON.stringify({ parkingSpaceId, vehicleType, startTime, endTime }));
 
@@ -102,6 +103,17 @@ export const holdSlot = async (req) => {
         throw new Error("No slots available for the selected time interval");
       }
 
+      // Physical slot (only when the space has a published layout). Buyers may
+      // choose in "manual" mode; otherwise the system assigns one.
+      const slot = await pickSlot({
+        space: parking,
+        vehicleType,
+        start: parsedStart,
+        end: searchEnd,
+        requestedSlotId: slotId,
+        allowRequest: parking.slotMode === 'manual',
+      });
+
       const expiresAt = new Date(Date.now() + HOLD_WINDOW_MS);
       const resv = await Reservation.create({
         user: req.user._id,
@@ -110,7 +122,8 @@ export const holdSlot = async (req) => {
         startTime: parsedStart,
         endTime: parsedEnd,
         status: 'held_soft',
-        expiresAt
+        expiresAt,
+        ...(slot ? { slot: toBookingSlot(slot) } : {}),
       });
 
       console.log(`[holdSlot] ✅ Reservation created: ${resv._id} expires=${resv.expiresAt.toISOString()}`);
@@ -124,9 +137,13 @@ export const holdSlot = async (req) => {
     return res.status(200).json({
       success: true,
       reservationId: reservation._id,
-      expiresAt: reservation.expiresAt
+      expiresAt: reservation.expiresAt,
+      slot: reservation.slot?.slotId ? reservation.slot : null,
     });
   } catch (err) {
+    if (err.status && typeof err.code === 'string' && err.code.startsWith('SLOT_')) {
+      return res.status(err.status).json({ success: false, message: err.message, code: err.code });
+    }
     if (err.message === "No slots available for the selected time interval" || err.message === "Parking space not found") {
       console.log(`[holdSlot] ✖ 400:`, err.message);
       return res.status(400).json({ success: false, message: err.message });
@@ -169,6 +186,7 @@ export const createBooking = async (req) => {
   const res = createServiceRes();
   const session = await mongoose.startSession();
   session.startTransaction();
+  let slotClaim = null;
   try {
     const {
       parkingSpaceId,
@@ -280,6 +298,24 @@ export const createBooking = async (req) => {
           throw new Error('No slots available for the selected time interval');
         }
       });
+    }
+
+    // ── Physical slot ────────────────────────────────────────────────────────
+    // A hold already carries its slot. Otherwise (legacy hold / no hold) claim
+    // one now under the slot lock so nobody else can take it before we save.
+    let bookingSlot = consumedReservation?.slot?.slotId ? consumedReservation.slot : null;
+    if (!bookingSlot && slotsEnabled(parkingSpace)) {
+      const claimed = await claimSlot({
+        space: parkingSpace,
+        vehicleType,
+        start: parsedStart,
+        end: parsedEnd,
+        requestedSlotId: req.body.slotId,
+        allowRequest: parkingSpace.slotMode === 'manual',
+        userId: req.user._id,
+      });
+      slotClaim = claimed.claim;
+      bookingSlot = claimed.slot ? toBookingSlot(claimed.slot) : null;
     }
 
 // Resolve active pricing (base or pricingOverride)
@@ -436,8 +472,10 @@ if (durationType === "pass") {
   );
 }
 
+    if (bookingSlot) booking.slot = bookingSlot;
     try {
       await booking.save({ session });
+      await confirmClaim(slotClaim, booking._id);
     } catch (saveErr) {
       // Booking failed to persist — release the hold so the user can retry.
       if (consumedReservation) {
@@ -541,7 +579,11 @@ if (durationType === "pass") {
   } catch (error) {
     await session.abortTransaction();
     session.endSession();
-    
+    await releaseClaim(slotClaim);
+
+    if (error.status && typeof error.code === 'string' && error.code.startsWith('SLOT_')) {
+      return res.status(error.status).json({ message: error.message, code: error.code });
+    }
     if (error.message === 'No slots available for the selected time interval') {
       return res.status(400).json({ message: error.message });
     }
@@ -624,6 +666,7 @@ export const createSellerWalkInBooking = async (req) => {
   const res = createServiceRes();
   const session = await mongoose.startSession();
   session.startTransaction();
+  let slotClaim = null;
   try {
     const {
       parkingSpaceId,
@@ -697,6 +740,22 @@ if (durationType === "pass") {
     const physicalFree = walkInAvail ? (walkInAvail.capacity - walkInAvail.occupied) : 0;
     if (!walkInAvail || (walkInAvail.availableForWalkIn <= 0 && physicalFree <= 0)) {
       return res.status(400).json({ message: 'No slots available for the selected time interval' });
+    }
+
+    // Physical slot: the seller/operator may pick one (any mode); else auto.
+    let walkInSlot = null;
+    if (slotsEnabled(parkingSpace)) {
+      const claimed = await claimSlot({
+        space: parkingSpace,
+        vehicleType,
+        start: parsedStart,
+        end: isPayOut ? new Date(parsedStart.getTime() + 12 * 60 * 60 * 1000) : parsedEnd,
+        requestedSlotId: req.body.slotId,
+        allowRequest: true,
+        userId: req.user._id,
+      });
+      slotClaim = claimed.claim;
+      walkInSlot = claimed.slot ? toBookingSlot(claimed.slot) : null;
     }
 
     const customer = await ensureWalkInCustomer({ customerName, mobileNumber }, session);
@@ -818,7 +877,9 @@ if (!isPayOut) {
       booking.otpVerified = false;
     }
 
+    if (walkInSlot) booking.slot = walkInSlot;
     await booking.save({ session });
+    await confirmClaim(slotClaim, booking._id);
 
     if (generatedOtp) {
       try {
@@ -908,6 +969,10 @@ if (!isPayOut) {
   } catch (error) {
     await session.abortTransaction();
     session.endSession();
+    await releaseClaim(slotClaim);
+    if (error.status && typeof error.code === 'string' && error.code.startsWith('SLOT_')) {
+      return res.status(error.status).json({ message: error.message, code: error.code });
+    }
     console.error('createSellerWalkInBooking error', error);
     return res.status(500).json({ message: 'Failed to create walk-in booking', error: error.message });
   }

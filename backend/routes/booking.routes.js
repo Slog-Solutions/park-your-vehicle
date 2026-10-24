@@ -21,6 +21,7 @@
 
 
 import express from 'express';
+import { moveBookingSlot } from '../controllers/layout.controller.js';
 import { protect } from '../middlewares/auth.js';
 import {
   createBooking,
@@ -84,6 +85,8 @@ router.post('/:id/verify-second-otp', protect, verifySecondOtp);
 
 // Status route
 router.put('/:id/status', protect, updateBookingStatus);
+// Move a booking to another physical slot (seller / operator)
+router.patch('/:id/slot', protect, moveBookingSlot);
 
 // Single booking, cancel (DELETE) — frontend calls DELETE /api/booking/:bookingId with body { refundPercent }
 

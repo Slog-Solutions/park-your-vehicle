@@ -1,5 +1,6 @@
 // controllers/parking.js
 import * as parkingService from '../services/parking.service.js';
+import { getLiveStatus, slotsEnabled } from '../services/slot.service.js';
 import * as parkingMediaService from '../services/parkingMedia.service.js';
 import * as parkingSearchService from '../services/parkingSearch.service.js';
 import * as parkingCacheService from '../services/parkingCache.service.js';
@@ -283,6 +284,38 @@ export const getSlotGrid = async (req, res) => {
     const isAdmin = req.user.isAdmin || req.user.isSuperAdmin || ['admin', 'superadmin'].includes(req.user.role);
     const isAuthorized = isAdmin || ownerId === userId;
     if (!isAuthorized) return res.status(403).json({ message: 'Not authorized to view this parking space' });
+
+    // Spaces with a published layout have real slots — show those.
+    if (slotsEnabled(space)) {
+      const live = await getLiveStatus({ space, at: req.query.at });
+      const STATUS = { free: 'available', arriving: 'reserved', booked: 'booked', occupied: 'booked', overdue: 'overdue', blocked: 'blocked' };
+      const levels = [...new Set(live.slots.map((x) => x.levelName))];
+      return res.json({
+        spaceId,
+        title: space.title,
+        totalSpots: live.summary.total,
+        availableSpots: live.summary.free,
+        columns: Math.ceil(Math.sqrt(live.summary.total * 1.5)) || 1,
+        slotMode: space.slotMode,
+        levels,
+        slots: live.slots.map((x, i) => ({
+          slotId: x.id,
+          slotName: levels.length > 1 ? x.code : x.label,
+          levelName: x.levelName,
+          index: i,
+          status: STATUS[x.status] || 'available',
+          bookingInfo: x.booking,
+          block: x.block,
+        })),
+        summary: {
+          total: live.summary.total,
+          booked: live.summary.occupied + live.summary.overdue,
+          reserved: live.summary.arriving,
+          blocked: live.summary.blocked,
+          available: live.summary.free - live.summary.arriving,
+        },
+      });
+    }
 
 
     const totalSpots = space.totalSpots || 0;

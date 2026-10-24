@@ -79,6 +79,9 @@ export const useFirebaseMessaging = (user: any) => {
 
   useEffect(() => {
     if (!user || !user._id) return;
+    // Operators (seller staff logins) don't receive push notifications yet,
+    // and the backend refuses their device-token registration.
+    if ((user as any).role === 'operator') return;
 
     let mounted = true;
     const localKey = `fcm_token`;

@@ -9,6 +9,8 @@ export const OPERATOR_ROUTE_PERMISSIONS = Object.freeze(
       'GET /api/parking/my-spaces',
       'GET /api/parking/:id/availability',
       'GET /api/parking/:id/slot-grid',
+      'GET /api/parking/:id/slots/live',
+      'GET /api/parking/:id/slots/timeline',
       'PATCH /api/parking/:id/online',
       'PATCH /api/parking/:id/slots',
       'PATCH /api/parking/:id/reserve',
@@ -17,12 +19,22 @@ export const OPERATOR_ROUTE_PERMISSIONS = Object.freeze(
       'PUT /api/parking/:id',
       'PATCH /api/parking/:id',
       'PATCH /api/parking/:id/pricing',
+      'GET /api/parking/:id/layout',
+      'PUT /api/parking/:id/layout',
+      'GET /api/parking/:id/layout/preview',
+      'POST /api/parking/:id/layout/publish',
+      'PATCH /api/parking/:id/slot-mode',
     ]),
     ...P('parking.register', [
       'POST /api/parking',
       'DELETE /api/parking/:id',
     ]),
+    ...P('slots.manage', [
+      'POST /api/parking/:id/slots/:slotId/blocks',
+      'DELETE /api/parking/:id/slots/blocks/:blockId',
+    ]),
     ...P('bookings.operate', [
+      'PATCH /api/booking/:id/slot',
       'GET /api/booking/provider-bookings',
       'GET /api/booking/:id',
       'PUT /api/booking/:id/status',
@@ -66,6 +78,8 @@ export const OPERATOR_ROUTE_PERMISSIONS = Object.freeze(
 export const OPERATOR_SELF_ROUTES = Object.freeze([
   'GET /api/auth/me',
   'POST /api/auth/operator/change-password',
+  // Logout cleanup: removes only the caller's own push token (scoped to req.user)
+  'POST /api/users/delete-token',
 ]);
 
 export const buildRouteKey = (req) => {

@@ -14,6 +14,8 @@ import {
   MessageSquare,
   Users,
   Home,
+  PenTool,
+  LayoutGrid,
 } from 'lucide-react';
 
 import { useTranslation } from 'react-i18next';
@@ -50,6 +52,8 @@ export function Sidebar({
     ...(isOperator ? [{ icon: Home, label: t('operator.controlPanel', 'Control Panel'), id: 'home', badge: false }] : []),
     { icon: LucideParkingMeter, label: t('seller.spaces', 'Spaces'), id: 'spaces' },
     { icon: PlusSquare, label: t('common.registerSpace', 'Register Space'), id: 'register' },
+    { icon: LayoutGrid, label: t('seller.slotControl', 'Slot Control'), id: 'slot-control' },
+    { icon: PenTool, label: t('seller.layoutDesigner', 'Layout Designer'), id: 'layout-designer' },
     { icon: BellRing, label: t('dashboard.requests', 'Requests'), id: 'requests' },
     { icon: CalendarDays, label: t('seller.walkInBooking', 'Walk-in Booking'), id: 'walkin-booking' },
     { icon: LayoutDashboard, label: t('dashboard.walkInList', 'Walk-in List'), id: 'walkin-list' },

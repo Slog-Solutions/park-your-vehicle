@@ -75,6 +75,13 @@ const bookingSchema = new mongoose.Schema({
     ref: 'ParkFinderSecondUser',
     default: null,
   },
+  // Assigned physical slot (only when the space has a published layout).
+  slot: {
+    slotId: { type: mongoose.Schema.Types.ObjectId, ref: 'LayoutSlot', default: null },
+    code: { type: String, default: null },   // e.g. "L1-A-01"
+    label: { type: String, default: null },  // e.g. "A-01"
+    levelName: { type: String, default: null },
+  },
 
   // handle pass
   isPass: {
@@ -563,6 +570,8 @@ bookingSchema.index({
   startTime: 1,
   endTime: 1,
 });
+
+bookingSchema.index({ parkingSpace: 1, 'slot.slotId': 1, startTime: 1 });
 
 // keep existing model name if already registered
 export default mongoose.models.parkfindersecondBooking ||

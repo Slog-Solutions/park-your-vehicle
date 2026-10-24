@@ -210,11 +210,11 @@ export const parkingService = {
   /**
    * Hold a slot temporarily before booking/payment
    */
-  async holdSlot(parkingSpace: string, vehicleType: string, startTime: string, endTime: string) {
+  async holdSlot(parkingSpace: string, vehicleType: string, startTime: string, endTime: string, slotId?: string | null) {
     const token = localStorage.getItem('token');
     const response = await api.post(
       '/booking/hold-slot',
-      { parkingSpaceId: parkingSpace, vehicleType, startTime, endTime },
+      { parkingSpaceId: parkingSpace, vehicleType, startTime, endTime, ...(slotId ? { slotId } : {}) },
       {
         headers: { Authorization: `Bearer ${token}` }
       }

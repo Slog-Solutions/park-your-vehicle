@@ -37,6 +37,7 @@ const ForgotPassword = React.lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = React.lazy(() => import("./pages/ResetPassword"));
 const VerifyEmail = React.lazy(() => import("./pages/VerifyEmail"));
 const RegisterParking = React.lazy(() => import("./pages/RegisterParking"));
+const BecomeSeller = React.lazy(() => import("./pages/BecomeSeller"));
 const AdminPanel = React.lazy(() => import("./pages/Admin"));
 const VehicleDetails = React.lazy(() => import("./pages/VehicleDetails"));
 const MyBookings = React.lazy(() => import("./components/parking/MyBookings"));
@@ -248,6 +249,7 @@ function AppRoutes() {
           <Route path="/login" element={<Login />} />
           <Route path="/operator-login" element={<OperatorLogin />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/become-seller" element={<BecomeSeller />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password/:token" element={<ResetPassword />} />
           <Route path="/verify-email/:token" element={<VerifyEmail />} />

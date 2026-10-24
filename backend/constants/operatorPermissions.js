@@ -27,6 +27,14 @@ export const OPERATOR_PERMISSIONS = Object.freeze([
     sensitive: true,
   },
   {
+    key: 'slots.manage',
+    group: 'Parking Management',
+    label: 'Block & unblock slots',
+    description: 'Take individual slots out of service for a time (maintenance, VIP) and bring them back.',
+    default: false,
+    sensitive: false,
+  },
+  {
     key: 'bookings.operate',
     group: 'Booking Management',
     label: 'Handle bookings & walk-ins',

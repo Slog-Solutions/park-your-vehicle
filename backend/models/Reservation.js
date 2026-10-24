@@ -25,7 +25,9 @@ const reservationSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['held_soft', 'held_hard', 'confirmed', 'expired', 'released'],
+    // slot_claim: short-lived lock on a slot while a walk-in / legacy booking is saved
+    // (counted for slot occupancy only, never for capacity)
+    enum: ['held_soft', 'held_hard', 'confirmed', 'expired', 'released', 'slot_claim'],
     default: 'held_soft',
   },
   expiresAt: {
@@ -40,6 +42,13 @@ const reservationSchema = new mongoose.Schema({
   razorpayOrderId: {
     type: String,
     default: null,
+  },
+  // Assigned physical slot (only when the space has a published layout).
+  slot: {
+    slotId: { type: mongoose.Schema.Types.ObjectId, ref: 'LayoutSlot', default: null },
+    code: { type: String, default: null },   // e.g. "L1-A-01"
+    label: { type: String, default: null },  // e.g. "A-01"
+    levelName: { type: String, default: null },
   },
 }, { timestamps: true });
 

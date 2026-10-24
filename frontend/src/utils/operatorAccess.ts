@@ -5,6 +5,8 @@
 const PAGE_PERMISSION: Record<string, string | null> = {
   home: 'ANY', // operator control panel: every operator can open it
   spaces: 'parking.operate',
+  'slot-control': 'parking.operate',
+  'layout-designer': 'parking.edit',
   register: 'parking.register',
   requests: 'bookings.operate',
   'walkin-booking': 'bookings.operate',

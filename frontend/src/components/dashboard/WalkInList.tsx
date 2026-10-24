@@ -599,7 +599,7 @@ const WalkInList = () => {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-sm font-extrabold text-gray-900 dark:text-gray-100 dark:text-white truncate">{b.customerName || b.user?.name}</div>
-                    <div className="text-xs text-gray-400 font-semibold tracking-wide mt-0.5">{(b.vehicleNumber ?? "").toUpperCase()} · {VEHICLE_ICONS[b.vehicleType] ?? b.vehicleType}</div>
+                    <div className="text-xs text-gray-400 font-semibold tracking-wide mt-0.5">{(b.vehicleNumber ?? "").toUpperCase()} · {VEHICLE_ICONS[b.vehicleType] ?? b.vehicleType}{(b as any).slot?.label ? ` · Slot ${(b as any).slot.levelName ? `${(b as any).slot.levelName} ` : ''}${(b as any).slot.label}` : ''}</div>
                   </div>
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide flex-shrink-0 ${ pillColors[b.status] || pillColors.pending }`}>{b.status}</span>
                 </div>

@@ -250,6 +250,12 @@ export async function updateParkingSlots({ id, user, totalSpots, protocol, host 
     throw err;
   }
 
+  if (parkingSpace.slotMode && parkingSpace.slotMode !== 'none') {
+    const err = new Error('Slot count is managed by the parking layout. Edit the layout and publish it to change slots.');
+    err.status = 409;
+    throw err;
+  }
+
   // Check if the new totalSpots is less than the number of currently booked slots
   const bookedCount = await BookedSlot.countDocuments({
     parkingSpace: id,
@@ -517,6 +523,14 @@ export async function updateParkingSpace({ id, user, body, newPhotos, protocol, 
     const e = new Error('Not authorized');
     e.status = 403;
     throw e;
+  }
+
+  // slotMode only changes via the layout endpoints. Once a layout is
+  // published, capacity comes from the drawn slots, so ignore manual counts.
+  delete body.slotMode;
+  if (parkingSpace.slotMode && parkingSpace.slotMode !== 'none') {
+    delete body.totalSpots;
+    delete body.vehicleSpots;
   }
 
   const newRegistrationType = body.registrationType || parkingSpace.registrationType;
