@@ -1,129 +1,48 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, Info, ChevronDown } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { FileText, ChevronDown } from 'lucide-react';
 import api from '../utils/api';
 import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
+import { useRole } from '../context/RoleContext';
 import SEO from '../components/SEO';
-
-// ─── Data ─────────────────────────────────────────────────────────────────────
-
-interface Section {
-  id: number;
-  title: string;
-  content?: string;
-  note?: string;
-  definitions?: Record<string, string>;
-  bullets?: string[];
-}
-
-const SECTIONS: Section[] = [
-  {
-    id: 1,
-    title: 'Acceptance of Terms',
-    content:
-      'By registering, accessing, or using the ParkYourVehicles platform, you confirm that you have read, understood, and agree to be legally bound by these Terms and Conditions. If you do not agree, please discontinue use of the platform immediately.',
-  },
-  {
-    id: 2,
-    title: 'Definitions',
-    content: 'The following terms shall have the meanings set out below throughout this agreement.',
-    definitions: {
-      Platform: 'The ParkYourVehicles website, mobile application, and associated services.',
-      User: 'Any individual who registers or uses the Platform as a buyer or parker.',
-      Provider: 'Any individual or entity that lists a parking space on the Platform.',
-      Booking: 'A confirmed reservation of a parking space made by a User through the Platform.',
-    },
-  },
-  {
-    id: 3,
-    title: 'User Eligibility & Account',
-    content:
-      'To use ParkYourVehicles you must be at least 18 years of age and provide accurate registration information.',
-    bullets: [
-      'You are responsible for maintaining the confidentiality of your account credentials.',
-      'You must complete KYC verification to access all platform features.',
-      'You agree not to share your account with any other person.',
-      'One account per person is permitted on the Platform.',
-    ],
-  },
-  {
-    id: 4,
-    title: 'Booking & Payments',
-    content:
-      'All bookings are subject to availability and confirmation by the parking space provider.',
-    bullets: [
-      'Payments are processed securely through Razorpay.',
-      'The Platform charges a convenience fee on each transaction.',
-      'Prices displayed include all applicable taxes and platform fees.',
-      'Booking confirmation is issued via email and/or SMS notification.',
-    ],
-  },
-  {
-    id: 5,
-    title: 'Cancellations & Refunds',
-    content:
-      "Cancellation and refund eligibility depends on timing and the provider's specific terms.",
-    bullets: [
-      'Cancellations before check-in may qualify for a partial or full refund.',
-      'No refunds are issued for no-shows or cancellations made after check-in.',
-      'Approved refunds are processed within 5–7 business days.',
-    ],
-    note: "Refund eligibility is determined at the time of cancellation and is subject to the provider's policy.",
-  },
-  {
-    id: 6,
-    title: 'User Obligations',
-    content:
-      'By using the Platform you agree to abide by the following obligations at all times.',
-    bullets: [
-      'Arrive at the booked space within the time window specified in your confirmation.',
-      'Use only the parking spot assigned to your booking.',
-      'Do not engage in any illegal activity on or around the parking premises.',
-      'Report any disputes or issues through the official support channel promptly.',
-      'Treat parking space providers and their property with care and respect.',
-    ],
-  },
-  {
-    id: 7,
-    title: 'Privacy & Data Protection',
-    content:
-      'ParkYourVehicles collects and processes personal data in accordance with applicable Indian data protection laws.',
-    bullets: [
-      'Your data is used solely to operate the Platform and improve services.',
-      'Vehicle and KYC information is stored securely and not shared with third parties without consent.',
-      'Location data is used exclusively to display nearby parking spaces.',
-      'You may request deletion of your account and associated data at any time.',
-    ],
-  },
-  {
-    id: 8,
-    title: 'Limitation of Liability',
-    content:
-      'ParkYourVehicles acts as an intermediary platform connecting users with parking space providers. We are not liable for damage, theft, or loss of vehicles or property at any parking location.',
-    note: 'Users park at their own risk. The Platform does not guarantee the safety or security of any listed parking space.',
-  },
-  {
-    id: 9,
-    title: 'Governing Law',
-    content:
-      'These Terms and Conditions are governed by the laws of India. Any disputes arising from use of the Platform shall be subject to the exclusive jurisdiction of the competent courts of India.',
-  },
-];
-
-// ─── Page ─────────────────────────────────────────────────────────────────────
+import { MdArrowBackIosNew } from 'react-icons/md';
 
 export default function TermsAndConditions() {
   const navigate = useNavigate();
-  const { refreshUser } = useAuth() as any;
+  const { t } = useTranslation();
+  const { user, refreshUser } = useAuth() as any;
+  const { role } = useRole();
+  const alreadyAccepted = user?.termsAccepted === true;
   const scrollRef = useRef<HTMLDivElement>(null);
   const [agreed, setAgreed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [scrolledToBottom, setScrolledToBottom] = useState(false);
+  const [dbTerms, setDbTerms] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  const targetType = role === 'seller' ? 'seller' : 'buyer';
+
+  useEffect(() => {
+    const fetchLatestTerms = async () => {
+      try {
+        const res = await api.get(`/terms-conditions/latest?type=${targetType}`);
+        if (res.data?.success && res.data?.data) {
+          setDbTerms(res.data.data);
+        }
+      } catch (err) {
+        console.warn('Failed to fetch terms from database.', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchLatestTerms();
+  }, [targetType]);
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el || loading || !dbTerms) return;
 
     // Content short enough — already at bottom
     if (el.scrollHeight <= el.clientHeight + 10) {
@@ -139,7 +58,7 @@ export default function TermsAndConditions() {
 
     el.addEventListener('scroll', onScroll);
     return () => el.removeEventListener('scroll', onScroll);
-  }, []);
+  }, [loading, dbTerms]);
 
   const handleAccept = async () => {
     if (!agreed || isSubmitting) return;
@@ -147,10 +66,23 @@ export default function TermsAndConditions() {
     try {
       await api.post('/auth/accepet-term');
       await refreshUser(); // sync termsAccepted=true into context before navigating
-      toast.success('Terms accepted!');
+      toast.success(t('terms.acceptedSuccess'));
       navigate('/', { replace: true });
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to accept terms. Please try again.');
+      toast.error(err?.response?.data?.message || t('common.somethingWentWrong'));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSkip = async () => {
+    setIsSubmitting(true);
+    try {
+      await api.post('/auth/accepet-term');
+      await refreshUser();
+      navigate('/', { replace: true });
+    } catch (err) {
+      toast.error(t('common.somethingWentWrong'));
     } finally {
       setIsSubmitting(false);
     }
@@ -167,123 +99,97 @@ export default function TermsAndConditions() {
       />
 
       {/* ── Header ────────────────────────────────────────────────────────── */}
-      <div className="bg-gradient-to-br from-[#332b2b] to-[#332b2b] pt-16 flex-shrink-0">
-        <div className="flex items-center gap-3 px-5 pb-5">
+      <div className="bg-gradient-to-br from-[#332b2b] to-[#332b2b] pt-14 flex-shrink-0">
+        <div className="flex items-center gap-3.5 px-5 pb-5">
+          {alreadyAccepted && (
+            <button
+              onClick={() => navigate(-1)}
+              className="flex-shrink-0 flex items-center justify-center rounded-[10px]"
+              style={{ width: 38, height: 38, backgroundColor: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.25)' }}
+            >
+              <MdArrowBackIosNew className="text-white text-[15px]" />
+            </button>
+          )}
           <div className="w-10 h-10 rounded-[13px] bg-white/20 flex items-center justify-center flex-shrink-0">
             <FileText size={20} className="text-white" />
           </div>
           <div>
-            <h1 className="text-white font-black text-xl leading-tight">
-              Terms & Conditions
+            <h1 className="text-white font-black text-xl leading-tight font-sans">
+              {dbTerms ? dbTerms.title : t('terms.title')}
             </h1>
             <p className="text-white/70 text-[11px] font-medium mt-0.5">
-              ParkYourVehicles · Effective Jan 1, 2025
+              {dbTerms 
+                ? `Effective ${new Date(dbTerms.publishedAt || dbTerms.updatedAt).toLocaleDateString()}` 
+                : 'ParkYourVehicles'
+              }
             </p>
           </div>
         </div>
       </div>
 
       {/* ── Scrollable content ────────────────────────────────────────────── */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-5">
-        {SECTIONS.map((s) => (
-          <SectionCard key={s.id} section={s} />
-        ))}
-        {!scrolledToBottom && <ScrollHint />}
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-5 font-sans">
+        {loading ? (
+          <div className="flex flex-col items-center justify-center py-20">
+            <div className="w-8 h-8 border-2 border-slate-400 border-t-transparent rounded-full animate-spin" />
+            <p className="text-xs text-gray-500 font-medium mt-3">{t('terms.loadingTerms')}</p>
+          </div>
+        ) : dbTerms ? (
+          <div className="bg-white border border-[#F0F0F5] rounded-2xl p-6 shadow-sm">
+            <div
+              className="prose prose-sm max-w-none text-slate-700 leading-relaxed text-sm space-y-4"
+              dangerouslySetInnerHTML={{ __html: dbTerms.content }}
+            />
+          </div>
+        ) : (
+          /* EMPTY STATE */
+          <div className="flex flex-col items-center justify-center p-8 text-center bg-white border border-gray-200 rounded-2xl shadow-sm my-6">
+            <div className="p-4 bg-gray-50 rounded-full text-gray-400 mb-4">
+              <FileText size={32} />
+            </div>
+            <h3 className="text-base font-bold text-gray-800">{t('terms.noTerms')}</h3>
+            <p className="text-xs text-gray-500 max-w-xs mt-1 leading-relaxed">
+              {t('terms.noTermsDesc')}
+            </p>
+            {!alreadyAccepted && (
+              <button
+                onClick={handleSkip}
+                disabled={isSubmitting}
+                className="mt-5 px-6 py-2.5 bg-[#DC2626] text-white font-extrabold text-xs rounded-xl hover:bg-red-700 transition"
+              >
+                {isSubmitting ? t('common.loading') : t('terms.continueToApp')}
+              </button>
+            )}
+          </div>
+        )}
+        {dbTerms && !scrolledToBottom && !loading && <ScrollHint />}
         <div className="h-4" />
       </div>
 
       {/* ── Bottom bar ────────────────────────────────────────────────────── */}
-      <BottomBar
-        agreed={agreed}
-        enabled={scrolledToBottom}
-        isLoading={isSubmitting}
-        onToggle={() => setAgreed((v) => !v)}
-        onProceed={handleAccept}
-      />
-
-    </div>
-  );
-}
-
-// ─── Section Card ─────────────────────────────────────────────────────────────
-
-function SectionCard({ section }: { section: Section }) {
-  const hasContent = section.content && section.content.length > 0;
-  const hasDefs = section.definitions && Object.keys(section.definitions).length > 0;
-  const hasBullets = section.bullets && section.bullets.length > 0;
-
-  return (
-    <div className="bg-white border border-[#F0F0F5] rounded-2xl p-4 mb-3">
-      {/* Number + title */}
-      <div className="flex items-center gap-2.5 mb-3.5">
-        <div className="w-7 h-7 rounded-lg bg-[#DC2626] flex items-center justify-center flex-shrink-0">
-          <span className="text-white text-[12px] font-black leading-none">{section.id}</span>
-        </div>
-        <span className="text-[14px] font-black text-[#1C1C2E] flex-1 leading-snug">
-          {section.title}
-        </span>
-      </div>
-
-      {hasContent && <BodyText text={section.content!} />}
-
-      {hasDefs && (
-        <div className={hasContent ? 'mt-2.5' : ''}>
-          {Object.entries(section.definitions!).map(([term, meaning]) => (
-            <DefinitionRow key={term} term={term} meaning={meaning} />
-          ))}
-        </div>
+      {!alreadyAccepted && dbTerms && (
+        <BottomBar
+          agreed={agreed}
+          enabled={scrolledToBottom}
+          isLoading={isSubmitting}
+          onToggle={() => setAgreed((v) => !v)}
+          onProceed={handleAccept}
+        />
       )}
 
-      {hasBullets && (
-        <div className={hasContent || hasDefs ? 'mt-2.5' : ''}>
-          {section.bullets!.map((b, i) => (
-            <BulletRow key={i} text={b} />
-          ))}
-        </div>
-      )}
-
-      {section.note && (
-        <div className="mt-2.5 bg-[#DC2626]/[0.05] border border-[#DC2626]/[0.12] rounded-[10px] p-2.5 flex gap-2 items-start">
-          <Info size={13} className="text-[#DC2626] flex-shrink-0 mt-0.5" />
-          <BodyText text={section.note} />
-        </div>
-      )}
     </div>
   );
 }
 
-function BodyText({ text }: { text: string }) {
-  return (
-    <p className="text-[13px] text-[#374151] font-medium leading-relaxed">{text}</p>
-  );
-}
-
-function DefinitionRow({ term, meaning }: { term: string; meaning: string }) {
-  return (
-    <div className="flex gap-2 items-start mb-2">
-      <span className="bg-[#DC2626]/[0.09] text-[#DC2626] text-[12px] font-extrabold px-2 py-0.5 rounded-md flex-shrink-0 whitespace-nowrap">
-        "{term}"
-      </span>
-      <BodyText text={meaning} />
-    </div>
-  );
-}
-
-function BulletRow({ text }: { text: string }) {
-  return (
-    <div className="flex gap-2.5 items-start mb-1.5">
-      <div className="w-1.5 h-1.5 rounded-full bg-[#DC2626] flex-shrink-0 mt-[7px]" />
-      <BodyText text={text} />
-    </div>
-  );
-}
+// ─── Scroll Hint ──────────────────────────────────────────────────────────────
 
 function ScrollHint() {
+  const { t } = useTranslation();
   return (
-    <div className="flex items-start gap-2 bg-[#FFFBEB] border border-[#FDE68A] rounded-xl px-3.5 py-2.5 mb-3">
+    <div className="flex items-start gap-2 bg-[#FFFBEB] border border-[#FDE68A] rounded-xl px-3.5 py-2.5 mb-3 mt-4">
       <ChevronDown size={14} className="text-[#D97706] flex-shrink-0 mt-0.5" />
       <p className="text-[12px] text-[#92400E] font-semibold leading-snug">
-        Please scroll to the bottom to read all terms before agreeing.
+        {t('terms.scrollHint')}
       </p>
     </div>
   );
@@ -300,11 +206,11 @@ interface BottomBarProps {
 }
 
 function BottomBar({ agreed, enabled, isLoading, onToggle, onProceed }: BottomBarProps) {
+  const { t } = useTranslation();
   const canProceed = agreed && enabled && !isLoading;
 
   return (
-    <div className="bg-white border-t border-[#F0F0F5] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] px-5 pt-4 pb-6 flex-shrink-0">
-
+    <div className="bg-white border-t border-[#F0F0F5] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] px-5 pt-4 pb-6 flex-shrink-0 font-sans">
       {/* Checkbox row */}
       <button
         type="button"
@@ -336,8 +242,7 @@ function BottomBar({ agreed, enabled, isLoading, onToggle, onProceed }: BottomBa
             enabled ? 'text-[#374151]' : 'text-[#9CA3AF]'
           }`}
         >
-          I have read and understood the Terms & Conditions of ParkYourVehicles and agree to be
-          legally bound by them.
+          {t('terms.checkboxText')}
         </span>
       </button>
 
@@ -346,7 +251,7 @@ function BottomBar({ agreed, enabled, isLoading, onToggle, onProceed }: BottomBa
         <div className="flex items-center gap-1.5 mt-2.5">
           <ChevronDown size={12} className="text-[#B0B7C3]" />
           <span className="text-[11px] text-[#B0B7C3] font-medium">
-            Scroll to the bottom to enable agreement
+            {t('terms.scrollToEnable')}
           </span>
         </div>
       )}
@@ -365,12 +270,11 @@ function BottomBar({ agreed, enabled, isLoading, onToggle, onProceed }: BottomBa
         {isLoading ? (
           <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
         ) : agreed ? (
-          'Continue to App'
+          t('terms.continueToApp')
         ) : (
-          'Agree to Continue'
+          t('terms.agreeToContinue')
         )}
       </button>
-
     </div>
   );
 }

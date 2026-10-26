@@ -1,13 +1,14 @@
 import React, { useState, useEffect, Suspense } from "react";
 import { OrganizationSchema } from "./components/SchemaMarkup";
 import { RoleProvider, useRole } from "./context/RoleContext";
-import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { MapProvider } from "./context/MapContext";
 import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
+import OperatorLogin from "./pages/OperatorLogin";
 import RequireAuth from "./components/RequireAuth";
 import { env } from "./config/env";
 import "react-toastify/dist/ReactToastify.css";
@@ -18,6 +19,9 @@ import SupportBot from "./components/SupportBot";
 import SupportWidget from "./chatsupport/SupportWidget";
 import ProfileCompletionSheet from "./components/ProfileCompletionSheet";
 import RoleSelectionOverlay from "./components/RoleSelectionOverlay";
+import ErrorBoundary from "./components/ErrorBoundary";
+import { PostHogProvider } from "./providers/PostHogProvider";
+import { capturePage } from "./analytics/events";
 
 // Front page loads eagerly — it is the LCP path for all unauthenticated visitors
 import PublicLanding from "./pages/PublicLanding";
@@ -33,6 +37,7 @@ const ForgotPassword = React.lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = React.lazy(() => import("./pages/ResetPassword"));
 const VerifyEmail = React.lazy(() => import("./pages/VerifyEmail"));
 const RegisterParking = React.lazy(() => import("./pages/RegisterParking"));
+const BecomeSeller = React.lazy(() => import("./pages/BecomeSeller"));
 const AdminPanel = React.lazy(() => import("./pages/Admin"));
 const VehicleDetails = React.lazy(() => import("./pages/VehicleDetails"));
 const MyBookings = React.lazy(() => import("./components/parking/MyBookings"));
@@ -48,6 +53,7 @@ const FindParking = React.lazy(() => import("./components/search/FindParking"));
 const Profile = React.lazy(() => import("./pages/Profile"));
 const EditProfile = React.lazy(() => import("./pages/EditProfile"));
 const CaptainDashboard = React.lazy(() => import("./pages/CaptainDashboard"));
+const PoliceDashboard = React.lazy(() => import("./pages/PoliceDashboard"));
 const SuperAdminDashboard = React.lazy(() => import("./pages/SuperAdminDashboard"));
 const NotificationsScreen = React.lazy(() => import("./pages/NotificationsScreen"));
 const DeleteAccount = React.lazy(() => import("./pages/DeleteAccount"));
@@ -82,21 +88,25 @@ function PageLoader() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <SupportProvider>
-        <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
-          <RoleProvider>
-            <MapProvider>
-              <SocketProvider>
-                <Router>
-                  <AppRoutes />
-                </Router>
-              </SocketProvider>
-            </MapProvider>
-          </RoleProvider>
-        </GoogleOAuthProvider>
-      </SupportProvider>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <SupportProvider>
+          <GoogleOAuthProvider clientId={env.GOOGLE_CLIENT_ID}>
+            <RoleProvider>
+              <MapProvider>
+                <SocketProvider>
+                  <Router>
+                    <PostHogProvider>
+                      <AppRoutes />
+                    </PostHogProvider>
+                  </Router>
+                </SocketProvider>
+              </MapProvider>
+            </RoleProvider>
+          </GoogleOAuthProvider>
+        </SupportProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }
 
@@ -119,6 +129,16 @@ function HomeOrFront() {
   // The public route deliberately stays focused on discovery and account entry.
   // Feature workspaces are entered only after authentication and role selection.
   if (!user || role === "none") return <PublicLanding />;
+
+  // Operators (seller-managed staff) work only inside the seller dashboard
+  if (role === 'operator') {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  // Police users should always be redirected to /police command center
+  if ((user as any).isPolice) {
+    return <Navigate to="/police" replace />;
+  }
 
   try {
     if (role === 'seller') {
@@ -154,6 +174,26 @@ function AppRoutes() {
   const [showProfileSheet, setShowProfileSheet] = useState(false);
   const profileSheetShown = React.useRef(false);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  React.useEffect(() => {
+    const path = location.pathname;
+    let pageName = 'Unknown Page';
+    if (path === '/') pageName = 'Home';
+    else if (path === '/find') pageName = 'Search';
+    else if (path.startsWith('/parking-details/')) pageName = 'Parking Details';
+    else if (path === '/bookings') pageName = 'Booking';
+    else if (path === '/checkout') pageName = 'Checkout';
+    else if (path === '/payment') pageName = 'Payment';
+    else if (path === '/dashboard') pageName = 'Seller Dashboard';
+    else if (path === '/super-admin') pageName = 'Super Admin Dashboard';
+    else if (path === '/history') pageName = 'Booking History';
+    else if (path === '/profileuser') pageName = 'Profile';
+    else if (path === '/login') pageName = 'Login';
+    else if (path === '/register') pageName = 'Register';
+
+    capturePage(pageName, { path });
+  }, [location.pathname]);
 
   // Terms gate — redirect new users to /terms if they haven't accepted yet
   React.useEffect(() => {
@@ -207,7 +247,9 @@ function AppRoutes() {
           <Route path="/terms" element={<ProtectedRoute><TermsAndConditions /></ProtectedRoute>} />
           <Route path="/delete-account" element={<DeleteAccount />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/operator-login" element={<OperatorLogin />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/become-seller" element={<BecomeSeller />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password/:token" element={<ResetPassword />} />
           <Route path="/verify-email/:token" element={<VerifyEmail />} />
@@ -229,6 +271,7 @@ function AppRoutes() {
           {/* Role-protected */}
           <Route path="/captain" element={<RequireAuth role="captain"><CaptainDashboard /></RequireAuth>} />
           <Route path="/admin" element={<RequireAuth role="admin"><AdminPanel /></RequireAuth>} />
+          <Route path="/police" element={<RequireAuth role="police"><PoliceDashboard /></RequireAuth>} />
 
           {/* Seller ops */}
           <Route path="/provider-bookings" element={<ProtectedRoute><ProviderBookings /></ProtectedRoute>} />

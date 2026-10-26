@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { isFavorited, toggleFavoriteId } from '../../pages/Favorite';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Popup } from 'react-map-gl';
 import axios from 'axios';
 import {
@@ -57,6 +58,7 @@ export default function ParkingPopup({
   startTime,
   endTime,
 }: ParkingPopupProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { user: authUser } = useAuth();
   const [showPhoneModal, setShowPhoneModal] = useState(false);
@@ -330,7 +332,7 @@ export default function ParkingPopup({
 
   return (
     <>
-      <style jsx global>{`
+      <style>{`
         @keyframes slideUp {
           from {
             opacity: 0;
@@ -548,7 +550,7 @@ export default function ParkingPopup({
               ) : (
                 <div className="text-right">
                   <div className="text-green-600 dark:text-green-400 font-bold text-sm">{fmt(basePrice)}</div>
-                  <div className="text-[8px] dark:text-gray-300 font-medium">per hour</div>
+                  <div className="text-[8px] dark:text-gray-300 font-medium">{t('home.perHour', 'per hour')}</div>
                 </div>
               )}
             </div>
@@ -579,7 +581,7 @@ export default function ParkingPopup({
             >
               <div className="flex items-center gap-2">
                 <FaCheck className="text-lg" />
-                <span>Book Now</span>
+                <span>{t('home.bookNow', 'Book Now')}</span>
                 {durationHours && <span className="text-xs font-normal">({durationHours.toFixed(1)} hrs)</span>}
               </div>
               <div className="text-right">

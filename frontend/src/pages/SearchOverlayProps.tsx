@@ -87,26 +87,32 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
   if (!isOpen) return null;
 
   const handleLocationSelect = async (result: GeocodingResult) => {
-    setSearchedLocation({ lat: result.latitude, lng: result.longitude });
-    setViewport({ ...viewport, longitude: result.longitude, latitude: result.latitude });
-    try {
-      const spaces = await parkingService.getNearbySpaces(result.latitude, result.longitude);
-      const filtered = filterByRadius(spaces, result.latitude, result.longitude);
-      setParkingSpaces(filtered);
-      if (filtered.length === 0) toast.info(`No parking spaces within ${RADIUS_KM} km of the selected location.`);
-    } catch (error) {
-      toast.error('Failed to fetch parking spaces for the selected location.');
-    }
+    navigate('/', {
+      replace: true,
+      state: {
+        showHome: true,
+        searchedLocation: { lat: result.latitude, lng: result.longitude },
+        searchQuery: result.place_name,
+        showEasyParkingPopup: true
+      }
+    });
+    onClose();
   };
 
   const handleGoToCurrentLocation = () => {
     navigator.geolocation.getCurrentPosition(
       (position) => {
         const { latitude, longitude } = position.coords;
-        setCurrentLocation({ lat: latitude, lng: longitude });
-        setSearchedLocation({ lat: latitude, lng: longitude });
-        setViewport({ ...viewport, latitude, longitude, zoom: 14 });
-        fetchNearbyParkingSpaces(latitude, longitude);
+        navigate('/', {
+          replace: true,
+          state: {
+            showHome: true,
+            searchedLocation: { lat: latitude, lng: longitude },
+            searchQuery: 'Current Location',
+            showEasyParkingPopup: true
+          }
+        });
+        onClose();
       },
       () => {
         toast.error('Failed to access your current location.');

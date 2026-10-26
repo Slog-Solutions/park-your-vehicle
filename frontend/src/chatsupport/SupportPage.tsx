@@ -4,9 +4,13 @@ import { useSupport } from "./context/SupportContext";
 import TicketList from "./ticket/TicketList";
 import CreateTicket from "./ticket/CreateTicket";
 import ChatWindow from "./chat/ChatWindow";
+import AiChatWindow from "./chat/AiChatWindow";
 import { useAuth } from "../context/AuthContext";
+import { useRole } from "../context/RoleContext";
+import HelpSupport from "../components/dashboard/HelpSupport";
+import { useTranslation } from "react-i18next";
 
-type ViewType = "list" | "create" | "chat";
+type ViewType = "list" | "create" | "chat" | "ai-chat" | "ticket-list";
 
 type TicketStatus = "open" | "pending" | "resolved" | "closed";
 
@@ -23,8 +27,10 @@ const BackIcon: React.FC = () => (
 );
 
 const SupportPage: React.FC = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const { role } = useRole();
   const { activeTicket, openTicket, closeTicket } = useSupport();
   const [view, setView] = useState<ViewType>("list");
 
@@ -36,8 +42,12 @@ const SupportPage: React.FC = () => {
   const handleBack = (): void => {
     if (view === "chat") {
       closeTicket();
-      setView("list");
+      setView(role === "seller" ? "ticket-list" : "list");
     } else if (view === "create") {
+      setView(role === "seller" ? "ticket-list" : "list");
+    } else if (view === "ai-chat") {
+      setView(role === "seller" ? "ticket-list" : "list");
+    } else if (view === "ticket-list") {
       setView("list");
     } else {
       navigate(-1);
@@ -45,10 +55,16 @@ const SupportPage: React.FC = () => {
   };
 
   const getTitle = (): string => {
-    if (view === "chat") return activeTicket?.subject || "Support Chat";
-    if (view === "create") return "New Ticket";
-    return "Help & Support";
+    if (view === "chat") return activeTicket?.subject || t("support.title", "Support Chat");
+    if (view === "create") return t("support.openTicket", "New Ticket");
+    if (view === "ai-chat") return t("support.chatWithBot", "AI Parking Assistant");
+    if (view === "ticket-list") return t("support.ticketHistory", "Support Tickets");
+    return t("common.helpAndSupport", "Help & Support");
   };
+
+  if (view === "list" && role === "seller") {
+    return <HelpSupport onOpenChat={() => setView("ticket-list")} />;
+  }
 
   return (
     <div
@@ -98,13 +114,13 @@ const SupportPage: React.FC = () => {
             )}
             {view === "list" && (
               <p className="text-[12px] font-medium mt-0.5" style={{ color: "rgba(255,255,255,0.60)" }}>
-                Chat with AI or a live agent
+                {t("support.chatWithAiOrAgent", "Chat with AI or a live agent")}
               </p>
             )}
           </div>
 
-          {/* + New button — always visible for authenticated users on list view */}
-          {view === "list" && isAuthenticated && (
+          {/* + New button — always visible for authenticated users on list or ticket-list view */}
+          {(view === "list" || view === "ticket-list") && isAuthenticated && (
             <button
               onClick={() => setView("create")}
               className="flex-shrink-0 rounded-[10px] px-3 py-2 text-[12px] font-bold text-white transition"
@@ -113,7 +129,7 @@ const SupportPage: React.FC = () => {
                 border: "1px solid rgba(255,255,255,0.25)",
               }}
             >
-              + New
+              {t("support.newTicket", "+ New")}
             </button>
           )}
         </div>
@@ -127,9 +143,11 @@ const SupportPage: React.FC = () => {
               🔒
             </div>
             <div>
-              <p className="font-black text-[18px] text-[#1C1C2E]">Login to access support</p>
+              <p className="font-black text-[18px] text-[#1C1C2E]">
+                {t("support.loginToAccess", "Login to access support")}
+              </p>
               <p className="text-[13px] text-[#9CA3AF] mt-1 leading-relaxed">
-                Sign in to chat with our support team, create tickets, and track your issues.
+                {t("support.loginToAccessDesc", "Sign in to chat with our support team, create tickets, and track your issues.")}
               </p>
             </div>
             <button
@@ -137,12 +155,23 @@ const SupportPage: React.FC = () => {
               className="h-12 px-8 rounded-[13px] text-[14px] font-extrabold text-white transition active:scale-95"
               style={{ backgroundColor: "#DC2626" }}
             >
-              Sign In
+              {t("support.signIn", "Sign In")}
             </button>
           </div>
         ) : (
           <div className="flex-1 overflow-hidden bg-white">
-            {view === "list" && <TicketList onOpenTicket={handleOpenTicket} />}
+            {view === "list" && role === "seller" && (
+              <HelpSupport
+                onOpenChat={() => setView("create")}
+                darkMode={false}
+              />
+            )}
+            {((view === "list" && role !== "seller") || view === "ticket-list") && (
+              <TicketList
+                onOpenTicket={handleOpenTicket}
+                onOpenAiChat={() => setView("ai-chat")}
+              />
+            )}
             {view === "create" && (
               <CreateTicket
                 onCreated={(ticket: Ticket) => {
@@ -152,6 +181,7 @@ const SupportPage: React.FC = () => {
               />
             )}
             {view === "chat" && activeTicket && <ChatWindow ticket={activeTicket} />}
+            {view === "ai-chat" && <AiChatWindow />}
           </div>
         )}
       </div>

@@ -4,16 +4,7 @@ import { ParkingSpace } from '../types/parking';
 
 export const parkingService = {
   /**
-   * Get nearby parking spaces based on location.
-   *
-   * NOTE: If lat or lng is missing (null/undefined), this will fallback to getAllSpaces()
-   * so callers that don't supply a location will receive the full list.
-   *
-   * @param lat optional latitude
-   * @param lng optional longitude
-   * @param startTime optional ISO datetime string (e.g. new Date().toISOString() or input value)
-   * @param endTime optional ISO datetime string
-   * @param onlyAvailable optional boolean - when true backend will return only spaces with availableSpots > 0
+   * Get nearby parking spaces based on location. (Legacy non-paginated - fetches up to 1000)
    */
   async getNearbySpaces(
     lat?: number | null,
@@ -21,11 +12,30 @@ export const parkingService = {
     startTime?: string | null,
     endTime?: string | null,
     onlyAvailable?: boolean,
-    vehicleType?: string | null
+    vehicleType?: string | null,
+    parkingType?: string | null
   ) {
-    // If lat/lng are not provided, return all locations (and delegate time filtering to getAllSpaces)
+    const res = await this.getNearbySpacesPaginated(lat, lng, startTime, endTime, onlyAvailable, vehicleType, 1, 1000, parkingType);
+    return res.data;
+  },
+
+  /**
+   * Get nearby parking spaces based on location. (Paginated)
+   */
+  async getNearbySpacesPaginated(
+    lat?: number | null,
+    lng?: number | null,
+    startTime?: string | null,
+    endTime?: string | null,
+    onlyAvailable?: boolean,
+    vehicleType?: string | null,
+    page?: number,
+    limit?: number,
+    parkingType?: string | null
+  ) {
+    // If lat/lng are not provided, delegate to getAllSpacesPaginated
     if (lat == null || lng == null) {
-      return this.getAllSpaces(startTime, endTime, onlyAvailable, vehicleType);
+      return this.getAllSpacesPaginated(startTime, endTime, onlyAvailable, vehicleType, page, limit, parkingType);
     }
 
     const params = new URLSearchParams({
@@ -37,33 +47,52 @@ export const parkingService = {
     if (endTime) params.set('endTime', endTime);
     if (onlyAvailable) params.set('onlyAvailable', 'true');
     if (vehicleType) params.set('vehicleType', vehicleType);
+    if (parkingType && parkingType !== 'all') params.set('parkingType', parkingType);
+    if (page) params.set('page', page.toString());
+    if (limit) params.set('limit', limit.toString());
 
     const url = `/parking?${params.toString()}`;
-    const response = await api.get<ParkingSpace[]>(url);
+    const response = await api.get<{ data: ParkingSpace[], total: number, page: number, limit: number, totalPages: number }>(url);
     return response.data;
   },
 
   /**
-   * Get all parking spaces (non-geo)
-   * @param startTime optional ISO datetime string
-   * @param endTime optional ISO datetime string
-   * @param onlyAvailable optional boolean - when true backend will return only spaces with availableSpots > 0
-   * @param vehicleType optional vehicle type filter
+   * Get all parking spaces (non-geo). (Legacy non-paginated - fetches up to 1000)
    */
   async getAllSpaces(
     startTime?: string | null,
     endTime?: string | null,
     onlyAvailable?: boolean,
-    vehicleType?: string | null
+    vehicleType?: string | null,
+    parkingType?: string | null
+  ) {
+    const res = await this.getAllSpacesPaginated(startTime, endTime, onlyAvailable, vehicleType, 1, 1000, parkingType);
+    return res.data;
+  },
+
+  /**
+   * Get all parking spaces (non-geo). (Paginated)
+   */
+  async getAllSpacesPaginated(
+    startTime?: string | null,
+    endTime?: string | null,
+    onlyAvailable?: boolean,
+    vehicleType?: string | null,
+    page?: number,
+    limit?: number,
+    parkingType?: string | null
   ) {
     const params = new URLSearchParams();
     if (startTime) params.set('startTime', startTime);
     if (endTime) params.set('endTime', endTime);
     if (onlyAvailable) params.set('onlyAvailable', 'true');
     if (vehicleType) params.set('vehicleType', vehicleType);
+    if (parkingType && parkingType !== 'all') params.set('parkingType', parkingType);
+    if (page) params.set('page', page.toString());
+    if (limit) params.set('limit', limit.toString());
 
     const url = params.toString() ? `/parking?${params.toString()}` : '/parking';
-    const response = await api.get<ParkingSpace[]>(url);
+    const response = await api.get<{ data: ParkingSpace[], total: number, page: number, limit: number, totalPages: number }>(url);
     return response.data;
   },
 
@@ -144,6 +173,12 @@ export const parkingService = {
     return response.data;
   },  
 
+  // Update walk-in reserve percent
+  async updateReservePercent(spaceId: string, walkInReservePercent: number) {
+    const response = await api.patch(`/parking/${spaceId}/reserve`, { walkInReservePercent });
+    return response.data;
+  },
+
   // Soft-delete a parking space
   async deleteSpace(spaceId: string) {
     const response = await api.delete(`/parking/${spaceId}`);
@@ -167,6 +202,35 @@ export const parkingService = {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
+      }
+    );
+    return response.data;
+  },
+
+  /**
+   * Hold a slot temporarily before booking/payment
+   */
+  async holdSlot(parkingSpace: string, vehicleType: string, startTime: string, endTime: string, slotId?: string | null) {
+    const token = localStorage.getItem('token');
+    const response = await api.post(
+      '/booking/hold-slot',
+      { parkingSpaceId: parkingSpace, vehicleType, startTime, endTime, ...(slotId ? { slotId } : {}) },
+      {
+        headers: { Authorization: `Bearer ${token}` }
+      }
+    );
+    return response.data;
+  },
+
+  /**
+   * Release a previously held slot
+   */
+  async releaseSlot(reservationId: string) {
+    const token = localStorage.getItem('token');
+    const response = await api.delete(
+      `/booking/hold-slot/${reservationId}`,
+      {
+        headers: { Authorization: `Bearer ${token}` }
       }
     );
     return response.data;

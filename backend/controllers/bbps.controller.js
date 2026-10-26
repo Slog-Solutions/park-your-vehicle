@@ -18,6 +18,7 @@
  */
 
 import crypto from 'crypto';
+import { webhookBodySchema } from '../schemas/payment/index.js';
 import razorpay from '../config/razorpay.js';
 import BbpsCategory from '../models/BbpsCategory.js';
 import BbpsBiller from '../models/BbpsBiller.js';
@@ -33,6 +34,13 @@ import {
   generateOrderId,
   ALLOWED_SERVICES,
 } from '../services/bbps.service.js';
+import {
+  billCacheKey,
+  getOrFetchBill,
+  bustBillCache,
+  wasBillerDetailsFetchedRecently,
+  markBillerDetailsFetched,
+} from '../services/bbpsCache.service.js';
 
 
 // ─── CATEGORY ─────────────────────────────────────────────────────────────────
@@ -78,10 +86,18 @@ export async function getBillerById(req, res) {
     // On-demand sync: details not fetched yet or parameters empty
     // Fetch live from KwikAPI + cache in DB
     // Next user hitting same opid gets from DB instantly
-    if (!biller.details_fetched || !biller.parameters?.length) {
+    // Empty parameters can be genuine (biller has none) — Redis marker stops us
+    // re-fetching those from KwikAPI on every request
+    const needsFetch = !biller.details_fetched ||
+      (!biller.parameters?.length && !(await wasBillerDetailsFetchedRecently(req.params.opid)));
+
+    if (needsFetch) {
       console.log(`[BBPS] On-demand fetch for opid ${req.params.opid}`);
       const updated = await fetchAndCacheBillerDetails(req.params.opid);
-      if (updated) biller = updated;
+      if (updated) {
+        biller = updated;
+        await markBillerDetailsFetched(req.params.opid);
+      }
     }
 
     return res.json({ success: true, biller });
@@ -112,22 +128,26 @@ export async function billFetch(req, res) {
       });
     }
 
-    const order_id = generateOrderId();
+    // Serve from Redis when we already have this bill; KwikAPI is only hit on a cache miss
+    const cacheKey = billCacheKey({ opid, number: consumer_number, ...optParams });
+    const { result, cached } = await getOrFetchBill(cacheKey, () => {
+      const order_id = generateOrderId();
+      // Clean and validate customer mobile number (required by KwikAPI validation)
+      let cleanMobile = mobile || req.user?.phone || '9876543210';
+      cleanMobile = String(cleanMobile).replace(/\D/g, '');
+      if (cleanMobile.length > 10) cleanMobile = cleanMobile.slice(-10);
+      if (cleanMobile.length < 10) cleanMobile = '9876543210';
 
-    // Clean and validate customer mobile number (required by KwikAPI validation)
-    let cleanMobile = mobile || req.user?.phone || '9876543210';
-    cleanMobile = String(cleanMobile).replace(/\D/g, '');
-    if (cleanMobile.length > 10) cleanMobile = cleanMobile.slice(-10);
-    if (cleanMobile.length < 10) cleanMobile = '9876543210';
-
-    const result = await fetchBill({
-      opid,
-      number: consumer_number,
-      order_id,
-      amount: 1,
-      mobile: cleanMobile,
-      ...optParams,
+      return fetchBill({
+        opid,
+        number: consumer_number,
+        order_id,
+        amount: 1,
+        mobile: cleanMobile,
+        ...optParams,
+      });
     });
+    console.log(`[BBPS] bill-fetch cache ${cached ? 'HIT' : 'MISS'} for opid ${opid}`);
 
     if (result?.status !== 'SUCCESS') {
       return res.status(400).json({
@@ -215,7 +235,7 @@ export async function initiatePayment(req, res) {
     });
 
     await BbpsTransaction.create({
-      user: req.user._id,
+      user: req.user?._id || null,
       order_id,
       opid,
       operator_name: biller.operator_name,
@@ -248,7 +268,7 @@ export async function initiatePayment(req, res) {
       service_type: biller.service_type,
     });
   } catch (err) {
-    console.error('[BBPS] initiatePayment error:', err);
+    console.error('[BBPS] initiatePayment error:', err.message, err.stack);
     return res.status(500).json({ success: false, message: 'Failed to create payment order', error: err.message });
   }
 }
@@ -323,6 +343,7 @@ export async function verifyAndPay(req, res) {
   }
 }
 
+
 // ─── METHOD B: QR CODE PAYMENT ────────────────────────────────────────────────
 
 export async function createQr(req, res) {
@@ -381,7 +402,7 @@ export async function createQr(req, res) {
 
     // Save transaction with QR details
     await BbpsTransaction.create({
-      user: req.user._id,
+      user: req.user?._id || null,
       order_id,
       opid,
       operator_name: biller.operator_name,
@@ -414,7 +435,7 @@ export async function createQr(req, res) {
       service_type: biller.service_type,
     });
   } catch (err) {
-    console.error('[BBPS] createQr error:', err);
+    console.error('[BBPS] createQr error:', err.message, err.stack);
     return res.status(500).json({ success: false, message: 'QR creation failed', error: err.message });
   }
 }
@@ -441,6 +462,14 @@ export async function bbpsWebhook(req, res) {
     }
 
     const event = JSON.parse(req.body.toString());
+
+    // (b) only then parse/validate the payload shape with Zod.
+    const validationResult = webhookBodySchema.safeParse(event);
+    if (!validationResult.success) {
+      console.warn('[BBPS Webhook] Invalid webhook payload structure');
+      return res.status(400).json({ success: false, error: 'Invalid webhook payload structure' });
+    }
+
     console.log('[BBPS Webhook] Event received:', event.event);
 
     // Only handle payment.captured for QR payments
@@ -518,6 +547,9 @@ async function _triggerKwikPayment(txn) {
       { status: 'PENDING', failure_reason: `KwikAPI error: ${apiErr.message}` }
     );
 
+    // Payment may have gone through — don't serve the pre-payment bill from cache
+    await _bustBillCacheForTxn(txn);
+
     // Emit socket event for PENDING
     _emitSocket(txn.order_id, { status: 'PENDING', order_id: txn.order_id });
 
@@ -548,6 +580,9 @@ async function _triggerKwikPayment(txn) {
     }
   );
 
+  // Bill was (or may have been) paid — next bill fetch must show the new due amount
+  if (finalStatus !== 'FAILURE') await _bustBillCacheForTxn(txn);
+
   // Emit socket event so frontend knows instantly
   _emitSocket(txn.order_id, {
     status: finalStatus,
@@ -569,6 +604,18 @@ async function _triggerKwikPayment(txn) {
     charged_amount: providerResponse?.charged_amount,
     provider: providerResponse?.provider || txn.operator_name,
   };
+}
+
+// Invalidate the cached bill for the consumer this transaction paid
+function _bustBillCacheForTxn(txn) {
+  return bustBillCache({
+    opid: txn.opid,
+    number: txn.consumer_number,
+    opt1: txn.opt1, opt2: txn.opt2, opt3: txn.opt3,
+    opt4: txn.opt4, opt5: txn.opt5, opt6: txn.opt6,
+    opt7: txn.opt7, opt8: txn.opt8, opt9: txn.opt9,
+    opt10: txn.opt10,
+  });
 }
 
 // Emit socket event to frontend room
@@ -638,6 +685,10 @@ export async function getTransactionStatus(req, res) {
 
 export async function getMyTransactions(req, res) {
   try {
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ success: false, message: 'Not authorized, user not found' });
+    }
+
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const limit = Math.min(50, parseInt(req.query.limit) || 20);
     const skip = (page - 1) * limit;
@@ -659,7 +710,7 @@ export async function getMyTransactions(req, res) {
 
     return res.json({ success: true, total, page, pages: Math.ceil(total / limit), transactions: txns });
   } catch (err) {
-    console.error('[BBPS] getMyTransactions error:', err);
+    console.error('[BBPS] getMyTransactions error:', err.message, err.stack);
     return res.status(500).json({ success: false, message: 'Failed to fetch transactions' });
   }
 }
@@ -759,7 +810,7 @@ export async function createBbpsQR(req, res) {
     });
 
     await BbpsTransaction.create({
-      user: req.user._id,
+      user: req.user?._id || null,
       order_id,
       opid,
       operator_name: biller.operator_name,
@@ -791,7 +842,7 @@ export async function createBbpsQR(req, res) {
       expires_in_minutes: 10,
     });
   } catch (err) {
-    console.error('[BBPS] createBbpsQR error:', err);
+    console.error('[BBPS] createBbpsQR error:', err.message, err.stack);
     return res.status(500).json({ success: false, message: 'QR creation failed', error: err.message });
   }
 }

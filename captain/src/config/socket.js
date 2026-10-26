@@ -2,14 +2,19 @@ import { io } from "socket.io-client";
 
 // Strip any trailing path so socket connects to the server root
 const BASE_URL = (() => {
-  const raw = import.meta.env.VITE_REACT_BASE_URL || "http://localhost:5000";
-
-  try {
-    const u = new URL(raw);
-    return `${u.protocol}//${u.host}`;
-  } catch {
-    return raw;
+  const raw = import.meta.env.VITE_REACT_BASE_URL || import.meta.env.VITE_BASE_URL;
+  if (raw) {
+    try {
+      const u = new URL(raw);
+      return `${u.protocol}//${u.host}`;
+    } catch {
+      return raw;
+    }
   }
+  if (typeof window !== "undefined") {
+    return `${window.location.protocol}//${window.location.hostname}:5000`;
+  }
+  return "http://localhost:5000";
 })();
 
 let _socket = null;
@@ -22,8 +27,15 @@ let _creating = false;
  * Creates it on first call, or reuses it if connecting / already connected.
  */
 export function getSocket() {
-  // Return immediately if connected
-  if (_socket?.connected) return _socket;
+  const token       = localStorage.getItem("token") || "";
+  const user        = (() => { try { return JSON.parse(localStorage.getItem("user") || "{}"); } catch { return {}; } })();
+  const captainId   = user?._id || user?.id || "";
+  const captainName = user?.name || "Captain";
+
+  if (_socket) {
+    _socket.auth = { userId: captainId, name: captainName, role: "captain", token };
+    if (_socket.connected) return _socket;
+  }
 
   // Return the same socket if it is still in the process of connecting.
   // This prevents React StrictMode's double-invoke from destroying a
@@ -37,11 +49,6 @@ export function getSocket() {
     _socket.disconnect();
     _socket = null;
   }
-
-  const token      = localStorage.getItem("token") || "";
-  const user       = (() => { try { return JSON.parse(localStorage.getItem("user") || "{}"); } catch { return {}; } })();
-  const captainId  = user?._id || user?.id || "";
-  const captainName = user?.name || "Captain";
 
   if (!captainId) {
     console.error("[CaptainSocket] captainId missing — user not logged in");

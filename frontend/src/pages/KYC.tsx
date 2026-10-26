@@ -2,241 +2,183 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
-import PersonalInfoForm from '../components/kyc/PersonalInfoForm';
-import AddressForm from '../components/kyc/AddressForm';
-import IdentificationForm from '../components/kyc/IdentificationForm';
-import { KYCFormData } from '../types/kyc';
 import LoadingScreen from './LoadingScreen';
 import SEO from '../components/SEO';
+import api from '../utils/api';
+import { kycDlSchema, kycDigilockerSchema } from '../schemas';
+import { useTranslation } from 'react-i18next';
+import { clearDraft, draftKey, loadDraft, saveDraft } from '../utils/formDraft';
 import {
-  MdArrowBackIosNew, MdVerifiedUser, MdInfoOutline,
-  MdBadge, MdCheckCircle, MdArrowForward, MdPerson, MdLocationOn,
+  MdArrowBackIosNew,
+  MdVerifiedUser,
+  MdInfoOutline,
+  MdBadge,
+  MdCheckCircle,
+  MdDocumentScanner,
 } from 'react-icons/md';
 
-// ── Progress strip ─────────────────────────────────────────────────────────────
-
-const STEPS = ['Aadhaar', 'OTP', 'Details'] as const;
-
-function ProgressStrip({ currentStep }: { currentStep: number }) {
-  return (
-    <div
-      className="bg-white rounded-[18px] px-4 py-3.5  mb-5"
-      style={{ border: '1.2px solid #F0F0F5', boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}
-    >
-      <div className="flex items-center">
-        {STEPS.map((label, i) => {
-          const step = i + 1;
-          const isActive = step === currentStep;
-          const isDone = step < currentStep;
-          const isLast = i === STEPS.length - 1;
-          const accentColor = '#DC2626';
-
-          return (
-            <React.Fragment key={label}>
-              {i > 0 && (
-                <div className="flex-1 h-0.5 mx-1" style={{ backgroundColor: isDone ? accentColor : '#E9EBF0' }} />
-              )}
-              <div className="flex flex-col items-center">
-                <div
-                  className="w-8 h-8 rounded-full flex items-center justify-center transition-all"
-                  style={{
-                    backgroundColor: isActive || isDone ? accentColor : '#F4F4F6',
-                    border: `1.5px solid ${isActive || isDone ? accentColor : '#D1D5DB'}`,
-                    boxShadow: isActive ? '0 3px 10px rgba(220,38,38,0.30)' : 'none',
-                  }}
-                >
-                  {isDone
-                    ? <MdCheckCircle className="text-white text-[14px]" />
-                    : <span className="text-[12px] font-extrabold" style={{ color: isActive ? 'white' : '#9CA3AF' }}>{step}</span>}
-                </div>
-                <span
-                  className="text-[10px] font-bold mt-1.5 uppercase tracking-wide"
-                  style={{ color: isActive || isDone ? accentColor : '#9CA3AF' }}
-                >
-                  {label}
-                </span>
-              </div>
-              {!isLast && (
-                <div className="flex-1 h-0.5 mx-1" style={{ backgroundColor: isDone ? accentColor : '#E9EBF0' }} />
-              )}
-            </React.Fragment>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-// ── Info banner ────────────────────────────────────────────────────────────────
-
-const BANNERS = [
-  'Enter your 12-digit Aadhaar number. An OTP will be sent to your Aadhaar-linked mobile number.',
-  'OTP has been sent. Enter it below to verify your Aadhaar identity.',
-  'Review your personal & address details auto-filled from Aadhaar, then submit.',
-];
-
-function InfoBanner({ text }: { text: string }) {
-  return (
-    <div
-      className="flex items-start gap-3 rounded-[14px] px-3.5 py-3 mb-5"
-      style={{ backgroundColor: 'rgba(220,38,38,0.05)', border: '1px solid rgba(220,38,38,0.15)' }}
-    >
-      <div
-        className="w-8 h-8 rounded-[10px] flex items-center justify-center flex-shrink-0 mt-0.5"
-        style={{ backgroundColor: 'rgba(220,38,38,0.10)' }}
-      >
-        <MdInfoOutline className="text-[16px]" style={{ color: '#DC2626' }} />
-      </div>
-      <p className="text-[12px] font-semibold leading-relaxed flex-1" style={{ color: '#DC2626' }}>{text}</p>
-    </div>
-  );
-}
-
-// ── Section header ─────────────────────────────────────────────────────────────
-
-function SectionHeader({ icon, label }: { icon: React.ReactNode; label: string }) {
-  return (
-    <div className="flex items-center gap-2.5 mb-4">
-      <div
-        className="w-8 h-8 rounded-[9px] flex items-center justify-center flex-shrink-0"
-        style={{ backgroundColor: 'rgba(220,38,38,0.09)' }}
-      >
-        <span style={{ color: '#DC2626', fontSize: 16 }}>{icon}</span>
-      </div>
-      <span className="text-[15px] font-black" style={{ color: '#1C1C2E', letterSpacing: -0.2 }}>{label}</span>
-    </div>
-  );
-}
-
-// ── Approved state ─────────────────────────────────────────────────────────────
-
-function ApprovedBanner({ onContinue }: { onContinue: () => void }) {
-  return (
-    <div className="flex flex-col items-center justify-center flex-1 px-8 py-16">
-      <div
-        className="w-24 h-24 rounded-[24px] flex items-center justify-center mb-5"
-        style={{ backgroundColor: 'rgba(22,163,74,0.10)', border: '1.2px solid rgba(22,163,74,0.25)' }}
-      >
-        <MdVerifiedUser className="text-[52px]" style={{ color: '#16A34A' }} />
-      </div>
-      <h3 className="text-[20px] font-black mb-2" style={{ color: '#1C1C2E' }}>KYC Approved</h3>
-      <p className="text-[13px] font-medium text-center leading-relaxed mb-6" style={{ color: '#9CA3AF' }}>
-        Your identity has been verified. You can now access all platform features.
-      </p>
-      <button
-        onClick={onContinue}
-        className="flex items-center gap-2 px-7 py-3 rounded-[12px] text-white text-[14px] font-extrabold"
-        style={{ backgroundColor: '#16A34A' }}
-      >
-        <MdCheckCircle className="text-[18px]" />
-        Continue
-      </button>
-    </div>
-  );
-}
-
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
-const STEP_HEADERS = [
-  { icon: <MdBadge />, label: 'Aadhaar Verification' },
-  { icon: <MdBadge />, label: 'OTP Verification' },
-  { icon: <MdPerson />, label: 'Personal & Address Details' },
-];
-
-const initialForm: KYCFormData = {
-  fullName: '', dateOfBirth: '', address: '', city: '',
-  state: '', zipCode: '', country: '', idType: 'passport', idNumber: '', phoneNumber: '',
-};
-
-// ── Main ───────────────────────────────────────────────────────────────────────
-
 export default function KYC() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { user, refreshUser } = useAuth();
-  const [formData, setFormData] = useState<KYCFormData>(initialForm);
   const [kycStatus, setKycStatus] = useState<string | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
-  const [step, setStep] = useState(1); // 1=Aadhaar, 2=OTP, 3=Details
-  const [otpVerified, setOtpVerified] = useState(false);
+  const [isUpdateMode, setIsUpdateMode] = useState(false);
+
+  // Method Selection: null | 'drivingLicense' | 'digilocker'
+  // Progress is autosaved so closing the app mid-way loses nothing.
+  const DRAFT_KEY = draftKey('kyc', user);
+  const savedDraft = React.useMemo(() => loadDraft<any>(DRAFT_KEY)?.data, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [selectedMethod, setSelectedMethod] = useState<'drivingLicense' | 'digilocker' | null>(savedDraft?.selectedMethod ?? null);
+  const [hasManuallySelected, setHasManuallySelected] = useState(!!savedDraft?.selectedMethod);
+
+  // DL Form Fields
+  const [dlData, setDlData] = useState({
+    licenseNumber: '',
+    fullName: '',
+    dob: '',
+    bloodGroup: '',
+    validFrom: '',
+    validTo: '',
+    fatherName: '',
+    gender: 'male',
+    rto: '',
+    address: '',
+    ...(savedDraft?.dlData || {}),
+  });
+
+  // DigiLocker Form Fields
+  const [digilockerData, setDigilockerData] = useState({
+    documentId: '',
+    ...(savedDraft?.digilockerData || {}),
+  });
+
+  // Save instantly on every change (cheap), so a refresh or closed tab loses nothing.
+  useEffect(() => {
+    if (!user) return;
+    if (!selectedMethod && !dlData.licenseNumber && !dlData.fullName && !digilockerData.documentId) return;
+    saveDraft(DRAFT_KEY, { selectedMethod, dlData, digilockerData });
+  }, [selectedMethod, dlData, digilockerData, DRAFT_KEY, user]);
+
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    setFormData(p => ({ ...p, [name]: value }));
-  };
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('update') === 'true') {
+      setIsUpdateMode(true);
+    }
+  }, []);
 
   useEffect(() => {
     let mounted = true;
     (async () => {
-      try { await refreshUser(); } catch { /* ignore */ }
+      try {
+        await refreshUser();
+      } catch { /* ignore */ }
       if (!mounted) return;
       try {
-        const res = await fetch(`${import.meta.env.VITE_BASE_URL}/api/kyc/status`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-        });
-        if (!res.ok) throw new Error();
-        const data = await res.json();
-        if (!mounted) return;
-        setKycStatus(data.status);
-        if (data.status === 'approved') {
-          try { await refreshUser(); } catch { /* ignore */ }
+        const res = await api.get('/kyc/status');
+        setKycStatus(res.data.status);
+        
+        // Pre-fill form if existing data exists
+        const data = res.data.data;
+        if (data) {
+          if (res.data.status === 'approved' || res.data.status === 'submitted') {
+            // Check method
+            if (data.drivingLicense) {
+              setSelectedMethod('drivingLicense');
+              setDlData({
+                licenseNumber: data.drivingLicense.licenseNumber || '',
+                fullName: data.drivingLicense.fullName || '',
+                dob: data.drivingLicense.dob ? data.drivingLicense.dob.slice(0, 10) : '',
+                bloodGroup: data.drivingLicense.bloodGroup || '',
+                validFrom: data.drivingLicense.validFrom ? data.drivingLicense.validFrom.slice(0, 10) : '',
+                validTo: data.drivingLicense.validTo ? data.drivingLicense.validTo.slice(0, 10) : '',
+                fatherName: data.drivingLicense.fatherName || '',
+                gender: data.drivingLicense.gender || 'male',
+                rto: data.drivingLicense.rto || '',
+                address: data.drivingLicense.address || '',
+              });
+            } else if (data.digilocker) {
+              setSelectedMethod('digilocker');
+              setDigilockerData({
+                documentId: data.digilocker.documentId || '',
+              });
+            }
+          }
         }
       } catch { /* ignore */ }
-      finally { if (mounted) setLoadingStatus(false); }
+      finally {
+        if (mounted) setLoadingStatus(false);
+      }
     })();
     return () => { mounted = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleOtpSent = () => {
-    setStep(2);
+  const handleDlChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    const { name, value } = e.target;
+    setDlData(p => ({ ...p, [name]: value }));
   };
 
-  const handleOtpValidated = (data: any) => {
-    setOtpVerified(true);
-    const { proofOfIdentity, proofOfAddress } = data.data || {};
-    if (proofOfIdentity || proofOfAddress) {
-      setFormData(p => ({
-        ...p,
-        fullName: proofOfIdentity?.name || p.fullName,
-        dateOfBirth: proofOfIdentity?.dob || p.dateOfBirth,
-        phoneNumber: proofOfIdentity?.mobileNumber || p.phoneNumber,
-        address: proofOfAddress
-          ? `${proofOfAddress.vtc || ''} ${proofOfAddress.subDistrict || ''}`.trim()
-          : p.address,
-        city: proofOfAddress?.district || p.city,
-        state: proofOfAddress?.state || p.state,
-        zipCode: proofOfAddress?.pincode || p.zipCode,
-        country: proofOfAddress?.country || p.country,
-      }));
-    }
-    setStep(3);
+  const handleDigilockerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setDigilockerData(p => ({ ...p, [name]: value }));
   };
 
-  const handleSubmit = async () => {
-    setSubmitting(true); setSubmitError(null);
+  const handleSubmit = async (method: 'drivingLicense' | 'digilocker') => {
+    setSubmitting(true);
+    setSubmitError(null);
     try {
-      const res = await fetch(`${import.meta.env.VITE_BASE_URL}/api/kyc`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
-        },
-        body: JSON.stringify({ ...formData, kycStatus: 'approved' }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.message || 'Failed to submit KYC');
-      setKycStatus(data.status || 'approved');
-      try { await refreshUser(); } catch { /* ignore */ }
-      toast.success('KYC submitted successfully!');
-      navigate('/register-parking');
+      let validatedData: any;
+      if (method === 'drivingLicense') {
+        const result = kycDlSchema.safeParse(dlData);
+        if (!result.success) {
+          const errMsg = result.error?.errors?.[0]?.message || result.error?.issues?.[0]?.message || 'Invalid DL details';
+          setSubmitError(errMsg);
+          toast.error(errMsg);
+          setSubmitting(false);
+          return;
+        }
+        validatedData = result.data;
+      } else {
+        const result = kycDigilockerSchema.safeParse(digilockerData);
+        if (!result.success) {
+          const errMsg = result.error?.errors?.[0]?.message || result.error?.issues?.[0]?.message || 'Invalid Digilocker details';
+          setSubmitError(errMsg);
+          toast.error(errMsg);
+          setSubmitting(false);
+          return;
+        }
+        validatedData = result.data;
+      }
+
+      const payload = {
+        kycMethod: method,
+        kycData: validatedData,
+      };
+
+      await api.patch('/auth/me', payload);
+      toast.success(t('kyc.dlVerifiedSuccess', 'KYC verified successfully!'));
+      clearDraft(DRAFT_KEY);
+      await refreshUser();
+      navigate('/profileuser');
     } catch (err: any) {
-      setSubmitError(err.message || 'Failed to submit KYC');
-      toast.error(err.message || 'Failed to submit KYC');
+      const msg = err?.response?.data?.message || 'Failed to submit KYC. Please check your inputs.';
+      setSubmitError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const formatVehicleType = (vt?: string) => {
+    if (!vt) return '—';
+    if (vt === 'twoWheeler') return 'Two Wheeler';
+    if (vt === 'fourWheeler') return 'Four Wheeler';
+    if (vt === 'heavyWheeler') return 'Heavy Wheeler';
+    return vt.charAt(0).toUpperCase() + vt.slice(1);
   };
 
   if (loadingStatus) {
@@ -247,153 +189,329 @@ export default function KYC() {
     );
   }
 
-  const isApproved = kycStatus === 'approved' || kycStatus === 'submitted';
-  const stepIdx = Math.min(step, 3) - 1;
-  const header = STEP_HEADERS[stepIdx];
+  const isApproved = (kycStatus === 'approved' || kycStatus === 'submitted') && !isUpdateMode;
 
   return (
     <>
       <SEO
         title="KYC Verification – ParkYourVehicles"
-        description="Complete your identity verification on ParkYourVehicles. Quick KYC process for secure parking bookings."
-        keywords="KYC verification, identity verification, parking KYC, aadhaar verification"
+        description="Verify your driving identity on ParkYourVehicles. Secure DL and DigiLocker options."
+        keywords="KYC, driving license verification, digilocker"
         url="https://parking.slogsolutions.com/kyc"
         noIndex={true}
       />
-    <div
-      className="min-h-screen flex flex-col bg-[#F2F4F8] md:pb-0 pb-11"
-      style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}
-    >
-      {/* ── Header ──────────────────────────────────────────────────────── */}
       <div
-        className="relative overflow-hidden flex-shrink-0"
-        style={{ background: 'linear-gradient(135deg, #1f2125 0%, #352121 100%)' }}
+        className="min-h-screen flex flex-col bg-[#F2F4F8] pb-12"
+        style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}
       >
-        <div className="pointer-events-none absolute rounded-full"
-          style={{ top: -35, right: -25, width: 140, height: 140, backgroundColor: 'rgba(255,255,255,0.06)' }} />
-        <div className="pointer-events-none absolute rounded-full"
-          style={{ bottom: -20, left: 40, width: 90, height: 90, backgroundColor: 'rgba(255,255,255,0.04)' }} />
+        {/* Header */}
+        <div
+          className="relative overflow-hidden flex-shrink-0"
+          style={{ background: 'linear-gradient(135deg, #1f2125 0%, #352121 100%)' }}
+        >
+          <div className="pointer-events-none absolute rounded-full"
+            style={{ top: -35, right: -25, width: 140, height: 140, backgroundColor: 'rgba(255,255,255,0.06)' }} />
+          <div className="pointer-events-none absolute rounded-full"
+            style={{ bottom: -20, left: 40, width: 90, height: 90, backgroundColor: 'rgba(255,255,255,0.04)' }} />
 
-        <div className="relative flex items-center gap-3.5 px-5 pt-14 pb-[22px]">
-          <button
-            onClick={() => step > 1 ? setStep(s => s - 1) : navigate(-1)}
-            className="flex-shrink-0 flex items-center justify-center rounded-[10px]"
-            style={{ width: 38, height: 38, backgroundColor: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.25)' }}
-          >
-            <MdArrowBackIosNew className="text-white text-[15px]" />
-          </button>
-
-          <div className="flex-1 min-w-0">
-            <h1 className="text-white font-black text-[22px] leading-tight" style={{ letterSpacing: -0.4 }}>
-              KYC Verification
-            </h1>
-            <p className="text-[12px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,0.72)' }}>
-              Verify your identity securely
-            </p>
-          </div>
-
-          {!isApproved && (
-            <div
-              className="flex-shrink-0 rounded-[20px] px-3 py-1.5"
-              style={{ backgroundColor: 'rgba(255,255,255,0.20)', border: '1px solid rgba(255,255,255,0.30)' }}
+          <div className="relative flex items-center gap-3.5 px-5 pt-14 pb-[22px]">
+            <button
+              onClick={() => (selectedMethod && hasManuallySelected) ? (setSelectedMethod(null), setHasManuallySelected(false)) : navigate(-1)}
+              className="flex-shrink-0 flex items-center justify-center rounded-[10px]"
+              style={{ width: 38, height: 38, backgroundColor: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.25)' }}
             >
-              <span className="text-white text-[12px] font-extrabold">{step} / 3</span>
+              <MdArrowBackIosNew className="text-white text-[15px]" />
+            </button>
+
+            <div className="flex-1 min-w-0">
+              <h1 className="text-white font-black text-[22px] leading-tight" style={{ letterSpacing: -0.4 }}>
+                {isUpdateMode ? t('profilePage.updateKyc', 'Update KYC') : t('kyc.title', 'KYC Verification')}
+              </h1>
+              <p className="text-[12px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,0.72)' }}>
+                {selectedMethod === 'drivingLicense' ? t('kyc.drivingLicenseMethod', 'Driving License Method') : selectedMethod === 'digilocker' ? t('kyc.digilockerMethod', 'DigiLocker Method') : t('kyc.subtitle', 'Verify your identity securely')}
+              </p>
             </div>
-          )}
+          </div>
         </div>
-      </div>
 
-      {/* ── Body ────────────────────────────────────────────────────────── */}
-      {isApproved ? (
-        <ApprovedBanner onContinue={() => navigate('/')} />
-      ) : (
-        <div className="flex-1 overflow-y-auto px-4 py-5">
-          <ProgressStrip currentStep={step} />
-          <InfoBanner text={BANNERS[stepIdx] ?? BANNERS[0]} />
+        {/* Body */}
+        {isApproved ? (
+          <div className="flex flex-col items-center justify-center flex-1 px-8 py-16 text-center">
+            <div
+              className="w-24 h-24 rounded-[24px] flex items-center justify-center mb-5"
+              style={{ backgroundColor: 'rgba(22,163,74,0.10)', border: '1.2px solid rgba(22,163,74,0.25)' }}
+            >
+              <MdVerifiedUser className="text-[52px]" style={{ color: '#16A34A' }} />
+            </div>
+            <h3 className="text-[20px] font-black mb-2" style={{ color: '#1C1C2E' }}>{t('kyc.kycApprovedTitle', 'KYC Approved')}</h3>
+            <p className="text-[13px] font-medium leading-relaxed mb-6 max-w-xs text-gray-500">
+              {t('kyc.kycApprovedDesc', 'Your identity has been verified. You can now access all booking and parking features.')}
+            </p>
+            <button
+              onClick={() => navigate('/profileuser')}
+              className="flex items-center gap-2 px-7 py-3 rounded-[12px] bg-[#16A34A] text-white text-[14px] font-extrabold hover:bg-emerald-700 active:scale-[0.98] transition"
+            >
+              <MdCheckCircle className="text-[18px]" />
+              {t('kyc.goToProfile', 'Go to Profile')}
+            </button>
+          </div>
+        ) : (
+          <div className="flex-1 px-4 py-5 max-w-md mx-auto w-full">
+            {/* Method selection screen */}
+            {!selectedMethod && (
+              <div className="space-y-4">
+                <div className="mb-2 text-center">
+                  <h2 className="text-base font-black text-slate-800">{t('kyc.selectMethod', 'Select Verification Method')}</h2>
+                  <p className="text-xs text-slate-500 mt-1">{t('kyc.selectMethodDesc', 'Select one of the government authorized methods below')}</p>
+                </div>
 
-          <div
-            className="bg-white rounded-[20px] p-4 mb-5"
-            style={{ border: '1.2px solid #F0F0F5', boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}
-          >
-            <SectionHeader icon={header.icon} label={header.label} />
+                {/* Driving License */}
+                <button
+                  type="button"
+                  onClick={() => { setSelectedMethod('drivingLicense'); setHasManuallySelected(true); }}
+                  className="w-full flex items-center gap-4 p-5 rounded-2xl bg-white border border-slate-200 hover:border-indigo-500 hover:shadow-lg transition text-left group"
+                >
+                  <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform flex-shrink-0">
+                    <MdBadge className="text-[24px]" />
+                  </div>
+                  <div>
+                    <h3 className="text-[14px] font-black text-slate-800">{t('kyc.verifyViaDl', 'Verify via Driving License')}</h3>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{t('kyc.verifyViaDlDesc', 'Fill in license number and address manually')}</p>
+                  </div>
+                </button>
 
-            {/* Step 1 & 2: Aadhaar + OTP (managed inside IdentificationForm) */}
-            {(step === 1 || step === 2) && (
-              <IdentificationForm
-                formData={{ aadhaarNumber: formData.idNumber }}
-                onChange={e => handleChange({ target: { name: 'idNumber', value: e.target.value } } as any)}
-                onOtpSent={handleOtpSent}
-                onOtpValidated={handleOtpValidated}
-              />
+                {/* DigiLocker */}
+                <button
+                  type="button"
+                  onClick={() => { setSelectedMethod('digilocker'); setHasManuallySelected(true); }}
+                  className="w-full flex items-center gap-4 p-5 rounded-2xl bg-white border border-slate-200 hover:border-emerald-500 hover:shadow-lg transition text-left group"
+                >
+                  <div className="w-12 h-12 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600 group-hover:scale-105 transition-transform flex-shrink-0">
+                    <MdDocumentScanner className="text-[24px]" />
+                  </div>
+                  <div>
+                    <h3 className="text-[14px] font-black text-slate-800">{t('kyc.verifyViaDigilocker', 'Verify via DigiLocker')}</h3>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{t('kyc.verifyViaDigilockerDesc', 'Instant verification using DigiLocker Document ID')}</p>
+                  </div>
+                </button>
+              </div>
             )}
 
-            {/* Step 3: Personal + Address */}
-            {step === 3 && (
-              <div>
-                <div className="mb-4">
-                  <div className="flex items-center gap-2 mb-3">
-                    <MdPerson className="text-[15px]" style={{ color: '#DC2626' }} />
-                    <span className="text-[12px] font-black uppercase tracking-wide" style={{ color: '#6B7280' }}>Personal Info</span>
-                  </div>
-                  <PersonalInfoForm formData={formData} onChange={handleChange} />
+            {/* DL Form */}
+            {selectedMethod === 'drivingLicense' && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm animate-fadeIn">
+                <div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-100">
+                  <MdBadge className="text-indigo-600 text-lg" />
+                  <span className="text-[13px] font-black uppercase tracking-wider text-slate-800">{t('kyc.licenseInfo', 'License Information')}</span>
                 </div>
-                <div className="h-px my-3" style={{ backgroundColor: '#F4F4F8' }} />
+
+                {/* Full Name */}
                 <div>
-                  <div className="flex items-center gap-2 mb-3">
-                    <MdLocationOn className="text-[15px]" style={{ color: '#DC2626' }} />
-                    <span className="text-[12px] font-black uppercase tracking-wide" style={{ color: '#6B7280' }}>Address</span>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.fullNameDl', 'Full Name (as in DL)')}</label>
+                  <input
+                    type="text"
+                    name="fullName"
+                    value={dlData.fullName}
+                    onChange={handleDlChange}
+                    placeholder={t('kyc.fullNamePlaceholder', 'Enter full name')}
+                    className="w-full h-11 border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                {/* DL Number */}
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.licenseNumber', 'Driving License Number')}</label>
+                  <input
+                    type="text"
+                    name="licenseNumber"
+                    value={dlData.licenseNumber}
+                    onChange={handleDlChange}
+                    placeholder={t('kyc.licensePlaceholder', 'e.g. DL1420110012345')}
+                    className="w-full h-11 border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500 uppercase"
+                  />
+                </div>
+
+                {/* DOB & Gender */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.dob', 'Date of Birth')}</label>
+                    <input
+                      type="date"
+                      name="dob"
+                      value={dlData.dob}
+                      onChange={handleDlChange}
+                      className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                    />
                   </div>
-                  <AddressForm formData={formData} onChange={handleChange} />
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.gender', 'Gender')}</label>
+                    <select
+                      name="gender"
+                      value={dlData.gender}
+                      onChange={handleDlChange}
+                      className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                    >
+                      <option value="male">{t('kyc.male', 'Male')}</option>
+                      <option value="female">{t('kyc.female', 'Female')}</option>
+                      <option value="other">{t('kyc.other', 'Other')}</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Father's Name & Blood Group */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.fatherName', "Father's Name")}</label>
+                    <input
+                      type="text"
+                      name="fatherName"
+                      value={dlData.fatherName}
+                      onChange={handleDlChange}
+                      placeholder={t('kyc.fatherPlaceholder', "Father's name")}
+                      className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.bloodGroup', 'Blood Group')}</label>
+                    <input
+                      type="text"
+                      name="bloodGroup"
+                      value={dlData.bloodGroup}
+                      onChange={handleDlChange}
+                      placeholder={t('kyc.bloodGroupPlaceholder', 'e.g. O+ / B+')}
+                      className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Valid From & Valid To */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.validFrom', 'Valid From')}</label>
+                    <input
+                      type="date"
+                      name="validFrom"
+                      value={dlData.validFrom}
+                      onChange={handleDlChange}
+                      className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.validTo', 'Valid To')}</label>
+                    <input
+                      type="date"
+                      name="validTo"
+                      value={dlData.validTo}
+                      onChange={handleDlChange}
+                      className="w-full h-11 border border-slate-200 rounded-xl px-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                {/* RTO */}
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.rto', 'Issuing Authority / RTO')}</label>
+                  <input
+                    type="text"
+                    name="rto"
+                    value={dlData.rto}
+                    onChange={handleDlChange}
+                    placeholder={t('kyc.rtoPlaceholder', 'e.g. Delhi Mall Road RTO')}
+                    className="w-full h-11 border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                {/* Address */}
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.addressDl', 'Address (as in DL)')}</label>
+                  <textarea
+                    name="address"
+                    value={dlData.address}
+                    onChange={handleDlChange}
+                    placeholder={t('kyc.addressDlPlaceholder', 'Enter complete address as printed on DL')}
+                    rows={3}
+                    className="w-full border border-slate-200 rounded-xl p-3 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500 resize-none"
+                  />
                 </div>
 
                 {submitError && (
-                  <div
-                    className="rounded-[10px] px-3 py-2.5 mt-3"
-                    style={{ backgroundColor: '#FEF2F2', border: '1px solid #FECACA' }}
-                  >
-                    <p className="text-[12px] font-medium" style={{ color: '#B91C1C' }}>{submitError}</p>
+                  <div className="rounded-xl px-3.5 py-3 bg-red-50 border border-red-100 text-xs font-bold text-red-600">
+                    {submitError}
                   </div>
                 )}
 
-                {/* Submit button */}
                 <button
                   type="button"
-                  onClick={handleSubmit}
+                  onClick={() => handleSubmit('drivingLicense')}
                   disabled={submitting}
-                  className="w-full h-[52px] rounded-[14px] flex items-center justify-center gap-2 text-white text-[15px] font-extrabold mt-5 transition-opacity disabled:opacity-60"
-                  style={{ backgroundColor: '#DC2626' }}
+                  className="w-full h-12 bg-indigo-600 text-white font-extrabold rounded-xl flex items-center justify-center gap-2 hover:bg-indigo-700 disabled:opacity-65 transition"
                 >
                   {submitting ? (
                     <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                   ) : (
                     <>
-                      <MdCheckCircle className="text-[18px]" />
-                      Submit KYC
+                      <MdCheckCircle className="text-lg" />
+                      {t('kyc.verifyDlBtn', 'Verify License Details')}
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {/* DigiLocker form */}
+            {selectedMethod === 'digilocker' && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm animate-fadeIn">
+                <div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-100">
+                  <MdDocumentScanner className="text-emerald-600 text-lg" />
+                  <span className="text-[13px] font-black uppercase tracking-wider text-slate-800">{t('kyc.digilockerIntegration', 'DigiLocker Integration')}</span>
+                </div>
+
+                <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-emerald-50/50 border border-emerald-100">
+                  <MdInfoOutline className="text-emerald-600 text-lg shrink-0 mt-0.5" />
+                  <p className="text-[11px] font-semibold text-emerald-800 leading-relaxed">
+                    {t('kyc.digilockerNotice', 'Provide your DigiLocker Document reference ID to automatically sync and verify your Driving License.')}
+                  </p>
+                </div>
+
+                {/* Document ID */}
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">{t('kyc.digilockerDocId', 'DigiLocker Document ID')}</label>
+                  <input
+                    type="text"
+                    name="documentId"
+                    value={digilockerData.documentId}
+                    onChange={handleDigilockerChange}
+                    placeholder={t('kyc.digilockerDocPlaceholder', 'Enter DigiLocker DL Document ID')}
+                    className="w-full h-11 border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                {submitError && (
+                  <div className="rounded-xl px-3.5 py-3 bg-red-50 border border-red-100 text-xs font-bold text-red-600">
+                    {submitError}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => handleSubmit('digilocker')}
+                  disabled={submitting}
+                  className="w-full h-12 bg-emerald-600 text-white font-extrabold rounded-xl flex items-center justify-center gap-2 hover:bg-emerald-700 disabled:opacity-65 transition"
+                >
+                  {submitting ? (
+                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <>
+                      <MdCheckCircle className="text-lg" />
+                      {t('kyc.verifyDigilockerBtn', 'Verify and Link DigiLocker')}
                     </>
                   )}
                 </button>
               </div>
             )}
           </div>
-
-          {/* Next button for step 3 shown outside only if needed; step 1/2 handled internally */}
-          {step === 2 && !otpVerified && (
-            <button
-              type="button"
-              onClick={() => setStep(3)}
-              disabled
-              className="w-full h-[52px] rounded-[14px] flex items-center justify-center gap-2 font-extrabold text-[15px] transition-opacity opacity-40"
-              style={{ border: '1.5px solid rgba(220,38,38,0.3)', color: '#DC2626' }}
-            >
-              Next
-              <MdArrowForward className="text-[18px]" />
-            </button>
-          )}
-
-          <div className="h-8" />
-        </div>
-      )}
-    </div>
+        )}
+      </div>
     </>
   );
 }

@@ -1,0 +1,1051 @@
+// backend/services/admin.service.js
+import mongoose from "mongoose";
+import crypto from "crypto";
+import UserToken from "../models/UserToken.js";
+import User from "../models/User.js";
+import Booking from "../models/Booking.js";
+import ParkingSpace from "../models/ParkingSpace.js";
+import seeder from "../scripts/seeder.js";
+import NotificationService from "./NotificationService.js";
+import DeviceToken from '../models/DeviceToken.js';
+import PartnerClient from '../models/PartnerClient.js';
+import { sendParkStatusMail } from "../config/mail.config.js";
+import SystemConfig from "../models/SystemConfig.js";
+import axios from "axios";
+import { calculateCancellationBreakdown } from "./revenue.service.js";
+import { applyRefundToBooking } from "../helpers/applyRefund.helper.js";
+
+const hashSecret = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
+
+export const sendPushNotification = async (body) => {
+  const {
+    title,
+    body: messageBody,
+    userId,
+    username,
+    fullName,
+    email,
+    userIds,
+    deviceToken,
+    allUsers
+  } = body || {};
+
+  if (!title || !messageBody) {
+    const err = new Error("Missing title or body");
+    err.status = 400;
+    throw err;
+  }
+
+  let tokens = [];
+
+  const getTokensByUserId = async (id) => {
+    const docs = await UserToken.find({ userId: id }).select("token -_id");
+    return docs.map(d => d.token);
+  };
+
+  if (allUsers) {
+    const docs = await UserToken.find({}).select("token -_id");
+    tokens = docs.map(d => d.token);
+  } else if (deviceToken) {
+    tokens = [deviceToken];
+  } else if (userId) {
+    tokens = await getTokensByUserId(userId);
+  } else if (username) {
+    const user = await User.findOne({ name: username });
+    if (!user) {
+      const err = new Error("User not found");
+      err.status = 404;
+      throw err;
+    }
+    tokens = await getTokensByUserId(user._id);
+  } else if (fullName) {
+    const user = await User.findOne({ "kycData.fullName": fullName });
+    if (!user) {
+      const err = new Error("User not found");
+      err.status = 404;
+      throw err;
+    }
+    tokens = await getTokensByUserId(user._id);
+  } else if (email) {
+    const user = await User.findOne({ email });
+    if (!user) {
+      const err = new Error("User not found");
+      err.status = 404;
+      throw err;
+    }
+    tokens = await getTokensByUserId(user._id);
+  } else if (Array.isArray(userIds) && userIds.length > 0) {
+    const docs = await UserToken.find({ userId: { $in: userIds } }).select("token -_id");
+    tokens = docs.map(d => d.token);
+  } else {
+    const err = new Error("No target specified");
+    err.status = 400;
+    throw err;
+  }
+
+  if (tokens.length === 0) {
+    const err = new Error("No tokens found for target");
+    err.status = 404;
+    throw err;
+  }
+
+  let response;
+  if (tokens.length === 1) {
+    response = await NotificationService.sendToDevice(tokens[0], title, messageBody);
+  } else {
+    response = await NotificationService.sendToMultiple(tokens, title, messageBody);
+  }
+
+  return {
+    tokensSent: tokens.length,
+    response
+  };
+};
+
+export const saveFcmToken = async (body, ip) => {
+  const { fcmToken, userId, deviceInfo } = body || {};
+
+  console.log('[save-token-basic] payload:', {
+    hasFcmToken: !!fcmToken,
+    userId: userId ?? null,
+    deviceInfo,
+    ip,
+    ts: new Date().toISOString(),
+  });
+
+  if (!fcmToken) {
+    const err = new Error('fcmToken is required');
+    err.status = 400;
+    throw err;
+  }
+
+  const update = {
+    $set: {
+      lastSeen: new Date(),
+      deviceInfo: deviceInfo ?? null,
+    },
+    $setOnInsert: {
+      createdAt: new Date(),
+    },
+  };
+
+  if (userId) {
+    update.$set.userId = userId;
+  }
+
+  const opts = { upsert: true, new: true, setDefaultsOnInsert: true };
+  const doc = await DeviceToken.findOneAndUpdate({ token: fcmToken }, update, opts).exec();
+
+  return {
+    message: 'Token saved (basic)',
+    token: { id: doc._id, userId: doc.userId ?? null, token: doc.token },
+  };
+};
+
+export const saveAndroidDeviceToken = async (body, ip) => {
+  const { fcmToken, deviceInfo } = body || {};
+
+  console.log('[android-basic-save] payload:', {
+    hasFcmToken: !!fcmToken,
+    deviceInfo,
+    ip,
+    ts: new Date().toISOString(),
+  });
+
+  if (!fcmToken) {
+    const err = new Error('fcmToken is required');
+    err.status = 400;
+    throw err;
+  }
+
+  const filter = { token: fcmToken };
+  const update = {
+    $set: { lastSeen: new Date(), deviceInfo: deviceInfo ?? null },
+    $setOnInsert: { createdAt: new Date(), userId: null },
+  };
+  const opts = { upsert: true, new: true, setDefaultsOnInsert: true };
+
+  const doc = await DeviceToken.findOneAndUpdate(filter, update, opts).exec();
+
+  return {
+    message: 'Token recorded (android-basic-save)',
+    token: { id: doc._id, userId: doc.userId ?? null, token: doc.token },
+  };
+};
+
+export const debugDeviceTokens = async (query) => {
+  const limit = Math.min(parseInt(query.limit || '200', 10), 2000);
+  const docs = await DeviceToken.find({}, { userId: 1, token: 1, deviceInfo: 1, lastSeen: 1 })
+    .sort({ lastSeen: -1 })
+    .limit(limit)
+    .lean()
+    .exec();
+  return { count: docs.length, tokens: docs };
+};
+
+export const executeSeeder = async () => {
+  console.log("Seeding started...");
+  await seeder();
+  return { message: "Seeded Successfully" };
+};
+
+export const getAllUsers = async () => {
+  const users = await User.find();
+  return { users };
+};
+
+export const getSettings = async () => {
+  let config = await SystemConfig.findOne();
+  if (!config) {
+    config = await SystemConfig.create({});
+  }
+  return { config };
+};
+
+export const updateSettings = async (body) => {
+  const { globalWalkInReservePercent, globalWalkInReserveMinSlots } = body || {};
+  let config = await SystemConfig.findOne();
+  if (!config) {
+    config = new SystemConfig();
+  }
+  if (globalWalkInReservePercent !== undefined) config.globalWalkInReservePercent = Number(globalWalkInReservePercent);
+  if (globalWalkInReserveMinSlots !== undefined) config.globalWalkInReserveMinSlots = Number(globalWalkInReserveMinSlots);
+  
+  await config.save();
+  return { config, message: "Settings updated successfully" };
+};
+
+export const getUsersPaginated = async (queryReq) => {
+  let {
+    isVerified,
+    kycStatus,
+    isCaptain,
+    state,
+    city,
+    region,
+    search,
+    page = 1,
+    limit = 20,
+  } = queryReq || {};
+
+  page = Number(page) || 1;
+  limit = Number(limit) || 20;
+
+  const query = {
+    isSuperAdmin: { $ne: true }
+  };
+
+  if (isVerified !== undefined) {
+    query.isVerified = isVerified === "true";
+  }
+
+  if (isCaptain !== undefined) {
+    query.isCaptain = isCaptain === "true";
+  }
+
+  if (kycStatus) {
+    query.kycStatus = kycStatus;
+  }
+
+  if (region) {
+    query.region = region;
+  }
+
+  if (state) {
+    query["kycData.state"] = {
+      $regex: state.trim(),
+      $options: "i",
+    };
+  }
+
+  if (city) {
+    query["kycData.city"] = {
+      $regex: city.trim(),
+      $options: "i",
+    };
+  }
+
+  if (search) {
+    const searchRegex = new RegExp(search.trim(), "i");
+
+    query.$or = [
+      { name: searchRegex },
+      { email: searchRegex },
+      { phone: searchRegex },
+    ];
+  }
+
+  const skip = (page - 1) * limit;
+
+  const [users, total] = await Promise.all([
+    User.find(query)
+      .select("-password")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit),
+
+    User.countDocuments(query),
+  ]);
+
+  return {
+    users,
+    total,
+    page,
+    pages: Math.ceil(total / limit),
+  };
+};
+
+export const getLocationsStats = async () => {
+  const locations = await User.aggregate([
+    {
+      $project: {
+        state: { $ifNull: ["$kycData.state", ""] },
+        city: { $ifNull: ["$kycData.city", ""] }
+      }
+    },
+    {
+      $match: {
+        state: { $ne: "" },
+        city: { $ne: "" }
+      }
+    },
+    {
+      $group: {
+        _id: "$state",
+        cities: { $addToSet: "$city" }
+      }
+    },
+    {
+      $project: {
+        _id: 0,
+        state: "$_id",
+        cities: 1
+      }
+    },
+    { $sort: { state: 1 } }
+  ]);
+
+  console.log('Locations:', locations);
+  return { locations };
+};
+
+export const getDashboardStatistics = async () => {
+  const now = new Date();
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+  const totalUsers = await User.countDocuments({ isCaptain: false });
+  const totalCaptains = await User.countDocuments({ isCaptain: true });
+  const verifiedUsers = await User.countDocuments({ isVerified: true });
+
+  const totalBookings = await Booking.countDocuments();
+  const activeBookings = await Booking.countDocuments({
+    status: { $in: ["confirmed", "pending", "accepted"] },
+  });
+  const monthlyBookings = await Booking.countDocuments({
+    createdAt: { $gte: startOfMonth },
+  });
+
+  const revenueData = await Booking.aggregate([
+    { $match: { status: "completed" } },
+    {
+      $group: {
+        _id: null,
+        total: { $sum: "$totalPrice" },
+      },
+    },
+  ]);
+  const revenue = revenueData[0]?.total || 0;
+
+  const monthlyRevenueData = await Booking.aggregate([
+    {
+      $match: {
+        status: "completed",
+        createdAt: { $gte: startOfMonth },
+      },
+    },
+    {
+      $group: {
+        _id: null,
+        total: { $sum: "$totalPrice" },
+      },
+    },
+  ]);
+  const monthlyRevenue = monthlyRevenueData[0]?.total || 0;
+
+  const totalSpaces = await ParkingSpace.countDocuments();
+  const occupiedSpaces = await ParkingSpace.countDocuments({
+    availableSpots: 0,
+  });
+
+  return {
+    totalUsers,
+    totalCaptains,
+    totalBookings,
+    monthlyBookings,
+    totalSpaces,
+    occupiedSpaces,
+    activeBookings,
+    revenue,
+    monthlyRevenue,
+    verifiedUsers,
+  };
+};
+
+export const updateUser = async ({ id, body }) => {
+  const user = await User.findByIdAndUpdate(id, body, { new: true, runValidators: true });
+  if (!user) {
+    const err = new Error("User not found");
+    err.status = 404;
+    throw err;
+  }
+  return { user };
+};
+
+export const setUserVerified = async ({ id, body }) => {
+  const { isVerified, kycStatus } = body || {};
+  const updateData = {};
+  if (isVerified !== undefined) updateData.isVerified = isVerified;
+  if (kycStatus) updateData.kycStatus = kycStatus;
+
+  const user = await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
+  if (!user) {
+    const err = new Error("User not found");
+    err.status = 404;
+    throw err;
+  }
+  return { user };
+};
+
+export const deleteUser = async (id) => {
+  const user = await User.findByIdAndDelete(id);
+  if (!user) {
+    const err = new Error("User not found");
+    err.status = 404;
+    throw err;
+  }
+  return { message: "User deleted successfully" };
+};
+
+export const deleteUsersBulk = async (ids) => {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    const err = new Error("Please provide an array of user IDs");
+    err.status = 400;
+    throw err;
+  }
+  const result = await User.deleteMany({ _id: { $in: ids } });
+  return { deletedCount: result.deletedCount };
+};
+
+export const getBookingsPaginated = async () => {
+  const bookings = await Booking.find()
+    .populate("user", "name email")
+    .populate("parkingSpace", "title address location pricePerHour");
+  return { bookings };
+};
+
+export const updateBooking = async ({ id, body }) => {
+  const booking = await Booking.findByIdAndUpdate(id, body, { new: true, runValidators: true });
+  if (!booking) {
+    const err = new Error("Booking not found");
+    err.status = 404;
+    throw err;
+  }
+  return { booking };
+};
+
+export const setBookingStatus = async ({ id, status }) => {
+  const booking = await Booking.findByIdAndUpdate(id, { status }, { new: true, runValidators: true });
+  if (!booking) {
+    const err = new Error("Booking not found");
+    err.status = 404;
+    throw err;
+  }
+  return { booking };
+};
+
+/**
+ * Admin-initiated refund ("Initiate Refund" button in the Payment
+ * Operations console). This used to be routed through setBookingStatus()
+ * above with `status: "refunded"` — but `Booking.status`'s enum doesn't
+ * include "refunded" (that's `Booking.paymentStatus`'s enum), so every
+ * admin refund attempt threw a Mongoose ValidationError and silently did
+ * nothing except crash. It also never called Razorpay, never wrote
+ * financialBreakdown, and never zeroed vendor earning — so even a
+ * successful call would have left the booking looking fully paid out
+ * everywhere in the superadmin reports.
+ *
+ * A super admin cancelling out from under the customer refunds in full,
+ * same as the seller-cancel path — the customer isn't at fault, so the
+ * buyer cancellation tiers don't apply (cancelledByRole: 'admin' forces
+ * 100% inside calculateCancellationBreakdown).
+ */
+export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
+  const booking = await Booking.findById(id);
+  if (!booking) {
+    const err = new Error("Booking not found");
+    err.status = 404;
+    throw err;
+  }
+  if (booking.paymentStatus === "refunded") {
+    const err = new Error("Booking is already refunded");
+    err.status = 400;
+    throw err;
+  }
+
+  const cancelBreakdown = await calculateCancellationBreakdown({
+    booking,
+    cancelledByRole: "admin",
+    cancellationTime: new Date(),
+    cancelReason: "admin_refund",
+  });
+  const refundAmount = cancelBreakdown.refundAmount;
+
+  let razorpayRefund = null;
+  let refundError = null;
+  try {
+    if (
+      booking.paymentMethod === "razorpay" &&
+      booking.paymentStatus === "paid" &&
+      booking.paymentId &&
+      refundAmount > 0
+    ) {
+      const response = await axios.post(
+        `https://api.razorpay.com/v1/payments/${booking.paymentId}/refund`,
+        { amount: Math.round(refundAmount * 100), speed: "optimum" },
+        {
+          auth: {
+            username: process.env.RAZORPAY_KEY_ID,
+            password: process.env.RAZORPAY_KEY_SECRET,
+          },
+        }
+      );
+      razorpayRefund = response.data;
+    }
+  } catch (err) {
+    refundError = err?.response?.data || err.message;
+    console.error("[Admin Refund] razorpay error (refund still recorded as pending):", refundError);
+  }
+
+  applyRefundToBooking({
+    booking,
+    refundAmount,
+    refundPercent: cancelBreakdown.refundPercent,
+    reason: "admin_refund",
+    message: adminRemark || "Administrative refund via Enterprise Console",
+    razorpayRefundId: razorpayRefund?.id || null,
+    status: razorpayRefund
+      ? (razorpayRefund.status === "processed" ? "processed" : "pending")
+      : (refundAmount > 0 ? "pending" : "not_applicable"),
+    processedAt: razorpayRefund ? new Date() : null,
+    refundedBy,
+    cancelBreakdown,
+  });
+
+  booking.status = "cancelled";
+  booking.cancelledAt = booking.cancelledAt || new Date();
+  booking.cancelReason = "admin_refund";
+
+  if (razorpayRefund && razorpayRefund.status === "processed") {
+    booking.paymentStatus = "refunded";
+  } else if (booking.paymentMethod !== "razorpay" && refundAmount > 0) {
+    // Cash/FASTag has no gateway webhook to later confirm the refund —
+    // the admin's action here IS the confirmation.
+    booking.paymentStatus = "refunded";
+  }
+
+  await booking.save();
+
+  return {
+    booking,
+    refundAmount,
+    refundPercent: cancelBreakdown.refundPercent,
+    refundError,
+  };
+};
+
+export const deleteBooking = async (id) => {
+  const booking = await Booking.findByIdAndDelete(id);
+  if (!booking) {
+    const err = new Error("Booking not found");
+    err.status = 404;
+    throw err;
+  }
+  return { message: "Booking deleted successfully" };
+};
+
+export const deleteBookingsBulk = async (ids) => {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    const err = new Error("Please provide an array of booking IDs");
+    err.status = 400;
+    throw err;
+  }
+  const result = await Booking.deleteMany({ _id: { $in: ids } });
+  return { deletedCount: result.deletedCount };
+};
+
+export const getParkingSpacesPaginated = async () => {
+  const spaces = await ParkingSpace.find()
+    .populate("owner", "name email")
+    .lean();
+  return { spaces };
+};
+
+export const updateParkingSpace = async ({ id, body }) => {
+  const updateData = body || {};
+
+  console.log("🔧 Admin updating parking:", id);
+  console.log("📦 Incoming updateData:", updateData);
+
+  const existingSpace = await ParkingSpace.findById(id).populate("owner");
+
+  if (!existingSpace) {
+    console.log("❌ Parking not found");
+    const err = new Error("Parking space not found");
+    err.status = 404;
+    throw err;
+  }
+
+  const oldStatus = existingSpace.status;
+  console.log("📌 Old Status:", oldStatus);
+
+  const space = await ParkingSpace.findByIdAndUpdate(
+    id,
+    updateData,
+    { new: true, runValidators: true }
+  ).populate("owner");
+
+  const newStatus = space.status;
+  console.log("📌 New Status:", newStatus);
+
+  if (oldStatus !== newStatus) {
+    console.log("🚀 Status changed → triggering notification + email");
+
+    const owner = space.owner;
+
+    console.log("👤 Owner:", {
+      id: owner._id,
+      email: owner.email,
+      name: owner.name,
+    });
+
+    const tokensDoc = await UserToken.find({ userId: owner._id });
+    const tokens = tokensDoc.map(t => t.token);
+
+    console.log("📱 Tokens found:", tokens.length);
+
+    let title = "";
+    let messageBody = "";
+
+    if (newStatus === "submitted") {
+      title = " Park Submitted Successfully";
+      messageBody = "Your parking is submitted. You can now start parking services.";
+    }
+
+    if (newStatus === "approved") {
+      title = " Park Approved";
+      messageBody = "Your parking is now live and visible to users.";
+    }
+
+    if (newStatus === "rejected") {
+      title = " Park Rejected";
+      messageBody = "Your parking submission was rejected. Please review and update.";
+    }
+
+    if (newStatus === "active") {
+      title = " Park is Now Active";
+      messageBody = "Your parking is now active and users can start booking.";
+    }
+
+    if (newStatus === "inactive") {
+      title = " Park is Now In-Active";
+      messageBody = "Your parking is now in-active.";
+    }
+
+    if (tokens.length > 0 && title) {
+      try {
+        console.log("📤 Sending push notification...");
+        
+        const response = await NotificationService.sendToMultiple(
+          tokens,
+          title,
+          messageBody,
+          {
+            type: "PARK_STATUS_UPDATE",
+            parkId: space._id.toString(),
+            status: newStatus,
+          }
+        );
+
+        console.log("📊 FULL Firebase Response:", JSON.stringify(response, null, 2));
+
+      } catch (err) {
+        console.error("❌ Notification failed:", err.message);
+      }
+    } else {
+      console.log("⚠️ No tokens or title missing → notification skipped");
+    }
+
+    if (title) {
+      try {
+        console.log("📧 Sending email to:", owner.email);
+
+        await sendParkStatusMail({
+          email: owner.email,
+          name: owner.name,
+          parkName: space.title,
+          status: newStatus,
+        });
+
+        console.log("✅ Email sent successfully");
+
+      } catch (err) {
+        console.error("❌ Email failed:", err.message);
+      }
+    } else {
+      console.log("⚠️ Email skipped (no title)");
+    }
+
+  } else {
+    console.log("ℹ️ Status not changed → no notification/email");
+  }
+
+  return {
+    message: "Parking space updated successfully",
+    space,
+  };
+};
+
+export const setParkingSpaceStatus = async ({ id, status }) => {
+  const space = await ParkingSpace.findByIdAndUpdate(id, { status }, { new: true, runValidators: true });
+  if (!space) {
+    const err = new Error("Parking space not found");
+    err.status = 404;
+    throw err;
+  }
+  return { space };
+};
+
+export const deleteParkingSpace = async (id) => {
+  const space = await ParkingSpace.findByIdAndDelete(id);
+  if (!space) {
+    const err = new Error("Parking space not found");
+    err.status = 404;
+    throw err;
+  }
+  return { message: "Parking space deleted successfully" };
+};
+
+export const deleteParkingSpacesBulk = async (ids) => {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    const err = new Error("Please provide an array of parking space IDs");
+    err.status = 400;
+    throw err;
+  }
+  const result = await ParkingSpace.deleteMany({ _id: { $in: ids } });
+  return { deletedCount: result.deletedCount };
+};
+
+export const getDebugInfo = async () => {
+  const userCount = await User.countDocuments();
+  const bookingCount = await Booking.countDocuments();
+  const spaceCount = await ParkingSpace.countDocuments();
+  return {
+    users: userCount,
+    bookings: bookingCount,
+    parkingSpaces: spaceCount,
+    models: {
+      User: User.modelName,
+      Booking: Booking.modelName,
+      ParkingSpace: ParkingSpace.modelName
+    }
+  };
+};
+
+export const registerPartnerClient = async (body) => {
+  const { name, code, allowedIps = [], scopes = [] } = body || {};
+  if (!name || !code) {
+    const err = new Error('name and code are required');
+    err.status = 400;
+    throw err;
+  }
+
+  const normalizedCode = String(code).toLowerCase().trim();
+  const apiKey = `pk_${normalizedCode}_${crypto.randomBytes(16).toString('hex')}`;
+  const apiSecret = `ps_${crypto.randomBytes(24).toString('hex')}`;
+  const webhookSigningSecret = `pwh_${crypto.randomBytes(24).toString('hex')}`;
+
+  const partner = await PartnerClient.create({
+    name: String(name).trim(),
+    code: normalizedCode,
+    apiKeyHash: hashSecret(apiKey),
+    apiSecretHash: hashSecret(apiSecret),
+    webhookSigningSecret,
+    isActive: true,
+    allowedIps: Array.isArray(allowedIps) ? allowedIps : [],
+    scopes: Array.isArray(scopes) ? scopes : [],
+  });
+
+  return {
+    message: 'Partner client created',
+    partner: {
+      id: partner._id,
+      name: partner.name,
+      code: partner.code,
+      isActive: partner.isActive,
+      allowedIps: partner.allowedIps,
+      scopes: partner.scopes,
+    },
+    credentials: { apiKey, apiSecret, webhookSigningSecret },
+  };
+};
+
+export const getPartnerClients = async () => {
+  const partners = await PartnerClient.find().sort('-createdAt').lean();
+  return {
+    partners: partners.map((p) => ({
+      id: p._id,
+      name: p.name,
+      code: p.code,
+      isActive: p.isActive,
+      allowedIps: p.allowedIps || [],
+      scopes: p.scopes || [],
+      createdAt: p.createdAt,
+      updatedAt: p.updatedAt,
+    })),
+  };
+};
+
+export const updatePartnerClient = async ({ id, body }) => {
+  const { isActive, allowedIps, scopes, name } = body || {};
+  const update = {};
+  if (typeof isActive === 'boolean') update.isActive = isActive;
+  if (Array.isArray(allowedIps)) update.allowedIps = allowedIps;
+  if (Array.isArray(scopes)) update.scopes = scopes;
+  if (typeof name === 'string' && name.trim()) update.name = name.trim();
+
+  const partner = await PartnerClient.findByIdAndUpdate(id, { $set: update }, { new: true });
+  if (!partner) {
+    const err = new Error('Partner not found');
+    err.status = 404;
+    throw err;
+  }
+
+  return {
+    message: 'Partner updated',
+    partner: {
+      id: partner._id,
+      name: partner.name,
+      code: partner.code,
+      isActive: partner.isActive,
+      allowedIps: partner.allowedIps,
+      scopes: partner.scopes,
+    },
+  };
+};
+
+export const rotatePartnerClientSecret = async (id) => {
+  const partner = await PartnerClient.findById(id);
+  if (!partner) {
+    const err = new Error('Partner not found');
+    err.status = 404;
+    throw err;
+  }
+
+  const apiSecret = `ps_${crypto.randomBytes(24).toString('hex')}`;
+  const webhookSigningSecret = `pwh_${crypto.randomBytes(24).toString('hex')}`;
+
+  partner.apiSecretHash = hashSecret(apiSecret);
+  partner.webhookSigningSecret = webhookSigningSecret;
+  await partner.save();
+
+  return {
+    message: 'Partner secrets rotated',
+    credentials: { apiSecret, webhookSigningSecret },
+  };
+};
+
+export const requestUserDisable = async ({ id, body, user: reqUser }) => {
+  const { disableReason, disableHours } = body || {};
+
+  if (!disableReason) {
+    const err = new Error("Reason is required");
+    err.status = 400;
+    throw err;
+  }
+
+  if (!disableHours) {
+    const err = new Error("Time period required");
+    err.status = 400;
+    throw err;
+  }
+
+  console.log("user id:", id);
+
+  const user = await User.findById(id);
+
+  if (!user) {
+    const err = new Error("User not found");
+    err.status = 404;
+    throw err;
+  }
+
+  if (!reqUser.isAdmin) {
+    const err = new Error("Only admins can request disable");
+    err.status = 403;
+    throw err;
+  }
+
+  if (user.disableRequest?.status === "pending") {
+    const err = new Error("User request is already pending");
+    err.status = 400;
+    throw err;
+  }
+
+  user.disableRequest = {
+    status: "pending",
+    reason: disableReason,
+    requestedBy: reqUser._id,
+    requestedAt: new Date(),
+    disableHours: disableHours
+  };
+
+  await user.save();
+
+  return { message: "Request sent to super admin" };
+};
+
+export const getSuspiciousUsers = async () => {
+  const users = await User.find({
+    "disableRequest.status": "pending"
+  })
+    .select("-password")
+    .sort({ createdAt: -1 });
+
+  return {
+    message: "Fetched successfully",
+    users
+  };
+};
+
+export const approveUserDisable = async ({ id }) => {
+  const user = await User.findById(id);
+
+  if (!user || user.disableRequest?.status !== "pending") {
+    const err = new Error("No pending request");
+    err.status = 400;
+    throw err;
+  }
+
+  const now = new Date();
+
+  user.isActive = false;
+  user.disabledAt = now;
+  user.disableReason = user.disableRequest.reason;
+
+  if (user.disableRequest.disableHours) {
+    const until = new Date(now);
+    until.setHours(until.getHours() + user.disableRequest.disableHours);
+    user.disabledUntil = until;
+  }
+
+  user.disableRequest.status = "approved";
+
+  await user.save();
+  console.log("Saved user:", {
+    isActive: user.isActive,
+    disabledAt: user.disabledAt,
+    disabledUntil: user.disabledUntil
+  });
+
+  return {
+    message: "User disabled successfully",
+    disabledAt: user.disabledAt,
+    disabledUntil: user.disabledUntil
+  };
+};
+
+export const rejectUserDisable = async ({ id }) => {
+  const user = await User.findById(id);
+
+  if (!user || user.disableRequest?.status !== "pending") {
+    const err = new Error("No pending request");
+    err.status = 400;
+    throw err;
+  }
+
+  user.disableRequest.status = "rejected";
+
+  await user.save();
+
+  return { message: "Request rejected" };
+};
+
+export const getCaptainApplications = async ({ query, user }) => {
+  if (!user.isSuperAdmin) {
+    const err = new Error("Only super admin allowed");
+    err.status = 403;
+    throw err;
+  }
+
+  const { search } = query || {};
+  const findQuery = {
+    isCaptain: true
+  };
+
+  if (search) {
+    const regex = new RegExp(search.trim(), "i");
+
+    findQuery.$or = [
+      { name: regex },
+      { email: regex },
+      { phone: regex }
+    ];
+  }
+
+  const captains = await User.find(findQuery)
+    .select("-password")
+    .sort({ createdAt: -1 });
+
+  return {
+    count: captains.length,
+    captains
+  };
+};
+
+export const getAdminUsers = async ({ query, user }) => {
+  if (!user.isSuperAdmin) {
+    const err = new Error("Only super admin allowed");
+    err.status = 403;
+    throw err;
+  }
+
+  let { page = 1, limit = 10 } = query || {};
+
+  page = Number(page);
+  limit = Number(limit);
+
+  const skip = (page - 1) * limit;
+
+  const [admins, total] = await Promise.all([
+    User.find({
+      isAdmin: true,
+      isSuperAdmin: { $ne: true }
+    })
+      .select("-password")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit),
+
+    User.countDocuments({
+      isAdmin: true,
+      isSuperAdmin: false
+    })
+  ]);
+
+  return {
+    admins,
+    total,
+    page,
+    pages: Math.ceil(total / limit)
+  };
+};

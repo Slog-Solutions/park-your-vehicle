@@ -6,7 +6,7 @@ const MONGO = process.env.MONGO_URI || 'mongodb://localhost:27017/yourdb';
 
 (async () => {
   try {
-    await mongoose.connect(MONGO, { useNewUrlParser: true, useUnifiedTopology: true });
+    await mongoose.connect(MONGO);
     console.log('Connected to MongoDB');
 
     const spaces = await ParkingSpace.find({});

@@ -44,13 +44,13 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   const SOCKET_URL =
     import.meta.env.VITE_SOCKET_URL ||
     import.meta.env.VITE_BASE_URL ||
-    'http://localhost:5000';
+    (typeof window !== 'undefined' ? window.location.origin : '');
 
   const socket = useMemo(() => {
     return io(SOCKET_URL, {
       path: '/socket.io',
       withCredentials: true,
-      transports: ['websocket'],
+      transports: ['websocket', 'polling'],
       autoConnect: true,
     });
   }, [SOCKET_URL]);

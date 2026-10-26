@@ -16,7 +16,7 @@
  */
 
 import express from 'express';
-import { protect, adminOnly } from '../middleware/auth.js';
+import { protect, optionalAuth, adminOnly } from '../middlewares/auth.js';
 import {
   getCategories,
   getBillersByService,
@@ -40,31 +40,28 @@ const router = express.Router();
 // app.use('/api/bbps/webhook', express.raw({ type: 'application/json' }));
 router.post('/webhook', bbpsWebhook);
 
-// All routes below require authentication
-router.use(protect);
+// ── Category & Biller (public/optional auth) ─────────────────────────────────
+router.get('/categories', optionalAuth, getCategories);
+router.get('/billers/:service', optionalAuth, getBillersByService);
+router.get('/biller/:opid', optionalAuth, getBillerById);
 
-// ── Category & Biller (read from DB) ─────────────────────────────────────────
-router.get('/categories', getCategories);
-router.get('/billers/:service', getBillersByService);
-router.get('/biller/:opid', getBillerById);
+// ── Bill Fetch (optional auth) ────────────────────────────────────────────────
+router.post('/bill-fetch', optionalAuth, billFetch);
 
-// ── Bill Fetch (optional) ─────────────────────────────────────────────────────
-router.post('/bill-fetch', billFetch);
+// ── Razorpay Checkout Flow (optional auth — no login required) ────────────────
+router.post('/initiate-payment', optionalAuth, initiatePayment);
+router.post('/verify-and-pay', optionalAuth, verifyAndPay);
 
-// ── Razorpay Checkout Flow ────────────────────────────────────────────────────
-router.post('/initiate-payment', initiatePayment);
-router.post('/verify-and-pay', verifyAndPay);
-
-// ── QR Code Flow ──────────────────────────────────────────────────────────────
-router.post('/create-qr', createBbpsQR);
+// ── QR Code Flow (optional auth — no login required) ──────────────────────────
+router.post('/create-qr', optionalAuth, createBbpsQR);
 
 // ── Status & History ──────────────────────────────────────────────────────────
-router.get('/transaction/:order_id', getTransactionStatus);
-router.get('/my-transactions', getMyTransactions);
+router.get('/transaction/:order_id', optionalAuth, getTransactionStatus);
+router.get('/my-transactions', protect, getMyTransactions);
 
 // ── Admin ─────────────────────────────────────────────────────────────────────
-router.post('/admin/sync-categories', adminOnly, adminSyncCategories);
-router.post('/admin/sync-billers', adminOnly, adminSyncBillers);
-router.post('/admin/sync-details', adminOnly, adminSyncBillerDetails);
+router.post('/admin/sync-categories', protect, adminOnly, adminSyncCategories);
+router.post('/admin/sync-billers', protect, adminOnly, adminSyncBillers);
+router.post('/admin/sync-details', protect, adminOnly, adminSyncBillerDetails);
 
 export default router;

@@ -1,55 +1,114 @@
-# name: Deploy to EC2
-
-# on:
-#   push:
-#     branches:
-#       - prod
-
-# jobs:
-#   deploy:
-#     runs-on: ubuntu-latest
-
-#     steps:
-#       - name: Deploy via SSH
-#         uses: appleboy/ssh-action@v1.0.3
-#         with:
-#           host: ${{ secrets.EC2_HOST }}
-#           username: ${{ secrets.EC2_USER }}
-#           key: ${{ secrets.EC2_SSH_KEY }}
-#           script: |
-#             cd ~/test_park
-#             git pull origin prod
-#             ./deploy.sh
-
-name: Deploy to EC2
+name: Deploy to Prod (EC2)
 
 on:
   push:
     branches:
       - prod
-
   workflow_dispatch:
+
+# Prod deploys queue, they do not cancel — cancelling mid-deploy on a
+# single instance risks leaving a half-built image or a partially applied
+# `docker compose up` in an inconsistent state. Waiting is the safer
+# failure mode here (matches the dev pipeline's philosophy, just with
+# cancel-in-progress flipped: dev has no real users to keep waiting).
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-
     steps:
-      - name: 🚀 Deploy via SSH
+      - name: Preflight — is the EC2 instance even reachable?
+        # A bare "dial tcp ***:*** i/o timeout" from the SSH step tells you
+        # NOTHING about why — could be the instance stopped, sshd crashed, a
+        # security-group rule is blocking this port, or the host/port secret
+        # changed. This step isolates that: pure TCP reachability, no
+        # SSH/auth involved, with retries so a momentary blip doesn't fail
+        # the whole deploy.
+        run: |
+          HOST="${{ secrets.PROD_EC2_HOST }}"
+          PORT="${{ secrets.PROD_EC2_PORT || 22 }}"
+          echo "Checking TCP reachability to the EC2 instance on port $PORT..."
+          for i in 1 2 3 4 5 6; do
+            if timeout 10 bash -c "echo > /dev/tcp/$HOST/$PORT" 2>/dev/null; then
+              echo "✅ Port $PORT is open (attempt $i/6)."
+              exit 0
+            fi
+            echo "Attempt $i/6: no TCP connection yet."
+            [ "$i" -lt 6 ] && sleep 10
+          done
+          echo "::error::Could not open a TCP connection to the EC2 instance on port $PORT after 6 attempts over 60s."
+          echo "This is a NETWORK-level failure, not an SSH auth problem — the SSH step never even ran. Check, in order:"
+          echo "  1. Is the instance actually running? (EC2 console)"
+          echo "  2. Is sshd running on it? ('systemctl status ssh' if you can reach it another way, e.g. EC2 Instance Connect)"
+          echo "  3. Does the security group allow inbound $PORT from 0.0.0.0/0 (or at least GitHub's runner IP ranges)?"
+          echo "  4. Did the PROD_EC2_HOST or PROD_EC2_PORT secret change? (an Elastic IP survives a reboot; a plain public IP does not)"
+          exit 1
+
+      - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
+          host: ${{ secrets.PROD_EC2_HOST }}
+          username: ${{ secrets.PROD_EC2_USER }}
+          key: ${{ secrets.PROD_EC2_SSH_KEY }}
+          port: ${{ secrets.PROD_EC2_PORT || 22 }}
+          # Preflight above already proved the port is open, so a short dial
+          # timeout here is fine — this no longer needs to absorb "is the
+          # instance up at all" uncertainty. The remote script itself
+          # (git pull + full docker build) is the slow part, so that
+          # timeout stays generous.
+          timeout: 30s
+          command_timeout: 20m
           script: |
-            cd ~/test_park
+            set -e
+            cd ${{ secrets.PROD_EC2_DEPLOY_PATH }}
 
+            # Full hard reset, intentional: the box's checkout always
+            # mirrors origin/prod exactly. This DISCARDS any manual edit
+            # ever made directly on the box to a tracked file — don't
+            # hand-edit anything here, change it in git instead.
             echo "📥 Updating code..."
             git fetch origin
             git reset --hard origin/prod
 
-            echo "🚀 Running deploy script..."
-            chmod +x deploy.sh
-            ./deploy.sh
+            echo "🚀 Building and starting containers..."
+            chmod +x deploy-prod.sh
+            ./deploy-prod.sh
 
             echo "✅ Deployment complete"
+        id: ssh_deploy
+        continue-on-error: true
+
+      - name: Retry once if the SSH step failed
+        # One retry only, and only here (not the preflight) — if we got past
+        # preflight but THIS still failed, it's more likely an SSH-handshake
+        # hiccup than a hard outage, and is worth one automatic second
+        # attempt before making a human look at it.
+        if: steps.ssh_deploy.outcome == 'failure'
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.PROD_EC2_HOST }}
+          username: ${{ secrets.PROD_EC2_USER }}
+          key: ${{ secrets.PROD_EC2_SSH_KEY }}
+          port: ${{ secrets.PROD_EC2_PORT || 22 }}
+          timeout: 30s
+          command_timeout: 20m
+          script: |
+            set -e
+            cd ${{ secrets.PROD_EC2_DEPLOY_PATH }}
+            echo "📥 Updating code (retry)..."
+            git fetch origin
+            git reset --hard origin/prod
+            echo "🚀 Building and starting containers (retry)..."
+            chmod +x deploy-prod.sh
+            ./deploy-prod.sh
+            echo "✅ Deployment complete (retry)"
+
+      - name: Fail the job if both attempts failed
+        # ssh-action's continue-on-error means a failed retry would
+        # otherwise report this whole job as green — silently.
+        if: steps.ssh_deploy.outcome == 'failure' && failure() == false
+        run: |
+          echo "::error::Both deploy attempts failed. Check the SSH step logs above."
+          exit 1

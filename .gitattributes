@@ -1,0 +1,17 @@
+# Line endings.
+#
+# The repository is already all-LF; this pins the files where a CRLF would be
+# actively fatal rather than merely untidy, so an editor or a git config on a
+# Windows machine cannot introduce one:
+#
+#   *.sh       -> "/usr/bin/env: 'bash\r': No such file or directory" on the EC2
+#   *.service  -> systemd silently ignores the unit
+#   *.conf     -> nginx -t fails inside the image build
+#
+# Deliberately NOT "* text=auto eol=lf": that would change checkout behaviour
+# for every file on every Windows machine, which is not this change's business.
+
+*.sh        text eol=lf
+*.service   text eol=lf
+*.conf      text eol=lf
+Dockerfile  text eol=lf

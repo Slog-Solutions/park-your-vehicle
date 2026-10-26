@@ -1,6 +1,21 @@
 // backend/models/ParkingSpace.js
 import mongoose from "mongoose";
 
+// Human-facing unique ID (e.g. "PYV-7F3K9A") — distinct from Mongo's _id, meant to be
+// short enough to read over a call and type into search. Crockford-safe alphabet:
+// no 0/O or 1/I, so a misread character is never ambiguous between two symbols.
+const PARKING_ID_PREFIX = "PYV-";
+const PARKING_ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const PARKING_ID_LENGTH = 6;
+
+export function generateParkingId() {
+  let code = "";
+  for (let i = 0; i < PARKING_ID_LENGTH; i++) {
+    code += PARKING_ID_ALPHABET.charAt(Math.floor(Math.random() * PARKING_ID_ALPHABET.length));
+  }
+  return `${PARKING_ID_PREFIX}${code}`;
+}
+
 const parkingSpaceSchema = new mongoose.Schema({
   owner: {
     type: mongoose.Schema.Types.ObjectId,
@@ -10,9 +25,28 @@ const parkingSpaceSchema = new mongoose.Schema({
   approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'ParkFinderSecondUser' },
   approvedAt: { type: Date },
 
+  // sparse: existing documents don't have this yet (backfilled by
+  // scripts/backfillParkingId.js) — a plain unique index would fail to build
+  // the moment more than one document has the field missing.
+  parkingId: {
+    type: String,
+    unique: true,
+    sparse: true,
+    immutable: true,
+  },
+
   title: {
     type: String,
     required: true,
+  },
+  // Slot assignment once a layout is published:
+  //   none   = no physical slots (count-based only, the original behaviour)
+  //   manual = buyer may pick a slot (auto-assigned if they don't)
+  //   auto   = system always assigns
+  slotMode: {
+    type: String,
+    enum: ['none', 'manual', 'auto'],
+    default: 'none',
   },
   // per-space online & soft-delete fields
   isOnline: {
@@ -64,6 +98,12 @@ const parkingSpaceSchema = new mongoose.Schema({
     required: true,
     default: 1
   },
+  walkInReservePercent: {
+    type: Number,
+    default: null, // null means it falls back to global SystemConfig
+    min: 0,
+    max: 100
+  },
   vehicleSpots: {
   twoWheeler: { type: Number, default: 0 },
   fourWheeler: { type: Number, default: 0 },
@@ -75,13 +115,7 @@ availableVehicleSpots: {
   fourWheeler: { type: Number, default: 0 },
   heavyWheeler: { type: Number, default: 0 }
 },
-  priceParking: {
-    type: Number,
-  },
-  pricePerHour: {
-    type: Number,
-    // required: true,
-  },
+
   lateFeePerHour:{
     type:Number,
     default:0
@@ -206,11 +240,11 @@ pricingOverrides: [
     index: true,
   },
 
-  // Parking Type: government or private
+  // Parking Type: government, private, or home
   // Default: private
   parkingType: {
     type: String,
-    enum: ['government', 'private'],
+    enum: ['government', 'private', 'home'],
     default: 'private',
     index: true,
   },
@@ -314,15 +348,31 @@ slotOverrides: [
   toObject: { virtuals: true },
 });
 
-parkingSpaceSchema.index({ location: "2dsphere" });
+parkingSpaceSchema.pre("validate", async function (next) {
+  if (this.parkingId) return next();
 
-// Virtual: discountedPrice based on pricePerHour and discount
-parkingSpaceSchema.virtual('discountedPrice').get(function() {
-  const price = Number(this.pricePerHour || 0);
-  const discount = Number(this.discount || 0);
-  const dp = price * (1 - discount / 100);
-  return Number(dp.toFixed(2));
+  // Astronomically unlikely to ever loop (32^6 ≈ 1.07B combinations against a
+  // collection that will never be remotely that large), but a cheap collision
+  // check here means a duplicate never reaches the DB's unique index at all.
+  // If every attempt somehow collided, .save() still fails safely on the
+  // unique index below instead of silently storing a duplicate.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidate = generateParkingId();
+    // eslint-disable-next-line no-await-in-loop
+    const exists = await this.constructor.exists({ parkingId: candidate });
+    if (!exists) {
+      this.parkingId = candidate;
+      break;
+    }
+  }
+  next();
 });
+
+parkingSpaceSchema.index({ location: "2dsphere" });
+parkingSpaceSchema.index({ isDeleted: 1, isOnline: 1, status: 1, createdAt: -1 });
+parkingSpaceSchema.index({ registrationType: 1, startDateTime: 1, endDateTime: 1 });
+
+
 
 parkingSpaceSchema.pre("save", function (next) {
   if (this.address?.zipCode) {

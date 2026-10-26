@@ -4,12 +4,16 @@
 
 @layer base {
   body {
-    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Quicksand', ui-sans-serif, sans-serif;
     letter-spacing: -0.01em;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     @apply antialiased text-ink dark:text-white bg-paper dark:bg-ink selection:bg-brand-500 selection:text-white;
+  }
+
+  h1, h2 {
+    font-family: 'Poiret One', sans-serif;
   }
 }
 
@@ -104,6 +108,67 @@
   from { opacity: 0; transform: scale(0.95) translateY(8px); }
   to   { opacity: 1; transform: scale(1) translateY(0); }
 }
+
+/* ── Seller Front Animations ── */
+@keyframes seller-fade-up {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes seller-shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+@keyframes seller-float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
+}
+@keyframes seller-glow-pulse {
+  0%, 100% { box-shadow: 0 0 20px rgba(13,148,136,0.15); }
+  50%      { box-shadow: 0 0 35px rgba(13,148,136,0.30); }
+}
+@keyframes seller-counter {
+  from { opacity: 0; transform: scale(0.5); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.seller-anim-fade-up   { animation: seller-fade-up 0.6s ease-out both; }
+.seller-anim-delay-1   { animation-delay: 0.08s; }
+.seller-anim-delay-2   { animation-delay: 0.16s; }
+.seller-anim-delay-3   { animation-delay: 0.24s; }
+.seller-anim-delay-4   { animation-delay: 0.32s; }
+.seller-anim-delay-5   { animation-delay: 0.40s; }
+.seller-anim-delay-6   { animation-delay: 0.48s; }
+.seller-anim-delay-7   { animation-delay: 0.56s; }
+.seller-anim-delay-8   { animation-delay: 0.64s; }
+.seller-anim-float     { animation: seller-float 4s ease-in-out infinite; }
+.seller-anim-glow      { animation: seller-glow-pulse 3s ease-in-out infinite; }
+.seller-anim-counter   { animation: seller-counter 0.5s ease-out both; }
+.seller-shimmer-bg {
+  background: linear-gradient(90deg, transparent 30%, rgba(255,255,255,0.06) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: seller-shimmer 3s linear infinite;
+}
+
+/* Seller workspace visual system */
+.seller-grid {
+  background-image: linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px);
+  background-size: 36px 36px;
+  mask-image: linear-gradient(to bottom, black, transparent);
+}
+.seller-glass {
+  background: linear-gradient(145deg, rgba(255,255,255,.14), rgba(255,255,255,.045));
+  border: 1px solid rgba(255,255,255,.16);
+  backdrop-filter: blur(16px);
+}
+.seller-orbit { animation: seller-orbit 8s ease-in-out infinite; }
+@keyframes seller-orbit { 50% { transform: translate3d(-24px, 16px, 0) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) {
+  .seller-orbit, .seller-anim-float, .seller-anim-glow, .seller-shimmer-bg { animation: none; }
+}
+
+/* ------------------------------
+  Custom global tweaks (UX & focus)
+  ------------------------------ */
 
 header {
   transition: background-color .15s ease, border-color .15s ease;

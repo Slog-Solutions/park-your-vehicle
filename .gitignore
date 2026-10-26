@@ -27,3 +27,12 @@ Thumbs.db
 *.crdownload
 *.zip
 
+
+# Rendered IAM policies from deploy/aws/setup.sh (contain the AWS account id)
+deploy/aws/rendered-*.json
+
+# Load-test / production-readiness scratch (secrets, raw run output)
+tests/.env.loadtest
+docs/production-readiness/evidence/prod/
+docs/production-readiness/evidence/**/*.json
+.claude/

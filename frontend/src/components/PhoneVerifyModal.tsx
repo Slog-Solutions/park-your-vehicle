@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { authService } from '../services/auth.service';
 import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
+import { phoneSchema } from '../schemas';
 
 export default function PhoneVerifyModal({ open, onClose }: { open: boolean; onClose: ()=>void }) {
   const [step, setStep] = useState<'enter'|'code'>('enter');
@@ -22,8 +23,10 @@ export default function PhoneVerifyModal({ open, onClose }: { open: boolean; onC
   if (!open && !isVisible) return null;
 
   const sendOtp = async () => {
-    if (phone.length !== 10) {
-      toast.error('Please enter a valid 10-digit phone number');
+    const result = phoneSchema.safeParse(phone);
+    if (!result.success) {
+      const errMsg = result.error?.errors?.[0]?.message || result.error?.issues?.[0]?.message || 'Invalid phone number';
+      toast.error(errMsg);
       return;
     }
     
@@ -112,7 +115,7 @@ export default function PhoneVerifyModal({ open, onClose }: { open: boolean; onC
                   <button 
                     className="flex-1 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-500 to-purple-600 text-white font-medium hover:from-blue-600 hover:to-purple-700 transition-all duration-200 active:scale-95 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
                     onClick={sendOtp} 
-                    disabled={loading || phone.length !== 10}
+                    disabled={loading || !phoneSchema.safeParse(phone).success}
                   >
                     {loading ? (
                       <>

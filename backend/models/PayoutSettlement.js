@@ -48,9 +48,17 @@ const payoutSettlementSchema = new mongoose.Schema({
     required: true,
     index: true,
   },
+  // 'processing' added for the two-phase Payout Settlement flow (booking
+  // batches only): a payout run creates the settlement as 'processing' the
+  // instant it atomically claims its bookings — before the Excel is even
+  // generated — so the money is recorded as committed right away. A
+  // superadmin then explicitly confirms the bank transfer actually happened
+  // ('paid'), or cancels it ('cancelled') to release the claimed bookings
+  // back to unsettled. Existing 'single'/'weekly_bulk' settlements are
+  // unaffected — they still go straight to 'paid' the way they always have.
   status: {
     type: String,
-    enum: ['paid', 'pending', 'cancelled'],
+    enum: ['paid', 'pending', 'processing', 'cancelled'],
     default: 'paid',
     index: true,
   },
@@ -70,9 +78,16 @@ const payoutSettlementSchema = new mongoose.Schema({
     default: null,
     index: true,
   },
+  // 'booking_batch' = the new Payout Settlement flow (claims individual
+  // unsettled bookings by vendorNetEarning, not a re-derived percentage of
+  // period revenue — see payoutSettlement.service.js). 'legacy_cutover' =
+  // the one-time migration that marks all pre-go-live completed+paid
+  // bookings as already settled, so the first real payout run doesn't try
+  // to re-pay vendors for a history the old weekly-payout flow already
+  // covered.
   payoutType: {
     type: String,
-    enum: ['single', 'weekly_bulk'],
+    enum: ['single', 'weekly_bulk', 'booking_batch', 'legacy_cutover'],
     default: 'single',
   },
   note: {
@@ -95,11 +110,37 @@ const payoutSettlementSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
+  // ── Booking-batch-only fields (payoutType: 'booking_batch') ──────────
+  // The Asia/Kolkata midnight cutoff used for eligibility — bookings with
+  // createdAt >= this were never candidates for this batch, regardless of
+  // when the batch was actually processed or confirmed.
+  cutoffAt: { type: Date, default: null },
+  // Human-readable window the admin picked ('3d' | '7d' | 'all' | 'custom') —
+  // display-only, shown in the settlement history and the Excel batch-info
+  // sheet. Not used for any eligibility logic.
+  windowLabel: { type: String, default: null },
+  // Denormalized from the actual claimed Booking count at process time —
+  // avoids a Booking count query for every row of the settlement history
+  // list. The authoritative set is always `Booking.settlement.settlementId`.
+  bookingCount: { type: Number, default: 0 },
+  confirmedAt: { type: Date, default: null },
+  confirmedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'ParkFinderSecondUser',
+    default: null,
+  },
+  cancelledAt: { type: Date, default: null },
+  cancelledBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'ParkFinderSecondUser',
+    default: null,
+  },
 }, {
   timestamps: true,
 });
 
 payoutSettlementSchema.index({ seller: 1, periodStart: 1, periodEnd: 1, status: 1 });
+payoutSettlementSchema.index({ batchId: 1, status: 1 });
 
 export default mongoose.models.PayoutSettlement ||
   mongoose.model('PayoutSettlement', payoutSettlementSchema);

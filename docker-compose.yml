@@ -1,0 +1,84 @@
+# ╔═══════════════════════════════════════════════════════════════════╗
+# ║  docker-compose.yml — LOCAL DEVELOPMENT                          ║
+# ║                                                                   ║
+# ║  Usage:  docker compose up                                        ║
+# ║  Stops:  docker compose down                                      ║
+# ║                                                                   ║
+# ║  Services:                                                        ║
+# ║    backend  → http://localhost:5000  (hot reload via nodemon)    ║
+# ║    frontend → http://localhost:5173  (Vite dev server)           ║
+# ║    redis    → localhost:6379         (local Redis)               ║
+# ║                                                                   ║
+# ║  NOTE: frontend runs Vite dev server (not nginx) for HMR.        ║
+# ║        For production-like build, use docker-compose.prod.yml    ║
+# ╚═══════════════════════════════════════════════════════════════════╝
+
+services:
+
+  # ── Redis ──────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: parkfinder_redis_dev
+    ports:
+      - "6379:6379"                 # Expose to host for Redis tools (RedisInsight etc.)
+    volumes:
+      - redis_dev_data:/data         # Persist data across restarts
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # ── Backend ────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      target: dev-deps              # Includes devDependencies (nodemon for hot reload)
+    container_name: parkfinder_backend_dev
+    ports:
+      - "5000:5000"
+    env_file:
+      - ./backend/.env              # Loads your existing .env file
+    environment:
+      # Override Redis URL to point to the redis service above
+      REDIS_URL: redis://redis:6379
+      NODE_ENV: development
+    volumes:
+      # Mount source for hot reload — changes reflect instantly
+      - ./backend:/app
+      # Keep the container's node_modules (don't override with host's)
+      - /app/node_modules
+      - uploads_dev_data:/app/uploads
+    depends_on:
+      redis:
+        condition: service_healthy
+    # Use nodemon for hot reload in dev
+    command: npx nodemon index.js
+    restart: unless-stopped
+
+  # ── Frontend (Vite dev server — HMR) ─────────────────────────────
+  frontend:
+    image: node:20-alpine
+    container_name: parkfinder_frontend_dev
+    working_dir: /app
+    ports:
+      - "5173:5173"
+    env_file:
+      - ./frontend/.env
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    command: sh -c "npm install && npx vite --host 0.0.0.0"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  redis_dev_data:
+  uploads_dev_data:
+
+networks:
+  default:
+    name: parkfinder_dev_net

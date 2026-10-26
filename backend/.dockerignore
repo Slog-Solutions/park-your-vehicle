@@ -1,0 +1,47 @@
+# Dependencies — installed fresh during docker build
+node_modules
+
+# Environment files — NEVER bake secrets into an image
+.env
+.env.*
+!.env.example
+
+# Git
+.git
+.gitignore
+
+# Uploads — mounted as Docker volume in production
+uploads/
+
+# Logs
+*.log
+logs/
+
+# Dev / test / migration scripts — NOT imported by index.js or any route, so
+# excluding them cannot break the running app. Listed explicitly rather than by
+# glob: a glob mismatch (test-*.js vs test_rating.js) previously let a script
+# containing a live DB credential ship inside the production image.
+fix-pricing.js
+fix-test-parking.js
+inspect-pricing.js
+migrate-parking.js
+scripts/migrate_totalSpots.js
+seedSuperAdmin.js
+test-concurrency.js
+test-flow.js
+test_rating.js
+update-slabs.js
+# NOTE: seeder.js is intentionally NOT excluded — routes/admin.js imports it
+# at runtime (POST /api/admin/seed, now protect+superAdminOnly gated).
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# PM2 config files — not needed inside container (Docker handles restart)
+ecosystem*.cjs
+
+# Docs
+*.md

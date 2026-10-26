@@ -22,9 +22,13 @@ console.log("Bulk SMS Request:", {
 const message = `Your OTP for PARKV is ${otp}. This code is valid for ${ 60 } seconds. Please do not share this OTP with anyone for security reasons. Regards ParkyourVehicles`;
     const url = `http://bulksms.saakshisoftware.com/api/mt/SendSMS`;
 
+    if (!process.env.SMS_GATEWAY_USER || !process.env.SMS_GATEWAY_PASSWORD) {
+      throw new Error("SMS_GATEWAY_USER / SMS_GATEWAY_PASSWORD environment variables are not set");
+    }
+
     const params = {
-      user: "SLOGSOLUTIONS",
-      password: "7456000240",
+      user: process.env.SMS_GATEWAY_USER,
+      password: process.env.SMS_GATEWAY_PASSWORD,
       senderid: "PARKYV",
       channel: "Trans",
       DCS: 0,

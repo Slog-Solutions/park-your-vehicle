@@ -19,7 +19,6 @@ const partnerClientSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-partnerClientSchema.index({ code: 1 }, { unique: true });
 
 export default mongoose.models.PartnerClient ||
   mongoose.model('PartnerClient', partnerClientSchema);

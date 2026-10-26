@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { OPERATOR_PERMISSION_KEYS } from '../constants/operatorPermissions.js';
 
 
 
@@ -9,7 +10,7 @@ const userSchema = new mongoose.Schema({
 email: {
   type: String,
   required: function () {
-    return !this.phone; // email required only if no phone
+    return !this.phone && this.role !== 'operator'; // email required only if no phone (operators log in by username)
   },
   unique: true,
   lowercase: true,
@@ -102,6 +103,53 @@ termsAcceptedAt: {
     default:false
   },
 
+  // Payout Settlement — how many days a superadmin's payout run should
+  // leave this vendor's most recent bookings unclaimed by default (see
+  // payoutSettlement.service.js's resolveWindow — a shorter window gives
+  // cancellation/refund windows time to resolve before money is
+  // committed). Purely a DEFAULT: the superadmin's payout modal
+  // pre-selects this per vendor but can still override it per run.
+  // Also shown to the vendor themselves ("your balance clears every N
+  // days") on their balance page, purely for communicating expectations —
+  // does not drive any automated/scheduled payout on its own.
+  payoutSettings: {
+    scheduleDays: { type: Number, default: 7, min: 1, max: 30 },
+    // Filled in by the vendor themselves (see /payouts/seller/bank-details)
+    // so the superadmin's settlement Excel export can carry real transfer
+    // details instead of the vendor's name/email/phone alone. All optional
+    // at the schema level — a vendor who hasn't filled this in yet simply
+    // exports with blank columns, not a validation error blocking payouts
+    // for everyone else.
+    bankDetails: {
+      accountHolderName: { type: String, trim: true, default: null },
+      accountNumber: { type: String, trim: true, default: null },
+      ifscCode: { type: String, trim: true, uppercase: true, default: null },
+      bankName: { type: String, trim: true, default: null },
+      upiId: { type: String, trim: true, default: null },
+      updatedAt: { type: Date, default: null },
+    },
+  },
+
+  isPolice: {
+    type: Boolean,
+    default: false,
+    index: true,
+  },
+
+  policeData: {
+    badgeId: { type: String, default: null },
+    status: {
+      type: String,
+      enum: ['available', 'patrolling', 'busy', 'offline'],
+      default: 'available',
+    },
+    lastLocation: {
+      type: { type: String, enum: ['Point'], default: 'Point' },
+      coordinates: { type: [Number], default: [0, 0] }, // [longitude, latitude]
+    },
+    lastLocationAt: { type: Date, default: null },
+  },
+
   // Add below region or anywhere logical
 
 userAddress: {
@@ -118,9 +166,28 @@ userAddressStatus: {
 
 role: {
   type: String,
-  enum: ["buyer", "seller", "none"],
+  enum: ["buyer", "seller", "none", "operator"],
   default: "none",
   index: true
+},
+
+// ── Operator (seller-managed staff login) ──
+// Operators never have a top-level email/phone so they cannot sign in via
+// Google/Firebase/phone-OTP; only username + password.
+username: { type: String, trim: true, lowercase: true, unique: true, sparse: true },
+operatorOf: { type: mongoose.Schema.Types.ObjectId, ref: "ParkFinderSecondUser", default: null, index: true },
+operatorPermissions: { type: [{ type: String, enum: OPERATOR_PERMISSION_KEYS }], default: undefined },
+mustChangePassword: { type: Boolean, default: false },
+tokenVersion: { type: Number, default: 0 },
+operatorProfile: {
+  contactEmail: { type: String, trim: true, lowercase: true, default: null },
+  contactPhone: { type: String, trim: true, default: null },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "ParkFinderSecondUser", default: null },
+  updatedAt: { type: Date, default: null },
+  lastLoginAt: { type: Date, default: null },
+  deactivatedAt: { type: Date, default: null },
+  deactivatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "ParkFinderSecondUser", default: null },
+  deactivationReason: { type: String, default: null },
 },
 
   // for disable user
@@ -356,8 +423,8 @@ userSchema.pre('save', async function(next) {
 });
 
 userSchema.methods.comparePassword = async function(candidatePassword) {
-  console.log("candidate password : ", candidatePassword)
-  console.log("stored password : ", this.password)
+  // console.log("candidate password : ", candidatePassword)
+  // console.log("stored password : ", this.password)
 
   return bcrypt.compare(candidatePassword, this.password);
 };
@@ -405,6 +472,9 @@ userSchema.index({ kycStatus: 1 });
 userSchema.index({ "kycData.state": 1 });
 userSchema.index({ "kycData.city": 1 });
 userSchema.index({ region: 1 });
+userSchema.index({ isPolice: 1 });
+userSchema.index({ operatorOf: 1, role: 1, isDeletedAccount: 1 });
+userSchema.index({ "policeData.lastLocation": "2dsphere" });
 
 const User =  mongoose.model('ParkFinderSecondUser', userSchema);
 export default User

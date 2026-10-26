@@ -210,7 +210,6 @@ bankDetails: {
 
 
 // 📌 Indexes (performance)
-captainProfileSchema.index({ user: 1 });
 captainProfileSchema.index({ businessType: 1 });
 captainProfileSchema.index({ onboardingStatus: 1 });
 

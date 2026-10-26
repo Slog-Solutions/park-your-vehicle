@@ -54,13 +54,13 @@ export const blogs: BlogPost[] = [
     category: 'City Guide',
     readTime: '7 min read',
     summaryPoints: [
-      'Best parking zones in central Dehradun and commuter corridors',
-      'Updated 2026 hourly, monthly, and overnight pricing benchmarks',
-      'Practical booking advice for tourists, office commuters, and station trips',
+      // 'Best parking zones in central Dehradun and commuter corridors',
+      // 'Updated 2026 hourly, monthly, and overnight pricing benchmarks',
+      // 'Practical booking advice for tourists, office commuters, and station trips',
     ],
     relatedSlugs: ['monthly-vs-hourly-parking', 'how-online-parking-booking-works', 'parking-near-dehradun-railway-station'],
     content: `
-<p>Dehradun keeps getting busier in 2026, especially around Clock Tower, Rajpur Road, ISBT, and the Railway Station. If you drive regularly in the city, finding a dependable parking option before you arrive is no longer a nice-to-have. It saves time, fuel, and stress.</p>
+// <p>Dehradun keeps getting busier in 2026, especially around Clock Tower, Rajpur Road, ISBT, and the Railway Station. If you drive regularly in the city, finding a dependable parking option before you arrive is no longer a nice-to-have. It saves time, fuel, and stress.</p>
 
 <h2>Where parking demand is highest in Dehradun</h2>
 <p>The strongest parking demand usually appears in mixed commercial and transport-heavy areas. These are the locations where pre-booking or comparing options online is most useful:</p>
@@ -223,9 +223,9 @@ export const blogs: BlogPost[] = [
     category: 'Parking Tips',
     readTime: '6 min read',
     summaryPoints: [
-      'Clear examples showing when monthly parking beats hourly pricing',
-      'Best fit for commuters, occasional visitors, and mixed-use drivers',
-      'Simple 2026 cost logic you can apply to your own routine immediately',
+      // 'Clear examples showing when monthly parking beats hourly pricing',
+      // 'Best fit for commuters, occasional visitors, and mixed-use drivers',
+      // 'Simple 2026 cost logic you can apply to your own routine immediately',
     ],
     relatedSlugs: ['how-online-parking-booking-works', 'parking-in-dehradun-guide', 'smart-parking-solutions-india'],
     content: `
@@ -310,9 +310,9 @@ export const blogs: BlogPost[] = [
     category: 'How It Works',
     readTime: '5 min read',
     summaryPoints: [
-      'Search, compare, reserve, and navigate in a simple repeatable flow',
-      'What details matter most before confirming a booking',
-      'Why digital booking is easier than showing up and hoping for space',
+      // 'Search, compare, reserve, and navigate in a simple repeatable flow',
+      // 'What details matter most before confirming a booking',
+      // 'Why digital booking is easier than showing up and hoping for space',
     ],
     relatedSlugs: ['monthly-vs-hourly-parking', 'smart-parking-solutions-india', 'parking-in-dehradun-guide'],
     content: `
@@ -389,9 +389,9 @@ export const blogs: BlogPost[] = [
     category: 'Technology',
     readTime: '7 min read',
     summaryPoints: [
-      'How live availability and digital booking reduce search traffic',
-      'Where smart parking delivers immediate value for drivers and operators',
-      'Why 2026 is a better time than ever to adopt parking-tech workflows',
+      // 'How live availability and digital booking reduce search traffic',
+      // 'Where smart parking delivers immediate value for drivers and operators',
+      // 'Why 2026 is a better time than ever to adopt parking-tech workflows',
     ],
     relatedSlugs: ['how-online-parking-booking-works', 'monthly-vs-hourly-parking', 'parking-in-dehradun-guide'],
     content: `
@@ -469,9 +469,9 @@ export const blogs: BlogPost[] = [
     category: 'City Guide',
     readTime: '7 min read',
     summaryPoints: [
-      'Official airport parking vs private lots near IGI for 2026 travel',
-      'When convenience matters more than price and when it does not',
-      'How to choose the right option for short stays, pick-ups, and multi-day trips',
+      // 'Official airport parking vs private lots near IGI for 2026 travel',
+      // 'When convenience matters more than price and when it does not',
+      // 'How to choose the right option for short stays, pick-ups, and multi-day trips',
     ],
     relatedSlugs: ['how-online-parking-booking-works', 'monthly-vs-hourly-parking', 'smart-parking-solutions-india'],
     content: `

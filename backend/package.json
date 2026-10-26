@@ -4,15 +4,16 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "nodemon index.js",
+    "dev": "node --watch index.js",
     "build": "tsc",
     "lint": "eslint .",
-    "server": "nodemon index.js"
+    "server": "node --watch index.js",
+    "test": "node --test services/availabilityService.test.js services/reservePercent.test.js services/datePricingOverride.test.js services/walkInQuota.test.js services/operatorAccess.test.js services/layout.test.js"
   },
   "dependencies": {
     "@faker-js/faker": "^10.0.0",
     "@google/genai": "^1.30.0",
-    "axios": "^1.13.6",
+    "axios": "^1.19.0",
     "bcryptjs": "^2.4.3",
     "bullmq": "^5.76.6",
     "cloudinary": "^1.41.3",
@@ -20,9 +21,13 @@
     "crypto": "^1.0.1",
     "dotenv": "^16.6.1",
     "express": "^4.21.2",
+    "express-mongo-sanitize": "^2.2.0",
+    "express-rate-limit": "^8.6.0",
     "express-validator": "^7.0.1",
+    "xlsx": "^0.18.5",
     "firebase-admin": "^13.5.0",
     "google-auth-library": "^9.15.0",
+    "helmet": "^8.3.0",
     "ioredis": "^5.10.1",
     "jsonwebtoken": "^9.0.2",
     "jwk-to-pem": "^2.0.7",
@@ -42,7 +47,8 @@
     "streamifier": "^0.1.1",
     "swagger-jsdoc": "^6.2.8",
     "swagger-ui-express": "^5.0.1",
-    "twilio": "^5.10.2"
+    "twilio": "^5.10.2",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@eslint/js": "^9.9.1",

@@ -4,18 +4,28 @@ import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { KeyRound, Mail, ArrowLeft } from 'lucide-react';
 import SEO from '../components/SEO';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { forgotPasswordSchema, ForgotPasswordInput } from '../schemas';
+import { useTranslation } from 'react-i18next';
 
 export default function ForgotPassword() {
-  const [email, setEmail] = useState('');
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const { register, handleSubmit, formState: { errors } } = useForm<ForgotPasswordInput>({
+    resolver: zodResolver(forgotPasswordSchema),
+    defaultValues: {
+      email: '',
+    }
+  });
+
+  const onSubmit = async (data: ForgotPasswordInput) => {
     setLoading(true);
 
     try {
-      await axios.post('/api/auth/forgot-password', { email });
+      await axios.post('/api/auth/forgot-password', { email: data.email });
       setEmailSent(true);
       toast.success('Password reset email sent');
     } catch (error: any) {
@@ -42,12 +52,12 @@ export default function ForgotPassword() {
           </div>
         </div>
         <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-          Reset your password
+          {t('auth.resetPassword', 'Reset your password')}
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600">
           {emailSent
             ? "We've got you covered"
-            : "Enter your email and we'll send you reset instructions"}
+            : t('auth.enterEmailReset', "Enter your email and we'll send you reset instructions")}
         </p>
       </div>
 
@@ -59,7 +69,7 @@ export default function ForgotPassword() {
                 <Mail className="h-6 w-6 text-green-600" />
               </div>
               <h3 className="text-lg font-medium text-gray-900 mb-2">
-                Check your email
+                {t('auth.checkYourEmail', 'Check your email')}
               </h3>
               <p className="text-sm text-gray-600 mb-6">
                 We've sent you an email with instructions to reset your password.
@@ -70,31 +80,31 @@ export default function ForgotPassword() {
                 className="inline-flex items-center justify-center text-red-600 hover:text-red-700 font-medium transition-colors duration-200"
               >
                 <ArrowLeft className="h-4 w-4 mr-2" />
-                Return to login
+                {t('auth.returnToLogin', 'Return to login')}
               </Link>
             </div>
           ) : (
-            <form className="space-y-6" onSubmit={handleSubmit}>
+            <form className="space-y-6" onSubmit={handleSubmit(onSubmit)}>
               <div>
                 <label
                   htmlFor="email"
                   className="block text-sm font-medium text-gray-700"
                 >
-                  Email address
+                  {t('auth.emailLabel', 'Email address')}
                 </label>
                 <div className="mt-1 relative">
                   <input
                     id="email"
-                    name="email"
                     type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
                     className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all duration-200"
-                    placeholder="Enter your email address"
+                    {...register('email')}
+                    placeholder={t('auth.emailPlaceholder', 'Enter your email address')}
                   />
                   <Mail className="absolute right-3 top-2.5 h-5 w-5 text-gray-400" />
                 </div>
+                {errors.email && (
+                  <p className="mt-1 text-xs font-semibold text-red-500">{errors.email.message}</p>
+                )}
               </div>
 
               <div>
@@ -103,7 +113,7 @@ export default function ForgotPassword() {
                   disabled={loading}
                   className="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50 transition-all duration-200"
                 >
-                  {loading ? 'Sending reset link...' : 'Send reset link'}
+                  {loading ? t('auth.sendingInstructions', 'Sending reset link...') : t('auth.sendResetInstructions', 'Send reset link')}
                 </button>
               </div>
 
@@ -113,7 +123,7 @@ export default function ForgotPassword() {
                   className="inline-flex items-center text-sm text-red-600 hover:text-red-700 font-medium transition-colors duration-200"
                 >
                   <ArrowLeft className="h-4 w-4 mr-1" />
-                  Back to login
+                  {t('auth.returnToLogin', 'Back to login')}
                 </Link>
               </div>
             </form>

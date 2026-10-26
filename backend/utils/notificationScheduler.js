@@ -1,10 +1,9 @@
-import NotificationService from '../service/NotificationService.js';
+import NotificationService from '../services/NotificationService.js';
 import UserToken from "../models/UserToken.js";
 
 export const scheduleBookingEndReminders = (booking) => {
   if (!booking || !booking.user || !booking.endTime) return;
 
-  console.log("enter inside the scheduleBookingEndReminders ")
   const now = Date.now();
   const endTs = new Date(booking.endTime).getTime();
   const remainingMs = endTs - now;
