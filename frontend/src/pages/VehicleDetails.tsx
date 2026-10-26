@@ -12,6 +12,7 @@ import DatePicker from 'react-datepicker';
 const ReactDatePicker = (DatePicker as any).default || DatePicker;
 import 'react-datepicker/dist/react-datepicker.css';
 import HoldModal from '../components/parking/HoldModal';
+import SlotPicker from '../components/parking-layout/SlotPicker';
 import parkingService from '../services/parking.service';
 import { phoneSchema } from '../schemas';
 
@@ -598,6 +599,10 @@ export default function VehicleDetails() {
   };
 
   const [isHoldModalOpen, setIsHoldModalOpen] = useState(false);
+  // Physical slot (spaces with a published layout)
+  const [chosenSlot, setChosenSlot] = useState<{ id: string; label?: string } | null>(null);
+  const [slotRefresh, setSlotRefresh] = useState(0);
+  const [heldSlotLabel, setHeldSlotLabel] = useState<string | null>(null);
   const [holdReservationId, setHoldReservationId] = useState<string | null>(null);
   const [holdStartedAt, setHoldStartedAt] = useState<number | null>(null);
   const [isBooking, setIsBooking] = useState(false);
@@ -650,16 +655,23 @@ export default function VehicleDetails() {
     setLoading(true);
     try {
       const normalizedVType = normalizeVehicleType(selectedVehicle);
-      const res = await parkingService.holdSlot(
+      const res: any = await parkingService.holdSlot(
         spaceId!,
         normalizedVType,
         startDT.toISOString(),
-        endDT.toISOString()
+        endDT.toISOString(),
+        chosenSlot?.id
       );
+      setHeldSlotLabel(res.slot ? `${res.slot.levelName} · ${res.slot.label}` : null);
       setHoldReservationId(res.reservationId);
       setHoldStartedAt(Date.now());
       setIsHoldModalOpen(true);
     } catch (err: any) {
+      if (String(err?.response?.data?.code || '').startsWith('SLOT_')) {
+        // The chosen slot was taken meanwhile — refresh the map and let them pick again.
+        setChosenSlot(null);
+        setSlotRefresh((n) => n + 1);
+      }
       alert(`Error holding slot: ${err?.response?.data?.message || err.message}`);
     } finally {
       setLoading(false);
@@ -1010,6 +1022,18 @@ export default function VehicleDetails() {
 
               {startDT && endDT && <DurationPreview startDT={startDT} endDT={endDT} />}
 
+              {spaceId && startDT && endDT && endDT > startDT && space?.slotMode && space.slotMode !== 'none' && (
+                <SlotPicker
+                  spaceId={spaceId}
+                  vehicleType={normalizeVehicleType(selectedVehicle)}
+                  start={startDT}
+                  end={endDT}
+                  value={chosenSlot?.id || null}
+                  onChange={(id, label) => setChosenSlot(id ? { id, label } : null)}
+                  refreshKey={slotRefresh}
+                />
+              )}
+
               {(feePreview || calculatedTotal != null) && (
                 <div className="rounded-[12px] px-4 py-2.5"
                      style={{ backgroundColor: 'rgba(220,38,38,0.06)', border: '1px solid rgba(220,38,38,0.15)' }}>
@@ -1175,7 +1199,7 @@ export default function VehicleDetails() {
         isOpen={isHoldModalOpen}
         onClose={cancelHoldSlot}
         onConfirm={executeBooking}
-        vehicleName={`${selectedVehicle?.make} ${selectedVehicle?.model}`}
+        vehicleName={`${selectedVehicle?.make} ${selectedVehicle?.model}${heldSlotLabel ? ` · Slot ${heldSlotLabel}` : ''}`}
         amount={feePreview ? feePreview.totalAmount : Number(calculatedTotal)}
         isSubmitting={isBooking}
         holdStartedAt={holdStartedAt || undefined}

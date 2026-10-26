@@ -2,6 +2,8 @@
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
+import { toOperatorSelfDTO } from '../utils/operatorDto.js';
 import User from '../models/User.js';
 import { sendVerificationEmail, sendPasswordResetEmail } from '../utils/email.js';
 import admin from 'firebase-admin';
@@ -16,6 +18,14 @@ const APPLE_KEYS_URL = 'https://appleid.apple.com/auth/keys';
  * Generate standard 1y JWT for authenticated user
  */
 export const generateToken = (user) => {
+  if (user.role === 'operator') {
+    // Operators get short-lived tokens bound to tokenVersion (revocable).
+    return jwt.sign(
+      { id: user._id, tv: user.tokenVersion || 0 },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.OPERATOR_TOKEN_EXPIRES_IN || '7d' }
+    );
+  }
   return jwt.sign(
     {
       id: user._id,
@@ -26,6 +36,64 @@ export const generateToken = (user) => {
     process.env.JWT_SECRET,
     { expiresIn: '1y' }
   );
+};
+
+const fail = (status, message, code) => {
+  const error = new Error(message);
+  error.status = status;
+  if (code) error.code = code;
+  return error;
+};
+
+// Compared against when the username doesn't exist, so timing doesn't leak it.
+const DUMMY_HASH = bcrypt.hashSync('operator-timing-equaliser', 10);
+
+/**
+ * Operator login (username + password). Same error for every credential failure.
+ */
+export const operatorLogin = async ({ username, password }) => {
+  if (process.env.OPERATORS_ENABLED === 'false') throw fail(404, 'Not Found');
+  const uname = String(username || '').trim().toLowerCase();
+  const operator = uname
+    ? await User.findOne({ username: uname, role: 'operator', isDeletedAccount: { $ne: true } })
+    : null;
+
+  const ok = operator
+    ? await operator.comparePassword(String(password || ''))
+    : (await bcrypt.compare(String(password || ''), DUMMY_HASH), false);
+  if (!operator || !ok) throw fail(401, 'Invalid credentials');
+
+  if (!operator.isActive) {
+    throw fail(403, 'This operator account has been deactivated. Contact your seller.', 'OPERATOR_INACTIVE');
+  }
+  const seller = await User.findById(operator.operatorOf).select('name role isActive isDeletedAccount');
+  if (!seller || seller.role !== 'seller' || !seller.isActive || seller.isDeletedAccount) {
+    throw fail(403, 'The owning seller account is unavailable.', 'OPERATOR_INACTIVE');
+  }
+
+  await User.updateOne({ _id: operator._id }, { $set: { 'operatorProfile.lastLoginAt': new Date() } });
+
+  return { token: generateToken(operator), user: toOperatorSelfDTO(operator, seller) };
+};
+
+/**
+ * Operator changes own password; invalidates all older tokens and returns a new one.
+ */
+export const changeOperatorPassword = async ({ operatorId, currentPassword, newPassword }) => {
+  const operator = await User.findOne({ _id: operatorId, role: 'operator' });
+  if (!operator) throw fail(401, 'Not authorized');
+  if (!(await operator.comparePassword(String(currentPassword || '')))) {
+    throw fail(401, 'Current password is incorrect', 'INVALID_CURRENT_PASSWORD');
+  }
+  if (currentPassword === newPassword) {
+    throw fail(400, 'New password must be different from the current password');
+  }
+  operator.password = newPassword;
+  operator.mustChangePassword = false;
+  operator.tokenVersion = (operator.tokenVersion || 0) + 1;
+  operator.operatorProfile.updatedAt = new Date();
+  await operator.save();
+  return { message: 'Password changed successfully', token: generateToken(operator) };
 };
 
 /**
@@ -86,20 +154,20 @@ export const login = async ({ email, password }) => {
   return {
     token,
     user: {
-      id: user._id,
+      // id: user._id,
       name: user.name,
       email: user.email,
-      isVerified: user.isVerified,
-      isSuperAdmin: user.isSuperAdmin,
+      // isVerified: user.isVerified,
+      // isSuperAdmin: user.isSuperAdmin,
       onBoarding: user.onBoarding,
-      userAddressStatus: user.userAddressStatus,
+      // userAddressStatus: user.userAddressStatus,
       termsAccepted: user.termsAccepted,
       isActive: user.isActive,
-      disabledAt: user.disabledAt,
-      disabledUntil: user.disabledUntil,
-      disableReason: user.disableReason,
-      isAdharNumberGiven: user.isAdharNumberGiven,
-      role: user.role,
+      // disabledAt: user.disabledAt,
+      // disabledUntil: user.disabledUntil,
+      // disableReason: user.disableReason,
+      // isAdharNumberGiven: user.isAdharNumberGiven,
+      // role: user.role,
     },
   };
 };

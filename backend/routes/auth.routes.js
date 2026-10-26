@@ -66,7 +66,9 @@ import {
   resendVerification,
   setOnlineStatus,
   firebaseLogin,
-  selectRole
+  selectRole,
+  operatorLogin,
+  changeOperatorPassword
 } from '../controllers/auth.controller.js';
 import { protect } from '../middlewares/auth.js';
 import { upload } from '../middlewares/upload.js';
@@ -95,6 +97,10 @@ router.post(
   ],
   login
 );
+
+// Operator (seller-managed staff) auth — username + password only
+router.post('/operator/login', operatorLogin);
+router.post('/operator/change-password', protect, changeOperatorPassword);
 
 router.post('/google', googleAuth);
 router.post('/firebase-login',firebaseLogin)

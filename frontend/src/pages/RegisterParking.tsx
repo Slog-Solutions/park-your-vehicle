@@ -844,7 +844,7 @@
 
 // frontend/src/pages/registrationsparking.tsx
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
@@ -856,6 +856,9 @@ import { useMapContext } from '../context/MapContext';
 import LocationSearchBox from '../components/search/LocationSearch';
 import Loader from './LoadingScreen';
 import { parkingSchema } from '../schemas';
+import { reverseGeocode } from '../utils/geocoding';
+import { useAuth } from '../context/AuthContext';
+import { clearDraft, draftKey, loadDraft, saveDraft } from '../utils/formDraft';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -972,16 +975,20 @@ export default function RegisterParking() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { viewport, setViewport } = useMapContext();
+  const { user } = useAuth();
+  const DRAFT_KEY = draftKey('register-parking', user);
+  // Progress saved from a previous visit (photos can't be stored; re-pick them)
+  const [draft, setDraft] = useState(() => loadDraft<any>(DRAFT_KEY));
   const [loading, setLoading] = useState(false);
-  const [showAdvancedPricing, setShowAdvancedPricing] = useState(false);
-  const [showOverrides, setShowOverrides] = useState(false);
+  const [showAdvancedPricing, setShowAdvancedPricing] = useState(draft?.data?.showAdvancedPricing ?? false);
+  const [showOverrides, setShowOverrides] = useState(draft?.data?.showOverrides ?? false);
 
-  const [markerPosition, setMarkerPosition] = useState({
+  const [markerPosition, setMarkerPosition] = useState(draft?.data?.markerPosition ?? {
     latitude: viewport?.latitude ?? 37.7749,
     longitude: viewport?.longitude ?? -122.4194,
   });
 
-  const [formData, setFormData] = useState<ParkingFormData>({
+  const [formData, setFormData] = useState<ParkingFormData>(() => ({
     title: '',
     description: '',
     priceParking: 0,
@@ -995,7 +1002,6 @@ export default function RegisterParking() {
     zipCode: '',
     country: '',
     amenities: [],
-    photos: null,
     registrationType: 'permanent',
     parkingType: 'private',
     startDateTime: '',
@@ -1004,9 +1010,64 @@ export default function RegisterParking() {
     pricingOverrides: [],
     slotOverrides: [],
     walkInReservePercent: '10',
-  });
+    ...(draft?.data?.formData || {}),
+    photos: null,
+  }));
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // ── Autosave ──
+  // Saves instantly on every change (no debounce), and once more when the tab
+  // is hidden/closed/refreshed, so nothing typed is ever lost.
+  const [lastSaved, setLastSaved] = useState<number | null>(null);
+  const initialSnapshot = React.useRef<string | null>(null);
+  const latest = React.useRef<any>(null);
+  const restoredFor = React.useRef<string | null>(draft ? DRAFT_KEY : null);
+
+  const persist = React.useCallback(() => {
+    if (!user || !latest.current) return;
+    const { formData: fd, markerPosition: mp, showAdvancedPricing: sa, showOverrides: so } = latest.current;
+    const { photos, ...rest } = fd;
+    const snap = JSON.stringify(rest);
+    if (initialSnapshot.current === null) { initialSnapshot.current = snap; return; }
+    if (snap === initialSnapshot.current && !draft) return; // nothing entered yet
+    saveDraft(DRAFT_KEY, { formData: rest, markerPosition: mp, showAdvancedPricing: sa, showOverrides: so });
+    setLastSaved(Date.now());
+  }, [user, DRAFT_KEY, draft]);
+
+  latest.current = { formData, markerPosition, showAdvancedPricing, showOverrides };
+
+  useEffect(() => { persist(); }, [formData, markerPosition, showAdvancedPricing, showOverrides, persist]);
+
+  useEffect(() => {
+    const flush = () => persist();
+    const onVis = () => { if (document.visibilityState === 'hidden') persist(); };
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', flush);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [persist]);
+
+  // If the user finished loading after this form mounted, restore their draft then.
+  useEffect(() => {
+    if (!user || restoredFor.current === DRAFT_KEY) return;
+    restoredFor.current = DRAFT_KEY;
+    const d = loadDraft<any>(DRAFT_KEY);
+    if (!d) return;
+    setDraft(d);
+    setFormData(prev => ({ ...prev, ...(d.data?.formData || {}), photos: null }));
+    if (d.data?.markerPosition) setMarkerPosition(d.data.markerPosition);
+  }, [user, DRAFT_KEY]);
+
+  const startOver = () => {
+    if (!window.confirm('Discard the saved progress and start a fresh form?')) return;
+    clearDraft(DRAFT_KEY);
+    window.location.reload();
+  };
 
   // ─── Helpers ──────────────────────────────────────────────────────────────
 
@@ -1236,6 +1297,7 @@ export default function RegisterParking() {
       }
 
       await parkingService.registerSpace(data);
+      clearDraft(DRAFT_KEY);
       toast.success('Parking space registered successfully!');
       navigate('/');
     } catch (err: any) {
@@ -1313,6 +1375,25 @@ export default function RegisterParking() {
             {t('registerSpacePage.subtitle')}
           </p>
         </div>
+
+        {lastSaved && (
+          <p className="text-xs text-right text-slate-500 dark:text-slate-400 -mb-4">
+            ✓ Progress saved automatically · {new Date(lastSaved).toLocaleTimeString()}
+          </p>
+        )}
+
+        {draft && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-teal-50 dark:bg-teal-900/20 border border-teal-200 dark:border-teal-800 text-sm text-teal-900 dark:text-teal-200">
+            <span>
+              <b>Welcome back — we saved your progress</b> from {new Date(draft.savedAt).toLocaleString()}.
+              Your details are filled in; please re-add the photos.
+            </span>
+            <span className="flex gap-2">
+              <button type="button" onClick={() => setDraft(null)} className="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-semibold">Continue</button>
+              <button type="button" onClick={startOver} className="px-3 py-1.5 rounded-lg border border-teal-600 text-teal-700 dark:text-teal-300 font-semibold">Start over</button>
+            </span>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* ── Left: Form ── */}

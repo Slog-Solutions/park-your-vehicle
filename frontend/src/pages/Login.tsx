@@ -279,6 +279,11 @@ export default function Login() {
                 {t("auth.registerHere")}
               </Link>
             </p>
+            <p className="text-center text-xs font-bold text-slate-500 mt-2">
+              <Link to="/operator-login" className="hover:text-slate-700 transition-colors">
+                Parking operator? Sign in with your username →
+              </Link>
+            </p>
           </div>
         </div>
       </div>

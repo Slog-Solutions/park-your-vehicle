@@ -12,6 +12,10 @@ import {
   Sun,
   Moon,
   PowerOff,
+  Users,
+  Home,
+  PenTool,
+  LayoutGrid,
 } from 'lucide-react';
 
 import { useTranslation } from 'react-i18next';
@@ -24,6 +28,8 @@ interface MobileDrawerProps {
   darkMode: boolean;
   onToggleDarkMode: () => void;
   ticketCount?: number;
+  canAccess?: (page: string) => boolean;
+  isOperator?: boolean;
 }
 
 export function MobileDrawer({
@@ -34,19 +40,26 @@ export function MobileDrawer({
   darkMode,
   onToggleDarkMode,
   ticketCount = 0,
+  canAccess = () => true,
+  isOperator = false,
 }: MobileDrawerProps) {
   const { t } = useTranslation();
 
-  const menuItems = [
+  const allItems = [
+    ...(isOperator ? [{ icon: Home, label: t('operator.controlPanel', 'Control Panel'), id: 'home', badge: false }, { icon: LayoutDashboard, label: t('common.dashboard', 'Dashboard'), id: 'dashboard', badge: false }] : []),
     { icon: PlusSquare,         label: t('common.registerSpace', 'Register Space'),   id: 'register',        badge: false },
     { icon: LucideParkingMeter, label: t('seller.spaces', 'Spaces'),           id: 'spaces',          badge: false },
+    { icon: LayoutGrid,         label: t('seller.slotControl', 'Slot Control'),   id: 'slot-control',    badge: false },
+    { icon: PenTool,            label: t('seller.layoutDesigner', 'Layout Designer'), id: 'layout-designer', badge: false },
     { icon: BellRing,           label: t('dashboard.requests', 'Requests'),         id: 'requests',        badge: false },
     { icon: CalendarDays,       label: t('seller.walkInBooking', 'Walk-in Booking'),  id: 'walkin-booking',  badge: false },
     { icon: LayoutDashboard,    label: t('dashboard.walkInList', 'Walk-in List'),     id: 'walkin-list',     badge: false },
     { icon: WalletCards,        label: t('dashboard.yourPass', 'Your Pass'),        id: 'your-pass',       badge: false },
     { icon: MessageSquare,      label: t('dashboard.buyerChats', 'Buyer Chats'),      id: 'buyer-chats',     badge: true  },
     { icon: Banknote,           label: t('seller.payouts', 'Pay-Out'),          id: 'pay-out',         badge: false },
+    { icon: Users,              label: t('seller.operators', 'Operators'),       id: 'operators',       badge: false },
   ];
+  const menuItems = allItems.filter((i) => canAccess(i.id));
   useEffect(() => {
     document.body.style.overflow = isOpen ? 'hidden' : '';
     return () => { document.body.style.overflow = ''; };

@@ -25,6 +25,7 @@
 
 import express from 'express';
 import { protect } from '../middlewares/auth.js';
+import * as layout from '../controllers/layout.controller.js';
 import {
   registerParkingSpace,
   updateParkingSpace,
@@ -38,6 +39,7 @@ import {
   updateReservePercent,
   updateParkingPricing,
   getParkingSpaceInsights,
+  getSlotGrid,
 } from '../controllers/parking.controller.js';
 import multer from 'multer';
 import path from 'path';
@@ -73,6 +75,22 @@ router.patch('/:id', protect, upload.array('photos', 10), updateParkingSpace);
 router.get('/my-spaces', protect, getMyParkingSpaces);
 router.get('/:id/availability', protect, getParkingSpaceAvailability);
 router.get('/:id/insights', getParkingSpaceInsights);
+router.get('/:id/slot-grid', protect, getSlotGrid);
+
+// ── Parking layout designer (seller / operators with parking.edit) ──
+router.get('/:id/layout', protect, layout.getDraft);
+router.put('/:id/layout', protect, layout.saveDraft);
+router.get('/:id/layout/preview', protect, layout.previewPublish);
+router.post('/:id/layout/publish', protect, layout.publish);
+router.patch('/:id/slot-mode', protect, layout.setSlotMode);
+// Public, read-only (buyers): published layout + free/taken slots
+router.get('/:id/layout/published', layout.getPublished);
+router.get('/:id/slots/availability', layout.getSlotAvailability);
+// ── Slot control panel (seller / operators) ──
+router.get('/:id/slots/live', protect, layout.getLive);
+router.get('/:id/slots/timeline', protect, layout.getTimeline);
+router.post('/:id/slots/:slotId/blocks', protect, layout.createBlock);
+router.delete('/:id/slots/blocks/:blockId', protect, layout.deleteBlock);
 router.get('/:id', getParkingSpaceById);
 
 // Reserve and pricing patch routes

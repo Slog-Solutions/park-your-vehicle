@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { OPERATOR_PERMISSION_KEYS } from '../constants/operatorPermissions.js';
 
 
 
@@ -9,7 +10,7 @@ const userSchema = new mongoose.Schema({
 email: {
   type: String,
   required: function () {
-    return !this.phone; // email required only if no phone
+    return !this.phone && this.role !== 'operator'; // email required only if no phone (operators log in by username)
   },
   unique: true,
   lowercase: true,
@@ -165,9 +166,28 @@ userAddressStatus: {
 
 role: {
   type: String,
-  enum: ["buyer", "seller", "none"],
+  enum: ["buyer", "seller", "none", "operator"],
   default: "none",
   index: true
+},
+
+// ── Operator (seller-managed staff login) ──
+// Operators never have a top-level email/phone so they cannot sign in via
+// Google/Firebase/phone-OTP; only username + password.
+username: { type: String, trim: true, lowercase: true, unique: true, sparse: true },
+operatorOf: { type: mongoose.Schema.Types.ObjectId, ref: "ParkFinderSecondUser", default: null, index: true },
+operatorPermissions: { type: [{ type: String, enum: OPERATOR_PERMISSION_KEYS }], default: undefined },
+mustChangePassword: { type: Boolean, default: false },
+tokenVersion: { type: Number, default: 0 },
+operatorProfile: {
+  contactEmail: { type: String, trim: true, lowercase: true, default: null },
+  contactPhone: { type: String, trim: true, default: null },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "ParkFinderSecondUser", default: null },
+  updatedAt: { type: Date, default: null },
+  lastLoginAt: { type: Date, default: null },
+  deactivatedAt: { type: Date, default: null },
+  deactivatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "ParkFinderSecondUser", default: null },
+  deactivationReason: { type: String, default: null },
 },
 
   // for disable user
@@ -453,6 +473,7 @@ userSchema.index({ "kycData.state": 1 });
 userSchema.index({ "kycData.city": 1 });
 userSchema.index({ region: 1 });
 userSchema.index({ isPolice: 1 });
+userSchema.index({ operatorOf: 1, role: 1, isDeletedAccount: 1 });
 userSchema.index({ "policeData.lastLocation": "2dsphere" });
 
 const User =  mongoose.model('ParkFinderSecondUser', userSchema);

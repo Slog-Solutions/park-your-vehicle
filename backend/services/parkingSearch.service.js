@@ -137,7 +137,7 @@ export async function getParkingSpaces({ query: queryParams, protocol, host }) {
 
   if (requiresJsFiltering) {
     const parkings = await ParkingSpace.find(query)
-      .select('title location address totalSpots availableSpots vehicleSpots pricing discount pinkParking parkingType amenities photos rating status registrationType startDateTime endDateTime isOnline isExpired createdAt owner lateFeePerHour pricingOverrides slotOverrides walkInReservePercent')
+      .select('title location address totalSpots availableSpots vehicleSpots pricing discount pinkParking parkingType amenities photos rating status registrationType startDateTime endDateTime isOnline isExpired createdAt owner lateFeePerHour pricingOverrides slotOverrides walkInReservePercent slotMode')
       .populate('owner', 'name')
       .lean();
     
@@ -199,7 +199,7 @@ export async function getParkingSpaces({ query: queryParams, protocol, host }) {
     }
     
     paginatedSpaces = await dbQuery
-      .select('title location address totalSpots availableSpots vehicleSpots pricing discount pinkParking parkingType amenities photos rating status registrationType startDateTime endDateTime isOnline isExpired createdAt owner lateFeePerHour pricingOverrides slotOverrides walkInReservePercent')
+      .select('title location address totalSpots availableSpots vehicleSpots pricing discount pinkParking parkingType amenities photos rating status registrationType startDateTime endDateTime isOnline isExpired createdAt owner lateFeePerHour pricingOverrides slotOverrides walkInReservePercent slotMode')
       .skip(startIndex)
       .limit(limitNumber)
       .populate('owner', 'name')

@@ -23,6 +23,7 @@ import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import { Reservation } from '../models/Reservation.js';
 import SystemConfig from '../models/SystemConfig.js';
+import { SlotBlock } from '../models/SlotBlock.js';
 import { getCapacity } from './inventoryService.js';
 
 export const VEHICLE_TYPES = ['twoWheeler', 'fourWheeler', 'heavyWheeler'];
@@ -87,7 +88,7 @@ export async function resolveReserve(parkingSpace, capacity, config) {
 //    overlap and must be counted unconditionally like 'overdue'.
 //  - a scheduled (accepted/active) booking whose window overlaps the
 //    requested window (defaults to "right now" when no window is given).
-function occupiedMatch({ vehicleType, start, end, excludeBookingId }) {
+export function occupiedMatch({ vehicleType, start, end, excludeBookingId }) {
   return {
     ...(excludeBookingId ? { _id: { $ne: excludeBookingId } } : {}),
     ...(vehicleType ? { vehicleType } : {}),
@@ -166,7 +167,9 @@ export async function getAvailability(parkingOrId, opts = {}) {
   const start = opts.start ? new Date(opts.start) : now;
   const end = opts.end ? new Date(opts.end) : now;
 
-  const [bookedRows, heldCount] = await Promise.all([
+  // Slots blocked by the seller (maintenance/VIP) are unusable for the window.
+  const slotsEnabled = parking.slotMode && parking.slotMode !== 'none';
+  const [bookedRows, heldCount, blockedCount] = await Promise.all([
     Booking.find({
       parkingSpace: parking._id,
       ...occupiedMatch({ vehicleType, start, end, excludeBookingId: opts.excludeBookingId }),
@@ -179,10 +182,18 @@ export async function getAvailability(parkingOrId, opts = {}) {
       startTime: { $lt: end },
       endTime: { $gt: start },
     }),
+    slotsEnabled
+      ? SlotBlock.countDocuments({
+          parkingSpace: parking._id,
+          ...(vehicleType ? { vehicleType } : {}),
+          start: { $lt: end },
+          end: { $gt: start },
+        })
+      : 0,
   ]);
 
   let occupiedWalkIn = 0;
-  let occupiedOnline = heldCount;
+  let occupiedOnline = heldCount + blockedCount;
   for (const b of bookedRows) {
     if (b.bookingType === 'walkin') {
       occupiedWalkIn++;

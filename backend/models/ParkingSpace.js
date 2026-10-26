@@ -39,6 +39,15 @@ const parkingSpaceSchema = new mongoose.Schema({
     type: String,
     required: true,
   },
+  // Slot assignment once a layout is published:
+  //   none   = no physical slots (count-based only, the original behaviour)
+  //   manual = buyer may pick a slot (auto-assigned if they don't)
+  //   auto   = system always assigns
+  slotMode: {
+    type: String,
+    enum: ['none', 'manual', 'auto'],
+    default: 'none',
+  },
   // per-space online & soft-delete fields
   isOnline: {
     type: Boolean,

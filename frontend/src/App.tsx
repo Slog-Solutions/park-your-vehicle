@@ -8,6 +8,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { MapProvider } from "./context/MapContext";
 import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
+import OperatorLogin from "./pages/OperatorLogin";
 import RequireAuth from "./components/RequireAuth";
 import { env } from "./config/env";
 import "react-toastify/dist/ReactToastify.css";
@@ -36,6 +37,7 @@ const ForgotPassword = React.lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = React.lazy(() => import("./pages/ResetPassword"));
 const VerifyEmail = React.lazy(() => import("./pages/VerifyEmail"));
 const RegisterParking = React.lazy(() => import("./pages/RegisterParking"));
+const BecomeSeller = React.lazy(() => import("./pages/BecomeSeller"));
 const AdminPanel = React.lazy(() => import("./pages/Admin"));
 const VehicleDetails = React.lazy(() => import("./pages/VehicleDetails"));
 const MyBookings = React.lazy(() => import("./components/parking/MyBookings"));
@@ -127,6 +129,11 @@ function HomeOrFront() {
   // The public route deliberately stays focused on discovery and account entry.
   // Feature workspaces are entered only after authentication and role selection.
   if (!user || role === "none") return <PublicLanding />;
+
+  // Operators (seller-managed staff) work only inside the seller dashboard
+  if (role === 'operator') {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   // Police users should always be redirected to /police command center
   if ((user as any).isPolice) {
@@ -240,7 +247,9 @@ function AppRoutes() {
           <Route path="/terms" element={<ProtectedRoute><TermsAndConditions /></ProtectedRoute>} />
           <Route path="/delete-account" element={<DeleteAccount />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/operator-login" element={<OperatorLogin />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/become-seller" element={<BecomeSeller />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password/:token" element={<ResetPassword />} />
           <Route path="/verify-email/:token" element={<VerifyEmail />} />
