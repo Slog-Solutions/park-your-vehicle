@@ -52,6 +52,9 @@ export interface LayoutElement {
   fontSize?: number;
   // slots
   slotGroup?: SlotGroup;
+  // vehicle-type ownership for non-slot elements (entry, exit, arrows, etc.)
+  // when set, the element is only visible when that type's filter is active
+  ownerType?: VehicleType;
 }
 
 export interface Level {

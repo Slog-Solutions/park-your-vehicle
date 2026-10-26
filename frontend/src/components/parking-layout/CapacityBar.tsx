@@ -52,7 +52,6 @@ export default function CapacityBar({ registered, designed, filter, onFilter, sa
       {TYPES.map((t) => {
         const reg = registered?.perType ? registered[t] : null;
         const d = designed[t];
-        if (!d && !reg) return null;
         const state = reg === null ? 'none' : d === reg ? 'ok' : d > reg ? 'over' : 'under';
         const c = VEHICLE_COLORS[t];
         const active = filter === t;
@@ -61,9 +60,12 @@ export default function CapacityBar({ registered, designed, filter, onFilter, sa
         return (
           <div
             key={t}
-            className={`inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-lg border-2 text-sm font-semibold transition-colors ${
-              active ? 'ring-2 ring-offset-1 ring-gray-900 dark:ring-white' : ''
-            } ${state === 'over' || state === 'under' ? 'border-red-400 bg-red-50 dark:bg-red-900/20' : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800'}`}
+            className={`inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-lg border-2 text-sm font-semibold transition-all ${
+              active
+                ? 'ring-2 ring-offset-1 scale-[1.02] shadow-sm'
+                : 'opacity-80 hover:opacity-100'
+            } ${state === 'over' || state === 'under' ? 'border-red-400 bg-red-50 dark:bg-red-900/20' : active ? 'bg-white dark:bg-gray-800' : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800'}`}
+            style={active ? { borderColor: c.stroke, ringColor: c.stroke, ['--tw-ring-color' as any]: c.stroke, background: c.fill + '44' } : undefined}
           >
             <button
               type="button"

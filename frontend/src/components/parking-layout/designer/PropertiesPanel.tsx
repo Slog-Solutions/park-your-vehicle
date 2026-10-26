@@ -269,6 +269,31 @@ export default function PropertiesPanel({ level, allLevels, selected, onChange, 
         </div>
       )}
 
+      {!isSlot && (
+        <div>
+          <span className={label}>Visible for</span>
+          <div className="grid grid-cols-4 gap-1">
+            <button
+              type="button"
+              onClick={() => set({ ownerType: undefined })}
+              className={`py-1.5 rounded-lg text-xs font-bold border ${!el.ownerType ? 'bg-teal-600 text-white border-teal-600' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}
+            >
+              All
+            </button>
+            {(Object.keys(VEHICLE_LABEL) as VehicleType[]).map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => set({ ownerType: v })}
+                className={`py-1.5 rounded-lg text-xs font-bold border ${el.ownerType === v ? 'bg-teal-600 text-white border-teal-600' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}
+              >
+                {VEHICLE_LABEL[v]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <RotationControl value={el.rotation || 0} onChange={(v) => set({ rotation: v })} />
 
       <Actions onDelete={onDelete} onDuplicate={onDuplicate} onOrder={onOrder} />

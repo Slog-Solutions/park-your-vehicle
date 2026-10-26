@@ -14,8 +14,8 @@ import type { LayoutElement, Level, SlotMode, VehicleType } from './types';
 import CapacityBar, { type Counts, type RegisteredCapacity } from './CapacityBar';
 import { VEHICLE_LABEL } from './types';
 import { isSlotElement } from './types';
-import { ElementNode } from './Shapes';
-import { levelBounds, suggestCount } from './geometry';
+import { ElementNode, VEHICLE_COLORS } from './Shapes';
+import { findCrossTypeOverlaps, levelBounds, suggestCount } from './geometry';
 import { group as makeGroup, newId, type Template } from './templates';
 import PropertiesPanel, { levelTotals } from './designer/PropertiesPanel';
 import PublishModal from './designer/PublishModal';
@@ -103,6 +103,7 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
   const level = levels.find((l) => l.id === activeLevelId) || levels[0];
   const elements = level?.elements || [];
   const selected = useMemo(() => elements.filter((e) => selectedIds.includes(e.id)), [elements, selectedIds]);
+  const overlaps = useMemo(() => findCrossTypeOverlaps(elements), [elements]);
 
   // ── Load ──
   useEffect(() => {
@@ -112,7 +113,17 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
       .getDraft(spaceId)
       .then((d) => {
         if (!alive) return;
-        const lv = d.levels.map((l, i) => ({ ...l, order: i }));
+        const lv = d.levels.map((l, i) => {
+          const slotTypes = l.elements.filter(isSlotElement).map((e) => e.slotGroup!.vehicleType);
+          const defaultOwner: VehicleType = slotTypes[0] || 'twoWheeler';
+          const migrated = l.elements.map((el) => {
+            if (!isSlotElement(el) && !el.ownerType && (el.type === 'entry' || el.type === 'exit' || el.type === 'arrow')) {
+              return { ...el, ownerType: defaultOwner };
+            }
+            return el;
+          });
+          return { ...l, order: i, elements: migrated };
+        });
         setLevels(lv);
         setActiveLevelId(lv[0]?.id || '');
         setSlotMode(d.slotMode);
@@ -244,7 +255,7 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
 
   const duplicate = (src = selected) => {
     if (!src.length) return;
-    const copies = src.map((e) => ({ ...clone(e), id: newId(), x: e.x + 30, y: e.y + 30 }));
+    const copies = src.map((e) => ({ ...clone(e), id: newId(), x: e.x + 30, y: e.y + 30, ownerType: e.ownerType || typeFilter || undefined }));
     copies.forEach((c) => { if (c.slotGroup && c.type !== 'slot') c.slotGroup.prefix = nextPrefix(); });
     addElements(copies);
   };
@@ -285,7 +296,7 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
       if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); return; }
       if (mod && e.key.toLowerCase() === 'c') { clipboard.current = clone(selected); return; }
       if (mod && e.key.toLowerCase() === 'v') { if (clipboard.current.length) duplicate(clipboard.current); return; }
-      if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSelectedIds(elements.map((x) => x.id)); return; }
+      if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSelectedIds(elements.filter((x) => !hiddenByFilter(x)).map((x) => x.id)); return; }
       if (e.key === 'Delete' || e.key === 'Backspace') { deleteSelected(); return; }
       if (e.key === 'Escape') { setDrawing(null); drawStart.current = null; setSelectedIds([]); setTool('select'); return; }
       if (e.key === 'Enter' && drawing && POINT_TOOLS.includes(tool)) { finishPoints(); return; }
@@ -314,18 +325,19 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
   const startDraw = (p: { x: number; y: number }) => {
     const x = snapV(p.x), y = snapV(p.y);
     drawStart.current = { x, y };
-    const base = { id: newId(), x, y };
+    const ownerType = typeFilter || undefined;
+    const base = { id: newId(), x, y, ownerType };
     switch (tool) {
-      case 'rect': setDrawing({ ...base, type: 'rect', w: 1, h: 1, stroke: '#334155', fill: 'transparent' }); break;
-      case 'ellipse': setDrawing({ ...base, type: 'ellipse', w: 1, h: 1, stroke: '#334155', fill: 'transparent' }); break;
-      case 'triangle': setDrawing({ ...base, type: 'polygon', points: [0, 0, 0, 0, 0, 0], stroke: '#334155', fill: 'transparent' }); break;
-      case 'line': setDrawing({ ...base, type: 'line', points: [0, 0, 0, 0], stroke: '#334155' }); break;
-      case 'arrow': setDrawing({ ...base, type: 'arrow', points: [0, 0, 0, 0], stroke: '#2563eb', strokeWidth: 3 }); break;
-      case 'entry': case 'exit': setDrawing({ ...base, type: tool, w: 1, h: 1, text: tool === 'entry' ? 'Entry' : 'Exit' }); break;
-      case 'slotStrip': setDrawing({ ...base, type: 'slotStrip', w: 1, h: 1, slotGroup: makeGroup(nextPrefix(), 1) }); break;
-      case 'slotGrid': setDrawing({ ...base, type: 'slotGrid', w: 1, h: 1, slotGroup: { ...makeGroup(nextPrefix(), 0), rows: 2, cols: 4 } }); break;
-      case 'slot': setDrawing({ ...base, type: 'slot', w: 1, h: 1, slotGroup: makeGroup(nextPrefix(), 1) }); break;
-      case 'slotArc': setDrawing({ ...base, type: 'slotArc', innerRadius: 1, outerRadius: 2, startAngle: 180, sweep: 180, slotGroup: makeGroup(nextPrefix(), 1) }); break;
+      case 'rect': setDrawing({ ...base, type: 'rect', w: 1, h: 1, stroke: '#334155', fill: 'transparent', ownerType }); break;
+      case 'ellipse': setDrawing({ ...base, type: 'ellipse', w: 1, h: 1, stroke: '#334155', fill: 'transparent', ownerType }); break;
+      case 'triangle': setDrawing({ ...base, type: 'polygon', points: [0, 0, 0, 0, 0, 0], stroke: '#334155', fill: 'transparent', ownerType }); break;
+      case 'line': setDrawing({ ...base, type: 'line', points: [0, 0, 0, 0], stroke: '#334155', ownerType }); break;
+      case 'arrow': setDrawing({ ...base, type: 'arrow', points: [0, 0, 0, 0], stroke: typeFilter ? VEHICLE_COLORS[typeFilter].stroke : '#2563eb', strokeWidth: 3, ownerType }); break;
+      case 'entry': case 'exit': setDrawing({ ...base, type: tool, w: 1, h: 1, text: tool === 'entry' ? 'Entry' : 'Exit', ownerType }); break;
+      case 'slotStrip': setDrawing({ ...base, type: 'slotStrip', w: 1, h: 1, slotGroup: makeGroup(nextPrefix(), 1, typeFilter || 'fourWheeler') }); break;
+      case 'slotGrid': setDrawing({ ...base, type: 'slotGrid', w: 1, h: 1, slotGroup: { ...makeGroup(nextPrefix(), 0, typeFilter || 'fourWheeler'), rows: 2, cols: 4 } }); break;
+      case 'slot': setDrawing({ ...base, type: 'slot', w: 1, h: 1, slotGroup: makeGroup(nextPrefix(), 1, typeFilter || 'fourWheeler') }); break;
+      case 'slotArc': setDrawing({ ...base, type: 'slotArc', innerRadius: 1, outerRadius: 2, startAngle: 180, sweep: 180, slotGroup: makeGroup(nextPrefix(), 1, typeFilter || 'fourWheeler') }); break;
     }
   };
 
@@ -391,7 +403,7 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
   const addPoint = (p: { x: number; y: number }) => {
     const x = snapV(p.x), y = snapV(p.y);
     if (!drawing) {
-      setDrawing({ id: newId(), type: tool === 'curve' ? 'curve' : 'polygon', x, y, points: [0, 0, 0, 0], stroke: '#334155', fill: 'transparent' });
+      setDrawing({ id: newId(), type: tool === 'curve' ? 'curve' : 'polygon', x, y, points: [0, 0, 0, 0], stroke: '#334155', fill: 'transparent', ownerType: typeFilter || undefined });
       return;
     }
     const pts = drawing.points!.slice(0, -2);
@@ -414,7 +426,7 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
     const p = pointer();
     if (POINT_TOOLS.includes(tool)) { addPoint(p); return; }
     if (tool === 'text') {
-      addElements([{ id: newId(), type: 'text', x: snapV(p.x), y: snapV(p.y), text: 'Label', fontSize: 24, stroke: '#0f172a' }]);
+      addElements([{ id: newId(), type: 'text', x: snapV(p.x), y: snapV(p.y), text: 'Label', fontSize: 24, stroke: '#0f172a', ownerType: typeFilter || undefined }]);
       setTool('select');
       return;
     }
@@ -444,6 +456,7 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
       if (x2 - x1 > 4 || y2 - y1 > 4) {
         const stage = stageRef.current!;
         const hits = elements.filter((el) => {
+          if (hiddenByFilter(el)) return false;
           const node = stage.findOne(`#${el.id}`);
           if (!node) return false;
           const r = node.getClientRect({ relativeTo: stage });
@@ -487,7 +500,16 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
       const dx = snapV(e.target.x()) - start.x, dy = snapV(e.target.y()) - start.y;
       const moved = dragStartPos.current;
       dragStartPos.current = {};
-      updateLevel((cur) => cur.map((x) => (moved[x.id] ? { ...x, x: moved[x.id].x + dx, y: moved[x.id].y + dy } : x)));
+      updateLevel((cur) =>
+        cur.map((x) => {
+          if (!moved[x.id]) return x;
+          const updated = { ...x, x: moved[x.id].x + dx, y: moved[x.id].y + dy };
+          if (!isSlotElement(updated) && !updated.ownerType && typeFilter) {
+            updated.ownerType = typeFilter;
+          }
+          return updated;
+        })
+      );
     },
   });
 
@@ -501,6 +523,9 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
       const sx = node.scaleX(), sy = node.scaleY();
       node.scale({ x: 1, y: 1 });
       const patch: Partial<LayoutElement> = { x: Math.round(node.x()), y: Math.round(node.y()), rotation: Math.round(node.rotation()) };
+      if (!isSlotElement(el) && !el.ownerType && typeFilter) {
+        patch.ownerType = typeFilter;
+      }
       if (el.type === 'slotArc') { /* rotation + position only — size comes from inner/outer radius in the panel */ }
       else if (el.points) patch.points = el.points.map((v, i) => Math.round(v * (i % 2 === 0 ? sx : sy)));
       else if (el.type === 'text') { patch.fontSize = Math.max(8, Math.round((el.fontSize || 22) * sy)); }
@@ -564,10 +589,6 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
 
   useEffect(() => { if (!loading) setTimeout(fit, 50); }, [loading, activeLevelId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Render ──
-  if (loading) return <div className="flex justify-center py-24"><Loader2 className="h-7 w-7 animate-spin text-teal-600" /></div>;
-  if (loadError) return <div className="m-6 p-4 rounded-xl bg-red-50 text-red-700">{loadError}</div>;
-
   const toolBtn = (t: { id: Tool; icon: any; label: string; key?: string }) => {
     const Icon = t.icon;
     return (
@@ -596,12 +617,65 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
     return { twoWheeler: acc.twoWheeler + t.twoWheeler, fourWheeler: acc.fourWheeler + t.fourWheeler, heavyWheeler: acc.heavyWheeler + t.heavyWheeler };
   }, { twoWheeler: 0, fourWheeler: 0, heavyWheeler: 0 });
   const totals = designed.twoWheeler + designed.fourWheeler + designed.heavyWheeler;
-  // Only slot shapes of OTHER vehicle types are affected by the filter — decor
-  // (walls, entry/exit, arrows, text) always stays visible for context.
-  // Non-matching slots are hidden completely (not just dimmed), so a vehicle
-  // type with nothing designed yet reads as a genuinely empty canvas instead
-  // of showing other types' slots faded in and causing confusion.
-  const hiddenByFilter = (el: LayoutElement) => !!typeFilter && isSlotElement(el) && el.slotGroup!.vehicleType !== typeFilter;
+
+  // Filter slots and non-slot elements (entry, exit, arrows, decor) by active vehicle type
+  const hiddenByFilter = (el: LayoutElement) => {
+    if (!typeFilter) return false;
+    if (isSlotElement(el)) {
+      return el.slotGroup!.vehicleType !== typeFilter;
+    }
+    if (el.ownerType) {
+      return el.ownerType !== typeFilter;
+    }
+    return false;
+  };
+
+  const autoSeparateOverlaps = () => {
+    if (!level) return;
+    const conflicts = findCrossTypeOverlaps(level.elements);
+    if (!conflicts.length) {
+      toast.info('No overlapping lanes found');
+      return;
+    }
+    const byType: Partial<Record<VehicleType, LayoutElement[]>> = {};
+    level.elements.forEach((el) => {
+      const vt = isSlotElement(el) ? el.slotGroup!.vehicleType : el.ownerType;
+      if (vt) {
+        if (!byType[vt]) byType[vt] = [];
+        byType[vt]!.push(el);
+      }
+    });
+
+    const typesOrder: VehicleType[] = ['twoWheeler', 'fourWheeler', 'heavyWheeler'];
+    const activeTypes = typesOrder.filter((t) => (byType[t]?.length || 0) > 0);
+    if (activeTypes.length <= 1) return;
+
+    const firstType = activeTypes[0];
+    const b1 = levelBounds(byType[firstType] || []);
+    let nextOffsetX = b1.x2 + 80;
+
+    const newElements = [...level.elements];
+    for (let i = 1; i < activeTypes.length; i++) {
+      const vt = activeTypes[i];
+      const typeElements = byType[vt] || [];
+      if (!typeElements.length) continue;
+      const b = levelBounds(typeElements);
+      const dx = nextOffsetX - b.x1;
+      for (let j = 0; j < newElements.length; j++) {
+        const item = newElements[j];
+        const match = isSlotElement(item)
+          ? item.slotGroup!.vehicleType === vt
+          : item.ownerType === vt;
+        if (match) {
+          newElements[j] = { ...item, x: item.x + dx };
+        }
+      }
+      nextOffsetX += (b.x2 - b.x1) + 80;
+    }
+
+    commit(levels.map((l) => (l.id === level.id ? { ...l, elements: newElements } : l)));
+    toast.success('Separated lanes! Each vehicle type now has its own area.');
+  };
 
   const onFilterType = (t: VehicleType | null) => {
     setTypeFilter(t);
@@ -613,6 +687,11 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
     : BOX_TOOLS.includes(tool) || tool === 'line' || tool === 'arrow' ? 'Drag to draw (or click for a default size)'
     : tool === 'select' ? 'Drag to move · drag on empty space to select many · Shift+click to add · Space+drag to pan'
     : '';
+  const typeHint = typeFilter ? `Editing: ${VEHICLE_LABEL[typeFilter]} slots` : null;
+
+  // ── Render ──
+  if (loading) return <div className="flex justify-center py-24"><Loader2 className="h-7 w-7 animate-spin text-teal-600" /></div>;
+  if (loadError) return <div className="m-6 p-4 rounded-xl bg-red-50 text-red-700">{loadError}</div>;
 
   return (
     <div className="flex flex-col h-[calc(100vh-64px)] min-h-[600px] bg-white dark:bg-gray-950">
@@ -743,10 +822,16 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
                   rotateEnabled
                   rotationSnaps={[0, 45, 90, 135, 180, 225, 270, 315]}
                   anchorSize={9}
+                  padding={8}
                   borderStroke="#0d9488"
                   anchorStroke="#0d9488"
                   onTransformEnd={onTransformEnd}
-                  boundBoxFunc={(oldBox, box) => (box.width < 10 || box.height < 10 ? oldBox : box)}
+                  boundBoxFunc={(oldBox, box) => {
+                    if (Math.abs(box.rotation - oldBox.rotation) > 0.001) return box;
+                    if (oldBox.width < 10 || oldBox.height < 10) return box;
+                    if (box.width < 10 || box.height < 10) return oldBox;
+                    return box;
+                  }}
                 />
               </Layer>
             </Stage>
@@ -762,7 +847,29 @@ export default function LayoutDesigner({ spaceId, spaceTitle }: Props) {
             </div>
           )}
 
-          {hint && <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-gray-900/80 text-white text-xs pointer-events-none whitespace-nowrap max-w-[90%] truncate">{hint}</div>}
+          {(hint || typeHint) && (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-2 px-3 py-1.5 rounded-full bg-gray-900/80 text-white text-xs pointer-events-none whitespace-nowrap max-w-[90%] truncate">
+              {typeHint && (
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold" style={{ background: typeFilter ? VEHICLE_COLORS[typeFilter].stroke : undefined }}>
+                  {typeHint}
+                </span>
+              )}
+              {hint && <span>{hint}</span>}
+            </div>
+          )}
+
+          {overlaps.length > 0 && (
+            <div className="absolute top-12 left-1/2 -translate-x-1/2 flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-amber-600/90 text-white text-xs font-semibold shadow-md backdrop-blur z-20 whitespace-nowrap">
+              <span>⚠️ {overlaps.length} lane overlap{overlaps.length > 1 ? 's' : ''} detected on this level</span>
+              <button
+                type="button"
+                onClick={autoSeparateOverlaps}
+                className="px-2 py-0.5 rounded-md bg-white text-amber-900 font-bold hover:bg-amber-50 text-[11px] shadow-sm transition-transform active:scale-95"
+              >
+                Auto-separate lanes
+              </button>
+            </div>
+          )}
 
           <div className="absolute left-3 bottom-3 flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-sm">
             <button onClick={() => zoomAt(0.8)} aria-label="Zoom out" className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800"><Minus className="h-4 w-4" /></button>
