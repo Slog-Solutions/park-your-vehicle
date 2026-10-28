@@ -224,6 +224,8 @@ export const getUsersPaginated = async (queryReq) => {
     city,
     region,
     search,
+    role,
+    isActive,
     page = 1,
     limit = 20,
   } = queryReq || {};
@@ -234,6 +236,18 @@ export const getUsersPaginated = async (queryReq) => {
   const query = {
     isSuperAdmin: { $ne: true }
   };
+
+  if (role) {
+    if (role === "customer_care" || role === "customer" || role === "customercare") {
+      query.role = { $in: ["customer_care", "customercare", "customer"] };
+    } else {
+      query.role = role;
+    }
+  }
+
+  if (isActive !== undefined) {
+    query.isActive = isActive === "true" || isActive === true;
+  }
 
   if (isVerified !== undefined) {
     query.isVerified = isVerified === "true";
@@ -1049,3 +1063,105 @@ export const getAdminUsers = async ({ query, user }) => {
     pages: Math.ceil(total / limit)
   };
 };
+
+export const createCustomerCareAccount = async ({ name, email, phone, password }) => {
+  if (!name || !email || !password) {
+    const error = new Error("Name, email, and password are required");
+    error.status = 400;
+    throw error;
+  }
+
+  const trimmedEmail = email.trim().toLowerCase();
+  const existingUser = await User.findOne({
+    $or: [
+      { email: trimmedEmail },
+      ...(phone ? [{ phone: phone.trim() }] : []),
+    ],
+  });
+
+  if (existingUser) {
+    const error = new Error(
+      existingUser.email === trimmedEmail
+        ? "A user with this email already exists"
+        : "A user with this phone number already exists"
+    );
+    error.status = 400;
+    throw error;
+  }
+
+  const customerCareUser = new User({
+    name: name.trim(),
+    email: trimmedEmail,
+    phone: phone ? phone.trim() : undefined,
+    password,
+    role: "customer_care",
+    isVerified: true,
+    isActive: true,
+    termsAccepted: true,
+  });
+
+  await customerCareUser.save();
+
+  const userObj = customerCareUser.toObject();
+  delete userObj.password;
+  return userObj;
+};
+
+export const updateCustomerCareAccount = async (id, { name, email, phone }) => {
+  const customerCareUser = await User.findOne({ _id: id, role: { $in: ["customer_care", "customercare", "customer"] } });
+  if (!customerCareUser) {
+    const error = new Error("Customer Care user not found");
+    error.status = 404;
+    throw error;
+  }
+
+  if (name !== undefined && name.trim()) {
+    customerCareUser.name = name.trim();
+  }
+  if (email !== undefined && email.trim().toLowerCase() !== customerCareUser.email) {
+    const trimmedEmail = email.trim().toLowerCase();
+    const existing = await User.findOne({ email: trimmedEmail, _id: { $ne: id } });
+    if (existing) {
+      const error = new Error("Email is already in use by another account");
+      error.status = 400;
+      throw error;
+    }
+    customerCareUser.email = trimmedEmail;
+  }
+  if (phone !== undefined) {
+    customerCareUser.phone = phone ? phone.trim() : null;
+  }
+
+  await customerCareUser.save();
+  const userObj = customerCareUser.toObject();
+  delete userObj.password;
+  return userObj;
+};
+
+export const toggleCustomerCareActiveStatus = async (id, isActive) => {
+  const customerCareUser = await User.findOne({ _id: id, role: { $in: ["customer_care", "customercare", "customer"] } });
+  if (!customerCareUser) {
+    const error = new Error("Customer Care user not found");
+    error.status = 404;
+    throw error;
+  }
+
+  const newStatus = typeof isActive === "boolean" ? isActive : !customerCareUser.isActive;
+  customerCareUser.isActive = newStatus;
+  if (!newStatus) {
+    customerCareUser.disabledAt = new Date();
+  } else {
+    customerCareUser.disabledAt = null;
+  }
+
+  await customerCareUser.save();
+  const userObj = customerCareUser.toObject();
+  delete userObj.password;
+  return userObj;
+};
+
+// Aliases for backwards compatibility
+export const createCustomerAccount = createCustomerCareAccount;
+export const updateCustomerAccount = updateCustomerCareAccount;
+export const toggleCustomerActiveStatus = toggleCustomerCareActiveStatus;
+

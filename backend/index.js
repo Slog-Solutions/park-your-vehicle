@@ -37,6 +37,7 @@ import { notFoundHandler, errorHandler } from './middlewares/error.middleware.js
 import ParkfindersecondParkingSpace from './models/ParkingSpace.js';
 import ParkFinderSecondUser from './models/User.js';
 import { Message } from './models/Message.js';
+import { Ticket } from './models/Ticket.js';
 
 // Routes
 import authRoutes from './routes/auth.routes.js';
@@ -74,9 +75,11 @@ import ticketRoutes from './routes/ticket.routes.js';
 import chatRoutes from './routes/chat.routes.js';
 import voiceRoutes from './routes/voice.routes.js';
 import aiRoutes from './routes/ai.routes.js';
+import aiSupportRoutes from './routes/aiSupport.routes.js';
 import exotelWebhook from './controllers/voiceWebhook.controller.js';
 import supportContextRoutes from './routes/supportContext.routes.js';
 import { handleIncomingMessage } from './services/chat.service.js';
+import { registerWebRTCSocketHandlers } from './sockets/webrtcVoice.socket.js';
 
 // Booking chat
 import bookingChatRoutes from './routes/bookingChat.routes.js';
@@ -163,7 +166,7 @@ global.io = io;
 app.use(
   cors({
     origin: (origin, cb) => {
-      // Only true when docker-compose.dev.yml's NODE_ENV: development is set â€”
+      // Only true when docker-compose.dev.yml's NODE_ENV: development is set —
       // prod's compose file never sets NODE_ENV, so this is undefined there
       // and this branch never applies to production. Dev VPS IPs/ports change
       // across redeploys/devices; re-editing FRONTEND_URL every time isn't
@@ -296,6 +299,7 @@ app.use('/api/chat', protect, chatRoutes);
 app.use('/api/booking-chat', protect, bookingChatRoutes);
 app.use('/api/voice', protect, voiceRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/ai-support', aiSupportRoutes);
 app.use('/webhooks/exotel', exotelWebhook);
 app.use('/api/support/context', supportContextRoutes);
 
@@ -417,6 +421,10 @@ io.on('connection', (socket) => {
     socket.join('support-admin');
   });
 
+  socket.on('join_support_admin', () => {
+    socket.join('support-admin');
+  });
+
   socket.on('join-kwik-bbps-order', (orderId) => {
     if (!orderId) return;
     socket.join(`kwik-bbps-order:${orderId}`);
@@ -427,16 +435,82 @@ io.on('connection', (socket) => {
     socket.leave(`kwik-bbps-order:${orderId}`);
   });
 
-  // â”€â”€ Support Chat Socket Handlers 
-  const socketUserId = socket.handshake.auth?.userId;
-  const socketUserName = socket.handshake.auth?.name || 'User';
-  const socketUserRole = socket.handshake.auth?.role || 'buyer';
+  // ── Support Chat Socket Handlers ──
+  let socketUserId = socket.handshake.auth?.userId;
+  let socketUserName = socket.handshake.auth?.name || 'User';
+  let socketUserRole = socket.handshake.auth?.role;
+  let socketIsAdmin = Boolean(socket.handshake.auth?.isAdmin || socket.handshake.auth?.isSuperAdmin);
 
-  socket.on('join_ticket', async ({ ticketId }) => {
-    if (!ticketId) return;
-    socket.join(`ticket_${ticketId}`);
+  if (socket.handshake.auth?.token) {
     try {
-      const messages = await Message.find({ ticketId })
+      const decoded = jwt.verify(socket.handshake.auth.token, process.env.JWT_SECRET);
+      if (decoded?.id) {
+        if (!socketUserId) socketUserId = decoded.id;
+        if (decoded.role && !socketUserRole) socketUserRole = decoded.role;
+        if (decoded.isAdmin || decoded.isSuperAdmin) socketIsAdmin = true;
+      }
+    } catch (_) {}
+  }
+
+  if (!socketUserRole) socketUserRole = 'buyer';
+
+  const isCustomerCareUser =
+    ['customer_care', 'customercare', 'customer', 'agent'].includes(socketUserRole) ||
+    socketIsAdmin;
+
+  if (socketUserId) {
+    socket.join(`user-${socketUserId}`);
+  }
+
+  if (isCustomerCareUser) {
+    socket.join('customer-care');
+  }
+
+  if (socketIsAdmin) {
+    socket.join('support-admin');
+  }
+
+  socket.on('join_customer_care', () => {
+    if (isCustomerCareUser) {
+      socket.join('customer-care');
+    }
+  });
+
+  socket.on('join_ticket', async (data) => {
+    const ticketId = typeof data === 'string' ? data : data?.ticketId;
+    if (!ticketId) return;
+    try {
+      const isObjectId = mongoose.Types.ObjectId.isValid(ticketId);
+      const filter = isObjectId ? { _id: ticketId } : { ticketNumber: ticketId };
+      const ticket = await Ticket.findOne(filter).lean();
+      if (!ticket) {
+        socket.emit('error', { message: 'Ticket not found' });
+        return;
+      }
+
+      const uid = socketUserId?.toString();
+      const isAdmin = socketUserRole === 'admin' || socketUserRole === 'superadmin' || !!socket.handshake.auth?.isAdmin || !!socket.handshake.auth?.isSuperAdmin;
+      const isOwner = ticket.userId?.toString() === uid;
+      const isLinkedSeller = ticket.metadata?.sellerId?.toString() === uid;
+      const isAssignedCaptain = ticket.metadata?.captainId === uid || ticket.metadata?.captainHiredId === uid;
+      const isAssignedAgent = ticket.assignedAgent?.agentId?.toString() === uid;
+      const isResolver = ticket.resolvedBy?.userId?.toString() === uid;
+      const isUnassigned = !ticket.assignedAgent?.agentId && ['open', 'pending'].includes(ticket.status);
+
+      // Access to ticket conversation room is restricted:
+      // Other agents CANNOT join room of a ticket claimed by another agent!
+      const isAllowed = isAdmin || isOwner || isLinkedSeller || isAssignedCaptain || isAssignedAgent || isResolver || isUnassigned;
+
+      if (!isAllowed) {
+        socket.emit('ticket_access_denied', {
+          ticketId,
+          message: 'Access denied: You are not authorized to view this ticket conversation.',
+        });
+        return;
+      }
+
+      socket.join(`ticket_${ticket._id}`);
+      const messages = await Message.find({ ticketId: ticket._id })
         .sort({ createdAt: 1 }).limit(50).lean();
       socket.emit('joined', { messages });
     } catch (e) {
@@ -447,17 +521,40 @@ io.on('connection', (socket) => {
   socket.on('send_message', async ({ ticketId, message }) => {
     if (!ticketId || !message?.trim()) return;
     try {
+      const isObjectId = mongoose.Types.ObjectId.isValid(ticketId);
+      const filter = isObjectId ? { _id: ticketId } : { ticketNumber: ticketId };
+      const ticket = await Ticket.findOne(filter).lean();
+      if (!ticket) return;
+
+      const uid = socketUserId?.toString();
+      const isAdmin = socketUserRole === 'admin' || socketUserRole === 'superadmin' || !!socket.handshake.auth?.isAdmin || !!socket.handshake.auth?.isSuperAdmin;
+      const isOwner = ticket.userId?.toString() === uid;
+      const isLinkedSeller = ticket.metadata?.sellerId?.toString() === uid;
+      const isAssignedCaptain = ticket.metadata?.captainId === uid || ticket.metadata?.captainHiredId === uid;
+      const isAssignedAgent = ticket.assignedAgent?.agentId?.toString() === uid;
+
+      const isAgentRole = ['agent', 'customer_care', 'customercare', 'customer'].includes(socketUserRole);
+      if (isAgentRole && !isAdmin && !isAssignedAgent) {
+        socket.emit('error', { message: 'You must pick/claim this ticket before sending messages to the user.' });
+        return;
+      }
+
+      if (!isAdmin && !isOwner && !isLinkedSeller && !isAssignedCaptain && !isAssignedAgent) {
+        socket.emit('error', { message: 'Unauthorized to send message on this ticket.' });
+        return;
+      }
+
       const { userMsg, aiMsg } = await handleIncomingMessage({
-        ticketId,
+        ticketId: ticket._id,
         senderId: socketUserId,
         senderRole: socketUserRole,
         senderName: socketUserName,
         message,
       });
-      io.to(`ticket_${ticketId}`).emit('new_message', { message: userMsg });
+      io.to(`ticket_${ticket._id}`).emit('new_message', { message: userMsg });
       if (aiMsg) {
         setTimeout(() => {
-          io.to(`ticket_${ticketId}`).emit('new_message', { message: aiMsg });
+          io.to(`ticket_${ticket._id}`).emit('new_message', { message: aiMsg });
         }, 800);
       }
     } catch (e) {
@@ -477,6 +574,9 @@ io.on('connection', (socket) => {
       isTyping,
     });
   });
+
+  // WebRTC Voice Calling Socket Handlers
+  registerWebRTCSocketHandlers(io, socket, { socketUserId, socketUserName, socketUserRole });
   // â”€â”€ End Support Chat â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   // Booking chat events for buyer <-> seller conversation after payment.
@@ -562,8 +662,9 @@ app.use(errorHandler);
 // ------------------------------
 // Server start
 const PORT = process.env.PORT || 5000;
-server.listen(PORT, () => {
-  console.log(` Server running on port ${PORT}`);
+const HOST = process.env.HOST || '0.0.0.0';
+server.listen(PORT, HOST, () => {
+  console.log(` Server running on http://${HOST}:${PORT}`);
 });
 
 // ------------------------------

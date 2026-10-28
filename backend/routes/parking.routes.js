@@ -24,7 +24,7 @@
 
 
 import express from 'express';
-import { protect } from '../middlewares/auth.js';
+import { protect, blockCustomerCare } from '../middlewares/auth.js';
 import {
   registerParkingSpace,
   updateParkingSpace,
@@ -65,25 +65,25 @@ export const upload = multer({
 
 const router = express.Router();
 
-router.post('/', protect, upload.array('photos', 10), registerParkingSpace);
-router.put('/:id', protect, upload.array('photos', 10), updateParkingSpace);
-router.patch('/:id', protect, upload.array('photos', 10), updateParkingSpace);
+router.post('/', protect, blockCustomerCare, upload.array('photos', 10), registerParkingSpace);
+router.put('/:id', protect, blockCustomerCare, upload.array('photos', 10), updateParkingSpace);
+router.patch('/:id', protect, blockCustomerCare, upload.array('photos', 10), updateParkingSpace);
 
 // Specific routes before parameterized ones
-router.get('/my-spaces', protect, getMyParkingSpaces);
+router.get('/my-spaces', protect, blockCustomerCare, getMyParkingSpaces);
 router.get('/:id/availability', protect, getParkingSpaceAvailability);
 router.get('/:id/insights', getParkingSpaceInsights);
 router.get('/:id', getParkingSpaceById);
 
 // Reserve and pricing patch routes
-router.patch('/:id/reserve', protect, updateReservePercent);
-router.patch('/:id/pricing', protect, updateParkingPricing);
+router.patch('/:id/reserve', protect, blockCustomerCare, updateReservePercent);
+router.patch('/:id/pricing', protect, blockCustomerCare, updateParkingPricing);
 
 // New route: toggle per-space online status
-router.patch('/:id/online', protect, setOnlineStatus);
+router.patch('/:id/online', protect, blockCustomerCare, setOnlineStatus);
 
-router.patch('/:id/slots', protect, updateParkingSlots); 
-router.delete('/:id', protect, deleteParkingSpace);
+router.patch('/:id/slots', protect, blockCustomerCare, updateParkingSlots); 
+router.delete('/:id', protect, blockCustomerCare, deleteParkingSpace);
 router.get('/', getParkingSpaces);
 
 export default router;

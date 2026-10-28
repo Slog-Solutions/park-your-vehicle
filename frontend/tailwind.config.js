@@ -7,6 +7,7 @@ export default {
         // New primary type system
         headline: ['"Poiret One"', 'sans-serif'],          // hero titles, h1/h2
         body: ['"Quicksand"', 'ui-sans-serif', 'sans-serif'], // all general text
+        noto: ['"Noto Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         // Legacy aliases kept for backward compat
         sans: ['"Quicksand"', 'ui-sans-serif', 'sans-serif'],
         display: ['"Poiret One"', 'sans-serif'],
@@ -42,8 +43,19 @@ export default {
         },
       },
       colors: {
-        // Single disciplined brand red — replaces the ff3b30 / d9342b / DC2626 / rose-600 mix
-        // scattered across the app. Use `brand-*` everywhere instead of rose/pink/red-*.
+        // Customer Care & Super Admin primary brand color (#E01E42)
+        ccbrand: {
+          50: '#fdf2f4',
+          100: '#fce7ea',
+          200: '#f8d2d8',
+          300: '#f2abb6',
+          400: '#e9778a',
+          500: '#E01E42',
+          600: '#ca1437',
+          700: '#aa0f2c',
+          800: '#8d1028',
+          900: '#771226',
+        },
         brand: {
           50: '#fdf2f2',
           100: '#fbe1e1',

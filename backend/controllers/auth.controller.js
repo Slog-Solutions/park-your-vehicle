@@ -328,6 +328,23 @@ export const updateProfile = async (req, res) => {
   }
 };
 
+export const updatePhoneNumber = async (req, res) => {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const { phone } = req.body;
+    const result = await userService.updatePhoneNumber({ userId, phone });
+    res.json(result);
+  } catch (error) {
+    if (error.status) {
+      const payload = { message: error.message };
+      if (error.success !== undefined) payload.success = error.success;
+      return res.status(error.status).json(payload);
+    }
+    console.error('updatePhoneNumber error:', error);
+    res.status(500).json({ success: false, message: 'Could not update phone number' });
+  }
+};
+
 export const onBoarding = async (req, res) => {
   try {
     const userId = req.user._id;

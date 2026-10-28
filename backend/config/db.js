@@ -6,6 +6,7 @@ import { migrateRefundPolicy } from '../scripts/migrateRefundPolicy.js';
 import { migrateLegacySettlements } from '../scripts/migrateLegacySettlements.js';
 import { migrateWithdrawalHoldPeriod } from '../scripts/migrateWithdrawalHoldPeriod.js';
 import { backfillParkingId } from '../scripts/backfillParkingId.js';
+import { seedDefaultTopicsIfNeeded } from '../services/aiSupport.service.js';
 
 dotenv.config();
 
@@ -109,6 +110,13 @@ const connectDB = async () => {
       await backfillParkingId();
     } catch (migrateErr) {
       console.warn('⚠️ ParkingSpace parkingId backfill warning (non-fatal):', migrateErr.message);
+    }
+
+    // Auto-seed default AI Support Topics on first boot (idempotent — safe to call every restart)
+    try {
+      await seedDefaultTopicsIfNeeded();
+    } catch (aiSeedErr) {
+      console.warn('⚠️ AI Support Topics seeder warning (non-fatal):', aiSeedErr.message);
     }
   } catch (error) {
     console.error(`❌ Database Connection Error: ${error.message}`);

@@ -5,13 +5,13 @@ import Notification from "./Notification";
 import CouponPage from "./superadmin/Coupon";
 import Banners from "./superadmin/Banners";
 import StatePricing from "./superadmin/StatePricing";
-import AdminSupportTickets from "./superadmin/AdminSupportTickets";
 import Action from "./superadmin/Action";
 import MakeCaptain from "./superadmin/MakeCaptain";
 import PaymentDetail from "./superadmin/PaymentDetail";
 import Partners from "./superadmin/Partners";
 import TermsManagement from "./superadmin/TermsManagement";
 import VehicleTracker from "./superadmin/VehicleTracker";
+import CustomerManagement from "./superadmin/CustomerManagement";
 
 import {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, sidebarSections, StatCard} from "../card/admin/UserCard";
 import BannerUpload from "./BannerUpload";
@@ -72,6 +72,20 @@ const [disableDuration, setDisableDuration] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
+
+  // 400ms debounce: triggers search/filter/API request only after user stops typing
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+      setPage(1);
+    }, 400);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [searchTerm]);
+
   const [dashboardStats, setDashboardStats] = useState({
     totalUsers: 0,
     totalCaptains: 0,
@@ -151,16 +165,18 @@ useEffect(() => {
 
 
 // fetch user
-const fetchUsers = async () => {
+const fetchUsers = async (searchOverride?: string) => {
   setLoading(true);
+  setError(null);
   try {
+    const activeSearch = searchOverride !== undefined ? searchOverride : debouncedSearchTerm;
     const res = await api.get("/admin/get-users", {
       params: {
         page,
         limit,
-            state: selectedState,
-    city: selectedCity,
-        search: searchTerm,
+        state: selectedState,
+        city: selectedCity,
+        search: activeSearch,
         isVerified: isVerifiedFilter,
         kycStatus: kycStatusFilter,
         isCaptain: tab === "captains" ? true : undefined
@@ -210,30 +226,34 @@ const fetchUsers = async () => {
   };
 
   // Reset search & selections only when switching tabs — keeps UI consistent.
-  // This must NOT run on every searchTerm change: it used to share one effect
-  // with the fetch below and depend on searchTerm too, so typing a character
-  // re-triggered this same effect, which immediately called setSearchTerm("")
-  // and wiped out whatever was just typed.
   useEffect(() => {
     setSearchTerm("");
+    setDebouncedSearchTerm("");
+    setError(null);
     setSelectedUsers([]);
     setSelectedCaptains([]);
     setSelectedBookings([]);
     setSelectedSpaces([]);
+    setPage(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
-  // Fetch when tab, page, search term, or filters change
+  // Fetch when tab, page, debounced search term, or filters change
   useEffect(() => {
     if (tab === "users" || tab === "captains") {
-      fetchUsers();
-    } else if (tab === "bookings") {
+      fetchUsers(debouncedSearchTerm);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, page, debouncedSearchTerm, isVerifiedFilter, kycStatusFilter, selectedCity, selectedState]);
+
+  // Fetch bookings or parking spaces only when switching to those tabs
+  useEffect(() => {
+    if (tab === "bookings") {
       fetchBookings();
     } else if (tab === "parkingspaces") {
       fetchSpaces();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, page, searchTerm, isVerifiedFilter, kycStatusFilter, selectedCity, selectedState]);
+  }, [tab]);
 
   // Dashboard stats gatherer (runs once, and you can re-run manually if needed)
   useEffect(() => {
@@ -706,36 +726,6 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
   // renderContent
   // -------------------------
   const renderContent = () => {
-    if (loading) {
-      return (
-        <div className="flex items-center justify-center py-20">
-          <div className="text-center">
-            <div className="relative">
-              <div className="w-16 h-16 border-4 border-blue-200 rounded-full animate-spin"></div>
-              <div className="absolute top-0 left-0 w-16 h-16 border-4 border-blue-600 rounded-full animate-spin border-t-transparent"></div>
-            </div>
-            <p className="mt-4 text-gray-600">Loading data...</p>
-          </div>
-        </div>
-      );
-    }
-
-    if (error) {
-      return (
-        <div className="bg-red-50 border-l-4 border-red-400 p-6 rounded-lg">
-          <div className="flex">
-            <svg className="w-6 h-6 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <div className="ml-3">
-              <h3 className="text-sm font-medium text-red-800">Error Loading Data</h3>
-              <p className="mt-2 text-sm text-red-700">{error}</p>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
     switch (tab) {
       case "dashboard":
         return <DashboardContent />;
@@ -869,21 +859,48 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
               </div>
             )}
 
-            {/* Users Grid */}
-<GridView
-  data={filteredUsers.filter(user =>
-    (user.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (user.email || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (user.phone || "").includes(searchTerm)
-  )}
-  cardComponent={UserCard}
-  selectedItems={selectedUsers}
-  toggleSelection={toggleUserSelection}
-  onEdit={(item: any) => setSelectedUser(item)}
-  emptyMessage="No users found matching your criteria"
-  onDisable={(item: any) => setDisableUserModal(item)}
-  onTogglePolice={handleTogglePolice}
- />
+            {/* Error Banner */}
+            {error && (
+              <div className="bg-red-50 border-l-4 border-red-400 p-6 rounded-lg">
+                <div className="flex">
+                  <svg className="w-6 h-6 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <div className="ml-3">
+                    <h3 className="text-sm font-medium text-red-800">Error Loading Data</h3>
+                    <p className="mt-2 text-sm text-red-700">{error}</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Users Grid or Loading */}
+            {loading ? (
+              <div className="flex items-center justify-center py-20">
+                <div className="text-center">
+                  <div className="relative">
+                    <div className="w-16 h-16 border-4 border-blue-200 rounded-full animate-spin"></div>
+                    <div className="absolute top-0 left-0 w-16 h-16 border-4 border-blue-600 rounded-full animate-spin border-t-transparent"></div>
+                  </div>
+                  <p className="mt-4 text-gray-600">Loading data...</p>
+                </div>
+              </div>
+            ) : (
+              <GridView
+                data={filteredUsers.filter(user =>
+                  (user.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                  (user.email || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                  (user.phone || "").includes(debouncedSearchTerm)
+                )}
+                cardComponent={UserCard}
+                selectedItems={selectedUsers}
+                toggleSelection={toggleUserSelection}
+                onEdit={(item: any) => setSelectedUser(item)}
+                emptyMessage="No users found matching your criteria"
+                onDisable={(item: any) => setDisableUserModal(item)}
+                onTogglePolice={handleTogglePolice}
+              />
+            )}
           </div>
         );
       }
@@ -1026,19 +1043,46 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
               </div>
             )}
 
-            {/* Captains Grid */}
-            <GridView
-              data={filteredCaptains.filter(user =>
-                (user.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (user.email || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (user.region || "").toLowerCase().includes(searchTerm.toLowerCase())
-              )}
-              cardComponent={UserCard}
-              selectedItems={selectedCaptains}
-              toggleSelection={toggleCaptainSelection}
-              onEdit={(item: any) => setSelectedUser(item)}
-              emptyMessage="No captains found matching your criteria"
-            />
+            {/* Error Banner */}
+            {error && (
+              <div className="bg-red-50 border-l-4 border-red-400 p-6 rounded-lg">
+                <div className="flex">
+                  <svg className="w-6 h-6 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <div className="ml-3">
+                    <h3 className="text-sm font-medium text-red-800">Error Loading Data</h3>
+                    <p className="mt-2 text-sm text-red-700">{error}</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Captains Grid or Loading */}
+            {loading ? (
+              <div className="flex items-center justify-center py-20">
+                <div className="text-center">
+                  <div className="relative">
+                    <div className="w-16 h-16 border-4 border-blue-200 rounded-full animate-spin"></div>
+                    <div className="absolute top-0 left-0 w-16 h-16 border-4 border-blue-600 rounded-full animate-spin border-t-transparent"></div>
+                  </div>
+                  <p className="mt-4 text-gray-600">Loading data...</p>
+                </div>
+              </div>
+            ) : (
+              <GridView
+                data={filteredCaptains.filter(user =>
+                  (user.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                  (user.email || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                  (user.region || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase())
+                )}
+                cardComponent={UserCard}
+                selectedItems={selectedCaptains}
+                toggleSelection={toggleCaptainSelection}
+                onEdit={(item: any) => setSelectedUser(item)}
+                emptyMessage="No captains found matching your criteria"
+              />
+            )}
           </div>
         );
       }
@@ -1142,19 +1186,46 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
               </div>
             )}
 
-            {/* Bookings Grid */}
-            <GridView
-              data={filteredBookings.filter(booking =>
-                (booking.user?.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (booking.parkingSpace?.title || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (booking.parkingSpace?.address?.city || "").toLowerCase().includes(searchTerm.toLowerCase())
-              )}
-              cardComponent={BookingCard}
-              selectedItems={selectedBookings}
-              toggleSelection={toggleBookingSelection}
-              onEdit={(item: any) => setSelectedBooking(item)}
-              emptyMessage="No bookings found matching your criteria"
-            />
+            {/* Error Banner */}
+            {error && (
+              <div className="bg-red-50 border-l-4 border-red-400 p-6 rounded-lg">
+                <div className="flex">
+                  <svg className="w-6 h-6 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <div className="ml-3">
+                    <h3 className="text-sm font-medium text-red-800">Error Loading Data</h3>
+                    <p className="mt-2 text-sm text-red-700">{error}</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Bookings Grid or Loading */}
+            {loading ? (
+              <div className="flex items-center justify-center py-20">
+                <div className="text-center">
+                  <div className="relative">
+                    <div className="w-16 h-16 border-4 border-blue-200 rounded-full animate-spin"></div>
+                    <div className="absolute top-0 left-0 w-16 h-16 border-4 border-blue-600 rounded-full animate-spin border-t-transparent"></div>
+                  </div>
+                  <p className="mt-4 text-gray-600">Loading data...</p>
+                </div>
+              </div>
+            ) : (
+              <GridView
+                data={filteredBookings.filter(booking =>
+                  (booking.user?.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                  (booking.parkingSpace?.title || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                  (booking.parkingSpace?.address?.city || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase())
+                )}
+                cardComponent={BookingCard}
+                selectedItems={selectedBookings}
+                toggleSelection={toggleBookingSelection}
+                onEdit={(item: any) => setSelectedBooking(item)}
+                emptyMessage="No bookings found matching your criteria"
+              />
+            )}
           </div>
         );
       }
@@ -1269,19 +1340,46 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
               </div>
             )}
 
-            {/* Spaces Grid */}
-            <GridView
-              data={filteredSpaces.filter(space =>
-                (space.title || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (space.owner?.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (space.address?.city || "").toLowerCase().includes(searchTerm.toLowerCase())
-              )}
-              cardComponent={SpaceCard}
-              selectedItems={selectedSpaces}
-              toggleSelection={toggleSpaceSelection}
-              onEdit={(item: any) => setSelectedSpace(item)}
-              emptyMessage="No parking spaces found matching your criteria"
-            />
+            {/* Error Banner */}
+            {error && (
+              <div className="bg-red-50 border-l-4 border-red-400 p-6 rounded-lg">
+                <div className="flex">
+                  <svg className="w-6 h-6 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <div className="ml-3">
+                    <h3 className="text-sm font-medium text-red-800">Error Loading Data</h3>
+                    <p className="mt-2 text-sm text-red-700">{error}</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Spaces Grid or Loading */}
+            {loading ? (
+              <div className="flex items-center justify-center py-20">
+                <div className="text-center">
+                  <div className="relative">
+                    <div className="w-16 h-16 border-4 border-blue-200 rounded-full animate-spin"></div>
+                    <div className="absolute top-0 left-0 w-16 h-16 border-4 border-blue-600 rounded-full animate-spin border-t-transparent"></div>
+                  </div>
+                  <p className="mt-4 text-gray-600">Loading data...</p>
+                </div>
+              </div>
+            ) : (
+              <GridView
+                data={filteredSpaces.filter(space =>
+                  (space.title || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                  (space.owner?.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                  (space.address?.city || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase())
+                )}
+                cardComponent={SpaceCard}
+                selectedItems={selectedSpaces}
+                toggleSelection={toggleSpaceSelection}
+                onEdit={(item: any) => setSelectedSpace(item)}
+                emptyMessage="No parking spaces found matching your criteria"
+              />
+            )}
 
           </div>
         );
@@ -1303,7 +1401,7 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
         return <StatePricing />;
 
       case "tickets":
-        return <AdminSupportTickets />;
+        return <CustomerManagement isSuperAdmin={isSuperAdmin} />;
 
       case "action":
         return <Action />;
@@ -1322,6 +1420,10 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
 
       case "terms":
         return <TermsManagement />;
+
+      case "customercare":
+      case "customers":
+        return <CustomerManagement isSuperAdmin={isSuperAdmin} />;
     
       default:
         return <DashboardContent />;

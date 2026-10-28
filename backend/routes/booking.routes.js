@@ -21,7 +21,7 @@
 
 
 import express from 'express';
-import { protect } from '../middlewares/auth.js';
+import { protect, blockCustomerCare } from '../middlewares/auth.js';
 import {
   createBooking,
   createSellerWalkInBooking,
@@ -51,6 +51,7 @@ import User from '../models/User.js';
 import Booking from '../models/Booking.js';
 
 const router = express.Router();
+router.use(blockCustomerCare);
 
 // Booking CRUD & listing
 router.post('/hold-slot', protect, holdSlot);

@@ -4,12 +4,13 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useRole } from "../context/RoleContext";
 import api from "../utils/api";
+import { ticketApi } from "../chatsupport/services/api";
 import LoadingScreen from "./LoadingScreen";
 import {
   MdEmail, MdSecurity, MdHelp, MdNotificationsNone,
   MdChevronRight, MdRefresh, MdEdit, MdLocalParking,
   MdDashboard, MdStar, MdVerifiedUser, MdErrorOutline,
-  MdBadge, MdCreditCard,
+  MdBadge, MdCreditCard, MdPhone, MdClose, MdAdd,
 } from "react-icons/md";
 import { useTranslation } from "react-i18next";
 
@@ -131,11 +132,51 @@ export default function Profile() {
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [confirmStep, setConfirmStep] = useState(1);
-  const [loadingDelete, setLoadingDelete] = useState(false);
+  // Phone management modal state
+  const [showPhoneModal, setShowPhoneModal] = useState(false);
+  const [phoneInput, setPhoneInput] = useState("");
+  const [savingPhone, setSavingPhone] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [phoneSuccess, setPhoneSuccess] = useState<string | null>(null);
 
   const handleToggleNotifications = (val: boolean) => {
     setNotifications(val);
     localStorage.setItem("notifications_enabled", String(val));
+  };
+
+  const handlePhoneSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPhoneError(null);
+    setPhoneSuccess(null);
+
+    let cleaned = phoneInput.trim().replace(/[\s\-()]/g, "");
+    if (cleaned.startsWith("+91")) cleaned = cleaned.slice(3);
+    else if (cleaned.startsWith("0") && cleaned.length === 11) cleaned = cleaned.slice(1);
+
+    if (!cleaned) {
+      setPhoneError("Phone number is required.");
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(cleaned)) {
+      setPhoneError("Please enter a valid 10-digit mobile number starting with 6, 7, 8, or 9.");
+      return;
+    }
+
+    setSavingPhone(true);
+    try {
+      await api.patch("/auth/phone", { phone: cleaned });
+      setPhoneSuccess("Phone number updated successfully!");
+      await refreshUser();
+      setRefreshKey((k) => k + 1);
+      setTimeout(() => {
+        setShowPhoneModal(false);
+        setPhoneSuccess(null);
+      }, 1000);
+    } catch (err: any) {
+      setPhoneError(err?.response?.data?.message || err?.message || "Failed to update phone number.");
+    } finally {
+      setSavingPhone(false);
+    }
   };
 
   const handleDeleteAccount = async () => {
@@ -214,11 +255,52 @@ export default function Profile() {
     }
   };
 
+  const [agentResolvedCount, setAgentResolvedCount] = useState<number | null>(null);
+  const [agentRatingStats, setAgentRatingStats] = useState<{ averageRating: number; totalRatings: number } | null>(null);
+
   const kycRaw = (profile?.kycStatus || "").toLowerCase();
   const isVerified = ["approved", "verified", "done"].includes(kycRaw);
   const city = profile?.kycData?.city || profile?.userAddress?.city || profile?.city || "";
   const effectiveRole = profile?.role || contextRole || "buyer";
   const isSellerRole = effectiveRole === "seller";
+  const isSuperOrAdmin = Boolean(
+    profile?.isSuperAdmin ||
+    profile?.isAdmin ||
+    (authUser as any)?.isSuperAdmin ||
+    (authUser as any)?.isAdmin
+  );
+
+  const isCustomerCareRole = Boolean(
+    !isSuperOrAdmin &&
+    (effectiveRole === "customer_care" ||
+     effectiveRole === "customercare" ||
+     effectiveRole === "customer" ||
+     (authUser as any)?.role === "customer_care" ||
+     (authUser as any)?.role === "customercare" ||
+     (authUser as any)?.role === "customer")
+  );
+
+  useEffect(() => {
+    const agentId = profile?._id || (authUser as any)?._id || (authUser as any)?.id;
+    if (!isCustomerCareRole || !agentId) return;
+    let mounted = true;
+    ticketApi.getAgentStats(agentId.toString())
+      .then((res: any) => {
+        if (!mounted || !res?.data) return;
+        setAgentResolvedCount(res.data.ticketsResolved ?? 0);
+        setAgentRatingStats({
+          averageRating: res.data.averageRating ?? 0,
+          totalRatings: res.data.totalRatings ?? 0,
+        });
+      })
+      .catch((err: any) => {
+        console.warn("Failed to fetch agent profile stats", err);
+      });
+    return () => { mounted = false; };
+  }, [isCustomerCareRole, profile?._id, (authUser as any)?._id, refreshKey]);
+
+  const userPhone = profile?.phone || profile?.kycData?.phoneNumber || profile?.mobileNumber || "";
+  const isPhoneVerified = Boolean(profile?.phoneVerified);
 
   const memberSince = (() => {
     const d = profile?.createdAt || profile?.updatedAt;
@@ -256,31 +338,57 @@ export default function Profile() {
   const accentHex = isSellerRole ? "#1B7C63" : "#ef4444";
   const iconTileBg = isSellerRole ? "rgba(27,124,99,0.10)" : "rgba(239,68,68,0.10)";
 
-  const stats = [
-    {
-      icon: <MdLocalParking className="text-[18px]" style={{ color: "#ffffff" }} />,
-      value: bookingsCount,
-      label: "Bookings",
-      color: "#ffffff",
-      onClick: () => navigate(isSellerRole ? "/dashboard?page=requests" : "/bookings"),
-    },
-    {
-      icon: <MdStar className="text-[18px]" style={{ color: "#ffffff" }} />,
-      value: ratingsGiven,
-      label: "Ratings",
-      color: "#ffffff",
-      onClick: undefined,
-    },
-  ];
+  let stats: any[] = [];
+  if (isCustomerCareRole) {
+    stats = [
+      {
+        icon: <MdVerifiedUser className="text-[18px]" style={{ color: "#ffffff" }} />,
+        value: agentResolvedCount !== null ? String(agentResolvedCount) : "...",
+        label: "Tickets Resolved",
+        color: "#ffffff",
+        onClick: () => navigate("/ccdashboard?section=resolved"),
+      },
+      {
+        icon: <MdStar className="text-[18px]" style={{ color: "#ffffff" }} />,
+        value: agentRatingStats
+          ? agentRatingStats.totalRatings > 0
+            ? `${agentRatingStats.averageRating.toFixed(1)} ★`
+            : "—"
+          : "—",
+        label: agentRatingStats && agentRatingStats.totalRatings > 0
+          ? `Rating (${agentRatingStats.totalRatings})`
+          : "No ratings yet",
+        color: "#ffffff",
+        onClick: undefined,
+      },
+    ];
+  } else {
+    stats = [
+      {
+        icon: <MdLocalParking className="text-[18px]" style={{ color: "#ffffff" }} />,
+        value: bookingsCount,
+        label: "Bookings",
+        color: "#ffffff",
+        onClick: () => navigate(isSellerRole ? "/dashboard?page=requests" : "/bookings"),
+      },
+      {
+        icon: <MdStar className="text-[18px]" style={{ color: "#ffffff" }} />,
+        value: ratingsGiven,
+        label: "Ratings",
+        color: "#ffffff",
+        onClick: undefined,
+      },
+    ];
 
-  if (isSellerRole) {
-    stats.splice(1, 0, {
-      icon: <MdDashboard className="text-[18px]" style={{ color: "#ffffff" }} />,
-      value: spacesCount,
-      label: "Spaces",
-      color: "#ffffff",
-      onClick: () => navigate("/dashboard?page=spaces"),
-    });
+    if (isSellerRole) {
+      stats.splice(1, 0, {
+        icon: <MdDashboard className="text-[18px]" style={{ color: "#ffffff" }} />,
+        value: spacesCount,
+        label: "Spaces",
+        color: "#ffffff",
+        onClick: () => navigate("/dashboard?page=spaces"),
+      });
+    }
   }
 
   return (
@@ -294,7 +402,11 @@ export default function Profile() {
         {/* Top bar */}
         <div className="relative flex items-center justify-between px-5 pt-12 pb-4">
           <h1 className="text-[20px] font-black text-white tracking-tight">
-            {isSellerRole ? t("profilePage.partnerProfile", "Partner Profile") : t("profilePage.driverProfile", "Driver Profile")}
+            {isSellerRole
+              ? t("profilePage.partnerProfile", "Partner Profile")
+              : isCustomerCareRole
+              ? "Customer Care Agent Profile"
+              : t("profilePage.driverProfile", "Driver Profile")}
           </h1>
           <div className="flex items-center gap-2">
             <button
@@ -364,7 +476,66 @@ export default function Profile() {
           <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-5">
             <Field label={t("profilePage.fullName", "Full Name")} value={profile?.name} />
             <Field label={t("profilePage.email", "Email")} value={profile?.email} />
-            <Field label={t("profilePage.phone", "Phone")} value={profile?.kycData?.phoneNumber || profile?.phone || profile?.mobileNumber} />
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-[12px] font-semibold text-gray-400 dark:text-gray-500">
+                  {t("profilePage.phone", "Phone")}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhoneInput(userPhone ? userPhone.replace(/^\+91/, '') : "");
+                    setPhoneError(null);
+                    setPhoneSuccess(null);
+                    setShowPhoneModal(true);
+                  }}
+                  className={`text-[11px] font-bold ${
+                    isSellerRole ? "text-[#1B7C63] hover:text-[#145e4b]" : "text-red-600 hover:text-red-700"
+                  } flex items-center gap-1 transition-colors`}
+                >
+                  <MdEdit className="text-xs" />
+                  {userPhone ? "Edit Phone" : "Add Phone"}
+                </button>
+              </div>
+              <div className="rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 px-4 py-2.5 text-[14px] flex items-center justify-between">
+                {userPhone ? (
+                  <div className="flex items-center gap-2 truncate">
+                    <span className="text-gray-700 dark:text-gray-300 font-medium font-mono text-sm">
+                      {userPhone.startsWith("+") ? userPhone : `+91 ${userPhone}`}
+                    </span>
+                    {isPhoneVerified ? (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
+                        <MdVerifiedUser className="text-[11px]" /> Verified
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800">
+                        Unverified
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between w-full">
+                    <span className="text-gray-400 dark:text-gray-500 text-xs italic">
+                      No phone number added
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhoneInput("");
+                        setPhoneError(null);
+                        setPhoneSuccess(null);
+                        setShowPhoneModal(true);
+                      }}
+                      className={`text-[11px] font-bold ${
+                        isSellerRole ? "text-[#1B7C63]" : "text-red-600"
+                      } underline flex items-center gap-0.5`}
+                    >
+                      <MdAdd className="text-sm" /> Add
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
             <Field label={t("profilePage.address", "Address")} value={profile?.kycData?.address || profile?.address || profile?.userAddress?.address} />
             <Field label={t("profilePage.city", "City")} value={city} />
             <Field
@@ -439,20 +610,35 @@ export default function Profile() {
           />
           <InfoTile
             iconBg={iconTileBg}
+            icon={<MdPhone className="text-[20px]" style={{ color: accentHex }} />}
+            label={userPhone ? t("profilePage.editPhone", "Edit Phone Number") : t("profilePage.addPhone", "Add Phone Number")}
+            value={userPhone ? `${userPhone.startsWith("+") ? userPhone : `+91 ${userPhone}`} (${isPhoneVerified ? "Verified" : "Unverified"})` : "Add your 10-digit mobile number"}
+            showArrow
+            onClick={() => {
+              setPhoneInput(userPhone ? userPhone.replace(/^\+91/, '') : "");
+              setPhoneError(null);
+              setPhoneSuccess(null);
+              setShowPhoneModal(true);
+            }}
+          />
+          <InfoTile
+            iconBg={iconTileBg}
             icon={<MdSecurity className="text-[20px]" style={{ color: accentHex }} />}
             label={t("common.termsAndConditions", "Terms & Conditions")}
             value={t("profilePage.termsSub", "Read user platform terms")}
             showArrow
             onClick={() => navigate("/terms")}
           />
-          <InfoTile
-            iconBg={iconTileBg}
-            icon={<MdHelp className="text-[20px]" style={{ color: accentHex }} />}
-            label={t("common.helpAndSupport", "Help & Support")}
-            value={t("profilePage.helpSub", "FAQs and contact support")}
-            showArrow
-            onClick={() => navigate("/help")}
-          />
+          {!isCustomerCareRole && (
+            <InfoTile
+              iconBg={iconTileBg}
+              icon={<MdHelp className="text-[20px]" style={{ color: accentHex }} />}
+              label={t("common.helpAndSupport", "Help & Support")}
+              value={t("profilePage.helpSub", "FAQs and contact support")}
+              showArrow
+              onClick={() => navigate("/help")}
+            />
+          )}
           {profile?.isAdharNumberGiven && (
             <InfoTile
               iconBg={iconTileBg}
@@ -519,6 +705,107 @@ export default function Profile() {
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Phone Number Modal */}
+      {showPhoneModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-gray-800 rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-gray-100 dark:border-gray-700 p-6 space-y-5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-10 h-10 rounded-2xl flex items-center justify-center text-lg"
+                  style={{ backgroundColor: iconTileBg, color: accentHex }}
+                >
+                  <MdPhone />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-gray-900 dark:text-white">
+                    {userPhone ? "Edit Phone Number" : "Add Phone Number"}
+                  </h3>
+                  <p className="text-xs text-gray-400 dark:text-gray-500">
+                    Used for booking updates, support tickets, and call requests
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPhoneModal(false)}
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded-lg"
+              >
+                <MdClose className="text-xl" />
+              </button>
+            </div>
+
+            {phoneError && (
+              <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/50 text-red-600 dark:text-red-400 text-xs font-semibold flex items-center gap-2">
+                <MdErrorOutline className="text-base shrink-0" />
+                <span>{phoneError}</span>
+              </div>
+            )}
+
+            {phoneSuccess && (
+              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
+                <MdVerifiedUser className="text-base shrink-0" />
+                <span>{phoneSuccess}</span>
+              </div>
+            )}
+
+            <form onSubmit={handlePhoneSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1.5">
+                  Mobile Number
+                </label>
+                <div className="flex rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden focus-within:ring-2 focus-within:ring-red-500/20 focus-within:border-red-500 transition-all bg-gray-50 dark:bg-gray-900/50">
+                  <span className="px-3.5 py-3 text-sm font-bold text-gray-500 dark:text-gray-400 border-r border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 select-none flex items-center">
+                    +91
+                  </span>
+                  <input
+                    type="tel"
+                    autoFocus
+                    value={phoneInput}
+                    onChange={(e) => {
+                      setPhoneInput(e.target.value);
+                      setPhoneError(null);
+                    }}
+                    placeholder="98765 43210"
+                    maxLength={15}
+                    className="w-full px-3.5 py-3 text-sm bg-transparent outline-none text-gray-900 dark:text-white placeholder-gray-400 font-mono"
+                  />
+                </div>
+                <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1.5">
+                  Enter standard 10-digit mobile number (e.g. 9876543210).
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={savingPhone}
+                  onClick={() => setShowPhoneModal(false)}
+                  className="px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPhone}
+                  style={{ backgroundColor: accentHex }}
+                  className="px-5 py-2.5 rounded-xl text-white text-xs font-bold shadow-md hover:opacity-90 active:scale-95 transition-all flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  {savingPhone ? (
+                    <>
+                      <span className="inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <span>Save Phone Number</span>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
