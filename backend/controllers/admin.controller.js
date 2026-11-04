@@ -1,3 +1,4 @@
+import { RevenueConfigInputSchema } from "../validators/revenueConfig.validator.js";
 // backend/controllers/admin.controller.js
 import * as adminService from "../services/admin.service.js";
 import RevenueConfig from "../models/RevenueConfig.js";
@@ -77,7 +78,7 @@ export const runSeeder = async (req, res) => {
     return res.status(200).json(result);
   } catch (err) {
     console.error("Error seeding data:", err);
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -87,7 +88,7 @@ export const listAllUsers = async (req, res) => {
     return res.status(200).json(result);
   } catch (err) {
     console.error("Error fetching users:", err);
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -97,7 +98,7 @@ export const getSystemSettings = async (req, res) => {
     return res.status(200).json({ success: true, config: result.config });
   } catch (err) {
     console.error("Error fetching settings:", err);
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -111,7 +112,7 @@ export const updateSystemSettings = async (req, res) => {
     });
   } catch (err) {
     console.error("Error updating settings:", err);
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -121,7 +122,7 @@ export const getPaginatedUsers = async (req, res) => {
     return res.status(200).json(result);
   } catch (err) {
     console.error("Error fetching users:", err);
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -131,7 +132,7 @@ export const getParkingLocations = async (req, res) => {
     return res.status(200).json(result);
   } catch (err) {
     console.error(err);
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -141,7 +142,7 @@ export const getDashboardStats = async (req, res) => {
     return res.status(200).json(result);
   } catch (err) {
     console.error("Dashboard stats error:", err);
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -197,7 +198,7 @@ export const getPaginatedBookings = async (req, res) => {
     return res.status(200).json(result);
   } catch (err) {
     console.error("Error fetching bookings:", err);
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -297,7 +298,7 @@ export const getPaginatedParkingSpaces = async (req, res) => {
     return res.status(200).json(result);
   } catch (err) {
     console.error("Error fetching parking spaces:", err);
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -357,7 +358,7 @@ export const getAdminDebugInfo = async (req, res) => {
     return res.status(200).json(result);
   } catch (err) {
     console.error("Debug error:", err);
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -541,10 +542,18 @@ export const resolveEffectiveRevenueConfig = async (req, res) => {
 
 export const upsertRevenueConfig = async (req, res) => {
   try {
-    const { scope, vendorType, vendorId, parkingSpaceId } = req.body;
-    if (!scope) {
-      return res.status(400).json({ success: false, message: "Scope is required (global, vendor_type, vendor, parking_space)" });
+    // Whitelist and schema validation with Zod to prevent mass assignment (Issue 3)
+    const parseResult = RevenueConfigInputSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid revenue configuration schema",
+        errors: parseResult.error.format(),
+      });
     }
+
+    const validated = parseResult.data;
+    const { scope, vendorType, vendorId, parkingSpaceId } = validated;
 
     let filter = { scope };
     if (scope === "global") {
@@ -552,16 +561,16 @@ export const upsertRevenueConfig = async (req, res) => {
     } else if (scope === "vendor_type") {
       if (!vendorType) return res.status(400).json({ success: false, message: "vendorType is required for vendor_type scope" });
       filter = { scope: "vendor_type", vendorType };
-    } else if (scope === "vendor") {
+    } else if (scope === "vendor" || scope === "vendor_override") {
       if (!vendorId) return res.status(400).json({ success: false, message: "vendorId is required for vendor scope" });
-      filter = { scope: "vendor", vendorId };
-    } else if (scope === "parking_space") {
+      filter = { scope, vendorId };
+    } else if (scope === "parking_space" || scope === "parking_override") {
       if (!parkingSpaceId) return res.status(400).json({ success: false, message: "parkingSpaceId is required for parking_space scope" });
-      filter = { scope: "parking_space", parkingSpaceId };
+      filter = { scope, parkingSpaceId };
     }
 
-    const updateData = { ...req.body };
-    // Clean up legacy flat field to avoid schema pollution
+    // Whitelist: strictly update only validated fields, stamping updatedBy
+    const updateData = { ...validated, updatedBy: req.user?._id };
     delete updateData.gstPercent;
 
     const updated = await RevenueConfig.findOneAndUpdate(
@@ -575,7 +584,7 @@ export const upsertRevenueConfig = async (req, res) => {
     return res.status(200).json({ success: true, config: updated, message: "Revenue rule saved successfully" });
   } catch (err) {
     console.error("upsertRevenueConfig error:", err);
-    return res.status(500).json({ success: false, message: "Server error saving revenue config", error: err.message });
+    return res.status(500).json({ success: false, message: "Server error saving revenue config" });
   }
 };
 

@@ -1,3 +1,4 @@
+import { escapeRegex } from '../utils/cryptoHelper.js';
 // backend/services/admin.service.js
 import mongoose from "mongoose";
 import crypto from "crypto";
@@ -266,7 +267,7 @@ export const getUsersPaginated = async (queryReq) => {
   }
 
   if (search) {
-    const searchRegex = new RegExp(search.trim(), "i");
+    const searchRegex = new RegExp(escapeRegex(search.trim()), "i");
 
     query.$or = [
       { name: searchRegex },

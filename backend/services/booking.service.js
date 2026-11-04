@@ -1,3 +1,4 @@
+import { generateSecureOtp, timingSafeMatch } from '../utils/cryptoHelper.js';
 import mongoose from 'mongoose';
 import crypto from 'crypto';
 import Booking from '../models/Booking.js';
@@ -869,7 +870,7 @@ if (!isPayOut) {
     let smsDelivery = null;
     const normalizedMobile = normalizePhoneNumber(String(mobileNumber).trim());
     if (autoGenerateOtp && booking.paymentStatus === 'paid') {
-      generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
+      generatedOtp = generateSecureOtp(6);
       booking.otp = generatedOtp;
       booking.otpProvider = 'local';
       booking.otpPhone = normalizedMobile || null;
@@ -1006,7 +1007,7 @@ let otp = booking.otp;
 
 // ✅ If already generated → reuse
 if (!otp) {
-  otp = String(Math.floor(100000 + Math.random() * 900000));
+  otp = generateSecureOtp(6);
 
   booking.otp = otp;
   booking.otpProvider = 'local';
@@ -1091,7 +1092,7 @@ let otp = booking.secondOtp;
 
 // ✅ reuse if exists
 if (!otp) {
-  otp = String(Math.floor(100000 + Math.random() * 900000));
+  otp = generateSecureOtp(6);
   booking.secondOtp = otp;
   booking.secondOtpProvider = 'local';
   booking.secondOtpExpires = null;
@@ -1917,30 +1918,32 @@ export const deleteById = async (req) => {
       return res.status(400).json({ message: "Invalid booking id" });
     }
 
-    const booking = await Booking.findById(bookingId);
+    // Atomic lock & state check to prevent double-refund race conditions (Issue 4)
+    const claimedBooking = await Booking.findOneAndUpdate(
+      {
+        _id: bookingId,
+        user: requesterId,
+        status: { $nin: ["completed", "active", "overdue", "cancelled", "cancellation_pending"] },
+        paymentStatus: { $ne: "refunded" },
+      },
+      {
+        $set: { status: "cancellation_pending" },
+      },
+      { new: true }
+    );
 
-    if (!booking) {
-      return res.status(404).json({ message: "Booking not found" });
-    }
-
-    // ✅ authorization
-    if (!booking.user || booking.user.toString() !== requesterId.toString()) {
-      return res.status(403).json({ message: "Not authorized" });
-    }
-
-    // ✅ prevent invalid states
-    if (["completed", "active", "overdue", "cancelled"].includes(booking.status)) {
+    if (!claimedBooking) {
+      const existing = await Booking.findById(bookingId);
+      if (!existing) return res.status(404).json({ message: "Booking not found" });
+      if (!existing.user || existing.user.toString() !== requesterId.toString()) {
+        return res.status(403).json({ message: "Not authorized" });
+      }
       return res.status(400).json({
-        message: `Cannot cancel booking in status '${booking.status}'`,
+        message: `Cannot cancel booking in status '${existing.status}' or refund already in progress`,
       });
     }
 
-    // ✅ prevent double refund
-    if (booking.paymentStatus === "refunded") {
-      return res.status(400).json({
-        message: "Already refunded",
-      });
-    }
+    const booking = claimedBooking;
 
     // ⏱ calculate hours
     let hoursUntilStart = Infinity;
@@ -2135,7 +2138,7 @@ export const generateOTP = async (req) => {
 
       // ✅ Generate only if not exists
       if (!otp) {
-        otp = Math.floor(100000 + Math.random() * 900000).toString();
+        otp = generateSecureOtp(6);
         booking.secondOtp = otp;
         booking.secondOtpExpires = expiresAt;
         await booking.save();
@@ -2178,7 +2181,7 @@ export const generateOTP = async (req) => {
 
       // ✅ Generate only if not exists
       if (!otp) {
-        otp = Math.floor(100000 + Math.random() * 900000).toString();
+        otp = generateSecureOtp(6);
         booking.otp = otp;
         booking.otpExpires = expiresAt;
         booking.otpVerified = false;
@@ -2268,9 +2271,21 @@ export const verifyOTP = async (req) => {
   return res.status(400).json({ message: "OTP not generated" });
 }
 
-if (booking.otp.toString().trim() !== otp) {
-  return res.status(400).json({ message: "Invalid OTP" });
+if (booking.otpLocked || (booking.otpAttempts || 0) >= 5) {
+  booking.otpLocked = true;
+  await booking.save();
+  return res.status(403).json({ message: "Too many failed attempts. Check-in OTP is locked. Please request a new OTP." });
 }
+
+if (!timingSafeMatch(booking.otp.toString(), otp)) {
+  booking.otpAttempts = (booking.otpAttempts || 0) + 1;
+  if (booking.otpAttempts >= 5) booking.otpLocked = true;
+  await booking.save();
+  const remaining = Math.max(0, 5 - booking.otpAttempts);
+  return res.status(400).json({ message: `Invalid OTP. ${remaining} attempts remaining.` });
+}
+booking.otpAttempts = 0;
+booking.otpLocked = false;
 
 
     // Enforce start window (15 minutes before startTime)
@@ -2427,9 +2442,21 @@ export const verifySecondOtp = async (req) => {
   return res.status(400).json({ message: "Second OTP not generated" });
 }
 
-if (booking.secondOtp.toString().trim() !== otp) {
-  return res.status(400).json({ message: "Invalid OTP" });
+if (booking.secondOtpLocked || (booking.secondOtpAttempts || 0) >= 5) {
+  booking.secondOtpLocked = true;
+  await booking.save();
+  return res.status(403).json({ message: "Too many failed attempts. Check-out OTP is locked. Please request a new OTP." });
 }
+
+if (!timingSafeMatch(booking.secondOtp.toString(), otp)) {
+  booking.secondOtpAttempts = (booking.secondOtpAttempts || 0) + 1;
+  if (booking.secondOtpAttempts >= 5) booking.secondOtpLocked = true;
+  await booking.save();
+  const remaining = Math.max(0, 5 - booking.secondOtpAttempts);
+  return res.status(400).json({ message: `Invalid OTP. ${remaining} attempts remaining.` });
+}
+booking.secondOtpAttempts = 0;
+booking.secondOtpLocked = false;
 
     booking.status = 'completed';
     booking.completedAt = new Date();

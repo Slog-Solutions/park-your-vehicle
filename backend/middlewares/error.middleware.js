@@ -47,8 +47,9 @@ export const errorHandler = (err, req, res, next) => {
   }
 
   const status = err.status || 500;
+  const isProd = process.env.NODE_ENV === 'production';
   res.status(status).json({
-    message: err.message || 'Server Error',
+    message: status >= 500 && isProd ? 'Internal server error' : (err.message || 'Server Error'),
     status,
   });
 };

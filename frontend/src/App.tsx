@@ -180,7 +180,7 @@ function AppRoutes() {
     const path = location.pathname;
     let pageName = 'Unknown Page';
     if (path === '/') pageName = 'Home';
-    else if (path === '/find') pageName = 'Search';
+    else if (path === '/find' || path === '/search') pageName = 'Search';
     else if (path.startsWith('/parking-details/')) pageName = 'Parking Details';
     else if (path === '/bookings') pageName = 'Booking';
     else if (path === '/checkout') pageName = 'Checkout';
@@ -280,6 +280,7 @@ function AppRoutes() {
           {/* Open pages */}
           <Route path="/parking-details/:id" element={<ParkingDetails />} />
           <Route path="/find" element={<FindParking />} />
+          <Route path="/search" element={<FindParking />} />
           <Route path="/favorite" element={<Favorites />} />
           <Route path="/help" element={<SupportPage />} />
           <Route path="/profileuser" element={<Profile />} />

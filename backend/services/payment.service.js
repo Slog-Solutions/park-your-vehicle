@@ -4,6 +4,7 @@ import razorpay from '../config/razorpay.js';
 import { getAvailability } from './availabilityService.js';
 import { logger } from '../utils/logger.js';
 import { LATE_PAYMENT_REFUND_MESSAGE, refundExpiredCapture } from './refund.service.js';
+import { timingSafeMatch } from '../utils/cryptoHelper.js';
 
 // Re-export refund helpers from refund.service.js for 100% backward compatibility
 export { LATE_PAYMENT_REFUND_MESSAGE, refundExpiredCapture } from './refund.service.js';
@@ -67,7 +68,6 @@ export const calculateFee = (fee) => {
 export { calculatePrice } from '../helpers/pricing.helper.js';
 import { calculatePrice } from '../helpers/pricing.helper.js';
 
-
 /**
  * Creates a Razorpay order.
  */
@@ -81,26 +81,28 @@ export const createRazorpayOrder = async ({ amount, currency = 'INR', receipt, n
 };
 
 /**
- * Verifies Razorpay HMAC SHA256 payment signature.
+ * Verifies Razorpay HMAC SHA256 payment signature using constant-time comparison (Issue 1).
  */
 export const verifyPaymentSignature = ({ orderId, paymentId, signature, keySecret }) => {
   const secret = keySecret || process.env.RAZORPAY_KEY_SECRET;
+  if (!orderId || !paymentId || !signature || !secret) return false;
   const generatedSignature = crypto
     .createHmac('sha256', secret)
     .update(`${orderId}|${paymentId}`)
     .digest('hex');
-  return generatedSignature === signature;
+  return timingSafeMatch(generatedSignature, signature);
 };
 
 /**
- * Verifies Razorpay HMAC SHA256 webhook signature.
+ * Verifies Razorpay HMAC SHA256 webhook signature using constant-time comparison (Issue 1).
  */
 export const verifyWebhookSignature = ({ rawBody, signature, secret }) => {
+  if (!rawBody || !signature || !secret) return false;
   const generatedSignature = crypto
     .createHmac('sha256', secret)
     .update(rawBody)
     .digest('hex');
-  return generatedSignature === signature;
+  return timingSafeMatch(generatedSignature, signature);
 };
 
 export default {

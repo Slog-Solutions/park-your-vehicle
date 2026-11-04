@@ -298,7 +298,12 @@ const MyBookings: React.FC = () => {
 
     // init socket.io and handlers
     try {
-      socketRef.current = io(SOCKET_URL, { autoConnect: true });
+      socketRef.current = io(SOCKET_URL, {
+        autoConnect: true,
+        auth: (cb) => cb({ token: localStorage.getItem('token') || '' }),
+        withCredentials: true,
+        transports: ['websocket', 'polling']
+      });
 
       socketRef.current.on("connect", () => {
         console.log("socket connected", socketRef.current.id);

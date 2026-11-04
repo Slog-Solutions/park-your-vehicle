@@ -95,7 +95,11 @@ function Dash() {
   };
 
   useEffect(() => {
-    const sock = io(import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_BASE_URL || (typeof window !== 'undefined' ? window.location.origin : ''));
+    const sock = io(import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_BASE_URL || (typeof window !== 'undefined' ? window.location.origin : ''), {
+      auth: (cb) => cb({ token: localStorage.getItem('token') || '' }),
+      withCredentials: true,
+      transports: ['websocket', 'polling']
+    });
     socketRef.current = sock;
 
     const fetchData = async () => {

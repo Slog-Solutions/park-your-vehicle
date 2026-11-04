@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify';
 import React, { useEffect, useState, useRef } from 'react';
 import { toast } from 'react-toastify';
 import api from '../../utils/api';
@@ -328,7 +329,7 @@ export default function TermsManagement() {
                 <h1 className="text-2xl font-black text-slate-800">{title || 'Untitled Terms'}</h1>
                 <div
                   className="prose prose-sm max-w-none text-slate-700 leading-relaxed text-sm space-y-4 border-t pt-4"
-                  dangerouslySetInnerHTML={{ __html: content || '<p className="text-gray-400 italic">No content written yet.</p>' }}
+                  dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(content || '<p className="text-gray-400 italic">No content written yet.</p>') }}
                 />
               </div>
             ) : (

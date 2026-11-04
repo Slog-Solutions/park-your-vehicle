@@ -7,22 +7,29 @@ export const protect = async (req, res, next) => {
   let token;
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
     token = req.headers.authorization.split(' ')[1];
-  } else if (req.query.token) {
-    token = req.query.token;
+  } else if (req.cookies && req.cookies.accessToken) {
+    token = req.cookies.accessToken;
   }
+  // NOTE: req.query.token fallback is intentionally REMOVED (H1) to prevent token leaks in server logs & Referer headers
 
   if (token) {
     try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       const user = await User.findById(decoded.id).select('-password');
       if (!user) return res.status(401).json({ message: 'Not authorized, user not found' });
+
+      // Token revocation / version check for all users (H1)
+      if (decoded.tv !== undefined && decoded.tv !== (user.tokenVersion || 0)) {
+        return res.status(401).json({ message: 'Session has been revoked or expired. Please log in again.' });
+      }
+
       if (user.role === 'operator') {
         return await handleOperatorRequest(req, res, next, user, decoded);
       }
       req.user = user;
       return next();
     } catch (err) {
-      console.error('Auth error:', err);
+      console.error('Auth error:', err.message);
       return res.status(401).json({ message: 'Not authorized, token failed' });
     }
   }
@@ -84,12 +91,20 @@ export const policeOnly = (req, res, next) => {
 };
 
 export const optionalAuth = async (req, res, next) => {
+  let token;
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+    token = req.headers.authorization.split(' ')[1];
+  } else if (req.cookies && req.cookies.accessToken) {
+    token = req.cookies.accessToken;
+  }
+
+  if (token) {
     try {
-      const token = req.headers.authorization.split(' ')[1];
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       const user = await User.findById(decoded.id).select('-password');
-      if (user && user.role !== 'operator') req.user = user; // operators are treated as anonymous on public routes
+      if (user && user.role !== 'operator' && (decoded.tv === undefined || decoded.tv === (user.tokenVersion || 0))) {
+        req.user = user;
+      }
     } catch (err) {
       // Ignore token errors for optional auth
     }

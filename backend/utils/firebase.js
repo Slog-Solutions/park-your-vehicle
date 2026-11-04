@@ -3,14 +3,8 @@ import admin from "firebase-admin";
 // FIREBASE_PRIVATE_KEY is stored in SSM with literal two-character \n sequences.
 // Whether the env parser already expanded them or not, this replace lands on a
 // real PEM either way (if they were expanded, it's a harmless no-op).
-//
-// The guard matters: this used to be an unguarded .replace() on a possibly
-// undefined value, which threw a TypeError at module load and killed the
-// process. That accident was, in practice, the entire production deploy gate.
-// The gate is now /health/ready in index.js — so fail here with a message that
-// says what is actually wrong instead of a stack trace about 'replace'.
 if (!process.env.FIREBASE_PRIVATE_KEY) {
-  console.error(
+  console.warn(
     "[firebase] FIREBASE_PRIVATE_KEY is not set — Firebase Admin cannot initialise. " +
     "Check /parkfinder/prod/firebase-key in SSM Parameter Store."
   );
@@ -31,12 +25,20 @@ const serviceAccount = {
   TOKEN_POLICY: process.env.FIREBASE_TOKEN_POLICY,
 };
 
-let firebaseApp;
+let firebaseApp = null;
 
 if (!admin.apps.length) {
-  firebaseApp = admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount),
-  });
+  if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_PRIVATE_KEY) {
+    try {
+      firebaseApp = admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount),
+      });
+    } catch (e) {
+      console.warn("[firebase] Failed to initialize Firebase Admin:", e.message);
+    }
+  } else {
+    console.warn("[firebase] Firebase credentials not configured — skipping admin.initializeApp");
+  }
 } else {
   firebaseApp = admin.app();
 }

@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify';
 import { useParams, Link, Navigate } from 'react-router-dom';
 import SEO from '../../components/SEO';
 import { ArticleSchema, BreadcrumbSchema, FAQSchema } from '../../components/SchemaMarkup';
@@ -142,7 +143,7 @@ export default function BlogDetail() {
 
                 <div
                   className="prose prose-lg max-w-none prose-headings:font-semibold prose-headings:text-[#171717] prose-h2:mt-12 prose-h2:mb-4 prose-h2:text-[1.9rem] prose-h3:mt-8 prose-h3:mb-3 prose-h3:text-[1.25rem] prose-p:text-black/72 prose-p:leading-8 prose-li:text-black/72 prose-li:leading-7 prose-a:text-[#d9342b] prose-a:no-underline hover:prose-a:underline prose-strong:text-[#171717] prose-ul:my-5 prose-ul:space-y-2"
-                  dangerouslySetInnerHTML={{ __html: blog.content }}
+                  dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(blog.content) }}
                 />
               </article>
             </div>

@@ -361,7 +361,8 @@ export const acceptTerms = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    res.status(500).json({ error });
+    console.error('acceptTerms error:', error);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -431,5 +432,46 @@ export const deleteAccount = async (req, res) => {
       message: 'Failed to delete account',
       error: error.message,
     });
+  }
+};
+
+
+export const setRefreshTokenCookie = (res, refreshToken) => {
+  const isProd = process.env.NODE_ENV === 'production';
+  res.cookie('refreshToken', refreshToken, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'strict' : 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+    path: '/api/auth',
+  });
+};
+
+export const refreshTokenHandler = async (req, res) => {
+  try {
+    const incomingToken = req.cookies?.refreshToken || req.body?.refreshToken;
+    const result = await authService.refreshSession(incomingToken);
+    setRefreshTokenCookie(res, result.refreshToken);
+    return res.status(200).json({
+      success: true,
+      token: result.accessToken,
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+    });
+  } catch (error) {
+    return res.status(error.status || 401).json({ success: false, message: error.message });
+  }
+};
+
+export const logout = async (req, res) => {
+  try {
+    if (req.user?._id) {
+      await authService.revokeUserTokens(req.user._id);
+    }
+    res.clearCookie('refreshToken', { path: '/api/auth' });
+    res.clearCookie('accessToken');
+    return res.status(200).json({ success: true, message: 'Logged out successfully' });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
   }
 };

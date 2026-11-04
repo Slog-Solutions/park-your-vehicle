@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -138,7 +139,7 @@ export default function TermsAndConditions() {
           <div className="bg-white border border-[#F0F0F5] rounded-2xl p-6 shadow-sm">
             <div
               className="prose prose-sm max-w-none text-slate-700 leading-relaxed text-sm space-y-4"
-              dangerouslySetInnerHTML={{ __html: dbTerms.content }}
+              dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(dbTerms.content) }}
             />
           </div>
         ) : (

@@ -30,6 +30,11 @@ jobs:
       - name: npm ci (backend)
         working-directory: backend
         run: npm ci
+      # Security gate: fail on high or critical vulnerabilities (C4 fix).
+      # --omit=dev skips devDependency audit noise; prod deps only.
+      - name: npm audit (backend)
+        working-directory: backend
+        run: npm audit --audit-level=high --omit=dev
 
   frontend-build:
     runs-on: ubuntu-latest
@@ -41,6 +46,9 @@ jobs:
       - name: npm ci (frontend)
         working-directory: frontend
         run: npm ci
+      - name: npm audit (frontend)
+        working-directory: frontend
+        run: npm audit --audit-level=high --omit=dev
       - name: vite build
         working-directory: frontend
         env:

@@ -9,6 +9,7 @@ import {
   Bell,
   Shield,
   MapPin,
+  Smartphone,
 } from "lucide-react";
 import { MdCalendarMonth, MdDashboard, MdHome, MdMap, MdPerson } from "react-icons/md";
 import { useRole } from "../context/RoleContext";
@@ -281,17 +282,31 @@ export default function Navbar() {
               </>
             ) : (
               <>
-                <Link to="/blogs" className={`flex flex-col items-center px-4 py-1.5 rounded-2xl ${isActive("/blogs") ? "bg-slate-100 text-red-600" : "text-slate-600"}`}>
+                <Link to="/blogs" className={`flex flex-col items-center px-3 py-1.5 rounded-2xl ${isActive("/blogs") ? "bg-slate-100 text-red-600" : "text-slate-600"}`}>
                   <span className="text-base font-bold">✍</span>
                   <span className="text-[10px] font-bold mt-0.5">{t("nav.blog")}</span>
                 </Link>
-                <Link to="/login" className="flex flex-col items-center px-4 py-1.5 text-slate-700 hover:text-slate-900 font-bold text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (location.pathname === "/") {
+                      document.getElementById("download-app")?.scrollIntoView({ behavior: "smooth" });
+                    } else {
+                      navigate("/#download-app");
+                    }
+                  }}
+                  className="flex flex-col items-center px-3 py-1.5 rounded-2xl text-slate-600 hover:text-slate-900 cursor-pointer"
+                >
+                  <Smartphone className="h-5 w-5" />
+                  <span className="text-[10px] font-bold mt-0.5">App</span>
+                </button>
+                <Link to="/login" className="flex flex-col items-center px-3 py-1.5 text-slate-700 hover:text-slate-900 font-bold text-xs">
                   <UserIcon className="h-5 w-5" />
                   <span className="text-[10px]">{t("nav.login")}</span>
                 </Link>
                 <Link
                   to="/register"
-                  className="flex items-center justify-center text-xs font-black text-white bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2 rounded-2xl shadow-md"
+                  className="flex items-center justify-center text-xs font-black text-white bg-gradient-to-r from-red-600 to-rose-600 px-3.5 py-2 rounded-2xl shadow-md"
                 >
                   <span>{t("nav.register")}</span>
                 </Link>
@@ -305,22 +320,18 @@ export default function Navbar() {
 
   return (
     <>
-      <nav className={`sticky top-0 z-50 w-full transition-all duration-300 ${
-        isScrolled
-          ? "bg-black/35 backdrop-blur-md border-b border-white/10"
-          : "bg-white border-b border-slate-200/80 text-slate-900"
+      <nav className={`sticky top-0 z-50 w-full transition-all duration-300 bg-white border-b border-[#E5E5E7] text-[#202124] ${
+        isScrolled ? "shadow-xs" : ""
       }`}>
-        <div className="w-full px-4 sm:px-8 lg:px-14">
-          <div className="flex h-16 items-center justify-between gap-4">
+        <div className="w-full px-6 sm:px-12 lg:px-20">
+          <div className="flex h-20 items-center justify-between gap-6">
             {/* Brand Logo & Role Badge */}
             <div className="flex items-center gap-4">
               <Link to="/" className="flex items-center gap-3 group">
-                <div className="grid h-10 w-10 place-items-center rounded-2xl border border-red-500/20 bg-red-50 text-red-600 shadow-xs group-hover:scale-105 transition-transform">
-                  <img className="h-6 w-6 object-contain" src={logoUrl} alt="ParkYourVehicles" />
+                <div className="h-[40px] w-[36px] rounded-[11px] bg-[#E01E42] flex items-center justify-center text-white text-[25px] font-black shadow-sm group-hover:scale-105 transition-transform flex-shrink-0">
+                  P
                 </div>
-                <span className={`text-lg font-black tracking-tight transition-colors duration-300 ${
-                  isScrolled ? "text-white" : "text-slate-900"
-                }`}>
+                <span className="text-[22px] font-black text-[#111215] tracking-tight">
                   ParkYourVehicles
                 </span>
               </Link>
@@ -354,17 +365,17 @@ export default function Navbar() {
             </div>
 
             {/* Desktop Right Nav Items */}
-            <div className="hidden lg:flex items-center gap-3">
-              {/* Language Switcher */}
-              <LanguageSwitcher />
-
-              {/* Blog Link */}
-              <Link to="/blogs" className={getNavItemClass("/blogs")}>
-                <span>{t("nav.blog")}</span>
-              </Link>
-
+            <div className="hidden lg:flex items-center gap-6">
               {isAuthenticated ? (
                 <>
+                  {/* Language Switcher */}
+                  <LanguageSwitcher />
+
+                  {/* Blog Link */}
+                  <Link to="/blogs" className={getNavItemClass("/blogs")}>
+                    <span>{t("nav.blog")}</span>
+                  </Link>
+
                   {/* Home */}
                   <Link to="/" className={getNavItemClass("/")}>
                     <MdHome className="h-4 w-4 text-red-600" />
@@ -469,23 +480,99 @@ export default function Navbar() {
                   </button>
                 </>
               ) : (
-                <div className="flex items-center gap-3">
-                  <Link
-                    to="/login"
-                    className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition duration-300 ${
-                      isScrolled
-                        ? "border border-white/30 bg-white/10 text-white hover:bg-white/20 backdrop-blur-sm"
-                        : "border border-slate-200 bg-white text-slate-800 hover:bg-slate-50 shadow-xs"
+                <div className="flex items-center gap-7">
+                  {/* Find parking */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigate("/find");
+                    }}
+                    className={`text-[15px] transition-colors cursor-pointer ${
+                      location.pathname === "/find" || location.pathname === "/search"
+                        ? "text-[#E01E42] font-black"
+                        : "text-[#111215] font-bold hover:text-[#E01E42]"
                     }`}
                   >
-                    {t("nav.login")}
-                  </Link>
-                  <Link
-                    to="/register"
-                    className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 text-white text-xs font-black shadow-md shadow-red-500/20 transition hover:scale-[1.02] active:scale-[0.98]"
+                    Find parking
+                  </button>
+
+                  {/* How it works */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (location.pathname === "/") {
+                        document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth" });
+                      } else {
+                        navigate("/#how-it-works");
+                      }
+                    }}
+                    className="text-[15px] font-bold text-[#111215] hover:text-[#E01E42] transition-colors cursor-pointer"
                   >
-                    {t("nav.register")}
+                    How it works
+                  </button>
+
+                  {/* Blog */}
+                  <Link
+                    to="/blogs"
+                    className="text-[15px] font-bold text-[#111215] hover:text-[#E01E42] transition-colors"
+                  >
+                    Blog
                   </Link>
+
+                  {/* Help */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (location.pathname === "/") {
+                        document.getElementById("faq")?.scrollIntoView({ behavior: "smooth" });
+                      } else {
+                        navigate("/#faq");
+                      }
+                    }}
+                    className="text-[15px] font-bold text-[#111215] hover:text-[#E01E42] transition-colors cursor-pointer"
+                  >
+                    Help
+                  </button>
+
+                  {/* Separator */}
+                  <div className="w-[1.5px] h-6 bg-[#E5E5E7]" />
+
+                  {/* List your space */}
+                  <Link
+                    to="/become-seller"
+                    className="text-[15px] font-black text-[#111215] hover:text-[#E01E42] transition-colors"
+                  >
+                    List your space
+                  </Link>
+
+                  {/* Sign in */}
+                  <Link
+                    to="/login"
+                    className="h-[44px] px-5 flex items-center justify-center rounded-[11px] border-2 border-[#E5E5E7] bg-white text-[14px] font-bold text-[#111215] hover:bg-slate-50 transition-colors shadow-xs"
+                  >
+                    Sign in
+                  </Link>
+
+                  {/* Download App */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (location.pathname === "/") {
+                        const el = document.getElementById("download-app");
+                        if (el) {
+                          el.scrollIntoView({ behavior: "smooth" });
+                        }
+                      } else {
+                        navigate("/#download-app");
+                      }
+                    }}
+                    className="h-[44px] px-5 flex items-center justify-center rounded-[11px] bg-[#111215] text-[14px] font-black text-white hover:bg-black transition-colors shadow-sm cursor-pointer"
+                  >
+                    Download App
+                  </button>
+
+                  {/* Language Switcher */}
+                  <LanguageSwitcher />
                 </div>
               )}
             </div>

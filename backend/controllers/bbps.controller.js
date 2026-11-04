@@ -1,3 +1,4 @@
+import { timingSafeMatch } from '../utils/cryptoHelper.js';
 /**
  * bbps.controller.js
  * ------------------
@@ -456,7 +457,7 @@ export async function bbpsWebhook(req, res) {
       .update(req.body.toString())
       .digest('hex');
 
-    if (signature !== expectedSignature) {
+    if (!timingSafeMatch(signature, expectedSignature)) {
       console.warn('[BBPS Webhook] Invalid signature');
       return res.status(400).send('Invalid signature');
     }

@@ -312,6 +312,23 @@ checkoutReminderSent: {
     type: Boolean,
     default: true,
   },
+  // Security: Attempt counters and lockouts to prevent brute-force attacks (H3)
+  otpAttempts: {
+    type: Number,
+    default: 0,
+  },
+  secondOtpAttempts: {
+    type: Number,
+    default: 0,
+  },
+  otpLocked: {
+    type: Boolean,
+    default: false,
+  },
+  secondOtpLocked: {
+    type: Boolean,
+    default: false,
+  },
 
   // cancellation/refund metadata
   cancelledAt: {

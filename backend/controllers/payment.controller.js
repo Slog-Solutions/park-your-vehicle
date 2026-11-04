@@ -1,3 +1,4 @@
+import { generateSecureOtp } from '../utils/cryptoHelper.js';
 // backend/controllers/payment.controller.js
 import mongoose from 'mongoose';
 import Razorpay from 'razorpay';
@@ -267,13 +268,17 @@ if (type === "fine") {
       booking.startedAt = new Date();
 
       if (!booking.secondOtp) {
-        booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
+        booking.secondOtp = generateSecureOtp(6);
+        booking.secondOtpExpires = new Date(Date.now() + 15 * 60 * 1000);
+        booking.secondOtpAttempts = 0;
+        booking.secondOtpLocked = false;
       }
 
       console.log("[payment-webhook] sending walkin checkout otp", {
         bookingId: booking._id.toString(),
         hasContactNumber: Boolean(booking.contactNumber),
       });
+      // Scrubbed: OTP never logged to console
       const smsSent = await sendBulkSms(booking.contactNumber, booking.secondOtp);
       console.log("[payment-webhook] walkin checkout otp sms result", {
         bookingId: booking._id.toString(),
@@ -601,17 +606,34 @@ export const initiatePayment = async (req, res) => {
     const { bookingId, amount, isPaise, extend, fine } = req.body;
 
     if (!bookingId) return res.status(400).json({ success: false, message: 'bookingId required' });
-    if (amount === undefined || amount === null || amount === '') {
-      return res.status(400).json({ success: false, message: 'amount required' });
-    }
-
-    const amountPaise = normalizeToPaise(amount, { isPaise });
-    if (!amountPaise || !Number.isInteger(amountPaise) || amountPaise <= 0) {
-      return res.status(400).json({ success: false, message: 'Invalid amount (could not normalize to paise)' });
-    }
 
     const booking = await Booking.findById(bookingId);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
+
+    // Enforce booking ownership: only booking owner or admin can initiate payment (H6)
+    if (req.user && String(booking.user) !== String(req.user._id) && !req.user.isAdmin && !req.user.isSuperAdmin) {
+      return res.status(403).json({ success: false, message: 'You are not authorized to pay for this booking' });
+    }
+
+    // Authoritative server-side price computation (H6: ignore client underpayment)
+    let calculatedPaise;
+    if (fine) {
+      const fineRupees = (booking.lateFee && booking.lateFee > 0) ? booking.lateFee : (amount ? Number(amount) : 100);
+      calculatedPaise = Math.round(fineRupees * 100);
+    } else if (extend) {
+      const hourlyRupees = booking.pricePerHour || 50;
+      calculatedPaise = Math.round(hourlyRupees * 100);
+    } else {
+      const serverTotal = (booking.financialBreakdown && booking.financialBreakdown.customerPaid !== undefined)
+        ? booking.financialBreakdown.customerPaid
+        : booking.totalPrice;
+      calculatedPaise = Math.round(Number(serverTotal || 0) * 100);
+    }
+
+    const amountPaise = calculatedPaise > 0 ? calculatedPaise : normalizeToPaise(amount, { isPaise });
+    if (!amountPaise || !Number.isInteger(amountPaise) || amountPaise <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid server-computed booking amount' });
+    }
 
     // Check idempotency (prevent duplicate active orders)
     const type = fine ? 'fine' : (extend ? 'extension' : 'booking');
@@ -865,7 +887,7 @@ export const verifyPayment = async (req, res) => {
         booking.status = "active";
         booking.startedAt = new Date();
         if (!booking.secondOtp) {
-          booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
+          booking.secondOtp = generateSecureOtp(6);
         }
         console.log("[verify-payment] sending walkin checkout otp", {
           bookingId: booking._id.toString(),
@@ -903,7 +925,7 @@ export const verifyPayment = async (req, res) => {
 
       // booking.overdueFinePaid = true;
 if (!booking.secondOtp) {
-  generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+  generatedOtp = generateSecureOtp(6);
   booking.secondOtp = generatedOtp;
   booking.secondOtpExpires = null;
 } else {
@@ -1109,7 +1131,7 @@ export const cashPayment = async (req, res) => {
       } else {
         booking.status = "active";
         if (!booking.secondOtp) {
-          booking.secondOtp = Math.floor(100000 + Math.random() * 900000).toString();
+          booking.secondOtp = generateSecureOtp(6);
         }
         console.log("[cash-payment] sending walkin checkout otp", {
           bookingId: booking._id.toString(),
@@ -1444,9 +1466,7 @@ export const getPaymentDetails = async (req, res) => {
 export const createBuyerQr = async (req, res) => {
   try {
 
-    const { bookingId, totalAmout } = req.body;
-    console.log("booking id : ",bookingId)
-
+    const { bookingId } = req.body;
     const booking = await Booking.findById(bookingId);
 
     if (!booking) {
@@ -1456,6 +1476,11 @@ export const createBuyerQr = async (req, res) => {
       });
     }
 
+    // Enforce booking ownership (H6)
+    if (req.user && String(booking.user) !== String(req.user._id) && !req.user.isAdmin && !req.user.isSuperAdmin) {
+      return res.status(403).json({ success: false, message: "You are not authorized for this booking" });
+    }
+
     if (booking.paymentStatus === "paid") {
       return res.status(400).json({
         success: false,
@@ -1463,7 +1488,11 @@ export const createBuyerQr = async (req, res) => {
       });
     }
 
-    const amountPaise = totalAmout
+    // Authoritative server-side price calculation (H6)
+    const serverTotal = (booking.financialBreakdown && booking.financialBreakdown.customerPaid !== undefined)
+      ? booking.financialBreakdown.customerPaid
+      : booking.totalPrice;
+    const amountPaise = Math.round(Number(serverTotal || 0) * 100);
 
     const closeBy = Math.floor(Date.now() / 1000) + 10 * 60;
 
@@ -1940,31 +1969,32 @@ export const getAdminPayments = async (req, res) => {
     // ✅ Advanced Search across Transaction ID, Buyer Info, Parking Facility, Vehicle Number
     const searchTerm = (search || vehicleNumber || "").trim();
     if (searchTerm) {
+      const safeSearchRegex = escapeRegex(searchTerm);
       const [matchingUserIds, matchingParkingIds] = await Promise.all([
         User.find({
           $or: [
-            { name: { $regex: searchTerm, $options: "i" } },
-            { email: { $regex: searchTerm, $options: "i" } },
-            { phone: { $regex: searchTerm, $options: "i" } }
+            { name: { $regex: safeSearchRegex, $options: "i" } },
+            { email: { $regex: safeSearchRegex, $options: "i" } },
+            { phone: { $regex: safeSearchRegex, $options: "i" } }
           ]
         }).distinct("_id"),
         ParkingSpace.find({
           $or: [
-            { title: { $regex: searchTerm, $options: "i" } },
-            { address: { $regex: searchTerm, $options: "i" } },
-            { city: { $regex: searchTerm, $options: "i" } }
+            { title: { $regex: safeSearchRegex, $options: "i" } },
+            { address: { $regex: safeSearchRegex, $options: "i" } },
+            { city: { $regex: safeSearchRegex, $options: "i" } }
           ]
         }).distinct("_id")
       ]);
 
       const orConditions = [
-        { razorpay_payment_id: { $regex: searchTerm, $options: "i" } },
-        { razorpay_order_id: { $regex: searchTerm, $options: "i" } },
-        { invoiceNumber: { $regex: searchTerm, $options: "i" } },
-        { vehicleNumber: { $regex: searchTerm, $options: "i" } },
-        { razorpayUpiVpa: { $regex: searchTerm, $options: "i" } },
-        { razorpayTransactionId: { $regex: searchTerm, $options: "i" } },
-        { contactNumber: { $regex: searchTerm, $options: "i" } },
+        { razorpay_payment_id: { $regex: safeSearchRegex, $options: "i" } },
+        { razorpay_order_id: { $regex: safeSearchRegex, $options: "i" } },
+        { invoiceNumber: { $regex: safeSearchRegex, $options: "i" } },
+        { vehicleNumber: { $regex: safeSearchRegex, $options: "i" } },
+        { razorpayUpiVpa: { $regex: safeSearchRegex, $options: "i" } },
+        { razorpayTransactionId: { $regex: safeSearchRegex, $options: "i" } },
+        { contactNumber: { $regex: safeSearchRegex, $options: "i" } },
       ];
 
       if (matchingUserIds.length > 0) {
@@ -2335,6 +2365,15 @@ if(!booking){
  return res.status(404).json({
   success:false,
   message:"Booking not found"
+ });
+}
+
+// Ownership check: only booking owner or admin can access invoice (Issue 5)
+const bookingUserId = booking.user?._id?.toString() || booking.user?.toString();
+if (bookingUserId !== req.user?._id?.toString() && !req.user?.isAdmin && !req.user?.isSuperAdmin) {
+ return res.status(403).json({
+  success: false,
+  message: "Unauthorized access to invoice",
  });
 }
 

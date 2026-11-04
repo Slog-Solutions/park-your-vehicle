@@ -57,6 +57,8 @@ import { acceptTerms, appleLogin, deleteAccount, getMyOnboarding, onBoarding, re
 import { sendPhoneOtp, verifyPhoneOtp } from '../controllers/auth.controller.js';
 import {
   register,
+  refreshTokenHandler,
+  logout,
   login,
   googleAuth,
   getMe,
@@ -150,6 +152,9 @@ router.get("/test-onesignal", async (req, res) => {
     return res.status(500).json({ error: err.message });
   }
 });
+
+router.post('/refresh-token', refreshTokenHandler);
+router.post('/logout', protect, logout);
 
 export default router;
 

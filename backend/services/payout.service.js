@@ -1,3 +1,4 @@
+import { escapeRegex } from '../utils/cryptoHelper.js';
 // backend/services/payout.service.js
 import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';

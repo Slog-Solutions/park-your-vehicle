@@ -1,3 +1,4 @@
+import { generateSecureOtp, timingSafeMatch } from '../utils/cryptoHelper.js';
 // backend/services/auth.service.js
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
@@ -17,25 +18,81 @@ const APPLE_KEYS_URL = 'https://appleid.apple.com/auth/keys';
 /**
  * Generate standard 1y JWT for authenticated user
  */
-export const generateToken = (user) => {
-  if (user.role === 'operator') {
-    // Operators get short-lived tokens bound to tokenVersion (revocable).
-    return jwt.sign(
-      { id: user._id, tv: user.tokenVersion || 0 },
-      process.env.JWT_SECRET,
-      { expiresIn: process.env.OPERATOR_TOKEN_EXPIRES_IN || '7d' }
-    );
-  }
+export const generateAccessToken = (user) => {
   return jwt.sign(
     {
       id: user._id,
-      isAdmin: !!user.isAdmin,
-      isCaptain: !!user.isCaptain,
-      isSuperAdmin: !!user.isSuperAdmin,
+      tv: user.tokenVersion || 0,
+      role: user.role,
     },
     process.env.JWT_SECRET,
-    { expiresIn: '1y' }
+    { expiresIn: process.env.ACCESS_TOKEN_EXPIRES_IN || '15m' }
   );
+};
+
+export const generateRefreshToken = (user) => {
+  return jwt.sign(
+    {
+      id: user._id,
+      tv: user.tokenVersion || 0,
+      type: 'refresh',
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d' }
+  );
+};
+
+/**
+ * Standard generator: returns 15m access token (replaces 1y lifetime for H1)
+ */
+export const generateToken = (user) => {
+  return generateAccessToken(user);
+};
+
+export const refreshSession = async (refreshToken) => {
+  if (!refreshToken) {
+    const error = new Error('Refresh token is required');
+    error.status = 401;
+    throw error;
+  }
+  let decoded;
+  try {
+    decoded = jwt.verify(refreshToken, process.env.JWT_SECRET);
+  } catch (err) {
+    const error = new Error('Invalid or expired refresh token');
+    error.status = 401;
+    throw error;
+  }
+  if (decoded.type !== 'refresh') {
+    const error = new Error('Invalid token type');
+    error.status = 401;
+    throw error;
+  }
+  const user = await User.findById(decoded.id);
+  if (!user || user.isDeletedAccount || !user.isActive) {
+    const error = new Error('User not found or inactive');
+    error.status = 401;
+    throw error;
+  }
+  if ((user.tokenVersion || 0) !== (decoded.tv || 0)) {
+    const error = new Error('Session has been revoked. Please log in again.');
+    error.status = 401;
+    throw error;
+  }
+
+  const newAccessToken = generateAccessToken(user);
+  const newRefreshToken = generateRefreshToken(user);
+
+  return {
+    accessToken: newAccessToken,
+    refreshToken: newRefreshToken,
+    token: newAccessToken,
+    user,
+  };
+};
+
+export const revokeUserTokens = async (userId) => {
+  await User.findByIdAndUpdate(userId, { $inc: { tokenVersion: 1 } });
 };
 
 const fail = (status, message, code) => {
@@ -507,7 +564,7 @@ export const sendPhoneOtp = async ({ phone }) => {
     }
 
     // ✅ Generate OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = generateSecureOtp(6);
 
     // ✅ Save OTP in DB
     await User.findOneAndUpdate(
@@ -598,7 +655,7 @@ export const sendPhoneOtpLogin = async ({ phone }) => {
       phone = `+91${phone}`;
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = generateSecureOtp(6);
 
     let user = await User.findOne({ phone });
 

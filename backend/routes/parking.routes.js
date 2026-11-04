@@ -1,3 +1,4 @@
+import { validateUploadMagicBytes } from '../middlewares/upload.js';
 /**
  * @openapi
  * tags:
