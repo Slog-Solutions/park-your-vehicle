@@ -26,6 +26,7 @@ import { validateUploadMagicBytes } from '../middlewares/upload.js';
 
 import express from 'express';
 import { protect } from '../middlewares/auth.js';
+import { cacheMiddleware } from '../middlewares/cache.js';
 import * as layout from '../controllers/layout.controller.js';
 import {
   registerParkingSpace,
@@ -84,15 +85,16 @@ router.put('/:id/layout', protect, layout.saveDraft);
 router.get('/:id/layout/preview', protect, layout.previewPublish);
 router.post('/:id/layout/publish', protect, layout.publish);
 router.patch('/:id/slot-mode', protect, layout.setSlotMode);
-// Public, read-only (buyers): published layout + free/taken slots
-router.get('/:id/layout/published', layout.getPublished);
+// Public, read-only (buyers): published layout + free/taken slots (cached 30 mins)
+router.get('/:id/layout/published', cacheMiddleware(1800, { prefix: 'layout:published' }), layout.getPublished);
 router.get('/:id/slots/availability', layout.getSlotAvailability);
 // ── Slot control panel (seller / operators) ──
 router.get('/:id/slots/live', protect, layout.getLive);
 router.get('/:id/slots/timeline', protect, layout.getTimeline);
 router.post('/:id/slots/:slotId/blocks', protect, layout.createBlock);
 router.delete('/:id/slots/blocks/:blockId', protect, layout.deleteBlock);
-router.get('/:id', getParkingSpaceById);
+// Space details (cached 10 mins)
+router.get('/:id', cacheMiddleware(600, { prefix: 'parking:space' }), getParkingSpaceById);
 
 // Reserve and pricing patch routes
 router.patch('/:id/reserve', protect, updateReservePercent);

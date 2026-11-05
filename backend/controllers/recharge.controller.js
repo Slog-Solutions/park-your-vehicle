@@ -1,4 +1,5 @@
 import { timingSafeMatch } from '../utils/cryptoHelper.js';
+import { clearCachePattern } from '../middlewares/cache.js';
 /**
  * recharge.controller.js
  * ----------------------
@@ -613,6 +614,7 @@ export async function getMyRechargeTransactions(req, res) {
 export async function adminSyncRechargeOperators(req, res) {
   try {
     const result = await syncRechargeOperators();
+    await clearCachePattern('recharge:dth:operators*');
     return res.json({ success: true, message: 'Operators synced', ...result });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -623,6 +625,7 @@ export async function adminSyncMobilePlans(req, res) {
   try {
     const batchSize = parseInt(req.query.batch) || 10;
     const result = await syncAllMobilePlansBatch(batchSize);
+    await clearCachePattern('recharge:mobile:plans*');
     return res.json({ success: true, message: 'Mobile plans synced', ...result });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -633,6 +636,7 @@ export async function adminSyncDthPlans(req, res) {
   try {
     const batchSize = parseInt(req.query.batch) || 15;
     const result = await syncAllDthPlansBatch(batchSize);
+    await clearCachePattern('recharge:dth:plans*');
     return res.json({ success: true, message: 'DTH plans synced', ...result });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });

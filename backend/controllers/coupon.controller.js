@@ -1,4 +1,5 @@
 import { Coupon } from "../models/coupon.model.js";
+import { clearCachePattern } from "../middlewares/cache.js";
 
 
 //  CREATE COUPON
@@ -60,6 +61,7 @@ const coupon = await Coupon.create({
   validTill,
 });
 
+    await clearCachePattern("coupons:available*");
     return res.status(201).json({
       success: true,
       message: "Coupon created",
@@ -149,6 +151,7 @@ export const toggleCouponStatus = async (req, res) => {
 
     coupon.isActive = !coupon.isActive;
     await coupon.save();
+    await clearCachePattern("coupons:available*");
 
     return res.status(200).json({
       success: true,
@@ -180,6 +183,7 @@ export const deleteCoupon = async (req, res) => {
       });
     }
 
+    await clearCachePattern("coupons:available*");
     return res.status(200).json({
       success: true,
       message: "Coupon deleted",
@@ -304,6 +308,7 @@ export const updateCoupon = async (req, res) => {
       });
     }
 
+    await clearCachePattern("coupons:available*");
     return res.status(200).json({
       success: true,
       message: "Coupon updated",

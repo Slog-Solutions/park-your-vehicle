@@ -5,10 +5,12 @@ import { getRedisClient } from "../config/redis.js";
 
 const clearBannerCache = async () => {
   const redis = getRedisClient();
-  if (redis) {
+  if (redis && redis.status === 'ready') {
     try {
-      await redis.del('cache:/api/banner');
-      await redis.del('cache:/api/banner/');
+      await Promise.race([
+        Promise.all([redis.del('cache:/api/banner'), redis.del('cache:/api/banner/')]),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 500)),
+      ]);
     } catch (err) {}
   }
 };
@@ -79,7 +81,8 @@ export const createBanner = async (req, res) => {
 export const getBanners = async (req, res) => {
   try {
     const banners = await Banner.find({ isActive: true })
-      .sort({ order: 1, createdAt: -1 });
+      .sort({ order: 1, createdAt: -1 })
+      .lean();
 
     return res.status(200).json({
       success: true,
@@ -100,7 +103,8 @@ export const getBanners = async (req, res) => {
 export const getAdminBanners = async (req, res) => {
   try {
     const banners = await Banner.find()
-      .sort({ order: 1, createdAt: -1 });
+      .sort({ order: 1, createdAt: -1 })
+      .lean();
 
     return res.status(200).json({
       success: true,

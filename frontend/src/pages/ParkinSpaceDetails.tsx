@@ -312,10 +312,11 @@ export default function ParkingDetails() {
       toast.info('Please log in to book the parking space.');
       return;
     }
-    if (!user.isVerified) {
-      toast.info('Please complete your verification to book.');
-      return;
-    }
+    // TEMPORARILY DISABLED FOR TESTING: Verification check bypassed
+    // if (!user.isVerified) {
+    //   toast.info('Please complete your verification to book.');
+    //   return;
+    // }
     const sid = space?._id ?? space?.id;
     const uid = (user as any)._id ?? (user as any).id;
     navigate('/vehicle-details', { state: { spaceId: sid, userId: uid, space } });

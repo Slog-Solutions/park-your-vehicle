@@ -8,7 +8,7 @@
 import mongoose from 'mongoose';
 import ParkingSpace from '../models/ParkingSpace.js';
 import Rating from '../models/Rating.js';
-import SystemConfig from '../models/SystemConfig.js';
+import SystemConfig, { getSystemConfigCached } from '../models/SystemConfig.js';
 import { getAvailabilityForSpaces, VEHICLE_TYPES } from './availabilityService.js';
 import { getApplicableSpots } from './parking.service.js';
 import * as parkingMediaService from './parkingMedia.service.js';
@@ -126,7 +126,7 @@ export async function getParkingSpaces({ query: queryParams, protocol, host }) {
     ];
   }
   const checkDateForOverrides = parsedStart || new Date();
-  const config = await SystemConfig.findOne();
+  const config = await getSystemConfigCached();
   const requiresJsFiltering = !!(rating || minPrice || maxPrice);
   const startIndex = (pageNumber - 1) * limitNumber;
   const endIndex = pageNumber * limitNumber;
@@ -190,42 +190,63 @@ export async function getParkingSpaces({ query: queryParams, protocol, host }) {
       };
     }
 
-    total = await ParkingSpace.countDocuments(countQuery);
-    totalPages = Math.ceil(total / limitNumber);
-    
     let dbQuery = ParkingSpace.find(query);
     if (!lat || !lng) {
       dbQuery = dbQuery.sort({ createdAt: -1 });
     }
-    
-    paginatedSpaces = await dbQuery
-      .select('title location address totalSpots availableSpots vehicleSpots pricing discount pinkParking parkingType amenities photos rating status registrationType startDateTime endDateTime isOnline isExpired createdAt owner lateFeePerHour pricingOverrides slotOverrides walkInReservePercent slotMode')
-      .skip(startIndex)
-      .limit(limitNumber)
-      .populate('owner', 'name')
-      .lean();
 
-    // Fetch ratings ONLY for the 10 paginated items
-    const parkingIds = paginatedSpaces.map(p => p._id);
-    const ratings = await Rating.aggregate([
-      { $match: { parkingSpace: { $in: parkingIds } } },
-      { $group: { _id: "$parkingSpace", avgRating: { $avg: "$score" }, totalReviews: { $sum: 1 } } }
+    // Parallelize countDocuments and find query to cut DB round-trip time in half
+    const [countResult, spacesResult] = await Promise.all([
+      ParkingSpace.countDocuments(countQuery),
+      dbQuery
+        .select('title location address totalSpots availableSpots vehicleSpots pricing discount pinkParking parkingType amenities photos rating status registrationType startDateTime endDateTime isOnline isExpired createdAt owner lateFeePerHour pricingOverrides slotOverrides walkInReservePercent slotMode')
+        .skip(startIndex)
+        .limit(limitNumber)
+        .populate('owner', 'name')
+        .lean()
     ]);
+
+    total = countResult;
+    totalPages = Math.ceil(total / limitNumber);
+    paginatedSpaces = spacesResult;
+
+    // Parallelize ratings aggregate and availability calculation
+    const parkingIds = paginatedSpaces.map(p => p._id);
+    const adjustedSpaces = paginatedSpaces.map((p) => {
+      const appliedSpots = getApplicableSpots(p, checkDateForOverrides);
+      return appliedSpots === p.totalSpots ? p : { ...p, totalSpots: appliedSpots };
+    });
+
+    const [ratings, availabilityMap] = await Promise.all([
+      Rating.aggregate([
+        { $match: { parkingSpace: { $in: parkingIds } } },
+        { $group: { _id: "$parkingSpace", avgRating: { $avg: "$score" }, totalReviews: { $sum: 1 } } }
+      ]),
+      getAvailabilityForSpaces(adjustedSpaces, {
+        start: parsedStart || undefined,
+        end: parsedEnd || undefined,
+        config,
+      })
+    ]);
+
     const ratingMap = {};
     ratings.forEach(r => { ratingMap[r._id.toString()] = { avgRating: r.avgRating, totalReviews: r.totalReviews }; });
 
     paginatedSpaces.forEach(p => {
       p._cachedRating = ratingMap[p._id.toString()] || {};
     });
+
+    // Attach availability map to be used below
+    paginatedSpaces._availabilityMap = availabilityMap;
   }
 
-  // 4. Expensive Operations (only on the paginated spaces)
+  // 4. Availability Map resolution (if not already computed in the parallel branch above)
   const adjustedSpaces = paginatedSpaces.map((p) => {
     const appliedSpots = getApplicableSpots(p, checkDateForOverrides);
     return appliedSpots === p.totalSpots ? p : { ...p, totalSpots: appliedSpots };
   });
 
-  const availabilityMap = await getAvailabilityForSpaces(adjustedSpaces, {
+  const availabilityMap = paginatedSpaces._availabilityMap || await getAvailabilityForSpaces(adjustedSpaces, {
     start: parsedStart || undefined,
     end: parsedEnd || undefined,
     config,
@@ -240,14 +261,13 @@ export async function getParkingSpaces({ query: queryParams, protocol, host }) {
       out.rating = Number((ratingInfo.avgRating || 0).toFixed(1));
       out.totalReviews = ratingInfo.totalReviews || 0;
 
-      // ✅ Handle expiry
+      // Handle expiry asynchronously in background without blocking response
       const now = new Date();
-
       if (p.registrationType === 'duration' && p.endDateTime && new Date(p.endDateTime) < now) {
-        await ParkingSpace.findByIdAndUpdate(p._id, {
+        ParkingSpace.findByIdAndUpdate(p._id, {
           isOnline: false,
           isExpired: true
-        });
+        }).catch(() => {});
 
         out.isOnline = false;
         out.isExpired = true;

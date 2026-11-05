@@ -1257,7 +1257,8 @@ export const getMyBookings = async (req) => {
       .populate('parkingSpace', '_id title location address city owner')
       .sort('-createdAt')
       .skip(skip)
-      .limit(limit);
+      .limit(limit)
+      .lean();
 
     // Shape the response: add baseAmount and gstAmount at the top level (frontend expects them)
     const shaped = bookings.map(booking => {

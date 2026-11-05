@@ -14,6 +14,7 @@ const aiUserLimiter = rateLimit({
   windowMs: 5 * 60 * 1000,   // 5 minutes
   max: 20,
   keyGenerator: (req) => (req.user?._id || req.user?.id)?.toString() || req.ip,
+  validate: { keyGeneratorIpFallback: false },
   message: { success: false, message: "Too many AI requests. Please try again in a few minutes." },
   standardHeaders: true,
   legacyHeaders: false,
@@ -54,7 +55,15 @@ router.delete("/context/:ticketId", asyncHandler(async (req, res) => {
       return res.status(403).json({ success: false, message: "Access denied" });
     }
   }
-  await getRedisClient().del(`ai:ctx:${req.params.ticketId}`);
+  const client = getRedisClient();
+  if (client && client.status === 'ready') {
+    try {
+      await Promise.race([
+        client.del(`ai:ctx:${req.params.ticketId}`),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 500)),
+      ]);
+    } catch {}
+  }
   res.json({ success: true, message: "Context cleared" });
 }));
 
@@ -67,7 +76,16 @@ router.get("/context/:ticketId", asyncHandler(async (req, res) => {
       return res.status(403).json({ success: false, message: "Access denied" });
     }
   }
-  const raw = await getRedisClient().get(`ai:ctx:${req.params.ticketId}`);
+  const client = getRedisClient();
+  let raw = null;
+  if (client && client.status === 'ready') {
+    try {
+      raw = await Promise.race([
+        client.get(`ai:ctx:${req.params.ticketId}`),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 500)),
+      ]);
+    } catch {}
+  }
   res.json({ success: true, context: raw ? JSON.parse(raw) : null });
 }));
 

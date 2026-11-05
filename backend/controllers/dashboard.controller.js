@@ -1,7 +1,7 @@
 import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import User from '../models/User.js';
-import SystemConfig from '../models/SystemConfig.js';
+import SystemConfig, { getSystemConfigCached } from '../models/SystemConfig.js';
 import { getAvailabilityForSpaces } from '../services/availabilityService.js';
 import mongoose from 'mongoose';
 
@@ -132,9 +132,9 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
       owner: providerId,
       isDeleted: false,
       ...(spaceId && spaceId !== 'all' && mongoose.Types.ObjectId.isValid(spaceId) ? { _id: spaceId } : {})
-    }),
+    }).lean(),
 
-    SystemConfig.findOne()
+    getSystemConfigCached()
   ]);
 
   // Channel processing
@@ -291,22 +291,51 @@ export const getProviderStats = async (req, res) => {
     const providerId = new mongoose.Types.ObjectId(req.user._id);
     const now = new Date();
 
-    // Total earnings for paid completed bookings
-    const earningsResult = await Booking.aggregate([
-      { $match: { providerId, status: 'completed', paymentStatus: 'paid' } },
-      { $group: { _id: null, totalEarnings: { $sum: '$totalPrice' } } }
+    // Monthly earnings calculation boundary
+    const startOfSixMonthsAgo = new Date(now);
+    startOfSixMonthsAgo.setMonth(startOfSixMonthsAgo.getMonth() - 5);
+    startOfSixMonthsAgo.setDate(1);
+    startOfSixMonthsAgo.setHours(0, 0, 0, 0);
+
+    // Parallelize all 4 independent aggregations to eliminate sequential database round-trips
+    const [earningsResult, totalSpaces, bookingStatusCounts, monthlyEarningsRaw] = await Promise.all([
+      // 1. Total earnings for paid completed bookings
+      Booking.aggregate([
+        { $match: { providerId, status: 'completed', paymentStatus: 'paid' } },
+        { $group: { _id: null, totalEarnings: { $sum: '$totalPrice' } } }
+      ]),
+
+      // 2. Total spaces owned by provider
+      ParkingSpace.countDocuments({ owner: providerId, isDeleted: false }),
+
+      // 3. Booking status counts for provider
+      Booking.aggregate([
+        { $match: { providerId } },
+        { $group: { _id: '$status', count: { $sum: 1 } } }
+      ]),
+
+      // 4. Monthly earnings for last 6 months
+      Booking.aggregate([
+        {
+          $match: {
+            providerId,
+            status: 'completed',
+            paymentStatus: 'paid',
+            createdAt: { $gte: startOfSixMonthsAgo }
+          }
+        },
+        {
+          $group: {
+            _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
+            total: { $sum: '$totalPrice' }
+          }
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1 } }
+      ])
     ]);
+
     const totalEarnings = earningsResult.length > 0 ? earningsResult[0].totalEarnings : 0;
-
-    // Total spaces owned by provider
-    const totalSpaces = await ParkingSpace.countDocuments({ owner: providerId, isDeleted: false });
     const parkingSpaceCollection = ParkingSpace.collection.name;
-
-    // Booking status counts for provider
-    const bookingStatusCounts = await Booking.aggregate([
-      { $match: { providerId } },
-      { $group: { _id: '$status', count: { $sum: 1 } } }
-    ]);
 
     const bookingStats = bookingStatusCounts.reduce((acc, item) => {
       acc[item._id] = item.count;
@@ -322,30 +351,6 @@ export const getProviderStats = async (req, res) => {
       total: 0,
     });
     bookingStats.total = Object.values(bookingStats).reduce((sum, value) => sum + value, 0);
-
-    // Monthly earnings for last 6 months
-    const startOfSixMonthsAgo = new Date(now);
-    startOfSixMonthsAgo.setMonth(startOfSixMonthsAgo.getMonth() - 5);
-    startOfSixMonthsAgo.setDate(1);
-    startOfSixMonthsAgo.setHours(0, 0, 0, 0);
-
-    const monthlyEarningsRaw = await Booking.aggregate([
-      {
-        $match: {
-          providerId,
-          status: 'completed',
-          paymentStatus: 'paid',
-          createdAt: { $gte: startOfSixMonthsAgo }
-        }
-      },
-      {
-        $group: {
-          _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
-          total: { $sum: '$totalPrice' }
-        }
-      },
-      { $sort: { '_id.year': 1, '_id.month': 1 } }
-    ]);
 
     const monthlyEarnings = [];
     for (let i = 0; i < 6; i += 1) {

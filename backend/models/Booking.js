@@ -590,6 +590,34 @@ bookingSchema.index({
 
 bookingSchema.index({ parkingSpace: 1, 'slot.slotId': 1, startTime: 1 });
 
+// Serves availabilityService occupiedMatch checks during space search
+bookingSchema.index({
+  parkingSpace: 1,
+  status: 1,
+  startTime: 1,
+  endTime: 1,
+});
+
+// Serves provider dashboard analytics, timeframe aggregations, and revenue stats
+bookingSchema.index({
+  providerId: 1,
+  createdAt: -1,
+});
+
+bookingSchema.index({
+  providerId: 1,
+  status: 1,
+  paymentStatus: 1,
+  createdAt: -1,
+});
+
+// Serves 1-minute abandonedBookingWorker query (status=pending, paymentStatus=pending, createdAt <= cutoff)
+bookingSchema.index({
+  status: 1,
+  paymentStatus: 1,
+  createdAt: 1,
+});
+
 // keep existing model name if already registered
 export default mongoose.models.parkfindersecondBooking ||
   mongoose.model('parkfindersecondBooking', bookingSchema);

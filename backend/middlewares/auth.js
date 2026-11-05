@@ -15,7 +15,7 @@ export const protect = async (req, res, next) => {
   if (token) {
     try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      const user = await User.findById(decoded.id).select('-password');
+      const user = await User.findById(decoded.id).select('-password').lean();
       if (!user) return res.status(401).json({ message: 'Not authorized, user not found' });
 
       // Token revocation / version check for all users (H1)
@@ -101,7 +101,7 @@ export const optionalAuth = async (req, res, next) => {
   if (token) {
     try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      const user = await User.findById(decoded.id).select('-password');
+      const user = await User.findById(decoded.id).select('-password').lean();
       if (user && user.role !== 'operator' && (decoded.tv === undefined || decoded.tv === (user.tokenVersion || 0))) {
         req.user = user;
       }

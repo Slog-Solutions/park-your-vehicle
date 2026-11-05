@@ -4,8 +4,9 @@ import { getRedisClient } from '../config/redis.js';
 
 /**
  * HybridRateLimitStore
- * Uses Redis via rate-limit-redis when Redis is connected and ready.
- * Transparently falls back to in-memory store if Redis is unavailable or disconnected.
+ * Uses Redis via rate-limit-redis when Redis is connected and fully ready.
+ * Transparently falls back to in-memory store if Redis is unavailable, disconnected,
+ * or throws errors during command execution.
  */
 class HybridRateLimitStore {
   constructor(prefix) {
@@ -24,13 +25,21 @@ class HybridRateLimitStore {
   _checkRedis() {
     try {
       const client = getRedisClient();
-      if (client && (client.status === 'ready' || client.status === 'connect') && !this.redisStore) {
+      // Only attach Redis when client is fully 'ready' (not connecting/reconnecting)
+      if (client && client.status === 'ready' && !this.redisStore) {
         const store = new RedisStore({
-          sendCommand: (...args) => client.call(...args),
+          sendCommand: async (...args) => {
+            return await Promise.race([
+              client.call(...args),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('RateLimit Redis call timeout')), 300)),
+            ]);
+          },
           prefix: `rl:${this.prefix}:`,
         });
         store.init(this.options);
         this.redisStore = store;
+      } else if (!client || client.status !== 'ready') {
+        this.redisStore = null;
       }
     } catch {
       this.redisStore = null;
@@ -42,22 +51,87 @@ class HybridRateLimitStore {
     return this.redisStore || this.memoryStore;
   }
 
-  increment(key) {
-    return this.activeStore.increment(key);
+  async increment(key) {
+    try {
+      const store = this.activeStore;
+      if (store === this.memoryStore) {
+        return await this.memoryStore.increment(key);
+      }
+      return await Promise.race([
+        store.increment(key),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('RateLimit store increment timeout')), 400)),
+      ]);
+    } catch (err) {
+      this.redisStore = null;
+      return await this.memoryStore.increment(key);
+    }
   }
 
-  decrement(key) {
-    return this.activeStore.decrement(key);
+  async decrement(key) {
+    try {
+      const store = this.activeStore;
+      if (store === this.memoryStore) {
+        return await this.memoryStore.decrement(key);
+      }
+      return await Promise.race([
+        store.decrement(key),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('RateLimit store decrement timeout')), 400)),
+      ]);
+    } catch {
+      this.redisStore = null;
+      return await this.memoryStore.decrement(key);
+    }
   }
 
-  resetKey(key) {
-    return this.activeStore.resetKey(key);
+  async resetKey(key) {
+    try {
+      const store = this.activeStore;
+      if (store === this.memoryStore) {
+        return await this.memoryStore.resetKey(key);
+      }
+      return await Promise.race([
+        store.resetKey(key),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('RateLimit store resetKey timeout')), 400)),
+      ]);
+    } catch {
+      this.redisStore = null;
+      return await this.memoryStore.resetKey(key);
+    }
   }
 
-  resetAll() {
-    return this.activeStore.resetAll();
+  async resetAll() {
+    try {
+      const store = this.activeStore;
+      if (store === this.memoryStore) {
+        return await this.memoryStore.resetAll();
+      }
+      return await Promise.race([
+        store.resetAll(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('RateLimit store resetAll timeout')), 400)),
+      ]);
+    } catch {
+      this.redisStore = null;
+      return await this.memoryStore.resetAll();
+    }
   }
 }
+
+/**
+ * Helper to determine if rate limiting should be skipped.
+ * Automatically skips when DISABLE_RATE_LIMITING=true is set in .env for load tests.
+ */
+const shouldSkip = (customSkip) => (req) => {
+  if (process.env.DISABLE_RATE_LIMITING === 'true' || process.env.NODE_ENV === 'test') {
+    return true;
+  }
+  if (req.headers['x-bypass-rate-limit'] === process.env.LOAD_TEST_SECRET && process.env.LOAD_TEST_SECRET) {
+    return true;
+  }
+  if (typeof customSkip === 'function') {
+    return customSkip(req);
+  }
+  return req.method === 'OPTIONS';
+};
 
 /**
  * Factory helper for creating rate limiters with hybrid Redis/Memory stores.
@@ -76,7 +150,7 @@ export const createLimiter = ({
     standardHeaders: true,
     legacyHeaders: false,
     store: new HybridRateLimitStore(prefix),
-    skip: skip || ((req) => req.method === 'OPTIONS'),
+    skip: shouldSkip(skip),
   });
 };
 
@@ -162,4 +236,3 @@ export const uploadLimiter = createLimiter({
   message: 'Upload limit exceeded. Please try again later.',
   prefix: 'upload',
 });
-

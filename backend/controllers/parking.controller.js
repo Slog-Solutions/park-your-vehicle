@@ -4,6 +4,7 @@ import { getLiveStatus, slotsEnabled } from '../services/slot.service.js';
 import * as parkingMediaService from '../services/parkingMedia.service.js';
 import * as parkingSearchService from '../services/parkingSearch.service.js';
 import * as parkingCacheService from '../services/parkingCache.service.js';
+import { clearCachePattern } from '../middlewares/cache.js';
 import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 /**
@@ -29,6 +30,7 @@ export const registerParkingSpace = async (req, res) => {
     
     // Bust cache on new parking space
     await parkingCacheService.bustParkingSearchCache();
+    if (req.params?.id) { await clearCachePattern(`*${req.params.id}*`); }
     
     res.status(201).json(result);
   } catch (error) {
@@ -74,6 +76,7 @@ export const updateParkingSpace = async (req, res) => {
 
     // Bust cache on update
     await parkingCacheService.bustParkingSearchCache();
+    if (req.params?.id) { await clearCachePattern(`*${req.params.id}*`); }
 
     res.json(updatedObj);
   } catch (error) {
@@ -103,6 +106,7 @@ export const setOnlineStatus = async (req, res) => {
     
     // Bust cache on status change
     await parkingCacheService.bustParkingSearchCache();
+    if (req.params?.id) { await clearCachePattern(`*${req.params.id}*`); }
 
     return res.json(result);
   } catch (error) {
@@ -124,6 +128,7 @@ export const deleteParkingSpace = async (req, res) => {
 
     // Bust cache on delete
     await parkingCacheService.bustParkingSearchCache();
+    if (req.params?.id) { await clearCachePattern(`*${req.params.id}*`); }
 
     res.json(result);
   } catch (error) {
@@ -258,6 +263,7 @@ export const updateParkingPricing = async (req, res) => {
     });
 
     await parkingCacheService.bustParkingSearchCache();
+    if (req.params?.id) { await clearCachePattern(`*${req.params.id}*`); }
     res.json(updatedObj);
   } catch (error) {
     if (error.status) {

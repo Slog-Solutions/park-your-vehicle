@@ -5,6 +5,7 @@ import Rating from '../models/Rating.js';
 import Booking from '../models/Booking.js';
 import User from '../models/User.js';
 import ParkingSpace from '../models/ParkingSpace.js';
+import { clearCachePattern } from '../middlewares/cache.js';
 
 /**
  * POST /api/ratings
@@ -140,6 +141,9 @@ export const createRating = async (req, res) => {
       console.error('createRating: agg update error (non-fatal)', e);
     }
 
+    if (resolvedParkingSpace) {
+      await clearCachePattern(`ratings:parking:*${resolvedParkingSpace}*`);
+    }
     return res.status(201).json({ message: 'Rating saved successfully', rating });
   } catch (err) {
     console.error('createRating error:', err && err.stack ? err.stack : err);

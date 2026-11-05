@@ -31,5 +31,7 @@ const partnershipBannerSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+partnershipBannerSchema.index({ isActive: 1, order: 1, createdAt: -1 });
+
 export const PartnershipBanner =
   mongoose.models.PartnershipBanner || mongoose.model("PartnershipBanner", partnershipBannerSchema);

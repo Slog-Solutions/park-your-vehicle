@@ -2,7 +2,7 @@ import { getRedisClient } from '../config/redis.js';
 
 export const acquireLock = async (key, ttlMs = 10000) => {
   const client = getRedisClient();
-  if (!client) {
+  if (!client || client.status !== 'ready') {
     // Fallback if Redis is unavailable
     return {
       acquired: true, // We assume true and will rely on MongoDB optimistic locking
@@ -11,27 +11,44 @@ export const acquireLock = async (key, ttlMs = 10000) => {
   }
 
   const value = Date.now().toString();
-  // NX = Only set if not exists, PX = Expire in milliseconds
-  const result = await client.set(key, value, 'NX', 'PX', ttlMs);
-  
-  if (result === 'OK') {
-    return {
-      acquired: true,
-      release: async () => {
-        // Safe release via Lua script (only delete if value matches)
-        const luaScript = `
-          if redis.call("get", KEYS[1]) == ARGV[1] then
-            return redis.call("del", KEYS[1])
-          else
-            return 0
-          end
-        `;
-        await client.eval(luaScript, 1, key, value);
-      }
-    };
-  }
+  try {
+    // NX = Only set if not exists, PX = Expire in milliseconds
+    const result = await Promise.race([
+      client.set(key, value, 'NX', 'PX', ttlMs),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Lock acquire timeout')), 1000)),
+    ]);
+    
+    if (result === 'OK') {
+      return {
+        acquired: true,
+        release: async () => {
+          try {
+            if (client.status === 'ready') {
+              // Safe release via Lua script (only delete if value matches)
+              const luaScript = `
+                if redis.call("get", KEYS[1]) == ARGV[1] then
+                  return redis.call("del", KEYS[1])
+                else
+                  return 0
+                end
+              `;
+              await Promise.race([
+                client.eval(luaScript, 1, key, value),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('Lock release timeout')), 1000)),
+              ]);
+            }
+          } catch (relErr) {
+            console.warn('[Lock] Release warning:', relErr.message);
+          }
+        }
+      };
+    }
 
-  return { acquired: false, release: async () => {} };
+    return { acquired: false, release: async () => {} };
+  } catch (err) {
+    console.warn('[Lock] Redis acquire error:', err.message);
+    return { acquired: true, release: async () => {} };
+  }
 };
 
 export const withLock = async (key, ttlMs, operation) => {
