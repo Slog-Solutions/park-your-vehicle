@@ -2,18 +2,14 @@ import { getRedisClient } from '../config/redis.js';
 import parkingSearchService from './parkingSearch.service.js';
 import crypto from 'crypto';
 
-const CACHE_TTL_SECONDS = 60; // 1 minute cache
+const CACHE_TTL_SECONDS = 60; // 1 minute search cache
 const CACHE_PREFIX = 'parking:search:';
 
-// L1 In-Memory Map for sub-millisecond search query caching
-const searchL1Cache = new Map();
-const MAX_SEARCH_L1 = 200;
-
-// In-memory map to deduplicate concurrent identical requests (prevent cache stampede)
+// In-memory map to deduplicate concurrent identical requests during cache miss (prevents cache stampede)
 const inflightRequests = new Map();
 
 /**
- * Generates a stable hash key from an object.
+ * Generates a stable deterministic hash key from a query object.
  */
 function generateCacheKey(queryObj) {
   const str = JSON.stringify(queryObj, Object.keys(queryObj).sort());
@@ -22,63 +18,47 @@ function generateCacheKey(queryObj) {
 }
 
 /**
- * Gets parking spaces with Two-Tier (L1 Memory + L2 Redis) caching.
+ * Gets parking spaces with Single-Tier Pure Redis caching.
  */
 export async function getParkingSpacesCached({ query, protocol, host }) {
   const cacheKey = generateCacheKey(query);
-
-  // 1. Check L1 In-Memory Cache (0.1ms)
-  const l1Entry = searchL1Cache.get(cacheKey);
-  if (l1Entry && l1Entry.expiresAt > Date.now()) {
-    console.log(`🟢 [CACHE HIT (L1 Memory)] GET /api/parking — Served in <0.5ms [Key: ${cacheKey}]`);
-    return l1Entry.data;
-  }
-
-  // 2. Check L2 Redis Cache (if ready)
   const redis = getRedisClient();
+
+  // 1. Check Redis Cache
   if (redis && redis.status === 'ready') {
     try {
-      const cachedData = await Promise.race([
-        redis.get(cacheKey),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Parking cache timeout')), 300)),
-      ]);
+      const cachedData = await redis.get(cacheKey);
       if (cachedData) {
-        const parsed = JSON.parse(cachedData);
-        searchL1Cache.set(cacheKey, { data: parsed, expiresAt: Date.now() + CACHE_TTL_SECONDS * 1000 });
-        console.log(`🟢 [CACHE HIT (L2 Redis)] GET /api/parking — Served from Redis memory [Key: ${cacheKey}]`);
-        return parsed;
+        console.log(`🟢 [REDIS CACHE HIT] GET /api/parking [Key: ${cacheKey}]`);
+        return JSON.parse(cachedData);
       }
     } catch (err) {
       console.warn('[Parking Cache] Redis GET fallback:', err.message);
     }
   }
 
-  // If there's already an identical request in-flight, wait for it
+  // 2. Prevent Cache Stampede: If an identical DB query is already in-flight, reuse it
   if (inflightRequests.has(cacheKey)) {
     return inflightRequests.get(cacheKey);
   }
 
-  console.log(`🟡 [CACHE MISS] GET /api/parking — Fetching from DB...`);
+  console.log(`🟡 [REDIS CACHE MISS] GET /api/parking — Fetching from DB...`);
 
-  // 3. Cache Miss — Run parallelized DB search
+  // 3. Cache Miss — Run DB search & store in Redis
   const fetchPromise = (async () => {
     try {
       const results = await parkingSearchService.getParkingSpaces({ query, protocol, host });
 
-      // Save to L1 In-Memory Cache
-      if (searchL1Cache.size >= MAX_SEARCH_L1) {
-        const oldest = searchL1Cache.keys().next().value;
-        searchL1Cache.delete(oldest);
-      }
-      searchL1Cache.set(cacheKey, { data: results, expiresAt: Date.now() + CACHE_TTL_SECONDS * 1000 });
-      console.log(`💾 [CACHE SAVED] GET /api/parking — Cached for ${CACHE_TTL_SECONDS}s [Key: ${cacheKey}]`);
-
-      // Save to L2 Redis asynchronously
+      // Save to Redis asynchronously
       if (redis && redis.status === 'ready') {
-        Promise.race([
-          redis.set(cacheKey, JSON.stringify(results), 'EX', CACHE_TTL_SECONDS),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Parking cache write timeout')), 500)),
-        ]).catch(() => {});
+        redis
+          .set(cacheKey, JSON.stringify(results), 'EX', CACHE_TTL_SECONDS)
+          .then(() => {
+            console.log(`💾 [REDIS CACHE SAVED] GET /api/parking — Cached for ${CACHE_TTL_SECONDS}s [Key: ${cacheKey}]`);
+          })
+          .catch((err) => {
+            console.warn('[Parking Cache] Redis write error:', err.message);
+          });
       }
 
       return results;
@@ -92,31 +72,28 @@ export async function getParkingSpacesCached({ query, protocol, host }) {
 }
 
 /**
- * Invalidate all parking search caches across L1 and L2.
+ * Invalidate all parking search caches in Redis using non-blocking SCAN.
  */
 export async function bustParkingSearchCache() {
-  searchL1Cache.clear();
-
   const redis = getRedisClient();
   if (!redis || redis.status !== 'ready') return;
 
   try {
-    const keys = await Promise.race([
-      redis.keys(`${CACHE_PREFIX}*`),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Parking cache bust keys timeout')), 500)),
-    ]);
-    if (keys && keys.length > 0) {
-      await Promise.race([
-        redis.del(...keys),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Parking cache bust del timeout')), 500)),
-      ]);
+    let cursor = '0';
+    let totalDeleted = 0;
+    do {
+      const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', `${CACHE_PREFIX}*`, 'COUNT', 100);
+      cursor = nextCursor;
+      if (keys && keys.length > 0) {
+        const count = await redis.del(...keys);
+        totalDeleted += count;
+      }
+    } while (cursor !== '0');
+
+    if (totalDeleted > 0) {
+      console.log(`🗑️ [REDIS SEARCH CACHE CLEARED] Deleted ${totalDeleted} keys matching "${CACHE_PREFIX}*"`);
     }
   } catch (err) {
-    console.warn('Redis cache bust error:', err.message);
+    console.warn('[Parking Cache] Bust error:', err.message);
   }
 }
-
-export default {
-  getParkingSpacesCached,
-  bustParkingSearchCache
-};

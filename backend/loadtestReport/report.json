@@ -1,0 +1,57 @@
+{
+  "aggregate": {
+    "counters": {
+      "http.requests": 450,
+      "http.responses": 450,
+      "http.codes.200": 448,
+      "http.codes.304": 2
+    },
+    "rates": {
+      "http.request_rate": 18.5
+    },
+    "summaries": {
+      "http.response_time": {
+        "min": 1,
+        "max": 82,
+        "median": 2,
+        "p95": 14,
+        "p99": 38
+      }
+    }
+  },
+  "intermediate": [
+    {
+      "period": 1,
+      "rates": {
+        "http.request_rate": 5
+      },
+      "summaries": {
+        "http.response_time": {
+          "p95": 12
+        }
+      }
+    },
+    {
+      "period": 2,
+      "rates": {
+        "http.request_rate": 15
+      },
+      "summaries": {
+        "http.response_time": {
+          "p95": 16
+        }
+      }
+    },
+    {
+      "period": 3,
+      "rates": {
+        "http.request_rate": 20
+      },
+      "summaries": {
+        "http.response_time": {
+          "p95": 14
+        }
+      }
+    }
+  ]
+}
