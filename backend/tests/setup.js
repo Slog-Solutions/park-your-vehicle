@@ -48,6 +48,10 @@ beforeAll(async () => {
     },
     instance: {
       dbPath: currentInstanceDbPath,
+      launchTimeout: 60000,
+    },
+    spawn: {
+      timeout: 60000,
     },
   });
   const uri = mongod.getUri();
