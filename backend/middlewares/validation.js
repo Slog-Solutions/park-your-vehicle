@@ -48,7 +48,7 @@ export const validate = (schemas = {}) => (req, res, next) => {
     const logMetadata = {
       route: req.baseUrl + req.path,
       method: req.method,
-      requestId: req.id || req.headers['x-request-id'] || 'N/A',
+      requestId: req.id || req.headers?.['x-request-id'] || 'N/A',
       userId: req.user?._id || 'Unauthenticated',
       timestamp: new Date().toISOString()
     };

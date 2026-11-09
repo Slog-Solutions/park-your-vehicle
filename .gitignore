@@ -56,3 +56,12 @@ tests/.env.loadtest
 docs/production-readiness/evidence/prod/
 docs/production-readiness/evidence/**/*.json
 .claude/
+
+# Test artifacts
+test-results/
+frontend/test-results/
+playwright-report/
+frontend/playwright-report/
+blob-report/
+coverage/
+.playwright-browsers/

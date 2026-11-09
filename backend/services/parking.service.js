@@ -978,7 +978,7 @@ export async function getMyParkingSpaces({ user, query, protocol, host }) {
 
   let normalized = await Promise.all(
     parkingSpaces.map(async (ps) => {
-      const obj = ps.toObject();
+      const obj = ps.toObject ? ps.toObject() : { ...ps };
       const spaceId = ps._id.toString();
       const avail = availMap.get(spaceId);
 
