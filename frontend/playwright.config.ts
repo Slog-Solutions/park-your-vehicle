@@ -3,22 +3,29 @@ import { defineConfig } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 
-// If D: drive temp exists, route temp/cache there to prevent ENOSPC on low disk space C: drives
+// Use D:\temp only when it exists and is actually writable
 if (fs.existsSync('D:\\temp')) {
-  process.env.TEMP = 'D:\\temp';
-  process.env.TMP = 'D:\\temp';
+  try {
+    const probe = path.join('D:\\temp', `.pw_probe_${process.pid}`);
+    fs.mkdirSync(probe);
+    fs.rmSync(probe, { recursive: true, force: true });
+    process.env.TEMP = 'D:\\temp';
+    process.env.TMP = 'D:\\temp';
+  } catch {
+    // Keep default OS temp directory when D:\temp is not writable
+  }
 }
 
 export default defineConfig({
   testDir: './e2e',
   timeout: 60000,
-  fullyParallel: false,
+  fullyParallel: true,
   retries: 0,
-  workers: 1,
+  workers: process.env.CI ? 4 : 4,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL: 'http://localhost:5173',
-    channel: 'chrome', // Uses pre-installed Google Chrome natively
+    baseURL: 'http://127.0.0.1:5173',
+    ...(process.env.CI ? {} : { channel: 'chrome' }), // Use Chrome locally; Playwright chromium in CI
     headless: true,
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
@@ -27,9 +34,13 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: 'npm run dev:frontend',
-    url: 'http://localhost:5173',
-    reuseExistingServer: true,
-    timeout: 60000,
+    command: process.env.CI
+      ? 'npm run build && npx vite preview --host 127.0.0.1 --port 5173 --strictPort'
+      : 'npx vite --host 127.0.0.1 --port 5173',
+    url: 'http://127.0.0.1:5173',
+    reuseExistingServer: !process.env.CI,
+    stdout: 'pipe',
+    stderr: 'pipe',
+    timeout: 120000,
   },
 });

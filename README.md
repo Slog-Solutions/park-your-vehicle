@@ -123,13 +123,9 @@ reads the individual `FIREBASE_*` variables exactly as it always has. If a futur
 addition pushes `env-main` back over 4KB, split off whatever is next largest the
 same way, or move to Secrets Manager (64KB limit).
 
-### PR checks — `.github/workflows/pr-check.yml`
+### CI checks — `.github/workflows/ci.yml`
 
-Runs on every PR into `dev` or `prod`: `npm ci` for the backend (the exact
-command the Dockerfile runs) and a full `vite build` for the frontend with
-placeholder env values. Turn on "Require status checks to pass before
-merging" in branch protection for `dev`/`prod` and select both jobs — without
-that setting this only shows a red X, it doesn't block the merge.
+Runs on every PR into `dev` or `prod`, on feature branch pushes, on version tags/releases, and as a pre-deploy gate before `deploy-dev.yml` and `deploy.yml`: runs `npm ci` + `npm audit` + Vitest unit/integration tests and coverage for backend and frontend, builds `frontend/` and `captain/`, and runs Playwright E2E tests. Turn on "Require status checks to pass before merging" in branch protection for `dev`/`prod` and select the `✅ CI Pass` job — without that setting this only shows a red X, it doesn't block the merge.
 
 ## Secrets
 

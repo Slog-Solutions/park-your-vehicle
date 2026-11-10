@@ -1,0 +1,292 @@
+name: CI — Tests, Coverage & Build
+
+# Quality gate for PRs, feature pushes, version tags, releases, and pre-deploy gates.
+# Called directly by deploy-dev.yml and deploy.yml before any server deploy runs.
+# In GitHub Branch Protection for `dev` and `prod`, require the "✅ CI Pass" check.
+on:
+  pull_request:
+    branches:
+      - dev
+      - prod
+  push:
+    branches:
+      - '**'
+      - '!dev'
+      - '!prod'
+    tags:
+      - 'v*'
+  release:
+    types:
+      - published
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ─────────────────────────────────────────────
+  # 1. Backend: Fast Unit Tests (Vitest, pure/mocked — no DB startup)
+  # ─────────────────────────────────────────────
+  backend-unit:
+    name: Backend Unit Tests (Fast)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Security audit (advisory — prod deps)
+        working-directory: backend
+        continue-on-error: true
+        run: npm audit --audit-level=high --omit=dev
+
+      - name: Run pure unit tests (Vitest)
+        working-directory: backend
+        run: npm run test:unit:fast -- --reporter=verbose
+
+  # ─────────────────────────────────────────────
+  # 2. Backend: Integration Tests (Vitest + Supertest + shared MongoMemoryServer)
+  # ─────────────────────────────────────────────
+  backend-integration:
+    name: Backend Integration Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Cache MongoDB binary
+        uses: actions/cache@v4
+        with:
+          path: backend/.mongodb-binaries
+          key: mongoms-${{ runner.os }}-7.0.14
+
+      - name: Run integration tests
+        working-directory: backend
+        run: npm run test:integration -- --reporter=verbose
+
+  # ─────────────────────────────────────────────
+  # 3. Backend: Full Test Suite + Coverage Report (Unit + Models + Integration)
+  # ─────────────────────────────────────────────
+  backend-coverage:
+    name: Backend Full Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Cache MongoDB binary
+        uses: actions/cache@v4
+        with:
+          path: backend/.mongodb-binaries
+          key: mongoms-${{ runner.os }}-7.0.14
+
+      - name: Run full backend suite with coverage
+        run: npm run test:coverage
+
+      - name: Publish coverage summary to GitHub Step Summary
+        if: always()
+        run: |
+          if [ -f backend/coverage/coverage-summary.json ]; then
+            echo "## Backend Test Coverage" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            node backend/scripts/print-coverage.cjs >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage/
+          retention-days: 14
+
+  # ─────────────────────────────────────────────
+  # 4. Frontend: Audit, Unit Tests (Vitest), & Production Build
+  # ─────────────────────────────────────────────
+  frontend-unit:
+    name: Frontend Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Security audit (advisory — prod deps)
+        working-directory: frontend
+        continue-on-error: true
+        run: npm audit --audit-level=high --omit=dev
+
+      - name: Run frontend unit tests (Vitest)
+        working-directory: frontend
+        run: npx vitest run --reporter=verbose
+
+  frontend-build:
+    name: Frontend Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend bundle
+        working-directory: frontend
+        env:
+          VITE_RAZORPAY_KEY: rzp_test_ci_placeholder_not_real
+          VITE_API_BASE: /api
+          VITE_API_URL: /api
+          VITE_MAPBOX_TOKEN: ci-placeholder
+          VITE_BASE_URL: ''
+          VITE_SOCKET_URL: ''
+          VITE_GOOGLE_CLIENT_ID: ci-placeholder
+        run: npm run build
+
+  # ─────────────────────────────────────────────
+  # 5. Captain App: Build Verification
+  # ─────────────────────────────────────────────
+  captain-build:
+    name: Captain App Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: captain/package-lock.json
+
+      - name: Install dependencies
+        working-directory: captain
+        run: npm ci
+
+      - name: Build captain app
+        working-directory: captain
+        run: npm run build
+
+  # ─────────────────────────────────────────────
+  # 6. Frontend: E2E Tests (Playwright)
+  # ─────────────────────────────────────────────
+  frontend-e2e:
+    name: E2E Tests (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E tests
+        working-directory: frontend
+        env:
+          CI: 'true'
+          VITE_RAZORPAY_KEY: rzp_test_ci_placeholder_not_real
+          VITE_API_BASE: /api
+          VITE_API_URL: /api
+          VITE_MAPBOX_TOKEN: ci-placeholder
+          VITE_BASE_URL: ''
+          VITE_SOCKET_URL: ''
+          VITE_GOOGLE_CLIENT_ID: ci-placeholder
+        run: npx playwright test
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 14
+
+  # ─────────────────────────────────────────────
+  # 7. Required Gate Check
+  # ─────────────────────────────────────────────
+  ci-pass:
+    name: ✅ CI Pass
+    runs-on: ubuntu-latest
+    needs:
+      - backend-unit
+      - backend-integration
+      - backend-coverage
+      - frontend-unit
+      - frontend-build
+      - captain-build
+      - frontend-e2e
+    if: always()
+    steps:
+      - name: Verify all required CI checks passed
+        run: |
+          echo "Backend Unit:        ${{ needs.backend-unit.result }}"
+          echo "Backend Integration: ${{ needs.backend-integration.result }}"
+          echo "Backend Coverage:    ${{ needs.backend-coverage.result }}"
+          echo "Frontend Unit:       ${{ needs.frontend-unit.result }}"
+          echo "Frontend Build:      ${{ needs.frontend-build.result }}"
+          echo "Captain Build:       ${{ needs.captain-build.result }}"
+          echo "Frontend E2E:        ${{ needs.frontend-e2e.result }}"
+
+          if [[ "${{ needs.backend-unit.result }}" != "success" ]] || \
+             [[ "${{ needs.backend-integration.result }}" != "success" ]] || \
+             [[ "${{ needs.backend-coverage.result }}" != "success" ]] || \
+             [[ "${{ needs.frontend-unit.result }}" != "success" ]] || \
+             [[ "${{ needs.frontend-build.result }}" != "success" ]] || \
+             [[ "${{ needs.captain-build.result }}" != "success" ]] || \
+             [[ "${{ needs.frontend-e2e.result }}" != "success" ]]; then
+            echo "::error::One or more required CI jobs failed."
+            exit 1
+          fi
+
+          echo "🎉 All CI checks passed!"

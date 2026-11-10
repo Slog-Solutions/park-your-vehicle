@@ -373,6 +373,8 @@ describe('Controllers Test Suite', () => {
         select: vi.fn().mockResolvedValue([]),
       });
 
+      vi.spyOn(Rating, 'aggregate').mockResolvedValue([]);
+
       await statsController.getMyStats(req, res);
 
       expect(res.json).toHaveBeenCalledWith(

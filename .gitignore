@@ -57,11 +57,22 @@ docs/production-readiness/evidence/prod/
 docs/production-readiness/evidence/**/*.json
 .claude/
 
-# Test artifacts
+# Test artifacts & local caches
 test-results/
 frontend/test-results/
 playwright-report/
 frontend/playwright-report/
 blob-report/
 coverage/
+backend/coverage/
+frontend/coverage/
 .playwright-browsers/
+backend/.mongodb-binaries/
+backend/.mongodb-data-temp/
+tests/benchmark/node_modules/
+*.timestamp-*.mjs
+*.err
+test-out*.txt
+test_out*.txt
+backend/loadtestReport/*.json
+backend/loadtestReport/*.html

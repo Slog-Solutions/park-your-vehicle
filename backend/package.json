@@ -10,10 +10,10 @@
     "server": "node --watch index.js",
     "test": "vitest run tests",
     "test:unit": "vitest run tests/unit",
+    "test:unit:fast": "vitest run tests/unit --exclude tests/unit/models.test.js",
     "test:integration": "vitest run tests/integration",
     "test:coverage": "vitest run tests --coverage",
     "test:watch": "vitest tests",
-    "test:services": "node --test services/availabilityService.test.js services/reservePercent.test.js services/datePricingOverride.test.js services/walkInQuota.test.js services/operatorAccess.test.js services/layout.test.js",
     "loadtest": "artillery run --output loadtestReport/report.json test.yml",
     "loadtest:report": "node scripts/generateReportHtml.js",
     "loadtest:cloud": "artillery run test.yml --record --key a9_wtk68dqytlrqdrn4ey8yq7m9hx3rug61"

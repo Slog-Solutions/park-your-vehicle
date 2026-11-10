@@ -2,6 +2,39 @@
 import '@testing-library/jest-dom';
 import { vi } from 'vitest';
 
+// Ensure Web Storage works reliably even on newer Node versions where global localStorage is gated
+const createStorageMock = (): Storage => {
+  let store: Record<string, string> = {};
+  return {
+    get length() {
+      return Object.keys(store).length;
+    },
+    clear: () => {
+      store = {};
+    },
+    getItem: (key: string) => (key in store ? store[key] : null),
+    key: (index: number) => Object.keys(store)[index] ?? null,
+    removeItem: (key: string) => {
+      delete store[key];
+    },
+    setItem: (key: string, value: string) => {
+      store[key] = String(value);
+    },
+  };
+};
+
+if (typeof globalThis.localStorage === 'undefined' || typeof globalThis.localStorage?.clear !== 'function') {
+  const storageMock = createStorageMock();
+  Object.defineProperty(globalThis, 'localStorage', { value: storageMock, writable: true, configurable: true });
+  Object.defineProperty(window, 'localStorage', { value: storageMock, writable: true, configurable: true });
+}
+
+if (typeof globalThis.sessionStorage === 'undefined' || typeof globalThis.sessionStorage?.clear !== 'function') {
+  const sessionMock = createStorageMock();
+  Object.defineProperty(globalThis, 'sessionStorage', { value: sessionMock, writable: true, configurable: true });
+  Object.defineProperty(window, 'sessionStorage', { value: sessionMock, writable: true, configurable: true });
+}
+
 // Mock window.matchMedia
 Object.defineProperty(window, 'matchMedia', {
   writable: true,

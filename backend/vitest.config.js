@@ -5,13 +5,15 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    globalSetup: ['./tests/globalSetup.js'],
     setupFiles: ['./tests/setup.js'],
-    testTimeout: 30000,
-    hookTimeout: 30000,
-    fileParallelism: false, // Run test files in sequence to avoid MongoMemoryServer collisions
+    testTimeout: 45000,
+    hookTimeout: 45000,
+    fileParallelism: true, // Workers use isolated per-worker DBs on the shared MongoMemoryServer
+    maxWorkers: process.env.CI ? 4 : 4,
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'lcov', 'html'],
+      reporter: ['text', 'json-summary', 'lcov', 'html'],
       exclude: [
         'node_modules/**',
         'tests/**',

@@ -1,4 +1,4 @@
-import { generateSecureOtp } from '../utils/cryptoHelper.js';
+import { generateSecureOtp, escapeRegex } from '../utils/cryptoHelper.js';
 // backend/controllers/payment.controller.js
 import mongoose from 'mongoose';
 import Razorpay from 'razorpay';

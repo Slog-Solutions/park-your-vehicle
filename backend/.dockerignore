@@ -46,3 +46,10 @@ ecosystem*.cjs
 
 # Docs
 *.md
+
+# Tests, coverage & local test DB binaries/temp
+tests/
+coverage/
+.mongodb-binaries/
+.mongodb-data-temp/
+vitest.config.*

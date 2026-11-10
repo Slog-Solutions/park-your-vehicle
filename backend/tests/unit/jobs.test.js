@@ -9,6 +9,9 @@ import supportNotificationQueue from '../../jobs/supportNotification.queue.js';
 import * as jobsIndex from '../../jobs/index.js';
 import Booking from '../../models/Booking.js';
 import RevenueConfig from '../../models/RevenueConfig.js';
+import BbpsBiller from '../../models/BbpsBiller.js';
+import RechargeOperator from '../../models/RechargeOperator.js';
+import UserToken from '../../models/UserToken.js';
 
 describe('Jobs Test Suite', () => {
   beforeEach(() => {
@@ -58,6 +61,13 @@ describe('Jobs Test Suite', () => {
       callback = cb;
       return {};
     });
+    vi.spyOn(RevenueConfig, 'findOne').mockResolvedValue(null);
+    vi.spyOn(UserToken, 'find').mockReturnValue({
+      select: vi.fn().mockResolvedValue([]),
+    });
+    vi.spyOn(Booking, 'find').mockReturnValue({
+      populate: vi.fn().mockResolvedValue([]),
+    });
 
     startBookingReminderCron();
     expect(callback).toBeDefined();
@@ -71,6 +81,9 @@ describe('Jobs Test Suite', () => {
       callbacks.push(cb);
       return {};
     });
+    vi.spyOn(BbpsBiller, 'find').mockReturnValue({
+      limit: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue([]) }),
+    });
 
     startBbpsSyncCron();
     for (const cb of callbacks) {
@@ -83,6 +96,9 @@ describe('Jobs Test Suite', () => {
     vi.spyOn(cron, 'schedule').mockImplementation((schedule, cb) => {
       callbacks.push(cb);
       return {};
+    });
+    vi.spyOn(RechargeOperator, 'find').mockReturnValue({
+      lean: vi.fn().mockResolvedValue([]),
     });
 
     startRechargeSyncCron();
@@ -181,6 +197,10 @@ describe('Jobs Test Suite', () => {
       },
     ];
 
+    vi.spyOn(RevenueConfig, 'findOne').mockResolvedValue(null);
+    vi.spyOn(UserToken, 'find').mockReturnValue({
+      select: vi.fn().mockResolvedValue([]),
+    });
     vi.spyOn(Booking, 'find').mockReturnValue({
       populate: vi.fn().mockResolvedValue(mockBookings),
     });

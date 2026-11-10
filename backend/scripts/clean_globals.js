@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import dotenv from "dotenv";
-import RevenueConfig from "./models/RevenueConfig.js";
+import RevenueConfig from "../models/RevenueConfig.js";
 
 dotenv.config();
 

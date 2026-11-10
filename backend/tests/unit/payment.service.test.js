@@ -1,8 +1,12 @@
 // backend/tests/unit/payment.service.test.js
-// Unit tests for pure functions in services/payment.service.js
-import { describe, it, expect } from 'vitest';
+// Unit tests for functions in services/payment.service.js
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import crypto from 'crypto';
+import razorpay from '../../config/razorpay.js';
+import * as availabilityService from '../../services/availabilityService.js';
 import {
+  getActiveSlotAvailability,
+  createRazorpayOrder,
   normalizeToPaise,
   calculateFee,
   verifyPaymentSignature,
@@ -166,6 +170,51 @@ describe('verifyWebhookSignature', () => {
     expect(verifyWebhookSignature({ rawBody: null, signature: 'x', secret })).toBe(false);
     expect(verifyWebhookSignature({ rawBody: 'x', signature: null, secret })).toBe(false);
     expect(verifyWebhookSignature({ rawBody: 'x', signature: 'x', secret: null })).toBe(false);
+  });
+});
+
+// ─── getActiveSlotAvailability & createRazorpayOrder ─────────────────────────
+
+describe('getActiveSlotAvailability & createRazorpayOrder', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('returns null when parking space availability is not found', async () => {
+    vi.spyOn(availabilityService, 'getAvailability').mockResolvedValue(null);
+    const result = await getActiveSlotAvailability('space_missing', 'fourWheeler');
+    expect(result).toBeNull();
+  });
+
+  it('returns parking and availableForWalkIn spots when availability exists', async () => {
+    const mockSpace = { _id: 'space_1', title: 'Central Lot' };
+    vi.spyOn(availabilityService, 'getAvailability').mockResolvedValue({
+      parking: mockSpace,
+      availableForWalkIn: 6,
+    });
+
+    const result = await getActiveSlotAvailability('space_1', 'fourWheeler');
+    expect(result).toEqual({ parking: mockSpace, availableSpots: 6 });
+  });
+
+  it('creates a Razorpay order with expected parameters', async () => {
+    const createSpy = vi
+      .spyOn(razorpay.orders, 'create')
+      .mockResolvedValue({ id: 'order_rzp_123', amount: 15000, currency: 'INR' });
+
+    const order = await createRazorpayOrder({
+      amount: 15000,
+      receipt: 'rcpt_1',
+      notes: { bookingId: 'b_1' },
+    });
+
+    expect(createSpy).toHaveBeenCalledWith({
+      amount: 15000,
+      currency: 'INR',
+      receipt: 'rcpt_1',
+      notes: { bookingId: 'b_1' },
+    });
+    expect(order.id).toBe('order_rzp_123');
   });
 });
 
