@@ -27,6 +27,8 @@ import { getAvailability } from '../services/availabilityService.js';
 import { withLock } from '../services/lockService.js';
 import { AuditLog } from '../models/AuditLog.js';
 import razorpay from '../config/razorpay.js';
+import { getAdminRefundsAndReconciler } from '../services/reconcilerReport.service.js';
+import { reconcileOnce } from '../workers/orphanPaymentWorker.js';
 import {
   getActiveSlotAvailability,
   normalizeToPaise,
@@ -2423,11 +2425,46 @@ if(!booking.invoiceUrl){
 
 console.error("invoice fetch error",err);
 
-return res.status(500).json({
- success:false,
- message:"Failed to fetch invoice"
-});
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch invoice"
+    });
 
-}
+  }
+};
+
+export const getAdminRefundsAndReconcilerReport = async (req, res) => {
+  try {
+    const data = await getAdminRefundsAndReconciler(req.query);
+    return res.json({
+      success: true,
+      ...data,
+    });
+  } catch (err) {
+    console.error('[getAdminRefundsAndReconcilerReport] error:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch refunds and reconciler activity',
+    });
+  }
+};
+
+export const triggerAdminReconcile = async (req, res) => {
+  try {
+    const result = await reconcileOnce({
+      trigger: 'manual',
+      triggeredBy: req.user?._id || null,
+    });
+    return res.json({
+      success: true,
+      ...result,
+    });
+  } catch (err) {
+    console.error('[triggerAdminReconcile] error:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to execute reconciler sweep',
+    });
+  }
 };
 

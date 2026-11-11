@@ -26,6 +26,8 @@ router.post('/charge-fee', protect, paymentController.chargeFee);
 router.post('/preview-fee', protect, paymentController.previewFee);
 router.get('/admin/payments', protect, superAdminOnly, paymentController.getAdminPayments);
 router.get('/admin/captains', protect, superAdminOnly, paymentController.getAdminCaptains);
+router.get('/admin/refunds-reconciler', protect, superAdminOnly, paymentController.getAdminRefundsAndReconcilerReport);
+router.post('/admin/reconcile', protect, superAdminOnly, paymentController.triggerAdminReconcile);
 router.get('/invoice/:bookingId', protect, paymentController.getInvoice);
 
 export default router;
