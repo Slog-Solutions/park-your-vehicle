@@ -133,7 +133,7 @@ Runs on every PR into `dev` or `prod`, on feature branch pushes, on version tags
 |---|---|
 | GitHub Actions secrets (`prod`) | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` |
 | GitHub Actions variables (`prod`) | `AWS_REGION`, `ECR_REPOSITORY_BACKEND`, `ECR_REPOSITORY_FRONTEND`, `EC2_INSTANCE_IDS` |
-| GitHub Actions secrets (`dev`, environment `dev-parkyourvehicle`) | `DEV_VPS_HOST`, `DEV_VPS_USER`, `DEV_VPS_SSH_KEY`, `DEV_VPS_PORT` |
+| GitHub Actions secrets (`dev`, environment `dev-parkyourvehicle`) | `DEV_VPS_HOST`, `DEV_VPS_USER`, `DEV_VPS_SSH_KEY`, `DEV_VPS_PORT`, `DEV_VPS_DEPLOY_PATH` |
 | AWS SSM Parameter Store | `/parkfinder/prod/env-main`, `/parkfinder/prod/firebase-key` (SecureString — the production backend env, materialised to tmpfs at deploy time, never to disk); `/parkfinder/prod/image-tag`, `/parkfinder/prod/config-version` (String, non-secret) |
 | VPS filesystem (not in git) | `backend/.env`, `frontend/.env` — **dev only**. Production has no persistent env file. |
 

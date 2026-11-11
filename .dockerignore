@@ -11,8 +11,14 @@ debug_bookings*.txt
 backend/debug_bookings*.txt
 scratch/
 backend/scratch/
-backend/scripts/
-scripts/
+backend/scripts/*
+!backend/scripts/seedRevenueConfig.js
+!backend/scripts/seedSystemConfig.js
+!backend/scripts/migrateRefundPolicy.js
+!backend/scripts/migrateLegacySettlements.js
+!backend/scripts/migrateWithdrawalHoldPeriod.js
+!backend/scripts/backfillParkingId.js
+!backend/scripts/seeder.js
 .DS_Store
 Thumbs.db
 .vscode/

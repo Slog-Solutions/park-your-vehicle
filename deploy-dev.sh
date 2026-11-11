@@ -27,7 +27,11 @@ echo "📥 Building images..."
 $COMPOSE build
 
 echo "🚀 Starting containers..."
-$COMPOSE up -d --remove-orphans
+if ! $COMPOSE up -d --remove-orphans; then
+  echo "❌ Failed to start containers. Recent backend logs:"
+  docker logs parkfinder_backend_dev_server --tail 80 2>&1 || true
+  exit 1
+fi
 
 echo "🧹 Pruning old dangling images..."
 docker image prune -f >/dev/null 2>&1 || true
