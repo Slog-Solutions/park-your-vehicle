@@ -1,6 +1,6 @@
 name: CI — Tests, Coverage & Build
 
-# Quality gate for PRs, feature pushes, version tags, releases, and pre-deploy gates.
+# Quality gate for PRs targeting dev/prod and pre-deploy gates (does not run on bare branch pushes).
 # Called directly by deploy-dev.yml and deploy.yml before any server deploy runs.
 # In GitHub Branch Protection for `dev` and `prod`, require the "✅ CI Pass" check.
 on:
@@ -8,16 +8,6 @@ on:
     branches:
       - dev
       - prod
-  push:
-    branches:
-      - '**'
-      - '!dev'
-      - '!prod'
-    tags:
-      - 'v*'
-  release:
-    types:
-      - published
   workflow_call:
   workflow_dispatch:
 
