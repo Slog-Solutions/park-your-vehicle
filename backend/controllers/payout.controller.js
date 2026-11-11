@@ -1,6 +1,6 @@
 // backend/controllers/payout.controller.js
 import * as payoutService from '../services/payout.service.js';
-import xlsx from 'xlsx';
+import ExcelJS from 'exceljs';
 
 
 /**
@@ -13,6 +13,9 @@ export const getVendorsSummaryReport = async (req, res) => {
       search: req.query.search || '',
       dateFrom: req.query.dateFrom,
       dateTo: req.query.dateTo,
+      status: req.query.status || null,
+      paymentStatus: req.query.paymentStatus || null,
+      bookingType: req.query.bookingType || null,
       page: req.query.page || 1,
       limit: req.query.limit || 25,
       sortField: req.query.sortField || 'totalCustomerPaid',
@@ -48,6 +51,9 @@ export const getVendorParkingSpacesSummaryReport = async (req, res) => {
       search: req.query.search || '',
       dateFrom: req.query.dateFrom,
       dateTo: req.query.dateTo,
+      status: req.query.status || null,
+      paymentStatus: req.query.paymentStatus || null,
+      bookingType: req.query.bookingType || null,
       page: req.query.page || 1,
       limit: req.query.limit || 25,
       sortField: req.query.sortField || 'totalCustomerPaid',
@@ -85,6 +91,7 @@ export const getTransactionDetailsReport = async (req, res) => {
       dateTo: req.query.dateTo,
       status: req.query.status || null,
       paymentStatus: req.query.paymentStatus || null,
+      bookingType: req.query.bookingType || null,
       search: req.query.search || '',
       page: req.query.page || 1,
       limit: req.query.limit || 25,
@@ -124,6 +131,7 @@ export const exportTransactionReportExcel = async (req, res) => {
       dateTo: req.query.dateTo,
       status: req.query.status || null,
       paymentStatus: req.query.paymentStatus || null,
+      bookingType: req.query.bookingType || null,
       search: req.query.search || '',
       page: 1,
       limit: 25,
@@ -186,35 +194,28 @@ export const exportTransactionReportExcel = async (req, res) => {
       });
     }
 
-    // Create workbook using xlsx
-    const workbook = xlsx.utils.book_new();
-    const worksheet = xlsx.utils.json_to_sheet(dataRows);
+    // Create workbook using exceljs (secure replacement for xlsx)
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Transactions', {
+      views: [{ state: 'frozen', xSplit: 0, ySplit: 1 }]
+    });
 
-    // Set column widths — one entry per header above, in order:
-    // Date&Time, BookingID, Customer, Vehicle, Contact, Parking, Vendor,
-    // Status, PaymentStatus, PaymentMethod, TotalPaid, Commission,
-    // ParkingRevenue, ConvenienceFee, HandlingFee, GST, Discount, Refund,
-    // NetCollected, PlatformEarning, VendorEarning (21 columns)
-    const colWidths = [20, 24, 20, 15, 15, 25, 20, 12, 15, 12, 14, 14, 15, 15, 14, 10, 12, 12, 14, 16, 15];
-    worksheet['!cols'] = colWidths.map((w) => ({ wch: w }));
+    if (dataRows.length > 0) {
+      const colWidths = [20, 24, 20, 15, 15, 25, 20, 12, 15, 12, 14, 14, 15, 15, 14, 10, 12, 12, 14, 16, 15];
+      const headers = Object.keys(dataRows[0]);
+      worksheet.columns = headers.map((header, idx) => ({
+        header,
+        key: header,
+        width: colWidths[idx] || 15,
+      }));
+      worksheet.addRows(dataRows);
+    }
 
-    // Freeze header row
-    worksheet['!freeze'] = { xSplit: 0, ySplit: 1 };
-
-    xlsx.utils.book_append_sheet(workbook, worksheet, 'Transactions');
-
-    // Set response headers
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="seller-vendor-report-${Date.now()}.xlsx"`);
 
-    // SheetJS (the 'xlsx' package) has no `type: 'stream'` — its valid `type`
-    // values are 'base64' | 'binary' | 'buffer' | 'file' | 'array' | 'string'
-    // (see node_modules/xlsx/types/index.d.ts). Passing 'stream' silently
-    // failed inside xlsx.write() and the export 500'd every time, since the
-    // ExcelJS → xlsx migration. Build an in-memory buffer and send it —
-    // export files are capped at 20,000 rows, so buffering is fine.
-    const buffer = xlsx.write(workbook, { bookType: 'xlsx', type: 'buffer' });
-    res.end(buffer);
+    const buffer = await workbook.xlsx.writeBuffer();
+    res.end(Buffer.from(buffer));
   } catch (error) {
     console.error('exportTransactionReportExcel error:', error);
     return res.status(500).json({

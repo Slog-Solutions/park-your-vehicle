@@ -24,4 +24,31 @@ const systemConfigSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
-export default mongoose.models.SystemConfig || mongoose.model('SystemConfig', systemConfigSchema);
+const SystemConfigModel =
+  mongoose.models.SystemConfig || mongoose.model('SystemConfig', systemConfigSchema);
+
+// In-memory 60-second cache to eliminate repeated sequential MongoDB Atlas round-trips
+let cachedConfig = null;
+let cacheExpiresAt = 0;
+
+export async function getSystemConfigCached() {
+  const now = Date.now();
+  if (cachedConfig && cacheExpiresAt > now) {
+    return cachedConfig;
+  }
+  try {
+    cachedConfig = await SystemConfigModel.findOne().lean();
+    cacheExpiresAt = now + 60000; // 60-second TTL
+  } catch {
+    // If DB fails, return existing cached version if present
+    if (cachedConfig) return cachedConfig;
+  }
+  return cachedConfig;
+}
+
+export function invalidateSystemConfigCache() {
+  cachedConfig = null;
+  cacheExpiresAt = 0;
+}
+
+export default SystemConfigModel;

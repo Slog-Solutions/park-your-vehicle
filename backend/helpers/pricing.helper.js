@@ -71,13 +71,18 @@ export const calculatePrice = ({
 
       if (total > 0) return total;
     }
+
+    const vtPricing = activePricing?.hourly?.[vehicleType];
+    if (typeof vtPricing?.rate === 'number' && vtPricing.rate > 0) {
+      return vtPricing.rate * hours;
+    }
   }
 
   // =====================
   // DAY
   // =====================
   if (durationType === "day") {
-    const price = activePricing?.day?.[vehicleType];
+    const price = activePricing?.day?.[vehicleType] ?? (typeof activePricing?.day?.rate === 'number' ? activePricing.day.rate : undefined);
     if (price) return price * days;
   }
 

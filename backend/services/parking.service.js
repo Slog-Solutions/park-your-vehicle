@@ -8,9 +8,49 @@
 import mongoose from 'mongoose';
 import ParkingSpace from '../models/ParkingSpace.js';
 import BookedSlot from '../models/BookedSlot.js';
-import SystemConfig from '../models/SystemConfig.js';
+import SystemConfig, { getSystemConfigCached } from '../models/SystemConfig.js';
 import { getAvailability, getAvailabilityForSpaces, VEHICLE_TYPES } from './availabilityService.js';
 import * as parkingMediaService from './parkingMedia.service.js';
+import * as parkingCacheService from './parkingCache.service.js';
+
+function parseJSONField(val) {
+  if (!val) return [];
+  if (typeof val === 'string') {
+    try {
+      return JSON.parse(val);
+    } catch {
+      return val;
+    }
+  }
+  return val;
+}
+
+function validateOverrides(pricingOverrides, slotOverrides) {
+  if (pricingOverrides && !Array.isArray(pricingOverrides)) {
+    const e = new Error("pricingOverrides must be an array");
+    e.status = 400;
+    throw e;
+  }
+  if (Array.isArray(pricingOverrides)) {
+    for (const p of pricingOverrides) {
+      if (!p.type) throw new Error("pricingOverride type required");
+      if (p.type === "day_of_week" && !Array.isArray(p.daysOfWeek)) {
+        throw new Error("daysOfWeek must be array");
+      }
+      if (p.type === "date_range" && (!p.startDateTime || !p.endDateTime)) {
+        throw new Error("date range requires start & end");
+      }
+    }
+  }
+  if (Array.isArray(slotOverrides)) {
+    for (const s of slotOverrides) {
+      if (!s.totalSpots) throw new Error("slotOverride totalSpots required");
+      if (s.type === "day_of_week" && !Array.isArray(s.daysOfWeek)) {
+        throw new Error("slotOverride daysOfWeek must be array");
+      }
+    }
+  }
+}
 
 /**
  * Calculates applicable total spots based on date range or day of week overrides.
@@ -41,6 +81,81 @@ export function getApplicableSpots(parking, date) {
 
   // 3. Default
   return parking.totalSpots;
+}
+
+/**
+ * Calculates applicable pricing structure based on date range or day of week overrides.
+ * @param {Object} parking - Parking space object or document
+ * @param {Date|string} date - Date to evaluate pricing overrides for
+ * @returns {Object} Applicable pricing structure
+ */
+export function getApplicablePricing(parking, date) {
+  if (!parking) return null;
+  const d = new Date(date);
+  const day = d.getDay();
+
+  // 1. Date range (highest priority)
+  const dateOverride = parking.pricingOverrides?.find(p =>
+    p.type === "date_range" &&
+    new Date(p.startDateTime) <= d &&
+    new Date(p.endDateTime) >= d
+  );
+
+  if (dateOverride?.pricing) return dateOverride.pricing;
+
+  // 2. Day of week
+  const dayOverride = parking.pricingOverrides?.find(p =>
+    p.type === "day_of_week" &&
+    p.daysOfWeek?.includes(day)
+  );
+
+  if (dayOverride?.pricing) return dayOverride.pricing;
+
+  // 3. Default
+  return parking.pricing;
+}
+
+/**
+ * Normalizes overridePricing so it contains both rate and slabs for hourly, and vehicle-level day rates.
+ * @param {Object} overridePricing
+ * @returns {Object} Normalized pricing object
+ */
+export function normalizeOverridePricing(overridePricing) {
+  if (!overridePricing || typeof overridePricing !== 'object') return overridePricing;
+  const normalized = { ...overridePricing };
+
+  if (normalized.hourly && typeof normalized.hourly === 'object') {
+    const hourly = { ...normalized.hourly };
+    for (const vt of ['twoWheeler', 'fourWheeler', 'heavyWheeler']) {
+      const vtData = hourly[vt];
+      if (vtData && typeof vtData === 'object') {
+        const rate = typeof vtData.rate === 'number'
+          ? vtData.rate
+          : (Array.isArray(vtData.slabs) && vtData.slabs[0]?.price) || 0;
+        const slabs = Array.isArray(vtData.slabs) && vtData.slabs.length > 0
+          ? vtData.slabs
+          : [{ fromHour: 0, toHour: 24, price: rate, type: 'increment' }];
+        hourly[vt] = {
+          rate,
+          slabs,
+        };
+      }
+    }
+    normalized.hourly = hourly;
+  }
+
+  if (normalized.day && typeof normalized.day === 'object') {
+    const day = { ...normalized.day };
+    const flatRate = typeof day.rate === 'number' ? day.rate : undefined;
+    for (const vt of ['twoWheeler', 'fourWheeler', 'heavyWheeler']) {
+      if (typeof day[vt] !== 'number' && flatRate !== undefined) {
+        day[vt] = flatRate;
+      }
+    }
+    normalized.day = day;
+  }
+
+  return normalized;
 }
 
 /**
@@ -135,6 +250,12 @@ export async function updateParkingSlots({ id, user, totalSpots, protocol, host 
     throw err;
   }
 
+  if (parkingSpace.slotMode && parkingSpace.slotMode !== 'none') {
+    const err = new Error('Slot count is managed by the parking layout. Edit the layout and publish it to change slots.');
+    err.status = 409;
+    throw err;
+  }
+
   // Check if the new totalSpots is less than the number of currently booked slots
   const bookedCount = await BookedSlot.countDocuments({
     parkingSpace: id,
@@ -165,37 +286,6 @@ export async function updateParkingSlots({ id, user, totalSpots, protocol, host 
 // SESSION 2: PARKING CRUD SERVICE METHODS
 // =============================================================================
 
-function parseJSONField(field) {
-  if (!field) return [];
-  if (typeof field === "string") {
-    try {
-      return JSON.parse(field);
-    } catch {
-      return [];
-    }
-  }
-  if (Array.isArray(field)) return field;
-  return [];
-}
-
-function validateOverrides(pricingOverrides, slotOverrides) {
-  for (const p of pricingOverrides) {
-    if (!p.type) throw new Error("pricingOverride type required");
-    if (p.type === "day_of_week" && !Array.isArray(p.daysOfWeek)) {
-      throw new Error("daysOfWeek must be array");
-    }
-    if (p.type === "date_range" && (!p.startDateTime || !p.endDateTime)) {
-      throw new Error("date range requires start & end");
-    }
-  }
-
-  for (const s of slotOverrides) {
-    if (!s.totalSpots) throw new Error("slotOverride totalSpots required");
-    if (s.type === "day_of_week" && !Array.isArray(s.daysOfWeek)) {
-      throw new Error("slotOverride daysOfWeek must be array");
-    }
-  }
-}
 
 /**
  * Register a new Parking Space.
@@ -402,7 +492,10 @@ export async function registerParkingSpace({ userId, body, photos, protocol, hos
     endDateTime: registrationType === "duration" ? endDateTime : null,
     lateFeePerHour: Number(lateFeePerHour) || 0,
     pinkParking: pinkParking === true || pinkParking === 'true' || pinkParking === 1,
-    parkingType: ['government', 'private', 'home'].includes(parkingType) ? parkingType : 'private'
+    parkingType: ['government', 'private', 'home'].includes(parkingType) ? parkingType : 'private',
+    walkInReservePercent: body.walkInReservePercent !== undefined && body.walkInReservePercent !== null && body.walkInReservePercent !== ''
+      ? Number(body.walkInReservePercent)
+      : undefined
   });
 
   await parkingSpace.save();
@@ -424,24 +517,212 @@ export async function updateParkingSpace({ id, user, body, newPhotos, protocol, 
     throw e;
   }
 
-  if (parkingSpace.owner.toString() !== user._id.toString()) {
+  const isOwner = parkingSpace.owner.toString() === user._id.toString();
+  const isAdmin = ['admin', 'superAdmin', 'superadmin'].includes(user.role);
+  if (!isOwner && !isAdmin) {
     const e = new Error('Not authorized');
     e.status = 403;
     throw e;
   }
 
+  // slotMode only changes via the layout endpoints. Once a layout is
+  // published, capacity comes from the drawn slots, so ignore manual counts.
+  delete body.slotMode;
+  if (parkingSpace.slotMode && parkingSpace.slotMode !== 'none') {
+    delete body.totalSpots;
+    delete body.vehicleSpots;
+  }
+
   const newRegistrationType = body.registrationType || parkingSpace.registrationType;
 
-  if (body.pricing) {
-    if (typeof body.pricing === "string") {
+  // 1. Parse stringified JSON fields if any
+  if (body.pricing && typeof body.pricing === "string") {
+    try {
+      body.pricing = JSON.parse(body.pricing);
+    } catch {
+      const e = new Error("Invalid pricing JSON");
+      e.status = 400;
+      throw e;
+    }
+  }
+
+  // 2. Handle specific Date-based pricing override (date or startDate & endDate)
+  const targetDate = body.date || body.selectedDate;
+  const hasDateOverride = Boolean(targetDate || (body.startDate && body.endDate));
+
+  if (hasDateOverride) {
+    const rawStart = body.startDate || targetDate;
+    const rawEnd = body.endDate || targetDate;
+
+    let overrideStart = new Date(rawStart);
+    let overrideEnd = new Date(rawEnd);
+
+    if (typeof rawStart === 'string' && !rawStart.includes('T')) {
+      overrideStart = new Date(`${rawStart}T00:00:00.000Z`);
+    }
+    if (typeof rawEnd === 'string' && !rawEnd.includes('T')) {
+      overrideEnd = new Date(`${rawEnd}T23:59:59.999Z`);
+    }
+
+    if (isNaN(overrideStart.getTime()) || isNaN(overrideEnd.getTime())) {
+      const e = new Error("Invalid date format for selected date pricing");
+      e.status = 400;
+      throw e;
+    }
+
+    if (overrideEnd < overrideStart) {
+      const e = new Error("endDate must be greater than or equal to startDate");
+      e.status = 400;
+      throw e;
+    }
+
+    let overridePricing = body.overridePricing || body.pricing;
+    if (typeof overridePricing === "string") {
       try {
-        body.pricing = JSON.parse(body.pricing);
+        overridePricing = JSON.parse(overridePricing);
       } catch {
-        const e = new Error("Invalid pricing JSON");
+        const e = new Error("Invalid override pricing JSON");
         e.status = 400;
         throw e;
       }
     }
+
+    let existingOverrides = Array.isArray(parkingSpace.pricingOverrides)
+      ? [...parkingSpace.pricingOverrides]
+      : [];
+
+    const targetStartMs = overrideStart.getTime();
+    const targetEndMs = overrideEnd.getTime();
+    existingOverrides = existingOverrides.filter((o) => {
+      if (o.type !== "date_range") return true;
+      const oStartMs = new Date(o.startDateTime).getTime();
+      const oEndMs = new Date(o.endDateTime).getTime();
+      return !(oStartMs === targetStartMs && oEndMs === targetEndMs);
+    });
+
+    if (body.action !== "remove" && body.action !== "delete" && overridePricing) {
+      existingOverrides.push({
+        type: "date_range",
+        startDateTime: overrideStart,
+        endDateTime: overrideEnd,
+        pricing: normalizeOverridePricing(overridePricing),
+      });
+    }
+
+    body.pricingOverrides = existingOverrides;
+    delete body.pricing;
+    delete body.overridePricing;
+    delete body.date;
+    delete body.selectedDate;
+    delete body.startDate;
+    delete body.endDate;
+    delete body.action;
+  }
+
+  // 3. Handle singular pricingOverride object
+  if (body.pricingOverride) {
+    let po = body.pricingOverride;
+    if (typeof po === "string") {
+      try {
+        po = JSON.parse(po);
+      } catch {
+        const e = new Error("Invalid pricingOverride JSON");
+        e.status = 400;
+        throw e;
+      }
+    }
+
+    const type = po.type || "date_range";
+    let pStart = po.startDateTime ? new Date(po.startDateTime) : (po.date ? new Date(po.date) : null);
+    let pEnd = po.endDateTime ? new Date(po.endDateTime) : (po.date ? new Date(po.date) : null);
+
+    if (po.date && typeof po.date === "string" && !po.date.includes("T")) {
+      pStart = new Date(`${po.date}T00:00:00.000Z`);
+      pEnd = new Date(`${po.date}T23:59:59.999Z`);
+    }
+
+    if (type === "date_range" && (!pStart || !pEnd || isNaN(pStart.getTime()) || isNaN(pEnd.getTime()) || pEnd < pStart)) {
+      const e = new Error("date_range pricingOverride requires valid startDateTime and endDateTime");
+      e.status = 400;
+      throw e;
+    }
+
+    let existingOverrides = Array.isArray(parkingSpace.pricingOverrides)
+      ? [...parkingSpace.pricingOverrides]
+      : [];
+
+    if (type === "date_range") {
+      const pStartMs = pStart.getTime();
+      const pEndMs = pEnd.getTime();
+      existingOverrides = existingOverrides.filter((o) => {
+        if (o.type !== "date_range") return true;
+        return !(new Date(o.startDateTime).getTime() === pStartMs && new Date(o.endDateTime).getTime() === pEndMs);
+      });
+    }
+
+    if (po.action !== "remove" && po.action !== "delete") {
+      existingOverrides.push({
+        type,
+        startDateTime: pStart,
+        endDateTime: pEnd,
+        daysOfWeek: Array.isArray(po.daysOfWeek) ? po.daysOfWeek : [],
+        pricing: po.pricing || {},
+      });
+    }
+
+    body.pricingOverrides = existingOverrides;
+    delete body.pricingOverride;
+  }
+
+  // 4. Handle full pricingOverrides array
+  if (body.pricingOverrides !== undefined) {
+    const pricingOverridesParsed = parseJSONField(body.pricingOverrides);
+    validateOverrides(pricingOverridesParsed);
+
+    body.pricingOverrides = pricingOverridesParsed.map((p) => {
+      let start = p.startDateTime ? new Date(p.startDateTime) : (p.date ? new Date(p.date) : null);
+      let end = p.endDateTime ? new Date(p.endDateTime) : (p.date ? new Date(p.date) : null);
+
+      if (p.date && typeof p.date === "string" && !p.date.includes("T")) {
+        start = new Date(`${p.date}T00:00:00.000Z`);
+        end = new Date(`${p.date}T23:59:59.999Z`);
+      }
+
+      if (p.type === "date_range") {
+        if (!start || !end || isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) {
+          const e = new Error("Invalid startDateTime or endDateTime in pricingOverrides");
+          e.status = 400;
+          throw e;
+        }
+      }
+
+      return {
+        type: p.type,
+        startDateTime: start,
+        endDateTime: end,
+        daysOfWeek: Array.isArray(p.daysOfWeek) ? p.daysOfWeek : [],
+        pricing: p.pricing || {}
+      };
+    });
+  }
+
+  // 5. Handle remove override by date
+  if (body.removePricingDate) {
+    const rmDate = new Date(body.removePricingDate);
+    if (!isNaN(rmDate.getTime())) {
+      let existingOverrides = Array.isArray(parkingSpace.pricingOverrides)
+        ? [...parkingSpace.pricingOverrides]
+        : [];
+      const rmTime = rmDate.getTime();
+      existingOverrides = existingOverrides.filter(o => {
+        if (o.type !== 'date_range') return true;
+        const oStart = new Date(o.startDateTime).getTime();
+        const oEnd = new Date(o.endDateTime).getTime();
+        return !(rmTime >= oStart && rmTime <= oEnd);
+      });
+      body.pricingOverrides = existingOverrides;
+    }
+    delete body.removePricingDate;
   }
 
   if (newRegistrationType === "duration") {
@@ -472,19 +753,30 @@ export async function updateParkingSpace({ id, user, body, newPhotos, protocol, 
     body.isExpired = false;
   }
 
+  if (body.walkInReservePercent !== undefined && body.walkInReservePercent !== null && body.walkInReservePercent !== '') {
+    const parsed = Number(body.walkInReservePercent);
+    if (isNaN(parsed) || parsed < 10 || parsed > 100) {
+      const e = new Error('Reserve percentage must be between 10% and 100%');
+      e.status = 400;
+      throw e;
+    }
+    body.walkInReservePercent = parsed;
+  }
+
   if (newPhotos && newPhotos.length > 0) {
     const existing = Array.isArray(parkingSpace.photos) ? parkingSpace.photos : [];
     body.photos = [...existing, ...newPhotos];
   }
 
   if (body.slotOverrides) {
-    if (!Array.isArray(body.slotOverrides)) {
+    const slotOverridesParsed = parseJSONField(body.slotOverrides);
+    if (!Array.isArray(slotOverridesParsed)) {
       const e = new Error("slotOverrides must be an array");
       e.status = 400;
       throw e;
     }
 
-    body.slotOverrides = body.slotOverrides.map((s) => {
+    body.slotOverrides = slotOverridesParsed.map((s) => {
       const start = new Date(s.startDateTime);
       const end = new Date(s.endDateTime);
 
@@ -520,6 +812,44 @@ export async function updateParkingSpace({ id, user, body, newPhotos, protocol, 
   return updatedObj;
 }
 
+export async function updateReservePercent({ id, user, walkInReservePercent, protocol, host }) {
+  const parkingSpace = await ParkingSpace.findById(id);
+  if (!parkingSpace || parkingSpace.isDeleted) {
+    const e = new Error('Parking space not found');
+    e.status = 404;
+    throw e;
+  }
+
+  const isOwner = parkingSpace.owner.toString() === user._id.toString();
+  const isAdmin = ['admin', 'superAdmin', 'superadmin'].includes(user.role);
+  if (!isOwner && !isAdmin) {
+    const e = new Error('Not authorized to update reserve percentage');
+    e.status = 403;
+    throw e;
+  }
+
+  const parsed = Number(walkInReservePercent);
+  if (isNaN(parsed) || parsed < 10 || parsed > 100) {
+    const e = new Error('Reserve percentage must be between 10% and 100%');
+    e.status = 400;
+    throw e;
+  }
+
+  parkingSpace.walkInReservePercent = parsed;
+  await parkingSpace.save();
+
+  await parkingCacheService.bustParkingSearchCache();
+
+  const updatedObj = parkingSpace.toObject();
+  updatedObj.photos = parkingMediaService.normalizePhotoUrls(updatedObj.photos, protocol, host);
+
+  return {
+    message: 'Reserve percentage updated successfully',
+    walkInReservePercent: parsed,
+    parkingSpace: updatedObj
+  };
+}
+
 /**
  * Delete a Parking Space (Soft Delete).
  */
@@ -546,22 +876,30 @@ export async function deleteParkingSpace({ id, user }) {
 /**
  * Get a Single Parking Space by ID.
  */
-export async function getParkingSpaceById({ id, protocol, host }) {
-  const parkingSpace = await ParkingSpace.findById(id).populate('owner', 'name');
+export async function getParkingSpaceById({ id, query, protocol, host }) {
+  const parkingSpace = await ParkingSpace.findById(id).populate('owner', 'name').lean();
   if (!parkingSpace || parkingSpace.isDeleted) {
     const e = new Error('Parking space not found');
     e.status = 404;
     throw e;
   }
 
-  const obj = parkingSpace.toObject();
+  const obj = { ...parkingSpace };
+
+  const checkDate = query?.date || query?.startTime || new Date();
+  const appliedPricing = getApplicablePricing(parkingSpace, checkDate);
+  if (appliedPricing) {
+    obj.pricing = appliedPricing;
+  }
+
   if (Array.isArray(obj.photos)) {
     const now = new Date();
     if (obj.registrationType === 'duration' && obj.endDateTime && new Date(obj.endDateTime) < now) {
-      await ParkingSpace.findByIdAndUpdate(obj._id, {
+      // Non-blocking background update so GET response returns immediately
+      ParkingSpace.findByIdAndUpdate(obj._id, {
         isOnline: false,
         isExpired: true
-      });
+      }).catch(() => {});
 
       obj.isOnline = false;
       obj.isExpired = true;
@@ -570,25 +908,7 @@ export async function getParkingSpaceById({ id, protocol, host }) {
     obj.photos = parkingMediaService.normalizePhotoUrls(obj.photos, protocol, host);
   }
 
-  // Was: 4 separate getAvailability() calls (1 total + 1 per vehicle type),
-  // each running its own pair of Booking/Reservation countDocuments — 8
-  // queries just for availability, on top of the findById/populate/config
-  // fetch (11 total per request). Measured (docs/performance/API_PERFORMANCE_REPORT.md
-  // §21): that count stays flat across concurrency levels while pool checkout
-  // wait does not — 11 sequential round-trips per request is what exhausts
-  // the connection pool under load (250ms at c=1 -> 100% timeouts at c=50),
-  // not any single slow query (all sub-100ms in isolation) and not query
-  // count growing with load. getAvailabilityForSpaces() already exists and is
-  // already proven correct for exactly this computation (parkingSearch.service.js
-  // has used it since the earlier N+1 fix) — it batches the same booked/held
-  // counts into 2 aggregate queries regardless of how many spaces or vehicle
-  // types are asked for. Passing a single-element array reuses it here.
-  // Every value below is computed by the identical capacity/occupied/reserved
-  // math (getCapacity + resolveReserve + the same occupiedMatch filter) as
-  // the calls this replaces — see availabilityService.js. Response shape is
-  // unchanged: obj.availableSpots and obj.availableVehicleSpots are set
-  // exactly as before, just sourced from one batched call instead of four.
-  const config = await SystemConfig.findOne();
+  const config = await getSystemConfigCached();
   const availabilityMap = await getAvailabilityForSpaces([parkingSpace], { config });
   const avail = availabilityMap.get(parkingSpace._id.toString());
   obj.availableSpots = avail ? avail.available : 0;
@@ -615,7 +935,7 @@ export async function getMyParkingSpaces({ user, query, protocol, host }) {
   const parkingSpaces = await ParkingSpace.find({
     owner: user._id,
     isDeleted: { $ne: true }
-  }).sort('-createdAt');
+  }).sort('-createdAt').lean();
 
   let parsedStart = null;
   let parsedEnd = null;
@@ -643,9 +963,24 @@ export async function getMyParkingSpaces({ user, query, protocol, host }) {
     }
   }
 
+  const sysConfig = await getSystemConfigCached();
+  const defaultPercent = (sysConfig && typeof sysConfig.walkInReservePercent === 'number')
+    ? sysConfig.walkInReservePercent
+    : 10;
+
+  const availMap = await getAvailabilityForSpaces(parkingSpaces, {
+    start: parsedStart || undefined,
+    end: parsedEnd || undefined,
+    config: sysConfig,
+  });
+
+  const now = new Date();
+
   let normalized = await Promise.all(
     parkingSpaces.map(async (ps) => {
-      const obj = ps.toObject();
+      const obj = ps.toObject ? ps.toObject() : { ...ps };
+      const spaceId = ps._id.toString();
+      const avail = availMap.get(spaceId);
 
       const checkDate = parsedStart || new Date();
       const appliedSpots = getApplicableSpots(ps, checkDate);
@@ -657,21 +992,75 @@ export async function getMyParkingSpaces({ user, query, protocol, host }) {
         totalSpots = appliedSpots || Number(ps.totalSpots || 0);
       }
 
-      const overrideBase = appliedSpots === Number(ps.totalSpots)
-        ? ps
-        : { ...ps.toObject(), totalSpots: appliedSpots };
-      const avail = await getAvailability(overrideBase, {
-        vehicleType: vehicleType || null,
-        start: parsedStart || undefined,
-        end: parsedEnd || undefined,
-      });
-      obj.availableSpots = avail ? avail.availableForWalkIn : 0;
+      const effectiveReservePercent = typeof ps.walkInReservePercent === 'number'
+        ? ps.walkInReservePercent
+        : defaultPercent;
+
+      obj.effectiveReservePercent = effectiveReservePercent;
+      obj.walkInReservePercent = effectiveReservePercent;
+
+      if (avail) {
+        obj.totalCapacity = avail.capacity;
+        obj.totalOccupied = avail.occupied;
+        obj.reservedSpots = avail.reserved;
+        obj.reservedVehicleSpots = avail.vehicleReserved || {
+          twoWheeler: 0,
+          fourWheeler: 0,
+          heavyWheeler: 0,
+        };
+        obj.occupiedVehicleSpots = avail.vehicleOccupied || {
+          twoWheeler: 0,
+          fourWheeler: 0,
+          heavyWheeler: 0,
+        };
+        obj.availableSpots = avail.available;
+        obj.availableVehicleSpots = avail.vehicleAvailability || {
+          twoWheeler: 0,
+          fourWheeler: 0,
+          heavyWheeler: 0,
+        };
+        obj.availableSpotsForWalkIn = avail.walkInQuotaAvailable;
+        obj.availableVehicleSpotsForWalkIn = avail.vehicleAvailableForWalkIn || {
+          twoWheeler: 0,
+          fourWheeler: 0,
+          heavyWheeler: 0,
+        };
+        obj.physicalAvailable = avail.availableForWalkIn;
+      } else {
+        const v2W = Number(ps.vehicleSpots?.twoWheeler || 0);
+        const v4W = Number(ps.vehicleSpots?.fourWheeler || 0);
+        const vHW = Number(ps.vehicleSpots?.heavyWheeler || 0);
+        const hasVSpots = (v2W + v4W + vHW) > 0;
+
+        const res2W = v2W > 0 ? Math.max(1, Math.ceil(v2W * (effectiveReservePercent / 100))) : 0;
+        const res4W = v4W > 0 ? Math.max(1, Math.ceil(v4W * (effectiveReservePercent / 100))) : 0;
+        const resHW = vHW > 0 ? Math.max(1, Math.ceil(vHW * (effectiveReservePercent / 100))) : 0;
+        const resSpots = hasVSpots ? (res2W + res4W + resHW) : Math.max(1, Math.ceil(totalSpots * (effectiveReservePercent / 100)));
+
+        obj.totalCapacity = totalSpots;
+        obj.totalOccupied = 0;
+        obj.reservedSpots = resSpots;
+        obj.reservedVehicleSpots = {
+          twoWheeler: res2W,
+          fourWheeler: res4W,
+          heavyWheeler: resHW,
+        };
+        obj.occupiedVehicleSpots = { twoWheeler: 0, fourWheeler: 0, heavyWheeler: 0 };
+        obj.availableSpots = totalSpots;
+        obj.availableVehicleSpots = {
+          twoWheeler: v2W,
+          fourWheeler: v4W,
+          heavyWheeler: vHW,
+        };
+        obj.availableSpotsForWalkIn = totalSpots;
+        obj.availableVehicleSpotsForWalkIn = { ...obj.availableVehicleSpots };
+        obj.physicalAvailable = totalSpots;
+      }
 
       obj.selectedVehicleType = vehicleType;
       obj.totalVehicleSpots = totalSpots;
       obj.vehicleSpots = ps.vehicleSpots || null;
 
-      const now = new Date();
       if (obj.registrationType === 'duration' && obj.endDateTime && new Date(obj.endDateTime) < now) {
         await ParkingSpace.findByIdAndUpdate(obj._id, {
           isOnline: false,
@@ -700,6 +1089,7 @@ export default {
   getParkingSpaceAvailability,
   setOnlineStatus,
   updateParkingSlots,
+  updateReservePercent,
   registerParkingSpace,
   updateParkingSpace,
   deleteParkingSpace,

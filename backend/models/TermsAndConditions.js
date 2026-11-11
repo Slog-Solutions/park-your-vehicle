@@ -50,4 +50,6 @@ const termsAndConditionsSchema = new mongoose.Schema({
   timestamps: true,
 });
 
+termsAndConditionsSchema.index({ status: 1, type: 1 });
+
 export default mongoose.model('TermsAndConditions', termsAndConditionsSchema);

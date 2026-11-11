@@ -1,3 +1,4 @@
+import { escapeRegex } from '../utils/cryptoHelper.js';
 // backend/services/payout.service.js
 import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';
@@ -16,12 +17,30 @@ import {
   NET_CUSTOMER_PAID_EXPR,
   PLATFORM_EARNING_EXPR,
   UNSETTLED_BALANCE_EXPR,
+  ACTUAL_CUSTOMER_PAID_EXPR,
+  paidOnlyField,
+  IS_PAID_OR_REFUNDED_EXPR,
 } from '../helpers/refundAggregationExpr.helper.js';
 
 const toObjectId = (id) => new mongoose.Types.ObjectId(id);
 
 export const roundMoney = (value) => Number((Number(value || 0)).toFixed(2));
 
+
+const buildDateMatch = (dateFrom, dateTo) => {
+  const dateMatch = {};
+  if (dateFrom) {
+    const dFrom = new Date(dateFrom);
+    dFrom.setUTCHours(0, 0, 0, 0);
+    dateMatch.$gte = dFrom;
+  }
+  if (dateTo) {
+    const dTo = new Date(dateTo);
+    dTo.setUTCHours(23, 59, 59, 999);
+    dateMatch.$lte = dTo;
+  }
+  return Object.keys(dateMatch).length > 0 ? dateMatch : undefined;
+};
 
 /**
  * Get paginated vendor/seller summary list with financial breakdown
@@ -33,6 +52,7 @@ export const getVendorsSummaryReport = async ({
   dateTo,
   status,
   paymentStatus,
+  bookingType,
   page = 1,
   limit = 25,
   sortField = 'totalCustomerPaid',
@@ -43,17 +63,15 @@ export const getVendorsSummaryReport = async ({
   const skip = (pageNum - 1) * limitNum;
 
   // Build date range filter
-  const dateMatch = {};
-  if (dateFrom) dateMatch.$gte = new Date(dateFrom);
-  if (dateTo) dateMatch.$lte = new Date(dateTo);
-  const createdAtMatch = Object.keys(dateMatch).length > 0 ? dateMatch : undefined;
+  const createdAtMatch = buildDateMatch(dateFrom, dateTo);
 
-  // Build aggregation - removed hardcoded status/paymentStatus filters to show ALL bookings
+  // Build aggregation - filter by status, paymentStatus, and bookingType when provided
   const matchStage = {
     providerId: { $ne: null },
     ...(createdAtMatch && { createdAt: createdAtMatch }),
     ...(status && { status }),
     ...(paymentStatus && { paymentStatus }),
+    ...(bookingType && { bookingType }),
   };
 
   const aggregation = [
@@ -61,24 +79,34 @@ export const getVendorsSummaryReport = async ({
     {
       $group: {
         _id: '$providerId',
-        totalCustomerPaid: { $sum: { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] } },
+        totalCustomerPaid: { $sum: ACTUAL_CUSTOMER_PAID_EXPR },
         totalNetCustomerPaid: { $sum: NET_CUSTOMER_PAID_EXPR },
         totalCommission: { $sum: zeroIfRefunded('$financialBreakdown.platformCommission') },
-        totalParkingRevenue: { $sum: { $ifNull: ['$financialBreakdown.parkingRevenue', '$priceAfterDiscount'] } },
-        totalConvenienceFee: { $sum: { $ifNull: ['$financialBreakdown.convenienceFee', 0] } },
-        totalHandlingFee: { $sum: { $ifNull: ['$financialBreakdown.handlingFee', 0] } },
-        totalGSTOnPlatform: { $sum: { $ifNull: ['$financialBreakdown.gstOnPlatformFees', 0] } },
-        totalGSTOnParking: { $sum: { $ifNull: ['$financialBreakdown.gstOnParkingRevenue', 0] } },
-        totalGSTOnCommission: { $sum: { $ifNull: ['$financialBreakdown.gstOnCommission', 0] } },
-        totalDiscount: { $sum: { $ifNull: ['$financialBreakdown.couponDiscount', 0] } },
+        totalParkingRevenue: { $sum: paidOnlyField('$financialBreakdown.parkingRevenue', '$priceAfterDiscount') },
+        totalConvenienceFee: { $sum: paidOnlyField('$financialBreakdown.convenienceFee', 0) },
+        totalHandlingFee: { $sum: paidOnlyField('$financialBreakdown.handlingFee', 0) },
+        totalGSTOnPlatform: { $sum: paidOnlyField('$financialBreakdown.gstOnPlatformFees', 0) },
+        totalGSTOnParking: { $sum: paidOnlyField('$financialBreakdown.gstOnParkingRevenue', 0) },
+        totalGSTOnCommission: { $sum: paidOnlyField('$financialBreakdown.gstOnCommission', 0) },
+        totalDiscount: { $sum: paidOnlyField('$financialBreakdown.couponDiscount', 0) },
         totalRefundAmount: { $sum: REFUND_AMOUNT_EXPR },
         totalVendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
         // What's ACTUALLY still owed to this vendor via Payout Settlement —
         // distinct from totalVendorNetEarning above, which is all-time and
-        // includes bookings already claimed/settled. Conflating the two is
-        // what made this table look like everything shown was payable.
+        // includes bookings already claimed/settled.
         totalUnsettledBalance: { $sum: UNSETTLED_BALANCE_EXPR },
         bookingCount: { $sum: 1 },
+        paidBookingCount: { $sum: { $cond: [IS_PAID_OR_REFUNDED_EXPR, 1, 0] } },
+        cancelledCount: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
+        totalCancelledAmount: {
+          $sum: {
+            $cond: [
+              { $eq: ['$status', 'cancelled'] },
+              { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] },
+              0,
+            ],
+          },
+        },
         parkingSpaces: { $addToSet: '$parkingSpace' },
       },
     },
@@ -114,12 +142,13 @@ export const getVendorsSummaryReport = async ({
               payoutScheduleDays: { $ifNull: ['$vendor.payoutSettings.scheduleDays', 7] },
               parkingSpaceCount: { $size: '$parkingSpaces' },
               bookingCount: 1,
+              paidBookingCount: 1,
+              cancelledCount: 1,
+              totalCancelledAmount: { $round: ['$totalCancelledAmount', 2] },
               totalCustomerPaid: { $round: ['$totalCustomerPaid', 2] },
               totalNetCustomerPaid: { $round: ['$totalNetCustomerPaid', 2] },
               // "Our earning" — what the platform actually nets, i.e.
-              // netCustomerPaid minus whatever the vendor gets (already
-              // zeroed on refunded rows upstream). On normal bookings this
-              // equals commission + convenience fee + handling fee + GST.
+              // netCustomerPaid minus whatever the vendor gets.
               totalPlatformEarning: {
                 $round: [{ $subtract: ['$totalNetCustomerPaid', '$totalVendorNetEarning'] }, 2],
               },
@@ -166,6 +195,10 @@ export const getVendorsSummaryReport = async ({
               totalRefundAmount: { $sum: '$totalRefundAmount' },
               totalVendorNetEarning: { $sum: '$totalVendorNetEarning' },
               totalUnsettledBalance: { $sum: '$totalUnsettledBalance' },
+              bookingCount: { $sum: '$bookingCount' },
+              paidBookingCount: { $sum: '$paidBookingCount' },
+              cancelledCount: { $sum: '$cancelledCount' },
+              totalCancelledAmount: { $sum: '$totalCancelledAmount' },
               vendorCount: { $sum: 1 },
             },
           },
@@ -174,10 +207,6 @@ export const getVendorsSummaryReport = async ({
               _id: 0,
               totalCustomerPaid: { $round: ['$totalCustomerPaid', 2] },
               totalNetCustomerPaid: { $round: ['$totalNetCustomerPaid', 2] },
-              // "Our earning" — what the platform actually nets, i.e.
-              // netCustomerPaid minus whatever the vendor gets (already
-              // zeroed on refunded rows upstream). On normal bookings this
-              // equals commission + convenience fee + handling fee + GST.
               totalPlatformEarning: {
                 $round: [{ $subtract: ['$totalNetCustomerPaid', '$totalVendorNetEarning'] }, 2],
               },
@@ -194,6 +223,10 @@ export const getVendorsSummaryReport = async ({
               totalRefundAmount: { $round: ['$totalRefundAmount', 2] },
               totalVendorNetEarning: { $round: ['$totalVendorNetEarning', 2] },
               totalUnsettledBalance: { $round: ['$totalUnsettledBalance', 2] },
+              bookingCount: 1,
+              paidBookingCount: 1,
+              cancelledCount: 1,
+              totalCancelledAmount: { $round: ['$totalCancelledAmount', 2] },
               vendorCount: 1,
             },
           },
@@ -226,6 +259,7 @@ export const getVendorParkingSpacesSummaryReport = async ({
   dateTo,
   status,
   paymentStatus,
+  bookingType,
   page = 1,
   limit = 25,
   sortField = 'totalCustomerPaid',
@@ -235,10 +269,7 @@ export const getVendorParkingSpacesSummaryReport = async ({
   const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 25));
   const skip = (pageNum - 1) * limitNum;
 
-  const dateMatch = {};
-  if (dateFrom) dateMatch.$gte = new Date(dateFrom);
-  if (dateTo) dateMatch.$lte = new Date(dateTo);
-  const createdAtMatch = Object.keys(dateMatch).length > 0 ? dateMatch : undefined;
+  const createdAtMatch = buildDateMatch(dateFrom, dateTo);
 
   const matchStage = {
     providerId: mongoose.Types.ObjectId.isValid(vendorId)
@@ -247,6 +278,7 @@ export const getVendorParkingSpacesSummaryReport = async ({
     ...(createdAtMatch && { createdAt: createdAtMatch }),
     ...(status && { status }),
     ...(paymentStatus && { paymentStatus }),
+    ...(bookingType && { bookingType }),
   };
 
   const aggregation = [
@@ -254,19 +286,30 @@ export const getVendorParkingSpacesSummaryReport = async ({
     {
       $group: {
         _id: '$parkingSpace',
-        totalCustomerPaid: { $sum: { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] } },
+        totalCustomerPaid: { $sum: ACTUAL_CUSTOMER_PAID_EXPR },
         totalNetCustomerPaid: { $sum: NET_CUSTOMER_PAID_EXPR },
         totalCommission: { $sum: zeroIfRefunded('$financialBreakdown.platformCommission') },
-        totalParkingRevenue: { $sum: { $ifNull: ['$financialBreakdown.parkingRevenue', '$priceAfterDiscount'] } },
-        totalConvenienceFee: { $sum: { $ifNull: ['$financialBreakdown.convenienceFee', 0] } },
-        totalHandlingFee: { $sum: { $ifNull: ['$financialBreakdown.handlingFee', 0] } },
-        totalGSTOnPlatform: { $sum: { $ifNull: ['$financialBreakdown.gstOnPlatformFees', 0] } },
-        totalGSTOnParking: { $sum: { $ifNull: ['$financialBreakdown.gstOnParkingRevenue', 0] } },
-        totalGSTOnCommission: { $sum: { $ifNull: ['$financialBreakdown.gstOnCommission', 0] } },
-        totalDiscount: { $sum: { $ifNull: ['$financialBreakdown.couponDiscount', 0] } },
+        totalParkingRevenue: { $sum: paidOnlyField('$financialBreakdown.parkingRevenue', '$priceAfterDiscount') },
+        totalConvenienceFee: { $sum: paidOnlyField('$financialBreakdown.convenienceFee', 0) },
+        totalHandlingFee: { $sum: paidOnlyField('$financialBreakdown.handlingFee', 0) },
+        totalGSTOnPlatform: { $sum: paidOnlyField('$financialBreakdown.gstOnPlatformFees', 0) },
+        totalGSTOnParking: { $sum: paidOnlyField('$financialBreakdown.gstOnParkingRevenue', 0) },
+        totalGSTOnCommission: { $sum: paidOnlyField('$financialBreakdown.gstOnCommission', 0) },
+        totalDiscount: { $sum: paidOnlyField('$financialBreakdown.couponDiscount', 0) },
         totalRefundAmount: { $sum: REFUND_AMOUNT_EXPR },
         totalVendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
         bookingCount: { $sum: 1 },
+        paidBookingCount: { $sum: { $cond: [IS_PAID_OR_REFUNDED_EXPR, 1, 0] } },
+        cancelledCount: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
+        totalCancelledAmount: {
+          $sum: {
+            $cond: [
+              { $eq: ['$status', 'cancelled'] },
+              { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] },
+              0,
+            ],
+          },
+        },
       },
     },
     {
@@ -296,12 +339,12 @@ export const getVendorParkingSpacesSummaryReport = async ({
               parkingTitle: { $ifNull: ['$parking.title', 'Deleted Parking'] },
               address: { $ifNull: ['$parking.address', {}] },
               bookingCount: 1,
+              paidBookingCount: 1,
+              cancelledCount: 1,
+              totalCancelledAmount: { $round: ['$totalCancelledAmount', 2] },
               totalCustomerPaid: { $round: ['$totalCustomerPaid', 2] },
               totalNetCustomerPaid: { $round: ['$totalNetCustomerPaid', 2] },
-              // "Our earning" — what the platform actually nets, i.e.
-              // netCustomerPaid minus whatever the vendor gets (already
-              // zeroed on refunded rows upstream). On normal bookings this
-              // equals commission + convenience fee + handling fee + GST.
+              // "Our earning" — what the platform actually nets
               totalPlatformEarning: {
                 $round: [{ $subtract: ['$totalNetCustomerPaid', '$totalVendorNetEarning'] }, 2],
               },
@@ -346,6 +389,10 @@ export const getVendorParkingSpacesSummaryReport = async ({
               totalDiscount: { $sum: '$totalDiscount' },
               totalRefundAmount: { $sum: '$totalRefundAmount' },
               totalVendorNetEarning: { $sum: '$totalVendorNetEarning' },
+              bookingCount: { $sum: '$bookingCount' },
+              paidBookingCount: { $sum: '$paidBookingCount' },
+              cancelledCount: { $sum: '$cancelledCount' },
+              totalCancelledAmount: { $sum: '$totalCancelledAmount' },
               parkingCount: { $sum: 1 },
             },
           },
@@ -354,10 +401,6 @@ export const getVendorParkingSpacesSummaryReport = async ({
               _id: 0,
               totalCustomerPaid: { $round: ['$totalCustomerPaid', 2] },
               totalNetCustomerPaid: { $round: ['$totalNetCustomerPaid', 2] },
-              // "Our earning" — what the platform actually nets, i.e.
-              // netCustomerPaid minus whatever the vendor gets (already
-              // zeroed on refunded rows upstream). On normal bookings this
-              // equals commission + convenience fee + handling fee + GST.
               totalPlatformEarning: {
                 $round: [{ $subtract: ['$totalNetCustomerPaid', '$totalVendorNetEarning'] }, 2],
               },
@@ -373,6 +416,10 @@ export const getVendorParkingSpacesSummaryReport = async ({
               totalDiscount: { $round: ['$totalDiscount', 2] },
               totalRefundAmount: { $round: ['$totalRefundAmount', 2] },
               totalVendorNetEarning: { $round: ['$totalVendorNetEarning', 2] },
+              bookingCount: 1,
+              paidBookingCount: 1,
+              cancelledCount: 1,
+              totalCancelledAmount: { $round: ['$totalCancelledAmount', 2] },
               parkingCount: 1,
             },
           },
@@ -405,6 +452,7 @@ export const getTransactionDetailsReport = async ({
   dateTo,
   status = null,
   paymentStatus = null,
+  bookingType = null,
   search = '',
   page = 1,
   limit = 25,
@@ -417,15 +465,13 @@ export const getTransactionDetailsReport = async ({
   const limitNum = isExport ? maxExportRows : Math.max(1, Math.min(100, parseInt(limit, 10) || 25));
   const skip = isExport ? 0 : (pageNum - 1) * limitNum;
 
-  const dateMatch = {};
-  if (dateFrom) dateMatch.$gte = new Date(dateFrom);
-  if (dateTo) dateMatch.$lte = new Date(dateTo);
-  const createdAtMatch = Object.keys(dateMatch).length > 0 ? dateMatch : undefined;
+  const createdAtMatch = buildDateMatch(dateFrom, dateTo);
 
-  // Build match stage - show ALL bookings unless filters are provided
+  // Build match stage - filter by status, paymentStatus, and bookingType when provided
   const matchStage = {
     ...(status ? { status } : {}),
     ...(paymentStatus ? { paymentStatus } : {}),
+    ...(bookingType ? { bookingType } : {}),
     ...(vendorId && {
       providerId: mongoose.Types.ObjectId.isValid(vendorId)
         ? new mongoose.Types.ObjectId(vendorId)
@@ -514,19 +560,19 @@ export const getTransactionDetailsReport = async ({
               status: 1,
               paymentStatus: 1,
               paymentMethod: 1,
-              customerPaid: { $round: [{ $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] }, 2] },
+              customerPaid: { $round: [ACTUAL_CUSTOMER_PAID_EXPR, 2] },
               netCustomerPaid: { $round: [NET_CUSTOMER_PAID_EXPR, 2] },
               // "Our earning" on this specific booking — see PLATFORM_EARNING_EXPR.
               platformEarning: { $round: [PLATFORM_EARNING_EXPR, 2] },
               platformCommission: { $round: [zeroIfRefunded('$financialBreakdown.platformCommission'), 2] },
-              parkingRevenue: { $round: [{ $ifNull: ['$financialBreakdown.parkingRevenue', '$priceAfterDiscount'] }, 2] },
-              convenienceFee: { $round: [{ $ifNull: ['$financialBreakdown.convenienceFee', 0] }, 2] },
-              handlingFee: { $round: [{ $ifNull: ['$financialBreakdown.handlingFee', 0] }, 2] },
-              gstOnPlatformFees: { $round: [{ $ifNull: ['$financialBreakdown.gstOnPlatformFees', 0] }, 2] },
-              gstOnParkingRevenue: { $round: [{ $ifNull: ['$financialBreakdown.gstOnParkingRevenue', 0] }, 2] },
-              gstOnCommission: { $round: [{ $ifNull: ['$financialBreakdown.gstOnCommission', 0] }, 2] },
-              discountAmount: { $round: [{ $ifNull: ['$financialBreakdown.discountAmount', 0] }, 2] },
-              couponDiscount: { $round: [{ $ifNull: ['$financialBreakdown.couponDiscount', 0] }, 2] },
+              parkingRevenue: { $round: [paidOnlyField('$financialBreakdown.parkingRevenue', '$priceAfterDiscount'), 2] },
+              convenienceFee: { $round: [paidOnlyField('$financialBreakdown.convenienceFee', 0), 2] },
+              handlingFee: { $round: [paidOnlyField('$financialBreakdown.handlingFee', 0), 2] },
+              gstOnPlatformFees: { $round: [paidOnlyField('$financialBreakdown.gstOnPlatformFees', 0), 2] },
+              gstOnParkingRevenue: { $round: [paidOnlyField('$financialBreakdown.gstOnParkingRevenue', 0), 2] },
+              gstOnCommission: { $round: [paidOnlyField('$financialBreakdown.gstOnCommission', 0), 2] },
+              discountAmount: { $round: [paidOnlyField('$financialBreakdown.discountAmount', 0), 2] },
+              couponDiscount: { $round: [paidOnlyField('$financialBreakdown.couponDiscount', 0), 2] },
               refundAmount: { $round: [REFUND_AMOUNT_EXPR, 2] },
               vendorNetEarning: { $round: [zeroIfRefunded('$financialBreakdown.vendorNetEarning'), 2] },
             },
@@ -546,31 +592,37 @@ export const getTransactionDetailsReport = async ({
           {
             $group: {
               _id: null,
-              totalCustomerPaid: { $sum: { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] } },
+              totalCustomerPaid: { $sum: ACTUAL_CUSTOMER_PAID_EXPR },
               totalNetCustomerPaid: { $sum: NET_CUSTOMER_PAID_EXPR },
               totalCommission: { $sum: zeroIfRefunded('$financialBreakdown.platformCommission') },
-              totalParkingRevenue: { $sum: { $ifNull: ['$financialBreakdown.parkingRevenue', '$priceAfterDiscount'] } },
-              totalConvenienceFee: { $sum: { $ifNull: ['$financialBreakdown.convenienceFee', 0] } },
-              totalHandlingFee: { $sum: { $ifNull: ['$financialBreakdown.handlingFee', 0] } },
-              totalGSTOnPlatform: { $sum: { $ifNull: ['$financialBreakdown.gstOnPlatformFees', 0] } },
-              totalGSTOnParking: { $sum: { $ifNull: ['$financialBreakdown.gstOnParkingRevenue', 0] } },
-              totalGSTOnCommission: { $sum: { $ifNull: ['$financialBreakdown.gstOnCommission', 0] } },
-              // Matches the row-level "Discount ₹" column exactly (which
-              // displays discountAmount + couponDiscount combined) — this
-              // previously summed discountAmount alone, so this total would
-              // silently disagree with its own column whenever couponDiscount
-              // was non-zero.
+              totalParkingRevenue: { $sum: paidOnlyField('$financialBreakdown.parkingRevenue', '$priceAfterDiscount') },
+              totalConvenienceFee: { $sum: paidOnlyField('$financialBreakdown.convenienceFee', 0) },
+              totalHandlingFee: { $sum: paidOnlyField('$financialBreakdown.handlingFee', 0) },
+              totalGSTOnPlatform: { $sum: paidOnlyField('$financialBreakdown.gstOnPlatformFees', 0) },
+              totalGSTOnParking: { $sum: paidOnlyField('$financialBreakdown.gstOnParkingRevenue', 0) },
+              totalGSTOnCommission: { $sum: paidOnlyField('$financialBreakdown.gstOnCommission', 0) },
               totalDiscount: {
                 $sum: {
                   $add: [
-                    { $ifNull: ['$financialBreakdown.discountAmount', 0] },
-                    { $ifNull: ['$financialBreakdown.couponDiscount', 0] },
+                    paidOnlyField('$financialBreakdown.discountAmount', 0),
+                    paidOnlyField('$financialBreakdown.couponDiscount', 0),
                   ],
                 },
               },
               totalRefund: { $sum: REFUND_AMOUNT_EXPR },
               totalVendorNetEarning: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
+              cancelledCount: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
+              totalCancelledAmount: {
+                $sum: {
+                  $cond: [
+                    { $eq: ['$status', 'cancelled'] },
+                    { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] },
+                    0,
+                  ],
+                },
+              },
               transactionCount: { $sum: 1 },
+              paidBookingCount: { $sum: { $cond: [IS_PAID_OR_REFUNDED_EXPR, 1, 0] } },
             },
           },
           {
@@ -578,10 +630,6 @@ export const getTransactionDetailsReport = async ({
               _id: 0,
               totalCustomerPaid: { $round: ['$totalCustomerPaid', 2] },
               totalNetCustomerPaid: { $round: ['$totalNetCustomerPaid', 2] },
-              // "Our earning" — what the platform actually nets, i.e.
-              // netCustomerPaid minus whatever the vendor gets (already
-              // zeroed on refunded rows upstream). On normal bookings this
-              // equals commission + convenience fee + handling fee + GST.
               totalPlatformEarning: {
                 $round: [{ $subtract: ['$totalNetCustomerPaid', '$totalVendorNetEarning'] }, 2],
               },
@@ -597,7 +645,10 @@ export const getTransactionDetailsReport = async ({
               totalDiscount: { $round: ['$totalDiscount', 2] },
               totalRefund: { $round: ['$totalRefund', 2] },
               totalVendorNetEarning: { $round: ['$totalVendorNetEarning', 2] },
+              cancelledCount: 1,
+              totalCancelledAmount: { $round: ['$totalCancelledAmount', 2] },
               transactionCount: 1,
+              paidBookingCount: 1,
             },
           },
         ],

@@ -27,12 +27,19 @@ import SellerSupportTicket from './components/dashboard/SellerSupportTicket';
 import SellerPayoutPanel from './components/dashboard/SellerPayoutPanel';
 import { ticketApi } from './chatsupport/services/api';
 import { getMyBookingChats } from './bookingchat/services/api';
+import OperatorHome from './components/dashboard/operators/OperatorHome';
+import LayoutDesignerPage from './components/parking-layout/LayoutDesignerPage';
+import SlotControlPanel from './components/parking-layout/SlotControlPanel';
+import OperatorManagement from './components/dashboard/operators/OperatorManagement';
+import OperatorChangePassword from './pages/OperatorChangePassword';
+import { canAccessPage, firstAllowedPage, isOperator as isOperatorUser } from './utils/operatorAccess';
+import { toast } from 'react-toastify';
 
 function Dash() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [currentPage, setCurrentPage] = useState(() => {
+  const [rawPage, setCurrentPage] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return window.history.state?.usr?.page || params.get('page') || 'dashboard';
   });
@@ -54,6 +61,11 @@ function Dash() {
 
   const [loading, setLoading] = useState(true);
   const [provider, setProvider] = useState<Provider | null>(null);
+  const operator = isOperatorUser(provider);
+  const canAccess = (page: string) => canAccessPage(provider, page);
+  // Never render a page the signed-in operator has no permission for
+  // (the backend enforces this too; this just keeps the UI honest).
+  const currentPage = canAccess(rawPage) ? rawPage : firstAllowedPage(provider);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [ticketCount, setTicketCount] = useState(0);
@@ -83,7 +95,11 @@ function Dash() {
   };
 
   useEffect(() => {
-    const sock = io(import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_BASE_URL || (typeof window !== 'undefined' ? window.location.origin : ''));
+    const sock = io(import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_BASE_URL || (typeof window !== 'undefined' ? window.location.origin : ''), {
+      auth: (cb) => cb({ token: localStorage.getItem('token') || '' }),
+      withCredentials: true,
+      transports: ['websocket', 'polling']
+    });
     socketRef.current = sock;
 
     const fetchData = async () => {
@@ -95,15 +111,26 @@ function Dash() {
         const fetchedProvider = providerRes.data?.user ?? providerRes.data;
         setProvider(fetchedProvider);
 
-        const bookingsRes = await axios.get(`${API_BASE_URL}/api/booking/provider-bookings`, { headers });
-        setBookings(bookingsRes.data);
+        const fetchedIsOperator = isOperatorUser(fetchedProvider);
+        // Operators only fetch what their permissions allow.
+        if (!fetchedIsOperator || canAccessPage(fetchedProvider, 'requests')) {
+          const bookingsRes = await axios.get(`${API_BASE_URL}/api/booking/provider-bookings`, { headers });
+          setBookings(bookingsRes.data);
+        }
 
-        const sellerId = fetchedProvider._id || fetchedProvider.id;
-        sock.emit('register-provider', { userId: sellerId });
-        sock.emit('join-seller', sellerId);
+        // Operators join the owning seller's socket room, not their own id.
+        const sellerId = fetchedIsOperator
+          ? fetchedProvider.seller?.id
+          : (fetchedProvider._id || fetchedProvider.id);
+        if (sellerId) {
+          sock.emit('register-provider', { userId: sellerId });
+          sock.emit('join-seller', sellerId);
+        }
 
-        await refreshTicketCount();
-        await refreshBuyerChatCount();
+        if (!fetchedIsOperator) {
+          await refreshTicketCount();
+          await refreshBuyerChatCount();
+        }
       } catch (error) {
         console.error('Error fetching data:', error);
       } finally {
@@ -138,7 +165,25 @@ function Dash() {
     try { localStorage.setItem('darkMode', JSON.stringify(newMode)); } catch { }
   };
 
-  if (loading) {
+  // This screen is the seller workspace. A buyer (or anyone without a
+  // seller/operator account) landing here — e.g. a stale bookmark, a typed
+  // URL — would otherwise see the full seller shell and only discover the
+  // problem when a seller-only API call comes back 403. Send them off with
+  // an explanation instead.
+  const deniedRole = !loading && provider && !operator && (provider as any)?.role !== 'seller';
+
+  useEffect(() => {
+    if (deniedRole) {
+      toast.info("This dashboard is for parking sellers.");
+      navigate('/become-seller', { replace: true });
+    }
+  }, [deniedRole, navigate]);
+
+  if (!loading && operator && (provider as any)?.mustChangePassword) {
+    return <OperatorChangePassword />;
+  }
+
+  if (loading || deniedRole) {
     return (
       <div className="h-[calc(100vh-64px)] flex items-center justify-center">
         <LoadingScreen />
@@ -155,6 +200,9 @@ function Dash() {
         onToggleDarkMode={handleToggleDarkMode}
         className="hidden md:flex"
         ticketCount={buyerChatCount}
+        canAccess={canAccess}
+        isOperator={operator}
+        workingFor={(provider as any)?.seller?.name}
         onLogout={() => { localStorage.removeItem('token'); navigate('/login'); }}
       />
 
@@ -171,6 +219,12 @@ function Dash() {
           </button>
         </div>
 
+        {operator && (
+          <div className="px-4 py-2 text-xs sm:text-sm bg-teal-50 dark:bg-teal-900/20 text-teal-800 dark:text-teal-300 border-b border-teal-100 dark:border-teal-900/40">
+            Signed in as <b>{(provider as any)?.name}</b> (operator) for <b>{(provider as any)?.seller?.name || 'your seller'}</b>
+          </div>
+        )}
+
         {currentPage === 'dashboard' && provider && (
           <Dashboard provider={provider} bookings={bookings} />
         )}
@@ -183,7 +237,10 @@ function Dash() {
 
         {currentPage === 'spaces' && (
           <div className="p-6 max-w-7xl mx-auto">
-            <ProviderLocations />
+            <ProviderLocations
+              onRegister={() => handleNavigate('register')}
+              canRegister={canAccess('register')}
+            />
           </div>
         )}
 
@@ -227,6 +284,23 @@ function Dash() {
           <SellerSupportTicket provider={provider as any} darkMode={darkMode} />
         )}
 
+        {currentPage === 'operators' && <OperatorManagement />}
+
+        {currentPage === 'layout-designer' && <LayoutDesignerPage />}
+
+        {currentPage === 'slot-control' && (
+          <SlotControlPanel
+            canBlock={!operator || ((provider as any)?.permissions || []).includes('slots.manage')}
+            canMove={!operator || ((provider as any)?.permissions || []).includes('bookings.operate')}
+            canDesign={canAccess('layout-designer')}
+            onOpenDesigner={() => handleNavigate('layout-designer')}
+          />
+        )}
+
+        {currentPage === 'home' && operator && (
+          <OperatorHome operator={provider} onNavigate={handleNavigate} />
+        )}
+
         {currentPage === 'pay-out' && (
           <SellerPayoutPanel />
         )}
@@ -241,6 +315,8 @@ function Dash() {
         onNavigate={handleNavigate}
         onOpenDrawer={() => setDrawerOpen(true)}
         ticketCount={buyerChatCount}
+        canAccess={canAccess}
+        isOperator={operator}
       />
 
       <MobileDrawer
@@ -251,6 +327,8 @@ function Dash() {
         darkMode={darkMode}
         onToggleDarkMode={handleToggleDarkMode}
         ticketCount={buyerChatCount}
+        canAccess={canAccess}
+        isOperator={operator}
       />
     </div>
   );

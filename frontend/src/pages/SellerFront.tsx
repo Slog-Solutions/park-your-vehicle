@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import api from "../utils/api";
+import { useTranslation } from "react-i18next";
 
 type Action = {
   label: string;
@@ -76,6 +77,7 @@ interface LiveActivityItem {
 }
 
 export default function SellerFront() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const reduceMotion = useReducedMotion();
@@ -166,24 +168,24 @@ export default function SellerFront() {
                 <ParkingSquare size={22} strokeWidth={2.4} className="text-teal-400" />
               </div>
               <div>
-                <p className="text-sm font-black tracking-tight text-white">Partner Workspace</p>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-teal-400">Space Management System</p>
+                <p className="text-sm font-black tracking-tight text-white">{t('dashboard.providerDashboard', 'Partner Workspace')}</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-teal-400">{t('seller.dashboardTitle', 'Space Management System')}</p>
               </div>
 
               {/* Live Badge placed right next to title */}
               <div className="inline-flex items-center gap-2 rounded-full border border-teal-400/30 bg-teal-400/10 px-3.5 py-1.5 text-xs font-bold text-teal-300 backdrop-blur-md sm:ml-2">
                 <span className="h-2 w-2 rounded-full bg-teal-400 animate-pulse" />
-                Operations are Live & Active
+                {t('seller.live', 'Operations are Live & Active')}
               </div>
             </div>
 
             <button
               onClick={() => navigate("/help")}
-              aria-label="Help and Support"
+              aria-label={t('common.helpAndSupport', 'Help and Support')}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl border border-slate-700 bg-slate-900/80 text-white text-xs font-bold transition hover:bg-slate-800 hover:border-teal-400/40"
             >
               <HelpCircle size={16} className="text-teal-400" />
-              <span className="hidden sm:inline">Help & Support</span>
+              <span className="hidden sm:inline">{t('common.helpAndSupport', 'Help & Support')}</span>
             </button>
           </motion.div>
 
@@ -206,7 +208,7 @@ export default function SellerFront() {
                   className="group inline-flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-teal-400 to-emerald-400 px-6 py-3.5 text-sm font-black text-slate-950 shadow-xl shadow-teal-500/20 transition hover:scale-[1.02] active:scale-[0.98]"
                 >
                   <Plus size={18} strokeWidth={2.8} />
-                  <span>New Walk-in Check-in</span>
+                  <span>{t('seller.walkInBooking', 'New Walk-in Check-in')}</span>
                   <ArrowRight size={16} className="transition group-hover:translate-x-1" />
                 </button>
                 <button
@@ -214,7 +216,7 @@ export default function SellerFront() {
                   className="inline-flex items-center gap-2 rounded-2xl border border-slate-700 bg-slate-900/80 px-6 py-3.5 text-sm font-bold text-white transition hover:bg-slate-800 hover:border-slate-600"
                 >
                   <BarChart3 size={17} />
-                  <span>Open Full Dashboard</span>
+                  <span>{t('common.dashboard', 'Open Full Dashboard')}</span>
                 </button>
               </div>
             </motion.div>

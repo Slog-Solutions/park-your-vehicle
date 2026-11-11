@@ -12,7 +12,13 @@ import {
   Sun,
   Moon,
   PowerOff,
+  Users,
+  Home,
+  PenTool,
+  LayoutGrid,
 } from 'lucide-react';
+
+import { useTranslation } from 'react-i18next';
 
 interface MobileDrawerProps {
   isOpen: boolean;
@@ -22,18 +28,9 @@ interface MobileDrawerProps {
   darkMode: boolean;
   onToggleDarkMode: () => void;
   ticketCount?: number;
+  canAccess?: (page: string) => boolean;
+  isOperator?: boolean;
 }
-
-const menuItems = [
-  { icon: PlusSquare,         label: 'Register Space',   id: 'register',        badge: false },
-  { icon: LucideParkingMeter, label: 'Spaces',           id: 'spaces',          badge: false },
-  { icon: BellRing,           label: 'Requests',         id: 'requests',        badge: false },
-  { icon: CalendarDays,       label: 'Walk-in Booking',  id: 'walkin-booking',  badge: false },
-  { icon: LayoutDashboard,    label: 'Walk-in List',     id: 'walkin-list',     badge: false },
-  { icon: WalletCards,        label: 'Your Pass',        id: 'your-pass',       badge: false },
-  { icon: MessageSquare,      label: 'Buyer Chats',      id: 'buyer-chats',     badge: true  },
-  { icon: Banknote,           label: 'Pay-Out',          id: 'pay-out',         badge: false },
-];
 
 export function MobileDrawer({
   isOpen,
@@ -43,7 +40,26 @@ export function MobileDrawer({
   darkMode,
   onToggleDarkMode,
   ticketCount = 0,
+  canAccess = () => true,
+  isOperator = false,
 }: MobileDrawerProps) {
+  const { t } = useTranslation();
+
+  const allItems = [
+    ...(isOperator ? [{ icon: Home, label: t('operator.controlPanel', 'Control Panel'), id: 'home', badge: false }, { icon: LayoutDashboard, label: t('common.dashboard', 'Dashboard'), id: 'dashboard', badge: false }] : []),
+    { icon: PlusSquare,         label: t('common.registerSpace', 'Register Space'),   id: 'register',        badge: false },
+    { icon: LucideParkingMeter, label: t('seller.spaces', 'Spaces'),           id: 'spaces',          badge: false },
+    { icon: LayoutGrid,         label: t('seller.slotControl', 'Slot Control'),   id: 'slot-control',    badge: false },
+    { icon: PenTool,            label: t('seller.layoutDesigner', 'Layout Designer'), id: 'layout-designer', badge: false },
+    { icon: BellRing,           label: t('dashboard.requests', 'Requests'),         id: 'requests',        badge: false },
+    { icon: CalendarDays,       label: t('seller.walkInBooking', 'Walk-in Booking'),  id: 'walkin-booking',  badge: false },
+    { icon: LayoutDashboard,    label: t('dashboard.walkInList', 'Walk-in List'),     id: 'walkin-list',     badge: false },
+    { icon: WalletCards,        label: t('dashboard.yourPass', 'Your Pass'),        id: 'your-pass',       badge: false },
+    { icon: MessageSquare,      label: t('dashboard.buyerChats', 'Buyer Chats'),      id: 'buyer-chats',     badge: true  },
+    { icon: Banknote,           label: t('seller.payouts', 'Pay-Out'),          id: 'pay-out',         badge: false },
+    { icon: Users,              label: t('seller.operators', 'Operators'),       id: 'operators',       badge: false },
+  ];
+  const menuItems = allItems.filter((i) => canAccess(i.id));
   useEffect(() => {
     document.body.style.overflow = isOpen ? 'hidden' : '';
     return () => { document.body.style.overflow = ''; };
@@ -74,7 +90,7 @@ export function MobileDrawer({
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-800">
           <div className="flex items-center gap-2">
             <PowerOff className="h-5 w-5 text-teal-600 dark:text-teal-400" />
-            <span className="text-base font-bold text-gray-900 dark:text-white">Provider Dashboard</span>
+            <span className="text-base font-bold text-gray-900 dark:text-white">{t('dashboard.providerDashboard', 'Provider Dashboard')}</span>
           </div>
           <button
             onClick={onClose}

@@ -123,7 +123,7 @@ export function KPIGrid({
   className = "",
 }: {
   children: React.ReactNode;
-  cols?: 4 | 5 | 6 | 7;
+  cols?: 4 | 5 | 6 | 7 | 8;
   className?: string;
 }) {
   const colClass =
@@ -133,6 +133,8 @@ export function KPIGrid({
       ? "grid-cols-2 md:grid-cols-3 lg:grid-cols-5"
       : cols === 6
       ? "grid-cols-2 md:grid-cols-3 lg:grid-cols-6"
+      : cols === 8
+      ? "grid-cols-2 sm:grid-cols-4 xl:grid-cols-8"
       : "grid-cols-2 md:grid-cols-4 lg:grid-cols-7";
 
   return (

@@ -4,13 +4,11 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        // New primary type system
-        headline: ['"Poiret One"', 'sans-serif'],          // hero titles, h1/h2
-        body: ['"Quicksand"', 'ui-sans-serif', 'sans-serif'], // all general text
-        // Legacy aliases kept for backward compat
-        sans: ['"Quicksand"', 'ui-sans-serif', 'sans-serif'],
-        display: ['"Poiret One"', 'sans-serif'],
-        lato: ['"Quicksand"', 'sans-serif'],
+        headline: ['"Noto Sans"', 'ui-sans-serif', 'sans-serif'],
+        body: ['"Noto Sans"', 'ui-sans-serif', 'sans-serif'],
+        sans: ['"Noto Sans"', 'ui-sans-serif', 'sans-serif'],
+        display: ['"Noto Sans"', 'ui-sans-serif', 'sans-serif'],
+        lato: ['"Noto Sans"', 'sans-serif'],
       },
       animation: {
         pop: 'pop 1s infinite',

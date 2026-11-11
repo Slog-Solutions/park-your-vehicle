@@ -16,7 +16,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test-and-build:
+    uses: ./.github/workflows/ci.yml
+
   deploy:
+    needs: test-and-build
     runs-on: ubuntu-latest
     steps:
       - name: Preflight — is the EC2 instance even reachable?
@@ -86,6 +90,7 @@ jobs:
         # hiccup than a hard outage, and is worth one automatic second
         # attempt before making a human look at it.
         if: steps.ssh_deploy.outcome == 'failure'
+        id: ssh_retry
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.PROD_EC2_HOST }}
@@ -106,9 +111,7 @@ jobs:
             echo "✅ Deployment complete (retry)"
 
       - name: Fail the job if both attempts failed
-        # ssh-action's continue-on-error means a failed retry would
-        # otherwise report this whole job as green — silently.
-        if: steps.ssh_deploy.outcome == 'failure' && failure() == false
+        if: failure() && steps.ssh_deploy.outcome == 'failure' && steps.ssh_retry.outcome == 'failure'
         run: |
           echo "::error::Both deploy attempts failed. Check the SSH step logs above."
           exit 1

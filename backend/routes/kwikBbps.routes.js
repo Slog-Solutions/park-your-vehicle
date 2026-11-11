@@ -28,7 +28,6 @@ function emitKwikBbpsUpdate(order) {
 
   // NEW: Dedicated socket event/room for Kwik BBPS flow only.
   global.io.to(`kwik-bbps-order:${order.orderId}`).emit('kwik-bbps:payment-updated', payload);
-  global.io.emit('kwik-bbps:payment-updated', payload);
 }
 
 function normalizeGenerateQrResponse(data = {}) {

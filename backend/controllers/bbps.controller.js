@@ -1,3 +1,5 @@
+import { timingSafeMatch } from '../utils/cryptoHelper.js';
+import { clearCachePattern } from '../middlewares/cache.js';
 /**
  * bbps.controller.js
  * ------------------
@@ -456,7 +458,7 @@ export async function bbpsWebhook(req, res) {
       .update(req.body.toString())
       .digest('hex');
 
-    if (signature !== expectedSignature) {
+    if (!timingSafeMatch(signature, expectedSignature)) {
       console.warn('[BBPS Webhook] Invalid signature');
       return res.status(400).send('Invalid signature');
     }
@@ -720,6 +722,7 @@ export async function getMyTransactions(req, res) {
 export async function adminSyncCategories(req, res) {
   try {
     const result = await syncServiceCategories();
+    await clearCachePattern('bbps:categories*');
     return res.json({ success: true, message: 'Categories synced', ...result });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -729,6 +732,7 @@ export async function adminSyncCategories(req, res) {
 export async function adminSyncBillers(req, res) {
   try {
     const result = await syncBillerList();
+    await clearCachePattern('bbps:billers*');
     return res.json({ success: true, message: 'Billers synced', ...result });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -739,6 +743,7 @@ export async function adminSyncBillerDetails(req, res) {
   try {
     const batchSize = parseInt(req.query.batch) || 15;
     const result = await syncBillerDetails(batchSize);
+    await clearCachePattern('bbps:biller*');
     return res.json({ success: true, message: 'Biller details synced', ...result });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });

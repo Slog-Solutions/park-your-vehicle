@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Search, Car, MapPin, RefreshCw, X, Phone, Clock, ChevronLeft, ChevronRight,
-  TriangleAlert, SquareParking, CalendarClock, Inbox, LoaderCircle, ArrowRight,
+  TriangleAlert, SquareParking, CalendarClock, Inbox, LoaderCircle, ArrowRight, Copy, Check,
 } from "lucide-react";
 import api from "../../utils/api";
 
@@ -12,7 +12,7 @@ type Phase = "parked" | "upcoming" | "past";
 
 interface Person { _id?: string; name?: string; email?: string; phone?: string }
 interface Address { street?: string; city?: string; state?: string; zipCode?: string }
-interface SpaceRef { _id: string; title?: string; address?: Address; owner?: Person | null }
+interface SpaceRef { _id: string; parkingId?: string; title?: string; address?: Address; owner?: Person | null }
 
 interface BookingView {
   _id: string;
@@ -75,6 +75,7 @@ interface SearchResponse {
 
 interface SpaceRow {
   _id: string;
+  parkingId?: string;
   title: string;
   address?: Address;
   status?: string;
@@ -173,6 +174,39 @@ const PlateBadge = ({ number, large }: { number: string; large?: boolean }) => (
   </span>
 );
 
+// The parking space's short human-facing ID ("PYV-7F3K9A") — click to copy, since its whole
+// point is to be read out or pasted into the search box above.
+const IdBadge = ({ id, size = "sm" }: { id?: string | null; size?: "sm" | "md" }) => {
+  const [copied, setCopied] = useState(false);
+  if (!id) return null;
+
+  const copy = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard API can be unavailable (insecure context, permissions) — the badge still
+      // shows the code to copy by hand, so failing silently here is fine.
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      title={copied ? "Copied!" : `Copy ${id}`}
+      className={`inline-flex items-center gap-1 font-mono font-semibold tracking-wide rounded border transition-colors ${
+        size === "md" ? "text-sm px-2 py-1" : "text-[11px] px-1.5 py-0.5"
+      } ${copied ? "bg-emerald-50 border-emerald-300 text-emerald-700" : "bg-gray-50 border-gray-300 text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}
+    >
+      {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+      {id}
+    </button>
+  );
+};
+
 const StatTile = ({ label, value, icon, tone }: { label: string; value: number | string; icon: React.ReactNode; tone: string }) => (
   <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 flex items-center justify-between">
     <div>
@@ -270,7 +304,10 @@ const BookingCard = ({
                 {space?.title || "Parking space removed"}
                 {space?._id && onOpenSpace && <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-opacity" />}
               </span>
-              <span className="block text-xs text-gray-500 ml-5">{addressLine(space?.address)}</span>
+              <span className="flex items-center gap-2 ml-5 mt-0.5">
+                <span className="text-xs text-gray-500">{addressLine(space?.address)}</span>
+                <IdBadge id={space?.parkingId} />
+              </span>
             </button>
           )}
         </div>
@@ -417,6 +454,7 @@ const SpaceCard = ({ s, onOpen }: { s: SpaceRow; onOpen: () => void }) => {
           <p className="text-xs text-gray-500 flex items-center gap-1 mt-0.5 truncate">
             <MapPin className="w-3 h-3 shrink-0" />{addressLine(s.address)}
           </p>
+          <div className="mt-1.5"><IdBadge id={s.parkingId} /></div>
         </div>
         {s.isDeleted ? <Pill tone="red">Deleted</Pill> : s.isOnline === false ? <Pill tone="gray">Offline</Pill> : null}
       </div>
@@ -482,7 +520,10 @@ const SpaceDrawer = ({ spaceId, onClose }: { spaceId: string; onClose: () => voi
       <aside className="relative w-full max-w-2xl h-full bg-gray-50 shadow-2xl overflow-y-auto">
         <header className="sticky top-0 z-10 bg-white border-b border-gray-200 px-6 py-4 flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-lg font-bold text-gray-900 truncate">{space?.title || "Parking space"}</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-bold text-gray-900 truncate">{space?.title || "Parking space"}</h2>
+              <IdBadge id={space?.parkingId} size="md" />
+            </div>
             {space && <p className="text-sm text-gray-500 truncate">{addressLine(space.address)}</p>}
             {space?.owner && (
               <p className="text-xs text-gray-500 mt-0.5">
@@ -740,7 +781,8 @@ export default function VehicleTracker() {
               <input
                 value={spaceQuery}
                 onChange={(e) => setSpaceQuery(e.target.value)}
-                placeholder="Filter locations by name, city, state or pincode…"
+                placeholder="Search by name, city, state, pincode or parking ID (PYV-XXXXXX)…"
+                title="Also matches a parking ID like PYV-7F3K9A, or just the tail 7F3K9A"
                 className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent"
               />
             </div>

@@ -19,6 +19,8 @@ import {
   updateSellerBankDetails,
   setVendorPayoutSchedule,
   exportSettlementBatchExcel,
+  getSellerPayoutAnalytics,
+  getSuperAdminPayoutAnalytics,
 } from '../controllers/payoutSettlement.controller.js';
 
 const router = express.Router();
@@ -32,6 +34,9 @@ router.get('/super-admin/reports/vendors/:vendorId/parking-spaces', protect, sup
 
 // Level 3: Detailed transaction-level report
 router.get('/super-admin/reports/transactions', protect, superAdminOnly, getTransactionDetailsReport);
+
+// Level 4: Platform-wide Dynamic & Week-wise Payout Analytics
+router.get('/super-admin/reports/analytics', protect, superAdminOnly, getSuperAdminPayoutAnalytics);
 
 // Excel export: same filters as transactions endpoint
 router.get('/super-admin/reports/transactions/export', protect, superAdminOnly, exportTransactionReportExcel);
@@ -65,6 +70,10 @@ router.put('/super-admin/vendors/:vendorId/payout-schedule', protect, superAdmin
 
 // ===== Seller balance (minimal — vendor earning only) =====
 router.get('/seller/balance', protect, getSellerBalance);
+
+// Dynamic & Week-wise Payout Analytics (Ola/Uber Driver Partner model)
+router.get('/seller/analytics', protect, getSellerPayoutAnalytics);
+router.get('/seller/payout-analytics', protect, getSellerPayoutAnalytics);
 
 // Full payout history: one row per past batch (date, amount, how many
 // bookings, status). getSellerBalance already includes the last 10 as

@@ -1,3 +1,4 @@
+import { generateSecureOtp, timingSafeMatch } from '../utils/cryptoHelper.js';
 import mongoose from 'mongoose';
 import crypto from 'crypto';
 import Booking from '../models/Booking.js';
@@ -16,6 +17,7 @@ import { AuditLog } from '../models/AuditLog.js';
 import { withLock } from '../services/lockService.js';
 import { getCapacity } from '../services/inventoryService.js';
 import { getAvailability, findVehicleOverlap } from '../services/availabilityService.js';
+import { pickSlot, claimSlot, confirmClaim, releaseClaim, slotsEnabled, toBookingSlot } from './slot.service.js';
 import { calculateBookingBreakdown } from '../services/revenue.service.js';
 import { HOLD_WINDOW_MS, PAYMENT_WINDOW_MS } from '../config/timings.js';
 
@@ -58,7 +60,7 @@ function normalizeVehicleNumber(vehicleNumber) {
 export const holdSlot = async (req) => {
   const res = createServiceRes();
   try {
-    const { parkingSpaceId, vehicleType, startTime, endTime } = req.body;
+    const { parkingSpaceId, vehicleType, startTime, endTime, slotId } = req.body;
 
     console.log(`[holdSlot] ▶ INCOMING body:`, JSON.stringify({ parkingSpaceId, vehicleType, startTime, endTime }));
 
@@ -102,6 +104,17 @@ export const holdSlot = async (req) => {
         throw new Error("No slots available for the selected time interval");
       }
 
+      // Physical slot (only when the space has a published layout). Buyers may
+      // choose in "manual" mode; otherwise the system assigns one.
+      const slot = await pickSlot({
+        space: parking,
+        vehicleType,
+        start: parsedStart,
+        end: searchEnd,
+        requestedSlotId: slotId,
+        allowRequest: parking.slotMode === 'manual',
+      });
+
       const expiresAt = new Date(Date.now() + HOLD_WINDOW_MS);
       const resv = await Reservation.create({
         user: req.user._id,
@@ -110,7 +123,8 @@ export const holdSlot = async (req) => {
         startTime: parsedStart,
         endTime: parsedEnd,
         status: 'held_soft',
-        expiresAt
+        expiresAt,
+        ...(slot ? { slot: toBookingSlot(slot) } : {}),
       });
 
       console.log(`[holdSlot] ✅ Reservation created: ${resv._id} expires=${resv.expiresAt.toISOString()}`);
@@ -124,9 +138,13 @@ export const holdSlot = async (req) => {
     return res.status(200).json({
       success: true,
       reservationId: reservation._id,
-      expiresAt: reservation.expiresAt
+      expiresAt: reservation.expiresAt,
+      slot: reservation.slot?.slotId ? reservation.slot : null,
     });
   } catch (err) {
+    if (err.status && typeof err.code === 'string' && err.code.startsWith('SLOT_')) {
+      return res.status(err.status).json({ success: false, message: err.message, code: err.code });
+    }
     if (err.message === "No slots available for the selected time interval" || err.message === "Parking space not found") {
       console.log(`[holdSlot] ✖ 400:`, err.message);
       return res.status(400).json({ success: false, message: err.message });
@@ -169,6 +187,7 @@ export const createBooking = async (req) => {
   const res = createServiceRes();
   const session = await mongoose.startSession();
   session.startTransaction();
+  let slotClaim = null;
   try {
     const {
       parkingSpaceId,
@@ -282,6 +301,24 @@ export const createBooking = async (req) => {
       });
     }
 
+    // ── Physical slot ────────────────────────────────────────────────────────
+    // A hold already carries its slot. Otherwise (legacy hold / no hold) claim
+    // one now under the slot lock so nobody else can take it before we save.
+    let bookingSlot = consumedReservation?.slot?.slotId ? consumedReservation.slot : null;
+    if (!bookingSlot && slotsEnabled(parkingSpace)) {
+      const claimed = await claimSlot({
+        space: parkingSpace,
+        vehicleType,
+        start: parsedStart,
+        end: parsedEnd,
+        requestedSlotId: req.body.slotId,
+        allowRequest: parkingSpace.slotMode === 'manual',
+        userId: req.user._id,
+      });
+      slotClaim = claimed.claim;
+      bookingSlot = claimed.slot ? toBookingSlot(claimed.slot) : null;
+    }
+
 // Resolve active pricing (base or pricingOverride)
 const basePricing = parkingSpace.pricing || {};
 let activePricing = { ...basePricing };
@@ -310,9 +347,11 @@ for (const override of bookingOverrides) {
 // =====================
 
 if (durationType === "hourly") {
-  const slabs = activePricing?.hourly?.[vehicleType]?.slabs;
+  const vtPricing = activePricing?.hourly?.[vehicleType];
+  const slabs = vtPricing?.slabs;
+  const rate = vtPricing?.rate;
 
-  if (!slabs || slabs.length === 0) {
+  if ((!slabs || slabs.length === 0) && (!rate || rate <= 0)) {
     return res.status(400).json({
       message: `Hourly pricing not available for ${vehicleType}`
     });
@@ -320,7 +359,7 @@ if (durationType === "hourly") {
 }
 
 if (durationType === "day") {
-  const price = activePricing?.day?.[vehicleType];
+  const price = activePricing?.day?.[vehicleType] ?? (typeof activePricing?.day?.rate === 'number' ? activePricing.day.rate : undefined);
 
   if (!price) {
     return res.status(400).json({
@@ -354,6 +393,7 @@ if (durationType === "pass") {
       passType,
       coupon: null,
       isOverdue: false,
+      parkingSpace,
     });
 
     // ── Vehicle overlap validation ───────────────────────────────────────────
@@ -433,8 +473,10 @@ if (durationType === "pass") {
   );
 }
 
+    if (bookingSlot) booking.slot = bookingSlot;
     try {
       await booking.save({ session });
+      await confirmClaim(slotClaim, booking._id);
     } catch (saveErr) {
       // Booking failed to persist — release the hold so the user can retry.
       if (consumedReservation) {
@@ -451,36 +493,6 @@ if (durationType === "pass") {
       await Reservation.findByIdAndUpdate(consumedReservation._id, { bookingId: booking._id }, { session }).catch(() => {});
     }
 
-await sendNotificationToUser(
-  booking,
-  "Booking Created",
-  "Your parking is booked. Pay now to avoid cancellation."
-);
-
-
-
-const availableVehicleTypes = [];
-
-if (activePricing.hourly?.twoWheeler?.slabs?.length > 0 ||
-    activePricing.day?.twoWheeler ||
-    activePricing.pass?.weekly?.twoWheeler) {
-  availableVehicleTypes.push("twoWheeler");
-}
-
-if (activePricing.hourly?.fourWheeler?.slabs?.length > 0 ||
-    activePricing.day?.fourWheeler ||
-    activePricing.pass?.weekly?.fourWheeler) {
-  availableVehicleTypes.push("fourWheeler");
-}
-
-if (activePricing.hourly?.heavyWheeler?.slabs?.length > 0 ||
-    activePricing.day?.heavyWheeler ||
-    activePricing.pass?.weekly?.heavyWheeler) {
-  availableVehicleTypes.push("heavyWheeler");
-}
-
-parkingSpace.availableVehicleTypes = availableVehicleTypes;
-
     // Audit
     try {
       const bs = new BookedSlot({
@@ -495,43 +507,84 @@ parkingSpace.availableVehicleTypes = availableVehicleTypes;
       console.warn('[createBooking] failed to create BookedSlot', errBs);
     }
 
-    // Emit socket
-    try {
-      if (global.io) {
-        const populated = await Booking.findById(booking._id)
-          .populate('parkingSpace')
-          .populate('user', 'name email');
-        global.io.emit('booking-created', { booking: populated });
-          if (booking.providerId) {
-    global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
-      booking: populated,
-      type: "created"
-    });
-  }
-      }
-    } catch (emitErr) {
-      console.warn('[createBooking] emit error', emitErr);
-    }
-
-    // ✅ Commit transaction before emitting events
+    // ✅ Commit transaction immediately so database locks are released in milliseconds
     await session.commitTransaction();
     session.endSession();
 
+    const availableVehicleTypes = [];
+
+    if (activePricing.hourly?.twoWheeler?.slabs?.length > 0 ||
+        activePricing.day?.twoWheeler ||
+        activePricing.pass?.weekly?.twoWheeler) {
+      availableVehicleTypes.push("twoWheeler");
+    }
+
+    if (activePricing.hourly?.fourWheeler?.slabs?.length > 0 ||
+        activePricing.day?.fourWheeler ||
+        activePricing.pass?.weekly?.fourWheeler) {
+      availableVehicleTypes.push("fourWheeler");
+    }
+
+    if (activePricing.hourly?.heavyWheeler?.slabs?.length > 0 ||
+        activePricing.day?.heavyWheeler ||
+        activePricing.pass?.weekly?.heavyWheeler) {
+      availableVehicleTypes.push("heavyWheeler");
+    }
+
+    parkingSpace.availableVehicleTypes = availableVehicleTypes;
+
+    // ⚡ Asynchronous non-blocking push notification (never blocks client response)
+    setImmediate(() => {
+      sendNotificationToUser(
+        booking,
+        "Booking Created",
+        "Your parking is booked. Pay now to avoid cancellation."
+      ).catch((notifErr) => {
+        console.error('[createBooking] Background notification error:', notifErr?.message || notifErr);
+      });
+    });
+
+    // ⚡ Asynchronous socket emits after transaction has committed
+    if (global.io) {
+      setImmediate(async () => {
+        try {
+          const populated = await Booking.findById(booking._id)
+            .populate('parkingSpace')
+            .populate('user', 'name email');
+          if (populated) {
+            global.io.emit('booking-created', { booking: populated });
+            if (booking.providerId) {
+              global.io.to(`provider-${booking.providerId}`).emit("provider-bookings", {
+                booking: populated,
+                type: "created"
+              });
+            }
+          }
+        } catch (emitErr) {
+          console.warn('[createBooking] emit error', emitErr);
+        }
+      });
+    }
+
     if (booking.isPass) {
-  return res.status(201).json({
-    message: "Pass booking created",
-    passCode: booking.passCode,
-    validTill: booking.passEnd,
-    booking,
-    availableVehicleTypes
-  });
-}
+      return res.status(201).json({
+        message: "Pass booking created",
+        passCode: booking.passCode,
+        validTill: booking.passEnd,
+        booking,
+        availableVehicleTypes
+      });
+    }
 
     return res.status(201).json({ message: 'Booking created and auto-accepted; proceed to payment', booking, availableVehicleTypes });
   } catch (error) {
     await session.abortTransaction();
     session.endSession();
-    
+    await releaseClaim(slotClaim);
+
+    if (error.status && typeof error.code === 'string' && error.code.startsWith('SLOT_')) {
+      return res.status(error.status).json({ message: error.message, code: error.code });
+    }
     if (error.message === 'No slots available for the selected time interval') {
       return res.status(400).json({ message: error.message });
     }
@@ -614,6 +667,7 @@ export const createSellerWalkInBooking = async (req) => {
   const res = createServiceRes();
   const session = await mongoose.startSession();
   session.startTransaction();
+  let slotClaim = null;
   try {
     const {
       parkingSpaceId,
@@ -684,8 +738,25 @@ if (durationType === "pass") {
       end: isPayOut ? undefined : parsedEnd,
     });
 
-    if (!walkInAvail || walkInAvail.availableForWalkIn <= 0) {
+    const physicalFree = walkInAvail ? (walkInAvail.capacity - walkInAvail.occupied) : 0;
+    if (!walkInAvail || (walkInAvail.availableForWalkIn <= 0 && physicalFree <= 0)) {
       return res.status(400).json({ message: 'No slots available for the selected time interval' });
+    }
+
+    // Physical slot: the seller/operator may pick one (any mode); else auto.
+    let walkInSlot = null;
+    if (slotsEnabled(parkingSpace)) {
+      const claimed = await claimSlot({
+        space: parkingSpace,
+        vehicleType,
+        start: parsedStart,
+        end: isPayOut ? new Date(parsedStart.getTime() + 12 * 60 * 60 * 1000) : parsedEnd,
+        requestedSlotId: req.body.slotId,
+        allowRequest: true,
+        userId: req.user._id,
+      });
+      slotClaim = claimed.claim;
+      walkInSlot = claimed.slot ? toBookingSlot(claimed.slot) : null;
     }
 
     const customer = await ensureWalkInCustomer({ customerName, mobileNumber }, session);
@@ -799,7 +870,7 @@ if (!isPayOut) {
     let smsDelivery = null;
     const normalizedMobile = normalizePhoneNumber(String(mobileNumber).trim());
     if (autoGenerateOtp && booking.paymentStatus === 'paid') {
-      generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
+      generatedOtp = generateSecureOtp(6);
       booking.otp = generatedOtp;
       booking.otpProvider = 'local';
       booking.otpPhone = normalizedMobile || null;
@@ -807,7 +878,9 @@ if (!isPayOut) {
       booking.otpVerified = false;
     }
 
+    if (walkInSlot) booking.slot = walkInSlot;
     await booking.save({ session });
+    await confirmClaim(slotClaim, booking._id);
 
     if (generatedOtp) {
       try {
@@ -897,6 +970,10 @@ if (!isPayOut) {
   } catch (error) {
     await session.abortTransaction();
     session.endSession();
+    await releaseClaim(slotClaim);
+    if (error.status && typeof error.code === 'string' && error.code.startsWith('SLOT_')) {
+      return res.status(error.status).json({ message: error.message, code: error.code });
+    }
     console.error('createSellerWalkInBooking error', error);
     return res.status(500).json({ message: 'Failed to create walk-in booking', error: error.message });
   }
@@ -930,7 +1007,7 @@ let otp = booking.otp;
 
 // ✅ If already generated → reuse
 if (!otp) {
-  otp = String(Math.floor(100000 + Math.random() * 900000));
+  otp = generateSecureOtp(6);
 
   booking.otp = otp;
   booking.otpProvider = 'local';
@@ -1015,7 +1092,7 @@ let otp = booking.secondOtp;
 
 // ✅ reuse if exists
 if (!otp) {
-  otp = String(Math.floor(100000 + Math.random() * 900000));
+  otp = generateSecureOtp(6);
   booking.secondOtp = otp;
   booking.secondOtpProvider = 'local';
   booking.secondOtpExpires = null;
@@ -1180,7 +1257,8 @@ export const getMyBookings = async (req) => {
       .populate('parkingSpace', '_id title location address city owner')
       .sort('-createdAt')
       .skip(skip)
-      .limit(limit);
+      .limit(limit)
+      .lean();
 
     // Shape the response: add baseAmount and gstAmount at the top level (frontend expects them)
     const shaped = bookings.map(booking => {
@@ -1286,7 +1364,7 @@ export const getProviderBookings = async (req) => {
   const res = createServiceRes();
   try {
     const providerId = req.user._id;
-    const { bookingType } = req.query;
+    const { bookingType, status, parkingSpaceId } = req.query;
     const page = Number.parseInt(req.query.page, 10);
     const requestedLimit = Number.parseInt(req.query.limit, 10) || 15;
     const limit = Math.min(Math.max(requestedLimit, 1), 100);
@@ -1298,6 +1376,7 @@ export const getProviderBookings = async (req) => {
     if (!spaces.length) {
       return res.status(200).json({
         bookings: [],
+        statusCounts: { all: 0 },
         ...(shouldPaginate
           ? {
               pagination: {
@@ -1319,6 +1398,30 @@ export const getProviderBookings = async (req) => {
       bookingQuery.bookingType = bookingType;
     }
 
+    if (parkingSpaceId && spaceIds.some((id) => id.toString() === parkingSpaceId.toString())) {
+      bookingQuery.parkingSpace = parkingSpaceId;
+    }
+
+    if (status && status !== 'all') {
+      if (typeof status === 'string' && status.includes(',')) {
+        const statusList = status.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+        bookingQuery.status = { $in: statusList };
+      } else if (Array.isArray(status)) {
+        bookingQuery.status = { $in: status.map((s) => String(s).trim().toLowerCase()) };
+      } else {
+        bookingQuery.status = String(status).trim().toLowerCase();
+      }
+    }
+
+    // Base query for tab status counts across all bookings for this provider's spaces
+    const baseCountQuery = { parkingSpace: { $in: spaceIds } };
+    if (['buyer', 'walkin'].includes(bookingType)) {
+      baseCountQuery.bookingType = bookingType;
+    }
+    if (parkingSpaceId && spaceIds.some((id) => id.toString() === parkingSpaceId.toString())) {
+      baseCountQuery.parkingSpace = parkingSpaceId;
+    }
+
     // populate the *title* from ParkingSpace (schema uses 'title')
     const bookingFind = Booking.find(bookingQuery)
       .populate('user', 'name email contactNumber')
@@ -1330,10 +1433,24 @@ export const getProviderBookings = async (req) => {
       bookingFind.skip(skip).limit(limit);
     }
 
-    const [bookings, totalBookings] = await Promise.all([
+    const [bookings, totalBookings, statusAggregation] = await Promise.all([
       bookingFind,
       shouldPaginate ? Booking.countDocuments(bookingQuery) : Promise.resolve(null),
+      Booking.aggregate([
+        { $match: baseCountQuery },
+        { $group: { _id: '$status', count: { $sum: 1 } } }
+      ])
     ]);
+
+    const statusCounts = { all: 0 };
+    let totalAll = 0;
+    (statusAggregation || []).forEach(({ _id, count }) => {
+      if (_id) {
+        statusCounts[_id] = count;
+        totalAll += count;
+      }
+    });
+    statusCounts.all = totalAll;
 
     const pairKeys = new Set();
     const userIds = [];
@@ -1491,6 +1608,7 @@ const text =
     }
     return res.status(200).json({
       bookings: shaped,
+      statusCounts,
       ...(shouldPaginate
         ? {
             pagination: {
@@ -1801,30 +1919,32 @@ export const deleteById = async (req) => {
       return res.status(400).json({ message: "Invalid booking id" });
     }
 
-    const booking = await Booking.findById(bookingId);
+    // Atomic lock & state check to prevent double-refund race conditions (Issue 4)
+    const claimedBooking = await Booking.findOneAndUpdate(
+      {
+        _id: bookingId,
+        user: requesterId,
+        status: { $nin: ["completed", "active", "overdue", "cancelled", "cancellation_pending"] },
+        paymentStatus: { $ne: "refunded" },
+      },
+      {
+        $set: { status: "cancellation_pending" },
+      },
+      { new: true }
+    );
 
-    if (!booking) {
-      return res.status(404).json({ message: "Booking not found" });
-    }
-
-    // ✅ authorization
-    if (!booking.user || booking.user.toString() !== requesterId.toString()) {
-      return res.status(403).json({ message: "Not authorized" });
-    }
-
-    // ✅ prevent invalid states
-    if (["completed", "active", "overdue", "cancelled"].includes(booking.status)) {
+    if (!claimedBooking) {
+      const existing = await Booking.findById(bookingId);
+      if (!existing) return res.status(404).json({ message: "Booking not found" });
+      if (!existing.user || existing.user.toString() !== requesterId.toString()) {
+        return res.status(403).json({ message: "Not authorized" });
+      }
       return res.status(400).json({
-        message: `Cannot cancel booking in status '${booking.status}'`,
+        message: `Cannot cancel booking in status '${existing.status}' or refund already in progress`,
       });
     }
 
-    // ✅ prevent double refund
-    if (booking.paymentStatus === "refunded") {
-      return res.status(400).json({
-        message: "Already refunded",
-      });
-    }
+    const booking = claimedBooking;
 
     // ⏱ calculate hours
     let hoursUntilStart = Infinity;
@@ -2019,7 +2139,7 @@ export const generateOTP = async (req) => {
 
       // ✅ Generate only if not exists
       if (!otp) {
-        otp = Math.floor(100000 + Math.random() * 900000).toString();
+        otp = generateSecureOtp(6);
         booking.secondOtp = otp;
         booking.secondOtpExpires = expiresAt;
         await booking.save();
@@ -2062,7 +2182,7 @@ export const generateOTP = async (req) => {
 
       // ✅ Generate only if not exists
       if (!otp) {
-        otp = Math.floor(100000 + Math.random() * 900000).toString();
+        otp = generateSecureOtp(6);
         booking.otp = otp;
         booking.otpExpires = expiresAt;
         booking.otpVerified = false;
@@ -2152,9 +2272,21 @@ export const verifyOTP = async (req) => {
   return res.status(400).json({ message: "OTP not generated" });
 }
 
-if (booking.otp.toString().trim() !== otp) {
-  return res.status(400).json({ message: "Invalid OTP" });
+if (booking.otpLocked || (booking.otpAttempts || 0) >= 5) {
+  booking.otpLocked = true;
+  await booking.save();
+  return res.status(403).json({ message: "Too many failed attempts. Check-in OTP is locked. Please request a new OTP." });
 }
+
+if (!timingSafeMatch(booking.otp.toString(), otp)) {
+  booking.otpAttempts = (booking.otpAttempts || 0) + 1;
+  if (booking.otpAttempts >= 5) booking.otpLocked = true;
+  await booking.save();
+  const remaining = Math.max(0, 5 - booking.otpAttempts);
+  return res.status(400).json({ message: `Invalid OTP. ${remaining} attempts remaining.` });
+}
+booking.otpAttempts = 0;
+booking.otpLocked = false;
 
 
     // Enforce start window (15 minutes before startTime)
@@ -2311,9 +2443,21 @@ export const verifySecondOtp = async (req) => {
   return res.status(400).json({ message: "Second OTP not generated" });
 }
 
-if (booking.secondOtp.toString().trim() !== otp) {
-  return res.status(400).json({ message: "Invalid OTP" });
+if (booking.secondOtpLocked || (booking.secondOtpAttempts || 0) >= 5) {
+  booking.secondOtpLocked = true;
+  await booking.save();
+  return res.status(403).json({ message: "Too many failed attempts. Check-out OTP is locked. Please request a new OTP." });
 }
+
+if (!timingSafeMatch(booking.secondOtp.toString(), otp)) {
+  booking.secondOtpAttempts = (booking.secondOtpAttempts || 0) + 1;
+  if (booking.secondOtpAttempts >= 5) booking.secondOtpLocked = true;
+  await booking.save();
+  const remaining = Math.max(0, 5 - booking.secondOtpAttempts);
+  return res.status(400).json({ message: `Invalid OTP. ${remaining} attempts remaining.` });
+}
+booking.secondOtpAttempts = 0;
+booking.secondOtpLocked = false;
 
     booking.status = 'completed';
     booking.completedAt = new Date();

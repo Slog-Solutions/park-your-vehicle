@@ -24,7 +24,11 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       try {
         localStorage.removeItem('token');
-        if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+        if (
+          typeof window !== 'undefined' &&
+          window.location.pathname !== '/login' &&
+          window.location.pathname !== '/operator-login'
+        ) {
           window.location.href = '/login';
         }
       } catch (e) {

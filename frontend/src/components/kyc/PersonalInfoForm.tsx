@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { KYCFormData } from '../../types/kyc';
 import { MdPerson, MdCalendarToday, MdPhone } from 'react-icons/md';
 
@@ -45,14 +46,15 @@ function Field({
 }
 
 export default function PersonalInfoForm({ formData, onChange }: Props) {
+  const { t } = useTranslation();
   return (
     <div>
-      <Field label="Full Legal Name" name="fullName" value={formData.fullName}
-        onChange={onChange} icon={<MdPerson />} placeholder="As per Aadhaar" />
-      <Field label="Date of Birth" name="dateOfBirth" value={formData.dateOfBirth}
+      <Field label={t('kyc.fullLegalName', 'Full Legal Name')} name="fullName" value={formData.fullName}
+        onChange={onChange} icon={<MdPerson />} placeholder={t('kyc.nameAsPerAadhaar', 'As per Aadhaar')} />
+      <Field label={t('kyc.dob', 'Date of Birth')} name="dateOfBirth" value={formData.dateOfBirth}
         onChange={onChange} icon={<MdCalendarToday />} placeholder="DD/MM/YYYY" />
-      <Field label="Phone Number" name="phoneNumber" value={formData.phoneNumber}
-        onChange={onChange} icon={<MdPhone />} placeholder="10-digit mobile number" type="tel" />
+      <Field label={t('kyc.phoneNumber', 'Phone Number')} name="phoneNumber" value={formData.phoneNumber}
+        onChange={onChange} icon={<MdPhone />} placeholder={t('kyc.mobilePlaceholder', '10-digit mobile number')} type="tel" />
     </div>
   );
 }

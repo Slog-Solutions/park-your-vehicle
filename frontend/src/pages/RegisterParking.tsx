@@ -844,8 +844,9 @@
 
 // frontend/src/pages/registrationsparking.tsx
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import { Info, MapPin, Star, Upload, Clock, Calendar, Shield, Zap, Eye, Accessibility, Car, Truck, Bike, Plus, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
 import 'mapbox-gl/dist/mapbox-gl.css';
@@ -855,6 +856,9 @@ import { useMapContext } from '../context/MapContext';
 import LocationSearchBox from '../components/search/LocationSearch';
 import Loader from './LoadingScreen';
 import { parkingSchema } from '../schemas';
+import { reverseGeocode } from '../utils/geocoding';
+import { useAuth } from '../context/AuthContext';
+import { clearDraft, draftKey, loadDraft, saveDraft } from '../utils/formDraft';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -968,18 +972,23 @@ const defaultPricing = (): Pricing => ({
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function RegisterParking() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { viewport, setViewport } = useMapContext();
+  const { user } = useAuth();
+  const DRAFT_KEY = draftKey('register-parking', user);
+  // Progress saved from a previous visit (photos can't be stored; re-pick them)
+  const [draft, setDraft] = useState(() => loadDraft<any>(DRAFT_KEY));
   const [loading, setLoading] = useState(false);
-  const [showAdvancedPricing, setShowAdvancedPricing] = useState(false);
-  const [showOverrides, setShowOverrides] = useState(false);
+  const [showAdvancedPricing, setShowAdvancedPricing] = useState(draft?.data?.showAdvancedPricing ?? false);
+  const [showOverrides, setShowOverrides] = useState(draft?.data?.showOverrides ?? false);
 
-  const [markerPosition, setMarkerPosition] = useState({
+  const [markerPosition, setMarkerPosition] = useState(draft?.data?.markerPosition ?? {
     latitude: viewport?.latitude ?? 37.7749,
     longitude: viewport?.longitude ?? -122.4194,
   });
 
-  const [formData, setFormData] = useState<ParkingFormData>({
+  const [formData, setFormData] = useState<ParkingFormData>(() => ({
     title: '',
     description: '',
     priceParking: 0,
@@ -993,7 +1002,6 @@ export default function RegisterParking() {
     zipCode: '',
     country: '',
     amenities: [],
-    photos: null,
     registrationType: 'permanent',
     parkingType: 'private',
     startDateTime: '',
@@ -1002,9 +1010,64 @@ export default function RegisterParking() {
     pricingOverrides: [],
     slotOverrides: [],
     walkInReservePercent: '10',
-  });
+    ...(draft?.data?.formData || {}),
+    photos: null,
+  }));
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // ── Autosave ──
+  // Saves instantly on every change (no debounce), and once more when the tab
+  // is hidden/closed/refreshed, so nothing typed is ever lost.
+  const [lastSaved, setLastSaved] = useState<number | null>(null);
+  const initialSnapshot = React.useRef<string | null>(null);
+  const latest = React.useRef<any>(null);
+  const restoredFor = React.useRef<string | null>(draft ? DRAFT_KEY : null);
+
+  const persist = React.useCallback(() => {
+    if (!user || !latest.current) return;
+    const { formData: fd, markerPosition: mp, showAdvancedPricing: sa, showOverrides: so } = latest.current;
+    const { photos, ...rest } = fd;
+    const snap = JSON.stringify(rest);
+    if (initialSnapshot.current === null) { initialSnapshot.current = snap; return; }
+    if (snap === initialSnapshot.current && !draft) return; // nothing entered yet
+    saveDraft(DRAFT_KEY, { formData: rest, markerPosition: mp, showAdvancedPricing: sa, showOverrides: so });
+    setLastSaved(Date.now());
+  }, [user, DRAFT_KEY, draft]);
+
+  latest.current = { formData, markerPosition, showAdvancedPricing, showOverrides };
+
+  useEffect(() => { persist(); }, [formData, markerPosition, showAdvancedPricing, showOverrides, persist]);
+
+  useEffect(() => {
+    const flush = () => persist();
+    const onVis = () => { if (document.visibilityState === 'hidden') persist(); };
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', flush);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [persist]);
+
+  // If the user finished loading after this form mounted, restore their draft then.
+  useEffect(() => {
+    if (!user || restoredFor.current === DRAFT_KEY) return;
+    restoredFor.current = DRAFT_KEY;
+    const d = loadDraft<any>(DRAFT_KEY);
+    if (!d) return;
+    setDraft(d);
+    setFormData(prev => ({ ...prev, ...(d.data?.formData || {}), photos: null }));
+    if (d.data?.markerPosition) setMarkerPosition(d.data.markerPosition);
+  }, [user, DRAFT_KEY]);
+
+  const startOver = () => {
+    if (!window.confirm('Discard the saved progress and start a fresh form?')) return;
+    clearDraft(DRAFT_KEY);
+    window.location.reload();
+  };
 
   // ─── Helpers ──────────────────────────────────────────────────────────────
 
@@ -1234,6 +1297,7 @@ export default function RegisterParking() {
       }
 
       await parkingService.registerSpace(data);
+      clearDraft(DRAFT_KEY);
       toast.success('Parking space registered successfully!');
       navigate('/');
     } catch (err: any) {
@@ -1305,12 +1369,31 @@ export default function RegisterParking() {
         {/* Header */}
         <div className="glass-panel rounded-3xl p-6 sm:p-8 shadow-xl border border-white/60 dark:border-white/10 text-center">
           <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Register Your Parking Space
+            {t('registerSpacePage.title')}
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 max-w-xl mx-auto font-medium">
-            List your parking space, configure slot capacities, set pricing slabs, and start earning today.
+            {t('registerSpacePage.subtitle')}
           </p>
         </div>
+
+        {lastSaved && (
+          <p className="text-xs text-right text-slate-500 dark:text-slate-400 -mb-4">
+            ✓ Progress saved automatically · {new Date(lastSaved).toLocaleTimeString()}
+          </p>
+        )}
+
+        {draft && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-teal-50 dark:bg-teal-900/20 border border-teal-200 dark:border-teal-800 text-sm text-teal-900 dark:text-teal-200">
+            <span>
+              <b>Welcome back — we saved your progress</b> from {new Date(draft.savedAt).toLocaleString()}.
+              Your details are filled in; please re-add the photos.
+            </span>
+            <span className="flex gap-2">
+              <button type="button" onClick={() => setDraft(null)} className="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-semibold">Continue</button>
+              <button type="button" onClick={startOver} className="px-3 py-1.5 rounded-lg border border-teal-600 text-teal-700 dark:text-teal-300 font-semibold">Start over</button>
+            </span>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* ── Left: Form ── */}
@@ -1324,38 +1407,38 @@ export default function RegisterParking() {
                     <Star className="h-6 w-6 text-red-600 dark:text-red-400" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Basic Information</h2>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Tell us about your parking space</p>
+                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">{t('registerSpacePage.basicInfo')}</h2>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">{t('registerSpacePage.basicInfoSub')}</p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <div>
-                    <label className={labelCls}>Parking Space Title</label>
+                    <label className={labelCls}>{t('registerSpacePage.spaceTitle')}</label>
                     <input type="text" required className={inputCls} value={formData.title}
                       onChange={e => { setField('title', e.target.value); }} placeholder="e.g., Secure Downtown Parking" />
                     {errors.title && <div className={errorCls}>{errors.title}</div>}
                   </div>
 
                   <div>
-                    <label className={labelCls}>Total Available Spots</label>
+                    <label className={labelCls}>{t('registerSpacePage.totalSpots')}</label>
                     <input type="number" required min="1" className={inputCls} value={String(formData.totalSpots)}
                       onChange={e => { const v = parseInt(normalizeNumericString(e.target.value, false) || '0', 10); setField('totalSpots', isNaN(v) ? 0 : v); }} />
                     {errors.totalSpots && <div className={errorCls}>{errors.totalSpots}</div>}
                   </div>
                   
                   <div>
-                    <label className={labelCls}>Walk-in Reserve (%)</label>
+                    <label className={labelCls}>{t('registerSpacePage.walkInReserve')}</label>
                     <input type="number" min="0" max="100" className={inputCls} value={String(formData.walkInReservePercent)}
                       onChange={e => { setField('walkInReservePercent', e.target.value); }} placeholder="Default: 10" />
                     <p className="text-xs text-gray-500 mt-1">Leave empty to use global default (10%)</p>
                   </div>
 
                   <div className="md:col-span-3">
-                    <label className={labelCls}>Description</label>
+                    <label className={labelCls}>{t('registerSpacePage.description', 'Description')}</label>
                     <textarea rows={4} className={inputCls} value={formData.description}
                       onChange={e => setField('description', e.target.value)}
-                      placeholder="Describe your parking space features, access instructions, and any rules..." />
+                      placeholder={t('registerSpacePage.descriptionPlaceholder', 'Describe your parking space features, access instructions, and any rules...')} />
                     {errors.description && <div className={errorCls}>{errors.description}</div>}
                   </div>
                 </div>
@@ -1368,8 +1451,8 @@ export default function RegisterParking() {
                     <Shield className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Parking Facility Category</h2>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Select the governance or property classification</p>
+                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">{t('registerSpacePage.operatingTypeTitle', 'Parking Facility Category')}</h2>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">{t('registerSpacePage.operatingType', 'Select the governance or property classification')}</p>
                   </div>
                 </div>
 
@@ -1391,7 +1474,9 @@ export default function RegisterParking() {
                         checked={formData.parkingType === type}
                         onChange={() => setField('parkingType', type)}
                       />
-                      <span className="capitalize font-semibold text-base">{type}</span>
+                      <span className="capitalize font-semibold text-base">
+                        {type === 'private' ? t('registerSpacePage.commercial', 'Private') : type === 'government' ? t('registerSpacePage.government', 'Government') : t('registerSpacePage.residential', 'Home')}
+                      </span>
                       <span className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                         {type === 'private'
                           ? 'Commercial & business lots'
@@ -1411,8 +1496,8 @@ export default function RegisterParking() {
                     <Calendar className="h-6 w-6 text-orange-600 dark:text-orange-400" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Registration Type</h2>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Permanent listing or fixed duration?</p>
+                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">{t('registerSpacePage.regTypeTitle', 'Registration Type')}</h2>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">{t('registerSpacePage.regTypeSub', 'Permanent listing or fixed duration?')}</p>
                   </div>
                 </div>
 
@@ -1423,7 +1508,7 @@ export default function RegisterParking() {
                       <input type="radio" className="hidden" name="registrationType" value={type}
                         checked={formData.registrationType === type}
                         onChange={() => setField('registrationType', type)} />
-                      <span className="font-medium capitalize">{type}</span>
+                      <span className="font-medium capitalize">{type === 'permanent' ? t('registerSpacePage.permanent', 'Permanent') : t('registerSpacePage.duration', 'Duration')}</span>
                     </label>
                   ))}
                 </div>
@@ -1453,8 +1538,8 @@ export default function RegisterParking() {
                     <Car className="h-6 w-6 text-cyan-600 dark:text-cyan-400" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Vehicle Spots</h2>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Spots per vehicle type (leave 0 if not applicable)</p>
+                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">{t('registerSpacePage.vehicleSpotsTitle', 'Vehicle Spots')}</h2>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">{t('registerSpacePage.vehicleSpotsSub', 'Spots per vehicle type (leave 0 if not applicable)')}</p>
                   </div>
                 </div>
 
@@ -1484,18 +1569,18 @@ export default function RegisterParking() {
                     <Clock className="h-6 w-6 text-green-600 dark:text-green-400" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Pricing Details</h2>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Set your rates and discounts</p>
+                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">{t('registerSpacePage.pricingDetailsTitle', 'Pricing Details')}</h2>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">{t('registerSpacePage.pricingDetailsSub', 'Set your rates and discounts')}</p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
                   <div>
-                    <label className={labelCls}>Late Fee per Hour (₹)</label>
+                    <label className={labelCls}>{t('registerSpacePage.lateFeePerHour', 'Late Fee per Hour (₹)')}</label>
                     <input type="number" required min="0" step="0.01" className={inputCls} value={String(formData.lateFeePerHour)}
                       onChange={e => { const v = parseFloat(normalizeNumericString(e.target.value, true) || '0'); setField('lateFeePerHour', isNaN(v) ? 0 : v); }}
-                      placeholder="Additional charge for overtime" />
+                      placeholder={t('registerSpacePage.lateFeePlaceholder', 'Additional charge for overtime')} />
                     {errors.lateFeePerHour && <div className={errorCls}>{errors.lateFeePerHour}</div>}
                   </div>
 
@@ -1848,7 +1933,7 @@ export default function RegisterParking() {
               <div className="flex justify-end">
                 <button type="submit"
                   className="px-8 py-4 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white font-semibold rounded-xl shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all duration-200">
-                  Register Parking Space
+                  {t('registerSpacePage.submitBtn')}
                 </button>
               </div>
             </form>

@@ -17,6 +17,7 @@
 
 import express from 'express';
 import { protect, optionalAuth, adminOnly } from '../middlewares/auth.js';
+import { cacheMiddleware } from '../middlewares/cache.js';
 import {
   getCategories,
   getBillersByService,
@@ -40,10 +41,10 @@ const router = express.Router();
 // app.use('/api/bbps/webhook', express.raw({ type: 'application/json' }));
 router.post('/webhook', bbpsWebhook);
 
-// ── Category & Biller (public/optional auth) ─────────────────────────────────
-router.get('/categories', optionalAuth, getCategories);
-router.get('/billers/:service', optionalAuth, getBillersByService);
-router.get('/biller/:opid', optionalAuth, getBillerById);
+// ── Category & Biller (public/optional auth — cached for 1 hour) ───────────────
+router.get('/categories', optionalAuth, cacheMiddleware(3600, { prefix: 'bbps:categories' }), getCategories);
+router.get('/billers/:service', optionalAuth, cacheMiddleware(3600, { prefix: 'bbps:billers' }), getBillersByService);
+router.get('/biller/:opid', optionalAuth, cacheMiddleware(3600, { prefix: 'bbps:biller' }), getBillerById);
 
 // ── Bill Fetch (optional auth) ────────────────────────────────────────────────
 router.post('/bill-fetch', optionalAuth, billFetch);

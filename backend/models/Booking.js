@@ -75,6 +75,13 @@ const bookingSchema = new mongoose.Schema({
     ref: 'ParkFinderSecondUser',
     default: null,
   },
+  // Assigned physical slot (only when the space has a published layout).
+  slot: {
+    slotId: { type: mongoose.Schema.Types.ObjectId, ref: 'LayoutSlot', default: null },
+    code: { type: String, default: null },   // e.g. "L1-A-01"
+    label: { type: String, default: null },  // e.g. "A-01"
+    levelName: { type: String, default: null },
+  },
 
   // handle pass
   isPass: {
@@ -304,6 +311,23 @@ checkoutReminderSent: {
   overdueFinePaid: {
     type: Boolean,
     default: true,
+  },
+  // Security: Attempt counters and lockouts to prevent brute-force attacks (H3)
+  otpAttempts: {
+    type: Number,
+    default: 0,
+  },
+  secondOtpAttempts: {
+    type: Number,
+    default: 0,
+  },
+  otpLocked: {
+    type: Boolean,
+    default: false,
+  },
+  secondOtpLocked: {
+    type: Boolean,
+    default: false,
   },
 
   // cancellation/refund metadata
@@ -562,6 +586,36 @@ bookingSchema.index({
   status: 1,
   startTime: 1,
   endTime: 1,
+});
+
+bookingSchema.index({ parkingSpace: 1, 'slot.slotId': 1, startTime: 1 });
+
+// Serves availabilityService occupiedMatch checks during space search
+bookingSchema.index({
+  parkingSpace: 1,
+  status: 1,
+  startTime: 1,
+  endTime: 1,
+});
+
+// Serves provider dashboard analytics, timeframe aggregations, and revenue stats
+bookingSchema.index({
+  providerId: 1,
+  createdAt: -1,
+});
+
+bookingSchema.index({
+  providerId: 1,
+  status: 1,
+  paymentStatus: 1,
+  createdAt: -1,
+});
+
+// Serves 1-minute abandonedBookingWorker query (status=pending, paymentStatus=pending, createdAt <= cutoff)
+bookingSchema.index({
+  status: 1,
+  paymentStatus: 1,
+  createdAt: 1,
 });
 
 // keep existing model name if already registered

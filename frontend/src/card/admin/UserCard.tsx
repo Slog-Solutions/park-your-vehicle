@@ -290,6 +290,11 @@ const UserCard = ({ user, onEdit, selected, onSelect ,  onDisable, onTogglePolic
               <div>
                 <h3 className="font-semibold text-gray-900">{space.title || "Untitled Space"}</h3>
                 <p className="text-sm text-gray-500">{space.owner?.name || "Unknown Owner"}</p>
+                {space.parkingId && (
+                  <span className="inline-block mt-1 font-mono text-[11px] font-semibold text-gray-500 bg-gray-100 border border-gray-200 rounded px-1.5 py-0.5">
+                    {space.parkingId}
+                  </span>
+                )}
               </div>
               <input
                 type="checkbox"
@@ -1021,6 +1026,7 @@ useEffect(() => {
             <Input label="Late Fee / Hour" name="lateFeePerHour" type="number" value={formData.lateFeePerHour} onChange={handleChange} />
             <Input label="Total Spots" name="totalSpots" type="number" value={formData.totalSpots} onChange={handleChange} />
             <Input label="Available Spots" name="availableSpots" type="number" value={formData.availableSpots} onChange={handleChange} />
+            <Input label="Walk-In Reserve Quota (%)" name="walkInReservePercent" type="number" min="10" max="100" value={formData.walkInReservePercent ?? 10} onChange={handleChange} />
             <Input label="Discount (%)" name="discount" type="number" value={formData.discount} onChange={handleChange} />
           </div>
 

@@ -29,6 +29,7 @@ import { useAuth } from "../../context/AuthContext";
 import BookingChatModal from "../../bookingchat/components/BookingChatModal";
 import { fetchBookingChatUnreadSummary } from "../../bookingchat/services/api";
 import { getBookingChatSocket, onBookingChatUnread } from "../../bookingchat/services/socket";
+import { useTranslation } from "react-i18next";
 
 type Refund = {
   percent?: number;
@@ -190,6 +191,7 @@ const QrExpiryTimer: React.FC<{ expiresAt: number; onExpire: () => void }> = ({ 
 };
 
 const MyBookings: React.FC = () => {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const authUserId = user?.id || user?._id || "";
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -296,7 +298,12 @@ const MyBookings: React.FC = () => {
 
     // init socket.io and handlers
     try {
-      socketRef.current = io(SOCKET_URL, { autoConnect: true });
+      socketRef.current = io(SOCKET_URL, {
+        autoConnect: true,
+        auth: (cb) => cb({ token: localStorage.getItem('token') || '' }),
+        withCredentials: true,
+        transports: ['websocket', 'polling']
+      });
 
       socketRef.current.on("connect", () => {
         console.log("socket connected", socketRef.current.id);
@@ -1104,12 +1111,12 @@ const MyBookings: React.FC = () => {
   };
 
   const FILTERS = [
-    { id: 'all', label: 'All' },
-    { id: 'upcoming', label: 'Upcoming' },
-    { id: 'active', label: 'Active' },
+    { id: 'all', label: t('common.all', 'All') },
+    { id: 'upcoming', label: t('common.upcoming', 'Upcoming') },
+    { id: 'active', label: t('common.active', 'Active') },
     { id: 'overdue', label: 'Overdue' },
-    { id: 'completed', label: 'Completed' },
-    { id: 'cancelled', label: 'Cancelled' },
+    { id: 'completed', label: t('common.completed', 'Completed') },
+    { id: 'cancelled', label: t('common.cancelled', 'Cancelled') },
   ];
 
   const displayedBookings = bookings.filter((b) => {
@@ -1125,28 +1132,55 @@ const MyBookings: React.FC = () => {
     completed: bookings.filter(b => b.status === 'completed').length,
   };
 
-  const handleDownloadInvoice = async (bookingId: string) => {
+  const handleDownloadInvoice = async (bookingOrId: Booking | string) => {
     try {
-      const res = await api.get(`payment/invoice/${bookingId}`);
+      const bookingObj = typeof bookingOrId === "object" ? bookingOrId : bookings.find(b => b._id === bookingOrId);
+      const bookingId = typeof bookingOrId === "string" ? bookingOrId : bookingOrId._id;
 
-      if (!res.data?.invoiceUrl) {
-        alert("Invoice not available");
+      let invoiceUrl = bookingObj?.invoiceUrl;
+      let invoiceNumber = bookingObj?.invoiceNumber;
+
+      if (!invoiceUrl) {
+        const res = await api.get(`payment/invoice/${bookingId}`);
+        if (res.data?.invoiceUrl) {
+          invoiceUrl = res.data.invoiceUrl;
+          invoiceNumber = res.data.invoiceNumber || invoiceNumber;
+        } else if (typeof res.data === 'string' && res.data.startsWith('%PDF')) {
+          const blob = new Blob([res.data], { type: 'application/pdf' });
+          const blobUrl = window.URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = blobUrl;
+          a.download = `${invoiceNumber || `invoice-${bookingId}`}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(blobUrl);
+          return;
+        }
+      }
+
+      if (!invoiceUrl) {
+        alert("Invoice not available for this booking yet");
         return;
       }
 
-      const fileResponse = await fetch(res.data.invoiceUrl + "?fl_attachment");
-      const blob = await fileResponse.blob();
-      const blobUrl = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = blobUrl;
-      a.download = `${res.data.invoiceNumber}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(blobUrl);
+      try {
+        const fileResponse = await fetch(invoiceUrl + "?fl_attachment");
+        const blob = await fileResponse.blob();
+        const blobUrl = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = `${invoiceNumber || `invoice-${bookingId}`}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(blobUrl);
+      } catch {
+        window.open(invoiceUrl, "_blank");
+      }
     } catch (err) {
-      console.error(err);
-      alert("Download failed");
+      console.error("Download failed:", err);
+      alert("Failed to download invoice. Please try again later.");
     }
   };
 
@@ -1278,18 +1312,18 @@ const MyBookings: React.FC = () => {
               <FaArrowLeft size={14} />
             </button>
             <div>
-              <h1 className="font-headline text-[22px] font-bold tracking-wide text-white leading-tight drop-shadow">My Bookings</h1>
-              <p className="text-[12px] text-white/80 font-medium">Track &amp; manage your bookings</p>
+              <h1 className="font-headline text-[22px] font-bold tracking-wide text-white leading-tight drop-shadow">{t('bookings.title', 'My Bookings')}</h1>
+              <p className="text-[12px] text-white/80 font-medium">{t('bookings.subtitle', 'Track & manage your bookings')}</p>
             </div>
           </div>
 
           {/* Stat cards */}
           <div className="grid grid-cols-4 gap-2">
             {([
-              { label: 'Upcoming', count: statCounts.upcoming,  icon: <FaClock  className="text-indigo-400" size={16} /> },
-              { label: 'Active',   count: statCounts.active,    icon: <FaCheckCircle className="text-emerald-500" size={16} /> },
+              { label: t('common.upcoming', 'Upcoming'), count: statCounts.upcoming,  icon: <FaClock  className="text-indigo-400" size={16} /> },
+              { label: t('common.active', 'Active'),   count: statCounts.active,    icon: <FaCheckCircle className="text-emerald-500" size={16} /> },
               { label: 'Overdue', count: statCounts.overdue,   icon: <FaExclamationTriangle className="text-rose-500" size={16} /> },
-              { label: 'Done',    count: statCounts.completed, icon: <FaHistory className="text-sky-500" size={16} /> },
+              { label: t('common.completed', 'Done'),    count: statCounts.completed, icon: <FaHistory className="text-sky-500" size={16} /> },
             ] as { label: string; count: number; icon: React.ReactNode }[]).map((s) => (
               <div
                 key={s.label}
@@ -1857,7 +1891,7 @@ const MyBookings: React.FC = () => {
                   {booking.paymentStatus === "paid" && (
                     <button
                       type="button"
-                      onClick={() => handleDownloadInvoice(booking._id)}
+                      onClick={() => handleDownloadInvoice(booking)}
                       className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                       style={{ background: 'linear-gradient(135deg,#0f766e,#14b8a6)' }}
                     >

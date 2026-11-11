@@ -1,3 +1,4 @@
+import { generateSecureOtp, timingSafeMatch } from '../utils/cryptoHelper.js';
 // backend/services/partner.service.js
 import crypto from 'crypto';
 import Razorpay from 'razorpay';
@@ -669,25 +670,35 @@ export const getPartnerBookingById = async ({ partnerId, bookingId }) => {
  * 9. Cancel partner booking & calculate refund
  */
 export const cancelPartnerBooking = async ({ partner, bookingId }) => {
-  const booking = await Booking.findOne({
-    _id: bookingId,
-    'partner.partnerClient': partner.id,
-  });
-  if (!booking) {
-    const error = new Error('Booking not found');
-    error.status = 404;
-    throw error;
-  }
+  // Atomic state transition to prevent race condition double refunds (Issue 4)
+  const claimed = await Booking.findOneAndUpdate(
+    {
+      _id: bookingId,
+      'partner.partnerClient': partner.id,
+      status: { $nin: ['completed', 'active', 'overdue', 'cancelled', 'cancellation_pending'] },
+      paymentStatus: { $ne: 'refunded' },
+    },
+    {
+      $set: { status: 'cancellation_pending' },
+    },
+    { new: true }
+  );
 
-  if (
-    ['completed', 'active', 'overdue', 'cancelled'].includes(booking.status)
-  ) {
+  if (!claimed) {
+    const existing = await Booking.findOne({ _id: bookingId, 'partner.partnerClient': partner.id });
+    if (!existing) {
+      const error = new Error('Booking not found');
+      error.status = 404;
+      throw error;
+    }
     const error = new Error(
-      `Cannot cancel booking in status '${booking.status}'`
+      `Cannot cancel booking in status '${existing.status}' or refund already in progress`
     );
     error.status = 400;
     throw error;
   }
+
+  const booking = claimed;
 
   let hoursUntilStart = Infinity;
   if (booking.startTime) {
@@ -846,7 +857,7 @@ export const generatePartnerCheckinOtp = async ({ partnerId, bookingId }) => {
     throw error;
   }
 
-  const otp = String(Math.floor(100000 + Math.random() * 900000));
+  const otp = generateSecureOtp(6);
   booking.otp = otp;
   booking.otpExpires = new Date(Date.now() + 10 * 60 * 1000);
   booking.otpVerified = false;
@@ -893,11 +904,27 @@ export const verifyPartnerCheckinOtp = async ({
     error.status = 400;
     throw error;
   }
-  if (String(booking.otp) !== String(otp)) {
-    const error = new Error('Invalid OTP');
+  if (booking.otpLocked || (booking.otpAttempts || 0) >= 5) {
+    booking.otpLocked = true;
+    await booking.save();
+    const error = new Error('Too many failed attempts. Check-in OTP is locked. Please request a new OTP.');
+    error.status = 403;
+    throw error;
+  }
+
+  if (!timingSafeMatch(String(booking.otp), String(otp))) {
+    booking.otpAttempts = (booking.otpAttempts || 0) + 1;
+    if (booking.otpAttempts >= 5) {
+      booking.otpLocked = true;
+    }
+    await booking.save();
+    const remaining = Math.max(0, 5 - booking.otpAttempts);
+    const error = new Error(`Invalid OTP. ${remaining} attempts remaining.`);
     error.status = 400;
     throw error;
   }
+  booking.otpAttempts = 0;
+  booking.otpLocked = false;
 
   if (!['accepted', 'confirmed'].includes(booking.status)) {
     const error = new Error(
@@ -945,7 +972,7 @@ export const generatePartnerCheckoutOtp = async ({ partnerId, bookingId }) => {
     throw error;
   }
 
-  const otp = String(Math.floor(100000 + Math.random() * 900000));
+  const otp = generateSecureOtp(6);
   booking.secondOtp = otp;
   booking.secondOtpExpires = new Date(Date.now() + 10 * 60 * 1000);
   await booking.save();
@@ -992,11 +1019,27 @@ export const verifyPartnerCheckoutOtp = async ({
     error.status = 400;
     throw error;
   }
-  if (String(booking.secondOtp) !== String(otp)) {
-    const error = new Error('Invalid OTP');
+  if (booking.secondOtpLocked || (booking.secondOtpAttempts || 0) >= 5) {
+    booking.secondOtpLocked = true;
+    await booking.save();
+    const error = new Error('Too many failed attempts. Check-out OTP is locked. Please request a new OTP.');
+    error.status = 403;
+    throw error;
+  }
+
+  if (!timingSafeMatch(String(booking.secondOtp), String(otp))) {
+    booking.secondOtpAttempts = (booking.secondOtpAttempts || 0) + 1;
+    if (booking.secondOtpAttempts >= 5) {
+      booking.secondOtpLocked = true;
+    }
+    await booking.save();
+    const remaining = Math.max(0, 5 - booking.secondOtpAttempts);
+    const error = new Error(`Invalid OTP. ${remaining} attempts remaining.`);
     error.status = 400;
     throw error;
   }
+  booking.secondOtpAttempts = 0;
+  booking.secondOtpLocked = false;
 
   booking.status = 'completed';
   booking.completedAt = new Date();
@@ -1134,7 +1177,7 @@ export const verifyPartnerPayment = async ({ partner, body }) => {
     .update(`${razorpay_order_id}|${razorpay_payment_id}`)
     .digest('hex');
 
-  if (expected !== razorpay_signature) {
+  if (!timingSafeMatch(expected, razorpay_signature)) {
     const error = new Error('Invalid payment signature');
     error.status = 400;
     throw error;
@@ -1184,7 +1227,7 @@ export const verifyPartnerPayment = async ({ partner, body }) => {
 
   let fineOtp = null;
   if (fine === true || fine === 'true' || fine === 1) {
-    fineOtp = String(Math.floor(100000 + Math.random() * 900000));
+    fineOtp = generateSecureOtp(6);
     booking.secondOtp = fineOtp;
     booking.secondOtpExpires = new Date(Date.now() + 10 * 60 * 1000);
   }

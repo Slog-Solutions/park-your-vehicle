@@ -40,14 +40,18 @@ export const releaseSlot = async (req, res) => {
 };
 
 export const createBooking = async (req, res) => {
+  const tStart = Date.now();
   try {
     const result = await bookingService.createBooking(req);
+    const duration = Date.now() - tStart;
+    console.log(`[Booking Controller] ⚡ createBooking completed in ${duration}ms (status ${result?.statusCode || 200})`);
     if (!result) {
       return res.status(500).json({ success: false, message: 'No result returned from booking service' });
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] createBooking error:', error);
+    const duration = Date.now() - tStart;
+    console.error(`[Booking Controller] ❌ createBooking failed after ${duration}ms:`, error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',

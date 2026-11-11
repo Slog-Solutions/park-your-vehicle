@@ -1,4 +1,6 @@
+import { sanitizeHtml } from '../utils/cryptoHelper.js';
 import TermsAndConditions from '../models/TermsAndConditions.js';
+import { clearCachePattern } from '../middlewares/cache.js';
 
 // GET /api/terms-conditions/latest
 export const getLatestPublishedTerms = async (req, res) => {
@@ -11,7 +13,8 @@ export const getLatestPublishedTerms = async (req, res) => {
     const terms = await TermsAndConditions.findOne({ status: 'published', type })
       .populate('createdBy', 'name email')
       .populate('updatedBy', 'name email')
-      .populate('publishedBy', 'name email');
+      .populate('publishedBy', 'name email')
+      .lean();
 
     if (!terms) {
       return res.status(404).json({
@@ -92,7 +95,7 @@ export const createTermsDraft = async (req, res) => {
 
     const newDraft = new TermsAndConditions({
       title: title.trim(),
-      content: content.trim(),
+      content: sanitizeHtml(content.trim()),
       version: nextVersion,
       status: 'draft',
       type,
@@ -143,10 +146,11 @@ export const updateTerms = async (req, res) => {
     }
 
     terms.title = title.trim();
-    terms.content = content.trim();
+    terms.content = sanitizeHtml(content.trim());
     terms.updatedBy = req.user._id;
 
     await terms.save();
+    await clearCachePattern('legal:terms*');
 
     return res.status(200).json({
       success: true,

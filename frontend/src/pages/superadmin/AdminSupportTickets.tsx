@@ -1,8 +1,10 @@
 import React from "react";
+import { useAuth } from "../../context/AuthContext";
 import SellerChatSupport from "../../components/dashboard/SellerChatSupport";
 
 export default function AdminSupportTickets() {
-  const adminUser = (() => {
+  const { user } = useAuth();
+  const adminUser = user || (() => {
     try { return JSON.parse(localStorage.getItem("user") || "{}"); }
     catch { return { name: "SuperAdmin" }; }
   })();
@@ -19,7 +21,10 @@ export default function AdminSupportTickets() {
         </span>
       </div>
       <div className="h-[calc(100%-4rem)]">
-        <SellerChatSupport provider={{ _id: adminUser._id || adminUser.id, name: adminUser.name || "SuperAdmin" }} />
+        <SellerChatSupport
+          provider={{ _id: adminUser?._id || adminUser?.id, name: adminUser?.name || "SuperAdmin" }}
+          isAdmin={true}
+        />
       </div>
     </div>
   );

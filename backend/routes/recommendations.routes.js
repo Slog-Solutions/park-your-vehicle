@@ -1,5 +1,6 @@
 import express from 'express';
 import { protect } from '../middlewares/auth.js';
+import { cacheMiddleware } from '../middlewares/cache.js';
 import { getUserRecommendations } from '../controllers/recommendations.controller.js';
 
 const router = express.Router();
@@ -11,8 +12,8 @@ const router = express.Router();
  *   lat - user location latitude
  *   lng - user location longitude
  *   radius - optional nearby radius in meters (default 5000)
- * The Flutter app can call this endpoint on home page load to show "book again" or location-aware suggestions.
+ * Cached per user for 5 minutes (300 seconds).
  */
-router.get('/', protect, getUserRecommendations);
+router.get('/', protect, cacheMiddleware(300, { userSpecific: true, prefix: 'recommendations' }), getUserRecommendations);
 
 export default router;

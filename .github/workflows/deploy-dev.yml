@@ -15,7 +15,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test-and-build:
+    uses: ./.github/workflows/ci.yml
+
   deploy:
+    needs: test-and-build
     runs-on: ubuntu-latest
     environment: dev-parkyourvehicle
     steps:
@@ -88,6 +92,7 @@ jobs:
         # hiccup or the VPS being mid-reboot than a hard outage, and is worth
         # one automatic second attempt before making a human look at it.
         if: steps.ssh_deploy.outcome == 'failure'
+        id: ssh_retry
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.DEV_VPS_HOST }}
@@ -106,3 +111,9 @@ jobs:
             chmod +x deploy-dev.sh
             ./deploy-dev.sh
             echo "✅ Deployment complete (retry)"
+
+      - name: Fail the job if both attempts failed
+        if: failure() && steps.ssh_deploy.outcome == 'failure' && steps.ssh_retry.outcome == 'failure'
+        run: |
+          echo "::error::Both dev deploy attempts failed. Check the SSH step logs above."
+          exit 1

@@ -12,7 +12,13 @@ import {
   PlusSquare,
   MessageCircle,
   MessageSquare,
+  Users,
+  Home,
+  PenTool,
+  LayoutGrid,
 } from 'lucide-react';
+
+import { useTranslation } from 'react-i18next';
 
 interface SidebarProps {
   currentPage: string;
@@ -24,6 +30,9 @@ interface SidebarProps {
   onLogout: () => void;
   className?: string;
   ticketCount?: number;
+  canAccess?: (page: string) => boolean;
+  isOperator?: boolean;
+  workingFor?: string | null;
 }
 
 export function Sidebar({
@@ -33,29 +42,43 @@ export function Sidebar({
   onToggleDarkMode,
   className = '',
   ticketCount = 0,
+  canAccess = () => true,
+  isOperator = false,
+  workingFor = null,
 }: SidebarProps) {
-  const menuItems = [
+  const { t } = useTranslation();
 
-    { icon: LucideParkingMeter, label: 'Spaces', id: 'spaces' },
-    { icon: BellRing, label: 'Requests', id: 'requests' },
-    { icon: CalendarDays, label: 'Walk-in Booking', id: 'walkin-booking' },
-    { icon: LayoutDashboard, label: 'Walk-in List', id: 'walkin-list' },
-    { icon: WalletCards, label: 'Your Pass', id: 'your-pass' },
-    { icon: MessageSquare, label: 'Buyer Chats', id: 'buyer-chats', badge: true },
-    { icon: Banknote, label: 'Pay-Out', id: 'pay-out' },
+  const allItems = [
+    ...(isOperator ? [{ icon: Home, label: t('operator.controlPanel', 'Control Panel'), id: 'home', badge: false }] : []),
+    { icon: LucideParkingMeter, label: t('seller.spaces', 'Spaces'), id: 'spaces' },
+    { icon: PlusSquare, label: t('common.registerSpace', 'Register Space'), id: 'register' },
+    { icon: LayoutGrid, label: t('seller.slotControl', 'Slot Control'), id: 'slot-control' },
+    { icon: PenTool, label: t('seller.layoutDesigner', 'Layout Designer'), id: 'layout-designer' },
+    { icon: BellRing, label: t('dashboard.requests', 'Requests'), id: 'requests' },
+    { icon: CalendarDays, label: t('seller.walkInBooking', 'Walk-in Booking'), id: 'walkin-booking' },
+    { icon: LayoutDashboard, label: t('dashboard.walkInList', 'Walk-in List'), id: 'walkin-list' },
+    { icon: WalletCards, label: t('dashboard.yourPass', 'Your Pass'), id: 'your-pass' },
+    { icon: MessageSquare, label: t('dashboard.buyerChats', 'Buyer Chats'), id: 'buyer-chats', badge: true },
+    { icon: Banknote, label: t('seller.payouts', 'Pay-Out'), id: 'pay-out' },
+    { icon: Users, label: t('seller.operators', 'Operators'), id: 'operators' },
+    ...(isOperator ? [{ icon: LayoutDashboard, label: t('common.dashboard', 'Dashboard'), id: 'dashboard', badge: false }] : []),
   ];
+  const menuItems = allItems.filter((i) => canAccess(i.id));
 
   const handleKeyToggle = (handler: () => void) => (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handler(); }
   };
 
   return (
-    <div className={`h-screen w-64 bg-white dark:bg-gray-900 flex flex-col ${className}`}>
+    <div className={`h-screen ${isOperator ? 'w-72' : 'w-64'} bg-white dark:bg-gray-900 flex flex-col ${className}`}>
       <div className="p-6 border-b border-gray-200 dark:border-gray-800">
         <h1 className="text-xl font-bold text-gray-900 dark:text-white flex items-center">
           <PowerOff className="h-6 w-6 text-teal-600 dark:text-teal-400 mr-2" />
-          Provider Dashboard
+          {isOperator ? t('operator.console', 'Operator Console') : t('dashboard.providerDashboard', 'Provider Dashboard')}
         </h1>
+        {isOperator && workingFor && (
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Working for <b>{workingFor}</b></p>
+        )}
       </div>
 
       {/* Nav box */}
@@ -69,12 +92,12 @@ export function Sidebar({
                 <li key={id}>
                   <button
                     onClick={() => onNavigate(id)}
-                    className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-all duration-200 ${isActive
+                    className={`w-full flex items-center space-x-3 px-4 ${isOperator ? 'py-4 text-base' : 'py-3'} rounded-lg transition-all duration-200 ${isActive
                         ? 'bg-teal-600 dark:bg-teal-900/40 text-white dark:text-teal-400'
                         : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
                       }`}
                   >
-                    <Icon className={`h-5 w-5 flex-shrink-0 ${isActive ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`} />
+                    <Icon className={`${isOperator ? 'h-6 w-6' : 'h-5 w-5'} flex-shrink-0 ${isActive ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`} />
                     <span className="font-medium flex-1 text-left">{label}</span>
                     {showBadge && (
                       <span className="inline-flex items-center justify-center rounded-full bg-red-500 text-white font-bold"
@@ -90,7 +113,7 @@ export function Sidebar({
             {/* Theme toggle */}
             <li className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-800">
               <div className="flex items-center justify-between px-4 py-2">
-                <span className="font-medium text-gray-600 dark:text-gray-400">Theme</span>
+                <span className="font-medium text-gray-600 dark:text-gray-400">{t('dashboard.theme', 'Theme')}</span>
                 <div
                   role="switch"
                   aria-checked={darkMode}

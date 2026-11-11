@@ -57,6 +57,8 @@ import { acceptTerms, appleLogin, deleteAccount, getMyOnboarding, onBoarding, re
 import { sendPhoneOtp, verifyPhoneOtp } from '../controllers/auth.controller.js';
 import {
   register,
+  refreshTokenHandler,
+  logout,
   login,
   googleAuth,
   getMe,
@@ -66,7 +68,9 @@ import {
   resendVerification,
   setOnlineStatus,
   firebaseLogin,
-  selectRole
+  selectRole,
+  operatorLogin,
+  changeOperatorPassword
 } from '../controllers/auth.controller.js';
 import { protect } from '../middlewares/auth.js';
 import { upload } from '../middlewares/upload.js';
@@ -95,6 +99,10 @@ router.post(
   ],
   login
 );
+
+// Operator (seller-managed staff) auth — username + password only
+router.post('/operator/login', operatorLogin);
+router.post('/operator/change-password', protect, changeOperatorPassword);
 
 router.post('/google', googleAuth);
 router.post('/firebase-login',firebaseLogin)
@@ -144,6 +152,9 @@ router.get("/test-onesignal", async (req, res) => {
     return res.status(500).json({ error: err.message });
   }
 });
+
+router.post('/refresh-token', refreshTokenHandler);
+router.post('/logout', protect, logout);
 
 export default router;
 

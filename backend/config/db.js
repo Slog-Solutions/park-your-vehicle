@@ -5,6 +5,7 @@ import { seedSystemConfig } from '../scripts/seedSystemConfig.js';
 import { migrateRefundPolicy } from '../scripts/migrateRefundPolicy.js';
 import { migrateLegacySettlements } from '../scripts/migrateLegacySettlements.js';
 import { migrateWithdrawalHoldPeriod } from '../scripts/migrateWithdrawalHoldPeriod.js';
+import { backfillParkingId } from '../scripts/backfillParkingId.js';
 
 dotenv.config();
 
@@ -59,48 +60,15 @@ const connectDB = async () => {
 
     console.log(`✅ MongoDB Connected: ${conn.connection.host} (Pool Size: 10)`);
 
-    // Auto-seed RevenueConfig on first boot (idempotent — safe to call every restart)
-    try {
-      await seedRevenueConfig();
-    } catch (seedErr) {
-      console.warn('⚠️ RevenueConfig seeder warning (non-fatal):', seedErr.message);
-    }
-
-    // Backfill refund-composition fields onto any RevenueConfig docs saved
-    // before the Refund Policy admin page existed (idempotent — see script).
-    try {
-      await migrateRefundPolicy();
-    } catch (migrateErr) {
-      console.warn('⚠️ RefundPolicy migration warning (non-fatal):', migrateErr.message);
-    }
-
-    // Reset withdrawalRule.holdPeriodHours 48 -> 0 on docs still holding
-    // the old default, now that it's actually enforced by Payout Settlement
-    // (idempotent — see script).
-    try {
-      await migrateWithdrawalHoldPeriod();
-    } catch (migrateErr) {
-      console.warn('⚠️ Withdrawal hold period migration warning (non-fatal):', migrateErr.message);
-    }
-
-    // Auto-seed SystemConfig on first boot (idempotent — safe to call every restart).
-    // See backend/scripts/seedSystemConfig.js for why this is required, not optional —
-    // admin.service.js's own getSettings() already expects exactly one document to exist.
-    try {
-      await seedSystemConfig();
-    } catch (seedErr) {
-      console.warn('⚠️ SystemConfig seeder warning (non-fatal):', seedErr.message);
-    }
-
-    // Payout Settlement go-live cutover — runs exactly once, guarded by
-    // SystemConfig.legacySettlementMigrationDoneAt (see the script's own
-    // header for why this must NOT be content-idempotent like the
-    // migrations above). Every subsequent boot is a fast no-op single read.
-    try {
-      await migrateLegacySettlements();
-    } catch (migrateErr) {
-      console.warn('⚠️ Legacy settlement cutover warning (non-fatal):', migrateErr.message);
-    }
+    // Run boot seeders & idempotent migrations concurrently to avoid sequential Atlas round-trip delays
+    await Promise.allSettled([
+      seedRevenueConfig().catch((e) => console.warn('⚠️ RevenueConfig seeder (non-fatal):', e.message)),
+      migrateRefundPolicy().catch((e) => console.warn('⚠️ RefundPolicy migration (non-fatal):', e.message)),
+      migrateWithdrawalHoldPeriod().catch((e) => console.warn('⚠️ Withdrawal hold period (non-fatal):', e.message)),
+      seedSystemConfig().catch((e) => console.warn('⚠️ SystemConfig seeder (non-fatal):', e.message)),
+      migrateLegacySettlements().catch((e) => console.warn('⚠️ Legacy settlement cutover (non-fatal):', e.message)),
+      backfillParkingId().catch((e) => console.warn('⚠️ ParkingId backfill (non-fatal):', e.message)),
+    ]);
   } catch (error) {
     console.error(`❌ Database Connection Error: ${error.message}`);
     process.exit(1);

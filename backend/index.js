@@ -16,7 +16,20 @@ import swaggerUi from 'swagger-ui-express';
 import helmet from 'helmet';
 import mongoSanitize from 'express-mongo-sanitize';
 import rateLimit from 'express-rate-limit';
+import jwt from 'jsonwebtoken';
 import multer from 'multer';
+import cookieParser from 'cookie-parser';
+
+// Rate limiters (H4)
+import {
+  globalLimiter,
+  authLimiter,
+  otpLimiter,
+  paymentLimiter,
+  bookingLimiter,
+  searchLimiter,
+  uploadLimiter,
+} from './middlewares/rateLimiter.js';
 
 // Config & DB
 import connectDB from './config/db.js';
@@ -30,16 +43,20 @@ import { startOrphanPaymentWorker } from './workers/orphanPaymentWorker.js';
 import { startAbandonedBookingWorker } from './workers/abandonedBookingWorker.js';
 
 // Middleware
-import { protect } from './middlewares/auth.js';
+import { protect, superAdminOnly } from './middlewares/auth.js';
 import { notFoundHandler, errorHandler } from './middlewares/error.middleware.js';
 
 // Models used by socket handlers
 import ParkfindersecondParkingSpace from './models/ParkingSpace.js';
+import Booking from './models/Booking.js';
 import ParkFinderSecondUser from './models/User.js';
 import { Message } from './models/Message.js';
+import KwikBbpsOrder from './models/KwikBbpsOrder.js';
+import { Ticket } from './models/Ticket.js';
 
 // Routes
 import authRoutes from './routes/auth.routes.js';
+import operatorRoutes from './routes/operator.routes.js';
 import kycRoutes from './routes/kyc.routes.js';
 import parkingRoutes from './routes/parking.routes.js';
 import bookingRoutes from './routes/booking.routes.js';
@@ -116,23 +133,27 @@ try {
 connectRedis().catch(() => { });
 
 // ------------------------------
-// Allowed CORS origins
+// Strict Allowed CORS origins & Regex (H5 & H7)
+// Plain HTTP and raw IPs removed. Substring matches replaced by strict regex.
+const SLOG_REGEX = /^https:\/\/([a-z0-9-]+\.)*slogsolutions\.com$/i;
+const LOCALHOST_REGEX = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
 const AllowedOrigin = [
   process.env.FRONTEND_URL,
   process.env.FRONTEND_DEV_URL,
   process.env.ALB_URL,
-  'http://parkyourvehicle.slogsolutions.com',
   'https://parkyourvehicle.slogsolutions.com',
-  'http://localhost:5174',
-  'http://localhost:5173',
-  'http://localhost:3000',
   'https://apark-phi.vercel.app',
-  // A browser's Origin header is always scheme://host — never a bare IP —
-  // so this must include http:// to ever match via the exact-match check
-  // below. (No https:// entry: nginx doesn't terminate TLS yet, so a
-  // browser can never actually send Origin: https://15.252.76.113 today.)
-  'http://15.252.76.113',
+  ...(process.env.NODE_ENV !== 'production' ? ['http://localhost:5174', 'http://localhost:5173', 'http://localhost:3000'] : []),
 ].filter(Boolean);
+
+export const isAllowedOrigin = (origin) => {
+  if (!origin) return true; // Mobile apps, server-to-server, health probes
+  if (SLOG_REGEX.test(origin)) return true;
+  if (AllowedOrigin.includes(origin)) return true;
+  if (process.env.NODE_ENV !== 'production' && LOCALHOST_REGEX.test(origin)) return true;
+  return false;
+};
 
 // ------------------------------
 // App + HTTP server + Socket.IO
@@ -141,14 +162,50 @@ const app = express();
 // Trust the first proxy hop (ALB / Nginx) so client IPs and rate limiting work correctly
 app.set('trust proxy', 1);
 
-// Security headers (CSP disabled â€” API serves cross-origin frontend + Swagger)
-app.use(helmet({ contentSecurityPolicy: false }));
+// HTTPS Redirection in production behind ALB / Nginx reverse proxy (H7)
+app.use((req, res, next) => {
+  if (process.env.NODE_ENV === 'production') {
+    const proto = req.headers['x-forwarded-proto'];
+    if (proto && proto !== 'https') {
+      return res.redirect(301, `https://${req.headers.host}${req.url}`);
+    }
+  }
+  next();
+});
+
+// Security headers with CSP & HSTS (H2 & H7)
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'", 'https://checkout.razorpay.com', 'https://cdnjs.cloudflare.com'],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+        connectSrc: ["'self'", 'https://api.razorpay.com', 'https://*.slogsolutions.com', 'wss:', 'ws:'],
+        frameSrc: ["'self'", 'https://api.razorpay.com'],
+        objectSrc: ["'none'"],
+      },
+    },
+    hsts: {
+      maxAge: 31536000,
+      includeSubDomains: true,
+      preload: true,
+    },
+  })
+);
 
 const server = http.createServer(app);
 
 const io = new Server(server, {
   cors: {
-    origin: (origin, cb) => cb(null, true),  // Allow all origins for WebSocket connections behind Nginx/ALB
+    origin: (origin, cb) => {
+      if (isAllowedOrigin(origin)) {
+        return cb(null, true);
+      }
+      return cb(new Error('Socket CORS not allowed'));
+    },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
   },
@@ -162,20 +219,7 @@ global.io = io;
 app.use(
   cors({
     origin: (origin, cb) => {
-      // Only true when docker-compose.dev.yml's NODE_ENV: development is set â€”
-      // prod's compose file never sets NODE_ENV, so this is undefined there
-      // and this branch never applies to production. Dev VPS IPs/ports change
-      // across redeploys/devices; re-editing FRONTEND_URL every time isn't
-      // worth it for an environment with no real payment/user data at stake.
-      if (process.env.NODE_ENV === 'development') {
-        return cb(null, true);
-      }
-      // 'slogsolution.com' (missing the trailing 's') never matched the
-      // real domain 'slogsolutions.com' as a substring — every character
-      // up to '.com' lines up EXCEPT the real domain has an extra 's'
-      // right before '.com' that this pattern doesn't account for, so this
-      // whole clause was silently dead for the actual company domain.
-      if (!origin || AllowedOrigin.includes(origin) || origin.includes('slogsolutions.com') || origin.includes('elb.amazonaws.com')) {
+      if (isAllowedOrigin(origin)) {
         return cb(null, true);
       }
       return cb(new Error('CORS not allowed'));
@@ -191,33 +235,92 @@ app.use('/api/payment/webhook', express.raw({ type: 'application/json' }));
 app.use('/api/kwik-bbps/webhook', express.raw({ type: 'application/json' }));
 app.use('/api/bbps/webhook', express.raw({ type: 'application/json' }));
 
-// Body parsers
+// Body parsers & cookie parser (H1)
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(cookieParser());
 
 // Sanitize request payloads against NoSQL/operator injection (after body parsing)
 app.use(mongoSanitize());
 
-// Rate limiter for authentication & sensitive endpoints
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 20, // limit each IP to 20 auth attempts per window
-  message: { success: false, message: 'Too many authentication attempts from this IP. Please try again in 15 minutes.' },
-  standardHeaders: true,
-  legacyHeaders: false,
-});
+// ------------------------------
+// Rate Limiters (H4)
+// Global API rate limiter (120 req/min/IP)
+app.use('/api', globalLimiter);
+
+// Auth rate limiters
 app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/operator/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 app.use('/api/auth/forgot-password', authLimiter);
 app.use('/api/auth/reset-password', authLimiter);
+app.use('/api/auth/refresh-token', authLimiter);
+app.use('/api/auth/phone/send-otp', otpLimiter);
 
-// Static uploads
+// OTP rate limiters
+app.use('/api/booking/:id/generate-otp', otpLimiter);
+app.use('/api/booking/:id/verify-otp', otpLimiter);
+app.use('/api/booking/:id/verify-second-otp', otpLimiter);
+app.use('/api/booking/seller/:id/checkin-otp', otpLimiter);
+app.use('/api/booking/seller/:id/checkout-otp', otpLimiter);
+app.use('/api/partner/v1/bookings/:bookingId/checkin/otp', otpLimiter);
+app.use('/api/partner/v1/bookings/:bookingId/checkout/otp', otpLimiter);
+
+// Payment rate limiters
+app.use('/api/payment/create-order', paymentLimiter);
+app.use('/api/payment/create-qr', paymentLimiter);
+app.use('/api/payment/initiate-payment', paymentLimiter);
+app.use('/api/payment/verify-payment', paymentLimiter);
+app.use('/api/payment/create-buyer-qr', paymentLimiter);
+app.use('/api/payment/cash-payment', paymentLimiter);
+app.use('/api/partner/v1/payments', paymentLimiter);
+
+// Booking creation rate limiters
+app.post('/api/booking', bookingLimiter);
+app.post('/api/bookings', bookingLimiter);
+app.post('/api/partner/v1/bookings', bookingLimiter);
+
+// Search & nearby rate limiters
+app.use('/api/parking/near-spaces', searchLimiter);
+app.use('/api/parking/spaces/nearby', searchLimiter);
+app.get('/api/parking', searchLimiter);
+
+// Uploads rate limiter
+app.use('/uploads', uploadLimiter);
+
+// Protect sensitive customer invoice downloads (Issue 5)
+// Unauthenticated and unauthorized public visitors cannot download invoices
 const uploadsPath = path.join(process.cwd(), 'uploads');
+app.use('/uploads/invoices', protect, async (req, res, next) => {
+  try {
+    const filename = path.basename(req.path);
+    const match = filename.match(/^invoice-([0-9a-fA-F]{24})\.pdf$/i);
+    if (match) {
+      const bookingId = match[1];
+      const booking = await Booking.findById(bookingId).select('user').lean();
+      if (booking && booking.user?.toString() !== req.user._id.toString() && !req.user.isAdmin && !req.user.isSuperAdmin) {
+        return res.status(403).json({ success: false, message: 'Unauthorized invoice access' });
+      }
+    } else if (!req.user.isAdmin && !req.user.isSuperAdmin) {
+      return res.status(403).json({ success: false, message: 'Unauthorized invoice access' });
+    }
+    next();
+  } catch {
+    return res.status(500).json({ success: false, message: 'Failed to authorize invoice access' });
+  }
+});
+
+// Static uploads (excluding unauthorized invoices)
 app.use('/uploads', express.static(uploadsPath));
 
 // ------------------------------
-// Swagger
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, { explorer: true }));
+// Swagger / API Documentation (Issue 7)
+// Protected in production from public unauthorized access unless explicitly enabled
+if (process.env.NODE_ENV === 'production' && process.env.ENABLE_SWAGGER_PROD !== 'true') {
+  app.use('/api-docs', protect, superAdminOnly, swaggerUi.serve, swaggerUi.setup(swaggerSpec, { explorer: true }));
+} else {
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, { explorer: true }));
+}
 
 // ------------------------------
 // Health check
@@ -247,6 +350,7 @@ app.get('/api/health', healthCheckHandler);
 const readinessHandler = (req, res) => {
   const mongoConnected = mongoose.connection.readyState === 1;
   const ready = mongoConnected;
+
   res.status(ready ? 200 : 503).json({
     ready,
     mongoConnected,
@@ -262,6 +366,8 @@ app.get('/api/health/ready', readinessHandler);
 // Routes
 app.use('/api/users', userTokensRouter);
 app.use('/api/auth', authRoutes);
+// Seller-managed operators (set OPERATORS_ENABLED=false to switch off)
+if (process.env.OPERATORS_ENABLED !== 'false') app.use('/api/operators', operatorRoutes);
 app.use('/api/kyc', kycRoutes);
 app.use('/api/parking', parkingRoutes);
 
@@ -290,7 +396,7 @@ app.use('/api/tickets', protect, ticketRoutes);
 app.use('/api/chat', protect, chatRoutes);
 app.use('/api/booking-chat', protect, bookingChatRoutes);
 app.use('/api/voice', protect, voiceRoutes);
-app.use('/api/ai', aiRoutes);
+app.use('/api/ai', protect, aiRoutes);
 app.use('/webhooks/exotel', exotelWebhook);
 app.use('/api/support/context', supportContextRoutes);
 
@@ -322,21 +428,61 @@ app.get('/proxy/new-reference', (req, res) => {
 });
 
 // ------------------------------
+// Socket.IO — JWT authentication middleware
+// Every connection must supply a valid Bearer token in handshake.auth.token.
+// Derived user ID and role are stored on socket.data and NEVER accepted from
+// the client again — all room-join guards below use socket.data exclusively.
+io.use(async (socket, next) => {
+  try {
+    let token = socket.handshake.auth?.token || socket.handshake.headers?.authorization || socket.handshake.query?.token;
+    if (typeof token === 'string' && token.startsWith('Bearer ')) {
+      token = token.slice(7).trim();
+    }
+    if (!token) return next(new Error('Socket auth: no token'));
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await ParkFinderSecondUser.findById(decoded.id)
+      .select('_id name role isAdmin isCaptain isCaptainHired isPolice isSuperAdmin tokenVersion')
+      .lean();
+    if (!user) return next(new Error('Socket auth: user not found'));
+    // Enforce tokenVersion revocation on WebSockets (H1)
+    if (typeof decoded.tv === 'number' && typeof user.tokenVersion === 'number' && decoded.tv !== user.tokenVersion) {
+      return next(new Error('Socket auth: token revoked'));
+    }
+    // Store verified identity on socket — never trust client-supplied userId/role
+    socket.data.userId = String(user._id);
+    socket.data.name = user.name || 'User';
+    socket.data.role = user.role || 'buyer';
+    socket.data.isAdmin = !!user.isAdmin;
+    socket.data.isCaptain = !!user.isCaptain;
+    socket.data.isCaptainHired = !!user.isCaptainHired;
+    socket.data.isSuperAdmin = !!user.isSuperAdmin;
+    return next();
+  } catch (err) {
+    return next(new Error('Socket auth: invalid token'));
+  }
+});
+
 // Socket.IO logic
 const connectedProviders = {};
 
 io.on('connection', (socket) => {
+  // All identity comes from socket.data (verified JWT) — never from event payloads
+  const socketUserId = socket.data.userId;
+  const socketUserRole = socket.data.role;
+  const socketUserName = 'User'; // display name not stored in JWT; use 'User' as default
+
   socket.on('join-provider-bookings', (providerId) => {
-    if (!providerId) return;
-    socket.join(`provider-${providerId}`);
+    // A provider may only join their own booking-provider room
+    if (!providerId || providerId !== socketUserId) return;
+    socket.join(`provider-${socketUserId}`);
   });
 
-  socket.on('register-provider', async (data) => {
+  socket.on('register-provider', async (_data) => {
     try {
-      if (!data?.userId) return;
-      const provider = await ParkFinderSecondUser.findById(data.userId);
+      // Identity comes from verified socket.data — ignore any client-supplied userId
+      const provider = await ParkFinderSecondUser.findById(socketUserId);
       if (!provider) return;
-      connectedProviders[data.userId] = socket.id;
+      connectedProviders[socketUserId] = socket.id;
     } catch (error) {
       console.error('[Socket] register-provider error:', error.message);
     }
@@ -344,7 +490,7 @@ io.on('connection', (socket) => {
 
   socket.on('notify-nearby-providers', async (data) => {
     try {
-      const { userLat, userLng, userId } = data || {};
+      const { userLat, userLng } = data || {};
       if (typeof userLat !== 'number' || typeof userLng !== 'number') return;
 
       const nearbySpaces = await ParkfindersecondParkingSpace.aggregate([
@@ -368,7 +514,7 @@ io.on('connection', (socket) => {
         if (providerSocketId) {
           const nearestParkingSpace = nearbySpaces.find((space) => String(space.owner) === providerId);
           io.to(providerSocketId).emit('new-parking-request', {
-            id: userId,
+            id: socketUserId, // verified ID from JWT — not from event payload
             location: { latitude: userLat, longitude: userLng },
             parkingSpaceId: nearestParkingSpace?._id,
             distance: nearestParkingSpace?.distance,
@@ -394,23 +540,48 @@ io.on('connection', (socket) => {
   });
 
   socket.on('join-user', (userId) => {
-    if (!userId) return;
-    socket.join(`user-${userId}`);
+    // A user may only join their own notification room
+    if (!userId || userId !== socketUserId) return;
+    socket.join(`user-${socketUserId}`);
   });
 
   socket.on('join-seller', (sellerId) => {
-    if (!sellerId) return;
-    socket.join(`seller-${sellerId}`);
+    // A seller may only join their own room and must have the seller/operator role
+    if (!sellerId || sellerId !== socketUserId) return;
+    if (socketUserRole !== 'seller' && socketUserRole !== 'operator') return;
+    socket.join(`seller-${socketUserId}`);
   });
 
   socket.on('join-captain', (captainUserId) => {
-    if (!captainUserId) return;
-    socket.join(`captain-${captainUserId}`);
+    // A captain may only join their own room and must have isCaptain set
+    if (!captainUserId || captainUserId !== socketUserId) return;
+    if (!socket.data.isCaptain) return;
+    socket.join(`captain-${socketUserId}`);
   });
 
-  socket.on('join-kwik-bbps-order', (orderId) => {
+  socket.on('join-support-admin', () => {
+    // Only verified admins may join the support-admin room
+    if (!socket.data.isAdmin) return;
+    socket.join('support-admin');
+  });
+
+  socket.on('join-kwik-bbps-order', async (orderId) => {
     if (!orderId) return;
-    socket.join(`kwik-bbps-order:${orderId}`);
+    try {
+      // Authorization check: Admins or the customer associated with the order only
+      if (socket.data.isAdmin || socket.data.isSuperAdmin) {
+        return socket.join(`kwik-bbps-order:${orderId}`);
+      }
+      const order = await KwikBbpsOrder.findOne({ orderId: String(orderId).trim() }).lean();
+      if (!order) return;
+      const orderUserId = order.notes?.userId || order.notes?.user || order.userId;
+      if (orderUserId && String(orderUserId) !== socketUserId) {
+        return socket.emit('error', { message: 'Unauthorized to join order room' });
+      }
+      socket.join(`kwik-bbps-order:${orderId}`);
+    } catch (e) {
+      console.error('[Socket] join-kwik-bbps-order error:', e.message);
+    }
   });
 
   socket.on('leave-kwik-bbps-order', (orderId) => {
@@ -418,15 +589,24 @@ io.on('connection', (socket) => {
     socket.leave(`kwik-bbps-order:${orderId}`);
   });
 
-  // â”€â”€ Support Chat Socket Handlers 
-  const socketUserId = socket.handshake.auth?.userId;
-  const socketUserName = socket.handshake.auth?.name || 'User';
-  const socketUserRole = socket.handshake.auth?.role || 'buyer';
+  // ── Support Chat Socket Handlers ────────────────────────────────────────────
+  // socketUserId / socketUserRole already bound above from socket.data (JWT-verified)
 
   socket.on('join_ticket', async ({ ticketId }) => {
     if (!ticketId) return;
-    socket.join(`ticket_${ticketId}`);
     try {
+      // Authorization check: only ticket creator, assigned agent, or admin can join
+      if (!socket.data.isAdmin && !socket.data.isSuperAdmin) {
+        const ticket = await Ticket.findById(ticketId).select('userId assignedAgent').lean();
+        if (ticket) {
+          const ownerId = ticket.userId?.toString();
+          const agentId = ticket.assignedAgent?.agentId?.toString();
+          if (ownerId !== socketUserId && agentId !== socketUserId) {
+            return socket.emit('error', { message: 'Unauthorized to join ticket room' });
+          }
+        }
+      }
+      socket.join(`ticket_${ticketId}`);
       const messages = await Message.find({ ticketId })
         .sort({ createdAt: 1 }).limit(50).lean();
       socket.emit('joined', { messages });
@@ -468,7 +648,7 @@ io.on('connection', (socket) => {
       isTyping,
     });
   });
-  // â”€â”€ End Support Chat â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── End Support Chat ────────────────────────────────────────────────────────
 
   // Booking chat events for buyer <-> seller conversation after payment.
   socket.on('join_booking_chat', async ({ bookingId }) => {
@@ -541,8 +721,7 @@ io.on('connection', (socket) => {
       console.error('[Socket] disconnect cleanup error:', e.message);
     }
   });
-});
-
+})
 // ------------------------------
 // 404 handler
 app.use(notFoundHandler);

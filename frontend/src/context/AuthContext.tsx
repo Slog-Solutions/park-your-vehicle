@@ -7,6 +7,8 @@ import { identifyUser, resetUser } from '../analytics/identify';
 
 interface AuthContextType extends AuthState {
   login: (email: string, password: string) => Promise<void>;
+  operatorLogin: (username: string, password: string) => Promise<any>;
+  applyOperatorToken: (token: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<{ user?: User }>;
   logout: () => void;
   googleLogin: (credential: string) => Promise<void>;
@@ -189,6 +191,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const operatorLogin = async (username: string, password: string) => {
+    try {
+      const data = (await authService.operatorLogin(username, password)) as { token: string; user: any };
+      localStorage.setItem('token', data.token);
+      dispatch({ type: 'LOGIN_SUCCESS', payload: data.user });
+      return data.user;
+    } catch (error: any) {
+      const message = error.response?.data?.message || 'Login failed';
+      dispatch({ type: 'LOGIN_FAIL', payload: message });
+      throw new Error(message);
+    }
+  };
+
+  // After an operator changes their password the server issues a fresh token.
+  const applyOperatorToken = async (token: string) => {
+    localStorage.setItem('token', token);
+    const user = (await authService.getMe()) as any;
+    dispatch({ type: 'LOGIN_SUCCESS', payload: user });
+  };
+
   const register = async (name: string, email: string, password: string) => {
     try {
       const data = (await authService.register(name, email, password)) as { user?: any };
@@ -254,15 +276,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // };
 
   const logout = async () => {
-  try {
-    const fcmToken = localStorage.getItem("fcm_token");
-
-    if (fcmToken) {
-      // Call your backend delete-token endpoint (POST)
+  // Best-effort push-token cleanup. It must never block signing out: a failed
+  // or forbidden call (network error, 403, expired session) used to throw
+  // here and skip clearing the session, leaving the user logged in.
+  const fcmToken = localStorage.getItem("fcm_token");
+  if (fcmToken) {
+    try {
       await api.post("/users/delete-token", { fcmToken });
-      localStorage.removeItem("fcm_token");
+    } catch (e) {
+      console.warn("[WEB DEBUG] delete-token failed during logout (ignored):", e);
     }
+    localStorage.removeItem("fcm_token");
+  }
 
+  try {
     // remove auth/session token
     localStorage.removeItem("token");
     resetUser();
@@ -326,6 +353,8 @@ const refreshUser = async () => {
       value={{
         ...state,
         login,
+        operatorLogin,
+        applyOperatorToken,
         register,
         logout,
         googleLogin,

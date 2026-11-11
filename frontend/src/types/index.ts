@@ -111,4 +111,67 @@ export interface ProviderStats {
   revenueThisMonth: number;
   revenueLastMonth: number;
   revenueMoM: number | null;
+  deepAnalytics?: DeepAnalytics;
+}
+
+export interface ChannelMetric {
+  bookings: number;
+  revenue: number;
+  completed: number;
+  active: number;
+  bookingShare: number;
+  revenueShare: number;
+}
+
+export interface VehicleMetric {
+  bookings: number;
+  revenue: number;
+  share: number;
+}
+
+export interface DeepAnalytics {
+  timeframe: string;
+  spaceId: string;
+  overview: {
+    totalRevenue: number;
+    totalBookings: number;
+    completedBookings: number;
+    activeBookings: number;
+  };
+  channels: {
+    online: ChannelMetric;
+    walkIn: ChannelMetric;
+    fastag: ChannelMetric;
+  };
+  vehicles: {
+    twoWheeler: VehicleMetric;
+    fourWheeler: VehicleMetric;
+    heavyWheeler: VehicleMetric;
+  };
+  paymentMethods: {
+    cash: { bookings: number; revenue: number };
+    razorpay: { bookings: number; revenue: number };
+    fastag: { bookings: number; revenue: number };
+    other: { bookings: number; revenue: number };
+  };
+  hourlyTraffic: Array<{
+    hour: number;
+    label: string;
+    count: number;
+    revenue: number;
+  }>;
+  customerInsights: {
+    uniqueCustomers: number;
+    repeatCustomers: number;
+    repeatCustomerRate: number;
+  };
+  liveCapacitySummary: {
+    totalSpaces: number;
+    totalCapacity: number;
+    currentlyOccupied: number;
+    onlineAvailable: number;
+    walkInReserved: number;
+    walkInAvailable: number;
+    occupancyRate: number;
+  };
 }

@@ -38,57 +38,106 @@
 // 'refunded' and nothing else is recorded, treat the full customerPaid as
 // refunded — the only defensible inference, and the safe direction for a
 // vendor payout (never overstates what's owed to them).
+// Check if booking was actually paid (money was ever collected).
+// Bookings with paymentStatus 'pending', 'failed', 'unpaid' never had any money paid.
+export const IS_PAID_OR_REFUNDED_EXPR = {
+  $in: ['$paymentStatus', ['paid', 'refunded']],
+};
+
+// Customer paid: if paid/refunded, the recorded customerPaid (or fallback totalPrice).
+// If unpaid (pending, failed, unpaid, etc.), exactly 0!
+export const ACTUAL_CUSTOMER_PAID_EXPR = {
+  $cond: [
+    IS_PAID_OR_REFUNDED_EXPR,
+    { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] },
+    0,
+  ],
+};
+
+// Returns the field value only if the booking was actually paid; 0 otherwise.
+export const paidOnlyField = (fieldPath, fallback = 0) => ({
+  $cond: [
+    IS_PAID_OR_REFUNDED_EXPR,
+    { $ifNull: [fieldPath, fallback] },
+    0,
+  ],
+});
+
+// The resolved refund amount for a booking. financialBreakdown.refundAmount
+// defaults to 0 (not null) in the schema, so a plain `$ifNull` fallback to
+// `refund.amount` can never fire — 0 is a stored *value*, not a "missing
+// field" signal to $ifNull. This checks `$gt 0` explicitly instead.
+// Also ensures that if a booking was never paid/refunded, refund amount is 0.
 export const REFUND_AMOUNT_EXPR = {
   $cond: [
-    { $gt: [{ $ifNull: ['$financialBreakdown.refundAmount', 0] }, 0] },
-    '$financialBreakdown.refundAmount',
+    IS_PAID_OR_REFUNDED_EXPR,
     {
       $cond: [
-        { $gt: [{ $ifNull: ['$refund.amount', 0] }, 0] },
-        '$refund.amount',
+        { $gt: [{ $ifNull: ['$financialBreakdown.refundAmount', 0] }, 0] },
+        '$financialBreakdown.refundAmount',
         {
           $cond: [
-            { $eq: ['$paymentStatus', 'refunded'] },
-            { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] },
-            0,
+            { $gt: [{ $ifNull: ['$refund.amount', 0] }, 0] },
+            '$refund.amount',
+            {
+              $cond: [
+                { $eq: ['$paymentStatus', 'refunded'] },
+                { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] },
+                0,
+              ],
+            },
           ],
         },
       ],
     },
+    0,
   ],
 };
 
 // True when a booking has any resolved refund amount.
 export const IS_REFUNDED_EXPR = { $gt: [REFUND_AMOUNT_EXPR, 0] };
 
-// Zero out a financialBreakdown field when the booking is refunded — used
+// Zero out a financialBreakdown field when the booking is unpaid OR refunded — used
 // for platformCommission and vendorNetEarning, which must read as ₹0 on
-// any refunded booking regardless of what the stored snapshot says.
+// any unpaid or refunded booking regardless of what the stored snapshot says.
 export const zeroIfRefunded = (fieldPath) => ({
-  $cond: [IS_REFUNDED_EXPR, 0, { $ifNull: [fieldPath, 0] }],
+  $cond: [
+    {
+      $or: [
+        { $not: IS_PAID_OR_REFUNDED_EXPR },
+        IS_REFUNDED_EXPR,
+      ],
+    },
+    0,
+    { $ifNull: [fieldPath, 0] },
+  ],
 });
 
-// customerPaid net of whatever was refunded.
+// customerPaid net of whatever was refunded. If unpaid, exactly 0.
 export const NET_CUSTOMER_PAID_EXPR = {
-  $subtract: [
-    { $ifNull: ['$financialBreakdown.customerPaid', '$totalPrice'] },
-    REFUND_AMOUNT_EXPR,
+  $cond: [
+    IS_PAID_OR_REFUNDED_EXPR,
+    {
+      $subtract: [
+        ACTUAL_CUSTOMER_PAID_EXPR,
+        REFUND_AMOUNT_EXPR,
+      ],
+    },
+    0,
   ],
 };
 
 // What the PLATFORM actually nets on a booking — "our earning". Derived
 // rather than read from a stored field, so it's automatically correct for
-// every booking (old and new) without depending on financialBreakdown's
-// platformGrossRevenue having been computed/stored consistently:
-//   netCustomerPaid − vendorNetEarning(zeroed if refunded)
-// On a normal (non-refunded) booking this equals commission + convenience
-// fee + handling fee + GST — everything that isn't the vendor's cut of the
-// parking price. On a refunded booking, vendorNetEarning is already 0
-// (zeroIfRefunded above), so this collapses to netCustomerPaid itself —
-// i.e. whatever was retained after the refund is entirely platform's,
-// matching the 'zero' vendorEarningOnRefund policy.
+// every booking (old and new):
+//   netCustomerPaid − vendorNetEarning(zeroed if refunded or unpaid)
+// On unpaid bookings, this collapses to 0.
 export const PLATFORM_EARNING_EXPR = {
-  $subtract: [NET_CUSTOMER_PAID_EXPR, zeroIfRefunded('$financialBreakdown.vendorNetEarning')],
+  $cond: [
+    IS_PAID_OR_REFUNDED_EXPR,
+    { $subtract: [NET_CUSTOMER_PAID_EXPR, zeroIfRefunded('$financialBreakdown.vendorNetEarning')] },
+    0,
+  ],
 };
 
 // ── Payout Settlement expressions ──────────────────────────────────

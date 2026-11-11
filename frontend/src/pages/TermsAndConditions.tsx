@@ -1,5 +1,7 @@
+import DOMPurify from 'dompurify';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { FileText, ChevronDown } from 'lucide-react';
 import api from '../utils/api';
 import { toast } from 'react-toastify';
@@ -10,6 +12,7 @@ import { MdArrowBackIosNew } from 'react-icons/md';
 
 export default function TermsAndConditions() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const { user, refreshUser } = useAuth() as any;
   const { role } = useRole();
   const alreadyAccepted = user?.termsAccepted === true;
@@ -64,10 +67,10 @@ export default function TermsAndConditions() {
     try {
       await api.post('/auth/accepet-term');
       await refreshUser(); // sync termsAccepted=true into context before navigating
-      toast.success('Terms accepted!');
+      toast.success(t('terms.acceptedSuccess'));
       navigate('/', { replace: true });
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to accept terms. Please try again.');
+      toast.error(err?.response?.data?.message || t('common.somethingWentWrong'));
     } finally {
       setIsSubmitting(false);
     }
@@ -80,7 +83,7 @@ export default function TermsAndConditions() {
       await refreshUser();
       navigate('/', { replace: true });
     } catch (err) {
-      toast.error('Failed to proceed. Please try again.');
+      toast.error(t('common.somethingWentWrong'));
     } finally {
       setIsSubmitting(false);
     }
@@ -113,7 +116,7 @@ export default function TermsAndConditions() {
           </div>
           <div>
             <h1 className="text-white font-black text-xl leading-tight font-sans">
-              {dbTerms ? dbTerms.title : 'Terms & Conditions'}
+              {dbTerms ? dbTerms.title : t('terms.title')}
             </h1>
             <p className="text-white/70 text-[11px] font-medium mt-0.5">
               {dbTerms 
@@ -130,13 +133,13 @@ export default function TermsAndConditions() {
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20">
             <div className="w-8 h-8 border-2 border-slate-400 border-t-transparent rounded-full animate-spin" />
-            <p className="text-xs text-gray-500 font-medium mt-3">Loading terms & conditions...</p>
+            <p className="text-xs text-gray-500 font-medium mt-3">{t('terms.loadingTerms')}</p>
           </div>
         ) : dbTerms ? (
           <div className="bg-white border border-[#F0F0F5] rounded-2xl p-6 shadow-sm">
             <div
               className="prose prose-sm max-w-none text-slate-700 leading-relaxed text-sm space-y-4"
-              dangerouslySetInnerHTML={{ __html: dbTerms.content }}
+              dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(dbTerms.content) }}
             />
           </div>
         ) : (
@@ -145,9 +148,9 @@ export default function TermsAndConditions() {
             <div className="p-4 bg-gray-50 rounded-full text-gray-400 mb-4">
               <FileText size={32} />
             </div>
-            <h3 className="text-base font-bold text-gray-800">No Terms & Conditions</h3>
+            <h3 className="text-base font-bold text-gray-800">{t('terms.noTerms')}</h3>
             <p className="text-xs text-gray-500 max-w-xs mt-1 leading-relaxed">
-              No published Terms & Conditions are available for your role at this time.
+              {t('terms.noTermsDesc')}
             </p>
             {!alreadyAccepted && (
               <button
@@ -155,7 +158,7 @@ export default function TermsAndConditions() {
                 disabled={isSubmitting}
                 className="mt-5 px-6 py-2.5 bg-[#DC2626] text-white font-extrabold text-xs rounded-xl hover:bg-red-700 transition"
               >
-                {isSubmitting ? 'Loading...' : 'Continue to App'}
+                {isSubmitting ? t('common.loading') : t('terms.continueToApp')}
               </button>
             )}
           </div>
@@ -182,11 +185,12 @@ export default function TermsAndConditions() {
 // ─── Scroll Hint ──────────────────────────────────────────────────────────────
 
 function ScrollHint() {
+  const { t } = useTranslation();
   return (
     <div className="flex items-start gap-2 bg-[#FFFBEB] border border-[#FDE68A] rounded-xl px-3.5 py-2.5 mb-3 mt-4">
       <ChevronDown size={14} className="text-[#D97706] flex-shrink-0 mt-0.5" />
       <p className="text-[12px] text-[#92400E] font-semibold leading-snug">
-        Please scroll to the bottom to read all terms before agreeing.
+        {t('terms.scrollHint')}
       </p>
     </div>
   );
@@ -203,6 +207,7 @@ interface BottomBarProps {
 }
 
 function BottomBar({ agreed, enabled, isLoading, onToggle, onProceed }: BottomBarProps) {
+  const { t } = useTranslation();
   const canProceed = agreed && enabled && !isLoading;
 
   return (
@@ -238,7 +243,7 @@ function BottomBar({ agreed, enabled, isLoading, onToggle, onProceed }: BottomBa
             enabled ? 'text-[#374151]' : 'text-[#9CA3AF]'
           }`}
         >
-          I have read and understood the Terms & Conditions and agree to be legally bound by them.
+          {t('terms.checkboxText')}
         </span>
       </button>
 
@@ -247,7 +252,7 @@ function BottomBar({ agreed, enabled, isLoading, onToggle, onProceed }: BottomBa
         <div className="flex items-center gap-1.5 mt-2.5">
           <ChevronDown size={12} className="text-[#B0B7C3]" />
           <span className="text-[11px] text-[#B0B7C3] font-medium">
-            Scroll to the bottom to enable agreement
+            {t('terms.scrollToEnable')}
           </span>
         </div>
       )}
@@ -266,9 +271,9 @@ function BottomBar({ agreed, enabled, isLoading, onToggle, onProceed }: BottomBa
         {isLoading ? (
           <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
         ) : agreed ? (
-          'Continue to App'
+          t('terms.continueToApp')
         ) : (
-          'Agree to Continue'
+          t('terms.agreeToContinue')
         )}
       </button>
     </div>

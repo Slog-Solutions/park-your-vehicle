@@ -1,11 +1,11 @@
 import { Queue } from "bullmq";
-import { getRedisClient } from "../config/redis.js";
+import { getQueueRedisClient, getRedisClient } from "../config/redis.js";
 
 let notificationQueue = null;
 
 const getQueue = () => {
   if (!notificationQueue) {
-    const client = getRedisClient();
+    const client = getQueueRedisClient?.() || getRedisClient();
     if (!client) return null;
     notificationQueue = new Queue("notifications", {
       connection: client,

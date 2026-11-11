@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { KYCFormData } from '../../types/kyc';
 import { MdLocationOn, MdApartment, MdMap, MdLocalPostOffice, MdPublic } from 'react-icons/md';
 
@@ -45,21 +46,22 @@ function Field({
 }
 
 export default function AddressForm({ formData, onChange }: Props) {
+  const { t } = useTranslation();
   return (
     <div>
-      <Field label="Street Address" name="address" value={formData.address}
-        onChange={onChange} icon={<MdLocationOn />} placeholder="Village / Street / Area" />
+      <Field label={t('kyc.streetAddress', 'Street Address')} name="address" value={formData.address}
+        onChange={onChange} icon={<MdLocationOn />} placeholder={t('kyc.streetPlaceholder', 'Village / Street / Area')} />
       <div className="grid grid-cols-2 gap-3">
-        <Field label="City / District" name="city" value={formData.city}
-          onChange={onChange} icon={<MdApartment />} placeholder="City" />
-        <Field label="State" name="state" value={formData.state}
-          onChange={onChange} icon={<MdMap />} placeholder="State" />
+        <Field label={t('kyc.cityDistrict', 'City / District')} name="city" value={formData.city}
+          onChange={onChange} icon={<MdApartment />} placeholder={t('kyc.cityDistrict', 'City')} />
+        <Field label={t('kyc.state', 'State')} name="state" value={formData.state}
+          onChange={onChange} icon={<MdMap />} placeholder={t('kyc.state', 'State')} />
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="PIN Code" name="zipCode" value={formData.zipCode}
-          onChange={onChange} icon={<MdLocalPostOffice />} placeholder="6-digit PIN" />
-        <Field label="Country" name="country" value={formData.country}
-          onChange={onChange} icon={<MdPublic />} placeholder="Country" />
+        <Field label={t('kyc.pincode', 'PIN Code')} name="zipCode" value={formData.zipCode}
+          onChange={onChange} icon={<MdLocalPostOffice />} placeholder={t('editProfile.pincodePlaceholder', '6-digit PIN')} />
+        <Field label={t('kyc.country', 'Country')} name="country" value={formData.country}
+          onChange={onChange} icon={<MdPublic />} placeholder={t('kyc.country', 'Country')} />
       </div>
     </div>
   );
