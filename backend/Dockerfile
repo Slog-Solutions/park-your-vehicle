@@ -13,7 +13,7 @@
 # so a developer's new dependency doesn't hard-fail the dev deploy. The
 # tradeoff: dev's installed tree can drift slightly from the committed lock
 # file over time — acceptable for dev, not for prod.
-FROM node:20-alpine AS deps
+FROM node:24-alpine AS deps
 
 WORKDIR /app
 COPY package*.json ./
@@ -25,7 +25,7 @@ RUN if [ "$INSTALL_MODE" = "ci" ]; then \
     fi
 
 # ── Stage 1b: Install ALL deps (dev + prod) — used for local dev only ─
-FROM node:20-alpine AS dev-deps
+FROM node:24-alpine AS dev-deps
 
 WORKDIR /app
 COPY package*.json ./
@@ -33,7 +33,7 @@ ARG INSTALL_MODE=ci
 RUN if [ "$INSTALL_MODE" = "ci" ]; then npm ci; else npm install; fi  # Includes devDependencies (nodemon etc.)
 
 # ── Stage 2: Production runner ────────────────────────────────────────
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 
 WORKDIR /app
 
