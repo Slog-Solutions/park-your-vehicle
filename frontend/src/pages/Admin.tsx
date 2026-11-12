@@ -15,9 +15,20 @@ import TermsManagement from "./superadmin/TermsManagement";
 import VehicleTracker from "./superadmin/VehicleTracker";
 import CustomerManagement from "./superadmin/CustomerManagement";
 
-import {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, sidebarSections, StatCard} from "../card/admin/UserCard";
+import {AdminSelect, UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, sidebarSections, StatCard} from "../card/admin/UserCard";
 import BannerUpload from "./BannerUpload";
 
+
+const FilterSelect = ({
+  className = "",
+  ...props
+}: React.ComponentProps<typeof AdminSelect>) => (
+  <AdminSelect
+    wrapperClassName="relative inline-flex items-center min-w-[160px] max-w-full"
+    className={`py-2 text-sm ${className}`}
+    {...props}
+  />
+);
 
 export default function AdminDashboard() {
 const [disableUserModal, setDisableUserModal] = useState<any>(null);
@@ -800,57 +811,53 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
 
             {/* Filters */}
             <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
-              <div className="flex flex-wrap gap-4">
-                <select
+              <div className="flex flex-wrap items-center gap-3.5 sm:gap-4">
+                <FilterSelect
                   value={isVerifiedFilter === null ? "" : isVerifiedFilter ? "true" : "false"}
                   onChange={(e) => setIsVerifiedFilter(e.target.value === "" ? null : e.target.value === "true")}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="">All Email Verification</option>
                   <option value="true">Verified</option>
                   <option value="false">Not Verified</option>
-                </select>
-                <select
+                </FilterSelect>
+                <FilterSelect
                   value={kycStatusFilter ?? ""}
                   onChange={(e) => setKycStatusFilter(e.target.value || null)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="">All KYC Status</option>
                   <option value="pending">Pending</option>
                   <option value="submitted">Submitted</option>
                   <option value="approved">Approved</option>
                   <option value="rejected">Rejected</option>
-                </select>
-<select
-  value={selectedState}
-  onChange={(e) => {
-    setSelectedState(e.target.value);
-    setSelectedCity(""); // reset city
-  }}
-  className="border p-2 rounded"
->
-  <option value="">All States</option>
-  {states.map((state) => (
-    <option key={state} value={state}>
-      {state}
-    </option>
-  ))}
-</select>
-<select
-  value={selectedCity}
-  onChange={(e) => setSelectedCity(e.target.value)}
-  className="border p-2 rounded"
-  disabled={!selectedState}
->
-  <option value="">All Cities</option>
+                </FilterSelect>
+                <FilterSelect
+                  value={selectedState}
+                  onChange={(e) => {
+                    setSelectedState(e.target.value);
+                    setSelectedCity(""); // reset city
+                  }}
+                >
+                  <option value="">All States</option>
+                  {states.map((state) => (
+                    <option key={state} value={state}>
+                      {state}
+                    </option>
+                  ))}
+                </FilterSelect>
+                <FilterSelect
+                  value={selectedCity}
+                  onChange={(e) => setSelectedCity(e.target.value)}
+                  disabled={!selectedState}
+                >
+                  <option value="">All Cities</option>
 
-  {selectedState &&
-    cities[selectedState]?.map((city) => (
-      <option key={city} value={city}>
-        {city}
-      </option>
-    ))}
-</select>
+                  {selectedState &&
+                    cities[selectedState]?.map((city) => (
+                      <option key={city} value={city}>
+                        {city}
+                      </option>
+                    ))}
+                </FilterSelect>
               </div>
             </div>
 
@@ -976,66 +983,60 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
 
             {/* Filters */}
             <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
-              <div className="flex flex-wrap gap-4">
-                <select
+              <div className="flex flex-wrap items-center gap-3.5 sm:gap-4">
+                <FilterSelect
                   value={captainIsVerifiedFilter === null ? "" : captainIsVerifiedFilter ? "true" : "false"}
                   onChange={(e) => setCaptainIsVerifiedFilter(e.target.value === "" ? null : e.target.value === "true")}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="">All Email Verification</option>
                   <option value="true">Verified</option>
                   <option value="false">Not Verified</option>
-                </select>
-                <select
+                </FilterSelect>
+                <FilterSelect
                   value={captainKycStatusFilter ?? ""}
                   onChange={(e) => setCaptainKycStatusFilter(e.target.value || null)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="">All KYC Status</option>
                   <option value="pending">Pending</option>
                   <option value="submitted">Submitted</option>
                   <option value="approved">Approved</option>
                   <option value="rejected">Rejected</option>
-                </select>
-                <select
+                </FilterSelect>
+                <FilterSelect
                   value={captainStateFilter ?? ""}
                   onChange={(e) => setCaptainStateFilter(e.target.value || null)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="">All States</option>
                   {uniqueCaptainStates.map((state) => (
                     <option key={state} value={state}>{state}</option>
                   ))}
-                </select>
-                <select
+                </FilterSelect>
+                <FilterSelect
                   value={captainCityFilter ?? ""}
                   onChange={(e) => setCaptainCityFilter(e.target.value || null)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="">All Cities</option>
                   {uniqueCaptainCities.map((city) => (
                     <option key={city} value={city}>{city}</option>
                   ))}
-                </select>
-                <select
+                </FilterSelect>
+                <FilterSelect
                   value={regionFilter ?? ""}
                   onChange={(e) => setRegionFilter(e.target.value || null)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="">All Regions</option>
                   {uniqueRegions.map((region) => (
                     <option key={region} value={region}>{region}</option>
                   ))}
-                </select>
-                <select
+                </FilterSelect>
+                <FilterSelect
                   value={isCaptainFilter === null ? "" : isCaptainFilter ? "true" : "false"}
                   onChange={(e) => setIsCaptainFilter(e.target.value === "" ? null : e.target.value === "true")}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="">All Captain Status</option>
                   <option value="true">Captains Only</option>
                   <option value="false">Non-Captains Only</option>
-                </select>
+                </FilterSelect>
               </div>
             </div>
             {/* Bulk Actions */}
@@ -1157,27 +1158,25 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
 
             {/* Filters */}
             <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
-              <div className="flex flex-wrap gap-4">
-                <select
+              <div className="flex flex-wrap items-center gap-3.5 sm:gap-4">
+                <FilterSelect
                   value={bookingStatusFilter ?? ""}
                   onChange={(e) => setBookingStatusFilter(e.target.value || null)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="">All Statuses</option>
                   {uniqueBookingStatuses.map((status) => (
                     <option key={status} value={status}>{status}</option>
                   ))}
-                </select>
-                <select
+                </FilterSelect>
+                <FilterSelect
                   value={bookingCityFilter ?? ""}
                   onChange={(e) => setBookingCityFilter(e.target.value || null)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="">All Cities</option>
                   {uniqueBookingCities.map((city) => (
                     <option key={city} value={city}>{city}</option>
                   ))}
-                </select>
+                </FilterSelect>
               </div>
             </div>
 
@@ -1301,37 +1300,34 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
 
             {/* Filters */}
             <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
-              <div className="flex flex-wrap gap-4">
-                <select
+              <div className="flex flex-wrap items-center gap-3.5 sm:gap-4">
+                <FilterSelect
                   value={spaceStatusFilter ?? ""}
                   onChange={(e) => setSpaceStatusFilter(e.target.value || null)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="">All Statuses</option>
                   {uniqueSpaceStatuses.map((status) => (
                     <option key={status} value={status}>{status}</option>
                   ))}
-                </select>
-                <select
+                </FilterSelect>
+                <FilterSelect
                   value={spaceStateFilter ?? ""}
                   onChange={(e) => setSpaceStateFilter(e.target.value || null)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="">All States</option>
                   {uniqueSpaceStates.map((state) => (
                     <option key={state} value={state}>{state}</option>
                   ))}
-                </select>
-                <select
+                </FilterSelect>
+                <FilterSelect
                   value={spaceCityFilter ?? ""}
                   onChange={(e) => setSpaceCityFilter(e.target.value || null)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="">All Cities</option>
                   {uniqueSpaceCities.map((city) => (
                     <option key={city} value={city}>{city}</option>
                   ))}
-                </select>
+                </FilterSelect>
               </div>
             </div>
 
@@ -1552,10 +1548,11 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
       />
 
       {/* Duration */}
-      <select
+      <AdminSelect
         value={disableDuration}
         onChange={(e) => setDisableDuration(e.target.value)}
-        className="w-full border rounded-lg p-2 mb-4"
+        wrapperClassName="relative w-full mb-4"
+        className="py-2 text-sm"
       >
         <option value="">Permanent</option>
         <option value="1">1 Hour</option>
@@ -1563,8 +1560,7 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
         <option value="168">3 Days</option>
         <option value="168">7 Days</option>
         <option value="168">30 Days</option>
-
-      </select>
+      </AdminSelect>
 
       {/* Actions */}
       <div className="flex justify-end gap-3">

@@ -543,60 +543,60 @@ data.map((item: any) => React.createElement(cardComponent, {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Phone Verified</label>
-                <select
+                <AdminSelect
                   value={formData.phoneVerified ? "true" : "false"}
                   onChange={(e) => handleDropdownChange("phoneVerified", e.target.value === "true")}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="py-3"
                 >
                   <option value="true">Verified</option>
                   <option value="false">Not Verified</option>
-                </select>
+                </AdminSelect>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Email Verification</label>
-                <select
+                <AdminSelect
                   value={formData.isVerified ? "true" : "false"}
                   onChange={(e) => handleDropdownChange("isVerified", e.target.value === "true")}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="py-3"
                 >
                   <option value="true">Verified</option>
                   <option value="false">Not Verified</option>
-                </select>
+                </AdminSelect>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">KYC Status</label>
-                <select
+                <AdminSelect
                   value={formData.kycStatus || "pending"}
                   onChange={(e) => handleDropdownChange("kycStatus", e.target.value)}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="py-3"
                 >
                   <option value="pending">Pending KYC</option>
                   <option value="submitted">Submitted KYC</option>
                   <option value="approved">Approved KYC</option>
                   <option value="rejected">Rejected KYC</option>
-                </select>
+                </AdminSelect>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Is Captain</label>
-                <select
+                <AdminSelect
                   value={formData.isCaptain ? "true" : "false"}
                   onChange={(e) => handleDropdownChange("isCaptain", e.target.value === "true")}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="py-3"
                 >
                   <option value="true">Yes</option>
                   <option value="false">No</option>
-                </select>
+                </AdminSelect>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Is Police</label>
-                <select
+                <AdminSelect
                   value={formData.isPolice ? "true" : "false"}
                   onChange={(e) => handleDropdownChange("isPolice", e.target.value === "true")}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                  className="py-3 focus:ring-red-500"
                 >
                   <option value="true">Yes</option>
                   <option value="false">No</option>
-                </select>
+                </AdminSelect>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Region</label>
@@ -790,16 +790,16 @@ data.map((item: any) => React.createElement(cardComponent, {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
-                  <select
+                  <AdminSelect
                     value={formData.status || "pending"}
                     onChange={(e) => handleDropdownChange("status", e.target.value)}
-                    className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="py-3"
                   >
                     <option value="pending">Pending</option>
                     <option value="confirmed">Confirmed</option>
                     <option value="completed">Completed</option>
                     <option value="cancelled">Cancelled</option>
-                  </select>
+                  </AdminSelect>
                 </div>
               </div>
   
@@ -1164,16 +1164,16 @@ useEffect(() => {
             {/* TYPE */}
             <div>
               <label className="text-xs mb-1 block">Type</label>
-              <select
+              <AdminSelect
                 value={slab.type}
                 onChange={(e) =>
                   updateSlab(vehicle, index, "type", e.target.value)
                 }
-                className="p-2 border rounded-lg w-full"
+                className="py-2 text-sm"
               >
                 <option value="fixed">Fixed</option>
                 <option value="increment">Increment</option>
-              </select>
+              </AdminSelect>
             </div>
 
             {/* DELETE */}
@@ -1360,12 +1360,45 @@ const Input = ({ label, ...props }: any) => (
   </div>
 );
 
+type AdminSelectProps = React.SelectHTMLAttributes<HTMLSelectElement> & {
+  wrapperClassName?: string;
+};
+
+/** Styled select with explicit right padding so option text never overlaps the dropdown chevron. */
+const AdminSelect = ({
+  wrapperClassName = "relative w-full",
+  className = "",
+  children,
+  ...props
+}: AdminSelectProps) => (
+  <div className={wrapperClassName}>
+    <select
+      {...props}
+      className={`w-full appearance-none bg-white pl-3.5 pr-10 border border-gray-300 rounded-lg text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent cursor-pointer disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed ${className}`}
+    >
+      {children}
+    </select>
+    <svg
+      aria-hidden="true"
+      className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+    >
+      <path
+        fillRule="evenodd"
+        d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+        clipRule="evenodd"
+      />
+    </svg>
+  </div>
+);
+
 const Select = ({ label, children, onChange, value }: any) => (
   <div>
     <label className="block text-sm mb-2">{label}</label>
-    <select value={value} onChange={(e)=>onChange(e.target.value)} className="w-full p-3 border rounded-lg">
+    <AdminSelect value={value} onChange={(e) => onChange(e.target.value)} className="py-3">
       {children}
-    </select>
+    </AdminSelect>
   </div>
 );
 
@@ -1444,4 +1477,4 @@ const Grid = ({ children }: any) => (
       </div>
     </div>
   );
-  export  {UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal,BookingEditModal, SpaceEditModal, sidebarItems, sidebarSections, StatCard }
+  export  {AdminSelect, UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal,BookingEditModal, SpaceEditModal, sidebarItems, sidebarSections, StatCard }
