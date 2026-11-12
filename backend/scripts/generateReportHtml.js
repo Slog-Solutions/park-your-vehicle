@@ -1,13 +1,14 @@
 import fs from 'fs';
 import path from 'path';
+import { logger } from '../utils/logger.js';
 
 const reportJsonPath = path.resolve(process.cwd(), 'loadtestReport', 'report.json');
 const reportHtmlPath = path.resolve(process.cwd(), 'loadtestReport', 'report.html');
 
 if (!fs.existsSync(reportJsonPath)) {
-  console.error(`❌ Error: "${reportJsonPath}" not found.`);
-  console.error(`💡 Tip: Run the load test first to generate results:`);
-  console.error(`   npm run loadtest`);
+  logger.error(`❌ Error: "${reportJsonPath}" not found.`);
+  logger.error(`💡 Tip: Run the load test first to generate results:`);
+  logger.error(`   npm run loadtest`);
   process.exit(1);
 }
 
@@ -227,10 +228,10 @@ try {
 </html>`;
 
   fs.writeFileSync(reportHtmlPath, htmlContent, 'utf8');
-  console.log(`✅ Visual HTML report successfully created at:`);
-  console.log(`   ${reportHtmlPath}`);
+  logger.info(`✅ Visual HTML report successfully created at:`);
+  logger.info(`   ${reportHtmlPath}`);
 } catch (err) {
-  console.error('❌ Failed to generate report HTML:', err.message);
+  logger.error('❌ Failed to generate report HTML:', err.message);
   process.exit(1);
 }
 

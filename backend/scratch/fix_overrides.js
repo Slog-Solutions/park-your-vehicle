@@ -1,5 +1,6 @@
 import connectDB from '../config/db.js';
 import ParkingSpace from '../models/ParkingSpace.js';
+import { logger } from '../utils/logger.js';
 
 async function run() {
   await connectDB();
@@ -10,7 +11,7 @@ async function run() {
     ]
   });
 
-  console.log(`Found ${spaces.length} spaces to check/migrate.`);
+  logger.info(`Found ${spaces.length} spaces to check/migrate.`);
 
   for (const space of spaces) {
     let modified = false;
@@ -50,9 +51,9 @@ async function run() {
     if (modified) {
       space.markModified('pricingOverrides');
       await space.save();
-      console.log(`✅ Fixed pricingOverrides for space: ${space.title} (${space._id})`);
+      logger.info(`✅ Fixed pricingOverrides for space: ${space.title} (${space._id})`);
     } else {
-      console.log(`ℹ️ Space already up-to-date: ${space.title}`);
+      logger.info(`ℹ️ Space already up-to-date: ${space.title}`);
     }
   }
 
@@ -60,6 +61,6 @@ async function run() {
 }
 
 run().catch(err => {
-  console.error(err);
+  logger.error(err);
   process.exit(1);
 });

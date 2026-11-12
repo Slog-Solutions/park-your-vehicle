@@ -11,6 +11,8 @@ import admin from 'firebase-admin';
 import jwkToPem from 'jwk-to-pem';
 import axios from 'axios';
 import { sendBulkSms } from '../utils/sendBulkSms.js';
+import { logger } from '../utils/logger.js';
+import { withSpan } from '../config/opentelemetry.js';
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const APPLE_KEYS_URL = 'https://appleid.apple.com/auth/keys';
@@ -19,26 +21,30 @@ const APPLE_KEYS_URL = 'https://appleid.apple.com/auth/keys';
  * Generate standard 1y JWT for authenticated user
  */
 export const generateAccessToken = (user) => {
-  return jwt.sign(
-    {
-      id: user._id,
-      tv: user.tokenVersion || 0,
-      role: user.role,
-    },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.ACCESS_TOKEN_EXPIRES_IN || '15m' }
+  return withSpan('auth.jwt.sign', { 'auth.token.type': 'access' }, () =>
+    jwt.sign(
+      {
+        id: user._id,
+        tv: user.tokenVersion || 0,
+        role: user.role,
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.ACCESS_TOKEN_EXPIRES_IN || '15m' }
+    )
   );
 };
 
 export const generateRefreshToken = (user) => {
-  return jwt.sign(
-    {
-      id: user._id,
-      tv: user.tokenVersion || 0,
-      type: 'refresh',
-    },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d' }
+  return withSpan('auth.jwt.sign', { 'auth.token.type': 'refresh' }, () =>
+    jwt.sign(
+      {
+        id: user._id,
+        tv: user.tokenVersion || 0,
+        type: 'refresh',
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d' }
+    )
   );
 };
 
@@ -116,8 +122,12 @@ export const operatorLogin = async ({ username, password }) => {
     : null;
 
   const ok = operator
-    ? await operator.comparePassword(String(password || ''))
-    : (await bcrypt.compare(String(password || ''), DUMMY_HASH), false);
+    ? await withSpan('auth.bcrypt.compare', { 'auth.flow': 'operator' }, () =>
+        operator.comparePassword(String(password || ''))
+      )
+    : (await withSpan('auth.bcrypt.compare', { 'auth.flow': 'operator_dummy' }, () =>
+        bcrypt.compare(String(password || ''), DUMMY_HASH)
+      ), false);
   if (!operator || !ok) throw fail(401, 'Invalid credentials');
 
   if (!operator.isActive) {
@@ -157,7 +167,7 @@ export const changeOperatorPassword = async ({ operatorId, currentPassword, newP
  * Register a new user account
  */
 export const register = async ({ name, email, password }) => {
-  console.log('Registering user:', email);
+  logger.info('Registering user:', email);
 
   // Check if user already exists
   let user = await User.findOne({ email });
@@ -177,7 +187,7 @@ export const register = async ({ name, email, password }) => {
   // Save user
   user.isApppliedForCaptain = true;
   const savedUser = await user.save();
-  console.log('User saved:', savedUser._id);
+  logger.info('User saved:', savedUser._id);
 
   return {
     message: 'User registered successfully.',
@@ -189,7 +199,7 @@ export const register = async ({ name, email, password }) => {
  */
 export const login = async ({ email, password }) => {
   const user = await User.findOne({ email });
-  console.log('user found', user);
+  logger.debug({ userId: user?._id }, 'User found for login');
 
   if (user && user.isDeletedAccount) {
     const error = new Error('Account has been deleted. Contact support.');
@@ -197,7 +207,12 @@ export const login = async ({ email, password }) => {
     throw error;
   }
 
-  if (!user || !(await user.comparePassword(password))) {
+  const passwordValid = user
+    ? await withSpan('auth.bcrypt.compare', { 'auth.flow': 'email' }, () =>
+        user.comparePassword(password)
+      )
+    : false;
+  if (!user || !passwordValid) {
     const error = new Error('Invalid credentials');
     error.status = 401;
     throw error;
@@ -279,7 +294,7 @@ export const googleAuth = async ({ credential }) => {
  */
 export const firebaseLogin = async ({ token }) => {
   try {
-    console.log('firebase token : ', token);
+    logger.debug('Firebase token verification in progress');
 
     const decodedToken = await admin.auth().verifyIdToken(token);
     const { uid, email, name, picture } = decodedToken;
@@ -297,15 +312,15 @@ export const firebaseLogin = async ({ token }) => {
     }
 
     const jwtToken = generateToken(user);
-    console.log('jwt token', jwtToken);
-    console.log('user : ', user);
+    logger.debug({ userId: user?._id }, 'JWT token created');
+    logger.debug({ userId: user?._id }, 'User profile loaded');
 
     return {
       token: jwtToken,
       user,
     };
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     const error = new Error('Firebase login failed');
     error.status = 401;
     error.error = err.message;
@@ -383,7 +398,7 @@ export const appleLogin = async ({ identityToken, email, fullName }) => {
       onboardingCompleted: !!user.profileCompleted,
     };
   } catch (err) {
-    console.error('Apple login error:', err);
+    logger.error('Apple login error:', err);
     if (err.status) throw err;
     const error = new Error('Apple login failed');
     error.status = 401;
@@ -583,7 +598,7 @@ export const sendPhoneOtp = async ({ phone }) => {
       message: 'OTP sent successfully via Bulk SMS',
     };
   } catch (err) {
-    console.error('OTP send error:', err);
+    logger.error('OTP send error:', err);
     if (err.status) throw err;
     const error = new Error('Failed to send OTP');
     error.status = 500;
@@ -632,7 +647,7 @@ export const verifyPhoneOtp = async ({ phone, code }) => {
       message: 'Phone verified successfully',
     };
   } catch (err) {
-    console.error('Verify OTP error:', err);
+    logger.error('Verify OTP error:', err);
     if (err.status) throw err;
     const error = new Error('OTP verification failed');
     error.status = 500;

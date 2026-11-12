@@ -20,7 +20,4 @@ const DeviceTokenSchema = new mongoose.Schema(
   }
 );
 
-// ensure there is an index for token (unique) and optionally a compound index if desired later
-DeviceTokenSchema.index({ token: 1 }, { unique: true });
-
 export default mongoose.model('DeviceToken', DeviceTokenSchema);

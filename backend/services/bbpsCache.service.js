@@ -14,6 +14,7 @@
 
 import crypto from 'crypto';
 import { getRedisClient } from '../config/redis.js';
+import { logger } from '../utils/logger.js';
 
 const BILL_TTL_SECONDS = Number(process.env.BBPS_BILL_CACHE_TTL) || 300; // 5 minutes
 const BILLER_DETAILS_TTL_SECONDS = 6 * 60 * 60; // 6 hours
@@ -48,7 +49,7 @@ export async function getOrFetchBill(key, loader) {
       ]);
       if (hit) return { result: JSON.parse(hit), cached: true };
     } catch (err) {
-      console.warn('[BBPS Cache] Redis GET fallback:', err.message);
+      logger.warn('[BBPS Cache] Redis GET fallback:', err.message);
       // On error, fall through to KwikAPI
     }
   }
@@ -67,7 +68,7 @@ export async function getOrFetchBill(key, loader) {
           redis.set(key, JSON.stringify(result), 'EX', BILL_TTL_SECONDS),
           new Promise((_, reject) => setTimeout(() => reject(new Error('BBPS cache write timeout')), 500)),
         ]).catch((err) => {
-          console.warn('[BBPS Cache] Redis SET error:', err.message);
+          logger.warn('[BBPS Cache] Redis SET error:', err.message);
         });
       }
 
@@ -95,7 +96,7 @@ export async function bustBillCache(params) {
       new Promise((_, reject) => setTimeout(() => reject(new Error('BBPS cache del timeout')), 500)),
     ]);
   } catch (err) {
-    console.warn('[BBPS Cache] Redis DEL error:', err.message);
+    logger.warn('[BBPS Cache] Redis DEL error:', err.message);
   }
 }
 
@@ -110,7 +111,7 @@ export async function wasBillerDetailsFetchedRecently(opid) {
     ]);
     return exists === 1;
   } catch (err) {
-    console.warn('[BBPS Cache] Redis EXISTS error:', err.message);
+    logger.warn('[BBPS Cache] Redis EXISTS error:', err.message);
     return false;
   }
 }
@@ -125,7 +126,7 @@ export async function markBillerDetailsFetched(opid) {
       new Promise((_, reject) => setTimeout(() => reject(new Error('BBPS cache set timeout')), 500)),
     ]);
   } catch (err) {
-    console.warn('[BBPS Cache] Redis SET error:', err.message);
+    logger.warn('[BBPS Cache] Redis SET error:', err.message);
   }
 }
 

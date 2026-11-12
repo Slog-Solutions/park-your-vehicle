@@ -25,6 +25,7 @@ import { protect } from '../middlewares/auth.js';
 import { captainOnly } from '../middlewares/roles.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import mongoose from 'mongoose';
+import { logger } from '../utils/logger.js';
 
 const router = express.Router();
 
@@ -74,7 +75,7 @@ router.get('/parkingspaces', protect, captainOnly, async (req, res) => {
 
     return res.json({ spaces });
   } catch (err) {
-    console.error('Error fetching captain parkingspaces:', err);
+    logger.error('Error fetching captain parkingspaces:', err);
     return res.status(500).json({ message: 'Server error', error: err.message });
   }
 });
@@ -114,7 +115,7 @@ router.patch('/parkingspaces/:id/status', protect, captainOnly, async (req, res)
     // debug logging to help you trace the failure
     const ownerId = getOwnerId(space);
     const reqUserId = req.user && req.user._id ? String(req.user._id) : null;
-    console.log('[captain/status] action=', action, 'spaceId=', id, 'ownerId=', ownerId, 'reqUser=', reqUserId, 'currentStatus=', space.status);
+    logger.info('[captain/status] action=', action, 'spaceId=', id, 'ownerId=', ownerId, 'reqUser=', reqUserId, 'currentStatus=', space.status);
 
     if (!reqUserId) return res.status(401).json({ message: 'Authenticated user required' });
 
@@ -156,12 +157,12 @@ router.patch('/parkingspaces/:id/status', protect, captainOnly, async (req, res)
     try {
       req.app.get('io')?.emit('parking-space-updated', { id: updated._id, status: updated.status });
     } catch (e) {
-      console.warn('Socket emit failed:', e);
+      logger.warn('Socket emit failed:', e);
     }
 
     return res.json({ message: isApprove ? 'Space submitted' : 'Space rejected', space: updated });
   } catch (err) {
-    console.error('Captain route error (parkingspace status):', err);
+    logger.error('Captain route error (parkingspace status):', err);
     return res.status(500).json({ message: 'Server error', error: err.message });
   }
 });

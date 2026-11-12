@@ -4,6 +4,7 @@ import ParkingSpace from '../models/ParkingSpace.js';
 import Booking from '../models/Booking.js';
 import SystemConfig from '../models/SystemConfig.js';
 import { getAvailabilityForSpaces } from './availabilityService.js';
+import { logger } from '../utils/logger.js';
 
 const toObjectId = (id) => new mongoose.Types.ObjectId(id);
 
@@ -47,7 +48,7 @@ export async function getParkingSpaceInsights({ spaceId, days = 0 }) {
       liveAvailableSpots = Math.max(0, avail.available);
     }
   } catch (e) {
-    console.warn('[parkingInsights] Availability resolution fallback:', e.message);
+    logger.warn('[parkingInsights] Availability resolution fallback:', e.message);
   }
 
   // 3. Time filter (if lookback days specified)

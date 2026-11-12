@@ -8,21 +8,22 @@ import ParkingSpace from '../models/ParkingSpace.js';
 import RevenueConfig from '../models/RevenueConfig.js';
 import { calculateBookingBreakdown, calculateCancellationBreakdown } from '../services/revenue.service.js';
 import seedRevenueConfig from '../scripts/seedRevenueConfig.js';
+import { logger } from '../utils/logger.js';
 
 async function runTest() {
   try {
     await mongoose.connect(process.env.MONGODB_URI || process.env.MONGO_URI);
-    console.log('✅ Connected to MongoDB');
+    logger.info('✅ Connected to MongoDB');
 
     // 1. Ensure seed defaults exist
     await seedRevenueConfig();
-    console.log('✅ RevenueConfig defaults seeded/verified');
+    logger.info('✅ RevenueConfig defaults seeded/verified');
 
     const parking = await ParkingSpace.findOne().lean();
     if (!parking) {
-      console.log('⚠️ No parking space in DB, creating temporary test parking...');
+      logger.info('⚠️ No parking space in DB, creating temporary test parking...');
     } else {
-      console.log('ℹ️ Found parking space:', parking.name || parking._id, 'pricePerHour:', parking.pricePerHour, 'pricing:', parking.pricing);
+      logger.info('ℹ️ Found parking space:', parking.name || parking._id, 'pricePerHour:', parking.pricePerHour, 'pricing:', parking.pricing);
     }
     const testParkingId = parking ? parking._id : new mongoose.Types.ObjectId();
     const testVendorId = parking ? parking.owner : new mongoose.Types.ObjectId();
@@ -40,8 +41,8 @@ async function runTest() {
       isOverdue: false
     });
 
-    console.log('--- 1. Calculated Booking Breakdown ---');
-    console.log(JSON.stringify(breakdown, null, 2));
+    logger.info('--- 1. Calculated Booking Breakdown ---');
+    logger.info(JSON.stringify(breakdown, null, 2));
 
     // Assert baseRate is a positive number calculated from the parking space
     if (typeof breakdown.baseRate !== 'number' || breakdown.baseRate < 0) {
@@ -69,10 +70,10 @@ async function runTest() {
 
     // Test getFinancialBreakdown() on the instance
     const retrievedBreakdown = mockBooking.getFinancialBreakdown();
-    console.log('--- 2. Retrieved Financial Breakdown from mockBooking ---');
-    console.log('vendorNetEarning:', retrievedBreakdown.vendorNetEarning);
-    console.log('platformCommission:', retrievedBreakdown.platformCommission);
-    console.log('customerPaid:', retrievedBreakdown.customerPaid);
+    logger.info('--- 2. Retrieved Financial Breakdown from mockBooking ---');
+    logger.info('vendorNetEarning:', retrievedBreakdown.vendorNetEarning);
+    logger.info('platformCommission:', retrievedBreakdown.platformCommission);
+    logger.info('customerPaid:', retrievedBreakdown.customerPaid);
 
     if (retrievedBreakdown.customerPaid !== breakdown.customerPaid) {
       throw new Error('Retrieved breakdown mismatch');
@@ -85,12 +86,12 @@ async function runTest() {
       cancellationTime: new Date(Date.now() - 3600 * 1000) // 3 hours before start
     });
 
-    console.log('--- 3. Cancellation Breakdown ---');
-    console.log(JSON.stringify(cancelBreakdown, null, 2));
+    logger.info('--- 3. Cancellation Breakdown ---');
+    logger.info(JSON.stringify(cancelBreakdown, null, 2));
 
-    console.log('🎉 ALL PHASE 2 TESTS PASSED SUCCESSFULLY!');
+    logger.info('🎉 ALL PHASE 2 TESTS PASSED SUCCESSFULLY!');
   } catch (err) {
-    console.error('❌ Test failed:', err);
+    logger.error('❌ Test failed:', err);
   } finally {
     await mongoose.disconnect();
     process.exit(0);

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { faker } from '@faker-js/faker';
+import { logger } from '../utils/logger.js';
 
 const BASE_URL = 'http://localhost:5000/api';
 
@@ -24,20 +25,20 @@ async function createUserAndLogin() {
 }
 
 async function runRace() {
-  console.log("🚀 Starting Phase 3: Double-booking concurrency race...");
+  logger.info("🚀 Starting Phase 3: Double-booking concurrency race...");
 
   // 1. Get a parking space
-  console.log("Finding a parking space...");
+  logger.info("Finding a parking space...");
   const searchRes = await axios.get(`${BASE_URL}/parking?latitude=28.7041&longitude=77.1025&radius=5000`);
   if (!searchRes.data.data || searchRes.data.data.length === 0) {
-    console.error("No parking spaces found. Run the seeder first.");
+    logger.error("No parking spaces found. Run the seeder first.");
     return;
   }
   const spaceId = searchRes.data.data[0]._id;
   
   // 2. Prepare 50 concurrent buyers
   const N = 10; // Reduced to 10 for safety/speed on local dev
-  console.log(`Preparing ${N} concurrent buyers...`);
+  logger.info(`Preparing ${N} concurrent buyers...`);
   const tokens = [];
   for (let i = 0; i < N; i++) {
     const t = await createUserAndLogin();
@@ -47,7 +48,7 @@ async function runRace() {
   const startTime = new Date().toISOString();
   const endTime = new Date(Date.now() + 3600000).toISOString();
   
-  console.log(`Firing ${N} simultaneous hold-slot requests for space ${spaceId}...`);
+  logger.info(`Firing ${N} simultaneous hold-slot requests for space ${spaceId}...`);
   
   // 3. Fire hold-slot concurrently
   const holdPromises = tokens.map(token => 
@@ -63,15 +64,15 @@ async function runRace() {
   
   const holdResults = await Promise.all(holdPromises);
   const successfulHolds = holdResults.filter(r => r.success);
-  console.log(`✅ Hold results: ${successfulHolds.length} succeeded, ${N - successfulHolds.length} failed.`);
+  logger.info(`✅ Hold results: ${successfulHolds.length} succeeded, ${N - successfulHolds.length} failed.`);
   
   if (successfulHolds.length === 0) {
-    console.error("All holds failed. Cannot proceed with booking race.");
+    logger.error("All holds failed. Cannot proceed with booking race.");
     return;
   }
   
   // 4. Fire create-booking concurrently for all successful holds
-  console.log(`Firing simultaneous create-booking requests for the successful holds...`);
+  logger.info(`Firing simultaneous create-booking requests for the successful holds...`);
   const bookPromises = successfulHolds.map(hold => 
     axios.post(`${BASE_URL}/booking`, {
       parkingSpace: spaceId,
@@ -89,16 +90,16 @@ async function runRace() {
   const bookResults = await Promise.all(bookPromises);
   const successfulBooks = bookResults.filter(r => r.success);
   
-  console.log(`🏁 Race finished!`);
-  console.log(`Expected successful bookings: 1`);
-  console.log(`Actual successful bookings: ${successfulBooks.length}`);
+  logger.info(`🏁 Race finished!`);
+  logger.info(`Expected successful bookings: 1`);
+  logger.info(`Actual successful bookings: ${successfulBooks.length}`);
   
   if (successfulBooks.length > 1) {
-    console.error(`🚨 FATAL: Double booking occurred! ${successfulBooks.length} clients secured the same slot.`);
+    logger.error(`🚨 FATAL: Double booking occurred! ${successfulBooks.length} clients secured the same slot.`);
   } else if (successfulBooks.length === 1) {
-    console.log(`✅ Passed: Only 1 booking was created. Data integrity held.`);
+    logger.info(`✅ Passed: Only 1 booking was created. Data integrity held.`);
   } else {
-    console.log(`⚠️ All bookings failed or zero created.`);
+    logger.info(`⚠️ All bookings failed or zero created.`);
   }
 }
 

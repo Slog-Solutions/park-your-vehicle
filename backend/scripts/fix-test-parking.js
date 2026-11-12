@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import { logger } from '../utils/logger.js';
 dotenv.config();
 
 mongoose.connect(process.env.MONGODB_URI)
-  .then(() => console.log('Connected to MongoDB'))
-  .catch(err => { console.error('MongoDB connection error:', err); process.exit(1); });
+  .then(() => logger.info('Connected to MongoDB'))
+  .catch(err => { logger.error('MongoDB connection error:', err); process.exit(1); });
 
 const fix = async () => {
   try {
@@ -35,14 +36,14 @@ const fix = async () => {
         p.vehicleSpots = newVS;
         p.availableVehicleSpots = { ...newVS };
         await p.save();
-        console.log(`Fixed "${p.title}" (${p._id}): vehicleSpots →`, JSON.stringify(newVS));
+        logger.info(`Fixed "${p.title}" (${p._id}): vehicleSpots →`, JSON.stringify(newVS));
         fixed++;
       }
     }
 
-    console.log(`\nDone! Fixed ${fixed} parking(s).`);
+    logger.info(`\nDone! Fixed ${fixed} parking(s).`);
   } catch (err) {
-    console.error('Error:', err.message);
+    logger.error('Error:', err.message);
   } finally {
     await mongoose.connection.close();
     process.exit(0);

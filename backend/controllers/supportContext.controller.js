@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import Booking from "../models/Booking.js";
 
 
@@ -140,7 +141,7 @@ export const getSupportContext = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("support context error", error);
+    logger.error("support context error", error);
     return res.status(500).json({
       success: false,
       message: "Failed to fetch support context",

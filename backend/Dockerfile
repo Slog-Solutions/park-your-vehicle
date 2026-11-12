@@ -37,8 +37,9 @@ FROM node:20-alpine AS runner
 
 WORKDIR /app
 
-# wget needed for HEALTHCHECK (alpine has no curl)
-RUN apk add --no-cache wget
+# wget needed for HEALTHCHECK (alpine has no curl); tzdata sets container TZ=Asia/Kolkata
+RUN apk add --no-cache wget tzdata
+ENV TZ=Asia/Kolkata
 
 # Non-root user — security best practice
 RUN addgroup -g 1001 -S nodejs \
@@ -54,6 +55,10 @@ RUN mkdir -p uploads \
 
 USER nodeuser
 
+# Optional Sentry release identifier injected at image build time (or overridden via backend/.env)
+ARG SENTRY_RELEASE=
+ENV SENTRY_RELEASE=${SENTRY_RELEASE}
+
 # Port the app listens on (matches PORT env var, defaults to 5000)
 EXPOSE 5000
 
@@ -67,4 +72,4 @@ HEALTHCHECK \
   --retries=3 \
   CMD wget -qO- http://localhost:5000/health || exit 1
 
-CMD ["node", "index.js"]
+CMD ["node", "--import", "./instrumentation.js", "index.js"]

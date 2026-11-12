@@ -34,6 +34,7 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import SystemConfig from '../models/SystemConfig.js';
+import { logger } from '../utils/logger.js';
 
 dotenv.config();
 
@@ -52,11 +53,11 @@ dotenv.config();
 export async function seedSystemConfig() {
   const exists = await SystemConfig.findOne();
   if (exists) {
-    console.log('  ℹ️  SystemConfig already seeded — no changes.');
+    logger.info('  ℹ️  SystemConfig already seeded — no changes.');
     return 0;
   }
   await SystemConfig.create({});
-  console.log('  ✅ Seeded SystemConfig with schema defaults (globalWalkInReservePercent=10, globalWalkInReserveMinSlots=1).');
+  logger.info('  ✅ Seeded SystemConfig with schema defaults (globalWalkInReservePercent=10, globalWalkInReserveMinSlots=1).');
   return 1;
 }
 
@@ -67,11 +68,11 @@ if (isMain) {
   (async () => {
     try {
       await mongoose.connect(process.env.MONGODB_URI);
-      console.log('🌱 Seeding SystemConfig...');
+      logger.info('🌱 Seeding SystemConfig...');
       const count = await seedSystemConfig();
-      console.log(`🌱 Done. ${count} document(s) inserted.`);
+      logger.info(`🌱 Done. ${count} document(s) inserted.`);
     } catch (err) {
-      console.error('❌ Seed error:', err);
+      logger.error('❌ Seed error:', err);
     } finally {
       await mongoose.connection.close();
     }

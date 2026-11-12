@@ -20,6 +20,7 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import ParkingSpace, { generateParkingId } from '../models/ParkingSpace.js';
+import { logger } from '../utils/logger.js';
 
 dotenv.config();
 
@@ -29,7 +30,7 @@ export async function backfillParkingId() {
     .lean();
 
   if (!pending.length) {
-    console.log('  ℹ️  All parking spaces already have a parkingId — no changes.');
+    logger.info('  ℹ️  All parking spaces already have a parkingId — no changes.');
     return { backfilled: 0 };
   }
 
@@ -63,7 +64,7 @@ export async function backfillParkingId() {
     backfilled++;
   }
 
-  console.log(`  ✅ Backfilled parkingId onto ${backfilled} pre-existing parking space(s).`);
+  logger.info(`  ✅ Backfilled parkingId onto ${backfilled} pre-existing parking space(s).`);
   return { backfilled };
 }
 
@@ -78,7 +79,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       process.exit(0);
     })
     .catch((err) => {
-      console.error('❌ backfillParkingId failed:', err);
+      logger.error('❌ backfillParkingId failed:', err);
       process.exit(1);
     });
 }

@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import { getRedisClient } from "../config/redis.js";
 
 const NOTIFICATION_CHANNEL = "support:notifications";
@@ -7,13 +8,13 @@ export const publishNotification = async (event, payload) => {
     const client = getRedisClient();
     await client.publish(NOTIFICATION_CHANNEL, JSON.stringify({ event, payload, ts: Date.now() }));
   } catch (err) {
-    console.error("[NOTIFICATION] Publish error:", err.message);
+    logger.error("[NOTIFICATION] Publish error:", err.message);
   }
 };
 
 export const processNotificationJob = async (job) => {
   const { name, data } = job;
-  console.log(`[NOTIFICATION] Processing job: ${name}`, data);
+  logger.info(`[NOTIFICATION] Processing job: ${name}`, data);
 
   switch (name) {
     case "new_message":
@@ -38,6 +39,6 @@ export const processNotificationJob = async (job) => {
       await publishNotification("escalate_to_agent", data);
       break;
     default:
-      console.warn("[NOTIFICATION] Unknown job:", name);
+      logger.warn("[NOTIFICATION] Unknown job:", name);
   }
 };

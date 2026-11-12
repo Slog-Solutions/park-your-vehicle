@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import axios from "axios";
 
 const readEnv = (key) => {
@@ -26,7 +27,7 @@ export const getExotelClient = () => {
   const apiToken = readEnv("EXOTEL_API_TOKEN");
 
   if (isPlaceholder(sid) || isPlaceholder(apiKey) || isPlaceholder(apiToken)) {
-    console.warn("Exotel credentials are missing or placeholder values; voice calling disabled");
+    logger.warn("Exotel credentials are missing or placeholder values; voice calling disabled");
     return null;
   }
 

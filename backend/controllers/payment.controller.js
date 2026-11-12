@@ -41,6 +41,7 @@ import {
   refundExpiredCapture,
 } from '../services/refund.service.js';
 import { PAYMENT_WINDOW_MS } from '../config/timings.js';
+import { logger } from '../utils/logger.js';
 
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID;
 
@@ -90,7 +91,7 @@ export const handleWebhook = async (req, res) => {
     });
 
     if (!isValid) {
-      console.log("Invalid webhook signature");
+      logger.info("Invalid webhook signature");
       return res.status(400).send("Invalid signature");
     }
 
@@ -187,7 +188,7 @@ export const handleWebhook = async (req, res) => {
         try {
           await recalculateBookingCharges(lockedBooking, lockedBooking.endTime);
         } catch (e) {
-          console.warn('[webhook] failed to calc financialBreakdown snapshot', e.message);
+          logger.warn('[webhook] failed to calc financialBreakdown snapshot', e.message);
         }
       }
       lockedBooking.set({
@@ -223,13 +224,13 @@ export const handleWebhook = async (req, res) => {
         source: 'webhook'
       });
     } catch (auditErr) {
-      console.warn("Failed to log payment captured audit", auditErr);
+      logger.warn("Failed to log payment captured audit", auditErr);
     }
   } catch (err) {
     if (err.message === "Parking full during webhook" || err.message === "Parking not found") {
       return res.status(200).json({ received: true });
     }
-    console.error("Webhook processing error:", err);
+    logger.error("Webhook processing error:", err);
     return res.status(500).send("Webhook error");
   }
 
@@ -274,13 +275,13 @@ if (type === "fine") {
         booking.secondOtpLocked = false;
       }
 
-      console.log("[payment-webhook] sending walkin checkout otp", {
+      logger.info("[payment-webhook] sending walkin checkout otp", {
         bookingId: booking._id.toString(),
         hasContactNumber: Boolean(booking.contactNumber),
       });
       // Scrubbed: OTP never logged to console
       const smsSent = await sendBulkSms(booking.contactNumber, booking.secondOtp);
-      console.log("[payment-webhook] walkin checkout otp sms result", {
+      logger.info("[payment-webhook] walkin checkout otp sms result", {
         bookingId: booking._id.toString(),
         sent: Boolean(smsSent),
       });
@@ -301,13 +302,13 @@ if (booking.coupon?.couponId) {
   const coupon = await Coupon.findById(booking.coupon.couponId);
 
   if (!coupon) {
-    console.warn("Coupon not found in webhook");
+    logger.warn("Coupon not found in webhook");
   } else {
     const vehicleNumber = booking.coupon.vehicleNumber;
 
     // 🚫 prevent reuse
     if (coupon.isUsedByVehicle(vehicleNumber)) {
-      console.warn("Coupon already used for vehicle:", vehicleNumber);
+      logger.warn("Coupon already used for vehicle:", vehicleNumber);
     } else {
       // ✅ mark used
       await markCouponUsed(
@@ -316,7 +317,7 @@ if (booking.coupon?.couponId) {
         vehicleNumber
       );
 
-      console.log("✅ Coupon marked used via QR:", coupon.code);
+      logger.info("✅ Coupon marked used via QR:", coupon.code);
     }
   }
 }
@@ -351,7 +352,7 @@ if (booking.coupon?.couponId) {
           invoiceUrl
         });
       } catch (invErr) {
-        console.error("[webhook] async invoice generation failed:", invErr);
+        logger.error("[webhook] async invoice generation failed:", invErr);
       }
     });
   }
@@ -380,7 +381,7 @@ if (global.io) {
     }
 
   } catch (err) {
-    console.warn("Socket emit error:", err);
+    logger.warn("Socket emit error:", err);
   }
 }
 }
@@ -394,7 +395,7 @@ if (event.event === "refund.processed" || event.event === "refund.failed") {
   const refundId = refund.id;
   const status = refund.status; // processed / failed
 
-  console.log("🔔 Refund webhook received:", {
+  logger.info("🔔 Refund webhook received:", {
     paymentId,
     refundId,
     status
@@ -403,7 +404,7 @@ if (event.event === "refund.processed" || event.event === "refund.failed") {
   const booking = await Booking.findOne({ paymentId });
 
   if (!booking) {
-    console.log("⚠️ Booking not found for refund");
+    logger.info("⚠️ Booking not found for refund");
     return res.status(200).json({ received: true });
   }
 
@@ -442,14 +443,14 @@ if (event.event === "refund.processed" || event.event === "refund.failed") {
 
   await booking.save();
 
-  console.log("✅ Refund status updated in DB:", booking._id);
+  logger.info("✅ Refund status updated in DB:", booking._id);
 }
 
     res.status(200).json({ received: true });
 
   } catch (err) {
 
-    console.error("Webhook error:", err);
+    logger.error("Webhook error:", err);
 
     res.status(500).send("Webhook error");
 
@@ -460,7 +461,7 @@ export const createQr = async (req, res) => {
   try {
 
     const { bookingId, endTime } = req.body;
-    console.log("booking id : ",bookingId)
+    logger.info("booking id : ",bookingId)
 
     const booking = await Booking.findById(bookingId);
 
@@ -506,7 +507,7 @@ export const createQr = async (req, res) => {
       try {
         await recalculateBookingCharges(booking, actualEndTime);
       } catch (err) {
-        console.warn('create-qr: failed to recalc with endTime', err);
+        logger.warn('create-qr: failed to recalc with endTime', err);
       }
     }
 
@@ -539,7 +540,7 @@ export const createQr = async (req, res) => {
       qrImage = qr.image_url;
       paymentUrl = qr.image_url;
     } catch (razorpayErr) {
-      console.warn("Razorpay UPI QR Code API failed/not-enabled, trying Razorpay Payment Link fallback:", razorpayErr.message);
+      logger.warn("Razorpay UPI QR Code API failed/not-enabled, trying Razorpay Payment Link fallback:", razorpayErr.message);
       try {
         const paymentLink = await razorpay.paymentLink.create({
           amount: amountPaise,
@@ -566,9 +567,9 @@ export const createQr = async (req, res) => {
         qrId = paymentLink.id;
         qrImage = await QRCode.toDataURL(paymentLink.short_url);
         paymentUrl = paymentLink.short_url;
-        console.log("Successfully generated QR Code from Razorpay Payment Link:", paymentLink.short_url);
+        logger.info("Successfully generated QR Code from Razorpay Payment Link:", paymentLink.short_url);
       } catch (linkErr) {
-        console.error("Razorpay Payment Link creation also failed (likely invalid credentials):", linkErr.message);
+        logger.error("Razorpay Payment Link creation also failed (likely invalid credentials):", linkErr.message);
         const upiUrl = `upi://pay?pa=slogsolutions@okaxis&pn=SLOG%2520SOLUTIONS&am=${booking.totalPrice}&cu=INR&tn=ParkingBooking_${booking._id.toString().slice(-6)}`;
         qrId = `local_${booking._id.toString().slice(-6)}`;
         qrImage = await QRCode.toDataURL(upiUrl);
@@ -590,7 +591,7 @@ export const createQr = async (req, res) => {
 
   } catch (err) {
 
-    console.error("QR creation error", err);
+    logger.error("QR creation error", err);
 
     res.status(500).json({
       success: false,
@@ -722,7 +723,7 @@ export const initiatePayment = async (req, res) => {
       bookingId,
     });
   } catch (err) {
-    console.error('[initiate-payment] error', err);
+    logger.error('[initiate-payment] error', err);
     return res.status(500).json({ success: false, message: 'Failed to create order', error: err.message || err });
   }
 };
@@ -731,7 +732,7 @@ export const verifyPayment = async (req, res) => {
   try {
     const { bookingId, razorpay_order_id, razorpay_payment_id, razorpay_signature, extend, fine, endTime } = req.body;
     const { couponId, discount, vehicleNumber } = req.body;
-    console.log("vehicle number : ", vehicleNumber)
+    logger.info("vehicle number : ", vehicleNumber)
     if (!bookingId || !razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
       return res.status(400).json({ success: false, message: 'Missing required verification fields' });
     }
@@ -744,7 +745,7 @@ export const verifyPayment = async (req, res) => {
     });
 
     if (!isValidSignature) {
-      console.warn('[verify-payment] signature mismatch', { razorpay_order_id, razorpay_payment_id });
+      logger.warn('[verify-payment] signature mismatch', { razorpay_order_id, razorpay_payment_id });
       return res.status(400).json({ success: false, message: 'Invalid payment signature' });
     }
 
@@ -762,12 +763,12 @@ export const verifyPayment = async (req, res) => {
         razorpayTransactionId: payment.acquirer_data?.rrn || payment.acquirer_data?.transaction_id || null,
       };
     } catch (errFetch) {
-      console.warn('[verify-payment] payment fetch failed', errFetch);
+      logger.warn('[verify-payment] payment fetch failed', errFetch);
       try {
         const order = await razorpay.orders.fetch(razorpay_order_id);
         paidPaise = Number(order.amount);
       } catch (errOrder) {
-        console.error('[verify-payment] order fetch fallback failed', errOrder);
+        logger.error('[verify-payment] order fetch fallback failed', errOrder);
       }
     }
 
@@ -841,7 +842,7 @@ export const verifyPayment = async (req, res) => {
         try {
           await recalculateBookingCharges(lockedBooking, lockedBooking.endTime);
         } catch (e) {
-          console.warn('[verifyPayment] failed to calc financialBreakdown snapshot', e.message);
+          logger.warn('[verifyPayment] failed to calc financialBreakdown snapshot', e.message);
         }
       }
       lockedBooking.set({
@@ -889,12 +890,12 @@ export const verifyPayment = async (req, res) => {
         if (!booking.secondOtp) {
           booking.secondOtp = generateSecureOtp(6);
         }
-        console.log("[verify-payment] sending walkin checkout otp", {
+        logger.info("[verify-payment] sending walkin checkout otp", {
           bookingId: booking._id.toString(),
           hasContactNumber: Boolean(booking.contactNumber),
         });
         const smsSent = await sendBulkSms(booking.contactNumber, booking.secondOtp);
-        console.log("[verify-payment] walkin checkout otp sms result", {
+        logger.info("[verify-payment] walkin checkout otp sms result", {
           bookingId: booking._id.toString(),
           sent: Boolean(smsSent),
         });
@@ -996,7 +997,7 @@ if (!booking.invoiceGenerated) {
        invoiceUrl
      });
    } catch (invErr) {
-     console.error("[verify-payment] async invoice generation failed:", invErr);
+     logger.error("[verify-payment] async invoice generation failed:", invErr);
    }
  });
 }
@@ -1035,7 +1036,7 @@ await sendNotificationToUser(
         }
       }
     } catch (emitErr) {
-      console.warn('[verify-payment] socket emit error', emitErr);
+      logger.warn('[verify-payment] socket emit error', emitErr);
     }
 
     return res.status(200).json({
@@ -1048,7 +1049,7 @@ await sendNotificationToUser(
       otp: generatedOtp ? { otp: generatedOtp, expiresAt: booking.secondOtpExpires } : null,
     });
   } catch (err) {
-    console.error('[verify-payment] error', err);
+    logger.error('[verify-payment] error', err);
     return res.status(500).json({ success: false, message: 'Payment verification failed', error: err.message || err });
   }
 };
@@ -1061,8 +1062,8 @@ export const cashPayment = async (req, res) => {
 
     const booking = await Booking.findById(bookingId);
 
-    console.log("Booking payment status:", booking?.paymentStatus);
-    console.log("Booking ID:", bookingId);
+    logger.info("Booking payment status:", booking?.paymentStatus);
+    logger.info("Booking ID:", bookingId);
 
     let actualEndTime = endTime ? new Date(endTime) : null;
     if (booking?.bookingType === 'walkin' && booking?.paymentMode === 'pay_out' && !actualEndTime) {
@@ -1111,7 +1112,7 @@ export const cashPayment = async (req, res) => {
       try {
         await recalculateBookingCharges(booking, actualEndTime || booking.endTime);
       } catch (err) {
-        console.warn('cash-payment: failed to recalc charges', err);
+        logger.warn('cash-payment: failed to recalc charges', err);
       }
     }
 
@@ -1133,12 +1134,12 @@ export const cashPayment = async (req, res) => {
         if (!booking.secondOtp) {
           booking.secondOtp = generateSecureOtp(6);
         }
-        console.log("[cash-payment] sending walkin checkout otp", {
+        logger.info("[cash-payment] sending walkin checkout otp", {
           bookingId: booking._id.toString(),
           hasContactNumber: Boolean(booking.contactNumber),
         });
         const smsSent = await sendBulkSms(booking.contactNumber, booking.secondOtp);
-        console.log("[cash-payment] walkin checkout otp sms result", {
+        logger.info("[cash-payment] walkin checkout otp sms result", {
           bookingId: booking._id.toString(),
           sent: Boolean(smsSent),
         });
@@ -1175,7 +1176,7 @@ export const cashPayment = async (req, res) => {
             availableSpots,
           });
         } catch (socketErr) {
-          console.warn("Socket emit error:", socketErr);
+          logger.warn("Socket emit error:", socketErr);
         }
       }
 
@@ -1205,7 +1206,7 @@ export const cashPayment = async (req, res) => {
               invoiceUrl,
             });
           } catch (invoiceErr) {
-            console.warn("cash-payment: background invoice failed", invoiceErr);
+            logger.warn("cash-payment: background invoice failed", invoiceErr);
           }
         });
       }
@@ -1279,7 +1280,7 @@ export const cashPayment = async (req, res) => {
           availableSpots: currentAvailable,
         });
       } catch (socketErr) {
-        console.warn("Socket emit error:", socketErr);
+        logger.warn("Socket emit error:", socketErr);
       }
     }
 
@@ -1292,7 +1293,7 @@ export const cashPayment = async (req, res) => {
 
   } catch (err) {
 
-    console.error("cash-payment error:", err);
+    logger.error("cash-payment error:", err);
 
     return res.status(500).json({
       success: false,
@@ -1458,7 +1459,7 @@ export const getPaymentDetails = async (req, res) => {
     });
 
   } catch (err) {
-    console.error("payment details error", err);
+    logger.error("payment details error", err);
     res.status(500).json({ message: "Failed to fetch payment data" });
   }
 };
@@ -1517,7 +1518,7 @@ export const createBuyerQr = async (req, res) => {
       qrImage = qr.image_url;
       paymentUrl = qr.image_url;
     } catch (razorpayErr) {
-      console.warn("Razorpay UPI QR Code API failed/not-enabled, trying Razorpay Payment Link fallback (buyer):", razorpayErr.message);
+      logger.warn("Razorpay UPI QR Code API failed/not-enabled, trying Razorpay Payment Link fallback (buyer):", razorpayErr.message);
       try {
         const paymentLink = await razorpay.paymentLink.create({
           amount: amountPaise,
@@ -1545,7 +1546,7 @@ export const createBuyerQr = async (req, res) => {
         qrImage = await QRCode.toDataURL(paymentLink.short_url);
         paymentUrl = paymentLink.short_url;
       } catch (linkErr) {
-        console.error("Razorpay Payment Link creation failed (buyer):", linkErr.message);
+        logger.error("Razorpay Payment Link creation failed (buyer):", linkErr.message);
         const upiUrl = `upi://pay?pa=slogsolutions@okaxis&pn=SLOG%2520SOLUTIONS&am=${(amountPaise / 100).toFixed(2)}&cu=INR&tn=ParkingBooking_${booking._id.toString().slice(-6)}`;
         qrId = `local_${booking._id.toString().slice(-6)}`;
         qrImage = await QRCode.toDataURL(upiUrl);
@@ -1567,7 +1568,7 @@ export const createBuyerQr = async (req, res) => {
 
   } catch (err) {
 
-    console.error("QR creation error", err);
+    logger.error("QR creation error", err);
 
     res.status(500).json({
       success: false,
@@ -1580,12 +1581,12 @@ export const createBuyerQr = async (req, res) => {
 
 export const createFineQr = async (req, res) => {
   try {
-    console.log("🔥 API HIT /create-fine-qr");
+    logger.info("🔥 API HIT /create-fine-qr");
 
     const { bookingId, fineAmount } = req.body;
 
-    console.log("📌 bookingId:", bookingId);
-    console.log("📌 fineAmount (raw):", fineAmount);
+    logger.info("📌 bookingId:", bookingId);
+    logger.info("📌 fineAmount (raw):", fineAmount);
 
     // ✅ Validate bookingId
     if (!bookingId) {
@@ -1597,7 +1598,7 @@ export const createFineQr = async (req, res) => {
 
     // ✅ Convert amount safely
     const amount = Number(fineAmount);
-    console.log("📌 fineAmount (number):", amount);
+    logger.info("📌 fineAmount (number):", amount);
 
     if (isNaN(amount) || amount <= 0) {
       return res.status(400).json({
@@ -1609,7 +1610,7 @@ export const createFineQr = async (req, res) => {
     // ✅ Find booking
     const booking = await Booking.findById(bookingId);
 
-    console.log("📌 booking found:", booking ? "YES" : "NO");
+    logger.info("📌 booking found:", booking ? "YES" : "NO");
 
     if (!booking) {
       return res.status(404).json({
@@ -1618,7 +1619,7 @@ export const createFineQr = async (req, res) => {
       });
     }
 
-    console.log("📌 booking status:", booking.status);
+    logger.info("📌 booking status:", booking.status);
 
     // ✅ Check overdue
     if (booking.status !== "overdue") {
@@ -1638,7 +1639,7 @@ export const createFineQr = async (req, res) => {
 
     // ✅ Convert to paise
     const amountPaise = Math.round(amount * 100);
-    console.log("📌 amountPaise:", amountPaise);
+    logger.info("📌 amountPaise:", amountPaise);
 
     const closeBy = Math.floor(Date.now() / 1000) + 10 * 60;
 
@@ -1660,14 +1661,14 @@ export const createFineQr = async (req, res) => {
           type: "fine"
         }
       });
-      console.log("✅ QR created:", qr.id);
+      logger.info("✅ QR created:", qr.id);
       qrId = qr.id;
       qrImage = qr.image_url;
       paymentUrl = qr.image_url;
       booking.fineQrId = qr.id;
       await booking.save();
     } catch (razorpayErr) {
-      console.warn("Razorpay fine QR Code API failed/not-enabled, trying Razorpay Payment Link fallback:", razorpayErr.message);
+      logger.warn("Razorpay fine QR Code API failed/not-enabled, trying Razorpay Payment Link fallback:", razorpayErr.message);
       try {
         const paymentLink = await razorpay.paymentLink.create({
           amount: amountPaise,
@@ -1697,7 +1698,7 @@ export const createFineQr = async (req, res) => {
         booking.fineQrId = qrId;
         await booking.save();
       } catch (linkErr) {
-        console.error("Razorpay fine Payment Link creation failed (likely invalid credentials):", linkErr.message);
+        logger.error("Razorpay fine Payment Link creation failed (likely invalid credentials):", linkErr.message);
         const upiUrl = `upi://pay?pa=slogsolutions@okaxis&pn=SLOG%2520SOLUTIONS&am=${amount}&cu=INR&tn=ParkingFine_${booking._id.toString().slice(-6)}`;
         qrId = `local_fine_${booking._id.toString().slice(-6)}`;
         qrImage = await QRCode.toDataURL(upiUrl);
@@ -1717,9 +1718,9 @@ export const createFineQr = async (req, res) => {
     });
 
   } catch (err) {
-    console.error("❌ FULL ERROR:", err);
-    console.error("❌ ERROR MESSAGE:", err.message);
-    console.error("❌ STACK:", err.stack);
+    logger.error("❌ FULL ERROR:", err);
+    logger.error("❌ ERROR MESSAGE:", err.message);
+    logger.error("❌ STACK:", err.stack);
 
     return res.status(500).json({
       success: false,
@@ -1806,7 +1807,7 @@ export const chargeFee = async (req, res) => {
       },
     });
   } catch (err) {
-    console.error("charge-fee error:", err);
+    logger.error("charge-fee error:", err);
     return res.status(500).json({
       success: false,
       message: "Server error",
@@ -1862,7 +1863,7 @@ export const previewFee = async (req, res) => {
       },
     });
   } catch (err) {
-    console.error("preview-fee error:", err);
+    logger.error("preview-fee error:", err);
     return res.status(500).json({ success: false, message: "Server error" });
   }
 };
@@ -1879,11 +1880,11 @@ const timed = (label, promise) => {
   const start = Date.now();
   return Promise.resolve(promise).then(
     (result) => {
-      console.log(`[getAdminPayments] ${label}: ${Date.now() - start}ms`);
+      logger.info(`[getAdminPayments] ${label}: ${Date.now() - start}ms`);
       return result;
     },
     (err) => {
-      console.log(`[getAdminPayments] ${label}: FAILED after ${Date.now() - start}ms — ${err.message}`);
+      logger.info(`[getAdminPayments] ${label}: FAILED after ${Date.now() - start}ms — ${err.message}`);
       throw err;
     }
   );
@@ -2249,7 +2250,7 @@ export const getAdminPayments = async (req, res) => {
         : Promise.resolve(null)
     ]);
 
-    console.log(`[getAdminPayments] TOTAL wall time: ${Date.now() - requestStart}ms`);
+    logger.info(`[getAdminPayments] TOTAL wall time: ${Date.now() - requestStart}ms`);
 
     const payments = combined?.payments || [];
     const total = combined?.totalCount?.[0]?.count || 0;
@@ -2307,7 +2308,7 @@ export const getAdminPayments = async (req, res) => {
     });
 
   } catch (err) {
-    console.error("Admin payment error:", err);
+    logger.error("Admin payment error:", err);
     res.status(500).json({
       success: false,
       message: "Failed to fetch admin payments"
@@ -2344,7 +2345,7 @@ export const getAdminCaptains = async (req, res) => {
     });
 
   } catch (err) {
-    console.error("Captain fetch error:", err);
+    logger.error("Captain fetch error:", err);
     res.status(500).json({
       success: false,
       message: "Failed to fetch captains"
@@ -2421,7 +2422,7 @@ if(!booking.invoiceUrl){
 
 }catch(err){
 
-console.error("invoice fetch error",err);
+logger.error("invoice fetch error",err);
 
 return res.status(500).json({
  success:false,

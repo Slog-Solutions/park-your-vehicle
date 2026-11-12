@@ -36,6 +36,7 @@ import {
   generateOrderId,
   ALLOWED_SERVICES,
 } from '../services/bbps.service.js';
+import { logger } from '../utils/logger.js';
 import {
   billCacheKey,
   getOrFetchBill,
@@ -55,7 +56,7 @@ export async function getCategories(req, res) {
       .lean();
     return res.json({ success: true, total: categories.length, categories });
   } catch (err) {
-    console.error('[BBPS] getCategories error:', err);
+    logger.error('[BBPS] getCategories error:', err);
     return res.status(500).json({ success: false, message: 'Failed to fetch categories' });
   }
 }
@@ -75,7 +76,7 @@ export async function getBillersByService(req, res) {
       .lean();
     return res.json({ success: true, service: matched, total: billers.length, billers });
   } catch (err) {
-    console.error('[BBPS] getBillersByService error:', err);
+    logger.error('[BBPS] getBillersByService error:', err);
     return res.status(500).json({ success: false, message: 'Failed to fetch billers' });
   }
 }
@@ -94,7 +95,7 @@ export async function getBillerById(req, res) {
       (!biller.parameters?.length && !(await wasBillerDetailsFetchedRecently(req.params.opid)));
 
     if (needsFetch) {
-      console.log(`[BBPS] On-demand fetch for opid ${req.params.opid}`);
+      logger.info(`[BBPS] On-demand fetch for opid ${req.params.opid}`);
       const updated = await fetchAndCacheBillerDetails(req.params.opid);
       if (updated) {
         biller = updated;
@@ -104,7 +105,7 @@ export async function getBillerById(req, res) {
 
     return res.json({ success: true, biller });
   } catch (err) {
-    console.error('[BBPS] getBillerById error:', err);
+    logger.error('[BBPS] getBillerById error:', err);
     return res.status(500).json({ success: false, message: 'Failed to fetch biller' });
   }
 }
@@ -149,7 +150,7 @@ export async function billFetch(req, res) {
         ...optParams,
       });
     });
-    console.log(`[BBPS] bill-fetch cache ${cached ? 'HIT' : 'MISS'} for opid ${opid}`);
+    logger.info(`[BBPS] bill-fetch cache ${cached ? 'HIT' : 'MISS'} for opid ${opid}`);
 
     if (result?.status !== 'SUCCESS') {
       return res.status(400).json({
@@ -177,7 +178,7 @@ export async function billFetch(req, res) {
       ref_id: result.ref_id,
     });
   } catch (err) {
-    console.error('[BBPS] billFetch error:', err);
+    logger.error('[BBPS] billFetch error:', err);
     return res.status(500).json({ success: false, message: 'Bill fetch failed', error: err.message });
   }
 }
@@ -270,7 +271,7 @@ export async function initiatePayment(req, res) {
       service_type: biller.service_type,
     });
   } catch (err) {
-    console.error('[BBPS] initiatePayment error:', err.message, err.stack);
+    logger.error('[BBPS] initiatePayment error:', err.message, err.stack);
     return res.status(500).json({ success: false, message: 'Failed to create payment order', error: err.message });
   }
 }
@@ -340,7 +341,7 @@ export async function verifyAndPay(req, res) {
       amount: txn.amount,
     });
   } catch (err) {
-    console.error('[BBPS] verifyAndPay error:', err);
+    logger.error('[BBPS] verifyAndPay error:', err);
     return res.status(500).json({ success: false, message: 'Payment processing failed', error: err.message });
   }
 }
@@ -437,7 +438,7 @@ export async function createQr(req, res) {
       service_type: biller.service_type,
     });
   } catch (err) {
-    console.error('[BBPS] createQr error:', err.message, err.stack);
+    logger.error('[BBPS] createQr error:', err.message, err.stack);
     return res.status(500).json({ success: false, message: 'QR creation failed', error: err.message });
   }
 }
@@ -459,7 +460,7 @@ export async function bbpsWebhook(req, res) {
       .digest('hex');
 
     if (!timingSafeMatch(signature, expectedSignature)) {
-      console.warn('[BBPS Webhook] Invalid signature');
+      logger.warn('[BBPS Webhook] Invalid signature');
       return res.status(400).send('Invalid signature');
     }
 
@@ -468,11 +469,11 @@ export async function bbpsWebhook(req, res) {
     // (b) only then parse/validate the payload shape with Zod.
     const validationResult = webhookBodySchema.safeParse(event);
     if (!validationResult.success) {
-      console.warn('[BBPS Webhook] Invalid webhook payload structure');
+      logger.warn('[BBPS Webhook] Invalid webhook payload structure');
       return res.status(400).json({ success: false, error: 'Invalid webhook payload structure' });
     }
 
-    console.log('[BBPS Webhook] Event received:', event.event);
+    logger.info('[BBPS Webhook] Event received:', event.event);
 
     // Only handle payment.captured for QR payments
     if (event.event !== 'payment.captured') {
@@ -493,13 +494,13 @@ export async function bbpsWebhook(req, res) {
 
     const txn = await BbpsTransaction.findOne({ order_id: bbps_order_id });
     if (!txn) {
-      console.warn('[BBPS Webhook] Transaction not found:', bbps_order_id);
+      logger.warn('[BBPS Webhook] Transaction not found:', bbps_order_id);
       return res.status(200).json({ received: true });
     }
 
     // Prevent duplicate processing
     if (txn.gateway_status === 'PAYMENT_SUCCESS') {
-      console.log('[BBPS Webhook] Already processed:', bbps_order_id);
+      logger.info('[BBPS Webhook] Already processed:', bbps_order_id);
       return res.status(200).json({ received: true });
     }
 
@@ -512,14 +513,14 @@ export async function bbpsWebhook(req, res) {
       }
     );
 
-    console.log('[BBPS Webhook] QR payment captured for order:', bbps_order_id);
+    logger.info('[BBPS Webhook] QR payment captured for order:', bbps_order_id);
 
     // Trigger KwikAPI bill payment
     await _triggerKwikPayment(txn);
 
     return res.status(200).json({ received: true });
   } catch (err) {
-    console.error('[BBPS Webhook] Error:', err);
+    logger.error('[BBPS Webhook] Error:', err);
     return res.status(200).json({ received: true }); // always 200 to Razorpay
   }
 }
@@ -626,10 +627,10 @@ function _emitSocket(order_id, data) {
     const io = global.io;
     if (io) {
       io.to(`bbps-order:${order_id}`).emit('bbps-payment-update', data);
-      console.log('[BBPS Socket] Emitted bbps-payment-update for:', order_id);
+      logger.info('[BBPS Socket] Emitted bbps-payment-update for:', order_id);
     }
   } catch (e) {
-    console.error('[BBPS Socket] Emit error:', e.message);
+    logger.error('[BBPS Socket] Emit error:', e.message);
   }
 }
 
@@ -659,7 +660,7 @@ export async function getTransactionStatus(req, res) {
         }
         await BbpsTransaction.findOneAndUpdate({ order_id }, { last_polled_at: new Date(), $inc: { poll_count: 1 } });
       } catch (pollErr) {
-        console.error('[BBPS] poll error:', pollErr.message);
+        logger.error('[BBPS] poll error:', pollErr.message);
       }
     }
 
@@ -678,7 +679,7 @@ export async function getTransactionStatus(req, res) {
       createdAt: txn.createdAt,
     });
   } catch (err) {
-    console.error('[BBPS] getTransactionStatus error:', err);
+    logger.error('[BBPS] getTransactionStatus error:', err);
     return res.status(500).json({ success: false, message: 'Failed to fetch status' });
   }
 }
@@ -712,7 +713,7 @@ export async function getMyTransactions(req, res) {
 
     return res.json({ success: true, total, page, pages: Math.ceil(total / limit), transactions: txns });
   } catch (err) {
-    console.error('[BBPS] getMyTransactions error:', err.message, err.stack);
+    logger.error('[BBPS] getMyTransactions error:', err.message, err.stack);
     return res.status(500).json({ success: false, message: 'Failed to fetch transactions' });
   }
 }
@@ -847,7 +848,7 @@ export async function createBbpsQR(req, res) {
       expires_in_minutes: 10,
     });
   } catch (err) {
-    console.error('[BBPS] createBbpsQR error:', err.message, err.stack);
+    logger.error('[BBPS] createBbpsQR error:', err.message, err.stack);
     return res.status(500).json({ success: false, message: 'QR creation failed', error: err.message });
   }
 }
