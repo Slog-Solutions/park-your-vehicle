@@ -48,7 +48,7 @@ export default function Login() {
       navigate("/super-admin", { replace: true });
     } else if (user.isPolice) {
       navigate("/police", { replace: true });
-    } else if (user.isAdmin) {
+    } else if (user.isAdmin || (user as any).role === 'admin') {
       navigate("/admin", { replace: true });
     } else {
       navigate("/", { replace: true });
@@ -73,7 +73,7 @@ export default function Login() {
         navigate("/super-admin", { replace: true });
       } else if (loggedInUser?.isPolice) {
         navigate("/police", { replace: true });
-      } else if (loggedInUser?.isAdmin) {
+      } else if (loggedInUser?.isAdmin || loggedInUser?.role === 'admin') {
         navigate("/admin", { replace: true });
       } else {
         navigate('/', { replace: true });
@@ -105,7 +105,19 @@ export default function Login() {
       if (!rememberMe) localStorage.removeItem('rememberedEmail');
 
       toast.success('Google login successful!');
-      navigate('/', { replace: true });
+      const stored = (() => {
+        try { return JSON.parse(localStorage.getItem('user') || '{}'); }
+        catch { return {}; }
+      })();
+      if (stored?.isSuperAdmin) {
+        navigate("/super-admin", { replace: true });
+      } else if (stored?.isPolice) {
+        navigate("/police", { replace: true });
+      } else if (stored?.isAdmin || stored?.role === 'admin') {
+        navigate("/admin", { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
 
     } catch (error: any) {
       toast.error(error?.message || 'Google login failed');

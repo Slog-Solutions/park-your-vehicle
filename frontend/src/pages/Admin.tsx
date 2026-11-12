@@ -1,5 +1,7 @@
 // src/pages/Admin.tsx
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import api from "../utils/api";
 import Notification from "./Notification";
 import CouponPage from "./superadmin/Coupon";
@@ -25,11 +27,21 @@ const [disableDuration, setDisableDuration] = useState("");
 
 
 
-  const currentUser = (() => {
+  const { user, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
+
+  const currentUser = user || (() => {
     try { return JSON.parse(localStorage.getItem("user") || "{}"); }
     catch { return {}; }
   })();
   const isSuperAdmin = Boolean(currentUser?.isSuperAdmin);
+  const isAdmin = Boolean(currentUser?.isAdmin || (currentUser as any)?.role === "admin" || isSuperAdmin);
+
+  useEffect(() => {
+    if (!authLoading && (!currentUser || !isAdmin)) {
+      navigate("/", { replace: true });
+    }
+  }, [authLoading, currentUser, isAdmin, navigate]);
 
   const superAdminOnlyTabs = ["banners", "partnershipbanners", "statepricing", "action", "makecaptain", "paymentdetail", "partners"];
   const visibleSidebarItems = sidebarItems.filter((item) => {
@@ -1606,15 +1618,20 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
         )}
 
 
-                    <Pagination
-  page={page}
-  totalPages={totalPages}
-  setPage={setPage}
-/>
+                    {/* Pagination UI - Only shown for users, captains, bookings, and parking spaces */}
+        {["users", "captains", "bookings", "parkingspaces"].includes(tab) && (
+          <div className="mt-6 flex flex-col items-center gap-2">
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              setPage={setPage}
+            />
 
-<p className="text-gray-600">
-  Page {page} of {totalPages}
-</p>
+            <p className="text-gray-600 text-sm">
+              Page {page} of {totalPages}
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

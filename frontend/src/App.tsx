@@ -142,6 +142,16 @@ function HomeOrFront() {
     return <Navigate to="/ccdashboard" replace />;
   }
 
+  // Super Admin should always be redirected to /super-admin
+  if ((user as any)?.isSuperAdmin) {
+    return <Navigate to="/super-admin" replace />;
+  }
+
+  // Admin users should always be redirected to /admin
+  if ((user as any)?.isAdmin || (user as any)?.role === 'admin' || role === 'admin') {
+    return <Navigate to="/admin" replace />;
+  }
+
   if (role === 'seller') {
     return (
       <Suspense fallback={<PageLoader />}>

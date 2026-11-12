@@ -42,7 +42,7 @@ export default function RequireAuth({ children, role }: RequireAuthProps) {
   // check role logic
   const allowed =
     (role === "captain" && (user.isCaptain || ctxRole === "captain")) ||
-    (role === "admin" && (user.isAdmin || ctxRole === "admin")) ||
+    (role === "admin" && (user.isAdmin || user.role === "admin" || user.isSuperAdmin || ctxRole === "admin")) ||
     (role === "superadmin" && user.isSuperAdmin) || // for super admin
     (role === "police" && user.isPolice) ||
     (role === "buyer" && ctxRole === "buyer") ||
