@@ -15,6 +15,7 @@ import SystemConfig from "../models/SystemConfig.js";
 import axios from "axios";
 import { calculateCancellationBreakdown } from "./revenue.service.js";
 import { applyRefundToBooking } from "../helpers/applyRefund.helper.js";
+import { logger } from '../utils/logger.js';
 
 const hashSecret = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 
@@ -106,7 +107,7 @@ export const sendPushNotification = async (body) => {
 export const saveFcmToken = async (body, ip) => {
   const { fcmToken, userId, deviceInfo } = body || {};
 
-  console.log('[save-token-basic] payload:', {
+  logger.info('[save-token-basic] payload:', {
     hasFcmToken: !!fcmToken,
     userId: userId ?? null,
     deviceInfo,
@@ -146,7 +147,7 @@ export const saveFcmToken = async (body, ip) => {
 export const saveAndroidDeviceToken = async (body, ip) => {
   const { fcmToken, deviceInfo } = body || {};
 
-  console.log('[android-basic-save] payload:', {
+  logger.info('[android-basic-save] payload:', {
     hasFcmToken: !!fcmToken,
     deviceInfo,
     ip,
@@ -185,7 +186,7 @@ export const debugDeviceTokens = async (query) => {
 };
 
 export const executeSeeder = async () => {
-  console.log("Seeding started...");
+  logger.info("Seeding started...");
   await seeder();
   return { message: "Seeded Successfully" };
 };
@@ -326,7 +327,7 @@ export const getLocationsStats = async () => {
     { $sort: { state: 1 } }
   ]);
 
-  console.log('Locations:', locations);
+  logger.info('Locations:', locations);
   return { locations };
 };
 
@@ -524,7 +525,7 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
     }
   } catch (err) {
     refundError = err?.response?.data || err.message;
-    console.error("[Admin Refund] razorpay error (refund still recorded as pending):", refundError);
+    logger.error("[Admin Refund] razorpay error (refund still recorded as pending):", refundError);
   }
 
   applyRefundToBooking({
@@ -594,20 +595,20 @@ export const getParkingSpacesPaginated = async () => {
 export const updateParkingSpace = async ({ id, body }) => {
   const updateData = body || {};
 
-  console.log("🔧 Admin updating parking:", id);
-  console.log("📦 Incoming updateData:", updateData);
+  logger.info("🔧 Admin updating parking:", id);
+  logger.info("📦 Incoming updateData:", updateData);
 
   const existingSpace = await ParkingSpace.findById(id).populate("owner");
 
   if (!existingSpace) {
-    console.log("❌ Parking not found");
+    logger.info("❌ Parking not found");
     const err = new Error("Parking space not found");
     err.status = 404;
     throw err;
   }
 
   const oldStatus = existingSpace.status;
-  console.log("📌 Old Status:", oldStatus);
+  logger.info("📌 Old Status:", oldStatus);
 
   const space = await ParkingSpace.findByIdAndUpdate(
     id,
@@ -616,14 +617,14 @@ export const updateParkingSpace = async ({ id, body }) => {
   ).populate("owner");
 
   const newStatus = space.status;
-  console.log("📌 New Status:", newStatus);
+  logger.info("📌 New Status:", newStatus);
 
   if (oldStatus !== newStatus) {
-    console.log("🚀 Status changed → triggering notification + email");
+    logger.info("🚀 Status changed → triggering notification + email");
 
     const owner = space.owner;
 
-    console.log("👤 Owner:", {
+    logger.info("👤 Owner:", {
       id: owner._id,
       email: owner.email,
       name: owner.name,
@@ -632,7 +633,7 @@ export const updateParkingSpace = async ({ id, body }) => {
     const tokensDoc = await UserToken.find({ userId: owner._id });
     const tokens = tokensDoc.map(t => t.token);
 
-    console.log("📱 Tokens found:", tokens.length);
+    logger.info("📱 Tokens found:", tokens.length);
 
     let title = "";
     let messageBody = "";
@@ -664,7 +665,7 @@ export const updateParkingSpace = async ({ id, body }) => {
 
     if (tokens.length > 0 && title) {
       try {
-        console.log("📤 Sending push notification...");
+        logger.info("📤 Sending push notification...");
         
         const response = await NotificationService.sendToMultiple(
           tokens,
@@ -677,18 +678,18 @@ export const updateParkingSpace = async ({ id, body }) => {
           }
         );
 
-        console.log("📊 FULL Firebase Response:", JSON.stringify(response, null, 2));
+        logger.info("📊 FULL Firebase Response:", JSON.stringify(response, null, 2));
 
       } catch (err) {
-        console.error("❌ Notification failed:", err.message);
+        logger.error("❌ Notification failed:", err.message);
       }
     } else {
-      console.log("⚠️ No tokens or title missing → notification skipped");
+      logger.info("⚠️ No tokens or title missing → notification skipped");
     }
 
     if (title) {
       try {
-        console.log("📧 Sending email to:", owner.email);
+        logger.info("📧 Sending email to:", owner.email);
 
         await sendParkStatusMail({
           email: owner.email,
@@ -697,17 +698,17 @@ export const updateParkingSpace = async ({ id, body }) => {
           status: newStatus,
         });
 
-        console.log("✅ Email sent successfully");
+        logger.info("✅ Email sent successfully");
 
       } catch (err) {
-        console.error("❌ Email failed:", err.message);
+        logger.error("❌ Email failed:", err.message);
       }
     } else {
-      console.log("⚠️ Email skipped (no title)");
+      logger.info("⚠️ Email skipped (no title)");
     }
 
   } else {
-    console.log("ℹ️ Status not changed → no notification/email");
+    logger.info("ℹ️ Status not changed → no notification/email");
   }
 
   return {
@@ -880,7 +881,7 @@ export const requestUserDisable = async ({ id, body, user: reqUser }) => {
     throw err;
   }
 
-  console.log("user id:", id);
+  logger.info("user id:", id);
 
   const user = await User.findById(id);
 
@@ -952,7 +953,7 @@ export const approveUserDisable = async ({ id }) => {
   user.disableRequest.status = "approved";
 
   await user.save();
-  console.log("Saved user:", {
+  logger.info("Saved user:", {
     isActive: user.isActive,
     disabledAt: user.disabledAt,
     disabledUntil: user.disabledUntil

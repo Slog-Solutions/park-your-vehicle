@@ -41,13 +41,14 @@ import dotenv from 'dotenv';
 import Booking from '../models/Booking.js';
 import PayoutSettlement from '../models/PayoutSettlement.js';
 import SystemConfig from '../models/SystemConfig.js';
+import { logger } from '../utils/logger.js';
 
 dotenv.config();
 
 export async function migrateLegacySettlements() {
   const config = await SystemConfig.findOne();
   if (config?.legacySettlementMigrationDoneAt) {
-    console.log(
+    logger.info(
       `  ℹ️  Legacy settlement cutover already ran at ${config.legacySettlementMigrationDoneAt.toISOString()} — no changes.`
     );
     return { migrated: 0, alreadyDone: true };
@@ -74,7 +75,7 @@ export async function migrateLegacySettlements() {
 
   const eligibleCount = await Booking.countDocuments(eligibleMatch);
   if (eligibleCount === 0) {
-    console.log('  ℹ️  No pre-existing completed+paid bookings found — marking cutover done with nothing to migrate.');
+    logger.info('  ℹ️  No pre-existing completed+paid bookings found — marking cutover done with nothing to migrate.');
     await SystemConfig.updateOne({}, { $set: { legacySettlementMigrationDoneAt: now } }, { upsert: true });
     return { migrated: 0, alreadyDone: false };
   }
@@ -121,7 +122,7 @@ export async function migrateLegacySettlements() {
 
   await SystemConfig.updateOne({}, { $set: { legacySettlementMigrationDoneAt: now } }, { upsert: true });
 
-  console.log(
+  logger.info(
     `  ✅ Legacy settlement cutover: marked ${result.modifiedCount} booking(s) across ${vendorIds.length} vendor(s) as settled (batch ${settlement.batchId}).`
   );
   return { migrated: result.modifiedCount, alreadyDone: false, batchId: settlement.batchId };
@@ -133,11 +134,11 @@ if (isMain) {
   (async () => {
     try {
       await mongoose.connect(process.env.MONGODB_URI);
-      console.log('🌱 Running legacy settlement cutover...');
+      logger.info('🌱 Running legacy settlement cutover...');
       const res = await migrateLegacySettlements();
-      console.log(`🌱 Done.`, res);
+      logger.info(`🌱 Done.`, res);
     } catch (err) {
-      console.error('❌ Migration error:', err);
+      logger.error('❌ Migration error:', err);
     } finally {
       await mongoose.connection.close();
     }

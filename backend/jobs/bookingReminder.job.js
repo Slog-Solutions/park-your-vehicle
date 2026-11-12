@@ -3,15 +3,16 @@ import Booking from '../models/Booking.js';
 import { PAYMENT_WINDOW_MS } from '../config/timings.js';
 import { sendNotificationToUser } from '../helpers/notification.helper.js';
 import RevenueConfig from '../models/RevenueConfig.js';
+import { logger, formatIstIsoTimestamp } from '../utils/logger.js';
 
 // Main cron job function
 export const startBookingReminderCron = () => {
 
-  console.log('Booking reminder cron started...');
+  logger.info('Booking reminder cron started...');
 
   cron.schedule('* * * * *', async () => {
 
-    console.log(`[Cron] Running booking reminder check at ${new Date().toISOString()}`);
+    logger.info(`[Cron] Running booking reminder check at ${formatIstIsoTimestamp()}`);
 
     try {
 
@@ -75,7 +76,7 @@ export const startBookingReminderCron = () => {
             booking.status = "active";
             await booking.save();
 
-            console.log(`[Cron] Pass activated: ${booking._id}`);
+            logger.info(`[Cron] Pass activated: ${booking._id}`);
           }
 
           // ✅ COMPLETE PASS
@@ -87,7 +88,7 @@ export const startBookingReminderCron = () => {
             booking.completedAt = new Date();
             await booking.save();
 
-            console.log(`[Cron] Pass completed: ${booking._id}`);
+            logger.info(`[Cron] Pass completed: ${booking._id}`);
           }
 
           continue;
@@ -107,7 +108,7 @@ export const startBookingReminderCron = () => {
           (now.getTime() - endTs) / 60000
         );
 
-        // console.log(`[Cron] Booking ${booking._id} start in ${startRemaining} min, end in ${endRemaining} min`);
+        // logger.info(`[Cron] Booking ${booking._id} start in ${startRemaining} min, end in ${endRemaining} min`);
 
         // 🚫 prevent re-processing
         if (booking.status === "cancelled" || booking.status === "completed") continue;
@@ -144,7 +145,7 @@ export const startBookingReminderCron = () => {
               { new: true }
             );
             if (cancelled) {
-              console.log(`[Cron] Auto cancelled abandoned pending booking: ${booking._id}`);
+              logger.info(`[Cron] Auto cancelled abandoned pending booking: ${booking._id}`);
               if (global.io) {
                 global.io.emit('slot-freed', {
                   parkingSpaceId: booking.parkingSpace,
@@ -169,7 +170,7 @@ export const startBookingReminderCron = () => {
 
             await booking.save();
 
-            console.log(`[Cron] Auto cancelled (no check-in): ${booking._id}`);
+            logger.info(`[Cron] Auto cancelled (no check-in): ${booking._id}`);
 
             await sendNotificationToUser(
               booking,
@@ -196,7 +197,7 @@ export const startBookingReminderCron = () => {
                 }
               }
             } catch (emitErr) {
-              console.warn('[Cron auto-cancel] emit failed', emitErr);
+              logger.warn('[Cron auto-cancel] emit failed', emitErr);
             }
 
             continue;
@@ -237,7 +238,7 @@ export const startBookingReminderCron = () => {
             fresh.status = "overdue";
             await fresh.save();
 
-            console.log("Marked overdue AFTER GRACE:", fresh._id);
+            logger.info("Marked overdue AFTER GRACE:", fresh._id);
 
             await sendNotificationToUser(
               fresh,
@@ -264,7 +265,7 @@ export const startBookingReminderCron = () => {
                 }
               }
             } catch (emitErr) {
-              console.warn('[Cron overdue mark] emit failed', emitErr);
+              logger.warn('[Cron overdue mark] emit failed', emitErr);
             }
           }
         }
@@ -290,7 +291,7 @@ export const startBookingReminderCron = () => {
                 "Your booking is overdue. Pay now to avoid additional fine."
               );
 
-              // console.log("Overdue reminder sent:", booking._id, "at", minutesAfterEnd);
+              // logger.info("Overdue reminder sent:", booking._id, "at", minutesAfterEnd);
             }
           }
         }
@@ -304,7 +305,7 @@ export const startBookingReminderCron = () => {
           booking.completionReason = "auto_complete_overdue";
           await booking.save();
           
-          console.log(`[Cron] Auto completed overdue booking: ${booking._id}`);
+          logger.info(`[Cron] Auto completed overdue booking: ${booking._id}`);
           
           await sendNotificationToUser(
             booking,
@@ -330,7 +331,7 @@ export const startBookingReminderCron = () => {
               }
             }
           } catch (emitErr) {
-            console.warn('[Cron auto-complete] emit failed', emitErr);
+            logger.warn('[Cron auto-complete] emit failed', emitErr);
           }
           continue;
         }
@@ -355,7 +356,7 @@ export const startBookingReminderCron = () => {
       }
 
     } catch (err) {
-      console.error("[Cron] Error", err);
+      logger.error("[Cron] Error", err);
     }
 
   });

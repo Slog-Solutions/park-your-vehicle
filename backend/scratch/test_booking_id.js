@@ -4,6 +4,7 @@ import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js'; // to register model
 import User from '../models/User.js'; // to register model
 import { performance } from 'perf_hooks';
+import { logger } from '../utils/logger.js';
 
 async function test() {
   await mongoose.connect(process.env.MONGODB_URI);
@@ -11,12 +12,12 @@ async function test() {
   // Find a random booking to test with
   const bookingToTest = await Booking.findOne();
   if (!bookingToTest) {
-    console.log('No bookings found.');
+    logger.info('No bookings found.');
     process.exit(0);
   }
   
   const id = bookingToTest._id;
-  console.log('Testing with booking ID:', id);
+  logger.info('Testing with booking ID:', id);
   
   const start = performance.now();
   const booking = await Booking.findById(id).populate('parkingSpace').populate('user', 'name email');
@@ -28,8 +29,8 @@ async function test() {
   }
   const end = performance.now();
   
-  console.log(`Total time: ${(end - start).toFixed(2)} ms`);
-  console.log(`ParkingSpace find time: ${psTime.toFixed(2)} ms`);
+  logger.info(`Total time: ${(end - start).toFixed(2)} ms`);
+  logger.info(`ParkingSpace find time: ${psTime.toFixed(2)} ms`);
   
   process.exit(0);
 }

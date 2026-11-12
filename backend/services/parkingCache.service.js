@@ -1,6 +1,7 @@
 import { getRedisClient } from '../config/redis.js';
 import parkingSearchService from './parkingSearch.service.js';
 import crypto from 'crypto';
+import { logger } from '../utils/logger.js';
 
 const CACHE_TTL_SECONDS = 60; // 1 minute search cache
 const CACHE_PREFIX = 'parking:search:';
@@ -29,11 +30,11 @@ export async function getParkingSpacesCached({ query, protocol, host }) {
     try {
       const cachedData = await redis.get(cacheKey);
       if (cachedData) {
-        console.log(`🟢 [REDIS CACHE HIT] GET /api/parking [Key: ${cacheKey}]`);
+        logger.info(`🟢 [REDIS CACHE HIT] GET /api/parking [Key: ${cacheKey}]`);
         return JSON.parse(cachedData);
       }
     } catch (err) {
-      console.warn('[Parking Cache] Redis GET fallback:', err.message);
+      logger.warn('[Parking Cache] Redis GET fallback:', err.message);
     }
   }
 
@@ -42,7 +43,7 @@ export async function getParkingSpacesCached({ query, protocol, host }) {
     return inflightRequests.get(cacheKey);
   }
 
-  console.log(`🟡 [REDIS CACHE MISS] GET /api/parking — Fetching from DB...`);
+  logger.info(`🟡 [REDIS CACHE MISS] GET /api/parking — Fetching from DB...`);
 
   // 3. Cache Miss — Run DB search & store in Redis
   const fetchPromise = (async () => {
@@ -54,10 +55,10 @@ export async function getParkingSpacesCached({ query, protocol, host }) {
         redis
           .set(cacheKey, JSON.stringify(results), 'EX', CACHE_TTL_SECONDS)
           .then(() => {
-            console.log(`💾 [REDIS CACHE SAVED] GET /api/parking — Cached for ${CACHE_TTL_SECONDS}s [Key: ${cacheKey}]`);
+            logger.info(`💾 [REDIS CACHE SAVED] GET /api/parking — Cached for ${CACHE_TTL_SECONDS}s [Key: ${cacheKey}]`);
           })
           .catch((err) => {
-            console.warn('[Parking Cache] Redis write error:', err.message);
+            logger.warn('[Parking Cache] Redis write error:', err.message);
           });
       }
 
@@ -91,9 +92,9 @@ export async function bustParkingSearchCache() {
     } while (cursor !== '0');
 
     if (totalDeleted > 0) {
-      console.log(`🗑️ [REDIS SEARCH CACHE CLEARED] Deleted ${totalDeleted} keys matching "${CACHE_PREFIX}*"`);
+      logger.info(`🗑️ [REDIS SEARCH CACHE CLEARED] Deleted ${totalDeleted} keys matching "${CACHE_PREFIX}*"`);
     }
   } catch (err) {
-    console.warn('[Parking Cache] Bust error:', err.message);
+    logger.warn('[Parking Cache] Bust error:', err.message);
   }
 }

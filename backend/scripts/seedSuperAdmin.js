@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import dotenv from "dotenv";
 import User from "../models/User.js";
+import { logger } from '../utils/logger.js';
 
 dotenv.config();
 
@@ -24,7 +25,7 @@ const seedSuperAdmin = async () => {
     let user = await User.findOne({ email });
 
     if (user) {
-      console.log("⚠️ Super admin already exists → updating...");
+      logger.info("⚠️ Super admin already exists → updating...");
 
       // ✅ IMPORTANT: use plain password (pre-save will hash)
       user.password = password;
@@ -39,9 +40,9 @@ const seedSuperAdmin = async () => {
 
       await user.save();
 
-      console.log("✅ Super Admin Updated:", user.email);
+      logger.info("✅ Super Admin Updated:", user.email);
     } else {
-      console.log("🚀 Creating new super admin...");
+      logger.info("🚀 Creating new super admin...");
 
       // ✅ DO NOT HASH manually (pre-save will handle it)
       user = await User.create({
@@ -56,12 +57,12 @@ const seedSuperAdmin = async () => {
         kycStatus: "approved"
       });
 
-      console.log("✅ Super Admin Created:", user.email);
+      logger.info("✅ Super Admin Created:", user.email);
     }
 
     process.exit();
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     process.exit(1);
   }
 };

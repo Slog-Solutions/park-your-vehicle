@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
+import { logger } from '../utils/logger.js';
 
 async function checkStatus() {
   try {
@@ -7,34 +8,34 @@ async function checkStatus() {
     const db = mongoose.connection.db;
     const status = await db.command({ serverStatus: 1 });
     
-    console.log("=== MongoDB Real-Time Status ===");
-    console.log(`Uptime: ${status.uptime} seconds`);
-    console.log(`Current Connections: ${status.connections.current}`);
-    console.log(`Available Connections: ${status.connections.available}`);
-    console.log(`Total Created Connections: ${status.connections.totalCreated}`);
+    logger.info("=== MongoDB Real-Time Status ===");
+    logger.info(`Uptime: ${status.uptime} seconds`);
+    logger.info(`Current Connections: ${status.connections.current}`);
+    logger.info(`Available Connections: ${status.connections.available}`);
+    logger.info(`Total Created Connections: ${status.connections.totalCreated}`);
     
-    console.log("\n=== Operation Counters ===");
-    console.log(`Queries: ${status.opcounters.query}`);
-    console.log(`Inserts: ${status.opcounters.insert}`);
-    console.log(`Updates: ${status.opcounters.update}`);
-    console.log(`Deletes: ${status.opcounters.delete}`);
-    console.log(`Commands: ${status.opcounters.command}`);
+    logger.info("\n=== Operation Counters ===");
+    logger.info(`Queries: ${status.opcounters.query}`);
+    logger.info(`Inserts: ${status.opcounters.insert}`);
+    logger.info(`Updates: ${status.opcounters.update}`);
+    logger.info(`Deletes: ${status.opcounters.delete}`);
+    logger.info(`Commands: ${status.opcounters.command}`);
     
-    console.log("\n=== Network Metrics ===");
-    console.log(`Bytes In: ${status.network.bytesIn}`);
-    console.log(`Bytes Out: ${status.network.bytesOut}`);
-    console.log(`Num Requests: ${status.network.numRequests}`);
+    logger.info("\n=== Network Metrics ===");
+    logger.info(`Bytes In: ${status.network.bytesIn}`);
+    logger.info(`Bytes Out: ${status.network.bytesOut}`);
+    logger.info(`Num Requests: ${status.network.numRequests}`);
     
     if (status.opLatencies) {
-      console.log("\n=== Operation Latencies (microseconds) ===");
-      console.log("Reads:", status.opLatencies.reads.latency / (status.opLatencies.reads.ops || 1));
-      console.log("Writes:", status.opLatencies.writes.latency / (status.opLatencies.writes.ops || 1));
-      console.log("Commands:", status.opLatencies.commands.latency / (status.opLatencies.commands.ops || 1));
+      logger.info("\n=== Operation Latencies (microseconds) ===");
+      logger.info("Reads:", status.opLatencies.reads.latency / (status.opLatencies.reads.ops || 1));
+      logger.info("Writes:", status.opLatencies.writes.latency / (status.opLatencies.writes.ops || 1));
+      logger.info("Commands:", status.opLatencies.commands.latency / (status.opLatencies.commands.ops || 1));
     }
     
     process.exit(0);
   } catch (e) {
-    console.error("Error fetching status:", e.message);
+    logger.error("Error fetching status:", e.message);
     process.exit(1);
   }
 }

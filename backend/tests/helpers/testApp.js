@@ -18,9 +18,15 @@ import statsRoutes from '../../routes/stats.routes.js';
 
 // Error handler
 import { notFoundHandler, errorHandler } from '../../middlewares/error.middleware.js';
+import { correlationIdMiddleware } from '../../middlewares/correlationId.middleware.js';
+import { httpLogger } from '../../middlewares/pinoHttp.middleware.js';
 
 export const createTestApp = () => {
   const app = express();
+
+  // Correlation ID & Pino-HTTP request logger
+  app.use(correlationIdMiddleware);
+  app.use(httpLogger);
 
   // Raw body for webhook signature verification (must be before json parser, same as index.js:234)
   app.use('/api/payment/webhook', express.raw({ type: 'application/json' }));

@@ -2,6 +2,7 @@
 // Unit tests for distributed Redis locking and fallback behavior in services/lockService.js
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as redisConfig from '../../config/redis.js';
+import { logger } from '../../utils/logger.js';
 import { acquireLock, withLock } from '../../services/lockService.js';
 
 describe('lockService.js', () => {
@@ -65,7 +66,7 @@ describe('lockService.js', () => {
     });
 
     it('falls back safely when Redis set throws or release eval fails', async () => {
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
       const mockClientErr = {
         status: 'ready',
         set: vi.fn().mockRejectedValue(new Error('ECONNRESET')),

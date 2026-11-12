@@ -1,7 +1,8 @@
+import { logger } from '../utils/logger.js';
 import Razorpay from 'razorpay';
 
 if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
-  console.warn('[Razorpay] WARNING: RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET not set in .env');
+  logger.warn('[Razorpay] WARNING: RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET not set in .env');
 }
 
 const razorpay = new Razorpay({

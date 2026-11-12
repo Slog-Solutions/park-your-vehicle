@@ -1,13 +1,14 @@
 // scripts/migrate_totalSpots.js
 import mongoose from 'mongoose';
 import ParkingSpace from '../models/ParkingSpace.js';
+import { logger } from '../utils/logger.js';
 
 const MONGO = process.env.MONGO_URI || 'mongodb://localhost:27017/yourdb';
 
 (async () => {
   try {
     await mongoose.connect(MONGO);
-    console.log('Connected to MongoDB');
+    logger.info('Connected to MongoDB');
 
     const spaces = await ParkingSpace.find({});
     for (const s of spaces) {
@@ -26,13 +27,13 @@ const MONGO = process.env.MONGO_URI || 'mongodb://localhost:27017/yourdb';
       }
       if (changed) {
         await s.save();
-        console.log(`Migrated parking space ${s._id}`);
+        logger.info(`Migrated parking space ${s._id}`);
       }
     }
-    console.log('Migration finished');
+    logger.info('Migration finished');
     process.exit(0);
   } catch (err) {
-    console.error('Migration error', err);
+    logger.error('Migration error', err);
     process.exit(1);
   }
 })();

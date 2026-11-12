@@ -14,6 +14,7 @@ import PartnerWebhookSubscription from '../models/PartnerWebhookSubscription.js'
 import { getAvailability, findVehicleOverlap } from './availabilityService.js';
 import { withLock } from './lockService.js';
 import { applyRefundToBooking } from '../helpers/applyRefund.helper.js';
+import { logger } from '../utils/logger.js';
 
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || '';
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
@@ -169,11 +170,11 @@ const emitPartnerWebhook = async (partnerClient, event, payload) => {
           },
         })
         .catch((err) =>
-          console.warn('[partner webhook delivery failed]', sub.url, err.message)
+          logger.warn('[partner webhook delivery failed]', sub.url, err.message)
         );
     }
   } catch (error) {
-    console.error('[emitPartnerWebhook] error', error);
+    logger.error('[emitPartnerWebhook] error', error);
   }
 };
 
@@ -734,7 +735,7 @@ export const cancelPartnerBooking = async ({ partner, bookingId }) => {
     }
   } catch (err) {
     refundError = err?.error?.description || err.message;
-    console.error('[Partner Cancel] refund error (cancel still proceeds, refund marked pending):', refundError);
+    logger.error('[Partner Cancel] refund error (cancel still proceeds, refund marked pending):', refundError);
   }
 
   applyRefundToBooking({

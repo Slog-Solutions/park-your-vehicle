@@ -6,6 +6,7 @@ import { performance } from 'perf_hooks';
 
 // Need to import Booking so the model is registered before we use it
 import Booking from '../models/Booking.js';
+import { logger } from '../utils/logger.js';
 
 const ATLAS_HOST = 'cluster0.ii34a.mongodb.net';
 const URI = process.env.MONGODB_URI;
@@ -15,22 +16,22 @@ async function measure(name, fn) {
   try {
     const res = await fn();
     const duration = performance.now() - start;
-    console.log(`[${name}] SUCCESS - ${duration.toFixed(2)}ms`);
+    logger.info(`[${name}] SUCCESS - ${duration.toFixed(2)}ms`);
     return { success: true, duration, result: res };
   } catch (err) {
     const duration = performance.now() - start;
-    console.log(`[${name}] FAILED - ${duration.toFixed(2)}ms - ${err.message}`);
+    logger.info(`[${name}] FAILED - ${duration.toFixed(2)}ms - ${err.message}`);
     return { success: false, duration, error: err };
   }
 }
 
 async function runDiagnostics() {
-  console.log('==================================================');
-  console.log('MONGODB LATENCY DIAGNOSTICS');
-  console.log('==================================================\n');
+  logger.info('==================================================');
+  logger.info('MONGODB LATENCY DIAGNOSTICS');
+  logger.info('==================================================\n');
 
   // 1. DNS
-  console.log('--- 1. DNS RESOLUTION ---');
+  logger.info('--- 1. DNS RESOLUTION ---');
   let srvRecords = [];
   await measure('DNS SRV lookup', () => {
     return new Promise((resolve, reject) => {
@@ -44,7 +45,7 @@ async function runDiagnostics() {
 
   if (srvRecords.length > 0) {
     const targetHost = srvRecords[0].name;
-    console.log(`Found SRV target: ${targetHost}`);
+    logger.info(`Found SRV target: ${targetHost}`);
     await measure(`DNS A lookup for ${targetHost}`, () => {
       return new Promise((resolve, reject) => {
         dns.resolve(targetHost, (err, addresses) => {
@@ -55,7 +56,7 @@ async function runDiagnostics() {
     });
 
     // 2. TCP
-    console.log('\n--- 2. TCP CONNECTIVITY ---');
+    logger.info('\n--- 2. TCP CONNECTIVITY ---');
     await measure(`TCP Handshake to ${targetHost}:27017`, () => {
       return new Promise((resolve, reject) => {
         const socket = new net.Socket();
@@ -77,7 +78,7 @@ async function runDiagnostics() {
   }
   
   // 3. Mongoose Connection
-  console.log('\n--- 3. MONGOOSE CONNECTION ---');
+  logger.info('\n--- 3. MONGOOSE CONNECTION ---');
   await measure('Mongoose Connect', async () => {
     return mongoose.connect(URI, {
       maxPoolSize: 50,
@@ -87,19 +88,19 @@ async function runDiagnostics() {
     });
   });
   
-  console.log(`State: ${mongoose.connection.readyState} (1 = connected)`);
-  console.log(`Host: ${mongoose.connection.host}`);
+  logger.info(`State: ${mongoose.connection.readyState} (1 = connected)`);
+  logger.info(`Host: ${mongoose.connection.host}`);
   
   const client = mongoose.connection.getClient();
   if (client) {
      const topology = client.topology;
      if (topology) {
-        console.log(`Topology description type: ${topology.description?.type}`);
+        logger.info(`Topology description type: ${topology.description?.type}`);
      }
   }
 
   // 4. Server Selection Ping (Driver level)
-  console.log('\n--- 4. DRIVER LEVEL PING ---');
+  logger.info('\n--- 4. DRIVER LEVEL PING ---');
   await measure('admin.ping()', async () => {
     if (!client) throw new Error("No native client");
     const admin = client.db().admin();
@@ -107,11 +108,11 @@ async function runDiagnostics() {
   });
 
   // 5. Trivial Queries
-  console.log('\n--- 5. TRIVIAL MONGOOSE QUERIES ---');
+  logger.info('\n--- 5. TRIVIAL MONGOOSE QUERIES ---');
   
-  console.log('Warming up connection...');
+  logger.info('Warming up connection...');
   await measure('Warmup findOne', () => Booking.findOne({}).lean());
-  console.log('');
+  logger.info('');
   
   await measure('findOne({}) #1', () => Booking.findOne({}).lean());
   await measure('findOne({}) #2', () => Booking.findOne({}).lean());
@@ -122,15 +123,15 @@ async function runDiagnostics() {
   await measure('countDocuments({})', () => Booking.countDocuments({}));
   await measure('aggregate([{$limit: 1}])', () => Booking.aggregate([{ $limit: 1 }]));
 
-  console.log('\n==================================================');
-  console.log('DIAGNOSTICS COMPLETE');
-  console.log('==================================================');
+  logger.info('\n==================================================');
+  logger.info('DIAGNOSTICS COMPLETE');
+  logger.info('==================================================');
   
   await mongoose.connection.close();
   process.exit(0);
 }
 
 runDiagnostics().catch(err => {
-  console.error("FATAL:", err);
+  logger.error("FATAL:", err);
   process.exit(1);
 });

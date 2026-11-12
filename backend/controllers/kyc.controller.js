@@ -1,5 +1,6 @@
 // backend/controllers/kyc.js
 import User from '../models/User.js';
+import { logger } from '../utils/logger.js';
 
 export const submitKYC = async (req, res) => {
   try {
@@ -43,7 +44,7 @@ export const submitKYC = async (req, res) => {
 
     res.json({ message: 'KYC submitted successfully', status: 'submitted' });
   } catch (error) {
-    console.log(error);
+    logger.info(error);
     res.status(500).json({ message: 'Failed to submit KYC' });
   }
 };
@@ -65,7 +66,7 @@ export const getAllKYCSubmissions = async (req, res) => {
   try {
     // Only admin should access this
     const user = req.user;
-    console.log(user.isAdmin);
+    logger.info(user.isAdmin);
 
     if (!user.isAdmin) {
       return res.status(403).json({ error: 'Access denied' });
@@ -75,7 +76,7 @@ export const getAllKYCSubmissions = async (req, res) => {
     const kycSubmissions = await User.find({}, 'name email kycData'); // Select relevant fields
     res.status(200).json(kycSubmissions);
   } catch (error) {
-    console.log(error);
+    logger.info(error);
     res.status(500).json({ error: 'Server error', message: error.message });
   }
 };
@@ -100,7 +101,7 @@ export const approveKYCSubmission = async (req, res) => {
       user: updatedUser,
     });
   } catch (error) {
-    console.log(error);
+    logger.info(error);
     res.status(500).json({ error: 'Server error', message: error.message });
   }
 };

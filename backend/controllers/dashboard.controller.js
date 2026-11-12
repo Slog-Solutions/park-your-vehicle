@@ -4,6 +4,7 @@ import User from '../models/User.js';
 import SystemConfig, { getSystemConfigCached } from '../models/SystemConfig.js';
 import { getAvailabilityForSpaces } from '../services/availabilityService.js';
 import mongoose from 'mongoose';
+import { logger } from '../utils/logger.js';
 
 export async function computeDeepAnalytics(providerId, { timeframe = '30d', spaceId = 'all' } = {}) {
   const now = new Date();
@@ -622,7 +623,7 @@ export const getProviderStats = async (req, res) => {
       deepAnalytics,
     });
   } catch (error) {
-    console.error('Error fetching provider stats:', error);
+    logger.error('Error fetching provider stats:', error);
     res.status(500).json({ message: 'Server error fetching dashboard statistics', error: error.message });
   }
 };
@@ -712,7 +713,7 @@ export const getProviderSpaceStats = async (req, res) => {
       deepAnalytics,
     });
   } catch (error) {
-    console.error('Error fetching provider space stats:', error);
+    logger.error('Error fetching provider space stats:', error);
     res.status(500).json({ message: 'Server error fetching space statistics', error: error.message });
   }
 };
@@ -725,7 +726,7 @@ export const getProviderDeepAnalytics = async (req, res) => {
     const analytics = await computeDeepAnalytics(providerId, { timeframe, spaceId });
     res.status(200).json(analytics);
   } catch (error) {
-    console.error('Error fetching provider deep analytics:', error);
+    logger.error('Error fetching provider deep analytics:', error);
     res.status(500).json({ message: 'Server error fetching deep analytics', error: error.message });
   }
 };

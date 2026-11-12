@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import axios from 'axios';
 
 class OneSignalService {
@@ -25,7 +26,7 @@ class OneSignalService {
 
       return response.data;
     } catch (error) {
-      console.error('[OneSignalService] send error:', error.response?.data || error.message);
+      logger.error('[OneSignalService] send error:', error.response?.data || error.message);
     }
   }
 }

@@ -1,6 +1,7 @@
 // backend/controllers/payout.controller.js
 import * as payoutService from '../services/payout.service.js';
 import ExcelJS from 'exceljs';
+import { logger } from '../utils/logger.js';
 
 
 /**
@@ -31,7 +32,7 @@ export const getVendorsSummaryReport = async (req, res) => {
       grandTotals: result.grandTotals,
     });
   } catch (error) {
-    console.error('getVendorsSummaryReport error:', error);
+    logger.error('getVendorsSummaryReport error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch vendors summary',
@@ -69,7 +70,7 @@ export const getVendorParkingSpacesSummaryReport = async (req, res) => {
       grandTotals: result.grandTotals,
     });
   } catch (error) {
-    console.error('getVendorParkingSpacesSummaryReport error:', error);
+    logger.error('getVendorParkingSpacesSummaryReport error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch parking spaces summary',
@@ -109,7 +110,7 @@ export const getTransactionDetailsReport = async (req, res) => {
       grandTotals: result.grandTotals,
     });
   } catch (error) {
-    console.error('getTransactionDetailsReport error:', error);
+    logger.error('getTransactionDetailsReport error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch transactions',
@@ -217,7 +218,7 @@ export const exportTransactionReportExcel = async (req, res) => {
     const buffer = await workbook.xlsx.writeBuffer();
     res.end(Buffer.from(buffer));
   } catch (error) {
-    console.error('exportTransactionReportExcel error:', error);
+    logger.error('exportTransactionReportExcel error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to generate Excel report',

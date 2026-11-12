@@ -3,6 +3,7 @@ import {Ticket} from "../models/Ticket.js";
 import { getExotelClient, getExotelStatusCallbackUrl } from "../config/exotel.js";
 import { saveMessage } from "../services/chat.service.js";
 import notificationQueue from "../jobs/supportNotification.queue.js";
+import { logger } from '../utils/logger.js';
 
 const readEnv = (key) => {
   const value = process.env[key];
@@ -28,7 +29,7 @@ export const initiateCall = async ({ ticketId, userId, userPhone, agentId, agent
 
   if (!exotel) {
     await session.updateOne({ callSid: `SIMULATED_${session._id}`, status: "ringing" });
-    console.log(`[VOICE] Simulated call for session ${session._id}`);
+    logger.info(`[VOICE] Simulated call for session ${session._id}`);
     return session;
   }
 
