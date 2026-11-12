@@ -99,21 +99,17 @@ export default function Login() {
       const idToken = await result.user.getIdToken();
 
       // Send Firebase token to backend
-      await googleLogin(idToken);
+      const loggedInUser: any = await googleLogin(idToken);
 
       localStorage.setItem('rememberMe', String(rememberMe));
       if (!rememberMe) localStorage.removeItem('rememberedEmail');
 
       toast.success('Google login successful!');
-      const stored = (() => {
-        try { return JSON.parse(localStorage.getItem('user') || '{}'); }
-        catch { return {}; }
-      })();
-      if (stored?.isSuperAdmin) {
+      if (loggedInUser?.isSuperAdmin) {
         navigate("/super-admin", { replace: true });
-      } else if (stored?.isPolice) {
+      } else if (loggedInUser?.isPolice) {
         navigate("/police", { replace: true });
-      } else if (stored?.isAdmin || stored?.role === 'admin') {
+      } else if (loggedInUser?.isAdmin || loggedInUser?.role === 'admin') {
         navigate("/admin", { replace: true });
       } else {
         navigate('/', { replace: true });

@@ -203,7 +203,7 @@ export const login = async ({ email, password }) => {
 
   // Optimized selective projection: drops Atlas payload from 2,000+ bytes to 254 bytes (8x speedup)
   const user = await User.findOne({ email: normalizedEmail })
-    .select('password name email isDeletedAccount isActive onBoarding termsAccepted tokenVersion role disabledUntil disableRequest');
+    .select('password name email isDeletedAccount isActive onBoarding termsAccepted tokenVersion role disabledUntil disableRequest isAdmin isSuperAdmin isPolice isCaptain isCaptainHired');
   logger.debug({ userId: user?._id }, 'User found for login');
 
   if (user && user.isDeletedAccount) {
@@ -242,12 +242,18 @@ export const login = async ({ email, password }) => {
     token,
     user: {
       id: user._id,
+      _id: user._id,
       name: user.name,
       email: user.email,
       onBoarding: user.onBoarding,
       termsAccepted: user.termsAccepted,
       isActive: user.isActive,
       role: user.role,
+      isAdmin: !!user.isAdmin,
+      isSuperAdmin: !!user.isSuperAdmin,
+      isPolice: !!user.isPolice,
+      isCaptain: !!user.isCaptain,
+      isCaptainHired: !!user.isCaptainHired,
     },
   };
 };
@@ -281,6 +287,7 @@ export const googleAuth = async ({ credential }) => {
       token,
       user: {
         id: user._id,
+        _id: user._id,
         name: user.name,
         email: user.email,
         isVerified: user.isVerified,
@@ -288,6 +295,11 @@ export const googleAuth = async ({ credential }) => {
         phoneVerified: !!user.phoneVerified,
         kycStatus: user.kycStatus || null,
         role: user.role || null,
+        isAdmin: !!user.isAdmin,
+        isSuperAdmin: !!user.isSuperAdmin,
+        isPolice: !!user.isPolice,
+        isCaptain: !!user.isCaptain,
+        isCaptainHired: !!user.isCaptainHired,
       },
     };
   } catch (err) {

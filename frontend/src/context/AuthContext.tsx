@@ -6,12 +6,12 @@ import api from '../utils/api';
 import { identifyUser, resetUser } from '../analytics/identify';
 
 interface AuthContextType extends AuthState {
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<any>;
   operatorLogin: (username: string, password: string) => Promise<any>;
   applyOperatorToken: (token: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<{ user?: User }>;
   logout: () => void;
-  googleLogin: (credential: string) => Promise<void>;
+  googleLogin: (credential: string) => Promise<any>;
   refreshUser: () => Promise<void>;
   setUser: (user: User | null) => void;
 }
@@ -243,6 +243,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       identifyUser(data.user);
       setGlobalUserForRN(data.user);
       sendUserToRN(data.user);
+      return data.user;
     } catch (error: any) {
       console.warn('[WEB DEBUG] googleLogin failed:', error);
       const message = error.response?.data?.message || 'Google login failed';
