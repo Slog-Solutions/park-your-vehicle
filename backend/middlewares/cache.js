@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import { getRedisClient } from '../config/redis.js';
 
 /**
@@ -44,17 +45,17 @@ export const cacheMiddleware = (durationInSeconds, options = {}) => {
       try {
         const cachedData = await redis.get(key);
         if (cachedData) {
-          console.log(`🟢 [REDIS CACHE HIT] ${req.method} ${url} [Key: ${key}]`);
+          logger.info(`🟢 [REDIS CACHE HIT] ${req.method} ${url} [Key: ${key}]`);
           res.setHeader('X-Cache', 'HIT');
           return res.json(JSON.parse(cachedData));
         }
       } catch (err) {
-        console.warn(`[Redis Cache] Read error for ${url}:`, err.message);
+        logger.warn(`[Redis Cache] Read error for ${url}:`, err.message);
       }
     }
 
     // ── 2. Cache Miss: Fetch from DB & Save to Redis ──────────────────
-    console.log(`🟡 [REDIS CACHE MISS] ${req.method} ${url} — Fetching from DB...`);
+    logger.info(`🟡 [REDIS CACHE MISS] ${req.method} ${url} — Fetching from DB...`);
     res.setHeader('X-Cache', 'MISS');
 
     const originalJson = res.json.bind(res);
@@ -65,10 +66,10 @@ export const cacheMiddleware = (durationInSeconds, options = {}) => {
           redis
             .setex(key, durationInSeconds, JSON.stringify(body))
             .then(() => {
-              console.log(`💾 [REDIS CACHE SAVED] ${req.method} ${url} — Cached for ${durationInSeconds}s [Key: ${key}]`);
+              logger.info(`💾 [REDIS CACHE SAVED] ${req.method} ${url} — Cached for ${durationInSeconds}s [Key: ${key}]`);
             })
             .catch((err) => {
-              console.warn(`[Redis Cache] Write error for ${key}:`, err.message);
+              logger.warn(`[Redis Cache] Write error for ${key}:`, err.message);
             });
         }
       }
@@ -90,10 +91,10 @@ export const clearCacheKey = async (key) => {
   try {
     const deleted = await redis.del(fullKey);
     if (deleted > 0) {
-      console.log(`🗑️ [REDIS CACHE INVALIDATED] Cleared key: ${fullKey}`);
+      logger.info(`🗑️ [REDIS CACHE INVALIDATED] Cleared key: ${fullKey}`);
     }
   } catch (err) {
-    console.warn(`[Redis Cache] Invalidate key error for ${key}:`, err.message);
+    logger.warn(`[Redis Cache] Invalidate key error for ${key}:`, err.message);
   }
 };
 
@@ -118,9 +119,11 @@ export const clearCachePattern = async (pattern) => {
     } while (cursor !== '0');
 
     if (totalDeleted > 0) {
-      console.log(`🗑️ [REDIS CACHE PATTERN CLEARED] Deleted ${totalDeleted} keys matching: "${matchPattern}"`);
+      logger.info(`🗑️ [REDIS CACHE PATTERN CLEARED] Deleted ${totalDeleted} keys matching: "${matchPattern}"`);
     }
   } catch (err) {
-    console.warn(`[Redis Cache] Invalidate pattern error for ${pattern}:`, err.message);
+    logger.warn(`[Redis Cache] Invalidate pattern error for ${pattern}:`, err.message);
+
+
   }
 };

@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { handleOperatorRequest } from './operatorAccess.js';
 import { getRedisClient } from '../config/redis.js';
+import { logger } from '../utils/logger.js';
 
 export const invalidateUserSession = async (userId) => {
   try {
@@ -62,7 +63,7 @@ export const protect = async (req, res, next) => {
       req.user = user;
       return next();
     } catch (err) {
-      console.error('Auth error:', err.message);
+      logger.error('Auth error:', err.message);
       return res.status(401).json({ message: 'Not authorized, token failed' });
     }
   }

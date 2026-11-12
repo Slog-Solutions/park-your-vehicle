@@ -41,6 +41,8 @@ services:
       dockerfile: Dockerfile
       # No INSTALL_MODE arg here — stays on the strict, reproducible
       # `npm ci` default (see docker-compose.dev.yml for the dev override).
+      args:
+        SENTRY_RELEASE: ${SENTRY_RELEASE:-}
     image: parkfinder-backend:prod
     container_name: parkfinder_backend_prod
     expose:
@@ -49,6 +51,7 @@ services:
       - ./backend/.env
     environment:
       NODE_ENV: production
+      TZ: Asia/Kolkata
     volumes:
       - uploads_data:/app/uploads
     restart: always

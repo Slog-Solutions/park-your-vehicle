@@ -15,6 +15,7 @@ import {
 import Booking from "../models/Booking.js";
 import BookingChat from "../models/BookingChat.js";
 import ParkingSpace from "../models/ParkingSpace.js";
+import { logger } from '../utils/logger.js';
 
 const router = express.Router();
 
@@ -51,7 +52,7 @@ router.get("/my-chats", protect, async (req, res) => {
 
     return res.status(200).json({ success: true, chats });
   } catch (error) {
-    console.error("[booking-chat] my-chats error", error);
+    logger.error("[booking-chat] my-chats error", error);
     return res.status(500).json({ success: false, message: "Failed to load chats" });
   }
 });
@@ -75,7 +76,7 @@ router.get("/unread-summary", protect, async (req, res) => {
 
     return res.status(200).json({ success: true, summary });
   } catch (error) {
-    console.error("[booking-chat] unread-summary error", error);
+    logger.error("[booking-chat] unread-summary error", error);
     return res.status(500).json({ success: false, message: "Failed to load unread summary" });
   }
 });
@@ -116,7 +117,7 @@ router.get("/bookings/:bookingId", protect, async (req, res) => {
       socket: getBookingChatEventReference(),
     });
   } catch (error) {
-    console.error("[booking-chat] get conversation error", error);
+    logger.error("[booking-chat] get conversation error", error);
     return res.status(500).json({ success: false, message: "Failed to load booking chat" });
   }
 });
@@ -142,7 +143,7 @@ router.patch("/bookings/:bookingId/read", protect, async (req, res) => {
 
     return res.status(200).json({ success: true, unreadCount: 0 });
   } catch (error) {
-    console.error("[booking-chat] mark read error", error);
+    logger.error("[booking-chat] mark read error", error);
     return res.status(500).json({ success: false, message: "Failed to mark chat as read" });
   }
 });
@@ -179,7 +180,7 @@ router.post("/bookings/:bookingId/messages", protect, async (req, res) => {
       unreadCounts: result.chat.unreadCounts,
     });
   } catch (error) {
-    console.error("[booking-chat] send message error", error);
+    logger.error("[booking-chat] send message error", error);
     return res.status(500).json({ success: false, message: "Failed to send message" });
   }
 });

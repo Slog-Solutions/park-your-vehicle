@@ -1,5 +1,6 @@
 import NotificationService from '../services/NotificationService.js';
 import UserToken from "../models/UserToken.js";
+import { logger } from './logger.js';
 
 export const scheduleBookingEndReminders = (booking) => {
   if (!booking || !booking.user || !booking.endTime) return;
@@ -23,9 +24,9 @@ export const scheduleBookingEndReminders = (booking) => {
       for (const token of tokens) {
         await NotificationService.sendToDevice(token, title, body);
       }
-      console.log(`[Reminder] Sent ${minutesBefore}-min reminder for booking ${booking._id}`);
+      logger.info(`[Reminder] Sent ${minutesBefore}-min reminder for booking ${booking._id}`);
     } catch (err) {
-      console.error('[Reminder] Error sending notification', err);
+      logger.error('[Reminder] Error sending notification', err);
     }
   };
 

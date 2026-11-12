@@ -68,6 +68,7 @@ import {
   TimelineItem,
   ConfirmationModal,
 } from "../../components/superadmin/common";
+import RefundsReconcilerPanel from "../../components/superadmin/RefundsReconcilerPanel";
 
 interface PaymentRecord {
   _id: string;
@@ -188,7 +189,7 @@ interface UserOption {
 }
 
 const COLORS = ["#DC2626", "#44ef4dff", "#006cf8ff", "#e5ff00ff", "#10B981"];
-const API_BASE_URL = import.meta.env.VITE_BASE_URL || "http://localhost:5000";
+const API_BASE_URL = import.meta.env.VITE_BASE_URL || "";
 
 const formatAddress = (addr: any, city?: string): string => {
   if (!addr) return city || "Direct Parking";
@@ -473,6 +474,7 @@ export default function PaymentDetail() {
   const [refundModalOpen, setRefundModalOpen] = useState(false);
   const [refundTarget, setRefundTarget] = useState<PaymentRecord | null>(null);
   const [refunding, setRefunding] = useState(false);
+  const [refundsRefreshKey, setRefundsRefreshKey] = useState(0);
 
   // Fetch Admin Payments Ledger with search & multi-scoping
   const fetchPaymentsData = () => {
@@ -555,6 +557,7 @@ export default function PaymentDetail() {
       setRefundModalOpen(false);
       setRefundTarget(null);
       fetchPaymentsData();
+      setRefundsRefreshKey((k) => k + 1);
     } catch (err: any) {
       console.error("Refund failed:", err);
       alert(err?.response?.data?.error || "Failed to process refund on server");
@@ -1182,7 +1185,10 @@ export default function PaymentDetail() {
             </button>
             <button
               type="button"
-              onClick={fetchPaymentsData}
+              onClick={() => {
+                fetchPaymentsData();
+                setRefundsRefreshKey((k) => k + 1);
+              }}
               disabled={loading}
               className="flex items-center gap-1.5 px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors"
             >
@@ -1730,55 +1736,26 @@ export default function PaymentDetail() {
           TAB 3: REFUNDS & CHARGEBACKS
           ========================================================================= */}
       {activeSubTab === "refunds" && (
-        <div className="space-y-4">
-          <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-start justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center text-xl shrink-0">
-                <MdOutlineGavel />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-rose-900 uppercase tracking-wider">
-                  Refund & Dispute Operations
-                </h4>
-                <p className="text-xs text-rose-700">
-                  Select any transaction below to initiate a full or partial refund to the customer's original UPI/card.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <DataTable
-            columns={[
-              ...tableColumns.slice(0, 6),
-              {
-                header: "Refund Control",
-                align: "center",
-                cell: (item) => (
-                  <button
-                    type="button"
-                    disabled={
-                      item.paymentStatus === "refunded" ||
-                      item.status === "refunded"
-                    }
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setRefundTarget(item);
-                      setRefundModalOpen(true);
-                    }}
-                    className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:bg-gray-200 disabled:text-gray-400 text-white text-xs font-semibold transition-colors"
-                  >
-                    {item.paymentStatus === "refunded"
-                      ? "Refunded"
-                      : "Initiate Refund"}
-                  </button>
-                ),
-              },
-            ]}
-            data={payments}
-            isLoading={loading}
-            emptyMessage="No transactions available for refund inspection."
-          />
-        </div>
+        <RefundsReconcilerPanel
+          searchQuery={searchQuery}
+          parkingSpaceId={parkingSpaceId}
+          userId={userId}
+          startDate={startDate}
+          endDate={endDate}
+          refreshKey={refundsRefreshKey}
+          payments={payments}
+          paymentsLoading={loading}
+          ledgerColumns={tableColumns}
+          onInspectBooking={(booking) => {
+            setSelectedRecord(booking);
+            setDrawerTab("refund");
+          }}
+          onInitiateManualRefund={(booking) => {
+            setRefundTarget(booking);
+            setRefundModalOpen(true);
+          }}
+          onRefreshLedger={fetchPaymentsData}
+        />
       )}
 
       {/* =========================================================================

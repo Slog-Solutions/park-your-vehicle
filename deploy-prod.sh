@@ -23,6 +23,14 @@ if ! flock -n 200; then
   flock 200
 fi
 
+# Tag Sentry releases with a project-prefixed git SHA unless already set
+if [ -z "${SENTRY_RELEASE:-}" ]; then
+  GIT_SHA="$(git rev-parse --short=12 HEAD 2>/dev/null || true)"
+  if [ -n "$GIT_SHA" ]; then
+    export SENTRY_RELEASE="park-your-vehicle-backend@${GIT_SHA}"
+  fi
+fi
+
 COMPOSE="docker compose --env-file deploy/frontend-build.env -f docker-compose.prod.yml"
 
 echo "📥 Building images..."

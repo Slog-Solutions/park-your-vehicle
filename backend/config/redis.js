@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import Redis from "ioredis";
 
 let pubClient = null;
@@ -7,7 +8,7 @@ let queueRedisClient = null;
 
 export const connectRedis = async () => {
   if (!process.env.REDIS_URL) {
-    console.warn("⚠️  REDIS_URL not set — Redis features disabled (queues, AI context)");
+    logger.warn("⚠️  REDIS_URL not set — Redis features disabled (queues, AI context)");
     return;
   }
   try {
@@ -24,7 +25,7 @@ export const connectRedis = async () => {
       retryStrategy(times) {
         // Stop retrying after 3 failed attempts to avoid blocking resources
         if (times > 3) {
-          console.warn("⚠️  Redis: Reconnect limit (3 attempts) reached — pausing retries");
+          logger.warn("⚠️  Redis: Reconnect limit (3 attempts) reached — pausing retries");
           return null;
         }
         return Math.min(times * 500, 2000);
@@ -43,13 +44,13 @@ export const connectRedis = async () => {
       }
       lastLoggedError = err.message;
       lastLoggedTime = now;
-      console.warn("⚠️  redisClient connection error:", err.message);
+      logger.warn("⚠️  redisClient connection error:", err.message);
     });
     
     await redisClient.connect();
-    console.log("✅ Redis connected");
+    logger.info("✅ Redis connected");
   } catch (err) {
-    console.error("⚠️  Redis unavailable:", err.message, "— continuing without Redis");
+    logger.error("⚠️  Redis unavailable:", err.message, "— continuing without Redis");
     try {
       redisClient?.disconnect(false);
     } catch {}
@@ -71,7 +72,7 @@ export const getQueueRedisClient = () => {
     });
     queueRedisClient.on('error', (err) => {
       if (err.code === 'ECONNRESET' || err.message?.includes('ECONNRESET')) return;
-      console.warn("⚠️  queueRedisClient connection error:", err.message);
+      logger.warn("⚠️  queueRedisClient connection error:", err.message);
     });
   }
   return queueRedisClient;

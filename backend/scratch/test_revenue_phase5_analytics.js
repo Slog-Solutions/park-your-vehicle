@@ -1,5 +1,7 @@
+
 import mongoose from "mongoose";
 import dotenv from "dotenv";
+import { logger } from '../utils/logger.js';
 import {
   getRevenueConfigTargets,
   getFinancialAnalyticsAndSettlements,
@@ -11,14 +13,14 @@ const reqMock = { query: {} };
 const resMock = {
   status: (code) => ({
     json: (data) => {
-      console.log("Response Code:", code);
-      console.log("Success:", data.success);
-      if (data.sellers) console.log("Targets count - Sellers:", data.sellers.length, "Parkings:", data.parkings.length);
+      logger.info("Response Code:", code);
+      logger.info("Success:", data.success);
+      if (data.sellers) logger.info("Targets count - Sellers:", data.sellers.length, "Parkings:", data.parkings.length);
       if (data.operationsMetrics) {
-        console.log("Todays Transactions:", data.operationsMetrics.todaysTransactions);
-        console.log("GBV:", data.revenueAnalytics.gbv);
-        console.log("Net Platform Profit:", data.revenueAnalytics.netPlatformProfit);
-        console.log("Seller Settlement Rows:", data.sellerSettlementSection.rows.length);
+        logger.info("Todays Transactions:", data.operationsMetrics.todaysTransactions);
+        logger.info("GBV:", data.revenueAnalytics.gbv);
+        logger.info("Net Platform Profit:", data.revenueAnalytics.netPlatformProfit);
+        logger.info("Seller Settlement Rows:", data.sellerSettlementSection.rows.length);
       }
       return data;
     },
@@ -28,17 +30,17 @@ const resMock = {
 async function testAnalytics() {
   try {
     await mongoose.connect(process.env.MONGODB_URI || "mongodb://localhost:27017/parking");
-    console.log("=== Testing getRevenueConfigTargets ===");
+    logger.info("=== Testing getRevenueConfigTargets ===");
     await getRevenueConfigTargets(reqMock, resMock);
 
-    console.log("=== Testing getFinancialAnalyticsAndSettlements ===");
+    logger.info("=== Testing getFinancialAnalyticsAndSettlements ===");
     await getFinancialAnalyticsAndSettlements(reqMock, resMock);
 
     await mongoose.disconnect();
-    console.log("All backend analytics tests passed successfully!");
+    logger.info("All backend analytics tests passed successfully!");
     process.exit(0);
   } catch (err) {
-    console.error("Test failed:", err);
+    logger.error("Test failed:", err);
     process.exit(1);
   }
 }

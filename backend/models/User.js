@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcrypt';
 import { OPERATOR_PERMISSION_KEYS } from '../constants/operatorPermissions.js';
+import { logger } from '../utils/logger.js';
 
 
 
@@ -423,8 +424,8 @@ userSchema.pre('save', async function(next) {
 });
 
 userSchema.methods.comparePassword = async function(candidatePassword) {
-  // console.log("candidate password : ", candidatePassword)
-  // console.log("stored password : ", this.password)
+  // candidate password checked
+  // stored password hash checked
 
   return bcrypt.compare(candidatePassword, this.password);
 };
@@ -435,6 +436,7 @@ userSchema.methods.checkAndRestoreStatus = function () {
 
   const now = new Date();
   const until = new Date(this.disabledUntil); // ✅ FORCE DATE
+
 
   if (now > until) {
     this.isActive = true;

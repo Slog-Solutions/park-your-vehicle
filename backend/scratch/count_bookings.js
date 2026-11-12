@@ -1,14 +1,15 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';
+import { logger } from '../utils/logger.js';
 
 async function check() {
   await mongoose.connect(process.env.MONGODB_URI);
-  console.log('Total bookings:', await Booking.countDocuments());
-  console.log('Overdue bookings:', await Booking.countDocuments({ status: 'overdue' }));
-  console.log('Active bookings:', await Booking.countDocuments({ status: 'active' }));
-  console.log('Accepted bookings:', await Booking.countDocuments({ status: 'accepted' }));
-  console.log('Pending bookings:', await Booking.countDocuments({ status: 'pending' }));
+  logger.info('Total bookings:', await Booking.countDocuments());
+  logger.info('Overdue bookings:', await Booking.countDocuments({ status: 'overdue' }));
+  logger.info('Active bookings:', await Booking.countDocuments({ status: 'active' }));
+  logger.info('Accepted bookings:', await Booking.countDocuments({ status: 'accepted' }));
+  logger.info('Pending bookings:', await Booking.countDocuments({ status: 'pending' }));
   process.exit(0);
 }
 check();

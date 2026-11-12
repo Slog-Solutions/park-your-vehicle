@@ -17,11 +17,19 @@ uploads/
 *.log
 logs/
 
-# Debug files, scratch directory, and seed scripts (Issue 12)
+# Debug files, scratch directory, and dev/one-off scripts (Issue 12)
+# Keep only the 7 scripts/ modules imported at runtime by config/db.js and services/admin.service.js
 debug_bookings*.txt
 *.txt
 scratch/
-scripts/
+scripts/*
+!scripts/seedRevenueConfig.js
+!scripts/seedSystemConfig.js
+!scripts/migrateRefundPolicy.js
+!scripts/migrateLegacySettlements.js
+!scripts/migrateWithdrawalHoldPeriod.js
+!scripts/backfillParkingId.js
+!scripts/seeder.js
 
 # Dev / test / migration scripts
 fix-pricing.js
@@ -46,3 +54,10 @@ ecosystem*.cjs
 
 # Docs
 *.md
+
+# Tests, coverage & local test DB binaries/temp
+tests/
+coverage/
+.mongodb-binaries/
+.mongodb-data-temp/
+vitest.config.*

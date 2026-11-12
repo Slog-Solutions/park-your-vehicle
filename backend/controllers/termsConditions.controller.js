@@ -1,6 +1,7 @@
 import { sanitizeHtml } from '../utils/cryptoHelper.js';
 import TermsAndConditions from '../models/TermsAndConditions.js';
 import { clearCachePattern } from '../middlewares/cache.js';
+import { logger } from '../utils/logger.js';
 
 // GET /api/terms-conditions/latest
 export const getLatestPublishedTerms = async (req, res) => {
@@ -28,7 +29,7 @@ export const getLatestPublishedTerms = async (req, res) => {
       data: terms,
     });
   } catch (error) {
-    console.error('getLatestPublishedTerms error:', error);
+    logger.error('getLatestPublishedTerms error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch terms & conditions.',
@@ -55,7 +56,7 @@ export const getCurrentDraft = async (req, res) => {
       data: draft || null,
     });
   } catch (error) {
-    console.error('getCurrentDraft error:', error);
+    logger.error('getCurrentDraft error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch current draft.',
@@ -111,7 +112,7 @@ export const createTermsDraft = async (req, res) => {
       data: newDraft,
     });
   } catch (error) {
-    console.error('createTermsDraft error:', error);
+    logger.error('createTermsDraft error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to create terms draft.',
@@ -158,7 +159,7 @@ export const updateTerms = async (req, res) => {
       data: terms,
     });
   } catch (error) {
-    console.error('updateTerms error:', error);
+    logger.error('updateTerms error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to update terms draft.',
@@ -206,7 +207,7 @@ export const publishTerms = async (req, res) => {
       data: populatedTerms,
     });
   } catch (error) {
-    console.error('publishTerms error:', error);
+    logger.error('publishTerms error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to publish terms.',
@@ -234,7 +235,7 @@ export const getVersionHistory = async (req, res) => {
       data: history,
     });
   } catch (error) {
-    console.error('getVersionHistory error:', error);
+    logger.error('getVersionHistory error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch version history.',

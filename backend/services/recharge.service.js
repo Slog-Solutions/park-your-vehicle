@@ -13,6 +13,7 @@
 import axios from 'axios';
 import RechargeOperator from '../models/RechargeOperator.js';
 import RechargePlan from '../models/RechargePlan.js';
+import { logger } from '../utils/logger.js';
 
 const KWIK_BASE = process.env.KWIK_BASE
 const KWIK_API_KEY = process.env.KWIK_API_KEY
@@ -28,7 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * Stored in RechargeOperator collection.
  */
 export async function syncRechargeOperators() {
-  console.log('[Recharge Sync] Fetching Prepaid + DTH operators...');
+  logger.info('[Recharge Sync] Fetching Prepaid + DTH operators...');
   let totalUpserted = 0;
 
   for (const service of ['Prepaid', 'DTH']) {
@@ -79,13 +80,13 @@ export async function syncRechargeOperators() {
 
         await sleep(300);
       } catch (err) {
-        console.error(`[Recharge Sync] Operator fetch error (${service} page ${page}):`, err.message);
+        logger.error(`[Recharge Sync] Operator fetch error (${service} page ${page}):`, err.message);
         hasMore = false;
       }
     }
   }
 
-  console.log(`[Recharge Sync] Operators upserted: ${totalUpserted}`);
+  logger.info(`[Recharge Sync] Operators upserted: ${totalUpserted}`);
   return { totalUpserted };
 }
 
@@ -107,7 +108,7 @@ export async function syncMobilePlans(opid, circle_code, operator_name = '', cir
     );
 
     if (!data?.success) {
-      console.warn(`[Recharge Sync] Mobile plans failed for opid=${opid} circle=${circle_code}`);
+      logger.warn(`[Recharge Sync] Mobile plans failed for opid=${opid} circle=${circle_code}`);
       return null;
     }
 
@@ -129,7 +130,7 @@ export async function syncMobilePlans(opid, circle_code, operator_name = '', cir
 
     return data.plans;
   } catch (err) {
-    console.error(`[Recharge Sync] Mobile plan sync error opid=${opid}:`, err.message);
+    logger.error(`[Recharge Sync] Mobile plan sync error opid=${opid}:`, err.message);
     return null;
   }
 }
@@ -148,7 +149,7 @@ export async function syncDthPlans(opid, operator_name = '') {
     );
 
     if (!data?.success) {
-      console.warn(`[Recharge Sync] DTH plans failed for opid=${opid}`);
+      logger.warn(`[Recharge Sync] DTH plans failed for opid=${opid}`);
       return null;
     }
 
@@ -169,7 +170,7 @@ export async function syncDthPlans(opid, operator_name = '') {
 
     return data.plans;
   } catch (err) {
-    console.error(`[Recharge Sync] DTH plan sync error opid=${opid}:`, err.message);
+    logger.error(`[Recharge Sync] DTH plan sync error opid=${opid}:`, err.message);
     return null;
   }
 }

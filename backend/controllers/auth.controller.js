@@ -3,6 +3,7 @@ import { validationResult } from 'express-validator';
 import * as authService from '../services/auth.service.js';
 import * as userService from '../services/user.service.js';
 import { toOperatorSelfDTO } from '../utils/operatorDto.js';
+import { logger } from '../utils/logger.js';
 
 // ==========================================
 // AUTHENTICATION & OTP HANDLERS (authService)
@@ -11,7 +12,7 @@ import { toOperatorSelfDTO } from '../utils/operatorDto.js';
 export const register = async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
-    console.log('Validation errors:', errors.array());
+    logger.info('Validation errors:', errors.array());
     return res.status(400).json({ errors: errors.array() });
   }
 
@@ -23,7 +24,7 @@ export const register = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error('Registration error:', error);
+    logger.error('Registration error:', error);
     res.status(500).json({ message: 'Server error. Please try again later.' });
   }
 };
@@ -37,7 +38,7 @@ export const sendPhoneOtp = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error('OTP send error:', error);
+    logger.error('OTP send error:', error);
     res.status(500).json({ message: 'Failed to send OTP' });
   }
 };
@@ -51,7 +52,7 @@ export const verifyPhoneOtp = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error('Verify OTP error:', error);
+    logger.error('Verify OTP error:', error);
     res.status(500).json({ message: 'OTP verification failed' });
   }
 };
@@ -68,7 +69,7 @@ export const setOnlineStatus = async (req, res) => {
     if (err.status) {
       return res.status(err.status).json({ message: err.message });
     }
-    console.error('setOnlineStatus error', err);
+    logger.error('setOnlineStatus error', err);
     return res.status(500).json({ message: 'Server error' });
   }
 };
@@ -127,7 +128,7 @@ export const forgotPassword = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error(error);
+    logger.error(error);
     res.status(500).json({ message: 'Could not send password reset email' });
   }
 };
@@ -172,7 +173,7 @@ export const firebaseLogin = async (req, res) => {
         error: error.error || error.message,
       });
     }
-    console.error(error);
+    logger.error(error);
     res
       .status(401)
       .json({ message: 'Firebase login failed', error: error.message });
@@ -188,7 +189,7 @@ export const sendPhoneOtpLogin = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error('OTP Send Login Error:', error);
+    logger.error('OTP Send Login Error:', error);
     res.status(500).json({ message: 'Failed to send OTP' });
   }
 };
@@ -202,7 +203,7 @@ export const verifyPhoneOtpLogin = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error('Verify OTP Login Error:', error);
+    logger.error('Verify OTP Login Error:', error);
     res.status(500).json({ message: 'OTP verification failed' });
   }
 };
@@ -224,7 +225,7 @@ export const appleLogin = async (req, res) => {
         error: error.error || error.message,
       });
     }
-    console.error('Apple Login Error:', error);
+    logger.error('Apple Login Error:', error);
     res.status(400).json({
       success: false,
       message: 'Apple authentication failed',
@@ -249,7 +250,7 @@ export const selectRole = async (req, res) => {
         error: error.error || error.message,
       });
     }
-    console.error('Select role error:', error);
+    logger.error('Select role error:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to set role',
@@ -272,7 +273,7 @@ export const operatorLogin = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message, ...(error.code && { code: error.code }) });
     }
-    console.error('Operator login error');
+    logger.error('Operator login error');
     return res.status(500).json({ message: 'Server error' });
   }
 };
@@ -291,7 +292,7 @@ export const changeOperatorPassword = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message, ...(error.code && { code: error.code }) });
     }
-    console.error('Operator change-password error');
+    logger.error('Operator change-password error');
     return res.status(500).json({ message: 'Server error' });
   }
 };
@@ -336,7 +337,7 @@ export const updateProfile = async (req, res) => {
       if (error.success !== undefined) payload.success = error.success;
       return res.status(error.status).json(payload);
     }
-    console.error('updateProfile error:', error);
+    logger.error('updateProfile error:', error);
     res.status(500).json({ message: 'Could not update profile' });
   }
 };
@@ -357,7 +358,7 @@ export const onBoarding = async (req, res) => {
         message: err.message,
       });
     }
-    console.error('Onboarding Error:', err);
+    logger.error('Onboarding Error:', err);
     return res.status(500).json({
       success: false,
       message: err.message || 'Server error',
@@ -374,7 +375,7 @@ export const acceptTerms = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error('acceptTerms error:', error);
+    logger.error('acceptTerms error:', error);
     res.status(500).json({ message: 'Server error' });
   }
 };
@@ -439,7 +440,7 @@ export const deleteAccount = async (req, res) => {
         message: error.message,
       });
     }
-    console.error('Delete account error:', error);
+    logger.error('Delete account error:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to delete account',

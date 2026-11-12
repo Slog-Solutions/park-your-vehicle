@@ -1,5 +1,6 @@
 // backend/controllers/captain.js
 import ParkingSpace from '../models/ParkingSpace.js';
+import { logger } from '../utils/logger.js';
 
 // GET /captain/parkingspaces?status=pending
 export const listParkingSpacesForCaptain = async (req, res) => {
@@ -20,7 +21,7 @@ export const listParkingSpacesForCaptain = async (req, res) => {
 
     return res.json({ spaces });
   } catch (err) {
-    console.error('Captain list spaces error', err);
+    logger.error('Captain list spaces error', err);
     return res.status(500).json({ error: 'Server error' });
   }
 };
@@ -46,7 +47,7 @@ export const updateParkingSpaceStatusByCaptain = async (req, res) => {
     await space.save();
     return res.json({ message: 'Status updated', space });
   } catch (err) {
-    console.error('Captain update space status', err);
+    logger.error('Captain update space status', err);
     return res.status(500).json({ error: 'Server error' });
   }
 };

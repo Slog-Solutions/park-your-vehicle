@@ -2,6 +2,7 @@ import { PartnershipBanner } from "../models/partnershipBanner.model.js";
 import cloudinary from "../config/cloudinary.js";
 import streamifier from "streamifier";
 import { getRedisClient } from "../config/redis.js";
+import { logger } from '../utils/logger.js';
 
 // Helper to clear partnership banner cache
 const clearPartnershipBannerCache = async () => {
@@ -70,7 +71,7 @@ export const createPartnershipBanner = async (req, res) => {
       data: banner,
     });
   } catch (err) {
-    console.error("Partnership banner error:", err);
+    logger.error("Partnership banner error:", err);
     return res.status(500).json({
       success: false,
       message: "Failed to create partnership banner",
@@ -90,7 +91,7 @@ export const getPartnershipBanners = async (req, res) => {
       data: banners,
     });
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     return res.status(500).json({
       success: false,
       message: "Failed to fetch partnership banners",
@@ -110,7 +111,7 @@ export const getAdminPartnershipBanners = async (req, res) => {
       data: banners,
     });
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     return res.status(500).json({
       success: false,
       message: "Failed to fetch admin partnership banners",
@@ -237,7 +238,7 @@ export const updatePartnershipBanner = async (req, res) => {
       data: banner,
     });
   } catch (err) {
-    console.error("Update Partnership Banner error:", err);
+    logger.error("Update Partnership Banner error:", err);
     return res.status(500).json({
       success: false,
       message: "Failed to update partnership banner",

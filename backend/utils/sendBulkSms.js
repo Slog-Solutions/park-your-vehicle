@@ -1,3 +1,4 @@
+import { logger } from './logger.js';
 import axios from "axios";
 
 const normalizeSmsNumber = (phone) => {
@@ -14,7 +15,7 @@ const smsNumber = normalizeSmsNumber(phone);
 if (!smsNumber) {
   throw new Error("Invalid phone number");
 }
-console.log("Bulk SMS Request:", {
+logger.info("Bulk SMS Request:", {
   number: smsNumber,
   otpLength: String(otp || "").length,
 });
@@ -42,11 +43,11 @@ const message = `Your OTP for PARKV is ${otp}. This code is valid for ${ 60 } se
 
     const response = await axios.get(url, { params });
 
-    console.log("Bulk SMS Response:", response.data);
+    logger.info("Bulk SMS Response:", response.data);
     return true;
 
   } catch (error) {
-    console.error("Bulk SMS Error:", {
+    logger.error("Bulk SMS Error:", {
       message: error.message,
       response: error.response?.data,
     });

@@ -6,6 +6,7 @@ import { migrateRefundPolicy } from '../scripts/migrateRefundPolicy.js';
 import { migrateLegacySettlements } from '../scripts/migrateLegacySettlements.js';
 import { migrateWithdrawalHoldPeriod } from '../scripts/migrateWithdrawalHoldPeriod.js';
 import { backfillParkingId } from '../scripts/backfillParkingId.js';
+import { logger } from '../utils/logger.js';
 
 dotenv.config();
 
@@ -58,19 +59,19 @@ const connectDB = async () => {
       appName: `pyv-backend-${process.env.NODE_ENV || 'dev'}`,
     });
 
-    console.log(`✅ MongoDB Connected: ${conn.connection.host} (Pool Size: 10)`);
+    logger.info(`✅ MongoDB Connected: ${conn.connection.host} (Pool Size: 10)`);
 
     // Run boot seeders & idempotent migrations concurrently to avoid sequential Atlas round-trip delays
     await Promise.allSettled([
-      seedRevenueConfig().catch((e) => console.warn('⚠️ RevenueConfig seeder (non-fatal):', e.message)),
-      migrateRefundPolicy().catch((e) => console.warn('⚠️ RefundPolicy migration (non-fatal):', e.message)),
-      migrateWithdrawalHoldPeriod().catch((e) => console.warn('⚠️ Withdrawal hold period (non-fatal):', e.message)),
-      seedSystemConfig().catch((e) => console.warn('⚠️ SystemConfig seeder (non-fatal):', e.message)),
-      migrateLegacySettlements().catch((e) => console.warn('⚠️ Legacy settlement cutover (non-fatal):', e.message)),
-      backfillParkingId().catch((e) => console.warn('⚠️ ParkingId backfill (non-fatal):', e.message)),
+      seedRevenueConfig().catch((e) => logger.warn('⚠️ RevenueConfig seeder (non-fatal):', e.message)),
+      migrateRefundPolicy().catch((e) => logger.warn('⚠️ RefundPolicy migration (non-fatal):', e.message)),
+      migrateWithdrawalHoldPeriod().catch((e) => logger.warn('⚠️ Withdrawal hold period (non-fatal):', e.message)),
+      seedSystemConfig().catch((e) => logger.warn('⚠️ SystemConfig seeder (non-fatal):', e.message)),
+      migrateLegacySettlements().catch((e) => logger.warn('⚠️ Legacy settlement cutover (non-fatal):', e.message)),
+      backfillParkingId().catch((e) => logger.warn('⚠️ ParkingId backfill (non-fatal):', e.message)),
     ]);
   } catch (error) {
-    console.error(`❌ Database Connection Error: ${error.message}`);
+    logger.error(`❌ Database Connection Error: ${error.message}`);
     process.exit(1);
   }
 };

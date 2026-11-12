@@ -23,6 +23,7 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import RevenueConfig from '../models/RevenueConfig.js';
+import { logger } from '../utils/logger.js';
 
 dotenv.config();
 
@@ -38,9 +39,9 @@ export async function migrateWithdrawalHoldPeriod() {
   );
 
   if (result.modifiedCount > 0) {
-    console.log(`  ✅ Reset withdrawalRule.holdPeriodHours ${OLD_DEFAULT_HOURS} -> ${NEW_DEFAULT_HOURS} on ${result.modifiedCount} RevenueConfig document(s).`);
+    logger.info(`  ✅ Reset withdrawalRule.holdPeriodHours ${OLD_DEFAULT_HOURS} -> ${NEW_DEFAULT_HOURS} on ${result.modifiedCount} RevenueConfig document(s).`);
   } else {
-    console.log('  ℹ️  No RevenueConfig documents still on the old holdPeriodHours default — no changes.');
+    logger.info('  ℹ️  No RevenueConfig documents still on the old holdPeriodHours default — no changes.');
   }
   return result.modifiedCount;
 }
@@ -51,11 +52,11 @@ if (isMain) {
   (async () => {
     try {
       await mongoose.connect(process.env.MONGODB_URI);
-      console.log('🔧 Migrating withdrawal hold period...');
+      logger.info('🔧 Migrating withdrawal hold period...');
       const count = await migrateWithdrawalHoldPeriod();
-      console.log(`🔧 Done. ${count} document(s) migrated.`);
+      logger.info(`🔧 Done. ${count} document(s) migrated.`);
     } catch (err) {
-      console.error('❌ Migration error:', err);
+      logger.error('❌ Migration error:', err);
     } finally {
       await mongoose.connection.close();
     }
