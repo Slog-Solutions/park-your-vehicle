@@ -760,71 +760,164 @@ const UserListView = ({
   );
 };
 
-    // pagination
-  const Pagination = ({ page, totalPages, setPage }: any) => {
-  if (totalPages <= 1) return null;
+// ── Modern SaaS Pagination Component ──
+const Pagination = ({
+  page = 1,
+  totalPages = 1,
+  setPage,
+  totalItems,
+  limit = 20,
+  onLimitChange,
+}: {
+  page: number;
+  totalPages: number;
+  setPage: (p: number) => void;
+  totalItems?: number;
+  limit?: number;
+  onLimitChange?: (newLimit: number) => void;
+}) => {
+  const safeTotalPages = Math.max(1, totalPages || 1);
+  const safePage = Math.max(1, Math.min(page, safeTotalPages));
 
-  const pages = [];
+  // Compute item range display
+  const startItem = totalItems !== undefined
+    ? totalItems === 0 ? 0 : (safePage - 1) * limit + 1
+    : undefined;
+  const endItem = totalItems !== undefined
+    ? Math.min(safePage * limit, totalItems)
+    : undefined;
 
-  for (let i = 1; i <= totalPages; i++) {
-    if (
-      i === 1 ||
-      i === totalPages ||
-      (i >= page - 2 && i <= page + 2)
-    ) {
-      pages.push(i);
-    } else if (i === page - 3 || i === page + 3) {
-      pages.push("...");
+  // Build page numbers array with ellipsis
+  const getPages = () => {
+    const pages: (number | "...")[] = [];
+    if (safeTotalPages <= 7) {
+      for (let i = 1; i <= safeTotalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      if (safePage > 3) pages.push("...");
+      const start = Math.max(2, safePage - 1);
+      const end = Math.min(safeTotalPages - 1, safePage + 1);
+      for (let i = start; i <= end; i++) pages.push(i);
+      if (safePage < safeTotalPages - 2) pages.push("...");
+      pages.push(safeTotalPages);
     }
-  }
+    return pages;
+  };
+
+  const pages = getPages();
 
   return (
-    <div className="flex items-center justify-center mt-8 gap-2 flex-wrap">
-      
-      {/* Prev */}
-      <button
-        disabled={page === 1}
-        onClick={() => setPage(page - 1)}
-        className={`px-4 py-2 rounded-lg border ${
-          page === 1
-            ? "bg-gray-100 text-gray-400"
-            : "bg-white hover:bg-gray-100"
-        }`}
-      >
-        Prev
-      </button>
-
-      {/* Page Numbers */}
-      {pages.map((p, index) =>
-        p === "..." ? (
-          <span key={index} className="px-2 text-gray-500">...</span>
+    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.04)] px-5 py-3.5 flex flex-col md:flex-row items-center justify-between gap-4 w-full select-none">
+      {/* Left: Results Info / Range */}
+      <div className="flex items-center gap-3 text-xs text-slate-500">
+        {totalItems !== undefined ? (
+          <div>
+            Showing{" "}
+            <span className="font-semibold text-slate-800">
+              {totalItems === 0 ? 0 : `${startItem}-${endItem}`}
+            </span>{" "}
+            of <span className="font-semibold text-slate-800">{totalItems}</span> results
+          </div>
         ) : (
-          <button
-            key={p}
-            onClick={() => setPage(p)}
-            className={`px-4 py-2 rounded-lg border ${
-              page === p
-                ? "bg-blue-600 text-white border-blue-600"
-                : "bg-white hover:bg-gray-100"
-            }`}
-          >
-            {p}
-          </button>
-        )
-      )}
+          <div>
+            Page <span className="font-semibold text-slate-800">{safePage}</span> of{" "}
+            <span className="font-semibold text-slate-800">{safeTotalPages}</span>
+          </div>
+        )}
 
-      {/* Next */}
-      <button
-        disabled={page === totalPages}
-        onClick={() => setPage(page + 1)}
-        className={`px-4 py-2 rounded-lg border ${
-          page === totalPages
-            ? "bg-gray-100 text-gray-400"
-            : "bg-white hover:bg-gray-100"
-        }`}
-      >
-        Next
-      </button>
+        {/* Optional Page Size Selector */}
+        {onLimitChange && (
+          <div className="hidden sm:flex items-center gap-1.5 pl-3 border-l border-slate-200">
+            <span className="text-[11px] text-slate-400">Per page:</span>
+            <select
+              value={limit}
+              onChange={(e) => onLimitChange(Number(e.target.value))}
+              aria-label="Items per page"
+              className="bg-slate-50 border border-slate-200 rounded-lg text-xs py-1 px-2 text-slate-700 font-medium focus:ring-2 focus:ring-red-500/20 focus:border-red-500 cursor-pointer"
+            >
+              <option value={10}>10</option>
+              <option value={20}>20</option>
+              <option value={50}>50</option>
+            </select>
+          </div>
+        )}
+      </div>
+
+      {/* Right: Modern Pagination Controls */}
+      <div className="flex items-center gap-1">
+        {/* First Page button */}
+        <button
+          disabled={safePage === 1}
+          onClick={() => setPage(1)}
+          title="First Page"
+          className="p-1.5 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-30 disabled:pointer-events-none transition-all active:scale-95 cursor-pointer"
+        >
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+          </svg>
+        </button>
+
+        {/* Prev Page button */}
+        <button
+          disabled={safePage === 1}
+          onClick={() => setPage(safePage - 1)}
+          title="Previous Page"
+          className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-30 disabled:pointer-events-none transition-all flex items-center gap-1 shadow-xs active:scale-95 cursor-pointer"
+        >
+          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+          </svg>
+          <span className="hidden sm:inline">Prev</span>
+        </button>
+
+        {/* Numbered Page Buttons */}
+        <div className="flex items-center gap-1 mx-1">
+          {pages.map((p, idx) =>
+            p === "..." ? (
+              <span key={`dots-${idx}`} className="w-7 text-center text-slate-400 font-bold tracking-widest text-xs select-none">
+                …
+              </span>
+            ) : (
+              <button
+                key={p}
+                onClick={() => setPage(Number(p))}
+                className={`min-w-8 h-8 px-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center active:scale-95 cursor-pointer ${
+                  safePage === p
+                    ? "bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md shadow-red-500/25 ring-2 ring-red-500/20 font-bold"
+                    : "text-slate-700 hover:bg-slate-100 border border-transparent hover:border-slate-200"
+                }`}
+              >
+                {p}
+              </button>
+            )
+          )}
+        </div>
+
+        {/* Next Page button */}
+        <button
+          disabled={safePage >= safeTotalPages}
+          onClick={() => setPage(safePage + 1)}
+          title="Next Page"
+          className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-30 disabled:pointer-events-none transition-all flex items-center gap-1 shadow-xs active:scale-95 cursor-pointer"
+        >
+          <span className="hidden sm:inline">Next</span>
+          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+
+        {/* Last Page button */}
+        <button
+          disabled={safePage >= safeTotalPages}
+          onClick={() => setPage(safeTotalPages)}
+          title="Last Page"
+          className="p-1.5 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-30 disabled:pointer-events-none transition-all active:scale-95 cursor-pointer"
+        >
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
     </div>
   );
 };

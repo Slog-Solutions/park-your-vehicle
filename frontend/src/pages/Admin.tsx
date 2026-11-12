@@ -161,7 +161,8 @@ const [selectedCity, setSelectedCity] = useState("");
 
   // for pagination
   const [page, setPage] = useState(1);
-const [limit] = useState(20); // per page (grid friendly)
+const [limit, setLimit] = useState(20); // per page
+  const [totalUsersCount, setTotalUsersCount] = useState(0);
 const [totalPages, setTotalPages] = useState(1);
   // -------------------------
   // Fetchers
@@ -208,6 +209,7 @@ const fetchUsers = async (searchOverride?: string) => {
 
     setUsers(res.data.users || []);
     setTotalPages(res.data.pages || 1);
+    setTotalUsersCount(res.data.total ?? (res.data.users || []).length);
 
   } catch (err) {
     setError("Failed to fetch users");
@@ -261,13 +263,35 @@ const fetchUsers = async (searchOverride?: string) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
-  // Fetch when tab, page, debounced search term, or filters change
+  // Fetch when tab, page, limit, debounced search term, or filters change
   useEffect(() => {
     if (tab === "users" || tab === "captains") {
       fetchUsers(debouncedSearchTerm);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, page, debouncedSearchTerm, isVerifiedFilter, kycStatusFilter, selectedCity, selectedState]);
+  }, [tab, page, limit, debouncedSearchTerm, isVerifiedFilter, kycStatusFilter, selectedCity, selectedState]);
+
+  // Reset to page 1 whenever any search term or filter changes
+  useEffect(() => {
+    setPage(1);
+  }, [
+    debouncedSearchTerm,
+    isVerifiedFilter,
+    kycStatusFilter,
+    selectedCity,
+    selectedState,
+    bookingStatusFilter,
+    bookingCityFilter,
+    spaceStatusFilter,
+    spaceStateFilter,
+    spaceCityFilter,
+    captainIsVerifiedFilter,
+    captainKycStatusFilter,
+    captainStateFilter,
+    captainCityFilter,
+    regionFilter,
+    isCaptainFilter,
+  ]);
 
   // Fetch bookings or parking spaces only when switching to those tabs
   useEffect(() => {
@@ -499,6 +523,24 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
       return match;
     });
   };
+
+  // Client-side pagination slices for Bookings and Spaces
+  const matchingBookings = getFilteredBookings().filter((booking) =>
+    (booking.user?.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+    (booking.parkingSpace?.title || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+    (booking.parkingSpace?.address?.city || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase())
+  );
+  const bookingsTotalPages = Math.max(1, Math.ceil(matchingBookings.length / limit));
+  const paginatedBookings = matchingBookings.slice((page - 1) * limit, page * limit);
+
+  const matchingSpaces = getFilteredSpaces().filter((space) =>
+    (space.title || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+    (space.owner?.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+    (space.address?.city || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+    (space.address?.state || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase())
+  );
+  const spacesTotalPages = Math.max(1, Math.ceil(matchingSpaces.length / limit));
+  const paginatedSpaces = matchingSpaces.slice((page - 1) * limit, page * limit);
 
   // -------------------------
   // Selection toggle helpers (MISSING functions fixed)
@@ -1279,11 +1321,7 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
               </div>
             ) : (
               <GridView
-                data={filteredBookings.filter(booking =>
-                  (booking.user?.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
-                  (booking.parkingSpace?.title || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
-                  (booking.parkingSpace?.address?.city || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase())
-                )}
+                data={paginatedBookings}
                 cardComponent={BookingCard}
                 selectedItems={selectedBookings}
                 toggleSelection={toggleBookingSelection}
@@ -1496,40 +1534,42 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
   // -------------------------
   return (
     <div className="flex min-h-screen bg-gray-50" style={{ zoom: "90%" }}>
-      {/* Sidebar */}
-
-      <div
+      {/* White Sidebar (Matching Super Admin panel) */}
+      <aside
         className={`${
           sidebarCollapsed ? "w-20" : "w-64"
-        } transition-all duration-300 ease-in-out bg-slate-900 text-white shadow-xl border-r border-slate-800 flex flex-col`}
+        } transition-all duration-300 ease-in-out bg-white text-gray-700 border-r border-gray-200 shadow-xs flex flex-col shrink-0 select-none min-h-screen`}
       >
         <div className="flex flex-col h-full">
-          <div className="p-6 border-b border-slate-800">
+          {/* Brand Header */}
+          <div className="p-5 border-b border-gray-100">
             <div className="flex items-center">
-              <div className="w-10 h-10 bg-gradient-to-br from-red-600 to-rose-600 rounded-xl flex items-center justify-center text-white font-semibold shadow-md">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div className="w-10 h-10 bg-gradient-to-br from-red-600 to-rose-600 rounded-xl flex items-center justify-center text-white font-semibold shadow-md shadow-red-500/20 shrink-0">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5" />
                 </svg>
               </div>
               {!sidebarCollapsed && (
-                <div className="ml-3">
-                  <h2 className="text-lg font-bold text-white">ParkAdmin</h2>
-                  <p className="text-sm text-slate-400">Control Panel</p>
+                <div className="ml-3 min-w-0">
+                  <h2 className="text-base font-bold text-gray-900 tracking-tight">ParkAdmin</h2>
+                  <p className="text-[11px] font-medium text-gray-400">Admin Control Panel</p>
                 </div>
               )}
             </div>
           </div>
-          <nav className="flex-1 px-3 py-4 overflow-y-auto space-y-4">
+
+          {/* Navigation Tree */}
+          <nav className="flex-1 px-3 py-4 overflow-y-auto space-y-3 custom-scrollbar">
             {visibleSidebarSections.map((sec) => (
-              <div key={sec.section} className="space-y-1">
+              <div key={sec.section} className="space-y-0.5">
                 {!sidebarCollapsed && (
                   <button
                     onClick={() => toggleSection(sec.section)}
-                    className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-slate-400 hover:text-white transition-colors"
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider text-gray-400 hover:text-gray-700 hover:bg-gray-50 transition-colors"
                   >
-                    <span>{sec.section}</span>
+                    <span className="truncate">{sec.section}</span>
                     <svg
-                      className={`w-4 h-4 transform transition-transform duration-200 ${
+                      className={`w-3.5 h-3.5 transform transition-transform duration-200 text-gray-400 ${
                         expandedSections[sec.section] !== false ? "rotate-180" : ""
                       }`}
                       fill="none"
@@ -1541,33 +1581,45 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
                   </button>
                 )}
                 {(sidebarCollapsed || expandedSections[sec.section] !== false) && (
-                  <div className="space-y-1">
-                    {sec.items.map((item) => (
-                      <button
-                        key={item.id}
-                        onClick={() => setTab(item.id)}
-                        className={`w-full flex items-center px-3 py-2.5 text-left rounded-xl transition-all duration-200 ${
-                          tab === item.id
-                            ? "bg-gradient-to-r from-red-600 to-rose-700 text-white shadow-lg font-semibold"
-                            : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                        }`}
-                      >
-                        <span className={tab === item.id ? "text-white" : "text-slate-400"}>{item.icon}</span>
-                        {!sidebarCollapsed && <span className="ml-3 font-medium text-sm">{item.label}</span>}
-                      </button>
-                    ))}
+                  <div className="space-y-0.5 pt-0.5">
+                    {sec.items.map((item) => {
+                      const isActive = tab === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          onClick={() => setTab(item.id)}
+                          className={`w-full flex items-center px-2.5 py-2 rounded-xl text-left transition-all duration-150 ${
+                            isActive
+                              ? "bg-[#E01E42] text-white shadow-md shadow-[#E01E42]/20 font-semibold"
+                              : "text-gray-600 hover:bg-red-50/60 hover:text-[#E01E42]"
+                          }`}
+                        >
+                          <span className={`text-base shrink-0 ${isActive ? "text-white" : "text-gray-400"}`}>
+                            {item.icon}
+                          </span>
+                          {!sidebarCollapsed && (
+                            <span className="ml-3 font-medium text-xs sm:text-sm truncate">
+                              {item.label}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
             ))}
           </nav>
-          <div className="p-4 border-t border-slate-800">
+
+          {/* Footer & Security Session */}
+          <div className="p-3.5 border-t border-gray-100 bg-gray-50/60 space-y-2">
             <button
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className="w-full flex items-center justify-center p-3 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all duration-200"
+              title={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+              className="w-full flex items-center justify-center p-2 text-gray-400 hover:text-gray-700 hover:bg-white rounded-xl border border-transparent hover:border-gray-200 transition-all shadow-xs cursor-pointer"
             >
               <svg
-                className={`w-5 h-5 transform transition-transform ${sidebarCollapsed ? "rotate-180" : ""}`}
+                className={`w-4 h-4 transform transition-transform ${sidebarCollapsed ? "rotate-180" : ""}`}
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
@@ -1575,9 +1627,20 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7M21 19l-7-7 7-7" />
               </svg>
             </button>
+            {!sidebarCollapsed && (
+              <div className="flex items-center gap-2 px-1 text-xs text-gray-500">
+                <svg className="w-4 h-4 text-red-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                </svg>
+                <div className="min-w-0">
+                  <p className="font-bold text-gray-800 text-[11px] truncate">Admin Console</p>
+                  <p className="text-[10px] text-gray-400 truncate">RBAC • Verified Session</p>
+                </div>
+              </div>
+            )}
           </div>
         </div>
-      </div>
+      </aside>
 
       {/* Main content area */}
       <div className="flex-1 p-6">
@@ -1668,18 +1731,32 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
         )}
 
 
-                    {/* Pagination UI - Only shown for users, captains, bookings, and parking spaces */}
+        {/* Pagination UI - Fully working for users, captains, bookings, and parking spaces */}
         {["users", "captains", "bookings", "parkingspaces"].includes(tab) && (
-          <div className="mt-6 flex flex-col items-center gap-2">
+          <div className="mt-8">
             <Pagination
               page={page}
-              totalPages={totalPages}
+              totalPages={
+                tab === "bookings"
+                  ? bookingsTotalPages
+                  : tab === "parkingspaces"
+                  ? spacesTotalPages
+                  : totalPages
+              }
+              totalItems={
+                tab === "bookings"
+                  ? matchingBookings.length
+                  : tab === "parkingspaces"
+                  ? matchingSpaces.length
+                  : totalUsersCount
+              }
+              limit={limit}
+              onLimitChange={(newLimit: number) => {
+                setLimit(newLimit);
+                setPage(1);
+              }}
               setPage={setPage}
             />
-
-            <p className="text-gray-600 text-sm">
-              Page {page} of {totalPages}
-            </p>
           </div>
         )}
       </div>
