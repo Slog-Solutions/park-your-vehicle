@@ -73,11 +73,14 @@ services:
       args:
         INSTALL_MODE: install
         VITE_RAZORPAY_KEY: ${VITE_RAZORPAY_KEY:?VITE_RAZORPAY_KEY must be set in frontend/.env — use a rzp_test_ key for dev, never rzp_live_}
-        VITE_API_BASE: ${VITE_API_BASE:-/api}
-        VITE_API_URL: ${VITE_API_URL:-/api}
+        # Same-origin paths proxied by frontend/nginx.conf to backend:5000.
+        # Keep VITE_BASE_URL & VITE_SOCKET_URL blank here so a local
+        # frontend/.env with http://localhost:5000 never breaks remote browsers.
+        VITE_API_BASE: /api
+        VITE_API_URL: /api
         VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-}
-        VITE_BASE_URL: ${VITE_BASE_URL:-}
-        VITE_SOCKET_URL: ${VITE_SOCKET_URL:-}
+        VITE_BASE_URL: ""
+        VITE_SOCKET_URL: ""
         VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
     image: parkfinder-frontend:dev
     container_name: parkfinder_frontend_dev_server
