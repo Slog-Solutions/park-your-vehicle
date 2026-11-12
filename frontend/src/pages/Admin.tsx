@@ -918,6 +918,9 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
                 emptyMessage="No users found matching your criteria"
                 onDisable={(item: any) => setDisableUserModal(item)}
                 onTogglePolice={handleTogglePolice}
+                onVerifyPhone={handleVerifyPhone}
+                onUnverifyPhone={handleUnverifyPhone}
+                onEnable={handleEnableUser}
               />
             )}
           </div>
@@ -1094,6 +1097,9 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
                 toggleSelection={toggleCaptainSelection}
                 onEdit={(item: any) => setSelectedUser(item)}
                 emptyMessage="No captains found matching your criteria"
+                onVerifyPhone={handleVerifyPhone}
+                onUnverifyPhone={handleUnverifyPhone}
+                onEnable={handleEnableUser}
               />
             )}
           </div>
