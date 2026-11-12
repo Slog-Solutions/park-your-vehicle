@@ -22,6 +22,7 @@ import parkingSearchService from '../services/parkingSearch.service.js';
 import * as parkingService from '../services/parking.service.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import '../models/User.js'; // registers the model .populate('owner', 'name') needs
+import { logger } from '../utils/logger.js';
 
 function wrapCounter(obj, method) {
   const original = obj[method].bind(obj);
@@ -39,7 +40,7 @@ function wrapCounter(obj, method) {
 
 async function main() {
   await mongoose.connect(process.env.MONGODB_URI);
-  console.log('Connected. Verifying SystemConfig query-count fix against the real dev DB.\n');
+  logger.info('Connected. Verifying SystemConfig query-count fix against the real dev DB.\n');
 
   const counter = wrapCounter(SystemConfig, 'findOne');
   let failed = false;
@@ -53,14 +54,14 @@ async function main() {
   });
   const searchCalls = counter.count();
   const itemCount = searchResult?.data?.length ?? 0;
-  console.log(`GET /api/parking  (${itemCount} items returned)`);
-  console.log(`  SystemConfig.findOne() calls: ${searchCalls}`);
-  console.log(`  Expected: at most 1 (was ~${1 + itemCount * 4} before the fix, for this page size)`);
+  logger.info(`GET /api/parking  (${itemCount} items returned)`);
+  logger.info(`  SystemConfig.findOne() calls: ${searchCalls}`);
+  logger.info(`  Expected: at most 1 (was ~${1 + itemCount * 4} before the fix, for this page size)`);
   if (searchCalls > 1) {
-    console.error('  FAIL: SystemConfig is still being queried more than once per search request.');
+    logger.error('  FAIL: SystemConfig is still being queried more than once per search request.');
     failed = true;
   } else {
-    console.log('  PASS');
+    logger.info('  PASS');
   }
 
   // ── GET /api/parking/:id path ──────────────────────────────────────
@@ -73,27 +74,27 @@ async function main() {
       host: 'localhost:5000',
     });
     const detailCalls = counter.count();
-    console.log(`\nGET /api/parking/:id  (id=${oneSpace._id})`);
-    console.log(`  SystemConfig.findOne() calls: ${detailCalls}`);
-    console.log('  Expected: at most 1 (was ~4 before the fix — 1 top-level + 3 more inside getAvailability(), once per vehicle type)');
+    logger.info(`\nGET /api/parking/:id  (id=${oneSpace._id})`);
+    logger.info(`  SystemConfig.findOne() calls: ${detailCalls}`);
+    logger.info('  Expected: at most 1 (was ~4 before the fix — 1 top-level + 3 more inside getAvailability(), once per vehicle type)');
     if (detailCalls > 1) {
-      console.error('  FAIL: SystemConfig is still being queried more than once per detail request.');
+      logger.error('  FAIL: SystemConfig is still being queried more than once per detail request.');
       failed = true;
     } else {
-      console.log('  PASS');
+      logger.info('  PASS');
     }
   } else {
-    console.log('\nGET /api/parking/:id — skipped, no non-deleted ParkingSpace found to test against.');
+    logger.info('\nGET /api/parking/:id — skipped, no non-deleted ParkingSpace found to test against.');
   }
 
   counter.restore();
   await mongoose.disconnect();
 
-  console.log(failed ? '\nRESULT: FAIL' : '\nRESULT: PASS — SystemConfig N+1 fix verified against the live dev DB.');
+  logger.info(failed ? '\nRESULT: FAIL' : '\nRESULT: PASS — SystemConfig N+1 fix verified against the live dev DB.');
   process.exit(failed ? 1 : 0);
 }
 
 main().catch((err) => {
-  console.error('Verification script error:', err);
+  logger.error('Verification script error:', err);
   process.exit(1);
 });

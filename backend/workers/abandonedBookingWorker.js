@@ -1,5 +1,6 @@
 import cron from 'node-cron';
 import Booking from '../models/Booking.js';
+import { logger } from '../utils/logger.js';
 
 // to handle the PENDING status booking when user not paid within 3 mins so then PENDING -> UNPAID
 
@@ -17,7 +18,7 @@ export const startAbandonedBookingWorker = () => {
       });
 
       if (abandonedBookings.length > 0) {
-        console.log(`[Worker] Found ${abandonedBookings.length} abandoned bookings (>3 mins old). Marking them unpaid/cancelled.`);
+        logger.info(`[Worker] Found ${abandonedBookings.length} abandoned bookings (>3 mins old). Marking them unpaid/cancelled.`);
 
         for (const booking of abandonedBookings) {
           booking.status = 'cancelled';
@@ -32,7 +33,7 @@ export const startAbandonedBookingWorker = () => {
         }
       }
     } catch (error) {
-      console.error('[Worker] Error processing abandoned bookings:', error.message);
+      logger.error('[Worker] Error processing abandoned bookings:', error.message);
     }
   });
 };

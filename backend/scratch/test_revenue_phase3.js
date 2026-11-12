@@ -7,11 +7,12 @@ import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import * as payoutService from '../services/payout.service.js';
 import seedRevenueConfig from '../scripts/seedRevenueConfig.js';
+import { logger } from '../utils/logger.js';
 
 async function runTest() {
   try {
     await mongoose.connect(process.env.MONGODB_URI || process.env.MONGO_URI);
-    console.log('✅ Connected to MongoDB');
+    logger.info('✅ Connected to MongoDB');
 
     // 1. Ensure revenue config is seeded
     await seedRevenueConfig();
@@ -19,19 +20,19 @@ async function runTest() {
     // 2. Find any seller user who owns a parking space
     const parking = await ParkingSpace.findOne().lean();
     if (!parking) {
-      console.log('⚠️ No parking space in DB, cannot run seller panel test');
+      logger.info('⚠️ No parking space in DB, cannot run seller panel test');
       process.exit(0);
     }
     const sellerId = parking.owner;
     const seller = await User.findById(sellerId).lean() || { _id: sellerId, name: 'Test Seller' };
 
-    console.log('--- 1. Testing getSellerPayoutPanel ---');
+    logger.info('--- 1. Testing getSellerPayoutPanel ---');
     const { panel } = await payoutService.getSellerPayoutPanel({
       user: seller,
       query: {},
     });
 
-    console.log('Seller Payout Panel summary:', {
+    logger.info('Seller Payout Panel summary:', {
       registeredParkings: panel.registeredParkings,
       revenue: panel.revenue,
       payout: panel.payout,
@@ -45,17 +46,17 @@ async function runTest() {
         throw new Error(`Privacy breach! Forbidden customer fee field ${key} found in seller panel`);
       }
     }
-    console.log('✅ Verified no customer fee fields in Seller Payout Panel');
+    logger.info('✅ Verified no customer fee fields in Seller Payout Panel');
 
-    console.log('--- 2. Testing getSellerBookingsPayouts ---');
+    logger.info('--- 2. Testing getSellerBookingsPayouts ---');
     const { bookings } = await payoutService.getSellerBookingsPayouts({
       user: seller,
     });
 
-    console.log(`Found ${bookings.length} bookings for seller`);
+    logger.info(`Found ${bookings.length} bookings for seller`);
     if (bookings.length > 0) {
       const b0 = bookings[0];
-      console.log('First booking payout record:', {
+      logger.info('First booking payout record:', {
         _id: b0._id,
         totalPrice: b0.totalPrice,
         commissionPercent: b0.commissionPercent,
@@ -70,15 +71,15 @@ async function runTest() {
           throw new Error(`Privacy breach! Forbidden customer fee field ${key} found in seller booking record`);
         }
       }
-      console.log('✅ Verified no customer fee fields in seller bookings list');
-      console.log('✅ Verified dynamic commission and holdPeriod status evaluation');
+      logger.info('✅ Verified no customer fee fields in seller bookings list');
+      logger.info('✅ Verified dynamic commission and holdPeriod status evaluation');
     }
 
-    console.log('🎉 ALL PHASE 3 TESTS PASSED SUCCESSFULLY!');
+    logger.info('🎉 ALL PHASE 3 TESTS PASSED SUCCESSFULLY!');
     await mongoose.disconnect();
     process.exit(0);
   } catch (err) {
-    console.error('❌ Test failed:', err);
+    logger.error('❌ Test failed:', err);
     await mongoose.disconnect();
     process.exit(1);
   }

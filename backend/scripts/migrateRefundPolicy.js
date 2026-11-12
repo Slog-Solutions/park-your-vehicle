@@ -17,6 +17,7 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import RevenueConfig from '../models/RevenueConfig.js';
+import { logger } from '../utils/logger.js';
 
 dotenv.config();
 
@@ -63,11 +64,11 @@ export async function migrateRefundPolicy() {
       }
     );
     migrated++;
-    console.log(`  ✅ Migrated RevenueConfig: scope=${doc.scope} vendorType=${doc.vendorType || 'n/a'} vendorId=${doc.vendorId || 'n/a'} parkingSpaceId=${doc.parkingSpaceId || 'n/a'}`);
+    logger.info(`  ✅ Migrated RevenueConfig: scope=${doc.scope} vendorType=${doc.vendorType || 'n/a'} vendorId=${doc.vendorId || 'n/a'} parkingSpaceId=${doc.parkingSpaceId || 'n/a'}`);
   }
 
   if (migrated === 0) {
-    console.log('  ℹ️  All RevenueConfig cancellation rules already migrated — no changes.');
+    logger.info('  ℹ️  All RevenueConfig cancellation rules already migrated — no changes.');
   }
   return migrated;
 }
@@ -78,11 +79,11 @@ if (isMain) {
   (async () => {
     try {
       await mongoose.connect(process.env.MONGODB_URI);
-      console.log('🔧 Migrating refund policy fields...');
+      logger.info('🔧 Migrating refund policy fields...');
       const count = await migrateRefundPolicy();
-      console.log(`🔧 Done. ${count} document(s) migrated.`);
+      logger.info(`🔧 Done. ${count} document(s) migrated.`);
     } catch (err) {
-      console.error('❌ Migration error:', err);
+      logger.error('❌ Migration error:', err);
     } finally {
       await mongoose.connection.close();
     }

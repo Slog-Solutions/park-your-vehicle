@@ -2,6 +2,7 @@ import { Banner } from "../models/banner.model.js";
 import cloudinary from "../config/cloudinary.js";
 import streamifier from "streamifier";
 import { getRedisClient } from "../config/redis.js";
+import { logger } from '../utils/logger.js';
 
 const clearBannerCache = async () => {
   const redis = getRedisClient();
@@ -69,7 +70,7 @@ export const createBanner = async (req, res) => {
       data: banner,
     });
   } catch (err) {
-    console.error("Banner error:", err);
+    logger.error("Banner error:", err);
     return res.status(500).json({
       success: false,
       message: "Failed to create banner",
@@ -89,7 +90,7 @@ export const getBanners = async (req, res) => {
       data: banners,
     });
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     return res.status(500).json({
       success: false,
       message: "Failed to fetch banners",
@@ -111,7 +112,7 @@ export const getAdminBanners = async (req, res) => {
       data: banners,
     });
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     return res.status(500).json({
       success: false,
       message: "Failed to fetch admin banners",
@@ -243,7 +244,7 @@ export const updateBanner = async (req, res) => {
       data: banner,
     });
   } catch (err) {
-    console.error("Update Banner error:", err);
+    logger.error("Update Banner error:", err);
     return res.status(500).json({
       success: false,
       message: "Failed to update banner",

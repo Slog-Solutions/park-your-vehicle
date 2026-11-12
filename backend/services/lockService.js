@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import { getRedisClient } from '../config/redis.js';
 
 export const acquireLock = async (key, ttlMs = 10000) => {
@@ -38,7 +39,7 @@ export const acquireLock = async (key, ttlMs = 10000) => {
               ]);
             }
           } catch (relErr) {
-            console.warn('[Lock] Release warning:', relErr.message);
+            logger.warn('[Lock] Release warning:', relErr.message);
           }
         }
       };
@@ -46,7 +47,7 @@ export const acquireLock = async (key, ttlMs = 10000) => {
 
     return { acquired: false, release: async () => {} };
   } catch (err) {
-    console.warn('[Lock] Redis acquire error:', err.message);
+    logger.warn('[Lock] Redis acquire error:', err.message);
     return { acquired: true, release: async () => {} };
   }
 };
@@ -74,7 +75,7 @@ export const withLock = async (key, ttlMs, operation) => {
         try {
           await lock.release();
         } catch (releaseError) {
-          console.error(`withLock: failed to release lock '${key}' (will expire via TTL):`, releaseError);
+          logger.error(`withLock: failed to release lock '${key}' (will expire via TTL):`, releaseError);
         }
       }
     }

@@ -3,6 +3,7 @@
 import * as layoutService from '../services/layout.service.js';
 import * as slotService from '../services/slot.service.js';
 import { clearCachePattern } from '../middlewares/cache.js';
+import { logger } from '../utils/logger.js';
 
 const run = (fn, status = 200) => async (req, res) => {
   try {
@@ -17,7 +18,7 @@ const run = (fn, status = 200) => async (req, res) => {
         ...(error.details && { details: error.details }),
       });
     }
-    console.error('[layout] error:', error);
+    logger.error('[layout] error:', error);
     return res.status(500).json({ success: false, message: 'Server error' });
   }
 };

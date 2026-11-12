@@ -3,6 +3,7 @@ import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import mongoose from 'mongoose';
 import Rating from '../models/Rating.js';
+import { logger } from '../utils/logger.js';
 
 /**
  * GET /api/stats/me
@@ -84,7 +85,7 @@ import Rating from '../models/Rating.js';
 //       bookingsByDate: normalized,
 //     });
 //   } catch (err) {
-//     console.error("getMyStats error:", err);
+//     logger.error("getMyStats error:", err);
 //     return res.status(500).json({ message: "Server error", error: err.message });
 //   }
 // };
@@ -248,7 +249,7 @@ export const getMyStats = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("getMyStats error:", error);
+    logger.error("getMyStats error:", error);
     return res.status(500).json({
       success: false,
       message: "Failed to fetch stats",

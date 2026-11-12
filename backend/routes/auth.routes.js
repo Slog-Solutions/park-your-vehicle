@@ -76,6 +76,7 @@ import { protect } from '../middlewares/auth.js';
 import { upload } from '../middlewares/upload.js';
 import { saveDeviceToken } from '../services/NotificationService.js';
 import OneSignalService from '../services/OneSignalService.js';
+import { logger } from '../utils/logger.js';
 
 const router = express.Router();
 
@@ -148,7 +149,7 @@ router.get("/test-onesignal", async (req, res) => {
     });
 
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     return res.status(500).json({ error: err.message });
   }
 });

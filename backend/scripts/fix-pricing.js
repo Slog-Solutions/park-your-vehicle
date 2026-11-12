@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import { logger } from '../utils/logger.js';
 dotenv.config();
 
 mongoose.connect(process.env.MONGODB_URI)
-  .then(() => console.log('Connected to MongoDB'))
-  .catch(err => { console.error('DB error:', err); process.exit(1); });
+  .then(() => logger.info('Connected to MongoDB'))
+  .catch(err => { logger.error('DB error:', err); process.exit(1); });
 
 // Fix ALL parkings that have empty hourly slabs or missing day pricing for any vehicle type.
 // Strategy: if twoWheeler pricing exists, copy it to other types that are missing.
@@ -66,14 +67,14 @@ const fix = async () => {
       space.pricing = pricing;
       space.markModified('pricing');
       await space.save();
-      console.log(`Fixed pricing for: "${space.title}" (${space._id})`);
+      logger.info(`Fixed pricing for: "${space.title}" (${space._id})`);
       fixed++;
     }
   }
 
-  console.log(`\nDone — fixed ${fixed} parking(s)`);
+  logger.info(`\nDone — fixed ${fixed} parking(s)`);
   await mongoose.connection.close();
   process.exit(0);
 };
 
-fix().catch(err => { console.error(err); process.exit(1); });
+fix().catch(err => { logger.error(err); process.exit(1); });

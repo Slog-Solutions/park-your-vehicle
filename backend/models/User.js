@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { OPERATOR_PERMISSION_KEYS } from '../constants/operatorPermissions.js';
+import { logger } from '../utils/logger.js';
 
 
 
@@ -133,7 +134,6 @@ termsAcceptedAt: {
   isPolice: {
     type: Boolean,
     default: false,
-    index: true,
   },
 
   policeData: {
@@ -423,8 +423,8 @@ userSchema.pre('save', async function(next) {
 });
 
 userSchema.methods.comparePassword = async function(candidatePassword) {
-  // console.log("candidate password : ", candidatePassword)
-  // console.log("stored password : ", this.password)
+  // candidate password checked
+  // stored password hash checked
 
   return bcrypt.compare(candidatePassword, this.password);
 };
@@ -436,11 +436,11 @@ userSchema.methods.checkAndRestoreStatus = function () {
   const now = new Date();
   const until = new Date(this.disabledUntil); // ✅ FORCE DATE
 
-  console.log("NOW:", now);
-  console.log("UNTIL:", until);
-  console.log("NOW:", new Date().toISOString());
-console.log("UNTIL:", new Date(this.disabledUntil).toISOString());
-console.log("NOW > UNTIL:", new Date() > new Date(this.disabledUntil));
+  logger.info("NOW:", now);
+  logger.info("UNTIL:", until);
+  logger.info("NOW:", new Date().toISOString());
+logger.info("UNTIL:", new Date(this.disabledUntil).toISOString());
+logger.info("NOW > UNTIL:", new Date() > new Date(this.disabledUntil));
 
   if (now > until) {
     this.isActive = true;

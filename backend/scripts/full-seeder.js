@@ -4,6 +4,7 @@ import dotenv from "dotenv";
 import User from "../models/User.js";
 import ParkingSpace from "../models/ParkingSpace.js";
 import Booking from "../models/Booking.js";
+import { logger } from '../utils/logger.js';
 
 dotenv.config();
 
@@ -70,33 +71,33 @@ const generateFakeParkingSpace = (ownerId) => {
 
 const runSeeder = async () => {
   try {
-    console.log("Starting seeder...");
+    logger.info("Starting seeder...");
     
     // 1. Seed Users
-    console.log(`Seeding ${NUM_USERS} users...`);
+    logger.info(`Seeding ${NUM_USERS} users...`);
     const users = [];
     for (let i = 0; i < NUM_USERS; i++) {
       users.push(generateFakeUser());
     }
     const insertedUsers = await User.insertMany(users);
-    console.log("✅ Users seeded.");
+    logger.info("✅ Users seeded.");
     
     // Filter sellers
     const sellers = insertedUsers.filter(u => u.role === "seller");
     const buyers = insertedUsers.filter(u => u.role === "buyer");
     
     // 2. Seed Parking Spaces
-    console.log(`Seeding ${NUM_PARKING_SPACES} parking spaces...`);
+    logger.info(`Seeding ${NUM_PARKING_SPACES} parking spaces...`);
     const spaces = [];
     for (let i = 0; i < NUM_PARKING_SPACES; i++) {
       const randomSeller = faker.helpers.arrayElement(sellers);
       spaces.push(generateFakeParkingSpace(randomSeller._id));
     }
     const insertedSpaces = await ParkingSpace.insertMany(spaces);
-    console.log("✅ Parking spaces seeded.");
+    logger.info("✅ Parking spaces seeded.");
     
     // 3. Seed Bookings
-    console.log(`Seeding ${NUM_BOOKINGS} bookings...`);
+    logger.info(`Seeding ${NUM_BOOKINGS} bookings...`);
     // Note: To avoid memory overload, we might do this in batches.
     const batchSize = 5000;
     for (let b = 0; b < NUM_BOOKINGS; b += batchSize) {
@@ -117,13 +118,13 @@ const runSeeder = async () => {
         });
       }
       await Booking.insertMany(bookings);
-      console.log(`Seeded ${b + batchSize} bookings...`);
+      logger.info(`Seeded ${b + batchSize} bookings...`);
     }
     
-    console.log("✅ Seeding complete.");
+    logger.info("✅ Seeding complete.");
     process.exit(0);
   } catch (err) {
-    console.error("❌ Error seeding database:", err);
+    logger.error("❌ Error seeding database:", err);
     process.exit(1);
   }
 };

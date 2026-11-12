@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';
 import User from '../models/User.js';
 import { performance } from 'perf_hooks';
+import { logger } from '../utils/logger.js';
 
 async function test() {
   await mongoose.connect(process.env.MONGODB_URI);
@@ -21,8 +22,8 @@ async function test() {
     
   const end = performance.now();
   
-  console.log(`Time taken: ${(end - start).toFixed(2)} ms`);
-  console.log(`Bookings found: ${bookings.length} / ${totalCount}`);
+  logger.info(`Time taken: ${(end - start).toFixed(2)} ms`);
+  logger.info(`Bookings found: ${bookings.length} / ${totalCount}`);
   
   process.exit(0);
 }

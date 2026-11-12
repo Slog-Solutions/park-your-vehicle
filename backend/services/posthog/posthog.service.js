@@ -5,6 +5,7 @@ import { PaymentRecord } from '../../models/PaymentRecord.js';
 import { FastagSecurityEvent } from '../../models/FastagSecurityEvent.js';
 import UserToken from '../../models/UserToken.js';
 import ParkingSpace from '../../models/ParkingSpace.js';
+import { logger } from '../../utils/logger.js';
 
 const getClient = () => {
   const token = process.env.POSTHOG_PERSONAL_API_KEY;
@@ -75,7 +76,7 @@ export const fetchDashboardKPIs = async () => {
         threatAlerts: threatCount
       };
     } catch (err) {
-      console.warn('[PostHog Service] API query failed. Using MongoDB fallback aggregation.');
+      logger.warn('[PostHog Service] API query failed. Using MongoDB fallback aggregation.');
     }
   }
 
@@ -126,7 +127,7 @@ export const fetchSessionReplays = async () => {
         url: `https://us.posthog.com/project/${client.projectId}/replay/${r.id}`
       })) || [];
     } catch (err) {
-      console.warn('[PostHog Service] Session recordings API check failed.');
+      logger.warn('[PostHog Service] Session recordings API check failed.');
     }
   }
 

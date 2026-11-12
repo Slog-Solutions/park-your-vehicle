@@ -6,6 +6,7 @@ import Booking from '../models/Booking.js';
 import User from '../models/User.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import { clearCachePattern } from '../middlewares/cache.js';
+import { logger } from '../utils/logger.js';
 
 /**
  * POST /api/ratings
@@ -75,7 +76,7 @@ export const createRating = async (req, res) => {
     }
 
     if (!buyerId || !sellerId) {
-      console.error('createRating: missing buyer/seller', { bookingId, buyerId, sellerId, bookingSample: booking });
+      logger.error('createRating: missing buyer/seller', { bookingId, buyerId, sellerId, bookingSample: booking });
       return res.status(400).json({ message: 'Booking missing buyer/seller information' });
     }
 
@@ -122,7 +123,7 @@ export const createRating = async (req, res) => {
       try {
         await Booking.findByIdAndUpdate(bookingId, { [flagField]: true }).catch(() => {});
       } catch (e) {
-        console.error('createRating: failed to update booking flag (non-fatal)', e);
+        logger.error('createRating: failed to update booking flag (non-fatal)', e);
       }
     }
 
@@ -134,11 +135,11 @@ export const createRating = async (req, res) => {
       ]);
       if (agg && agg.length) {
         await User.findByIdAndUpdate(String(toUser), { avgRating: agg[0].avg, ratingsCount: agg[0].cnt }).catch((e) => {
-          console.error('createRating: failed to update user avg (non-fatal)', e);
+          logger.error('createRating: failed to update user avg (non-fatal)', e);
         });
       }
     } catch (e) {
-      console.error('createRating: agg update error (non-fatal)', e);
+      logger.error('createRating: agg update error (non-fatal)', e);
     }
 
     if (resolvedParkingSpace) {
@@ -146,7 +147,7 @@ export const createRating = async (req, res) => {
     }
     return res.status(201).json({ message: 'Rating saved successfully', rating });
   } catch (err) {
-    console.error('createRating error:', err && err.stack ? err.stack : err);
+    logger.error('createRating error:', err && err.stack ? err.stack : err);
     return res.status(500).json({ message: 'Internal Server Error', error: String(err?.message || err) });
   }
 };
@@ -167,7 +168,7 @@ export const getRatingsForUser = async (req, res) => {
 
     return res.json(ratings);
   } catch (err) {
-    console.error('getRatingsForUser error:', err && err.stack ? err.stack : err);
+    logger.error('getRatingsForUser error:', err && err.stack ? err.stack : err);
     return res.status(500).json({ message: 'Internal Server Error', error: String(err?.message || err) });
   }
 };
@@ -224,7 +225,7 @@ export const getRatingsForParking = async (req, res) => {
       stats,
     });
   } catch (err) {
-    console.error('getRatingsForParking error:', err);
+    logger.error('getRatingsForParking error:', err);
     return res.status(500).json({
       message: 'Internal Server Error',
       error: String(err?.message || err),
@@ -241,7 +242,7 @@ export const getRatingsForParking = async (req, res) => {
 //       return res.status(400).json({ message: 'parkingSpaceId required' });
 //     }
 
-//     console.info('getRatingsForParking called for:', parkingSpaceId);
+//     logger.info('getRatingsForParking called for:', parkingSpaceId);
 
 //     // Validate and build query
 //     const isValid = mongoose.Types.ObjectId.isValid(parkingSpaceId);
@@ -281,7 +282,7 @@ export const getRatingsForParking = async (req, res) => {
 
 //     return res.json({ ratings, stats });
 //   } catch (err) {
-//     console.error('getRatingsForParking error:', err);
+//     logger.error('getRatingsForParking error:', err);
 //     return res
 //       .status(500)
 //       .json({ message: 'Internal Server Error', error: String(err?.message || err) });

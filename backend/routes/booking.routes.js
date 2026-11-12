@@ -50,6 +50,7 @@ import {
 import { getOverdueBookings, forceCheckoutBooking } from '../controllers/overdue.controller.js';
 import User from '../models/User.js';
 import Booking from '../models/Booking.js';
+import { logger } from '../utils/logger.js';
 
 const router = express.Router();
 
@@ -64,7 +65,7 @@ router.get('/overdue', protect, getOverdueBookings);
 router.post('/', protect, createBooking);
 router.post('/seller/walk-in', protect, createSellerWalkInBooking);
 router.post('/seller/:id/otp/send', protect, (req, res, next) => {
-  console.log('[booking-route] legacy seller otp/send hit', {
+  logger.info('[booking-route] legacy seller otp/send hit', {
     bookingId: req.params.id,
     userId: req.user?._id?.toString?.(),
   });
@@ -129,7 +130,7 @@ router.put("/:id/update-payment-status", protect, async (req, res) => {
 
     res.status(200).json({ message: "Payment status updated successfully", booking });
   } catch (error) {
-    console.error("Error updating payment status:", error);
+    logger.error("Error updating payment status:", error);
     res.status(500).json({ message: "Server error", error: error.message });
   }
 });
@@ -200,7 +201,7 @@ router.post('/add-vehicle', protect, async (req, res) => {
     });
 
   } catch (error) {
-    console.log(error);
+    logger.info(error);
 
     res.status(500).json({
       message:"Server error",
@@ -217,7 +218,7 @@ router.get('/data/vehicles', protect, async (req, res) => {
     }
     res.status(200).json(user.vehicles || []);
   } catch (error) {
-    console.error('Error fetching vehicles:', error.message);
+    logger.error('Error fetching vehicles:', error.message);
     res.status(500).json({ message: 'Server error.', error: error.message });
   }
 });
@@ -241,7 +242,7 @@ router.get('/data/vehicles', protect, async (req, res) => {
 
 //     res.status(200).json({ message: 'Vehicle deleted successfully!' });
 //   } catch (error) {
-//     console.log(error);
+//     logger.info(error);
 //     res.status(500).json({ message: 'Server error.', error: error.message });
 //   }
 // });
@@ -290,7 +291,7 @@ router.delete('/data/vehicles/:vehicleId', protect, async (req, res) => {
     });
 
   } catch (error) {
-    console.log(error);
+    logger.info(error);
 
     res.status(500).json({
       message: "Server error",
