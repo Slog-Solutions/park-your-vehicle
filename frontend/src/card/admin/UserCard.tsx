@@ -11,7 +11,6 @@ import {
   RotateCcw,
   Shield,
   ShieldOff,
-  UserCog,
   XCircle,
 } from "lucide-react";
 import api from "../../utils/api";
@@ -23,23 +22,11 @@ function getInitials(name?: string) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function getRoleLabel(user: any) {
-  if (user.isAdmin)   return { label: "Admin",   cls: "bg-red-50 text-red-700 ring-1 ring-red-200" };
-  if (user.isCaptain) return { label: "Captain", cls: "bg-orange-50 text-orange-700 ring-1 ring-orange-200" };
-  return               { label: "User",          cls: "bg-gray-100 text-gray-600 ring-1 ring-gray-200" };
-}
-
-const KYC_BADGE: Record<string, string> = {
-  approved: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
-  submitted: "bg-blue-50 text-blue-700 ring-1 ring-blue-200",
-  rejected:  "bg-rose-50 text-rose-700 ring-1 ring-rose-200",
-  pending:   "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
-};
-const KYC_LABEL: Record<string, string> = {
-  approved: "KYC ✓",
-  submitted: "KYC Submitted",
-  rejected:  "KYC Rejected",
-  pending:   "KYC Pending",
+const KYC_CONFIG: Record<string, { label: string; color: string }> = {
+  approved: { label: "KYC Approved", color: "text-emerald-600 bg-emerald-50 ring-emerald-200" },
+  submitted: { label: "KYC Submitted", color: "text-sky-600 bg-sky-50 ring-sky-200" },
+  rejected:  { label: "KYC Rejected",  color: "text-rose-600 bg-rose-50 ring-rose-200" },
+  pending:   { label: "KYC Pending",   color: "text-amber-600 bg-amber-50 ring-amber-200" },
 };
 
 const UserCard = ({
@@ -53,67 +40,62 @@ const UserCard = ({
   onUnverifyPhone,
   onEnable,
 }: any) => {
-  const role = getRoleLabel(user);
-  const kycCls   = user.kycStatus ? KYC_BADGE[user.kycStatus]  : null;
-  const kycLabel = user.kycStatus ? KYC_LABEL[user.kycStatus]  : null;
-  const location = [user.kycData?.city, user.kycData?.state].filter(Boolean).join(", ") || user.region || "";
-  const reqStatus = user.disableRequest?.status;
+  const initials   = getInitials(user.name);
+  const kyc        = user.kycStatus ? KYC_CONFIG[user.kycStatus] : null;
+  const location   = [user.kycData?.city, user.kycData?.state].filter(Boolean).join(", ") || user.region || "";
+  const reqStatus  = user.disableRequest?.status;
   const joinedDate = user.createdAt
-    ? new Date(user.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
-    : "N/A";
+    ? new Date(user.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+    : null;
+
+  /* Role label & colour */
+  const roleLabel = user.isAdmin ? "Admin" : user.isCaptain ? "Captain" : "User";
+  const roleCls   = user.isAdmin
+    ? "bg-red-50 text-red-700 ring-red-200"
+    : user.isCaptain
+    ? "bg-orange-50 text-orange-700 ring-orange-200"
+    : "bg-gray-100 text-gray-500 ring-gray-200";
 
   return (
     <div
-      className={`group flex flex-col bg-white rounded-2xl border transition-all duration-200 overflow-hidden ${
-        selected
-          ? "border-red-400 ring-2 ring-red-200 shadow-sm"
-          : "border-gray-200 shadow-sm hover:shadow-md hover:border-red-200"
-      }`}
+      className={`relative flex flex-col bg-white rounded-2xl overflow-hidden transition-all duration-200
+        ${selected
+          ? "ring-2 ring-red-500 shadow-lg shadow-red-100/60"
+          : "ring-1 ring-black/5 shadow-sm hover:shadow-md hover:ring-black/10"}`}
     >
-      {/* Brand accent stripe — always red/rose to match the app theme */}
-      <div className="h-1 w-full bg-gradient-to-r from-red-600 to-rose-500" />
+      {/* ── Coloured header band ── */}
+      <div className="relative bg-gradient-to-br from-red-600 via-rose-600 to-red-500 px-5 pt-5 pb-10">
+        {/* Checkbox */}
+        <input
+          type="checkbox"
+          checked={!!selected}
+          onChange={onSelect}
+          aria-label={`Select ${user.name || user.email || "user"}`}
+          className="absolute top-4 right-4 w-4 h-4 rounded accent-white cursor-pointer opacity-80 hover:opacity-100"
+        />
 
-      <div className="p-5 flex flex-col flex-1 gap-4">
-
-        {/* ── Header ── */}
-        <div className="flex items-start gap-3">
-          {/* Avatar */}
-          <div className="relative shrink-0">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-red-600 to-rose-500 flex items-center justify-center text-white font-bold text-sm shadow-sm">
-              {getInitials(user.name)}
-            </div>
-            <span
-              title={user.isActive ? "Active" : "Disabled"}
-              className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
-                user.isActive ? "bg-emerald-500" : "bg-gray-400"
-              }`}
-            />
+        {/* Avatar */}
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-white font-bold text-lg shadow-inner ring-1 ring-white/30 shrink-0 select-none">
+            {initials}
           </div>
-
-          {/* Name / email */}
-          <div className="min-w-0 flex-1">
-            <h3 className="font-semibold text-sm text-gray-900 leading-snug truncate" title={user.name || "Unknown"}>
+          <div className="min-w-0">
+            <h3 className="font-semibold text-white leading-snug truncate text-[15px]" title={user.name || "Unknown"}>
               {user.name || "Unknown"}
             </h3>
-            <p className="text-xs text-gray-500 truncate mt-0.5" title={user.email}>
+            <p className="text-xs text-red-100 truncate mt-0.5" title={user.email}>
               {user.email || "—"}
             </p>
           </div>
-
-          {/* Checkbox */}
-          <input
-            type="checkbox"
-            checked={!!selected}
-            onChange={onSelect}
-            aria-label={`Select ${user.name || user.email || "user"}`}
-            className="mt-0.5 w-4 h-4 shrink-0 text-red-600 border-gray-300 rounded focus:ring-red-500 cursor-pointer accent-red-600"
-          />
         </div>
+      </div>
 
-        {/* ── Badge Row ── */}
+      {/* ── White body card, pulled up ── */}
+      <div className="mx-3 -mt-6 flex-1 flex flex-col bg-white rounded-xl ring-1 ring-black/5 shadow-sm px-4 pt-4 pb-4 gap-3.5">
+
+        {/* Status & role badges */}
         <div className="flex flex-wrap gap-1.5">
-          {/* Account status */}
-          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ring-1 ${
+          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold ring-1 ${
             user.isActive
               ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
               : "bg-gray-100 text-gray-500 ring-gray-200"
@@ -122,120 +104,116 @@ const UserCard = ({
             {user.isActive ? "Active" : "Disabled"}
           </span>
 
-          {/* Role */}
-          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${role.cls}`}>
-            {role.label}
+          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ring-1 ${roleCls}`}>
+            {roleLabel}
           </span>
 
-          {/* Police */}
           {user.isPolice && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-orange-50 text-orange-700 ring-1 ring-orange-200">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold ring-1 bg-amber-50 text-amber-700 ring-amber-200">
               <Shield className="w-3 h-3" />
               Police
             </span>
           )}
 
-          {/* KYC */}
-          {kycCls && kycLabel && (
-            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${kycCls}`}>
-              {kycLabel}
+          {kyc && (
+            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ring-1 ${kyc.color}`}>
+              {kyc.label}
             </span>
           )}
         </div>
 
-        {/* ── Info Panel ── */}
-        <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 space-y-2">
-          {/* Phone row */}
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs text-gray-500 shrink-0">
-              <Phone className="w-3.5 h-3.5 text-red-400" />
-              Phone
+        {/* ── Info rows ── */}
+        <div className="space-y-2.5 text-xs">
+          {/* Phone */}
+          <div className="flex items-center gap-2">
+            <span className="w-6 h-6 rounded-lg bg-red-50 flex items-center justify-center shrink-0">
+              <Phone className="w-3.5 h-3.5 text-red-500" />
             </span>
-            <span className={`text-xs truncate font-medium ${user.phone ? "text-gray-800" : "text-gray-400 italic"}`}>
-              {user.phone || "Not provided"}
+            <span className={user.phone ? "text-gray-800 font-medium" : "text-gray-400 italic"}>
+              {user.phone || "No phone"}
             </span>
           </div>
 
-          {/* Location row */}
+          {/* Location */}
           {location && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs text-gray-500 shrink-0">
-                <MapPin className="w-3.5 h-3.5 text-red-400" />
-                Location
+            <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-lg bg-red-50 flex items-center justify-center shrink-0">
+                <MapPin className="w-3.5 h-3.5 text-red-500" />
               </span>
-              <span className="text-xs font-medium text-gray-800 truncate" title={location}>
-                {location}
-              </span>
+              <span className="text-gray-700 font-medium truncate">{location}</span>
             </div>
           )}
 
-          {/* Verification pills */}
-          <div className="flex gap-2 pt-1 border-t border-gray-100">
-            <div className={`flex-1 flex items-center justify-between px-2 py-1.5 rounded-lg border text-[11px] font-medium ${
-              user.isVerified
-                ? "bg-white border-emerald-200 text-emerald-700"
-                : "bg-white border-gray-200 text-gray-400"
-            }`}>
-              <span className="inline-flex items-center gap-1">
-                <Mail className="w-3 h-3" />
-                Email
+          {/* Verification row */}
+          <div className="flex gap-2 pt-0.5">
+            {/* Email verification */}
+            <div className={`flex-1 flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-[11px] font-semibold
+              ${user.isVerified
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-gray-50 text-gray-400 border border-dashed border-gray-200"}`}>
+              <Mail className="w-3.5 h-3.5 shrink-0" />
+              Email
+              <span className="ml-auto">
+                {user.isVerified
+                  ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                  : <XCircle className="w-3.5 h-3.5 text-gray-300" />}
               </span>
-              {user.isVerified
-                ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                : <XCircle     className="w-3.5 h-3.5 text-gray-300" />}
             </div>
 
-            <div className={`flex-1 flex items-center justify-between px-2 py-1.5 rounded-lg border text-[11px] font-medium ${
-              user.phoneVerified
-                ? "bg-white border-emerald-200 text-emerald-700"
-                : "bg-white border-gray-200 text-gray-400"
-            }`}>
-              <span className="inline-flex items-center gap-1">
-                <Phone className="w-3 h-3" />
-                Phone
+            {/* Phone verification */}
+            <div className={`flex-1 flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-[11px] font-semibold
+              ${user.phoneVerified
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-gray-50 text-gray-400 border border-dashed border-gray-200"}`}>
+              <Phone className="w-3 h-3 shrink-0" />
+              Phone
+              <span className="ml-auto">
+                {user.phoneVerified
+                  ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                  : <XCircle className="w-3.5 h-3.5 text-gray-300" />}
               </span>
-              {user.phoneVerified
-                ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                : <XCircle     className="w-3.5 h-3.5 text-gray-300" />}
             </div>
           </div>
         </div>
 
-        {/* Reject notice */}
+        {/* Rejection notice */}
         {reqStatus === "rejected" && (
-          <p className="text-[11px] text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
-            Disable request rejected by Super Admin
+          <p className="text-[11px] font-medium text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+            ⚠ Disable request was rejected by Super Admin
           </p>
         )}
 
-        {/* ── Action Buttons ── */}
-        <div className="mt-auto flex flex-wrap gap-2">
-          {/* Edit — primary brand button */}
+        {/* ── Divider ── */}
+        <div className="border-t border-gray-100" />
+
+        {/* ── Action buttons ── */}
+        <div className="flex flex-wrap gap-2">
+          {/* Primary: Edit */}
           <button
             onClick={() => onEdit(user)}
-            className="flex-1 min-w-[64px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-r from-red-600 to-rose-500 hover:from-red-700 hover:to-rose-600 text-white text-xs font-semibold shadow-sm transition-all"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gradient-to-r from-red-600 to-rose-500 hover:from-red-700 hover:to-rose-600 active:scale-95 text-white text-xs font-semibold shadow-sm shadow-red-200 transition-all"
           >
             <Pencil className="w-3.5 h-3.5" />
             Edit
           </button>
 
           {/* Phone verify/unverify */}
-          {user.phone && onUnverifyPhone && user.phoneVerified && (
-            <button
-              onClick={() => onUnverifyPhone(user._id)}
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 text-xs font-medium transition-colors"
-            >
-              <XCircle className="w-3.5 h-3.5" />
-              Unverify
-            </button>
-          )}
           {user.phone && onVerifyPhone && !user.phoneVerified && (
             <button
               onClick={() => onVerifyPhone(user._id)}
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-medium transition-colors"
+              className="flex items-center gap-1 px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-medium transition-colors"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               Verify
+            </button>
+          )}
+          {user.phone && onUnverifyPhone && user.phoneVerified && (
+            <button
+              onClick={() => onUnverifyPhone(user._id)}
+              className="flex items-center gap-1 px-3 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-600 text-xs font-medium transition-colors"
+            >
+              <XCircle className="w-3.5 h-3.5" />
+              Unverify
             </button>
           )}
 
@@ -243,74 +221,66 @@ const UserCard = ({
           {onTogglePolice && (
             <button
               onClick={() => onTogglePolice(user._id, !user.isPolice)}
-              className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border text-xs font-medium transition-colors ${
-                user.isPolice
-                  ? "border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-700"
-                  : "border-gray-200 bg-white hover:bg-gray-50 text-gray-600"
-              }`}
+              className={`flex items-center gap-1 px-3 py-2 rounded-lg border text-xs font-medium transition-colors
+                ${user.isPolice
+                  ? "border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700"
+                  : "border-gray-200 bg-white hover:bg-gray-50 text-gray-600"}`}
             >
-              {user.isPolice
-                ? <><ShieldOff className="w-3.5 h-3.5" />Remove Police</>
-                : <><Shield    className="w-3.5 h-3.5" />Make Police</>}
+              {user.isPolice ? <ShieldOff className="w-3.5 h-3.5" /> : <Shield className="w-3.5 h-3.5" />}
+              {user.isPolice ? "Remove Police" : "Make Police"}
             </button>
           )}
 
-          {/* Disable / enable / pending */}
-          {(() => {
-            if (reqStatus === "pending") return (
-              <span className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 text-xs font-medium">
-                <Clock className="w-3.5 h-3.5" />
-                Pending
-              </span>
-            );
-            if (reqStatus === "rejected" && onDisable) return (
-              <button
-                onClick={() => onDisable(user)}
-                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-medium transition-colors"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Retry
-              </button>
-            );
-            if (user.isActive && onDisable) return (
-              <button
-                onClick={() => onDisable(user)}
-                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-medium transition-colors"
-              >
-                <Ban className="w-3.5 h-3.5" />
-                Disable
-              </button>
-            );
-            if (!user.isActive && onEnable) return (
-              <button
-                onClick={() => onEnable(user._id)}
-                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition-colors"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Enable
-              </button>
-            );
-            return null;
-          })()}
+          {/* Disable / Enable / Pending */}
+          {reqStatus === "pending" ? (
+            <span className="flex items-center gap-1 px-3 py-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 text-xs font-medium cursor-default">
+              <Clock className="w-3.5 h-3.5" />
+              Pending
+            </span>
+          ) : reqStatus === "rejected" && onDisable ? (
+            <button
+              onClick={() => onDisable(user)}
+              className="flex items-center gap-1 px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-medium transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Retry
+            </button>
+          ) : user.isActive && onDisable ? (
+            <button
+              onClick={() => onDisable(user)}
+              className="flex items-center gap-1 px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-medium transition-colors"
+            >
+              <Ban className="w-3.5 h-3.5" />
+              Disable
+            </button>
+          ) : !user.isActive && onEnable ? (
+            <button
+              onClick={() => onEnable(user._id)}
+              className="flex items-center gap-1 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition-colors"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              Enable
+            </button>
+          ) : null}
         </div>
 
         {/* ── Footer ── */}
-        <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-[11px] text-gray-400">
-          <span className="inline-flex items-center gap-1">
+        {joinedDate && (
+          <div className="flex items-center gap-1 text-[11px] text-gray-400">
             <Calendar className="w-3 h-3 text-red-300" />
-            {joinedDate}
-          </span>
-          {user._id && (
-            <span className="font-mono text-[10px] text-gray-300">#{String(user._id).slice(-6)}</span>
-          )}
-        </div>
+            Joined {joinedDate}
+          </div>
+        )}
 
       </div>
+
+      {/* Bottom margin */}
+      <div className="h-3" />
     </div>
   );
 };
 
-    const BookingCard = ({ booking, onEdit, selected, onSelect }: any) => {
+const BookingCard = ({ booking, onEdit, selected, onSelect }: any) => {
       const status = (booking.status || "").toLowerCase();
       return (
         <div className={`bg-white rounded-xl border-2 transition-all duration-300 hover:shadow-lg ${
