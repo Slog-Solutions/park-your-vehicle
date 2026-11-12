@@ -15,7 +15,7 @@ import TermsManagement from "./superadmin/TermsManagement";
 import VehicleTracker from "./superadmin/VehicleTracker";
 import CustomerManagement from "./superadmin/CustomerManagement";
 
-import {AdminSelect, UserCard, BookingCard, SpaceCard, GridView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, sidebarSections, StatCard} from "../card/admin/UserCard";
+import {AdminSelect, UserCard, BookingCard, SpaceCard, GridView, UserListView, Pagination, UserEditModal, BookingEditModal, SpaceEditModal, sidebarItems, sidebarSections, StatCard} from "../card/admin/UserCard";
 import BannerUpload from "./BannerUpload";
 
 
@@ -904,25 +904,50 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
                   <p className="mt-4 text-gray-600">Loading data...</p>
                 </div>
               </div>
-            ) : (
-              <GridView
-                data={filteredUsers.filter(user =>
-                  (user.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
-                  (user.email || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
-                  (user.phone || "").includes(debouncedSearchTerm)
-                )}
-                cardComponent={UserCard}
-                selectedItems={selectedUsers}
-                toggleSelection={toggleUserSelection}
-                onEdit={(item: any) => setSelectedUser(item)}
-                emptyMessage="No users found matching your criteria"
-                onDisable={(item: any) => setDisableUserModal(item)}
-                onTogglePolice={handleTogglePolice}
-                onVerifyPhone={handleVerifyPhone}
-                onUnverifyPhone={handleUnverifyPhone}
-                onEnable={handleEnableUser}
-              />
-            )}
+            ) : viewMode === "list" ? (
+                <UserListView
+                  data={filteredUsers.filter(user =>
+                    (user.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                    (user.email || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                    (user.phone || "").includes(debouncedSearchTerm)
+                  )}
+                  selectedItems={selectedUsers}
+                  toggleSelection={toggleUserSelection}
+                  onSelectAll={(selectAll: boolean) => {
+                    const filtered = filteredUsers.filter(user =>
+                      (user.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                      (user.email || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                      (user.phone || "").includes(debouncedSearchTerm)
+                    );
+                    setSelectedUsers(selectAll ? filtered.map((u: any) => u._id) : []);
+                  }}
+                  onEdit={(item: any) => setSelectedUser(item)}
+                  emptyMessage="No users found matching your criteria"
+                  onDisable={(item: any) => setDisableUserModal(item)}
+                  onTogglePolice={handleTogglePolice}
+                  onVerifyPhone={handleVerifyPhone}
+                  onUnverifyPhone={handleUnverifyPhone}
+                  onEnable={handleEnableUser}
+                />
+              ) : (
+                <GridView
+                  data={filteredUsers.filter(user =>
+                    (user.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                    (user.email || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                    (user.phone || "").includes(debouncedSearchTerm)
+                  )}
+                  cardComponent={UserCard}
+                  selectedItems={selectedUsers}
+                  toggleSelection={toggleUserSelection}
+                  onEdit={(item: any) => setSelectedUser(item)}
+                  emptyMessage="No users found matching your criteria"
+                  onDisable={(item: any) => setDisableUserModal(item)}
+                  onTogglePolice={handleTogglePolice}
+                  onVerifyPhone={handleVerifyPhone}
+                  onUnverifyPhone={handleUnverifyPhone}
+                  onEnable={handleEnableUser}
+                />
+              )}
           </div>
         );
       }
@@ -1085,23 +1110,46 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
                   <p className="mt-4 text-gray-600">Loading data...</p>
                 </div>
               </div>
-            ) : (
-              <GridView
-                data={filteredCaptains.filter(user =>
-                  (user.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
-                  (user.email || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
-                  (user.region || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase())
-                )}
-                cardComponent={UserCard}
-                selectedItems={selectedCaptains}
-                toggleSelection={toggleCaptainSelection}
-                onEdit={(item: any) => setSelectedUser(item)}
-                emptyMessage="No captains found matching your criteria"
-                onVerifyPhone={handleVerifyPhone}
-                onUnverifyPhone={handleUnverifyPhone}
-                onEnable={handleEnableUser}
-              />
-            )}
+            ) : viewMode === "list" ? (
+                <UserListView
+                  data={filteredCaptains.filter(user =>
+                    (user.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                    (user.email || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                    (user.region || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase())
+                  )}
+                  selectedItems={selectedCaptains}
+                  toggleSelection={toggleCaptainSelection}
+                  onSelectAll={(selectAll: boolean) => {
+                    const filtered = filteredCaptains.filter(user =>
+                      (user.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                      (user.email || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                      (user.region || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase())
+                    );
+                    setSelectedCaptains(selectAll ? filtered.map((u: any) => u._id) : []);
+                  }}
+                  onEdit={(item: any) => setSelectedUser(item)}
+                  emptyMessage="No captains found matching your criteria"
+                  onVerifyPhone={handleVerifyPhone}
+                  onUnverifyPhone={handleUnverifyPhone}
+                  onEnable={handleEnableUser}
+                />
+              ) : (
+                <GridView
+                  data={filteredCaptains.filter(user =>
+                    (user.name || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                    (user.email || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
+                    (user.region || "").toLowerCase().includes(debouncedSearchTerm.toLowerCase())
+                  )}
+                  cardComponent={UserCard}
+                  selectedItems={selectedCaptains}
+                  toggleSelection={toggleCaptainSelection}
+                  onEdit={(item: any) => setSelectedUser(item)}
+                  emptyMessage="No captains found matching your criteria"
+                  onVerifyPhone={handleVerifyPhone}
+                  onUnverifyPhone={handleUnverifyPhone}
+                  onEnable={handleEnableUser}
+                />
+              )}
           </div>
         );
       }
