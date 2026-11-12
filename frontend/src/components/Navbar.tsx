@@ -49,6 +49,15 @@ export default function Navbar() {
   const isSuperAdminUser = Boolean((user as any)?.isSuperAdmin);
   const isCaptainUser = Boolean(user?.isCaptain);
   const isPoliceUser = Boolean((user as any)?.isPolice);
+  const isCustomerCareUser = Boolean(
+    !isAdminUser &&
+    ((user as any)?.role === "customer_care" ||
+     (user as any)?.role === "customercare" ||
+     (user as any)?.role === "customer" ||
+     role === "customer_care" ||
+     role === "customercare" ||
+     role === "customer")
+  );
 
 
   useEffect(() => {

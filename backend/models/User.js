@@ -8,22 +8,22 @@ import { logger } from '../utils/logger.js';
 
 const userSchema = new mongoose.Schema({
   // Existing fields...
-email: {
-  type: String,
-  required: function () {
-    return !this.phone && this.role !== 'operator'; // email required only if no phone (operators log in by username)
+  email: {
+    type: String,
+    required: function () {
+      return !this.phone && this.role !== 'operator'; // email required only if no phone (operators log in by username)
+    },
+    unique: true,
+    lowercase: true,
+    sparse: true,
   },
-  unique: true,
-  lowercase: true,
-  sparse: true,
-},
 
-name: {
-  type: String,
-  required: function () {
-    return !this.phone;
+  name: {
+    type: String,
+    required: function () {
+      return !this.phone;
+    },
   },
-},
   phone: {
     type: String,
     default: null,
@@ -33,61 +33,62 @@ name: {
     default: false,
   },
   onlineStatus: {
-   type: Boolean,
-   default: false,
- },
- firebaseUid: {
-  type: String,
-  unique: true,
-  sparse: true
-},
+    type: Boolean,
+    default: false,
+  },
+  firebaseUid: {
+    type: String,
+    unique: true,
+    sparse: true
+  },
   password: {
     type: String,
-required: function() {
-  return !this.firebaseUid && !this.phone && !this.appleUid && !this.googleId;
-}
+    required: function () {
+      return !this.firebaseUid && !this.phone && !this.appleUid && !this.googleId;
+    }
   },
   otp: String,
-otpExpire: Date,
+  otpExpire: Date,
   googleId: {
     type: String,
     sparse: true,
   },
   appleUid: {
-  type: String,
-  unique: true,
-  sparse: true
-},
+    type: String,
+    unique: true,
+    sparse: true
+  },
   isVerified: {
     type: Boolean,
     default: false,
   },
-  onBoarding:{
-    type:Boolean,
-    default:false
+  onBoarding: {
+    type: Boolean,
+    default: false
   },
   termsAccepted: {
-  type: Boolean,
-  default: false,
-},
+    type: Boolean,
+    default: false,
+  },
 
-termsAcceptedAt: {
-  type: Date,
-  default: null,
-},
+  termsAcceptedAt: {
+    type: Date,
+    default: null,
+  },
   isCaptain:
-   { type: Boolean, default: false,
-    },
-    isCaptainHired:{
-      type:Boolean,
-      default:false
-    },
-    isApppliedForCaptain:{
-      type:Boolean,
-      default:false
-    },
+  {
+    type: Boolean, default: false,
+  },
+  isCaptainHired: {
+    type: Boolean,
+    default: false
+  },
+  isApppliedForCaptain: {
+    type: Boolean,
+    default: false
+  },
   captainAreas:
-   [{ type: String }],
+    [{ type: String }],
   region: {
     type: String,
     trim: true,
@@ -99,9 +100,9 @@ termsAcceptedAt: {
     type: Boolean,
     default: false,
   },
-  isSuperAdmin:{
-    type:Boolean,
-    default:false
+  isSuperAdmin: {
+    type: Boolean,
+    default: false
   },
 
   // Payout Settlement — how many days a superadmin's payout run should
@@ -153,167 +154,167 @@ termsAcceptedAt: {
 
   // Add below region or anywhere logical
 
-userAddress: {
-  fullAddress: { type: String, default: null },
-  city: { type: String, default: null },
-  state: { type: String, default: null },
-  pincode: { type: String, default: null },
-},
+  userAddress: {
+    fullAddress: { type: String, default: null },
+    city: { type: String, default: null },
+    state: { type: String, default: null },
+    pincode: { type: String, default: null },
+  },
 
-userAddressStatus: {
-  type: Boolean,
-  default: false, // false until user adds address
-},
+  userAddressStatus: {
+    type: Boolean,
+    default: false, // false until user adds address
+  },
 
-role: {
-  type: String,
-  enum: ["buyer", "seller", "none", "operator"],
-  default: "none",
-  index: true
-},
+  role: {
+    type: String,
+    enum: ["buyer", "seller", "none", "operator", "customer", "customer_care", "customercare"],
+    default: "none",
+    index: true
+  },
 
-// ── Operator (seller-managed staff login) ──
-// Operators never have a top-level email/phone so they cannot sign in via
-// Google/Firebase/phone-OTP; only username + password.
-username: { type: String, trim: true, lowercase: true, unique: true, sparse: true },
-operatorOf: { type: mongoose.Schema.Types.ObjectId, ref: "ParkFinderSecondUser", default: null, index: true },
-operatorPermissions: { type: [{ type: String, enum: OPERATOR_PERMISSION_KEYS }], default: undefined },
-mustChangePassword: { type: Boolean, default: false },
-tokenVersion: { type: Number, default: 0 },
-operatorProfile: {
-  contactEmail: { type: String, trim: true, lowercase: true, default: null },
-  contactPhone: { type: String, trim: true, default: null },
-  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "ParkFinderSecondUser", default: null },
-  updatedAt: { type: Date, default: null },
-  lastLoginAt: { type: Date, default: null },
-  deactivatedAt: { type: Date, default: null },
-  deactivatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "ParkFinderSecondUser", default: null },
-  deactivationReason: { type: String, default: null },
-},
+  // ── Operator (seller-managed staff login) ──
+  // Operators never have a top-level email/phone so they cannot sign in via
+  // Google/Firebase/phone-OTP; only username + password.
+  username: { type: String, trim: true, lowercase: true, unique: true, sparse: true },
+  operatorOf: { type: mongoose.Schema.Types.ObjectId, ref: "ParkFinderSecondUser", default: null, index: true },
+  operatorPermissions: { type: [{ type: String, enum: OPERATOR_PERMISSION_KEYS }], default: undefined },
+  mustChangePassword: { type: Boolean, default: false },
+  tokenVersion: { type: Number, default: 0 },
+  operatorProfile: {
+    contactEmail: { type: String, trim: true, lowercase: true, default: null },
+    contactPhone: { type: String, trim: true, default: null },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "ParkFinderSecondUser", default: null },
+    updatedAt: { type: Date, default: null },
+    lastLoginAt: { type: Date, default: null },
+    deactivatedAt: { type: Date, default: null },
+    deactivatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "ParkFinderSecondUser", default: null },
+    deactivationReason: { type: String, default: null },
+  },
 
   // for disable user
-isActive: {
-  type: Boolean,
-  default: true, // true = active, false = disabled
-},
+  isActive: {
+    type: Boolean,
+    default: true, // true = active, false = disabled
+  },
 
-disabledAt: {
-  type: Date,
-  default: null,
-},
+  disabledAt: {
+    type: Date,
+    default: null,
+  },
 
-disabledUntil: {
-  type: Date,
-  default: null,
-},
+  disabledUntil: {
+    type: Date,
+    default: null,
+  },
 
-disableReason: {
-  type: String,
-  default: null,
-},
-
-disableRequest: {
-  status: {
+  disableReason: {
     type: String,
-    enum: ["none", "pending", "approved", "rejected"],
-    default: "none"
+    default: null,
   },
-  reason: String,
-  requestedBy: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "ParkFinderSecondUser"
+
+  disableRequest: {
+    status: {
+      type: String,
+      enum: ["none", "pending", "approved", "rejected"],
+      default: "none"
+    },
+    reason: String,
+    requestedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ParkFinderSecondUser"
+    },
+    requestedAt: Date,
+    disableHours: Number
   },
-  requestedAt: Date,
-  disableHours: Number
-},
-  
+
   verificationToken: String,
   verificationExpire: Date,
   resetPasswordToken: String,
   resetPasswordExpire: Date,
-kycStatus: {
- type: String,
- enum: ["pending","submitted","approved","rejected"],
- default: "pending"
-},
-
-kycMethod: {
- type: String,
- enum: ["drivingLicense","digilocker"],
- default: null
-},
-
-kycSubmittedAt:{
- type: Date,
- default:null
-},
-
-kycApprovedAt:{
- type: Date,
- default:null
-},
-
-kycApprovedBy:{
- type: mongoose.Schema.Types.ObjectId,
- ref:"ParkFinderSecondUser",
- default:null
-},
-
-kycData: {
-
- // Option 1 — Driving License
- drivingLicense:{
-   fullName:String,
-   licenseNumber:String,
-   dob:String,
-   bloodGroup:String,
-
-   validFrom:Date,
-   validTo:Date,
-
-   fatherName:String,
-
-   gender:{
-    type:String,
-    enum:["male","female","other"]
-   },
-
-   rto:String,
-
-   address:String
- },
-
- // Option 2 — DigiLocker
- digilocker:{
-    // keep flexible for future
-    documentId:String,
-    verified:Boolean,
-    fetchedData:{
-      type:mongoose.Schema.Types.Mixed,
-      default:{}
-    }
- }
-
-},
-  isAdharNumberGiven:{
-    type:Boolean,
-    default:false,
+  kycStatus: {
+    type: String,
+    enum: ["pending", "submitted", "approved", "rejected"],
+    default: "pending"
   },
-  adharNumber:{
-    type:String,
+
+  kycMethod: {
+    type: String,
+    enum: ["drivingLicense", "digilocker"],
+    default: null
+  },
+
+  kycSubmittedAt: {
+    type: Date,
+    default: null
+  },
+
+  kycApprovedAt: {
+    type: Date,
+    default: null
+  },
+
+  kycApprovedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "ParkFinderSecondUser",
+    default: null
+  },
+
+  kycData: {
+
+    // Option 1 — Driving License
+    drivingLicense: {
+      fullName: String,
+      licenseNumber: String,
+      dob: String,
+      bloodGroup: String,
+
+      validFrom: Date,
+      validTo: Date,
+
+      fatherName: String,
+
+      gender: {
+        type: String,
+        enum: ["male", "female", "other"]
+      },
+
+      rto: String,
+
+      address: String
+    },
+
+    // Option 2 — DigiLocker
+    digilocker: {
+      // keep flexible for future
+      documentId: String,
+      verified: Boolean,
+      fetchedData: {
+        type: mongoose.Schema.Types.Mixed,
+        default: {}
+      }
+    }
+
+  },
+  isAdharNumberGiven: {
+    type: Boolean,
+    default: false,
+  },
+  adharNumber: {
+    type: String,
   },
   vehicles: [
     {
-      vehicleType:{ type:String, enum:["twoWheeler","fourWheeler","heavyWheeler"]},
+      vehicleType: { type: String, enum: ["twoWheeler", "fourWheeler", "heavyWheeler"] },
       make: { type: String, required: true },
       model: { type: String, required: true },
       year: { type: Number, required: true },
       licensePlate: {
- type: String,
- required: true,
- uppercase: true,
- trim: true
-},
+        type: String,
+        required: true,
+        uppercase: true,
+        trim: true
+      },
       chassisNumber: String,
       registrationDate: Date,
     },
@@ -322,66 +323,66 @@ kycData: {
   //deleted data
 
   isDeletedAccount: {
-  type: Boolean,
-  default: false
-},
+    type: Boolean,
+    default: false
+  },
 
-deletedAt: {
-  type: Date,
-  default: null
-},
+  deletedAt: {
+    type: Date,
+    default: null
+  },
 
-deletedReason: {
-  type: String,
-  default: null
-},
+  deletedReason: {
+    type: String,
+    default: null
+  },
 
-deletedSnapshot: {
-  type: Object,
-  default: null
-},
+  deletedSnapshot: {
+    type: Object,
+    default: null
+  },
 
-// support system references
+  // support system references
 
-tickets: [
-  {
+  tickets: [
+    {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Ticket"
+    }
+  ],
+
+  activeTicket: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "Ticket"
-  }
-],
-
-activeTicket: {
-  type: mongoose.Schema.Types.ObjectId,
-  ref: "Ticket",
-  default: null
-},
-
-lastSupportMessageAt: {
-  type: Date,
-  default: null
-},
-
-supportStats: {
-  totalTickets: {
-    type: Number,
-    default: 0
+    ref: "Ticket",
+    default: null
   },
 
-  openTickets: {
-    type: Number,
-    default: 0
+  lastSupportMessageAt: {
+    type: Date,
+    default: null
   },
 
-  resolvedTickets: {
-    type: Number,
-    default: 0
-  },
+  supportStats: {
+    totalTickets: {
+      type: Number,
+      default: 0
+    },
 
-  totalCalls: {
-    type: Number,
-    default: 0
-  }
-},
+    openTickets: {
+      type: Number,
+      default: 0
+    },
+
+    resolvedTickets: {
+      type: Number,
+      default: 0
+    },
+
+    totalCalls: {
+      type: Number,
+      default: 0
+    }
+  },
 
   createdAt: {
     type: Date,
@@ -390,33 +391,33 @@ supportStats: {
 });
 
 
-userSchema.pre("save", function(next){
+userSchema.pre("save", function (next) {
 
-if(!this.isModified("vehicles")) {
- return next();
-}
+  if (!this.isModified("vehicles")) {
+    return next();
+  }
 
-const plates = this.vehicles.map(v =>
- v.licensePlate
-  ?.toUpperCase()
-  .replace(/\s+/g,'')
-);
+  const plates = this.vehicles.map(v =>
+    v.licensePlate
+      ?.toUpperCase()
+      .replace(/\s+/g, '')
+  );
 
-const uniquePlates = new Set(plates);
+  const uniquePlates = new Set(plates);
 
-if(plates.length !== uniquePlates.size){
- return next(
-  new Error(
-   "Duplicate vehicle number not allowed in same account"
-  )
- );
-}
+  if (plates.length !== uniquePlates.size) {
+    return next(
+      new Error(
+        "Duplicate vehicle number not allowed in same account"
+      )
+    );
+  }
 
-next();
+  next();
 });
 
 // Password hash middleware
-userSchema.pre('save', async function(next) {
+userSchema.pre('save', async function (next) {
   if (this.isModified('password')) {
     this.password = await bcrypt.hash(this.password, 10);
   }
@@ -472,5 +473,5 @@ userSchema.index({ isPolice: 1 });
 userSchema.index({ operatorOf: 1, role: 1, isDeletedAccount: 1 });
 userSchema.index({ "policeData.lastLocation": "2dsphere" });
 
-const User =  mongoose.model('ParkFinderSecondUser', userSchema);
+const User = mongoose.model('ParkFinderSecondUser', userSchema);
 export default User

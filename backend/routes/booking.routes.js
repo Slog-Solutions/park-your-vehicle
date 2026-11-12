@@ -22,7 +22,7 @@
 
 import express from 'express';
 import { moveBookingSlot } from '../controllers/layout.controller.js';
-import { protect } from '../middlewares/auth.js';
+import { protect, blockCustomerCare } from '../middlewares/auth.js';
 import {
   createBooking,
   createSellerWalkInBooking,
@@ -53,6 +53,7 @@ import Booking from '../models/Booking.js';
 import { logger } from '../utils/logger.js';
 
 const router = express.Router();
+router.use(blockCustomerCare);
 
 // Booking CRUD & listing
 router.post('/hold-slot', protect, holdSlot);

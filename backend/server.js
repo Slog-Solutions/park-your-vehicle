@@ -94,6 +94,8 @@ import voiceRoutes from './routes/voice.routes.js';
 import aiRoutes from './routes/ai.routes.js';
 import exotelWebhook from './controllers/voiceWebhook.controller.js';
 import supportContextRoutes from './routes/supportContext.routes.js';
+import aiSupportRoutes from './routes/aiSupport.routes.js';
+import { registerWebRTCSocketHandlers } from './sockets/webrtcVoice.socket.js';
 import { handleIncomingMessage } from './services/chat.service.js';
 
 // Booking chat
@@ -426,6 +428,7 @@ app.use('/api/voice', protect, voiceRoutes);
 app.use('/api/ai', protect, aiRoutes);
 app.use('/webhooks/exotel', exotelWebhook);
 app.use('/api/support/context', supportContextRoutes);
+app.use('/api/ai-support', aiSupportRoutes);
 
 // Captain hire
 app.use('/api', hireCaptain);
@@ -675,6 +678,8 @@ io.on('connection', (socket) => {
       isTyping,
     });
   });
+  // WebRTC Voice Calling Socket Handlers
+  registerWebRTCSocketHandlers(io, socket, { socketUserId, socketUserName, socketUserRole });
   // ── End Support Chat ────────────────────────────────────────────────────────
 
   // Booking chat events for buyer <-> seller conversation after payment.

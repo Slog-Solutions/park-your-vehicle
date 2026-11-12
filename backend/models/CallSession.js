@@ -1,28 +1,52 @@
 import mongoose from "mongoose";
 
-
 const callSessionSchema = new mongoose.Schema(
   {
     ticketId: { type: mongoose.Schema.Types.ObjectId, ref: "Ticket", required: true, index: true },
     userId: {
-  type: mongoose.Schema.Types.ObjectId,
-  ref: "ParkFinderSecondUser",
-  required: true
-},
-    userPhone: { type: String, required: true },
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ParkFinderSecondUser",
+      required: true,
+      index: true,
+    },
+    userPhone: { type: String, default: null },
     agentId: {
-  type: mongoose.Schema.Types.ObjectId,
-  ref: "ParkFinderSecondUser",
-  default: null
-},
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ParkFinderSecondUser",
+      default: null,
+      index: true,
+    },
     agentPhone: { type: String, default: null },
+    callType: {
+      type: String,
+      enum: ["webrtc", "phone"],
+      default: "webrtc",
+    },
+    initiatedBy: {
+      type: String,
+      enum: ["user", "agent"],
+      default: "user",
+    },
     callSid: { type: String, unique: true, sparse: true },
-    maskedUserNumber: { type: String }, // Twilio proxy number shown to agent
-    maskedAgentNumber: { type: String }, // Twilio proxy number shown to user
+    maskedUserNumber: { type: String }, // Proxy number if telephony used
+    maskedAgentNumber: { type: String }, // Proxy number if telephony used
     status: {
       type: String,
-      enum: ["initiated", "ringing", "answered", "completed", "failed", "no-answer"],
-      default: "initiated",
+      enum: [
+        "requested",
+        "initiated",
+        "ringing",
+        "answered",
+        "in-progress",
+        "completed",
+        "failed",
+        "no-answer",
+        "rejected",
+        "cancelled",
+        "ended",
+      ],
+      default: "requested",
+      index: true,
     },
     duration: { type: Number, default: 0 }, // seconds
     recordingUrl: { type: String, default: null },
@@ -33,4 +57,7 @@ const callSessionSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
-export const CallSession= mongoose.model("CallSession", callSessionSchema);
+
+callSessionSchema.index({ ticketId: 1, status: 1 });
+
+export const CallSession = mongoose.model("CallSession", callSessionSchema);

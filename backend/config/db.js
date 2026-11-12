@@ -7,6 +7,7 @@ import { migrateLegacySettlements } from '../scripts/migrateLegacySettlements.js
 import { migrateWithdrawalHoldPeriod } from '../scripts/migrateWithdrawalHoldPeriod.js';
 import { backfillParkingId } from '../scripts/backfillParkingId.js';
 import { logger } from '../utils/logger.js';
+import { seedDefaultTopicsIfNeeded } from '../services/aiSupport.service.js';
 
 dotenv.config();
 
@@ -69,6 +70,7 @@ const connectDB = async () => {
       seedSystemConfig().catch((e) => logger.warn('⚠️ SystemConfig seeder (non-fatal):', e.message)),
       migrateLegacySettlements().catch((e) => logger.warn('⚠️ Legacy settlement cutover (non-fatal):', e.message)),
       backfillParkingId().catch((e) => logger.warn('⚠️ ParkingId backfill (non-fatal):', e.message)),
+      seedDefaultTopicsIfNeeded().catch((e) => logger.warn('⚠️ AI Support Topics seeder (non-fatal):', e.message)),
     ]);
   } catch (error) {
     logger.error(`❌ Database Connection Error: ${error.message}`);
@@ -76,4 +78,4 @@ const connectDB = async () => {
   }
 };
 
-export default connectDB;
+export default connectDB;

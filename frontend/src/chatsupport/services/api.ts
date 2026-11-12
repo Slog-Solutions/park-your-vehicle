@@ -7,6 +7,13 @@ export type TicketCategory = "payment" | "booking" | "parking_issue" | "account"
 
 export interface AssignedAgent { agentId?: string; agentName?: string }
 
+export interface TicketRating {
+  score: number;
+  feedback?: string;
+  ratedAt?: string;
+  agentId?: string;
+}
+
 export interface Ticket {
   _id: string;
   subject: string;
@@ -14,6 +21,8 @@ export interface Ticket {
   category: TicketCategory;
   createdAt?: string;
   assignedAgent?: AssignedAgent;
+  rating?: TicketRating | null;
+  metadata?: Record<string, any>;
 }
 
 export interface Message {
@@ -97,6 +106,15 @@ export const ticketApi = {
   // Captain-specific: tickets routed to a captain by their pincode area
   captainQueue: (params?: Record<string, string | number>): Promise<TicketListResponse> =>
     supportApi.get("/tickets/captain/my-tickets", { params }),
+
+  rate: (ticketId: string, score: number, feedback?: string): Promise<{ success: boolean; message: string; rating: TicketRating }> =>
+    supportApi.post(`/tickets/${ticketId}/rate`, { score, feedback }),
+
+  getAgentRatingStats: (agentId: string): Promise<{ success: boolean; data: { agentId: string; averageRating: number; totalRatings: number } }> =>
+    supportApi.get(`/tickets/agent/${agentId}/rating-stats`),
+
+  getAgentStats: (agentId: string): Promise<{ success: boolean; data: { agentId: string; ticketsResolved: number; averageRating: number; totalRatings: number } }> =>
+    supportApi.get(`/tickets/agent/${agentId}/stats`),
 };
 
 export const supportSessionApi = {
@@ -138,6 +156,69 @@ export const voiceApi = {
 
   getTicketCalls: (ticketId: string): Promise<any> =>
     supportApi.get(`/voice/ticket/${ticketId}`),
+
+  // WebRTC Voice Calling
+  getIceServers: (): Promise<{ success: boolean; iceServers: RTCIceServer[] }> =>
+    supportApi.get("/voice/ice-servers"),
+
+  requestCall: (ticketId: string): Promise<{ success: boolean; session: any }> =>
+    supportApi.post("/voice/webrtc/request", { ticketId }),
+
+  agentCallUser: (ticketId: string): Promise<{ success: boolean; session: any }> =>
+    supportApi.post("/voice/webrtc/agent-call", { ticketId }),
+
+  callAction: (callId: string, action: "accept" | "decline" | "cancel" | "end"): Promise<{ success: boolean; session: any }> =>
+    supportApi.post("/voice/webrtc/action", { callId, action }),
+
+  getActiveCall: (ticketId: string): Promise<{ success: boolean; call: any }> =>
+    supportApi.get(`/voice/webrtc/active/${ticketId}`),
+
+  getPendingRequests: (): Promise<{ success: boolean; requests: any[] }> =>
+    supportApi.get("/voice/webrtc/pending-requests"),
+};
+
+// ── AI Support Configuration ──────────────────────────────────────────────────
+
+export interface AiSupportTopicItem {
+  _id: string;
+  topicId: string;
+  title: string;
+  category: "payment" | "booking" | "parking_issue" | "account" | "general";
+  requiresBooking: boolean;
+  answer: string;
+  troubleshootingInstructions?: string;
+  escalationGuidance?: string;
+  isActive: boolean;
+  order?: number;
+  metadata?: Record<string, any>;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export const aiSupportApi = {
+  // Public user-facing endpoint
+  getPublicTopics: (): Promise<{ success: boolean; data: AiSupportTopicItem[]; topics: AiSupportTopicItem[] }> =>
+    supportApi.get("/ai-support/topics"),
+
+  // Super Admin management endpoints
+  getAdminTopics: (params?: { category?: string; search?: string }): Promise<{ success: boolean; data: AiSupportTopicItem[]; topics: AiSupportTopicItem[]; total: number }> =>
+    supportApi.get("/ai-support/admin/topics", { params }),
+
+  getTopic: (id: string): Promise<{ success: boolean; data: AiSupportTopicItem }> =>
+    supportApi.get(`/ai-support/admin/topics/${id}`),
+
+  createTopic: (data: Partial<AiSupportTopicItem>): Promise<{ success: boolean; message: string; data: AiSupportTopicItem; topic: AiSupportTopicItem }> =>
+    supportApi.post("/ai-support/admin/topics", data),
+
+  updateTopic: (id: string, data: Partial<AiSupportTopicItem>): Promise<{ success: boolean; message: string; data: AiSupportTopicItem; topic: AiSupportTopicItem }> =>
+    supportApi.put(`/ai-support/admin/topics/${id}`, data),
+
+  toggleTopic: (id: string): Promise<{ success: boolean; message: string; data: AiSupportTopicItem; topic: AiSupportTopicItem }> =>
+    supportApi.patch(`/ai-support/admin/topics/${id}/toggle`),
+
+  deleteTopic: (id: string): Promise<{ success: boolean; message: string; data: AiSupportTopicItem; topic: AiSupportTopicItem }> =>
+    supportApi.delete(`/ai-support/admin/topics/${id}`),
 };
 
 export default supportApi;
+

@@ -52,6 +52,7 @@ const EditProfile = React.lazy(() => import("./pages/EditProfile"));
 const CaptainDashboard = React.lazy(() => import("./pages/CaptainDashboard"));
 const PoliceDashboard = React.lazy(() => import("./pages/PoliceDashboard"));
 const SuperAdminDashboard = React.lazy(() => import("./pages/SuperAdminDashboard"));
+const CustomerDashboard = React.lazy(() => import("./pages/customer/CustomerDashboard"));
 const NotificationsScreen = React.lazy(() => import("./pages/NotificationsScreen"));
 const DeleteAccount = React.lazy(() => import("./pages/DeleteAccount"));
 const GuestLoginPlaceholder = React.lazy(() => import("./components/GuestLoginPlaceholder"));
@@ -129,6 +130,18 @@ function HomeOrFront() {
     return <Navigate to="/police" replace />;
   }
 
+  // Customer Care agents work only inside the customer care dashboard
+  const isCustomerCare =
+    role === 'customer_care' ||
+    role === 'customercare' ||
+    role === 'customer' ||
+    (user as any)?.role === 'customer_care' ||
+    (user as any)?.role === 'customercare' ||
+    (user as any)?.role === 'customer';
+  if (isCustomerCare && !(user as any)?.isAdmin && !(user as any)?.isSuperAdmin) {
+    return <Navigate to="/ccdashboard" replace />;
+  }
+
   if (role === 'seller') {
     return (
       <Suspense fallback={<PageLoader />}>
@@ -158,6 +171,7 @@ function AppRoutes() {
     else if (path === '/checkout') pageName = 'Checkout';
     else if (path === '/payment') pageName = 'Payment';
     else if (path === '/dashboard') pageName = 'Seller Dashboard';
+    else if (path === '/ccdashboard' || path === '/customercaredashboard' || path === '/customer/dashboard') pageName = 'Customer Care Dashboard';
     else if (path === '/super-admin') pageName = 'Super Admin Dashboard';
     else if (path === '/history') pageName = 'Booking History';
     else if (path === '/profileuser') pageName = 'Profile';
@@ -244,6 +258,9 @@ function AppRoutes() {
           <Route path="/captain" element={<RequireAuth role="captain"><CaptainDashboard /></RequireAuth>} />
           <Route path="/admin" element={<RequireAuth role="admin"><AdminPanel /></RequireAuth>} />
           <Route path="/police" element={<RequireAuth role="police"><PoliceDashboard /></RequireAuth>} />
+          <Route path="/ccdashboard" element={<RequireAuth role="customer_care"><CustomerDashboard /></RequireAuth>} />
+          <Route path="/customercaredashboard" element={<Navigate to="/ccdashboard" replace />} />
+          <Route path="/customer/dashboard" element={<Navigate to="/ccdashboard" replace />} />
 
           {/* Seller ops */}
           <Route path="/provider-bookings" element={<ProtectedRoute><ProviderBookings /></ProtectedRoute>} />

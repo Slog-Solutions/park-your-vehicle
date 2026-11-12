@@ -1,5 +1,6 @@
 import React, { ReactNode } from "react";
 import { format } from "date-fns";
+import { formatAiMarkdown } from "../../components/common/MarkdownRenderer";
 
 interface Message {
   _id?: string;
@@ -35,19 +36,9 @@ interface MessageBubbleProps {
 }
 
 const parseText = (text: string): ReactNode => {
-  if (!text) return null;
-  return text.split("\n").map((line, i, arr) => {
-    const parts = line.split(/\*([^*]+)\*/g);
-    return (
-      <span key={i}>
-        {parts.map((part, j) =>
-          j % 2 === 1 ? <strong key={j}>{part}</strong> : <React.Fragment key={j}>{part}</React.Fragment>
-        )}
-        {i < arr.length - 1 && <br />}
-      </span>
-    );
-  });
+  return formatAiMarkdown(text);
 };
+
 
 const time = (createdAt?: string | Date) => {
   try { return format(new Date(createdAt || Date.now()), "HH:mm"); }

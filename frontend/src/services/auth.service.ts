@@ -8,14 +8,14 @@ export const authService = {
 
   async register(name: string, email: string, password: string) {
     const response = await api.post('auth/register', { name, email, password });
-return { ...(response.data || {}), status: response.status };
+    return { ...(response.data || {}), status: response.status };
 
   },
 
-async googleLogin(token: string) {
-  const response = await api.post('auth/firebase-login', { token });
-  return response.data;
-},
+  async googleLogin(token: string) {
+    const response = await api.post('auth/firebase-login', { token });
+    return response.data;
+  },
   async forgotPassword(email: string) {
     const response = await api.post('auth/forgot-password', { email });
     return response.data;
