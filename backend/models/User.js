@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import { OPERATOR_PERMISSION_KEYS } from '../constants/operatorPermissions.js';
 
 
@@ -133,7 +133,7 @@ termsAcceptedAt: {
   isPolice: {
     type: Boolean,
     default: false,
-    index: true,
+    // Indexed via userSchema.index({ isPolice: 1 }) at the bottom of the schema
   },
 
   policeData: {
@@ -435,12 +435,6 @@ userSchema.methods.checkAndRestoreStatus = function () {
 
   const now = new Date();
   const until = new Date(this.disabledUntil); // ✅ FORCE DATE
-
-  console.log("NOW:", now);
-  console.log("UNTIL:", until);
-  console.log("NOW:", new Date().toISOString());
-console.log("UNTIL:", new Date(this.disabledUntil).toISOString());
-console.log("NOW > UNTIL:", new Date() > new Date(this.disabledUntil));
 
   if (now > until) {
     this.isActive = true;

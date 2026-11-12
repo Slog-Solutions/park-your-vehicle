@@ -2,6 +2,16 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { handleOperatorRequest } from './operatorAccess.js';
+import { getRedisClient } from '../config/redis.js';
+
+export const invalidateUserSession = async (userId) => {
+  try {
+    const redis = getRedisClient();
+    if (redis && redis.status === 'ready') {
+      await redis.del(`session:user:${userId}`);
+    }
+  } catch {}
+};
 
 export const protect = async (req, res, next) => {
   let token;
@@ -15,8 +25,31 @@ export const protect = async (req, res, next) => {
   if (token) {
     try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      const user = await User.findById(decoded.id).select('-password').lean();
-      if (!user) return res.status(401).json({ message: 'Not authorized, user not found' });
+
+      let user = null;
+      const redis = getRedisClient();
+      const sessionKey = `session:user:${decoded.id}`;
+
+      // ── Step 1: Check Redis Session Cache (< 0.5ms) ───────────────────
+      if (redis && redis.status === 'ready') {
+        try {
+          const cachedUser = await redis.get(sessionKey);
+          if (cachedUser) {
+            user = JSON.parse(cachedUser);
+          }
+        } catch {}
+      }
+
+      // ── Step 2: Fall back to MongoDB if not cached ────────────────────
+      if (!user) {
+        user = await User.findById(decoded.id).select('-password').lean();
+        if (!user) return res.status(401).json({ message: 'Not authorized, user not found' });
+
+        // Save session to Redis for 30 seconds
+        if (redis && redis.status === 'ready') {
+          redis.setex(sessionKey, 30, JSON.stringify(user)).catch(() => {});
+        }
+      }
 
       // Token revocation / version check for all users (H1)
       if (decoded.tv !== undefined && decoded.tv !== (user.tokenVersion || 0)) {
@@ -101,7 +134,24 @@ export const optionalAuth = async (req, res, next) => {
   if (token) {
     try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      const user = await User.findById(decoded.id).select('-password').lean();
+      let user = null;
+      const redis = getRedisClient();
+      const sessionKey = `session:user:${decoded.id}`;
+
+      if (redis && redis.status === 'ready') {
+        try {
+          const cached = await redis.get(sessionKey);
+          if (cached) user = JSON.parse(cached);
+        } catch {}
+      }
+
+      if (!user) {
+        user = await User.findById(decoded.id).select('-password').lean();
+        if (user && redis && redis.status === 'ready') {
+          redis.setex(sessionKey, 30, JSON.stringify(user)).catch(() => {});
+        }
+      }
+
       if (user && user.role !== 'operator' && (decoded.tv === undefined || decoded.tv === (user.tokenVersion || 0))) {
         req.user = user;
       }

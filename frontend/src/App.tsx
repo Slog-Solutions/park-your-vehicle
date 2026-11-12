@@ -23,13 +23,11 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { PostHogProvider } from "./providers/PostHogProvider";
 import { capturePage } from "./analytics/events";
 
-// Front page loads eagerly — it is the LCP path for all unauthenticated visitors
+// Public landing loads eagerly — it is the primary landing path
 import PublicLanding from "./pages/PublicLanding";
-import Front from "./pages/Front";
 import ScrollToTop from "./components/ScrollToTop";
 
 // All other pages are lazy-loaded — they are only needed after user interaction
-const Home = React.lazy(() => import("./pages/Home"));
 const Login = React.lazy(() => import("./pages/Login"));
 const Register = React.lazy(() => import("./pages/Register"));
 const KYC = React.lazy(() => import("./pages/KYC"));
@@ -45,7 +43,6 @@ const ProviderBookings = React.lazy(() => import("./pages/ProivderBookings"));
 const AddVehicle = React.lazy(() => import("./pages/AddVechicle"));
 const VehicleList = React.lazy(() => import("./pages/VehicleList"));
 const TrackNowPage = React.lazy(() => import("./components/parking/TrackNowPage"));
-const FilterParkingPage = React.lazy(() => import("./pages/FilterParkingPage"));
 const ParkingDetails = React.lazy(() => import("./pages/ParkinSpaceDetails"));
 const Dash = React.lazy(() => import("./Dash"));
 const Favorites = React.lazy(() => import("./pages/Favorite"));
@@ -114,21 +111,13 @@ function HomeOrFront() {
   const { user, loading } = useAuth();
   const { role } = useRole();
   const location = useLocation();
-  const [showBuyerHome, setShowBuyerHome] = useState(false);
-
-  useEffect(() => {
-    if (location.state?.showFront) {
-      setShowBuyerHome(false);
-    } else if (location.state?.showHome) {
-      setShowBuyerHome(true);
-    }
-  }, [location.state]);
 
   if (loading) return <PageLoader />;
 
-  // The public route deliberately stays focused on discovery and account entry.
-  // Feature workspaces are entered only after authentication and role selection.
-  if (!user || role === "none") return <PublicLanding />;
+  // Redirect legacy state to modern map search page
+  if (location.state?.showHome || location.state?.nearby) {
+    return <Navigate to="/find" replace />;
+  }
 
   // Operators (seller-managed staff) work only inside the seller dashboard
   if (role === 'operator') {
@@ -136,36 +125,19 @@ function HomeOrFront() {
   }
 
   // Police users should always be redirected to /police command center
-  if ((user as any).isPolice) {
+  if ((user as any)?.isPolice) {
     return <Navigate to="/police" replace />;
   }
 
-  try {
-    if (role === 'seller') {
-      return (
-        <Suspense fallback={<PageLoader />}>
-          <SellerFront />
-        </Suspense>
-      );
-    }
-    if (showBuyerHome) {
-      return (
-        <Suspense fallback={<PageLoader />}>
-          <Home />
-        </Suspense>
-      );
-    }
-
-    return <Front onProceed={() => setShowBuyerHome(true)} />;
-  } catch (err) {
-    console.error("Error rendering HomeOrFront:", err);
+  if (role === 'seller') {
     return (
-      <div style={{ padding: 24 }}>
-        <h2>Something went wrong while rendering the front page.</h2>
-        <p>Check the browser console for details.</p>
-      </div>
+      <Suspense fallback={<PageLoader />}>
+        <SellerFront />
+      </Suspense>
     );
   }
+
+  return <PublicLanding />;
 }
 
 function AppRoutes() {
@@ -259,7 +231,7 @@ function AppRoutes() {
           <Route path="/vehicle-details" element={<ProtectedRoute><VehicleDetails /></ProtectedRoute>} />
           <Route path="/add-vehicle" element={<ProtectedRoute><AddVehicle /></ProtectedRoute>} />
           <Route path="/track" element={<ProtectedRoute><TrackNowPage /></ProtectedRoute>} />
-          <Route path="/filter-parking" element={<ProtectedRoute><FilterParkingPage /></ProtectedRoute>} />
+          <Route path="/filter-parking" element={<Navigate to="/find" replace />} />
           <Route path="/check-vehicle" element={<ProtectedRoute><VehicleList /></ProtectedRoute>} />
           <Route path="/kyc" element={<ProtectedRoute><KYC /></ProtectedRoute>} />
           <Route path="/register-parking" element={<ProtectedRoute><RegisterParking /></ProtectedRoute>} />

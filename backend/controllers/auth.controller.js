@@ -302,7 +302,20 @@ export const getMe = async (req, res) => {
       // Operators never receive the seller's document.
       return res.json({ user: toOperatorSelfDTO(req.operator, req.operatorSeller) });
     }
-    const user = await userService.getMe({ userId: req.user._id });
+    // High-performance: req.user is already fetched and verified in the protect middleware
+    if (req.user) {
+      if (req.user.disabledUntil && new Date() > new Date(req.user.disabledUntil)) {
+        User.findByIdAndUpdate(req.user._id, {
+          isActive: true,
+          disabledUntil: null,
+          disabledAt: null,
+          disableReason: null,
+        }).catch(() => {});
+        req.user.isActive = true;
+      }
+      return res.json(req.user);
+    }
+    const user = await userService.getMe({ userId: req.user?._id });
     res.json(user);
   } catch (error) {
     if (error.status) {

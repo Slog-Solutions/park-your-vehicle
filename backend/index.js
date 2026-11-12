@@ -1,5 +1,15 @@
 // index.js
 // ------------------------------
+import os from 'os';
+
+// Dynamically allocate 50% of available server CPU threads for native crypto/bcrypt libuv threadpool
+if (!process.env.UV_THREADPOOL_SIZE) {
+  const totalCores = os.availableParallelism ? os.availableParallelism() : os.cpus().length;
+  const targetThreadPool = Math.max(2, Math.floor(totalCores * 0.5));
+  process.env.UV_THREADPOOL_SIZE = String(targetThreadPool);
+  console.log(`⚡ [Bootstrap] Server Cores: ${totalCores} | Libuv Threadpool (50% CPU): ${targetThreadPool} threads`);
+}
+
 import 'dotenv/config';
 // Node built-ins
 import http from 'http';
