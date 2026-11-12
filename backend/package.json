@@ -8,13 +8,7 @@
     "build": "tsc",
     "lint": "eslint .",
     "server": "node --watch index.js",
-    "test": "node --test services/availabilityService.test.js services/reservePercent.test.js services/datePricingOverride.test.js services/walkInQuota.test.js services/operatorAccess.test.js services/layout.test.js",
-    "loadtest": "artillery run --output loadtestReport/report.json test.yml",
-    "loadtest:buyer": "artillery run --output loadtestReport/report.json test-buyer.yml",
-    "loadtest:seller": "artillery run --output loadtestReport/report.json test-seller.yml",
-    "loadtest:report": "node scripts/generateReportHtml.js",
-    "loadtest:cloud": "artillery run test.yml --record --key a9_wtk68dqytlrqdrn4ey8yq7m9hx3rug61",
-    "audit:indexes": "node scripts/auditUserIndexes.js"
+    "test": "node --test services/availabilityService.test.js services/reservePercent.test.js services/datePricingOverride.test.js services/walkInQuota.test.js services/operatorAccess.test.js services/layout.test.js"
   },
   "dependencies": {
     "@faker-js/faker": "^10.0.0",

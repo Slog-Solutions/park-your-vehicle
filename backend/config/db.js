@@ -1,6 +1,5 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
-import { initMongoProfiler } from '../services/mongoProfiler.service.js';
 import { seedRevenueConfig } from '../scripts/seedRevenueConfig.js';
 import { seedSystemConfig } from '../scripts/seedSystemConfig.js';
 import { migrateRefundPolicy } from '../scripts/migrateRefundPolicy.js';
@@ -40,11 +39,7 @@ const connectDB = async () => {
     // idle dev box. appName makes each process attributable in Atlas's
     // own connection metrics, so this is measurable next time instead of
     // guessed at.
-    // Initialize Mongoose APM Command Profiler for slow-query tracking
-    initMongoProfiler(mongoose.connection);
-
     const conn = await mongoose.connect(mongoUri, {
-      monitorCommands: true,
       maxPoolSize: 10,
       minPoolSize: 0,
       maxIdleTimeMS: 30000,
