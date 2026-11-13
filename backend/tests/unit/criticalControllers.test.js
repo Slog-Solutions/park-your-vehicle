@@ -65,6 +65,19 @@ describe('Critical Controllers Test Suite', () => {
       await authController.login({ body: { email: 'a@b.com', password: 'pw' } }, r2);
       expect(r2.json).toHaveBeenCalledWith({ token: 'jwt', user: {} });
 
+      vi.spyOn(authService, 'login').mockResolvedValue({ token: 'jwt', accessToken: 'jwt', refreshToken: 'ref_tok', user: {} });
+      const r2c = mockRes();
+      await authController.login({ body: { email: 'a@b.com', password: 'pw' } }, r2c);
+      expect(r2c.cookie).toHaveBeenCalledWith(
+        'refreshToken',
+        'ref_tok',
+        expect.objectContaining({
+          httpOnly: true,
+          path: '/api/auth',
+          maxAge: 7 * 24 * 60 * 60 * 1000,
+        })
+      );
+
       vi.spyOn(authService, 'login').mockRejectedValue(Object.assign(new Error('Invalid'), { status: 401 }));
       const r2e = mockRes();
       await authController.login({ body: {} }, r2e);

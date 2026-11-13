@@ -226,6 +226,8 @@ export const getUsersPaginated = async (queryReq) => {
     city,
     region,
     search,
+    role,
+    status,
     page = 1,
     limit = 20,
   } = queryReq || {};
@@ -233,9 +235,50 @@ export const getUsersPaginated = async (queryReq) => {
   page = Number(page) || 1;
   limit = Number(limit) || 20;
 
-  const query = {
-    isSuperAdmin: { $ne: true }
-  };
+  const query = {};
+
+  if (role) {
+    const roleLower = String(role).trim().toLowerCase();
+    if (roleLower === "superadmin") {
+      query.isSuperAdmin = true;
+    } else if (roleLower === "admin") {
+      query.isAdmin = true;
+      query.isSuperAdmin = { $ne: true };
+    } else if (roleLower === "captain") {
+      query.isCaptain = true;
+      query.isSuperAdmin = { $ne: true };
+    } else if (roleLower === "police") {
+      query.isPolice = true;
+      query.isSuperAdmin = { $ne: true };
+    } else if (roleLower === "seller") {
+      const sellerSpaceOwners = await ParkingSpace.distinct("owner");
+      query.$or = [{ role: "seller" }, { _id: { $in: sellerSpaceOwners } }];
+      query.isSuperAdmin = { $ne: true };
+    } else if (roleLower === "operator") {
+      query.role = "operator";
+      query.isSuperAdmin = { $ne: true };
+    } else if (roleLower === "buyer") {
+      query.role = "buyer";
+      query.isSuperAdmin = { $ne: true };
+    } else if (roleLower === "user") {
+      query.role = { $in: ["buyer", "none"] };
+      query.isSuperAdmin = { $ne: true };
+    } else {
+      query.isSuperAdmin = { $ne: true };
+    }
+  } else {
+    query.isSuperAdmin = { $ne: true };
+  }
+
+  if (status) {
+    if (status === "active") {
+      query.isActive = { $ne: false };
+    } else if (status === "disabled") {
+      query.isActive = false;
+    } else if (status === "pending_disable") {
+      query["disableRequest.status"] = "pending";
+    }
+  }
 
   if (isVerified !== undefined) {
     query.isVerified = isVerified === "true";
@@ -284,13 +327,35 @@ export const getUsersPaginated = async (queryReq) => {
       .select("-password")
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(limit),
+      .limit(limit)
+      .lean(),
 
     User.countDocuments(query),
   ]);
 
+  const userIds = users.map((u) => u._id);
+  const ownedSpaces = userIds.length
+    ? await ParkingSpace.find({ owner: { $in: userIds } }, "owner").lean()
+    : [];
+  const ownerIdSet = new Set(ownedSpaces.map((s) => String(s.owner)));
+
+  const enrichedUsers = users.map((u) => {
+    const isOwner = ownerIdSet.has(String(u._id));
+    const effectiveRole = (u.role === "seller" || isOwner)
+      ? "seller"
+      : (u.role && u.role !== "none")
+      ? u.role
+      : "buyer";
+
+    return {
+      ...u,
+      isSeller: isOwner || u.role === "seller",
+      role: effectiveRole,
+    };
+  });
+
   return {
-    users,
+    users: enrichedUsers,
     total,
     page,
     pages: Math.ceil(total / limit),

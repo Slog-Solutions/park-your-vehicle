@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { AdminLayout } from "../components/superadmin/common";
 
-import Dashboard from "./superadmin/Dashboard";
 import AdminSupportTickets from "./superadmin/AdminSupportTickets";
 import Users from "./superadmin/User";
 import Captains from "./superadmin/Captain";
@@ -27,8 +26,6 @@ export default function SuperAdminDashboard() {
 
   const renderContent = () => {
     switch (activeTab) {
-      case "dashboard":
-        return <Dashboard />;
       case "tickets":
         return <AdminSupportTickets />;
       case "users":

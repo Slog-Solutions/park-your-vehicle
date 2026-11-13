@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import axios from 'axios';
+import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import PhoneVerifyModal from '../components/PhoneVerifyModal';
 
@@ -11,18 +11,17 @@ export default function VerifyEmail() {
   const [phoneToVerify, setPhoneToVerify] = useState<string | null>(null);
   const { token } = useParams();
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { applySession } = useAuth();
 
   useEffect(() => {
     const verifyEmail = async () => {
       try {
-        const response = await axios.get(`/api/auth/verify-email/${token}`);
+        const response = await api.get(`/auth/verify-email/${token}`);
         toast.success('Email verified successfully');
 
         // Auto-login the user if backend returned a token (keeps previous behavior)
         if (response.data.token) {
-          // response.data.user is passed to login in your original code; keep that.
-          login(response.data.token, response.data.user);
+          await applySession(response.data.token, response.data.user);
 
           // If backend returned user object, check phoneVerified flag
           const user = response.data.user;
@@ -60,7 +59,7 @@ export default function VerifyEmail() {
 
     verifyEmail();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, navigate, login]);
+  }, [token, navigate, applySession]);
 
   // Called when PhoneVerifyModal reports success
   const handleVerified = () => {

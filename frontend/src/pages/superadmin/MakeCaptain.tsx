@@ -136,9 +136,9 @@ const MakeCaptain = () => {
 
   return (
     <div className="p-6">
-      <div className="bg-white shadow rounded-xl p-6 max-w-4xl mx-auto">
+      <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 shadow rounded-xl p-6 max-w-4xl mx-auto">
 
-        <h2 className="text-2xl font-bold mb-6 text-gray-800">
+        <h2 className="text-2xl font-bold mb-6 text-gray-800 dark:text-white">
           Assign Area Captain
         </h2>
 
@@ -146,13 +146,13 @@ const MakeCaptain = () => {
 
           {/* USER SELECT */}
           <div>
-            <label className="block text-sm font-medium mb-2">
+            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
               Select User
             </label>
             <select
               value={formData.userId}
               onChange={(e) => handleUserSelect(e.target.value)}
-              className="w-full p-3 border rounded-lg"
+              className="w-full px-3.5 py-2.5 border border-gray-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
             >
               <option value="">-- Select User --</option>
               {users.map((u) => (
@@ -190,25 +190,40 @@ const MakeCaptain = () => {
 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
 
   <div>
-    <label className="block text-sm font-medium mb-2">PAN Image</label>
-    <input type="file" name="panImage" onChange={handleFileChange} />
+    <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">PAN Image</label>
+    <input
+      type="file"
+      name="panImage"
+      onChange={handleFileChange}
+      className="w-full text-sm text-gray-600 dark:text-slate-300 border border-gray-300 dark:border-slate-700 rounded-lg p-2 bg-gray-50 dark:bg-slate-800 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 dark:file:bg-blue-500/20 file:text-blue-700 dark:file:text-blue-300 hover:file:bg-blue-100"
+    />
   </div>
 
   <div>
-    <label className="block text-sm font-medium mb-2">Aadhaar Image</label>
-    <input type="file" name="aadhaarImage" onChange={handleFileChange} />
+    <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Aadhaar Image</label>
+    <input
+      type="file"
+      name="aadhaarImage"
+      onChange={handleFileChange}
+      className="w-full text-sm text-gray-600 dark:text-slate-300 border border-gray-300 dark:border-slate-700 rounded-lg p-2 bg-gray-50 dark:bg-slate-800 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 dark:file:bg-blue-500/20 file:text-blue-700 dark:file:text-blue-300 hover:file:bg-blue-100"
+    />
   </div>
 
   <div>
-    <label className="block text-sm font-medium mb-2">Self Photo</label>
-    <input type="file" name="selfPhoto" onChange={handleFileChange} />
+    <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Self Photo</label>
+    <input
+      type="file"
+      name="selfPhoto"
+      onChange={handleFileChange}
+      className="w-full text-sm text-gray-600 dark:text-slate-300 border border-gray-300 dark:border-slate-700 rounded-lg p-2 bg-gray-50 dark:bg-slate-800 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 dark:file:bg-blue-500/20 file:text-blue-700 dark:file:text-blue-300 hover:file:bg-blue-100"
+    />
   </div>
 
 </div>
 
           {/* AREA ASSIGNMENT */}
           <div>
-            <label className="block text-sm font-medium mb-2">
+            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
               Assign Areas (Captain Control Zones)
             </label>
 
@@ -217,12 +232,12 @@ const MakeCaptain = () => {
                 value={areaInput}
                 onChange={(e) => setAreaInput(e.target.value)}
                 placeholder="Enter area name"
-                className="flex-1 p-3 border rounded-lg"
+                className="flex-1 px-3.5 py-2.5 border border-gray-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
               />
               <button
                 type="button"
                 onClick={addArea}
-                className="bg-blue-600 text-white px-4 rounded-lg"
+                className="bg-blue-600 hover:bg-blue-700 text-white px-4 rounded-lg transition-colors"
               >
                 Add
               </button>
@@ -232,13 +247,13 @@ const MakeCaptain = () => {
               {formData.captainAreas.map((area, index) => (
                 <span
                   key={index}
-                  className="bg-gray-200 px-3 py-1 rounded-full flex items-center gap-2"
+                  className="bg-gray-200 dark:bg-slate-800 text-gray-800 dark:text-slate-200 px-3 py-1 rounded-full flex items-center gap-2"
                 >
                   {area}
                   <button
                     type="button"
                     onClick={() => removeArea(index)}
-                    className="text-red-500"
+                    className="text-red-500 dark:text-rose-400"
                   >
                     ✕
                   </button>
@@ -251,7 +266,7 @@ const MakeCaptain = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-blue-600 text-white py-3 rounded-lg font-medium"
+            className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg font-medium transition-colors disabled:opacity-60"
           >
             {loading ? "Assigning..." : "Assign Captain"}
           </button>
@@ -265,8 +280,11 @@ const MakeCaptain = () => {
 // 🔹 Reusable Input
 const Input = ({ label, ...props }) => (
   <div>
-    <label className="block text-sm font-medium mb-2">{label}</label>
-    <input {...props} className="w-full p-3 border rounded-lg" />
+    <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">{label}</label>
+    <input
+      {...props}
+      className="w-full px-3.5 py-2.5 border border-gray-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+    />
   </div>
 );
 

@@ -208,23 +208,36 @@ function AppRoutes() {
     }
   }, [user]);
 
-  // Profile completion gate — show sheet once per session after terms accepted
+  const isAdminUser = Boolean((user as any)?.isAdmin || (user as any)?.isSuperAdmin);
+
+  const isAdminPage =
+    location.pathname === '/admin' ||
+    location.pathname.startsWith('/admin/') ||
+    location.pathname === '/super-admin' ||
+    location.pathname.startsWith('/super-admin/');
+
+  // Profile completion gate — show sheet once per session after terms accepted (never for admins or on admin pages)
   React.useEffect(() => {
+    if (isAdminUser || isAdminPage) {
+      setShowProfileSheet(false);
+      return;
+    }
     if (!user || (user as any).termsAccepted === false) return;
     if (profileSheetShown.current) return;
     const missingAadhar = (user as any).isAdharNumberGiven === false;
     const missingAddress = (user as any).userAddressStatus === false;
     if (missingAadhar || missingAddress) {
       profileSheetShown.current = true;
-      setTimeout(() => setShowProfileSheet(true), 600);
+      const timer = setTimeout(() => setShowProfileSheet(true), 600);
+      return () => clearTimeout(timer);
     }
-  }, [user]);
+  }, [user, isAdminUser, isAdminPage]);
 
   // Register FCM for the whole app session
   useFirebaseMessaging(user);
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
       <Navbar />
       <ScrollToTop />
 
@@ -318,7 +331,7 @@ function AppRoutes() {
 
       <ToastContainer position="top-right" />
 
-      {showProfileSheet && (
+      {showProfileSheet && !isAdminUser && !isAdminPage && (
         <ProfileCompletionSheet
           user={user}
           onClose={() => setShowProfileSheet(false)}

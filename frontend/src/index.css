@@ -23,7 +23,8 @@
   }
 
   input {
-    border: none;
+    border-style: solid;
+    border-width: 0;
     outline: none;
   }
 }
@@ -294,4 +295,103 @@ header {
 
 .dark header {
   background-color: rgba(18, 19, 22, 0.92);
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+/* -------------------------------------------------------------
+   ADMIN CONSOLE DARK THEME — low-specificity (:where) fallbacks
+   so every superadmin tab harmonizes with slate-950/900/800
+   while explicit Tailwind dark:* classes always take precedence.
+   ------------------------------------------------------------- */
+:where(.dark .admin-console) :where(.bg-white, .bg-white\/90, .bg-white\/80) {
+  background-color: #0f172a;
+}
+
+:where(.dark .admin-console) :where(.bg-gray-50, .bg-gray-50\/80, .bg-gray-50\/60, .bg-slate-50) {
+  background-color: #1e293b;
+}
+
+:where(.dark .admin-console) :where(.bg-gray-100, .bg-gray-100\/80, .bg-slate-100) {
+  background-color: #1e293b;
+}
+
+:where(.dark .admin-console) :where(.border-gray-200, .border-gray-200\/80, .border-gray-100, .border-slate-200) {
+  border-color: #1e293b;
+}
+
+:where(.dark .admin-console) :where(.border-gray-300, .border-slate-300) {
+  border-color: #334155;
+}
+
+:where(.dark .admin-console) :where(.divide-gray-100, .divide-gray-200, .divide-slate-100) > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1e293b;
+}
+
+:where(.dark .admin-console) :where(.text-gray-900, .text-slate-900) {
+  color: #f8fafc;
+}
+
+:where(.dark .admin-console) :where(.text-gray-800, .text-slate-800) {
+  color: #e2e8f0;
+}
+
+:where(.dark .admin-console) :where(.text-gray-700, .text-slate-700) {
+  color: #cbd5e1;
+}
+
+:where(.dark .admin-console) :where(.text-gray-600, .text-slate-600) {
+  color: #94a3b8;
+}
+
+:where(.dark .admin-console) :where(.text-gray-500, .text-slate-500) {
+  color: #94a3b8;
+}
+
+:where(.dark .admin-console) :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  background-color: #1e293b;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+:where(.dark .admin-console) :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea)::placeholder {
+  color: #64748b;
+}
+
+:where(.dark .admin-console) :where(.hover\:bg-gray-50:hover, .hover\:bg-gray-100:hover, .hover\:bg-white:hover) {
+  background-color: #1e293b;
+}
+
+/* react-select dark theme inside admin console */
+.dark .admin-console [class$="-control"] {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+  border-radius: 0.5rem;
+}
+
+.dark .admin-console [class$="-singleValue"],
+.dark .admin-console [class$="-Input"] input {
+  color: #f1f5f9 !important;
+}
+
+.dark .admin-console [class$="-placeholder"] {
+  color: #94a3b8 !important;
+}
+
+.dark .admin-console [class$="-menu"] {
+  background-color: #0f172a !important;
+  border: 1px solid #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+.dark .admin-console [class$="-option"] {
+  background-color: transparent !important;
+  color: #e2e8f0 !important;
+}
+
+.dark .admin-console [class$="-option"]:hover {
+  background-color: #1e293b !important;
 }

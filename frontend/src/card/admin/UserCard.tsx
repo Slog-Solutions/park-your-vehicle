@@ -1426,17 +1426,12 @@ const Grid = ({ children }: any) => (
 
   const sidebarItems = sidebarSections.flatMap((s) => s.items);
 
-  const StatCard = ({ title, value, icon, gradient, change }: any) => (
+  const StatCard = ({ title, value, icon, gradient }: any) => (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow duration-300">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm font-medium text-gray-600 mb-1">{title}</p>
           <p className="text-2xl font-bold text-gray-900">{value}</p>
-          {change && (
-            <p className="text-sm text-green-600 font-medium mt-1">
-              ↑ {change}% from last month
-            </p>
-          )}
         </div>
         <div className={`p-3 rounded-xl bg-gradient-to-br ${gradient} shadow-sm`}>
           {icon}
