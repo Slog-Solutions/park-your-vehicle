@@ -195,7 +195,7 @@ export const bulkDeleteUsers = async (req, res) => {
 
 export const getPaginatedBookings = async (req, res) => {
   try {
-    const result = await adminService.getBookingsPaginated();
+    const result = await adminService.getBookingsPaginated(req.query);
     return res.status(200).json(result);
   } catch (err) {
     logger.error("Error fetching bookings:", err);
@@ -295,7 +295,7 @@ export const getParkingSpaceOccupancy = async (req, res) => {
 
 export const getPaginatedParkingSpaces = async (req, res) => {
   try {
-    const result = await adminService.getParkingSpacesPaginated();
+    const result = await adminService.getParkingSpacesPaginated(req.query);
     return res.status(200).json(result);
   } catch (err) {
     logger.error("Error fetching parking spaces:", err);

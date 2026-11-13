@@ -21,6 +21,24 @@ const KYC_LABEL: Record<string, string> = {
   pending:   "KYC Pending",
 };
 
+const AVATAR_GRADIENTS = [
+  "from-rose-500 to-red-600 shadow-rose-500/25",
+  "from-indigo-500 to-blue-600 shadow-indigo-500/25",
+  "from-violet-500 to-purple-600 shadow-purple-500/25",
+  "from-emerald-500 to-teal-600 shadow-emerald-500/25",
+  "from-amber-500 to-orange-600 shadow-orange-500/25",
+  "from-cyan-500 to-sky-600 shadow-cyan-500/25",
+];
+
+function getAvatarGradient(str: string = "") {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = str.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const index = Math.abs(hash) % AVATAR_GRADIENTS.length;
+  return AVATAR_GRADIENTS[index];
+}
+
 const UserCard = ({
   user,
   onEdit,
@@ -32,190 +50,255 @@ const UserCard = ({
   onUnverifyPhone,
   onEnable,
 }: any) => {
-  const initials  = getInitials(user.name);
+  const initials = getInitials(user.name);
   const reqStatus = user.disableRequest?.status;
-  const kyc       = user.kycStatus ? KYC_STYLES[user.kycStatus] : null;
+  const avatarGradient = getAvatarGradient(user.name || user.email || "user");
 
   return (
     <div
-      className={`group relative bg-white rounded-2xl border transition-all duration-300 flex flex-col ${
+      className={`group relative bg-white rounded-2xl border transition-all duration-300 flex flex-col justify-between ${
         selected
-          ? "border-blue-500 bg-blue-50/20 ring-2 ring-blue-500/20 shadow-md shadow-blue-500/10"
-          : "border-slate-200/90 hover:border-slate-300 shadow-[0_2px_12px_-2px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)] hover:shadow-[0_16px_32px_-6px_rgba(0,0,0,0.1),0_4px_12px_-2px_rgba(0,0,0,0.05)] hover:-translate-y-1"
+          ? "border-[#E01E42] bg-[#E01E42]/[0.02] ring-2 ring-[#E01E42]/20 shadow-lg shadow-[#E01E42]/10"
+          : "border-slate-200/90 hover:border-slate-300 shadow-[0_2px_10px_-2px_rgba(0,0,0,0.05),0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-[0_16px_32px_-6px_rgba(15,23,42,0.1),0_4px_12px_-2px_rgba(15,23,42,0.05)] hover:-translate-y-1"
       }`}
     >
-      {/* ── Header ── */}
-      <div className="p-5 pb-4 flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3.5 min-w-0">
-          {/* Avatar with gradient & layered shadow */}
-          <div className="relative shrink-0">
-            <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl flex items-center justify-center text-white font-bold text-base shadow-md shadow-blue-500/25 ring-2 ring-white select-none">
-              {initials}
+      {/* ── Top Header Section ── */}
+      <div className="p-5 pb-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            {/* Avatar with Active / Inactive Color Circle */}
+            <div className="relative shrink-0">
+              <div
+                className={`w-12 h-12 bg-gradient-to-br ${avatarGradient} rounded-2xl flex items-center justify-center text-white font-bold text-base shadow-md ring-2 ring-white select-none transition-transform group-hover:scale-105 duration-200`}
+              >
+                {initials}
+              </div>
+              {/* Color Circle Indicator (Active vs Inactive) */}
+              <span
+                title={user.isActive ? "Active User" : "Inactive / Disabled User"}
+                className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white ${
+                  user.isActive
+                    ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]"
+                    : "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.7)]"
+                }`}
+              />
             </div>
-            <span
-              title={user.isActive ? "Active Account" : "Disabled Account"}
-              className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${
-                user.isActive
-                  ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.7)]"
-                  : "bg-slate-400"
-              }`}
+
+            {/* Name & Role */}
+            <div className="min-w-0 flex-1">
+              <h3
+                className="font-bold text-slate-900 text-[15px] leading-snug truncate group-hover:text-[#E01E42] transition-colors"
+                title={user.name || "Unknown"}
+              >
+                {user.name || "Unknown"}
+              </h3>
+
+              {/* Role Badges */}
+              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                {user.isSuperAdmin ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs">
+                    <svg className="w-3 h-3 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+                    </svg>
+                    Superadmin
+                  </span>
+                ) : user.isAdmin ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-50 text-purple-700 border border-purple-200/80 shadow-2xs">
+                    <svg className="w-3 h-3 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                    </svg>
+                    Admin
+                  </span>
+                ) : null}
+
+                {/* Captain badge (if captain, only show Captain not buyer) */}
+                {user.isCaptain ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-2xs">
+                    <svg className="w-3 h-3 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+                    </svg>
+                    Captain
+                  </span>
+                ) : (
+                  /* Account / Platform Role: Seller / Buyer / Operator (for non-captains) */
+                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-2xs ${
+                    user.role === "seller"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200/90"
+                      : user.role === "operator"
+                      ? "bg-slate-100 text-slate-700 border-slate-200/90"
+                      : "bg-blue-50 text-blue-700 border-blue-200/90"
+                  }`}>
+                    {user.role === "seller" ? "Seller" : user.role === "operator" ? "Operator" : "Buyer"}
+                  </span>
+                )}
+
+                {user.isPolice && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200/80 shadow-2xs">
+                    Police
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Header: Info Hover Button + Checkbox */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Info Hover Button */}
+            <div className="relative group/info">
+              <button
+                type="button"
+                aria-label="View user details & status"
+                className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </button>
+
+              {/* Hover Popover Box (Light Grayish Theme) */}
+              <div className="absolute right-0 top-full mt-2 w-64 p-3.5 bg-slate-50/95 backdrop-blur-md text-slate-800 rounded-xl shadow-xl shadow-slate-900/10 border border-slate-200/90 opacity-0 pointer-events-none group-hover/info:opacity-100 group-hover/info:pointer-events-auto transition-all duration-200 z-50 scale-95 group-hover/info:scale-100 origin-top-right">
+                <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-200/80">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Account Overview</span>
+                  <span className="flex items-center gap-1.5 text-xs font-semibold">
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        user.isActive
+                          ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)] animate-pulse"
+                          : "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)]"
+                      }`}
+                    />
+                    <span className={user.isActive ? "text-emerald-700" : "text-rose-600"}>
+                      {user.isActive ? "Active" : "Disabled"}
+                    </span>
+                  </span>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  {/* Account / System Role */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 font-medium">Role:</span>
+                    <span className="font-semibold text-slate-800">
+                      {[
+                        user.isSuperAdmin ? "Superadmin" : user.isAdmin ? "Admin" : null,
+                        user.isCaptain ? "Captain" : (user.role === "seller" ? "Seller" : user.role === "operator" ? "Operator" : "Buyer"),
+                        user.isPolice ? "Police" : null,
+                      ].filter(Boolean).join(" · ")}
+                    </span>
+                  </div>
+
+                  {/* KYC Status */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 font-medium">KYC Status:</span>
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                      user.kycStatus === "approved"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : user.kycStatus === "rejected"
+                        ? "bg-rose-50 text-rose-700 border-rose-200"
+                        : user.kycStatus === "submitted"
+                        ? "bg-blue-50 text-blue-700 border-blue-200"
+                        : "bg-amber-50 text-amber-700 border-amber-200"
+                    }`}>
+                      <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                      {user.kycStatus ? KYC_LABEL[user.kycStatus] || user.kycStatus : "KYC Pending"}
+                    </span>
+                  </div>
+
+                  {/* Email Verification */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 font-medium">Email:</span>
+                    <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                      user.isVerified ? "text-emerald-700" : "text-amber-600"
+                    }`}>
+                      {user.isVerified ? "✓ Verified" : "✕ Unverified"}
+                    </span>
+                  </div>
+
+                  {/* Phone Verification */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 font-medium">Phone:</span>
+                    <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                      user.phoneVerified ? "text-emerald-700" : "text-amber-600"
+                    }`}>
+                      {user.phoneVerified ? "✓ Verified" : "✕ Unverified"}
+                    </span>
+                  </div>
+
+                  {/* Disable Request status if any */}
+                  {reqStatus && (
+                    <div className="pt-2 mt-1 border-t border-slate-200 text-[10px] text-amber-700 bg-amber-50/60 p-1.5 rounded-lg border border-amber-200/60 flex items-center gap-1.5">
+                      <span>⚠️</span>
+                      <span>Disable Request: <strong className="uppercase">{reqStatus}</strong></span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Selection Checkbox */}
+            <input
+              type="checkbox"
+              checked={!!selected}
+              onChange={onSelect}
+              aria-label={`Select ${user.name || user.email || "user"}`}
+              className="w-4 h-4 accent-[#E01E42] rounded border-slate-300 focus:ring-[#E01E42]/30 cursor-pointer transition-transform active:scale-90"
             />
           </div>
-
-          <div className="min-w-0 flex-1">
-            <h3 className="font-semibold text-slate-900 text-sm leading-tight truncate group-hover:text-blue-600 transition-colors" title={user.name || "Unknown"}>
-              {user.name || "Unknown"}
-            </h3>
-            <p className="text-xs text-slate-500 truncate mt-0.5" title={user.email}>
-              {user.email || "—"}
-            </p>
-          </div>
         </div>
-
-        <input
-          type="checkbox"
-          checked={!!selected}
-          onChange={onSelect}
-          aria-label={`Select ${user.name || user.email || "user"}`}
-          className="w-4 h-4 mt-0.5 shrink-0 text-blue-600 rounded border-slate-300 focus:ring-blue-500/30 cursor-pointer transition-transform active:scale-95"
-        />
       </div>
 
-      {/* ── Divider ── */}
-      <div className="h-px bg-slate-100 mx-5" />
-
-      {/* ── Info Section with Structured Tiles for Depth ── */}
-      <div className="px-5 py-4 flex-1 space-y-3">
-        <div className="grid grid-cols-2 gap-2.5 text-xs">
-          {/* Phone Tile */}
-          <div className="bg-slate-50/80 border border-slate-100/90 rounded-xl p-2.5 transition-colors hover:bg-slate-50 hover:border-slate-200/80">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-              <svg className="w-3 h-3 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-              </svg>
-              Phone
-            </div>
-            <p className="text-xs font-semibold text-slate-800 truncate" title={user.phone || undefined}>
-              {user.phone || <span className="text-slate-400 font-normal">—</span>}
-            </p>
-          </div>
-
-          {/* Role Tile */}
-          <div className="bg-slate-50/80 border border-slate-100/90 rounded-xl p-2.5 transition-colors hover:bg-slate-50 hover:border-slate-200/80">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-              <svg className="w-3 h-3 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-              </svg>
-              Role
-            </div>
-            <div className="flex flex-wrap gap-1">
-              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${
-                user.isAdmin
-                  ? "bg-purple-50 text-purple-700 border-purple-200/80"
-                  : "bg-emerald-50 text-emerald-700 border-emerald-200/80"
-              }`}>
-                {user.isAdmin ? "Admin" : "User"}
-              </span>
-              {user.isPolice && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200/80">
-                  Police
-                </span>
-              )}
-              {user.isCaptain && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200/80">
-                  Captain
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Email Verified Tile */}
-          <div className="bg-slate-50/80 border border-slate-100/90 rounded-xl p-2.5 transition-colors hover:bg-slate-50 hover:border-slate-200/80">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-              <svg className="w-3 h-3 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-              </svg>
-              Email Verified
-            </div>
-            <span className={`inline-flex items-center gap-1 text-xs font-semibold ${
-              user.isVerified ? "text-emerald-600" : "text-rose-500"
-            }`}>
-              {user.isVerified ? (
-                <>
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                  Yes
-                </>
-              ) : (
-                <>
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                  No
-                </>
-              )}
-            </span>
-          </div>
-
-          {/* Phone Verified Tile */}
-          <div className="bg-slate-50/80 border border-slate-100/90 rounded-xl p-2.5 transition-colors hover:bg-slate-50 hover:border-slate-200/80">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-              <svg className="w-3 h-3 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
-              </svg>
-              Phone Verified
-            </div>
-            <span className={`inline-flex items-center gap-1 text-xs font-semibold ${
-              user.phoneVerified ? "text-emerald-600" : "text-rose-500"
-            }`}>
-              {user.phoneVerified ? (
-                <>
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                  Yes
-                </>
-              ) : (
-                <>
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                  No
-                </>
-              )}
-            </span>
-          </div>
+      {/* ── Contact Info & Join Date Section ── */}
+      <div className="px-5 py-3 bg-slate-50/70 border-t border-b border-slate-100/90 space-y-2 text-xs">
+        {/* Email */}
+        <div className="flex items-center gap-2 text-slate-600">
+          <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+          </svg>
+          <span className="truncate" title={user.email}>{user.email || "No email provided"}</span>
         </div>
 
-        {/* KYC badge */}
-        {kyc && user.kycStatus && (
-          <div className="pt-0.5">
-            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${kyc}`}>
-              {KYC_LABEL[user.kycStatus]}
-            </span>
+        {/* Contact Phone */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-slate-700 font-semibold truncate" title={user.phone || undefined}>
+            <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+            </svg>
+            <span className="truncate">{user.phone || <span className="text-slate-400 font-normal">No phone</span>}</span>
           </div>
-        )}
+          {/* Small Phone Status Indicator */}
+          {user.phone && (
+            <span
+              className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
+                user.phoneVerified
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-slate-100 text-slate-500 border-slate-200"
+              }`}
+            >
+              {user.phoneVerified ? "Verified" : "Unverified"}
+            </span>
+          )}
+        </div>
 
-        {/* Reject notice */}
-        {reqStatus === "rejected" && (
-          <p className="text-[11px] text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 leading-relaxed">
-            Disable request was rejected by Super Admin
-          </p>
-        )}
+        {/* Joined Date */}
+        <div className="flex items-center gap-2 text-[11px] text-slate-500 pt-0.5">
+          <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span>
+            Joined: {user.createdAt
+              ? new Date(user.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+              : "—"}
+          </span>
+        </div>
       </div>
 
-      {/* ── Divider ── */}
-      <div className="h-px bg-slate-100 mx-5" />
-
-      {/* ── Action Row with Polished Tactile Buttons ── */}
-      <div className="px-5 py-3.5 flex flex-wrap items-center gap-2">
-        {/* Edit */}
+      {/* ── Action Buttons Row ── */}
+      <div className="p-4 pt-3 flex flex-wrap items-center gap-2">
+        {/* Edit Button */}
         <button
           onClick={() => onEdit(user)}
-          className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-lg text-xs font-semibold shadow-sm shadow-blue-500/25 transition-all flex items-center gap-1.5 cursor-pointer"
+          className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 hover:text-slate-900 border border-slate-200/90 rounded-xl text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
         >
-          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+          <svg className="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
           </svg>
           Edit
@@ -225,15 +308,18 @@ const UserCard = ({
         {user.phone && onVerifyPhone && !user.phoneVerified && (
           <button
             onClick={() => onVerifyPhone(user._id)}
-            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-lg text-xs font-medium shadow-sm shadow-emerald-500/20 transition-all cursor-pointer"
+            className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200/80 active:scale-95 rounded-xl text-xs font-semibold shadow-xs transition-all flex items-center gap-1 cursor-pointer"
           >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
             Verify
           </button>
         )}
         {user.phone && onUnverifyPhone && user.phoneVerified && (
           <button
             onClick={() => onUnverifyPhone(user._id)}
-            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 border border-slate-200/80 rounded-lg text-xs font-medium transition-all cursor-pointer"
+            className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 active:scale-95 text-slate-600 hover:text-slate-800 border border-slate-200 rounded-xl text-xs font-medium transition-all cursor-pointer"
           >
             Unverify
           </button>
@@ -243,206 +329,552 @@ const UserCard = ({
         {onTogglePolice && (
           <button
             onClick={() => onTogglePolice(user._id, !user.isPolice)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all border active:scale-95 flex items-center gap-1.5 cursor-pointer shadow-xs ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border active:scale-95 flex items-center gap-1.5 cursor-pointer shadow-xs ${
               user.isPolice
                 ? "bg-rose-50 text-rose-700 hover:bg-rose-100 border-rose-200"
                 : "bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200"
             }`}
           >
-            <span className="text-blue-500">🛡</span>
-            <span>{user.isPolice ? "Remove Police" : "Make Police"}</span>
+            <svg className="w-3.5 h-3.5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+            <span>{user.isPolice ? "Revoke Police" : "Make Police"}</span>
           </button>
         )}
 
         {/* Disable / Enable / Pending */}
         {reqStatus === "pending" ? (
-          <span className="ml-auto px-3 py-1.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg text-xs font-medium">
-            Pending…
+          <span className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-xl text-xs font-medium">
+            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+            Pending
           </span>
         ) : reqStatus === "rejected" && onDisable ? (
           <button
             onClick={() => onDisable(user)}
-            className="ml-auto px-3 py-1.5 bg-rose-500 hover:bg-rose-600 active:scale-95 text-white rounded-lg text-xs font-semibold shadow-sm shadow-rose-500/25 transition-all cursor-pointer"
+            className="ml-auto px-3.5 py-1.5 bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 active:scale-95 rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer"
           >
-            Disable Again
+            Retry Disable
           </button>
         ) : user.isActive && onDisable ? (
           <button
             onClick={() => onDisable(user)}
-            className="ml-auto px-3.5 py-1.5 bg-rose-500 hover:bg-rose-600 active:scale-95 text-white rounded-lg text-xs font-semibold shadow-sm shadow-rose-500/25 transition-all cursor-pointer"
+            className="ml-auto px-3.5 py-1.5 bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 active:scale-95 rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer"
           >
             Disable
           </button>
         ) : !user.isActive && onEnable ? (
           <button
             onClick={() => onEnable(user._id)}
-            className="ml-auto px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-lg text-xs font-semibold shadow-sm shadow-emerald-500/25 transition-all cursor-pointer"
+            className="ml-auto px-3.5 py-1.5 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600 active:scale-95 rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer"
           >
             Enable
           </button>
         ) : null}
       </div>
-
-      {/* ── Footer ── */}
-      <div className="px-5 py-3 bg-slate-50/60 border-t border-slate-100 rounded-b-2xl flex items-center justify-between mt-auto">
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-500 font-medium">Account:</span>
-          <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-            user.isActive
-              ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
-              : "bg-rose-50 text-rose-700 border-rose-200/80"
-          }`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${user.isActive ? "bg-emerald-500" : "bg-rose-500"}`} />
-            {user.isActive ? "Active" : "Disabled"}
-          </span>
-        </div>
-        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
-          <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-          </svg>
-          <span>
-            {user.createdAt
-              ? "Joined " + new Date(user.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
-              : "Joined —"}
-          </span>
-        </div>
-      </div>
-
     </div>
   );
 };
 
 const BookingCard = ({ booking, onEdit, selected, onSelect }: any) => {
-      const status = (booking.status || "").toLowerCase();
-      return (
-        <div className={`bg-white rounded-xl border-2 transition-all duration-300 hover:shadow-lg ${
-          selected ? "border-blue-500 bg-blue-50" : "border-gray-200 hover:border-gray-300"
-        }`}>
-          <div className="p-6">
-            <div className="flex items-start justify-between mb-4">
-              <div>
-                <h3 className="font-semibold text-gray-900">{booking.parkingSpace?.title || "Unknown Space"}</h3>
-                <p className="text-sm text-gray-500">{booking.user?.name || "Unknown User"}</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={!!selected}
-                onChange={onSelect}
-                className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
-              />
-            </div>
-  
-            <div className="space-y-3 mb-4">
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500">Date & Time:</span>
-                <span className="font-medium">
-                  {booking.startTime ? new Date(booking.startTime).toLocaleString() : "N/A"}
-                </span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500">Amount:</span>
-                <span className="font-medium text-green-600">${booking.totalPrice || 0}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500">Status:</span>
-                <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                  status === "confirmed" ? "bg-green-100 text-green-800" :
-                  status === "pending" ? "bg-yellow-100 text-yellow-800" :
-                  status === "cancelled" ? "bg-red-100 text-red-800" :
-                  "bg-gray-100 text-gray-800"
-                }`}>
-                  {booking.status}
-                </span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500">Location:</span>
-                <span className="font-medium">{booking.parkingSpace?.address?.city || "No location"}</span>
-              </div>
-            </div>
-  
-            <div className="flex items-center justify-between">
-              <button
-                onClick={() => onEdit(booking)}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
-              >
-                Edit Booking
-              </button>
-              <span className="text-xs text-gray-400">
-                {booking.createdAt ? new Date(booking.createdAt).toLocaleDateString() : "N/A"}
-              </span>
-            </div>
-          </div>
-        </div>
-      );
-    };
-  
-    const SpaceCard = ({ space, onEdit, selected, onSelect }: any) => {
-      const status = (space.status || "").toLowerCase();
-      return (
-        <div className={`bg-white rounded-xl border-2 transition-all duration-300 hover:shadow-lg ${
-          selected ? "border-blue-500 bg-blue-50" : "border-gray-200 hover:border-gray-300"
-        }`}>
-          <div className="p-6">
-            <div className="flex items-start justify-between mb-4">
-              <div>
-                <h3 className="font-semibold text-gray-900">{space.title || "Untitled Space"}</h3>
-                <p className="text-sm text-gray-500">{space.owner?.name || "Unknown Owner"}</p>
-                {space.parkingId && (
-                  <span className="inline-block mt-1 font-mono text-[11px] font-semibold text-gray-500 bg-gray-100 border border-gray-200 rounded px-1.5 py-0.5">
-                    {space.parkingId}
-                  </span>
+  const status = (booking.status || "").toLowerCase();
+  const spaceImage =
+    booking.parkingSpace?.photos?.[0] ||
+    booking.parkingSpace?.images?.[0] ||
+    (Array.isArray(booking.parkingSpace?.photos) ? booking.parkingSpace.photos[0] : null);
+
+  const isConfirmedOrActive = status === "confirmed" || status === "active";
+  const isPending = status === "pending";
+  const isCancelled = status === "cancelled" || status === "rejected";
+
+  return (
+    <div
+      className={`group relative bg-white rounded-2xl border transition-all duration-300 flex flex-col justify-between ${
+        selected
+          ? "border-[#E01E42] bg-[#E01E42]/[0.02] ring-2 ring-[#E01E42]/20 shadow-lg shadow-[#E01E42]/10"
+          : "border-slate-200/90 hover:border-slate-300 shadow-[0_2px_10px_-2px_rgba(0,0,0,0.05),0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-[0_16px_32px_-6px_rgba(15,23,42,0.1),0_4px_12px_-2px_rgba(15,23,42,0.05)] hover:-translate-y-1"
+      }`}
+    >
+      {/* ── Top Header Section ── */}
+      <div className="p-5 pb-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            {/* Space Image / Booking Icon with Status Circle */}
+            <div className="relative shrink-0">
+              <div className="w-12 h-12 rounded-2xl overflow-hidden shadow-md ring-2 ring-white bg-slate-100 flex items-center justify-center select-none transition-transform group-hover:scale-105 duration-200">
+                {spaceImage ? (
+                  <img
+                    src={spaceImage}
+                    alt={booking.parkingSpace?.title || "Parking space"}
+                    className="w-full h-full object-contain p-0.5"
+                    onError={(e: any) => {
+                      e.target.style.display = "none";
+                    }}
+                  />
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white">
+                    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+                    </svg>
+                  </div>
                 )}
               </div>
-              <input
-                type="checkbox"
-                checked={!!selected}
-                onChange={onSelect}
-                className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
+              {/* Color Circle Indicator (Booking Status) */}
+              <span
+                title={`Status: ${booking.status || "Unknown"}`}
+                className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white ${
+                  isConfirmedOrActive
+                    ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]"
+                    : isPending
+                    ? "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.8)]"
+                    : isCancelled
+                    ? "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.7)]"
+                    : "bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,0.7)]"
+                }`}
               />
             </div>
-  
-            <div className="space-y-3 mb-4">
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500">Price/Hour:</span>
-                <span className="font-medium text-green-600">${space.pricePerHour || 0}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500">Status:</span>
-                <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                  status === "active" ? "bg-green-100 text-green-800" :
-                  status === "pending" ? "bg-yellow-100 text-yellow-800" :
-                  "bg-red-100 text-red-800"
-                }`}>
-                  {space.status}
-                </span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500">Location:</span>
-                <span className="font-medium text-right">
-                  {space.address?.city || "No city"}
-                  {space.address?.state && `, ${space.address.state}`}
-                </span>
-              </div>
-              <div className="text-sm text-gray-600">
-                {space.description || "No description available"}
-              </div>
-            </div>
-  
-            <div className="flex items-center justify-between">
-              <button
-                onClick={() => onEdit(space)}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+
+            {/* Title & IDs */}
+            <div className="min-w-0 flex-1">
+              <h3
+                className="font-bold text-slate-900 text-[15px] leading-snug truncate group-hover:text-[#E01E42] transition-colors"
+                title={booking.parkingSpace?.title || "Unknown Space"}
               >
-                Edit Space
-              </button>
-              <span className="text-xs text-gray-400">
-                {space.createdAt ? new Date(space.createdAt).toLocaleDateString() : "N/A"}
-              </span>
+                {booking.parkingSpace?.title || "Unknown Space"}
+              </h3>
+
+              {/* Badges: Booking Code / PassCode & Parking ID */}
+              <div className="flex items-center gap-1.5 mt-1.5 overflow-hidden">
+                {booking.passCode ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10px] font-bold tracking-wider bg-slate-100 text-slate-800 border border-slate-200/90 shadow-2xs shrink-0">
+                    {booking.passCode}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold tracking-wider bg-slate-100 text-slate-600 border border-slate-200/80 shrink-0">
+                    #{booking._id ? booking._id.slice(-6).toUpperCase() : "—"}
+                  </span>
+                )}
+
+                {booking.parkingSpace?.parkingId && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold tracking-wider bg-blue-50 text-blue-700 border border-blue-200/80 shadow-2xs shrink-0">
+                    {booking.parkingSpace.parkingId}
+                  </span>
+                )}
+
+                {/* Status Pill */}
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border capitalize shrink-0 ${
+                  isConfirmedOrActive ? "bg-emerald-50 text-emerald-700 border-emerald-200/80" :
+                  isPending ? "bg-amber-50 text-amber-700 border-amber-200/80" :
+                  isCancelled ? "bg-rose-50 text-rose-700 border-rose-200/80" :
+                  "bg-slate-100 text-slate-700 border-slate-200/80"
+                }`}>
+                  {booking.status || "Pending"}
+                </span>
+              </div>
             </div>
           </div>
+
+          {/* Right Header: Info Hover Button + Checkbox */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Info Hover Button */}
+            <div className="relative group/info">
+              <button
+                type="button"
+                aria-label="View booking details"
+                className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </button>
+
+              {/* Hover Popover Box (Light Grayish Theme) */}
+              <div className="absolute right-0 top-full mt-2 w-68 p-3.5 bg-slate-50/95 backdrop-blur-md text-slate-800 rounded-xl shadow-xl shadow-slate-900/10 border border-slate-200/90 opacity-0 pointer-events-none group-hover/info:opacity-100 group-hover/info:pointer-events-auto transition-all duration-200 z-50 scale-95 group-hover/info:scale-100 origin-top-right">
+                <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-200/80">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Booking Summary</span>
+                  <span className="flex items-center gap-1.5 text-xs font-semibold">
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        isConfirmedOrActive ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]" :
+                        isPending ? "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.8)]" :
+                        "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)]"
+                      }`}
+                    />
+                    <span className="capitalize">{booking.status}</span>
+                  </span>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  {/* PassCode */}
+                  {booking.passCode && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500 font-medium">Pass Code:</span>
+                      <span className="font-mono font-bold text-slate-800 bg-white border border-slate-200 px-1.5 py-0.5 rounded text-[11px]">
+                        {booking.passCode}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Customer */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 font-medium">Customer:</span>
+                    <span className="font-semibold text-slate-800 truncate max-w-[140px]" title={booking.customerName || booking.user?.name}>
+                      {booking.customerName || booking.user?.name || "Unknown"}
+                    </span>
+                  </div>
+
+                  {/* Payment */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 font-medium">Payment:</span>
+                    <span className={`font-semibold capitalize ${booking.paymentStatus === "completed" || booking.paymentStatus === "paid" ? "text-emerald-700" : "text-amber-600"}`}>
+                      {booking.paymentStatus || (booking.isPaid ? "Paid" : "Pending")}
+                    </span>
+                  </div>
+
+                  {/* Total Amount */}
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-200">
+                    <span className="text-slate-500 font-medium">Total Amount:</span>
+                    <span className="font-bold text-slate-900 text-sm">
+                      ₹{booking.totalPrice ?? 0}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Selection Checkbox */}
+            <input
+              type="checkbox"
+              checked={!!selected}
+              onChange={onSelect}
+              aria-label={`Select booking ${booking.passCode || booking._id}`}
+              className="w-4 h-4 accent-[#E01E42] rounded border-slate-300 focus:ring-[#E01E42]/30 cursor-pointer transition-transform active:scale-90"
+            />
+          </div>
         </div>
-      );
-    };
+      </div>
+
+      {/* ── Middle Details Section (Light Grayish Theme, strictly 3 lines to match UserCard) ── */}
+      <div className="px-5 py-3 bg-slate-50/70 border-t border-b border-slate-100/90 space-y-2 text-xs">
+        {/* Customer / Booked By */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-slate-700 font-semibold truncate" title={booking.customerName || booking.user?.name || undefined}>
+            <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+            <span className="truncate">{booking.customerName || booking.user?.name || "Guest Customer"}</span>
+          </div>
+          {booking.contactNumber || booking.user?.phone ? (
+            <span className="text-[11px] text-slate-500 font-medium shrink-0">
+              {booking.contactNumber || booking.user?.phone}
+            </span>
+          ) : null}
+        </div>
+
+        {/* Location */}
+        <div className="flex items-center gap-2 text-slate-600">
+          <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span className="truncate">
+            {[booking.parkingSpace?.address?.city, booking.parkingSpace?.address?.state].filter(Boolean).join(", ") || "No city specified"}
+          </span>
+        </div>
+
+        {/* Schedule Timing on left + Total on right */}
+        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 pt-0.5">
+          <div className="flex items-center gap-1.5 truncate">
+            <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span className="truncate">
+              {booking.startTime ? new Date(booking.startTime).toLocaleDateString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "N/A"}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="text-slate-400">Total:</span>
+            <span className="font-bold text-slate-900 text-xs">
+              ₹{booking.totalPrice ?? 0}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Action Buttons Row ── */}
+      <div className="p-4 pt-3 flex items-center justify-between gap-2">
+        <button
+          onClick={() => onEdit(booking)}
+          className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 hover:text-slate-900 border border-slate-200/90 rounded-xl text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+        >
+          <svg className="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+          </svg>
+          Edit
+        </button>
+
+        <span className="text-[11px] text-slate-400 font-medium">
+          {booking.createdAt
+            ? new Date(booking.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+            : "—"}
+        </span>
+      </div>
+    </div>
+  );
+};
+
+const SpaceCard = ({ space, onEdit, selected, onSelect }: any) => {
+  const status = (space.status || "").toLowerCase();
+  const spaceImage =
+    space.photos?.[0] ||
+    space.images?.[0] ||
+    (Array.isArray(space.photos) ? space.photos[0] : null);
+
+  const isApproved = status === "approved" || status === "active";
+  const isPending = status === "pending";
+
+  return (
+    <div
+      className={`group relative bg-white rounded-2xl border transition-all duration-300 flex flex-col justify-between ${
+        selected
+          ? "border-[#E01E42] bg-[#E01E42]/[0.02] ring-2 ring-[#E01E42]/20 shadow-lg shadow-[#E01E42]/10"
+          : "border-slate-200/90 hover:border-slate-300 shadow-[0_2px_10px_-2px_rgba(0,0,0,0.05),0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-[0_16px_32px_-6px_rgba(15,23,42,0.1),0_4px_12px_-2px_rgba(15,23,42,0.05)] hover:-translate-y-1"
+      }`}
+    >
+      {/* ── Top Header Section ── */}
+      <div className="p-5 pb-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            {/* Space Image / Icon with Online/Status Circle */}
+            <div className="relative shrink-0">
+              <div className="w-12 h-12 rounded-2xl overflow-hidden shadow-md ring-2 ring-white bg-slate-100 flex items-center justify-center select-none transition-transform group-hover:scale-105 duration-200">
+                {spaceImage ? (
+                  <img
+                    src={spaceImage}
+                    alt={space.title || "Parking Space"}
+                    className="w-full h-full object-contain p-0.5"
+                    onError={(e: any) => {
+                      e.target.style.display = "none";
+                    }}
+                  />
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white">
+                    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                    </svg>
+                  </div>
+                )}
+              </div>
+              {/* Color Circle Indicator (Approval / Online Status) */}
+              <span
+                title={space.isOnline ? "Space is Online" : "Space is Offline"}
+                className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white ${
+                  space.isOnline
+                    ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]"
+                    : isApproved
+                    ? "bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.7)]"
+                    : isPending
+                    ? "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.8)]"
+                    : "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.7)]"
+                }`}
+              />
+            </div>
+
+            {/* Title & IDs */}
+            <div className="min-w-0 flex-1">
+              <h3
+                className="font-bold text-slate-900 text-[15px] leading-snug truncate group-hover:text-[#E01E42] transition-colors"
+                title={space.title || "Untitled Space"}
+              >
+                {space.title || "Untitled Space"}
+              </h3>
+
+              {/* Badges: Parking ID & Online Pill */}
+              <div className="flex items-center gap-1.5 mt-1.5 overflow-hidden">
+                {space.parkingId ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10px] font-bold tracking-wider bg-slate-100 text-slate-800 border border-slate-200/90 shadow-2xs shrink-0">
+                    {space.parkingId}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold tracking-wider bg-slate-100 text-slate-600 border border-slate-200/80 shrink-0">
+                    #{space._id ? space._id.slice(-6).toUpperCase() : "—"}
+                  </span>
+                )}
+
+                {/* Online / Offline status */}
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border shrink-0 ${
+                  space.isOnline
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+                    : "bg-slate-100 text-slate-600 border-slate-200/80"
+                }`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${space.isOnline ? "bg-emerald-500" : "bg-slate-400"}`} />
+                  {space.isOnline ? "Online" : "Offline"}
+                </span>
+
+                {/* Approval Status */}
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border capitalize shrink-0 ${
+                  isApproved ? "bg-emerald-50 text-emerald-700 border-emerald-200/80" :
+                  isPending ? "bg-amber-50 text-amber-700 border-amber-200/80" :
+                  "bg-rose-50 text-rose-700 border-rose-200/80"
+                }`}>
+                  {space.status || "Pending"}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Header: Info Hover Button + Checkbox */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Info Hover Button */}
+            <div className="relative group/info">
+              <button
+                type="button"
+                aria-label="View space details"
+                className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </button>
+
+              {/* Hover Popover Box (Light Grayish Theme) */}
+              <div className="absolute right-0 top-full mt-2 w-68 p-3.5 bg-slate-50/95 backdrop-blur-md text-slate-800 rounded-xl shadow-xl shadow-slate-900/10 border border-slate-200/90 opacity-0 pointer-events-none group-hover/info:opacity-100 group-hover/info:pointer-events-auto transition-all duration-200 z-50 scale-95 group-hover/info:scale-100 origin-top-right">
+                <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-200/80">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Space Overview</span>
+                  <span className="flex items-center gap-1.5 text-xs font-semibold">
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        isApproved ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]" :
+                        isPending ? "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.8)]" :
+                        "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)]"
+                      }`}
+                    />
+                    <span className="capitalize">{space.status}</span>
+                  </span>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  {/* Space ID */}
+                  {space.parkingId && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500 font-medium">Parking ID:</span>
+                      <span className="font-mono font-bold text-slate-800 bg-white border border-slate-200 px-1.5 py-0.5 rounded text-[11px]">
+                        {space.parkingId}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Owner */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 font-medium">Host / Owner:</span>
+                    <span className="font-semibold text-slate-800 truncate max-w-[140px]" title={space.owner?.name}>
+                      {space.owner?.name || "Unknown Owner"}
+                    </span>
+                  </div>
+
+                  {/* Total Spots */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 font-medium">Spots:</span>
+                    <span className="font-semibold text-slate-800">
+                      {space.availableSpots !== undefined && space.totalSpots !== undefined
+                        ? `${space.availableSpots} / ${space.totalSpots} Available`
+                        : `${space.totalSpots || 0} Total`}
+                    </span>
+                  </div>
+
+                  {/* Rate */}
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-200">
+                    <span className="text-slate-500 font-medium">Rate:</span>
+                    <span className="font-bold text-slate-900 text-sm">
+                      ₹{space.pricePerHour || 0} / hr
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Selection Checkbox */}
+            <input
+              type="checkbox"
+              checked={!!selected}
+              onChange={onSelect}
+              aria-label={`Select space ${space.title || space._id}`}
+              className="w-4 h-4 accent-[#E01E42] rounded border-slate-300 focus:ring-[#E01E42]/30 cursor-pointer transition-transform active:scale-90"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* ── Middle Details Section (Light Grayish Theme, strictly 3 lines to match UserCard) ── */}
+      <div className="px-5 py-3 bg-slate-50/70 border-t border-b border-slate-100/90 space-y-2 text-xs">
+        {/* Owner */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-slate-700 font-semibold truncate" title={space.owner?.name || undefined}>
+            <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+            <span className="truncate">{space.owner?.name || "Unknown Owner"}</span>
+          </div>
+          {space.owner?.email ? (
+            <span className="text-[11px] text-slate-400 truncate max-w-[130px]" title={space.owner.email}>
+              {space.owner.email}
+            </span>
+          ) : null}
+        </div>
+
+        {/* Location */}
+        <div className="flex items-center gap-2 text-slate-600">
+          <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span className="truncate">
+            {[space.address?.city, space.address?.state].filter(Boolean).join(", ") || space.address?.street || "No city specified"}
+          </span>
+        </div>
+
+        {/* Spots on left + Hourly Rate on right */}
+        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 pt-0.5">
+          <div className="flex items-center gap-1.5 truncate">
+            <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+            </svg>
+            <span className="font-semibold text-slate-800">
+              {space.availableSpots !== undefined && space.totalSpots !== undefined
+                ? `${space.availableSpots}/${space.totalSpots}`
+                : (space.totalSpots || 0)}
+            </span>
+            <span className="text-[11px] text-slate-400">spots</span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="text-slate-400">Rate:</span>
+            <span className="font-bold text-slate-900 text-xs">
+              ₹{space.pricePerHour || 0}/hr
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Action Buttons Row ── */}
+      <div className="p-4 pt-3 flex items-center justify-between gap-2">
+        <button
+          onClick={() => onEdit(space)}
+          className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 hover:text-slate-900 border border-slate-200/90 rounded-xl text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+        >
+          <svg className="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+          </svg>
+          Edit
+        </button>
+
+        <span className="text-[11px] text-slate-400 font-medium">
+          {space.createdAt
+            ? new Date(space.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+            : "—"}
+        </span>
+      </div>
+    </div>
+  );
+};
 
       const GridView = ({ data, cardComponent, selectedItems, toggleSelection, onEdit, emptyMessage, onDisable, onTogglePolice, onVerifyPhone, onUnverifyPhone, onEnable }: any) => (
     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
@@ -551,6 +983,7 @@ const UserListView = ({
             {data.map((u: any) => {
               const isSelected = selectedItems.includes(u._id);
               const initials = getInitials(u.name);
+              const avatarGradient = getAvatarGradient(u.name || u.email || "user");
               const reqStatus = u.disableRequest?.status;
               const kycStyle = u.kycStatus ? KYC_STYLES[u.kycStatus] : null;
 
@@ -578,12 +1011,17 @@ const UserListView = ({
                   <td className="py-3.5 px-3">
                     <div className="flex items-center gap-3">
                       <div className="relative shrink-0">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 text-white font-bold text-xs flex items-center justify-center shadow-xs ring-2 ring-white select-none">
+                        <div
+                          className={`w-10 h-10 rounded-xl bg-gradient-to-br ${avatarGradient} text-white font-bold text-xs flex items-center justify-center shadow-xs ring-2 ring-white select-none`}
+                        >
                           {initials}
                         </div>
                         <span
+                          title={u.isActive ? "Active User" : "Inactive / Disabled User"}
                           className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
-                            u.isActive ? "bg-emerald-500" : "bg-slate-400"
+                            u.isActive
+                              ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]"
+                              : "bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.7)]"
                           }`}
                         />
                       </div>
@@ -605,22 +1043,34 @@ const UserListView = ({
 
                   {/* Role */}
                   <td className="py-3.5 px-3">
-                    <div className="flex flex-wrap gap-1">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${
-                        u.isAdmin
-                          ? "bg-purple-50 text-purple-700 border-purple-200/80"
-                          : "bg-emerald-50 text-emerald-700 border-emerald-200/80"
-                      }`}>
-                        {u.isAdmin ? "Admin" : "User"}
-                      </span>
-                      {u.isPolice && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200/80">
-                          Police
+                    <div className="flex flex-wrap items-center gap-1">
+                      {u.isSuperAdmin ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                          Superadmin
+                        </span>
+                      ) : u.isAdmin ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200/80">
+                          Admin
+                        </span>
+                      ) : null}
+                      {u.isCaptain ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/80">
+                          Captain
+                        </span>
+                      ) : (
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                          u.role === "seller"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200/90"
+                            : u.role === "operator"
+                            ? "bg-slate-100 text-slate-700 border-slate-200/90"
+                            : "bg-blue-50 text-blue-700 border-blue-200/90"
+                        }`}>
+                          {u.role === "seller" ? "Seller" : u.role === "operator" ? "Operator" : "Buyer"}
                         </span>
                       )}
-                      {u.isCaptain && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200/80">
-                          Captain
+                      {u.isPolice && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/80">
+                          Police
                         </span>
                       )}
                     </div>
@@ -749,6 +1199,475 @@ const UserListView = ({
                         </button>
                       ) : null}
                     </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
+// ── BookingListView (Table / List View for Bookings) ──
+const BOOKING_STATUS_STYLES: Record<string, string> = {
+  confirmed: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
+  active: "bg-blue-50 text-blue-700 border-blue-200/80",
+  completed: "bg-indigo-50 text-indigo-700 border-indigo-200/80",
+  pending: "bg-amber-50 text-amber-700 border-amber-200/80",
+  cancelled: "bg-rose-50 text-rose-700 border-rose-200/80",
+  rejected: "bg-rose-50 text-rose-700 border-rose-200/80",
+  overdue: "bg-orange-50 text-orange-700 border-orange-200/80",
+};
+
+const BookingListView = ({
+  data = [],
+  selectedItems = [],
+  toggleSelection,
+  onSelectAll,
+  onEdit,
+  emptyMessage = "No bookings found matching your criteria",
+}: any) => {
+  const allSelected = data.length > 0 && data.every((b: any) => selectedItems.includes(b._id));
+  const someSelected = data.length > 0 && !allSelected && data.some((b: any) => selectedItems.includes(b._id));
+
+  const handleSelectAll = () => {
+    if (onSelectAll) {
+      onSelectAll(!allSelected);
+    } else if (toggleSelection) {
+      if (allSelected) {
+        data.forEach((b: any) => {
+          if (selectedItems.includes(b._id)) toggleSelection(b._id);
+        });
+      } else {
+        data.forEach((b: any) => {
+          if (!selectedItems.includes(b._id)) toggleSelection(b._id);
+        });
+      }
+    }
+  };
+
+  if (data.length === 0) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center shadow-xs">
+        <div className="w-20 h-20 mx-auto mb-4 bg-slate-100 rounded-full flex items-center justify-center">
+          <svg className="w-10 h-10 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <p className="text-slate-600 text-base font-semibold">{emptyMessage}</p>
+        <p className="text-slate-400 text-xs mt-1">Try adjusting your filters or search keywords.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="bg-slate-50/90 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500 select-none">
+              <th className="py-3.5 pl-5 pr-3 w-12 text-center">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  ref={(el) => { if (el) el.indeterminate = someSelected; }}
+                  onChange={handleSelectAll}
+                  aria-label="Select all bookings"
+                  className="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500/30 cursor-pointer"
+                />
+              </th>
+              <th className="py-3.5 px-3 min-w-[140px]">Booking Code</th>
+              <th className="py-3.5 px-3 min-w-[200px]">Parking Space</th>
+              <th className="py-3.5 px-3 min-w-[180px]">Customer</th>
+              <th className="py-3.5 px-3 min-w-[130px]">Vehicle</th>
+              <th className="py-3.5 px-3 min-w-[180px]">Schedule</th>
+              <th className="py-3.5 px-3 min-w-[110px]">Amount</th>
+              <th className="py-3.5 px-3 min-w-[120px]">Status</th>
+              <th className="py-3.5 px-3 min-w-[110px]">Created</th>
+              <th className="py-3.5 pl-3 pr-5 text-right min-w-[100px]">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+            {data.map((b: any) => {
+              const isSelected = selectedItems.includes(b._id);
+              const statusKey = (b.status || "").toLowerCase();
+              const badgeStyle = BOOKING_STATUS_STYLES[statusKey] || "bg-slate-100 text-slate-700 border-slate-200/80";
+
+              return (
+                <tr
+                  key={b._id}
+                  className={`transition-colors ${
+                    isSelected
+                      ? "bg-blue-50/60 hover:bg-blue-50/80"
+                      : "hover:bg-slate-50/80"
+                  }`}
+                >
+                  {/* Checkbox */}
+                  <td className="py-3.5 pl-5 pr-3 text-center">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleSelection(b._id)}
+                      aria-label={`Select booking ${b.passCode || b._id}`}
+                      className="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500/30 cursor-pointer"
+                    />
+                  </td>
+
+                  {/* Booking Code / ID */}
+                  <td className="py-3.5 px-3">
+                    <div className="flex flex-col items-start gap-1">
+                      {b.passCode ? (
+                        <span className="font-mono font-bold text-[12px] text-slate-900 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded tracking-wide">
+                          {b.passCode}
+                        </span>
+                      ) : (
+                        <span className="font-mono font-semibold text-[11px] text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
+                          #{b._id ? b._id.slice(-6).toUpperCase() : "—"}
+                        </span>
+                      )}
+                      {b._id && (
+                        <span className="text-[10px] font-mono text-slate-400">
+                          ID: {b._id.slice(-8)}
+                        </span>
+                      )}
+                    </div>
+                  </td>
+
+                  {/* Parking Space */}
+                  <td className="py-3.5 px-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 truncate max-w-[200px]" title={b.parkingSpace?.title || "Unknown Space"}>
+                        {b.parkingSpace?.title || "Unknown Space"}
+                      </p>
+                      <p className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5 truncate max-w-[200px]">
+                        <svg className="w-3 h-3 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                        <span>{[b.parkingSpace?.address?.city, b.parkingSpace?.address?.state].filter(Boolean).join(", ") || "No location"}</span>
+                      </p>
+                    </div>
+                  </td>
+
+                  {/* Customer */}
+                  <td className="py-3.5 px-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 truncate max-w-[170px]" title={b.customerName || b.user?.name || "Unknown"}>
+                        {b.customerName || b.user?.name || "Unknown"}
+                      </p>
+                      <p className="text-[11px] text-slate-400 truncate max-w-[170px]">
+                        {b.contactNumber || b.user?.phone || b.user?.email || "—"}
+                      </p>
+                    </div>
+                  </td>
+
+                  {/* Vehicle */}
+                  <td className="py-3.5 px-3">
+                    {b.vehicleNumber ? (
+                      <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200/80 font-mono font-semibold text-slate-800 text-[11px]">
+                        <svg className="w-3 h-3 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h8m-9 4h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                        {b.vehicleNumber}
+                      </div>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </td>
+
+                  {/* Schedule */}
+                  <td className="py-3.5 px-3">
+                    <div className="text-[11px] space-y-0.5">
+                      <div className="font-medium text-slate-800">
+                        {b.startTime ? new Date(b.startTime).toLocaleDateString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"}
+                      </div>
+                      {b.endTime && (
+                        <div className="text-slate-400 text-[10px]">
+                          to {new Date(b.endTime).toLocaleDateString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                        </div>
+                      )}
+                    </div>
+                  </td>
+
+                  {/* Amount */}
+                  <td className="py-3.5 px-3">
+                    <div>
+                      <span className="font-bold text-slate-900 text-sm">
+                        ₹{b.totalPrice ?? 0}
+                      </span>
+                      {b.paymentStatus && (
+                        <p className={`text-[10px] font-semibold uppercase mt-0.5 ${
+                          b.paymentStatus === "completed" || b.paymentStatus === "paid" ? "text-emerald-600" : "text-amber-600"
+                        }`}>
+                          {b.paymentStatus}
+                        </p>
+                      )}
+                    </div>
+                  </td>
+
+                  {/* Status */}
+                  <td className="py-3.5 px-3">
+                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider border capitalize ${badgeStyle}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${
+                        statusKey === "confirmed" || statusKey === "active" ? "bg-emerald-500" :
+                        statusKey === "pending" ? "bg-amber-500" :
+                        statusKey === "cancelled" || statusKey === "rejected" ? "bg-rose-500" :
+                        "bg-slate-400"
+                      }`} />
+                      {b.status || "Unknown"}
+                    </span>
+                  </td>
+
+                  {/* Created */}
+                  <td className="py-3.5 px-3 text-slate-500 whitespace-nowrap">
+                    {b.createdAt
+                      ? new Date(b.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+                      : "—"}
+                  </td>
+
+                  {/* Actions */}
+                  <td className="py-3.5 pl-3 pr-5 text-right">
+                    <button
+                      onClick={() => onEdit(b)}
+                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 hover:text-slate-900 border border-slate-200/80 rounded-lg text-xs font-semibold shadow-xs transition-all cursor-pointer inline-flex items-center gap-1"
+                      title="Edit Booking"
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                      </svg>
+                      Edit
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
+// ── SpaceListView (Table / List View for Parking Spaces) ──
+const SPACE_STATUS_STYLES: Record<string, string> = {
+  approved: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
+  active: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
+  pending: "bg-amber-50 text-amber-700 border-amber-200/80",
+  rejected: "bg-rose-50 text-rose-700 border-rose-200/80",
+};
+
+const SpaceListView = ({
+  data = [],
+  selectedItems = [],
+  toggleSelection,
+  onSelectAll,
+  onEdit,
+  emptyMessage = "No parking spaces found matching your criteria",
+}: any) => {
+  const allSelected = data.length > 0 && data.every((s: any) => selectedItems.includes(s._id));
+  const someSelected = data.length > 0 && !allSelected && data.some((s: any) => selectedItems.includes(s._id));
+
+  const handleSelectAll = () => {
+    if (onSelectAll) {
+      onSelectAll(!allSelected);
+    } else if (toggleSelection) {
+      if (allSelected) {
+        data.forEach((s: any) => {
+          if (selectedItems.includes(s._id)) toggleSelection(s._id);
+        });
+      } else {
+        data.forEach((s: any) => {
+          if (!selectedItems.includes(s._id)) toggleSelection(s._id);
+        });
+      }
+    }
+  };
+
+  if (data.length === 0) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center shadow-xs">
+        <div className="w-20 h-20 mx-auto mb-4 bg-slate-100 rounded-full flex items-center justify-center">
+          <svg className="w-10 h-10 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+          </svg>
+        </div>
+        <p className="text-slate-600 text-base font-semibold">{emptyMessage}</p>
+        <p className="text-slate-400 text-xs mt-1">Try adjusting your filters or search keywords.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="bg-slate-50/90 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500 select-none">
+              <th className="py-3.5 pl-5 pr-3 w-12 text-center">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  ref={(el) => { if (el) el.indeterminate = someSelected; }}
+                  onChange={handleSelectAll}
+                  aria-label="Select all parking spaces"
+                  className="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500/30 cursor-pointer"
+                />
+              </th>
+              <th className="py-3.5 px-3 min-w-[220px]">Space & ID</th>
+              <th className="py-3.5 px-3 min-w-[180px]">Host / Owner</th>
+              <th className="py-3.5 px-3 min-w-[180px]">Location</th>
+              <th className="py-3.5 px-3 min-w-[120px]">Spots</th>
+              <th className="py-3.5 px-3 min-w-[100px]">Rate</th>
+              <th className="py-3.5 px-3 min-w-[110px]">Status</th>
+              <th className="py-3.5 px-3 min-w-[100px]">Visibility</th>
+              <th className="py-3.5 px-3 min-w-[110px]">Created</th>
+              <th className="py-3.5 pl-3 pr-5 text-right min-w-[100px]">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+            {data.map((s: any) => {
+              const isSelected = selectedItems.includes(s._id);
+              const statusKey = (s.status || "").toLowerCase();
+              const badgeStyle = SPACE_STATUS_STYLES[statusKey] || "bg-slate-100 text-slate-700 border-slate-200/80";
+
+              return (
+                <tr
+                  key={s._id}
+                  className={`transition-colors ${
+                    isSelected
+                      ? "bg-blue-50/60 hover:bg-blue-50/80"
+                      : "hover:bg-slate-50/80"
+                  }`}
+                >
+                  {/* Checkbox */}
+                  <td className="py-3.5 pl-5 pr-3 text-center">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleSelection(s._id)}
+                      aria-label={`Select space ${s.title || s._id}`}
+                      className="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500/30 cursor-pointer"
+                    />
+                  </td>
+
+                  {/* Space Title & ID */}
+                  <td className="py-3.5 px-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 truncate max-w-[220px]" title={s.title || "Untitled Space"}>
+                        {s.title || "Untitled Space"}
+                      </p>
+                      <div className="flex items-center gap-1.5 mt-1">
+                        {s.parkingId ? (
+                          <span className="font-mono text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
+                            {s.parkingId}
+                          </span>
+                        ) : null}
+                        {s._id && !s.parkingId && (
+                          <span className="font-mono text-[10px] text-slate-400">
+                            #{s._id.slice(-6).toUpperCase()}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </td>
+
+                  {/* Owner */}
+                  <td className="py-3.5 px-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 truncate max-w-[170px]" title={s.owner?.name || "Unknown Owner"}>
+                        {s.owner?.name || "Unknown Owner"}
+                      </p>
+                      <p className="text-[11px] text-slate-400 truncate max-w-[170px]" title={s.owner?.email}>
+                        {s.owner?.email || "—"}
+                      </p>
+                    </div>
+                  </td>
+
+                  {/* Location */}
+                  <td className="py-3.5 px-3">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-800 truncate max-w-[170px]">
+                        {[s.address?.city, s.address?.state].filter(Boolean).join(", ") || "—"}
+                      </p>
+                      {s.address?.street && (
+                        <p className="text-[10px] text-slate-400 truncate max-w-[170px]" title={s.address.street}>
+                          {s.address.street}
+                        </p>
+                      )}
+                    </div>
+                  </td>
+
+                  {/* Spots */}
+                  <td className="py-3.5 px-3">
+                    <div>
+                      <span className="font-semibold text-slate-800">
+                        {s.availableSpots !== undefined && s.totalSpots !== undefined
+                          ? `${s.availableSpots} / ${s.totalSpots}`
+                          : (s.totalSpots ?? 1)}
+                      </span>
+                      <span className="text-[11px] text-slate-400 ml-1">spots</span>
+                      {s.vehicleSpots && (s.vehicleSpots.twoWheeler > 0 || s.vehicleSpots.fourWheeler > 0) && (
+                        <div className="flex items-center gap-1 mt-0.5 text-[10px] text-slate-500">
+                          {s.vehicleSpots.twoWheeler > 0 && <span>2W: {s.vehicleSpots.twoWheeler}</span>}
+                          {s.vehicleSpots.fourWheeler > 0 && <span>4W: {s.vehicleSpots.fourWheeler}</span>}
+                        </div>
+                      )}
+                    </div>
+                  </td>
+
+                  {/* Rate */}
+                  <td className="py-3.5 px-3">
+                    <span className="font-bold text-slate-900 text-sm">
+                      ₹{s.pricePerHour ?? 0}
+                    </span>
+                    <span className="text-[10px] text-slate-400 block">/ hour</span>
+                  </td>
+
+                  {/* Status */}
+                  <td className="py-3.5 px-3">
+                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider border capitalize ${badgeStyle}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${
+                        statusKey === "approved" || statusKey === "active" ? "bg-emerald-500" :
+                        statusKey === "pending" ? "bg-amber-500" :
+                        "bg-rose-500"
+                      }`} />
+                      {s.status || "Pending"}
+                    </span>
+                  </td>
+
+                  {/* Online / Visibility */}
+                  <td className="py-3.5 px-3">
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
+                      s.isOnline
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+                        : "bg-slate-100 text-slate-600 border-slate-200/80"
+                    }`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${s.isOnline ? "bg-emerald-500" : "bg-slate-400"}`} />
+                      {s.isOnline ? "Online" : "Offline"}
+                    </span>
+                  </td>
+
+                  {/* Created */}
+                  <td className="py-3.5 px-3 text-slate-500 whitespace-nowrap">
+                    {s.createdAt
+                      ? new Date(s.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+                      : "—"}
+                  </td>
+
+                  {/* Actions */}
+                  <td className="py-3.5 pl-3 pr-5 text-right">
+                    <button
+                      onClick={() => onEdit(s)}
+                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 hover:text-slate-900 border border-slate-200/80 rounded-lg text-xs font-semibold shadow-xs transition-all cursor-pointer inline-flex items-center gap-1"
+                      title="Edit Space"
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                      </svg>
+                      Edit
+                    </button>
                   </td>
                 </tr>
               );
@@ -922,9 +1841,214 @@ const Pagination = ({
   );
 };
 
+
+// ── Skeleton UI Components for Admin with Flicker & Shimmer ──
+const ShimmerStyles = () => (
+  <style>{`
+    @keyframes shimmerMove {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+    @keyframes snappyFlicker {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+    .skeleton-shimmer {
+      position: relative;
+      overflow: hidden;
+      background-color: #f1f5f9;
+    }
+    .skeleton-shimmer::after {
+      position: absolute;
+      top: 0; right: 0; bottom: 0; left: 0;
+      transform: translateX(-100%);
+      background-image: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0,
+        rgba(255, 255, 255, 0.65) 20%,
+        rgba(255, 255, 255, 0.95) 50%,
+        rgba(255, 255, 255, 0) 100%
+      );
+      animation: shimmerMove 1.3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+      content: '';
+    }
+    .skeleton-flicker {
+      animation: snappyFlicker 1.2s ease-in-out infinite;
+    }
+  `}</style>
+);
+
+const CardSkeleton = () => (
+  <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-[0_2px_12px_rgba(0,0,0,0.04)] flex flex-col space-y-4">
+    <ShimmerStyles />
+    {/* Header */}
+    <div className="flex items-center justify-between">
+      <div className="flex items-center gap-3.5">
+        <div className="w-12 h-12 rounded-xl skeleton-shimmer shrink-0" />
+        <div className="space-y-2">
+          <div className="h-4 w-28 skeleton-shimmer rounded-md" />
+          <div className="h-3 w-36 skeleton-shimmer rounded-md" />
+        </div>
+      </div>
+      <div className="w-4 h-4 skeleton-shimmer rounded" />
+    </div>
+
+    {/* Divider */}
+    <div className="h-px bg-slate-100" />
+
+    {/* 2x2 micro-tile grid */}
+    <div className="grid grid-cols-2 gap-2.5">
+      <div className="h-14 bg-slate-50 border border-slate-100/90 rounded-xl p-2.5 flex flex-col justify-between">
+        <div className="h-2.5 w-10 skeleton-shimmer rounded" />
+        <div className="h-3 w-20 skeleton-shimmer rounded" />
+      </div>
+      <div className="h-14 bg-slate-50 border border-slate-100/90 rounded-xl p-2.5 flex flex-col justify-between">
+        <div className="h-2.5 w-10 skeleton-shimmer rounded" />
+        <div className="h-3 w-16 skeleton-shimmer rounded-full" />
+      </div>
+      <div className="h-14 bg-slate-50 border border-slate-100/90 rounded-xl p-2.5 flex flex-col justify-between">
+        <div className="h-2.5 w-12 skeleton-shimmer rounded" />
+        <div className="h-3 w-14 skeleton-shimmer rounded" />
+      </div>
+      <div className="h-14 bg-slate-50 border border-slate-100/90 rounded-xl p-2.5 flex flex-col justify-between">
+        <div className="h-2.5 w-12 skeleton-shimmer rounded" />
+        <div className="h-3 w-14 skeleton-shimmer rounded" />
+      </div>
+    </div>
+
+    {/* Divider */}
+    <div className="h-px bg-slate-100" />
+
+    {/* Actions */}
+    <div className="flex items-center gap-2 pt-0.5">
+      <div className="h-8 w-14 skeleton-shimmer rounded-lg" />
+      <div className="h-8 w-24 skeleton-shimmer rounded-lg" />
+      <div className="h-8 w-16 skeleton-shimmer rounded-lg ml-auto" />
+    </div>
+
+    {/* Footer */}
+    <div className="pt-2.5 border-t border-slate-100 flex justify-between items-center">
+      <div className="h-4 w-20 skeleton-shimmer rounded-full" />
+      <div className="h-3 w-24 skeleton-shimmer rounded" />
+    </div>
+  </div>
+);
+
+const GridSkeleton = ({ count = 8 }: { count?: number }) => (
+  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
+    <ShimmerStyles />
+    {Array.from({ length: count }).map((_, i) => (
+      <CardSkeleton key={i} />
+    ))}
+  </div>
+);
+
+const TableSkeleton = ({ rows = 8 }: { rows?: number }) => (
+  <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.04)] overflow-hidden">
+    <ShimmerStyles />
+    <div className="bg-slate-50/90 border-b border-slate-200 h-11" />
+    <div className="divide-y divide-slate-100">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="p-4 flex items-center justify-between gap-4">
+          <div className="w-4 h-4 skeleton-shimmer rounded shrink-0" />
+          <div className="flex items-center gap-3 flex-1 min-w-[180px]">
+            <div className="w-9 h-9 skeleton-shimmer rounded-xl shrink-0" />
+            <div className="space-y-1.5 flex-1">
+              <div className="h-3.5 bg-slate-200 skeleton-shimmer rounded w-28" />
+              <div className="h-2.5 bg-slate-100 skeleton-shimmer rounded w-36" />
+            </div>
+          </div>
+          <div className="h-4 skeleton-shimmer rounded w-24 hidden md:block" />
+          <div className="h-5 skeleton-shimmer rounded-full w-16" />
+          <div className="h-4 skeleton-shimmer rounded w-14 hidden sm:block" />
+          <div className="h-4 skeleton-shimmer rounded w-14 hidden sm:block" />
+          <div className="h-5 skeleton-shimmer rounded-full w-16" />
+          <div className="h-4 skeleton-shimmer rounded w-20 hidden lg:block" />
+          <div className="flex items-center gap-2">
+            <div className="h-7 w-12 skeleton-shimmer rounded-lg" />
+            <div className="h-7 w-16 skeleton-shimmer rounded-lg" />
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
+const BookingSkeleton = ({ count = 8 }: { count?: number }) => (
+  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
+    <ShimmerStyles />
+    {Array.from({ length: count }).map((_, i) => (
+      <div key={i} className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-[0_2px_12px_rgba(0,0,0,0.04)] space-y-4">
+        <div className="flex justify-between items-start">
+          <div className="space-y-2 flex-1">
+            <div className="h-4 w-36 skeleton-shimmer rounded-md" />
+            <div className="h-3 w-24 skeleton-shimmer rounded-md" />
+          </div>
+          <div className="w-5 h-5 skeleton-shimmer rounded" />
+        </div>
+        <div className="space-y-3 pt-2">
+          <div className="flex justify-between items-center">
+            <div className="h-3 w-20 skeleton-shimmer rounded" />
+            <div className="h-3 w-28 skeleton-shimmer rounded" />
+          </div>
+          <div className="flex justify-between items-center">
+            <div className="h-3 w-16 skeleton-shimmer rounded" />
+            <div className="h-3 w-16 skeleton-shimmer rounded" />
+          </div>
+          <div className="flex justify-between items-center">
+            <div className="h-3 w-16 skeleton-shimmer rounded" />
+            <div className="h-5 w-20 skeleton-shimmer rounded-full" />
+          </div>
+        </div>
+        <div className="pt-2 border-t border-slate-100 flex justify-end">
+          <div className="h-8 w-20 skeleton-shimmer rounded-lg" />
+        </div>
+      </div>
+    ))}
+  </div>
+);
+
+const SpaceSkeleton = ({ count = 8 }: { count?: number }) => (
+  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
+    <ShimmerStyles />
+    {Array.from({ length: count }).map((_, i) => (
+      <div key={i} className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-[0_2px_12px_rgba(0,0,0,0.04)] space-y-4">
+        <div className="flex justify-between items-start">
+          <div className="space-y-2 flex-1">
+            <div className="h-4 w-40 skeleton-shimmer rounded-md" />
+            <div className="h-3 w-28 skeleton-shimmer rounded-md" />
+            <div className="h-4 w-20 skeleton-shimmer rounded" />
+          </div>
+          <div className="w-5 h-5 skeleton-shimmer rounded" />
+        </div>
+        <div className="space-y-3 pt-2">
+          <div className="flex justify-between items-center">
+            <div className="h-3 w-16 skeleton-shimmer rounded" />
+            <div className="h-3 w-28 skeleton-shimmer rounded" />
+          </div>
+          <div className="flex justify-between items-center">
+            <div className="h-3 w-20 skeleton-shimmer rounded" />
+            <div className="h-3 w-16 skeleton-shimmer rounded" />
+          </div>
+          <div className="flex justify-between items-center">
+            <div className="h-3 w-16 skeleton-shimmer rounded" />
+            <div className="h-5 w-16 skeleton-shimmer rounded-full" />
+          </div>
+        </div>
+        <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+          <div className="h-8 w-16 skeleton-shimmer rounded-lg" />
+          <div className="h-8 w-16 skeleton-shimmer rounded-lg" />
+        </div>
+      </div>
+    ))}
+  </div>
+);
+
   const UserEditModal = ({ user, onClose, onSave }: any) => {
     const [formData, setFormData] = useState<any>(user || {});
     const [hasChanges, setHasChanges] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     useEffect(() => {
       setFormData(user || {});
@@ -947,6 +2071,7 @@ const Pagination = ({
         alert("No changes to save");
         return;
       }
+      setIsSubmitting(true);
       try {
         await api.put(`/admin/users/${user._id}`, formData);
         alert("User updated successfully");
@@ -955,11 +2080,14 @@ const Pagination = ({
       } catch (err) {
         console.error("Error updating user:", err);
         alert("Failed to update user");
+      } finally {
+        setIsSubmitting(false);
       }
     };
 
     const handleDelete = async () => {
       if (window.confirm("Are you sure you want to delete this user?")) {
+        setIsDeleting(true);
         try {
           await api.delete(`/admin/users/${user._id}`);
           alert("User deleted successfully");
@@ -968,6 +2096,8 @@ const Pagination = ({
         } catch (err) {
           console.error("Error deleting user:", err);
           alert("Failed to delete user");
+        } finally {
+          setIsDeleting(false);
         }
       }
     };
@@ -1079,6 +2209,38 @@ const Pagination = ({
                 </AdminSelect>
               </div>
               <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Platform Role</label>
+                <AdminSelect
+                  value={formData.role || "buyer"}
+                  onChange={(e) => handleDropdownChange("role", e.target.value)}
+                  className="py-3"
+                >
+                  <option value="buyer">Buyer</option>
+                  <option value="seller">Seller</option>
+                  <option value="operator">Operator</option>
+                </AdminSelect>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Admin Status</label>
+                <AdminSelect
+                  value={formData.isSuperAdmin ? "superadmin" : formData.isAdmin ? "admin" : "user"}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFormData({
+                      ...formData,
+                      isSuperAdmin: val === "superadmin",
+                      isAdmin: val === "admin" || val === "superadmin",
+                    });
+                    setHasChanges(true);
+                  }}
+                  className="py-3"
+                >
+                  <option value="user">Regular User</option>
+                  <option value="admin">Admin</option>
+                  <option value="superadmin">Superadmin</option>
+                </AdminSelect>
+              </div>
+              <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Region</label>
                 <input
                   name="region"
@@ -1114,21 +2276,42 @@ const Pagination = ({
             <div className="flex space-x-4 pt-6">
               <button
                 type="submit"
-                disabled={!hasChanges}
-                className={`flex-1 py-3 px-6 rounded-lg font-medium transition-colors ${
-                  hasChanges
-                    ? "bg-blue-600 text-white hover:bg-blue-700"
-                    : "bg-gray-300 text-gray-500 cursor-not-allowed"
+                disabled={!hasChanges || isSubmitting || isDeleting}
+                className={`flex-1 py-3 px-6 rounded-xl font-semibold text-sm transition-all flex items-center justify-center gap-2 shadow-sm ${
+                  !hasChanges || isSubmitting || isDeleting
+                    ? "bg-slate-200 text-slate-400 cursor-not-allowed"
+                    : "bg-blue-600 text-white hover:bg-blue-700 active:scale-95 shadow-blue-500/25 cursor-pointer"
                 }`}
               >
-                Save Changes
+                {isSubmitting ? (
+                  <>
+                    <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                    </svg>
+                    Saving Changes…
+                  </>
+                ) : (
+                  "Save Changes"
+                )}
               </button>
               <button
                 type="button"
+                disabled={isSubmitting || isDeleting}
                 onClick={handleDelete}
-                className="flex-1 bg-red-600 text-white py-3 px-6 rounded-lg hover:bg-red-700 transition-colors font-medium"
+                className="flex-1 bg-rose-600 hover:bg-rose-700 active:scale-95 disabled:opacity-50 text-white py-3 px-6 rounded-xl font-semibold text-sm transition-all shadow-sm shadow-rose-500/25 flex items-center justify-center gap-2 cursor-pointer"
               >
-                Delete User
+                {isDeleting ? (
+                  <>
+                    <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                    </svg>
+                    Deleting…
+                  </>
+                ) : (
+                  "Delete User"
+                )}
               </button>
             </div>
           </form>
@@ -1150,6 +2333,8 @@ const Pagination = ({
     const BookingEditModal = ({ booking, onClose, onSave }: any) => {
       const [formData, setFormData] = useState<any>(booking || {});
       const [hasChanges, setHasChanges] = useState(false);
+      const [isSubmitting, setIsSubmitting] = useState(false);
+      const [isDeleting, setIsDeleting] = useState(false);
   
       useEffect(() => {
         setFormData(booking || {});
@@ -1172,6 +2357,7 @@ const Pagination = ({
           alert("No changes to save");
           return;
         }
+        setIsSubmitting(true);
         try {
           await api.put(`/admin/bookings/${booking._id}`, formData);
           alert("Booking updated successfully");
@@ -1180,11 +2366,14 @@ const Pagination = ({
         } catch (err) {
           console.error("Error updating booking:", err);
           alert("Failed to update booking");
+        } finally {
+          setIsSubmitting(false);
         }
       };
   
       const handleDelete = async () => {
         if (window.confirm("Are you sure you want to delete this booking?")) {
+          setIsDeleting(true);
           try {
             await api.delete(`/admin/bookings/${booking._id}`);
             alert("Booking deleted successfully");
@@ -1193,6 +2382,8 @@ const Pagination = ({
           } catch (err) {
             console.error("Error deleting booking:", err);
             alert("Failed to delete booking");
+          } finally {
+            setIsDeleting(false);
           }
         }
       };
@@ -1362,10 +2553,14 @@ const SpaceEditModal = ({ space, onClose, onSave }: any) => {
     setHasChanges(true);
   };
 
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   const handleSubmit = async (e: any) => {
     e.preventDefault();
     if (!hasChanges) return alert("No changes to save");
 
+    setIsSubmitting(true);
     try {
       await api.put(`/admin/parkingspaces/${space._id}`, formData);
       alert("Updated successfully");
@@ -1373,11 +2568,14 @@ const SpaceEditModal = ({ space, onClose, onSave }: any) => {
       onClose();
     } catch {
       alert("Update failed");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleDelete = async () => {
     if (!window.confirm("Delete this parking space?")) return;
+    setIsDeleting(true);
     try {
       await api.delete(`/admin/parkingspaces/${space._id}`);
       alert("Deleted successfully");
@@ -1385,6 +2583,8 @@ const SpaceEditModal = ({ space, onClose, onSave }: any) => {
       onClose();
     } catch {
       alert("Delete failed");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -1896,43 +3096,214 @@ const Grid = ({ children }: any) => (
     {
       section: "Overview",
       items: [
-        { id: "dashboard", label: "Dashboard", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>), gradient: "from-red-600 to-rose-700" },
+        {
+          id: "dashboard",
+          label: "Dashboard",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v7a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 14a1 1 0 011-1h4a1 1 0 011 1v5a1 1 0 01-1 1H5a1 1 0 01-1-1v-5zM14 17a1 1 0 011-1h4a1 1 0 011 1v2a1 1 0 01-1 1h-4a1 1 0 01-1-1v-2z" />
+            </svg>
+          ),
+          gradient: "from-red-600 to-rose-700",
+        },
       ],
     },
     {
       section: "User Management",
       items: [
-        { id: "users", label: "Users", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197" /></svg>), gradient: "from-red-500 to-rose-600" },
-        { id: "customercare", label: "Manage Customer Care", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>), gradient: "from-blue-600 to-indigo-600" },
-        { id: "captains", label: "Captains", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>), gradient: "from-rose-500 to-red-600" },
-        { id: "makecaptain", label: "Make Captain", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" /></svg>), gradient: "from-amber-600 to-red-600" },
+        {
+          id: "users",
+          label: "Users",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17 20h5v-2a4 4 0 00-4-4h-1m-4 6H3v-2a4 4 0 014-4h4a4 4 0 014 4v2zm-2-12a4 4 0 11-8 0 4 4 0 018 0zm10 0a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          ),
+          gradient: "from-red-500 to-rose-600",
+        },
+        {
+          id: "customercare",
+          label: "Manage Customer Care",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 18v-6a9 9 0 0118 0v6" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3zM3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z" />
+            </svg>
+          ),
+          gradient: "from-blue-600 to-indigo-600",
+        },
+        {
+          id: "captains",
+          label: "Captains",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <circle cx="12" cy="12" r="9" strokeWidth={1.8} />
+              <circle cx="12" cy="12" r="3.5" strokeWidth={1.8} />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 3v5.5m0 7V21M3 12h5.5m7 0H21" />
+            </svg>
+          ),
+          gradient: "from-rose-500 to-red-600",
+        },
+        {
+          id: "makecaptain",
+          label: "Make Captain",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" />
+              <circle cx="9" cy="7" r="4" strokeWidth={1.8} />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M19 8l1.5 1.5L23.5 6.5" />
+            </svg>
+          ),
+          gradient: "from-amber-600 to-red-600",
+        },
       ],
     },
     {
       section: "Operations",
       items: [
-        { id: "bookings", label: "Bookings", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>), gradient: "from-red-600 to-orange-600" },
-        { id: "parkingspaces", label: "Parking Spaces", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>), gradient: "from-rose-600 to-pink-600" },
-        { id: "vehicletracker", label: "Vehicle Tracker", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>), gradient: "from-red-600 to-rose-600" },
-        { id: "action", label: "Suspicious Actions", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>), gradient: "from-red-500 to-rose-700" },
+        {
+          id: "bookings",
+          label: "Bookings",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 002 2 2 2 0 00-2 2v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 00-2-2 2 2 0 002-2V7a2 2 0 00-2-2H5z" />
+            </svg>
+          ),
+          gradient: "from-red-600 to-orange-600",
+        },
+        {
+          id: "parkingspaces",
+          label: "Parking Spaces",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <rect x="3" y="3" width="18" height="18" rx="4" strokeWidth={1.8} />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17V7h4.5a3.5 3.5 0 010 7H9" />
+            </svg>
+          ),
+          gradient: "from-rose-600 to-pink-600",
+        },
+        {
+          id: "vehicletracker",
+          label: "Vehicle Tracker",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10M13 8h4l3 3v5h-2m-8 0h6" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17 2a4 4 0 014 4" />
+            </svg>
+          ),
+          gradient: "from-red-600 to-rose-600",
+        },
+        {
+          id: "action",
+          label: "Suspicious Actions",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 3h.01" />
+            </svg>
+          ),
+          gradient: "from-red-500 to-rose-700",
+        },
       ],
     },
     {
       section: "Finance",
       items: [
-        { id: "statepricing", label: "State Pricing", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>), gradient: "from-red-600 to-emerald-600" },
-        { id: "coupon", label: "Coupons", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" /></svg>), gradient: "from-rose-500 to-red-600" },
-        { id: "paymentdetail", label: "Payment Details", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>), gradient: "from-rose-600 to-red-700" },
-        { id: "partners", label: "API Partners", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>), gradient: "from-red-600 to-rose-700" },
+        {
+          id: "statepricing",
+          label: "State Pricing",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M19 7h3m-3 3h2" />
+            </svg>
+          ),
+          gradient: "from-red-600 to-emerald-600",
+        },
+        {
+          id: "coupon",
+          label: "Coupons",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M7 7h.01M3 11l8.586-8.586a2 2 0 012.828 0L20 8a2 2 0 010 2.828l-8.586 8.586a2 2 0 01-2.828 0L3 13.828A2 2 0 013 11z" />
+              <circle cx="8" cy="8" r="1.5" fill="currentColor" />
+            </svg>
+          ),
+          gradient: "from-rose-500 to-red-600",
+        },
+        {
+          id: "paymentdetail",
+          label: "Payment Details",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <rect x="2" y="5" width="20" height="14" rx="3" strokeWidth={1.8} />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M2 10h20M6 15h4m4 0h4" />
+            </svg>
+          ),
+          gradient: "from-rose-600 to-red-700",
+        },
+        {
+          id: "partners",
+          label: "API Partners",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <circle cx="6" cy="6" r="3" strokeWidth={1.8} />
+              <circle cx="18" cy="6" r="3" strokeWidth={1.8} />
+              <circle cx="12" cy="18" r="3" strokeWidth={1.8} />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8.5 7.5L10 16m5.5-8.5L14 16M9 6h6" />
+            </svg>
+          ),
+          gradient: "from-red-600 to-rose-700",
+        },
       ],
     },
     {
       section: "Content & System",
       items: [
-        { id: "banners", label: "App Banners", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>), gradient: "from-red-500 to-rose-600" },
-        { id: "partnershipbanners", label: "Partnership Banners", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>), gradient: "from-rose-600 to-red-600" },
-        { id: "notification", label: "Notifications", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V4a2 2 0 10-4 0v1.341C8.67 6.165 8 7.388 8 9v5.159c0 .538-.214 1.055-.595 1.436L6 17h5m4 0v1a3 3 0 11-6 0v-1h6z" /></svg>), gradient: "from-red-500 to-orange-600" },
-        { id: "terms", label: "Terms & Conditions", icon: (<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>), gradient: "from-rose-600 to-red-700" },
+        {
+          id: "banners",
+          label: "App Banners",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <rect x="2" y="4" width="20" height="12" rx="2" strokeWidth={1.8} />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M7 20h10M12 16v4M7 10l3-3 4 4 3-2" />
+            </svg>
+          ),
+          gradient: "from-red-500 to-rose-600",
+        },
+        {
+          id: "partnershipbanners",
+          label: "Partnership Banners",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
+            </svg>
+          ),
+          gradient: "from-rose-600 to-red-600",
+        },
+        {
+          id: "notification",
+          label: "Notifications",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V4a2 2 0 10-4 0v1.341C8.67 6.165 8 7.388 8 9v5.159c0 .538-.214 1.055-.595 1.436L6 17h5m4 0v1a3 3 0 11-6 0v-1h6z" />
+            </svg>
+          ),
+          gradient: "from-red-500 to-orange-600",
+        },
+        {
+          id: "terms",
+          label: "Terms & Conditions",
+          icon: (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 2v4a1 1 0 001 1h4" />
+            </svg>
+          ),
+          gradient: "from-rose-600 to-red-700",
+        },
       ],
     },
   ];
@@ -1957,4 +3328,24 @@ const Grid = ({ children }: any) => (
       </div>
     </div>
   );
-  export  {AdminSelect, UserCard, BookingCard, SpaceCard, GridView, UserListView, Pagination, UserEditModal,BookingEditModal, SpaceEditModal, sidebarItems, sidebarSections, StatCard }
+  export {
+    AdminSelect,
+    UserCard,
+    BookingCard,
+    SpaceCard,
+    GridView,
+    UserListView,
+    BookingListView,
+    SpaceListView,
+    Pagination,
+    GridSkeleton,
+    TableSkeleton,
+    BookingSkeleton,
+    SpaceSkeleton,
+    UserEditModal,
+    BookingEditModal,
+    SpaceEditModal,
+    sidebarItems,
+    sidebarSections,
+    StatCard,
+  };
