@@ -12,7 +12,15 @@ import {
   Smartphone,
   Search,
 } from "lucide-react";
-import { MdCalendarMonth, MdDashboard, MdHome, MdMap, MdPerson } from "react-icons/md";
+import {
+  MdCalendarMonth,
+  MdDashboard,
+  MdHome,
+  MdMap,
+  MdOutlineDarkMode,
+  MdOutlineLightMode,
+  MdPerson,
+} from "react-icons/md";
 import { useRole } from "../context/RoleContext";
 import { useTranslation } from "react-i18next";
 import LanguageSwitcher from "./LanguageSwitcher";
@@ -35,6 +43,39 @@ export default function Navbar() {
   const [unreadCount] = useState(0);
   const [showLogoutDialog, setShowLogoutDialog] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    if (typeof document !== "undefined" && document.documentElement.classList.contains("dark")) {
+      return true;
+    }
+    try {
+      return typeof localStorage !== "undefined" && localStorage.getItem("darkMode") === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const syncTheme = () => {
+      setIsDark(document.documentElement.classList.contains("dark"));
+    };
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
+  const toggleTheme = () => {
+    const next = !isDark;
+    setIsDark(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.toggle("dark", next);
+    }
+    try {
+      localStorage.setItem("darkMode", String(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const handleLogout = () => {
     setShowLogoutDialog(false);
@@ -134,12 +175,8 @@ export default function Navbar() {
   const isActive = (path: string) => location.pathname === path;
   const getNavItemClass = (path: string) =>
     isActive(path)
-      ? isScrolled
-        ? "bg-white/20 text-white font-bold border border-white/30 rounded-xl px-3.5 py-2 shadow-xs transition-all flex items-center gap-2"
-        : "bg-slate-100 text-red-600 font-bold border border-slate-200/90 rounded-xl px-3.5 py-2 shadow-xs transition-all flex items-center gap-2"
-      : isScrolled
-        ? "text-white/80 hover:text-white hover:bg-white/10 rounded-xl px-3.5 py-2 transition-all font-semibold text-sm flex items-center gap-2"
-        : "text-slate-700 hover:text-slate-900 hover:bg-slate-100/70 rounded-xl px-3.5 py-2 transition-all font-semibold text-sm flex items-center gap-2";
+      ? "bg-slate-100 dark:bg-slate-800 text-red-600 dark:text-red-400 font-bold border border-slate-200/90 dark:border-slate-700 rounded-xl px-2 xl:px-3 py-2 shadow-xs transition-all flex items-center gap-1.5 text-xs xl:text-sm whitespace-nowrap shrink-0"
+      : "text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/70 rounded-xl px-2 xl:px-3 py-2 transition-all font-semibold text-xs xl:text-sm flex items-center gap-1.5 whitespace-nowrap shrink-0";
 
   // -------------------------
   // Robust KYC visibility check
@@ -154,19 +191,28 @@ export default function Navbar() {
     return (
       <>
         {/* Mobile top bar with logo and language selector */}
-        <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 py-2 flex items-center justify-between">
+        <header className="sticky top-0 z-40 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 py-2 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2">
             <img className="h-7 w-7 object-contain" src={logoUrl} alt="ParkYourVehicles" />
-            <span className="text-sm font-black text-slate-900 tracking-tight">ParkYourVehicles</span>
+            <span className="text-sm font-black text-slate-900 dark:text-white tracking-tight">ParkYourVehicles</span>
           </Link>
           <div className="flex items-center gap-2">
             <LanguageSwitcher compact />
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors"
+            >
+              {isDark ? <MdOutlineLightMode className="text-base text-amber-500" /> : <MdOutlineDarkMode className="text-base" />}
+            </button>
             {isAuthenticated && (
               <button
                 type="button"
                 onClick={() => navigate('/notifications')}
                 aria-label={t("nav.notifications")}
-                className="relative flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700"
+                className="relative flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
               >
                 <Bell size={15} />
               </button>
@@ -175,7 +221,7 @@ export default function Navbar() {
         </header>
 
         {/* Mobile bottom nav */}
-        <nav className="fixed bottom-3 left-3 right-3 z-50 rounded-3xl border border-slate-200/90 bg-white/95 p-2 shadow-xl backdrop-blur-2xl text-slate-900">
+        <nav className="fixed bottom-3 left-3 right-3 z-50 rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 p-2 shadow-xl backdrop-blur-2xl text-slate-900 dark:text-slate-100">
           <div className="flex items-center justify-around">
             {isAuthenticated ? (
               <>
@@ -341,57 +387,54 @@ export default function Navbar() {
 
   return (
     <>
-      <nav className={`sticky top-0 z-50 w-full transition-all duration-300 bg-white border-b border-[#E5E5E7] text-[#202124] ${
+      <nav className={`sticky top-0 z-50 w-full transition-all duration-300 bg-white dark:bg-slate-900 border-b border-[#E5E5E7] dark:border-slate-800 text-[#202124] dark:text-slate-100 ${
         isScrolled ? "shadow-xs" : ""
       }`}>
-        <div className="w-full px-6 sm:px-12 lg:px-20">
-          <div className="flex h-20 items-center justify-between gap-6">
+        <div className="w-full px-4 sm:px-6 xl:px-8 2xl:px-14">
+          <div className="flex h-20 items-center justify-between gap-2 lg:gap-3 xl:gap-5">
             {/* Brand Logo & Role Badge */}
-            <div className="flex items-center gap-4">
-              <Link to="/" className="flex items-center gap-3 group">
+            <div className="flex items-center gap-2.5 xl:gap-3 shrink-0">
+              <Link to="/" className="flex items-center gap-2 xl:gap-2.5 group shrink-0">
                 <div className="h-[40px] w-[36px] rounded-[11px] bg-[#E01E42] flex items-center justify-center text-white text-[25px] font-black shadow-sm group-hover:scale-105 transition-transform flex-shrink-0">
                   P
                 </div>
-                <span className="text-[22px] font-black text-[#111215] tracking-tight">
+                <span className="text-lg xl:text-xl 2xl:text-[22px] font-black text-[#111215] dark:text-white tracking-tight whitespace-nowrap">
                   ParkYourVehicles
                 </span>
               </Link>
 
-              {isAuthenticated && role !== 'buyer' && (role === 'seller' || user?.isCaptain || (user as any)?.isAdmin || (user as any)?.isSuperAdmin) && (
-                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border backdrop-blur-md ${(user as any)?.isSuperAdmin
-                  ? 'bg-purple-50 text-purple-700 border-purple-200'
-                  : (user as any)?.isAdmin
-                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                    : user?.isCaptain
-                      ? 'bg-blue-50 text-blue-700 border-blue-200'
-                      : 'bg-teal-50 text-teal-700 border-teal-200'
+              {isAuthenticated && role !== 'buyer' && !(user as any)?.isSuperAdmin && (role === 'seller' || user?.isCaptain || (user as any)?.isAdmin) && (
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border backdrop-blur-md whitespace-nowrap shrink-0 ${(user as any)?.isAdmin
+                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                  : user?.isCaptain
+                    ? 'bg-blue-50 text-blue-700 border-blue-200'
+                    : 'bg-teal-50 text-teal-700 border-teal-200'
                   }`}>
-                  <span className={`h-1.5 w-1.5 rounded-full ${(user as any)?.isSuperAdmin
-                    ? 'bg-purple-500'
-                    : (user as any)?.isAdmin
-                      ? 'bg-indigo-500'
-                      : user?.isCaptain
-                        ? 'bg-blue-500'
-                        : 'bg-teal-500'
+                  <span className={`h-1.5 w-1.5 rounded-full ${(user as any)?.isAdmin
+                    ? 'bg-indigo-500'
+                    : user?.isCaptain
+                      ? 'bg-blue-500'
+                      : 'bg-teal-500'
                     } animate-pulse`} />
-                  {(user as any)?.isSuperAdmin
-                    ? 'Super Admin'
-                    : (user as any)?.isAdmin
-                      ? 'Admin'
-                      : user?.isCaptain
-                        ? 'Captain'
-                        : 'Seller'}
+                  {(user as any)?.isAdmin
+                    ? 'Admin'
+                    : user?.isCaptain
+                      ? 'Captain'
+                      : 'Seller'}
                 </span>
               )}
             </div>
 
             {/* Desktop Right Nav Items */}
-            <div className="hidden lg:flex items-center gap-6">
-              {isAuthenticated ? (
-                <>
-                  {/* Language Switcher */}
+            {isAuthenticated ? (
+              <div className="hidden md:flex flex-1 items-center justify-end gap-1.5 lg:gap-2 xl:gap-3 2xl:gap-4 min-w-0">
+                {/* Language Switcher */}
+                <div className="shrink-0">
                   <LanguageSwitcher />
+                </div>
 
+                {/* Nav Links */}
+                <div className="hidden lg:flex items-center gap-1 xl:gap-2 2xl:gap-3 min-w-0 max-w-full overflow-x-auto no-scrollbar py-1">
                   {/* Blog Link */}
                   <Link to="/blogs" className={getNavItemClass("/blogs")}>
                     <span>{t("nav.blog")}</span>
@@ -399,7 +442,7 @@ export default function Navbar() {
 
                   {/* Home */}
                   <Link to="/" className={getNavItemClass("/")}>
-                    <MdHome className="h-4 w-4 text-red-600" />
+                    <MdHome className="h-4 w-4 text-red-600 shrink-0" />
                     <span>{t("nav.home")}</span>
                   </Link>
 
@@ -414,7 +457,7 @@ export default function Navbar() {
                   {/* Register Space for sellers */}
                   {!isAdminUser && !isCaptainUser && !shouldShowKYC && role === "seller" && (
                     <Link to="/register-parking" className={getNavItemClass("/register-parking")}>
-                      <MdMap className="h-4 w-4 text-teal-600" />
+                      <MdMap className="h-4 w-4 text-teal-600 shrink-0" />
                       <span>{t("nav.registerSpace")}</span>
                     </Link>
                   )}
@@ -422,7 +465,7 @@ export default function Navbar() {
                   {/* Bookings for buyers */}
                   {!isAdminUser && !isCaptainUser && role === "buyer" && (
                     <Link to="/bookings" className={getNavItemClass("/bookings")}>
-                      <MdCalendarMonth className="h-4 w-4 text-rose-600" />
+                      <MdCalendarMonth className="h-4 w-4 text-rose-600 shrink-0" />
                       <span>{t("nav.myBookings")}</span>
                     </Link>
                   )}
@@ -430,7 +473,7 @@ export default function Navbar() {
                   {/* List your parking (buyer -> seller signup, separate account) */}
                   {!isAdminUser && !isCaptainUser && role === "buyer" && (
                     <Link to="/become-seller" className={getNavItemClass("/become-seller")}>
-                      <MdMap className="h-4 w-4 text-teal-600" />
+                      <MdMap className="h-4 w-4 text-teal-600 shrink-0" />
                       <span>{t("nav.becomeSeller")}</span>
                     </Link>
                   )}
@@ -439,9 +482,9 @@ export default function Navbar() {
                   {!isAdminUser && !isCaptainUser && role === "seller" && (
                     <button
                       onClick={() => navigate('/dashboard?page=dashboard')}
-                      className={location.pathname.includes('/dashboard') ? "bg-slate-100 text-teal-600 font-bold border border-slate-200/90 rounded-xl px-3.5 py-2 shadow-xs transition-all flex items-center gap-2" : "text-slate-700 hover:text-slate-900 hover:bg-slate-100/70 rounded-xl px-3.5 py-2 transition-all font-semibold text-sm flex items-center gap-2"}
+                      className={location.pathname.includes('/dashboard') ? "bg-slate-100 dark:bg-slate-800 text-teal-600 dark:text-teal-400 font-bold border border-slate-200/90 dark:border-slate-700 rounded-xl px-2 xl:px-3 py-2 shadow-xs transition-all flex items-center gap-1.5 text-xs xl:text-sm whitespace-nowrap shrink-0" : "text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/70 rounded-xl px-2 xl:px-3 py-2 transition-all font-semibold text-xs xl:text-sm flex items-center gap-1.5 whitespace-nowrap shrink-0"}
                     >
-                      <MdDashboard className="h-4 w-4 text-teal-600" />
+                      <MdDashboard className="h-4 w-4 text-teal-600 shrink-0" />
                       <span>{t("nav.dashboard")}</span>
                     </button>
                   )}
@@ -449,7 +492,7 @@ export default function Navbar() {
                   {/* Captain Panel Link */}
                   {isCaptainUser && (
                     <Link to="/captain" className={getNavItemClass("/captain")}>
-                      <LayoutDashboard className="h-4 w-4 text-blue-600" />
+                      <LayoutDashboard className="h-4 w-4 text-blue-600 shrink-0" />
                       <span>{t("nav.captain")}</span>
                     </Link>
                   )}
@@ -457,7 +500,7 @@ export default function Navbar() {
                   {/* Admin Panel Link */}
                   {((user as any)?.isAdmin || (user as any)?.isSuperAdmin) && (
                     <Link to="/admin" className={getNavItemClass("/admin")}>
-                      <LayoutDashboard className="h-4 w-4 text-purple-600" />
+                      <LayoutDashboard className="h-4 w-4 text-purple-600 shrink-0" />
                       <span>{t("nav.admin")}</span>
                     </Link>
                   )}
@@ -465,7 +508,7 @@ export default function Navbar() {
                   {/* Super Admin Panel Link */}
                   {(user as any)?.isSuperAdmin && (
                     <Link to="/super-admin" className={getNavItemClass("/super-admin")}>
-                      <LayoutDashboard className="h-4 w-4 text-indigo-600" />
+                      <LayoutDashboard className="h-4 w-4 text-indigo-600 shrink-0" />
                       <span>{t("nav.superAdmin")}</span>
                     </Link>
                   )}
@@ -473,23 +516,37 @@ export default function Navbar() {
                   {/* Police Dashboard Link */}
                   {(user as any)?.isPolice && (
                     <Link to="/police" className={getNavItemClass("/police")}>
-                      <Shield className="h-4 w-4 text-blue-600" />
+                      <Shield className="h-4 w-4 text-blue-600 shrink-0" />
                       <span>{t("nav.police")}</span>
                     </Link>
                   )}
 
                   {/* Profile */}
                   <Link to="/profileuser" className={getNavItemClass("/profileuser")}>
-                    <MdPerson className="h-4 w-4 text-red-600" />
-                    <span>{(user as any)?.name || t("nav.profile")}</span>
+                    <MdPerson className="h-4 w-4 text-red-600 shrink-0" />
+                    <span className="max-w-[110px] xl:max-w-[150px] truncate">{(user as any)?.name || t("nav.profile")}</span>
                   </Link>
+                </div>
+
+                {/* Theme Switcher, Notifications Bell & Logout */}
+                <div className="flex items-center gap-1.5 xl:gap-2.5 shrink-0">
+                  {/* Dark / Light Mode Toggle */}
+                  <button
+                    type="button"
+                    onClick={toggleTheme}
+                    aria-label={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                    title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                    className="flex h-9 w-9 xl:h-10 xl:w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 transition hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white"
+                  >
+                    {isDark ? <MdOutlineLightMode className="text-lg text-amber-500" /> : <MdOutlineDarkMode className="text-lg" />}
+                  </button>
 
                   {/* Notifications Bell */}
                   <button
                     type="button"
                     onClick={() => navigate('/notifications')}
                     aria-label={t("nav.notifications")}
-                    className="relative flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
+                    className="relative flex h-9 w-9 xl:h-10 xl:w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 transition hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white"
                   >
                     <Bell size={17} />
                     {unreadCount > 0 && (
@@ -502,13 +559,15 @@ export default function Navbar() {
                   {/* Logout Button */}
                   <button
                     onClick={() => setShowLogoutDialog(true)}
-                    className="flex items-center gap-2 px-4 py-2 rounded-2xl border border-rose-200 bg-rose-50 text-rose-600 text-sm font-bold transition hover:bg-rose-100"
+                    className="flex items-center gap-1.5 xl:gap-2 px-3 xl:px-3.5 py-2 rounded-2xl border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs xl:text-sm font-bold whitespace-nowrap shrink-0 transition hover:bg-rose-100 dark:hover:bg-rose-900/60"
                   >
-                    <LogOut className="h-4 w-4" />
+                    <LogOut className="h-4 w-4 shrink-0" />
                     <span>{t("nav.logout")}</span>
                   </button>
-                </>
-              ) : (
+                </div>
+              </div>
+            ) : (
+              <div className="hidden lg:flex items-center gap-2 xl:gap-4 shrink-0">
                 <div className="flex items-center gap-7">
                   {/* Find parking */}
                   <button
@@ -519,7 +578,7 @@ export default function Navbar() {
                     className={`text-[15px] transition-colors cursor-pointer ${
                       location.pathname === "/find" || location.pathname === "/search"
                         ? "text-[#E01E42] font-black"
-                        : "text-[#111215] font-bold hover:text-[#E01E42]"
+                        : "text-[#111215] dark:text-slate-200 font-bold hover:text-[#E01E42]"
                     }`}
                   >
                     Find parking
@@ -535,7 +594,7 @@ export default function Navbar() {
                         navigate("/#how-it-works");
                       }
                     }}
-                    className="text-[15px] font-bold text-[#111215] hover:text-[#E01E42] transition-colors cursor-pointer"
+                    className="text-[15px] font-bold text-[#111215] dark:text-slate-200 hover:text-[#E01E42] transition-colors cursor-pointer"
                   >
                     How it works
                   </button>
@@ -543,7 +602,7 @@ export default function Navbar() {
                   {/* Blog */}
                   <Link
                     to="/blogs"
-                    className="text-[15px] font-bold text-[#111215] hover:text-[#E01E42] transition-colors"
+                    className="text-[15px] font-bold text-[#111215] dark:text-slate-200 hover:text-[#E01E42] transition-colors"
                   >
                     Blog
                   </Link>
@@ -558,18 +617,18 @@ export default function Navbar() {
                         navigate("/#faq");
                       }
                     }}
-                    className="text-[15px] font-bold text-[#111215] hover:text-[#E01E42] transition-colors cursor-pointer"
+                    className="text-[15px] font-bold text-[#111215] dark:text-slate-200 hover:text-[#E01E42] transition-colors cursor-pointer"
                   >
                     Help
                   </button>
 
                   {/* Separator */}
-                  <div className="w-[1.5px] h-6 bg-[#E5E5E7]" />
+                  <div className="w-[1.5px] h-6 bg-[#E5E5E7] dark:bg-slate-700" />
 
                   {/* List your space */}
                   <Link
                     to="/become-seller"
-                    className="text-[15px] font-black text-[#111215] hover:text-[#E01E42] transition-colors"
+                    className="text-[15px] font-black text-[#111215] dark:text-slate-200 hover:text-[#E01E42] transition-colors"
                   >
                     List your space
                   </Link>
@@ -577,7 +636,7 @@ export default function Navbar() {
                   {/* Sign in */}
                   <Link
                     to="/login"
-                    className="h-[44px] px-5 flex items-center justify-center rounded-[11px] border-2 border-[#E5E5E7] bg-white text-[14px] font-bold text-[#111215] hover:bg-slate-50 transition-colors shadow-xs"
+                    className="h-[44px] px-5 flex items-center justify-center rounded-[11px] border-2 border-[#E5E5E7] dark:border-slate-700 bg-white dark:bg-slate-800 text-[14px] font-bold text-[#111215] dark:text-white hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-xs"
                   >
                     Sign in
                   </Link>
@@ -595,16 +654,27 @@ export default function Navbar() {
                         navigate("/#download-app");
                       }
                     }}
-                    className="h-[44px] px-5 flex items-center justify-center rounded-[11px] bg-[#111215] text-[14px] font-black text-white hover:bg-black transition-colors shadow-sm cursor-pointer"
+                    className="h-[44px] px-5 flex items-center justify-center rounded-[11px] bg-[#111215] dark:bg-white text-[14px] font-black text-white dark:text-[#111215] hover:bg-black dark:hover:bg-slate-200 transition-colors shadow-sm cursor-pointer"
                   >
                     Download App
                   </button>
 
                   {/* Language Switcher */}
                   <LanguageSwitcher />
+
+                  {/* Dark / Light Mode Toggle */}
+                  <button
+                    type="button"
+                    onClick={toggleTheme}
+                    aria-label={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                    title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 transition hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white"
+                  >
+                    {isDark ? <MdOutlineLightMode className="text-lg text-amber-500" /> : <MdOutlineDarkMode className="text-lg" />}
+                  </button>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </nav>

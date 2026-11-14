@@ -1,4 +1,5 @@
 import axios, { AxiosInstance, AxiosResponse, AxiosError } from "axios";
+import { attachAuthRefreshInterceptor, setAuthHeader } from "../../utils/authRefresh";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -68,9 +69,12 @@ const supportApi: AxiosInstance = axios.create({
 // Attach auth token from localStorage
 supportApi.interceptors.request.use((config) => {
   const token = localStorage.getItem("token");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (token) setAuthHeader(config, token);
   return config;
 });
+
+// Refresh expired 15m access tokens before unwrapping/rejecting
+attachAuthRefreshInterceptor(supportApi);
 
 // Unwrap response.data so callers get the payload directly
 supportApi.interceptors.response.use(

@@ -56,6 +56,19 @@ export const generateToken = (user) => {
   return generateAccessToken(user);
 };
 
+/**
+ * Issue a paired 15m access token and 7d rotating refresh token for a session.
+ */
+export const issueSessionTokens = (user) => {
+  const accessToken = generateAccessToken(user);
+  const refreshToken = generateRefreshToken(user);
+  return {
+    token: accessToken,
+    accessToken,
+    refreshToken,
+  };
+};
+
 export const refreshSession = async (refreshToken) => {
   if (!refreshToken) {
     const error = new Error('Refresh token is required');
@@ -87,13 +100,20 @@ export const refreshSession = async (refreshToken) => {
     throw error;
   }
 
-  const newAccessToken = generateAccessToken(user);
-  const newRefreshToken = generateRefreshToken(user);
+  if (user.role === 'operator') {
+    if (process.env.OPERATORS_ENABLED === 'false') {
+      throw fail(401, 'Operator sessions are disabled');
+    }
+    const seller = user.operatorOf
+      ? await User.findById(user.operatorOf).select('role isActive isDeletedAccount')
+      : null;
+    if (!seller || seller.role !== 'seller' || !seller.isActive || seller.isDeletedAccount) {
+      throw fail(401, 'The owning seller account is unavailable.');
+    }
+  }
 
   return {
-    accessToken: newAccessToken,
-    refreshToken: newRefreshToken,
-    token: newAccessToken,
+    ...issueSessionTokens(user),
     user,
   };
 };
@@ -141,7 +161,7 @@ export const operatorLogin = async ({ username, password }) => {
 
   await User.updateOne({ _id: operator._id }, { $set: { 'operatorProfile.lastLoginAt': new Date() } });
 
-  return { token: generateToken(operator), user: toOperatorSelfDTO(operator, seller) };
+  return { ...issueSessionTokens(operator), user: toOperatorSelfDTO(operator, seller) };
 };
 
 /**
@@ -161,7 +181,7 @@ export const changeOperatorPassword = async ({ operatorId, currentPassword, newP
   operator.tokenVersion = (operator.tokenVersion || 0) + 1;
   operator.operatorProfile.updatedAt = new Date();
   await operator.save();
-  return { message: 'Password changed successfully', token: generateToken(operator) };
+  return { message: 'Password changed successfully', ...issueSessionTokens(operator) };
 };
 
 /**
@@ -226,7 +246,7 @@ export const login = async ({ email, password }) => {
   const restored = user.checkAndRestoreStatus();
   if (restored) await user.save();
 
-  const token = generateToken(user);
+  const tokens = issueSessionTokens(user);
 
   // Pre-warm Redis session cache (30s) so subsequent /api/auth/me or dashboard calls hit Redis in < 0.5ms with 0 Atlas DB queries
   try {
@@ -239,7 +259,7 @@ export const login = async ({ email, password }) => {
   } catch {}
 
   return {
-    token,
+    ...tokens,
     user: {
       id: user._id,
       _id: user._id,
@@ -281,10 +301,10 @@ export const googleAuth = async ({ credential }) => {
       await user.save();
     }
 
-    const token = generateToken(user);
+    const tokens = issueSessionTokens(user);
 
     return {
-      token,
+      ...tokens,
       user: {
         id: user._id,
         _id: user._id,
@@ -331,12 +351,12 @@ export const firebaseLogin = async ({ token }) => {
       });
     }
 
-    const jwtToken = generateToken(user);
+    const tokens = issueSessionTokens(user);
     logger.debug({ userId: user?._id }, 'JWT token created');
     logger.debug({ userId: user?._id }, 'User profile loaded');
 
     return {
-      token: jwtToken,
+      ...tokens,
       user,
     };
   } catch (err) {
@@ -410,10 +430,10 @@ export const appleLogin = async ({ identityToken, email, fullName }) => {
     }
 
     // 🔥 STEP 6: Generate JWT
-    const jwtToken = generateToken(user);
+    const tokens = issueSessionTokens(user);
 
     return {
-      token: jwtToken,
+      ...tokens,
       user,
       onboardingCompleted: !!user.profileCompleted,
     };
@@ -499,11 +519,11 @@ export const verifyEmail = async ({ token }) => {
   user.verificationExpire = undefined;
   await user.save();
 
-  const authToken = generateToken(user);
+  const tokens = issueSessionTokens(user);
 
   return {
     message: 'Email verified successfully',
-    token: authToken,
+    ...tokens,
     user: {
       id: user._id,
       name: user.name,
@@ -747,11 +767,11 @@ export const verifyPhoneOtpLogin = async ({ phone, code, name }) => {
 
     await user.save();
 
-    const token = generateToken(user);
+    const tokens = issueSessionTokens(user);
 
     return {
       message: 'Login successful',
-      token,
+      ...tokens,
       user,
     };
   } catch (err) {

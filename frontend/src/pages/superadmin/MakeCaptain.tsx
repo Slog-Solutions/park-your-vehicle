@@ -157,16 +157,16 @@ const MakeCaptain = () => {
   return (
     <div className="space-y-6 w-full">
       {/* Header Banner */}
-      <div className="bg-white p-5 rounded-2xl border border-gray-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-gray-200/90 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-gray-900 tracking-tight">Assign Area Captain</h2>
-          <p className="text-xs text-gray-500 font-medium mt-0.5">
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">Assign Area Captain</h2>
+          <p className="text-xs text-gray-500 dark:text-slate-400 font-medium mt-0.5">
             Promote a user to captain, configure geographic control zones, and record KYC documentation
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/80">
-            <svg className="w-4 h-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-200/80 dark:border-blue-500/20">
+            <svg className="w-4 h-4 text-blue-600 dark:text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
             </svg>
             Captain Onboarding
@@ -175,20 +175,20 @@ const MakeCaptain = () => {
       </div>
 
       {/* Full-width Form Card */}
-      <div className="w-full bg-white rounded-2xl border border-gray-200/90 shadow-xs p-6 sm:p-8">
+      <div className="w-full bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/90 dark:border-slate-800 shadow-xs p-6 sm:p-8">
         <form onSubmit={handleSubmit} className="space-y-8">
 
           {/* 1. USER SELECT */}
           <div className="space-y-2">
-            <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-              <span className="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 font-bold text-xs flex items-center justify-center">1</span>
-              <h3 className="font-bold text-slate-900 text-sm">Select Candidate User</h3>
+            <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+              <span className="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center justify-center">1</span>
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm">Select Candidate User</h3>
             </div>
             <div className="relative">
               <select
                 value={formData.userId}
                 onChange={(e) => handleUserSelect(e.target.value)}
-                className="w-full px-4 py-3 bg-slate-50/60 hover:bg-white focus:bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#E01E42]/20 focus:border-[#E01E42] transition-all shadow-xs cursor-pointer"
+                className="w-full px-4 py-3 bg-slate-50/60 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#E01E42]/20 focus:border-[#E01E42] transition-all shadow-xs cursor-pointer"
               >
                 <option value="">-- Choose a registered user to promote --</option>
                 {users.map((u: any) => (
@@ -199,7 +199,7 @@ const MakeCaptain = () => {
               </select>
             </div>
             {formData.userId && (
-              <p className="text-xs text-blue-700 bg-blue-50/70 border border-blue-200/70 px-3 py-1.5 rounded-lg inline-block font-medium">
+              <p className="text-xs text-blue-700 dark:text-blue-400 bg-blue-50/70 dark:bg-blue-500/10 border border-blue-200/70 dark:border-blue-500/20 px-3 py-1.5 rounded-lg inline-block font-medium">
                 ✓ Candidate selected: <span className="font-semibold">{formData.name}</span> ({formData.email})
               </p>
             )}
@@ -293,9 +293,9 @@ const MakeCaptain = () => {
 
           {/* 4. AREA ASSIGNMENT */}
           <div className="space-y-3">
-            <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-              <span className="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 font-bold text-xs flex items-center justify-center">4</span>
-              <h3 className="font-bold text-slate-900 text-sm">Assigned Control Zones / Areas</h3>
+            <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+              <span className="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center justify-center">4</span>
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm">Assigned Control Zones / Areas</h3>
             </div>
             <div className="flex gap-2.5">
               <input
@@ -308,12 +308,12 @@ const MakeCaptain = () => {
                   }
                 }}
                 placeholder="Enter area name (e.g. Clock Tower, Rajpur Road) and click Add"
-                className="flex-1 px-4 py-2.5 bg-slate-50/60 hover:bg-white focus:bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#E01E42]/20 focus:border-[#E01E42] transition-all shadow-xs"
+                className="flex-1 px-4 py-2.5 bg-slate-50/60 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-[#E01E42]/20 focus:border-[#E01E42] transition-all shadow-xs"
               />
               <button
                 type="button"
                 onClick={addArea}
-                className="px-5 py-2.5 bg-slate-900 hover:bg-black active:scale-95 text-white font-semibold text-sm rounded-xl transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+                className="px-5 py-2.5 bg-slate-900 hover:bg-black dark:bg-blue-600 dark:hover:bg-blue-700 active:scale-95 text-white font-semibold text-sm rounded-xl transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -327,7 +327,7 @@ const MakeCaptain = () => {
                 {formData.captainAreas.map((area, index) => (
                   <span
                     key={index}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200/90 text-slate-800 text-xs font-semibold shadow-2xs group"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold shadow-2xs group"
                   >
                     <svg className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-600 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
@@ -336,7 +336,7 @@ const MakeCaptain = () => {
                     <button
                       type="button"
                       onClick={() => removeArea(index)}
-                      className="text-slate-400 hover:text-rose-600 ml-1 rounded-full p-0.5 hover:bg-rose-50 transition-colors cursor-pointer"
+                      className="text-slate-400 hover:text-rose-600 ml-1 rounded-full p-0.5 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-colors cursor-pointer"
                       title="Remove Zone"
                     >
                       <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -347,7 +347,7 @@ const MakeCaptain = () => {
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-slate-400 italic">No specific zones added yet. You can add one or more above.</p>
+              <p className="text-xs text-slate-400 dark:text-slate-500 italic">No specific zones added yet. You can add one or more above.</p>
             )}
           </div>
 
@@ -383,8 +383,8 @@ const MakeCaptain = () => {
           </div>
 
           {/* 6. SUBMIT BUTTON */}
-          <div className="pt-4 border-t border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <p className="text-xs text-slate-500">
+          <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Ensure user details and pincode coverage are accurate before submitting.
             </p>
             <button
@@ -420,12 +420,12 @@ const MakeCaptain = () => {
 // 🔹 Reusable Styled Form Input
 const FormInput = ({ label, className = "", ...props }: any) => (
   <div>
-    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
       {label}
     </label>
     <input
       {...props}
-      className={`w-full px-4 py-2.5 bg-slate-50/60 hover:bg-white focus:bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#E01E42]/20 focus:border-[#E01E42] transition-all shadow-xs ${className}`}
+      className={`w-full px-4 py-2.5 bg-slate-50/60 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-[#E01E42]/20 focus:border-[#E01E42] transition-all shadow-xs ${className}`}
     />
   </div>
 );
