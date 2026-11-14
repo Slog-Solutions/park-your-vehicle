@@ -190,3 +190,53 @@ describe('POST /api/auth/logout', () => {
   });
 });
 
+// ─── POST /api/auth/send-otp-login & verify-phone-otp-login ───────────────────
+
+describe('POST /api/auth/send-otp-login & verify-phone-otp-login', () => {
+  it('should send an OTP to mobile number and allow login with that OTP', async () => {
+    // 1. Send OTP
+    const sendRes = await request(app)
+      .post('/api/auth/send-otp-login')
+      .send({ phone: '9876543210' });
+
+    expect(sendRes.status).toBe(200);
+    expect(sendRes.body.message).toContain('OTP sent');
+
+    // 2. Fetch the user to get generated OTP
+    const User = (await import('../../models/User.js')).default;
+    const user = await User.findOne({ phone: '+919876543210' });
+    expect(user).toBeDefined();
+    expect(user.otp).toBeDefined();
+
+    // 3. Verify OTP with incorrect code
+    const wrongRes = await request(app)
+      .post('/api/auth/verify-phone-otp-login')
+      .send({ phone: '9876543210', code: '000000' });
+    expect(wrongRes.status).toBe(400);
+
+    // 4. Verify OTP with correct code
+    const verifyRes = await request(app)
+      .post('/api/auth/verify-phone-otp-login')
+      .send({ phone: '9876543210', code: user.otp, name: 'OTP User' });
+
+    expect(verifyRes.status).toBe(200);
+    expect(verifyRes.body.token).toBeDefined();
+    expect(verifyRes.body.user).toBeDefined();
+    expect(verifyRes.body.user.phoneVerified).toBe(true);
+
+    // 5. Test alias routes: /send-phone-otp-login and /verify-otp-login
+    const aliasSend = await request(app)
+      .post('/api/auth/send-phone-otp-login')
+      .send({ phone: '9876543210' });
+    expect(aliasSend.status).toBe(200);
+
+    const updatedUser = await User.findOne({ phone: '+919876543210' });
+    const aliasVerify = await request(app)
+      .post('/api/auth/verify-otp-login')
+      .send({ phone: '+91 98765 43210', code: updatedUser.otp });
+    expect(aliasVerify.status).toBe(200);
+    expect(aliasVerify.body.token).toBeDefined();
+  });
+});
+
+

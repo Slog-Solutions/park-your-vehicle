@@ -24,9 +24,14 @@ export const passwordSchema = requiredString(msg.PASSWORD_TOO_SHORT)
   .regex(/[0-9]/, "Password must contain at least one number")
   .regex(/[^A-Za-z0-9]/, "Password must contain at least one special character");
 
-export const vehicleNumberSchema = requiredString()
-  .regex(/^[A-Z]{2}\d{2}[A-Z]{1,3}\d{4}$/i, msg.INVALID_VEHICLE_NUMBER)
-  .transform(val => val.toUpperCase());
+export const vehicleNumberSchema = z.string()
+  .trim()
+  .min(1, msg.REQUIRED_FIELD)
+  .transform(val => val.replace(/\s+/g, '').toUpperCase())
+  .refine(
+    val => /^(?:[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}|\d{2}BH\d{1,4}[A-Z]{1,2})$/i.test(val),
+    { message: msg.INVALID_VEHICLE_NUMBER }
+  );
 
 export const zipcodeSchema = requiredString()
   .regex(/^\d{6}$/, msg.INVALID_ZIP);

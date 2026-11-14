@@ -210,7 +210,7 @@ export default function VehicleList() {
       const { data } = await axios.get(`${API_BASE}/api/booking/data/vehicles`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      setVehicles(data || []);
+      setVehicles(Array.isArray(data) ? data : []);
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to fetch vehicles.');
     } finally {
@@ -271,7 +271,7 @@ export default function VehicleList() {
 
           {/* Add button */}
           <button
-            onClick={() => navigate('/add-vehicle')}
+            onClick={() => navigate('/add-vehicle', { state: { returnTo: '/check-vehicle' } })}
             className="flex items-center gap-1.5 rounded-[20px] px-3.5 py-2.5"
             style={{
               backgroundColor: 'white',
@@ -290,7 +290,7 @@ export default function VehicleList() {
       ) : error ? (
         <ErrorState message={error} onRetry={fetchVehicles} />
       ) : vehicles.length === 0 ? (
-        <EmptyState onAdd={() => navigate('/add-vehicle')} />
+        <EmptyState onAdd={() => navigate('/add-vehicle', { state: { returnTo: '/check-vehicle' } })} />
       ) : (
         <div className="grid grid-cols-2 gap-3 p-4">
           {vehicles.map((vehicle) => (

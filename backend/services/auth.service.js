@@ -666,26 +666,42 @@ export const sendPhoneOtpLogin = async ({ phone }) => {
   }
 
   try {
-    if (!phone.startsWith('+')) {
-      phone = `+91${phone}`;
+    const cleanDigits = String(phone || '').replace(/\D/g, '');
+    const tenDigitPhone = cleanDigits.slice(-10);
+    if (tenDigitPhone.length !== 10) {
+      const error = new Error('Please enter a valid 10-digit mobile number');
+      error.status = 400;
+      throw error;
     }
+    const formattedPhone = `+91${tenDigitPhone}`;
 
     const otp = generateSecureOtp(6);
 
-    let user = await User.findOne({ phone });
+    let user = await User.findOne({
+      $or: [
+        { phone: formattedPhone },
+        { phone: tenDigitPhone },
+        { phone: `91${tenDigitPhone}` },
+      ],
+      isDeletedAccount: { $ne: true },
+    });
 
     if (!user) {
-      user = await User.create({ phone });
+      user = await User.create({
+        phone: formattedPhone,
+        role: 'none',
+      });
     }
 
     user.otp = otp;
-    user.otpExpire = Date.now() + 60 * 1000;
+    user.otpExpire = Date.now() + 10 * 60 * 1000; // 10 minutes
 
     await user.save();
 
-    await sendBulkSms(phone.replace('+91', ''), otp);
+    await sendBulkSms(tenDigitPhone, otp);
+    logger.info(`[Phone OTP Login] Sent OTP to ${formattedPhone}`);
 
-    return { message: 'OTP sent via Bulk SMS' };
+    return { message: 'OTP sent via Bulk SMS', phone: formattedPhone };
   } catch (err) {
     if (err.status) throw err;
     const error = new Error(err.message);
@@ -705,14 +721,33 @@ export const verifyPhoneOtpLogin = async ({ phone, code, name }) => {
   }
 
   try {
-    if (!phone.startsWith('+')) {
-      phone = `+91${phone}`;
+    const cleanDigits = String(phone || '').replace(/\D/g, '');
+    const tenDigitPhone = cleanDigits.slice(-10);
+    if (tenDigitPhone.length !== 10) {
+      const error = new Error('Please enter a valid 10-digit mobile number');
+      error.status = 400;
+      throw error;
+    }
+    const formattedPhone = `+91${tenDigitPhone}`;
+    const inputOtp = String(code).trim();
+
+    const user = await User.findOne({
+      $or: [
+        { phone: formattedPhone },
+        { phone: tenDigitPhone },
+        { phone: `91${tenDigitPhone}` },
+      ],
+      isDeletedAccount: { $ne: true },
+    });
+
+    if (!user || !user.otp || String(user.otp).trim() !== inputOtp) {
+      const error = new Error('Invalid OTP');
+      error.status = 400;
+      throw error;
     }
 
-    const user = await User.findOne({ phone });
-
-    if (!user || user.otp !== code) {
-      const error = new Error('Invalid OTP');
+    if (user.otpExpire && new Date(user.otpExpire).getTime() < Date.now()) {
+      const error = new Error('OTP has expired. Please request a new one.');
       error.status = 400;
       throw error;
     }
@@ -720,18 +755,24 @@ export const verifyPhoneOtpLogin = async ({ phone, code, name }) => {
     // ✅ clear OTP
     user.otp = undefined;
     user.otpExpire = undefined;
+    user.phone = formattedPhone;
     user.phoneVerified = true;
     user.isVerified = true;
 
-    if (!user.name && name) user.name = name;
+    if (!user.name && name && typeof name === 'string' && name.trim()) {
+      user.name = name.trim();
+    }
 
     await user.save();
 
     const token = generateToken(user);
+    const refreshToken = generateRefreshToken(user);
 
     return {
       message: 'Login successful',
       token,
+      accessToken: token,
+      refreshToken,
       user,
     };
   } catch (err) {

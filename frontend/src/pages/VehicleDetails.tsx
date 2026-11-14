@@ -287,17 +287,31 @@ export default function VehicleDetails() {
   const [spaceLoading, setSpaceLoading]   = useState(true);
 
   // ── fetch vehicles ────────────────────────────────────────────────────────
+  const fetchVehicles = async () => {
+    setFetchLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        setVehicles([]);
+        return;
+      }
+      const baseUrl = import.meta.env.VITE_BASE_URL || '';
+      const res = await fetch(`${baseUrl}/api/booking/data/vehicles`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setVehicles(Array.isArray(data) ? data : []);
+      }
+    } catch (err) {
+      console.error('Failed to fetch vehicles:', err);
+    } finally {
+      setFetchLoading(false);
+    }
+  };
+
   useEffect(() => {
-    (async () => {
-      try {
-        const res = await fetch(`${import.meta.env.VITE_BASE_URL}/api/booking/data/vehicles`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-        });
-        if (!res.ok) throw new Error();
-        setVehicles(await res.json());
-      } catch { /* empty */ }
-      finally { setFetchLoading(false); }
-    })();
+    fetchVehicles();
   }, []);
 
   // ── fetch parking space details ────────────────────────────────────────────
@@ -786,7 +800,7 @@ export default function VehicleDetails() {
 
           {step === 'select' && (
             <button
-              onClick={() => navigate('/add-vehicle')}
+              onClick={() => navigate('/add-vehicle', { state: { ...location.state, returnTo: '/vehicle-details' } })}
               className="flex items-center gap-1.5 rounded-[20px] px-3 py-2"
               style={{ backgroundColor: 'rgba(255,255,255,0.20)', border: '1px solid rgba(255,255,255,0.30)' }}
             >
@@ -819,7 +833,7 @@ export default function VehicleDetails() {
                 {t('vehicles.addVehicleDesc', 'Add your vehicle to quickly book parking spots')}
               </p>
               <button
-                onClick={() => navigate('/add-vehicle')}
+                onClick={() => navigate('/add-vehicle', { state: { ...location.state, returnTo: '/vehicle-details' } })}
                 className="flex items-center gap-2 px-7 py-3 rounded-[12px] text-white text-[14px] font-extrabold"
                 style={{ backgroundColor: RED }}
               >

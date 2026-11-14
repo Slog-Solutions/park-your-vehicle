@@ -27,6 +27,7 @@ export const protect = async (req, res, next) => {
       if (user.role === 'operator') {
         return await handleOperatorRequest(req, res, next, user, decoded);
       }
+      user.id = user._id.toString();
       req.user = user;
       return next();
     } catch (err) {
