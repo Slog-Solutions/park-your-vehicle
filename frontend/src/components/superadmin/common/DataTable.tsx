@@ -124,14 +124,14 @@ export default function DataTable<T extends Record<string, any>>({
     data.every((item) => selectedIds.includes(idAccessor(item)));
 
   return (
-    <div className="bg-white border border-gray-200 rounded-2xl shadow-xs overflow-hidden flex flex-col">
+    <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden flex flex-col">
       {/* Optional Table Toolbar (Column Picker) */}
-      <div className="px-4 py-2 bg-gray-50/60 border-b border-gray-200/80 flex items-center justify-between text-xs text-gray-500">
+      <div className="px-4 py-2 bg-gray-50/60 dark:bg-slate-800/60 border-b border-gray-200/80 dark:border-slate-800 flex items-center justify-between text-xs text-gray-500 dark:text-slate-400">
         <div>
           {totalCount !== undefined ? (
             <span>
-              Showing <strong className="text-gray-800">{data.length}</strong> of{" "}
-              <strong className="text-gray-800">{totalCount}</strong> records
+              Showing <strong className="text-gray-800 dark:text-slate-100">{data.length}</strong> of{" "}
+              <strong className="text-gray-800 dark:text-slate-100">{totalCount}</strong> records
             </span>
           ) : (
             <span>Displaying {data.length} items</span>
@@ -142,15 +142,15 @@ export default function DataTable<T extends Record<string, any>>({
           <button
             type="button"
             onClick={() => setShowColumnPicker(!showColumnPicker)}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-gray-200 hover:bg-white text-gray-600 transition-colors"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-gray-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800 text-gray-600 dark:text-slate-300 transition-colors"
           >
             <MdViewColumn className="text-sm" />
             <span>Columns</span>
           </button>
 
           {showColumnPicker && (
-            <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-xl shadow-xl border border-gray-200 p-2 z-30">
-              <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider px-2 py-1">
+            <div className="absolute right-0 mt-1.5 w-56 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-gray-200 dark:border-slate-700 p-2 z-30">
+              <div className="text-[10px] font-bold text-gray-400 dark:text-slate-500 uppercase tracking-wider px-2 py-1">
                 Toggle Columns
               </div>
               <div className="space-y-1 max-h-72 overflow-y-auto">
@@ -160,7 +160,7 @@ export default function DataTable<T extends Record<string, any>>({
                   return (
                     <label
                       key={key}
-                      className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 cursor-pointer text-xs text-gray-700"
+                      className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 dark:hover:bg-slate-800 cursor-pointer text-xs text-gray-700 dark:text-slate-200"
                     >
                       <input
                         type="checkbox"
@@ -187,7 +187,7 @@ export default function DataTable<T extends Record<string, any>>({
       <div className="overflow-x-auto min-h-[300px]">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-gray-50/80 border-b border-gray-200 text-gray-600 text-xs font-bold uppercase tracking-wider">
+            <tr className="bg-gray-50/80 dark:bg-slate-800/80 border-b border-gray-200 dark:border-slate-800 text-gray-600 dark:text-slate-300 text-xs font-bold uppercase tracking-wider">
               {onSelectionChange && (
                 <th className="py-3 px-4 w-10">
                   <input
@@ -209,7 +209,7 @@ export default function DataTable<T extends Record<string, any>>({
                       col.width ? col.width : ""
                     } ${
                       col.sortable
-                        ? "cursor-pointer hover:bg-gray-100 hover:text-gray-900 select-none"
+                        ? "cursor-pointer hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-900 dark:hover:text-white select-none"
                         : ""
                     } ${
                       col.align === "right"
@@ -230,12 +230,12 @@ export default function DataTable<T extends Record<string, any>>({
                     >
                       <span>{col.header}</span>
                       {col.sortable && (
-                        <span className="text-gray-400">
+                        <span className="text-gray-400 dark:text-slate-500">
                           {isSorted ? (
                             sortOrder === "asc" ? (
-                              <MdArrowUpward className="text-purple-600 text-sm" />
+                              <MdArrowUpward className="text-purple-600 dark:text-purple-400 text-sm" />
                             ) : (
-                              <MdArrowDownward className="text-purple-600 text-sm" />
+                              <MdArrowDownward className="text-purple-600 dark:text-purple-400 text-sm" />
                             )
                           ) : (
                             <MdUnfoldMore className="text-sm opacity-50" />
@@ -249,19 +249,19 @@ export default function DataTable<T extends Record<string, any>>({
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-gray-100 text-sm text-gray-700">
+          <tbody className="divide-y divide-gray-100 dark:divide-slate-800 text-sm text-gray-700 dark:text-slate-200">
             {isLoading ? (
               // Loading Skeletons
               Array.from({ length: pageSize || 5 }).map((_, idx) => (
                 <tr key={idx} className="animate-pulse">
                   {onSelectionChange && (
                     <td className="py-4 px-4">
-                      <div className="w-4 h-4 bg-gray-200 rounded" />
+                      <div className="w-4 h-4 bg-gray-200 dark:bg-slate-800 rounded" />
                     </td>
                   )}
                   {activeColumns.map((_, cIdx) => (
                     <td key={cIdx} className="py-4 px-4">
-                      <div className="h-4 bg-gray-200 rounded w-full max-w-[140px]" />
+                      <div className="h-4 bg-gray-200 dark:bg-slate-800 rounded w-full max-w-[140px]" />
                     </td>
                   ))}
                 </tr>
@@ -271,14 +271,14 @@ export default function DataTable<T extends Record<string, any>>({
               <tr>
                 <td
                   colSpan={activeColumns.length + (onSelectionChange ? 1 : 0)}
-                  className="py-16 text-center text-gray-400"
+                  className="py-16 text-center text-gray-400 dark:text-slate-500"
                 >
                   <div className="flex flex-col items-center justify-center space-y-2">
-                    <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center text-gray-400 text-xl">
+                    <div className="w-12 h-12 rounded-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-400 dark:text-slate-400 text-xl">
                       📭
                     </div>
-                    <p className="text-sm font-medium text-gray-500">{emptyMessage}</p>
-                    <p className="text-xs text-gray-400">
+                    <p className="text-sm font-medium text-gray-500 dark:text-slate-300">{emptyMessage}</p>
+                    <p className="text-xs text-gray-400 dark:text-slate-500">
                       Try adjusting your search query or reset active filters.
                     </p>
                   </div>
@@ -295,8 +295,8 @@ export default function DataTable<T extends Record<string, any>>({
                     key={id || rIdx}
                     onClick={() => onRowClick && onRowClick(item)}
                     className={`transition-colors ${
-                      onRowClick ? "cursor-pointer hover:bg-purple-50/40" : "hover:bg-gray-50/50"
-                    } ${isSelected ? "bg-purple-50/70" : ""}`}
+                      onRowClick ? "cursor-pointer hover:bg-purple-50/40 dark:hover:bg-purple-500/10" : "hover:bg-gray-50/50 dark:hover:bg-slate-800/50"
+                    } ${isSelected ? "bg-purple-50/70 dark:bg-purple-500/15" : ""}`}
                   >
                     {onSelectionChange && (
                       <td className="py-3.5 px-4" onClick={(e) => handleSelectOne(id, e)}>
@@ -341,7 +341,7 @@ export default function DataTable<T extends Record<string, any>>({
 
           {footerCell && !isLoading && data.length > 0 && (
             <tfoot>
-              <tr className="bg-gray-100/90 border-t-2 border-gray-300 text-xs font-bold text-gray-800 sticky bottom-0">
+              <tr className="bg-gray-100/90 dark:bg-slate-800/90 border-t-2 border-gray-300 dark:border-slate-700 text-xs font-bold text-gray-800 dark:text-slate-100 sticky bottom-0">
                 {onSelectionChange && <td className="py-3 px-4" />}
                 {activeColumns.map((col, idx) => {
                   const content = footerCell(col, idx);
@@ -368,14 +368,14 @@ export default function DataTable<T extends Record<string, any>>({
 
       {/* Pagination Footer */}
       {(onPageChange || onPageSizeChange) && (
-        <div className="px-4 py-3 bg-gray-50/80 border-t border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-600">
+        <div className="px-4 py-3 bg-gray-50/80 dark:bg-slate-800/60 border-t border-gray-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-600 dark:text-slate-300">
           <div className="flex items-center gap-2">
             <span>Rows per page:</span>
             {onPageSizeChange && (
               <select
                 value={pageSize}
                 onChange={(e) => onPageSizeChange(Number(e.target.value))}
-                className="bg-white border border-gray-200 rounded-lg px-8 py-1 text-gray-700 font-medium focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg px-8 py-1 text-gray-700 dark:text-slate-200 font-medium focus:outline-hidden focus:ring-2 focus:ring-purple-500"
               >
                 <option value={10}>10</option>
                 <option value={25}>25</option>
@@ -387,8 +387,8 @@ export default function DataTable<T extends Record<string, any>>({
 
           <div className="flex items-center gap-3">
             <span>
-              Page <strong className="text-gray-800">{currentPage}</strong> of{" "}
-              <strong className="text-gray-800">{totalPages || 1}</strong>
+              Page <strong className="text-gray-800 dark:text-white">{currentPage}</strong> of{" "}
+              <strong className="text-gray-800 dark:text-white">{totalPages || 1}</strong>
             </span>
 
             {onPageChange && (
@@ -397,7 +397,7 @@ export default function DataTable<T extends Record<string, any>>({
                   type="button"
                   disabled={currentPage <= 1 || isLoading}
                   onClick={() => onPageChange(currentPage - 1)}
-                  className="p-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  className="p-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   title="Previous Page"
                 >
                   <MdChevronLeft className="text-base" />
@@ -406,7 +406,7 @@ export default function DataTable<T extends Record<string, any>>({
                   type="button"
                   disabled={currentPage >= totalPages || isLoading}
                   onClick={() => onPageChange(currentPage + 1)}
-                  className="p-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  className="p-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   title="Next Page"
                 >
                   <MdChevronRight className="text-base" />

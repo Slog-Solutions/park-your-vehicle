@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect, superAdminOnly } from '../middlewares/auth.js';
+import { protect, superAdminOnly, blockCustomerCare } from '../middlewares/auth.js';
 import {
   getVendorsSummaryReport,
   getVendorParkingSpacesSummaryReport,
@@ -24,6 +24,7 @@ import {
 } from '../controllers/payoutSettlement.controller.js';
 
 const router = express.Router();
+router.use(blockCustomerCare);
 
 // ===== Seller & Vendor Reports (Superadmin) =====
 // Level 1: Paginated vendor/seller summary list

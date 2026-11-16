@@ -5,6 +5,7 @@ import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import UserContext from '../../context/userContext';
 import { disconnectSocket } from '../../config/socket';
+import { api } from '../../config/api';
 
 const menuItems = [
   {
@@ -43,7 +44,10 @@ function AdminSidebar({ ticketCount = 0 }) {
   const location = useLocation();
   const { setUser } = useContext(UserContext);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    if (localStorage.getItem('token')) {
+      await api.post('/api/auth/logout').catch(() => {});
+    }
     disconnectSocket();
     localStorage.removeItem('token');
     localStorage.removeItem('user');

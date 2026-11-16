@@ -1172,15 +1172,15 @@ export default function PaymentDetail() {
         subtitle="Universal Search across Buyer info, Parking Facilities & Transaction IDs with custom Scopes & Date Ranges"
         icon={<MdPayment className="text-2xl" />}
         badge="FINANCIAL MODULE"
-        badgeColor="bg-red-100 text-red-800 border-red-300"
+        badgeColor="bg-red-100 dark:bg-rose-500/15 text-red-800 dark:text-rose-300 border-red-300 dark:border-rose-500/30"
         actions={
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={exportCsv}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-semibold shadow-2xs transition-colors"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-700 dark:text-slate-200 rounded-xl text-xs font-semibold shadow-2xs transition-colors"
             >
-              <MdFileDownload className="text-base text-emerald-600" />
+              <MdFileDownload className="text-base text-emerald-600 dark:text-emerald-400" />
               <span>Export CSV</span>
             </button>
             <button
@@ -1238,11 +1238,11 @@ export default function PaymentDetail() {
       {/* =========================================================================
           UNIFIED UNIVERSAL SEARCH, SCOPE FILTERS & EXECUTIVE ANALYTICS SUMMARY
           ========================================================================= */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm space-y-5">
+      <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-5">
         {/* Top Row: Unified Universal Search Input & Actions */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-gray-100 pb-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-gray-100 dark:border-slate-800 pb-4">
           <div className="flex-1 relative">
-            <MdSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-red-600 text-lg" />
+            <MdSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-red-600 dark:text-rose-400 text-lg" />
             <input
               type="text"
               value={searchQuery}
@@ -1251,7 +1251,7 @@ export default function PaymentDetail() {
                 setPage(1);
               }}
               placeholder="Search across Buyer Name, Email, Phone, UPI VPA, Transaction ID, Vehicle Number, Razorpay ID, or Parking Facility..."
-              className="w-full pl-10 pr-9 py-2.5 bg-gray-50/80 border border-gray-200 rounded-xl text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-500 focus:bg-white transition-all"
+              className="w-full pl-10 pr-9 py-2.5 bg-gray-50/80 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl text-xs font-medium text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-red-500 focus:bg-white dark:focus:bg-slate-800 transition-all"
             />
             {searchQuery && (
               <button
@@ -1260,7 +1260,7 @@ export default function PaymentDetail() {
                   setSearchQuery("");
                   setPage(1);
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-slate-200"
                 title="Clear Search"
               >
                 <MdClear className="text-base" />
@@ -1281,7 +1281,7 @@ export default function PaymentDetail() {
                   setFilters({ status: "", method: "" });
                   setPage(1);
                 }}
-                className="flex items-center gap-1.5 text-xs font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-3 py-2 rounded-xl transition-colors"
+                className="flex items-center gap-1.5 text-xs font-bold text-red-600 dark:text-rose-400 hover:text-red-700 dark:hover:text-rose-300 bg-red-50 dark:bg-rose-500/15 hover:bg-red-100 dark:hover:bg-rose-500/25 px-3 py-2 rounded-xl transition-colors"
               >
                 <MdClear className="text-sm" />
                 <span>Reset Filters</span>
@@ -1294,8 +1294,8 @@ export default function PaymentDetail() {
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
           {/* 1. Facility Scope */}
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
-              <MdLocalParking className="text-red-600 text-sm" />
+            <label className="text-[11px] font-bold text-gray-600 dark:text-slate-300 flex items-center gap-1">
+              <MdLocalParking className="text-red-600 dark:text-rose-400 text-sm" />
               <span>Parking Facility Scope</span>
             </label>
             <Select
@@ -1313,8 +1313,8 @@ export default function PaymentDetail() {
 
           {/* 2. Customer Scope */}
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
-              <MdPerson className="text-red-600 text-sm" />
+            <label className="text-[11px] font-bold text-gray-600 dark:text-slate-300 flex items-center gap-1">
+              <MdPerson className="text-red-600 dark:text-rose-400 text-sm" />
               <span>Buyer / Customer Scope</span>
             </label>
             <Select
@@ -1332,8 +1332,8 @@ export default function PaymentDetail() {
 
           {/* 3. Date Range (Start) */}
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
-              <MdDateRange className="text-red-600 text-sm" />
+            <label className="text-[11px] font-bold text-gray-600 dark:text-slate-300 flex items-center gap-1">
+              <MdDateRange className="text-red-600 dark:text-rose-400 text-sm" />
               <span>Start Date</span>
             </label>
             <input
@@ -1343,14 +1343,14 @@ export default function PaymentDetail() {
                 setStartDate(e.target.value);
                 setPage(1);
               }}
-              className="w-full text-xs px-2.5 py-1.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-red-500 bg-gray-50 text-gray-800"
+              className="w-full text-xs px-2.5 py-1.5 border border-gray-200 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-red-500 bg-gray-50 dark:bg-slate-800 text-gray-800 dark:text-slate-100"
             />
           </div>
 
           {/* 4. Date Range (End) */}
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
-              <MdDateRange className="text-red-600 text-sm" />
+            <label className="text-[11px] font-bold text-gray-600 dark:text-slate-300 flex items-center gap-1">
+              <MdDateRange className="text-red-600 dark:text-rose-400 text-sm" />
               <span>End Date</span>
             </label>
             <input
@@ -1360,14 +1360,14 @@ export default function PaymentDetail() {
                 setEndDate(e.target.value);
                 setPage(1);
               }}
-              className="w-full text-xs px-2.5 py-1.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-red-500 bg-gray-50 text-gray-800"
+              className="w-full text-xs px-2.5 py-1.5 border border-gray-200 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-red-500 bg-gray-50 dark:bg-slate-800 text-gray-800 dark:text-slate-100"
             />
           </div>
 
           {/* 5. Payment Status Filter */}
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
-              <MdFilterList className="text-red-600 text-sm" />
+            <label className="text-[11px] font-bold text-gray-600 dark:text-slate-300 flex items-center gap-1">
+              <MdFilterList className="text-red-600 dark:text-rose-400 text-sm" />
               <span>Payment Status</span>
             </label>
             <select
@@ -1376,7 +1376,7 @@ export default function PaymentDetail() {
                 setFilters({ ...filters, status: e.target.value });
                 setPage(1);
               }}
-              className="w-full text-xs px-2.5 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-red-500 bg-gray-50 text-gray-800 font-medium"
+              className="w-full text-xs px-2.5 py-2 border border-gray-200 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-red-500 bg-gray-50 dark:bg-slate-800 text-gray-800 dark:text-slate-100 font-medium"
             >
               <option value="">All Statuses</option>
               <option value="paid">Paid / Settled</option>
@@ -1387,58 +1387,58 @@ export default function PaymentDetail() {
         </div>
 
         {/* Bottom Row: Executive Scope Analytics & Spend Calculation Summary Card */}
-        <div className="bg-gradient-to-r from-red-50/80 via-rose-50/40 to-white border border-red-200/80 rounded-xl p-4 shadow-2xs">
-          <div className="flex items-center justify-between mb-3 border-b border-red-100/60 pb-2">
+        <div className="bg-gradient-to-r from-red-50/80 via-rose-50/40 to-white dark:from-rose-950/35 dark:via-slate-900 dark:to-slate-900 border border-red-200/80 dark:border-rose-500/25 rounded-xl p-4 shadow-2xs">
+          <div className="flex items-center justify-between mb-3 border-b border-red-100/60 dark:border-rose-500/20 pb-2">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse inline-block" />
-              <span className="text-xs font-black text-gray-900 uppercase tracking-wide">
+              <span className="w-2.5 h-2.5 rounded-full bg-red-600 dark:bg-rose-500 animate-pulse inline-block" />
+              <span className="text-xs font-black text-gray-900 dark:text-white uppercase tracking-wide">
                 Executive Scope Analytics & Spend Calculation
               </span>
             </div>
-            <span className="text-[11px] font-semibold text-red-700 bg-red-100/80 px-2.5 py-0.5 rounded-full border border-red-200">
+            <span className="text-[11px] font-semibold text-red-700 dark:text-rose-300 bg-red-100/80 dark:bg-rose-500/15 px-2.5 py-0.5 rounded-full border border-red-200 dark:border-rose-500/30">
               {payments.length} Transaction(s) in Active View
             </span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-            <div className="bg-white/90 rounded-lg p-2.5 border border-red-100 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Scope Gross Spend</p>
-              <p className="text-base font-extrabold text-red-600 font-mono mt-0.5">
+            <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+              <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Scope Gross Spend</p>
+              <p className="text-base font-extrabold text-red-600 dark:text-rose-400 font-mono mt-0.5">
                 ₹{scopeAnalytics.totalRevenue.toLocaleString()}
               </p>
             </div>
 
-            <div className="bg-white/90 rounded-lg p-2.5 border border-red-100 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Transactions Count</p>
-              <p className="text-base font-extrabold text-gray-900 font-mono mt-0.5">
+            <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+              <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Transactions Count</p>
+              <p className="text-base font-extrabold text-gray-900 dark:text-white font-mono mt-0.5">
                 {scopeAnalytics.count.toLocaleString()}
               </p>
             </div>
 
-            <div className="bg-white/90 rounded-lg p-2.5 border border-red-100 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Refunds & Reversals</p>
-              <p className="text-base font-extrabold text-rose-600 font-mono mt-0.5">
+            <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+              <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Refunds & Reversals</p>
+              <p className="text-base font-extrabold text-rose-600 dark:text-rose-400 font-mono mt-0.5">
                 ₹{scopeAnalytics.refunded.toLocaleString()}
               </p>
             </div>
 
-            <div className="bg-white/90 rounded-lg p-2.5 border border-red-100 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Active Customers</p>
-              <p className="text-base font-extrabold text-gray-900 font-mono mt-0.5">
+            <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+              <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Active Customers</p>
+              <p className="text-base font-extrabold text-gray-900 dark:text-white font-mono mt-0.5">
                 {scopeAnalytics.uniqueUsers} User(s)
               </p>
             </div>
 
-            <div className="bg-white/90 rounded-lg p-2.5 border border-red-100 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Active Facilities</p>
-              <p className="text-base font-extrabold text-gray-900 font-mono mt-0.5">
+            <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+              <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Active Facilities</p>
+              <p className="text-base font-extrabold text-gray-900 dark:text-white font-mono mt-0.5">
                 {scopeAnalytics.uniqueSpaces} Facility(s)
               </p>
             </div>
 
-            <div className="bg-white/90 rounded-lg p-2.5 border border-red-100 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Avg Spend / Booking</p>
-              <p className="text-base font-extrabold text-emerald-600 font-mono mt-0.5">
+            <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+              <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Avg Spend / Booking</p>
+              <p className="text-base font-extrabold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">
                 ₹{scopeAnalytics.avgSpend.toLocaleString()}
               </p>
             </div>
@@ -1447,25 +1447,25 @@ export default function PaymentDetail() {
       </div>
 
       {/* Enterprise Administrative Actions Section with Heading and Subheadings */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-2xs space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-gray-100 pb-3">
+      <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-gray-100 dark:border-slate-800 pb-3">
           <div>
-            <h2 className="text-sm font-extrabold text-gray-900 uppercase tracking-wide flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-purple-600 inline-block"></span>
+            <h2 className="text-sm font-extrabold text-gray-900 dark:text-white uppercase tracking-wide flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-purple-600 dark:bg-purple-400 inline-block"></span>
               Payment Operations & Financial Ledger Categories
             </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
+            <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
               Select an action domain below: View Payments & Analytics, Refund/Delete Payment, Review Webhooks, or Manage Invoices.
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-1 rounded-lg">
+            <span className="text-[11px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-500/15 border border-purple-200 dark:border-purple-500/30 px-2.5 py-1 rounded-lg">
               Active Filters: {searchQuery ? "Keyword Search • " : ""}{parkingSpaceId ? "Single Facility • " : "All Facilities • "}{userId ? "Single Customer" : "All Customers"}
             </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400">
           <div className="flex items-center gap-2 px-1">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
             <span>VIEW PAYMENTS & RECHARTS ANALYTICS</span>
@@ -1484,7 +1484,7 @@ export default function PaymentDetail() {
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-2 ${
             activeSubTab === "overview"
               ? "bg-purple-600 text-white shadow-xs"
-              : "text-gray-600 hover:bg-gray-100"
+              : "text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800"
           }`}
         >
           <MdTrendingUp className="text-sm" />
@@ -1497,7 +1497,7 @@ export default function PaymentDetail() {
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-2 ${
             activeSubTab === "transactions"
               ? "bg-purple-600 text-white shadow-xs"
-              : "text-gray-600 hover:bg-gray-100"
+              : "text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800"
           }`}
         >
           <MdPayment className="text-sm" />
@@ -1513,7 +1513,7 @@ export default function PaymentDetail() {
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-2 ${
             activeSubTab === "refunds"
               ? "bg-purple-600 text-white shadow-xs"
-              : "text-gray-600 hover:bg-gray-100"
+              : "text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800"
           }`}
         >
           <MdOutlineGavel className="text-sm" />
@@ -1526,7 +1526,7 @@ export default function PaymentDetail() {
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-2 ${
             activeSubTab === "webhooks"
               ? "bg-purple-600 text-white shadow-xs"
-              : "text-gray-600 hover:bg-gray-100"
+              : "text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800"
           }`}
         >
           <MdOutlineHistory className="text-sm" />
@@ -1539,7 +1539,7 @@ export default function PaymentDetail() {
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-2 ${
             activeSubTab === "invoices"
               ? "bg-purple-600 text-white shadow-xs"
-              : "text-gray-600 hover:bg-gray-100"
+              : "text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800"
           }`}
         >
           <MdOutlineReceiptLong className="text-sm" />
@@ -1748,7 +1748,7 @@ export default function PaymentDetail() {
           ledgerColumns={tableColumns}
           onInspectBooking={(booking) => {
             setSelectedRecord(booking);
-            setDrawerTab("refund");
+            setDrawerTab("summary");
           }}
           onInitiateManualRefund={(booking) => {
             setRefundTarget(booking);
@@ -1916,7 +1916,7 @@ export default function PaymentDetail() {
           { id: "gateway", label: "Gateway & Webhooks" },
           { id: "timeline", label: "Audit Timeline" },
         ]}
-        activeTab={drawerTab}
+        activeTab={drawerTab === "refund" ? "summary" : drawerTab}
         onTabChange={(t) => setDrawerTab(t)}
         footer={
           selectedRecord && (
@@ -1951,7 +1951,7 @@ export default function PaymentDetail() {
         {selectedRecord && (
           <div className="space-y-6">
             {/* Tab 1: Financial Summary */}
-            {drawerTab === "summary" && (
+            {(drawerTab === "summary" || drawerTab === "refund") && (
               <div className="space-y-4">
                 <div className="p-4 bg-purple-50/60 rounded-2xl border border-purple-100 flex items-center justify-between">
                   <div>

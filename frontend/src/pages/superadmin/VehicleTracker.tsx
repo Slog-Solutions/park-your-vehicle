@@ -208,12 +208,14 @@ const IdBadge = ({ id, size = "sm" }: { id?: string | null; size?: "sm" | "md" }
 };
 
 const StatTile = ({ label, value, icon, tone }: { label: string; value: number | string; icon: React.ReactNode; tone: string }) => (
-  <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 flex items-center justify-between">
-    <div>
-      <p className="text-sm font-medium text-gray-600 mb-1">{label}</p>
-      <p className="text-3xl font-bold text-gray-900 tabular-nums">{value}</p>
+  <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs px-4 py-3 flex items-center justify-between hover:shadow-sm transition-all">
+    <div className="min-w-0">
+      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">{label}</p>
+      <p className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums mt-0.5">{value}</p>
     </div>
-    <div className={`p-3 rounded-xl bg-gradient-to-br ${tone} text-white shadow-sm`}>{icon}</div>
+    <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${tone} text-white flex items-center justify-center shadow-xs shrink-0`}>
+      {icon}
+    </div>
   </div>
 );
 
@@ -681,63 +683,176 @@ export default function VehicleTracker() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h2 className="text-2xl font-bold text-gray-900">Vehicle Tracker</h2>
-        <p className="text-gray-600">Find any vehicle by its number plate, or see what is parked at each location right now.</p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Vehicle Tracker</h2>
+          <p className="text-sm text-slate-500">Live vehicle lookup, booking logs, and parking lot occupancy tracking.</p>
+        </div>
+        {updatedAt && (
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 self-start sm:self-auto">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            Updated {updatedAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+          </div>
+        )}
       </div>
 
-      {/* Plate search */}
-      <form onSubmit={runSearch} className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-        <label htmlFor="plate-search" className="block text-sm font-semibold text-gray-800 mb-2">Search by vehicle number</label>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Car className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-            <input
-              id="plate-search"
-              value={plateInput}
-              onChange={(e) => { setPlateInput(e.target.value.toUpperCase()); if (plateError) setPlateError(null); }}
-              maxLength={15}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="e.g. MH12AB1234"
-              className="w-full pl-10 pr-10 py-3 border border-gray-300 rounded-lg font-mono text-lg tracking-widest uppercase placeholder:normal-case placeholder:tracking-normal placeholder:font-sans placeholder:text-base focus:ring-2 focus:ring-red-500 focus:border-transparent"
-            />
-            {plateInput && (
-              <button type="button" onClick={clearSearch} title="Clear" className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700">
-                <X className="w-5 h-5" />
+      {/* Compact Live Summary on Top */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <StatTile
+          label="Vehicles Parked Now"
+          value={occupancy?.summary.currentlyParked ?? "—"}
+          icon={<Car className="w-4.5 h-4.5" />}
+          tone="from-emerald-500 to-emerald-700"
+        />
+        <StatTile
+          label="Open Bookings"
+          value={occupancy?.summary.upcomingBookings ?? "—"}
+          icon={<CalendarClock className="w-4.5 h-4.5" />}
+          tone="from-blue-500 to-blue-700"
+        />
+        <StatTile
+          label="Locations with Vehicles"
+          value={occupancy?.summary.spacesWithVehicles ?? "—"}
+          icon={<SquareParking className="w-4.5 h-4.5" />}
+          tone="from-red-600 to-rose-700"
+        />
+      </div>
+
+      {/* Dual Search Controls Side-by-Side */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Left: Search by Vehicle Number */}
+        <form onSubmit={runSearch} className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <label htmlFor="plate-search" className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Car className="w-4 h-4 text-red-600" />
+                Search by Vehicle Number
+              </label>
+              {showingSearch && (
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  className="text-xs font-semibold text-red-600 hover:text-red-800 transition-colors cursor-pointer"
+                >
+                  Clear Search
+                </button>
+              )}
+            </div>
+
+            <div className="relative">
+              <Car className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                id="plate-search"
+                value={plateInput}
+                onChange={(e) => { setPlateInput(e.target.value.toUpperCase()); if (plateError) setPlateError(null); }}
+                maxLength={15}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="e.g. MH12AB1234 or partial"
+                className="w-full pl-10 pr-24 py-2.5 border border-slate-300 rounded-xl font-mono text-base uppercase tracking-wider placeholder:normal-case placeholder:tracking-normal placeholder:font-sans placeholder:text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all"
+              />
+              {plateInput && (
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  title="Clear"
+                  className="absolute right-20 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={searching}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-red-600 to-rose-700 text-white text-xs font-semibold shadow-xs hover:shadow disabled:opacity-60 transition-all cursor-pointer"
+              >
+                {searching ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                Find
               </button>
+            </div>
+          </div>
+
+          <p className={`mt-2.5 text-[11px] ${plateError ? "text-red-600 font-medium" : "text-slate-400"}`}>
+            {plateError || "Partial vehicle numbers work (min 3 chars). Spaces and dashes are ignored."}
+          </p>
+        </form>
+
+        {/* Right: Search by Name, State, Pincode, Parking ID */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <label htmlFor="space-search" className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-rose-600" />
+                Search by Name, State, Pin Code, ID
+              </label>
+              <button
+                onClick={loadOccupancy}
+                disabled={loadingOccupancy}
+                title="Reload occupancy"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-red-600 transition-colors cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingOccupancy ? "animate-spin" : ""}`} />
+                Refresh
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                id="space-search"
+                value={spaceQuery}
+                onChange={(e) => setSpaceQuery(e.target.value)}
+                placeholder="Search by name, city, state, pin, or PYV-XXXXXX…"
+                className="w-full pl-10 pr-9 py-2.5 border border-slate-300 rounded-xl text-sm placeholder:text-slate-400 focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all"
+              />
+              {spaceQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSpaceQuery("")}
+                  title="Clear"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-2.5 flex items-center justify-between text-xs">
+            <label className="inline-flex items-center gap-2 font-medium text-slate-600 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={onlyOccupied}
+                onChange={(e) => setOnlyOccupied(e.target.checked)}
+                className="rounded border-slate-300 text-red-600 focus:ring-red-500 cursor-pointer"
+              />
+              Only occupied locations
+            </label>
+            {occupancy && (
+              <span className="text-[11px] text-slate-400">
+                {occupancy.total} {occupancy.total === 1 ? "location" : "locations"} found
+              </span>
             )}
           </div>
-          <button
-            type="submit"
-            disabled={searching}
-            className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-gradient-to-r from-red-600 to-rose-700 text-white font-semibold shadow hover:shadow-md disabled:opacity-60 transition-shadow"
-          >
-            {searching ? <LoaderCircle className="w-5 h-5 animate-spin" /> : <Search className="w-5 h-5" />}
-            Search
-          </button>
         </div>
-        <p className={`mt-2 text-xs ${plateError ? "text-red-600" : "text-gray-500"}`}>
-          {plateError || "Partial numbers work too (at least 3 characters), e.g. 1234 or MH12AB. Spaces and dashes are ignored."}
-        </p>
-      </form>
+      </div>
 
-      {/* Search results replace the live view until cleared */}
+      {/* Search results or Live Parking Content */}
       {showingSearch ? (
         <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm text-gray-600">
+          <div className="flex items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200/90 shadow-xs">
+            <p className="text-sm text-slate-600">
               {searching
                 ? "Searching…"
                 : searchResult && (
                     <>
-                      <span className="font-semibold text-gray-900">{searchResult.total}</span>{" "}
+                      <span className="font-semibold text-slate-900">{searchResult.total}</span>{" "}
                       {searchResult.total === 1 ? "vehicle matches" : "vehicles match"}{" "}
-                      <span className="font-mono font-semibold">{searchResult.normalizedQuery}</span>
+                      <span className="font-mono font-bold text-red-600 px-2 py-0.5 rounded bg-red-50">{searchResult.normalizedQuery}</span>
                     </>
                   )}
             </p>
-            <button onClick={clearSearch} className="text-sm font-semibold text-red-600 hover:text-red-800">
+            <button onClick={clearSearch} className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 hover:text-red-800 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg transition-colors cursor-pointer">
               ← Back to live parking
             </button>
           </div>
@@ -746,14 +861,14 @@ export default function VehicleTracker() {
           {searching && !searchResult && <Spinner label="Looking up vehicle…" />}
 
           {searchResult?.truncated && (
-            <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-4 py-2.5 text-sm">
+            <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-4 py-3 text-sm">
               <TriangleAlert className="w-4 h-4 shrink-0" />
               Too many matches — showing the most recent only. Type more of the number to narrow it down.
             </div>
           )}
 
           {searchResult && searchResult.total === 0 && (
-            <div className="bg-white rounded-xl border border-gray-200">
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-8">
               <EmptyState
                 title="No vehicle found"
                 hint="No booking has ever been made with this number. Check for typos, or try fewer characters."
@@ -767,49 +882,20 @@ export default function VehicleTracker() {
         </div>
       ) : (
         <div className="space-y-5">
-          {/* Live summary */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <StatTile label="Vehicles parked now" value={occupancy?.summary.currentlyParked ?? "—"} icon={<Car className="w-6 h-6" />} tone="from-emerald-500 to-emerald-700" />
-            <StatTile label="Open bookings" value={occupancy?.summary.upcomingBookings ?? "—"} icon={<CalendarClock className="w-6 h-6" />} tone="from-blue-500 to-blue-700" />
-            <StatTile label="Locations with vehicles" value={occupancy?.summary.spacesWithVehicles ?? "—"} icon={<SquareParking className="w-6 h-6" />} tone="from-red-600 to-rose-700" />
-          </div>
-
-          {/* Filters */}
-          <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex flex-col md:flex-row md:items-center gap-3">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input
-                value={spaceQuery}
-                onChange={(e) => setSpaceQuery(e.target.value)}
-                placeholder="Search by name, city, state, pincode or parking ID (PYV-XXXXXX)…"
-                title="Also matches a parking ID like PYV-7F3K9A, or just the tail 7F3K9A"
-                className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent"
-              />
-            </div>
-            <label className="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
-              <input type="checkbox" checked={onlyOccupied} onChange={(e) => setOnlyOccupied(e.target.checked)} className="rounded border-gray-300 text-red-600 focus:ring-red-500" />
-              Only locations with vehicles
-            </label>
-            <div className="flex items-center gap-3 md:ml-auto">
-              {updatedAt && <span className="text-xs text-gray-500">Updated {updatedAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>}
-              <button onClick={loadOccupancy} disabled={loadingOccupancy} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
-                <RefreshCw className={`w-4 h-4 ${loadingOccupancy ? "animate-spin" : ""}`} /> Refresh
-              </button>
-            </div>
-          </div>
-
           {occupancyError && <ErrorBanner message={occupancyError} onRetry={loadOccupancy} />}
           {loadingOccupancy && !occupancy && <Spinner label="Loading parking spaces…" />}
 
           {occupancy && (
             <>
-              <p className="text-sm text-gray-600">
-                {occupancy.total} {occupancy.total === 1 ? "location" : "locations"} · busiest first · click one to see every vehicle there
-              </p>
+              <div className="flex items-center justify-between">
+                <p className="text-xs sm:text-sm font-medium text-slate-500">
+                  <span className="font-bold text-slate-900">{occupancy.total}</span> {occupancy.total === 1 ? "Location" : "Locations"} available · Busiest first · Click any card to inspect all parked vehicles
+                </p>
+              </div>
 
               {occupancy.spaces.length === 0 ? (
-                <div className="bg-white rounded-xl border border-gray-200">
-                  <EmptyState title="No parking spaces match" hint="Try clearing the filters." />
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-8">
+                  <EmptyState title="No parking spaces match" hint="Try adjusting or clearing your filters." />
                 </div>
               ) : (
                 <div className={`grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 transition-opacity ${loadingOccupancy ? "opacity-60" : ""}`}>
@@ -818,12 +904,12 @@ export default function VehicleTracker() {
               )}
 
               {occupancy.pages > 1 && (
-                <div className="flex items-center justify-center gap-3 pt-2">
-                  <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-gray-300 text-sm disabled:opacity-40 hover:bg-gray-50">
+                <div className="flex items-center justify-center gap-3 pt-4">
+                  <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 shadow-xs cursor-pointer">
                     <ChevronLeft className="w-4 h-4" /> Prev
                   </button>
-                  <span className="text-sm text-gray-600">Page {occupancy.page} of {occupancy.pages}</span>
-                  <button disabled={page >= occupancy.pages} onClick={() => setPage((p) => p + 1)} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-gray-300 text-sm disabled:opacity-40 hover:bg-gray-50">
+                  <span className="text-xs font-medium text-slate-500">Page {occupancy.page} of {occupancy.pages}</span>
+                  <button disabled={page >= occupancy.pages} onClick={() => setPage((p) => p + 1)} className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 shadow-xs cursor-pointer">
                     Next <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>

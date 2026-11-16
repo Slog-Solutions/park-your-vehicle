@@ -15,9 +15,7 @@
     "test:integration": "vitest run tests/integration",
     "test:coverage": "vitest run tests --coverage",
     "test:watch": "vitest tests",
-    "loadtest": "artillery run --output loadtestReport/report.json test.yml",
-    "loadtest:report": "node scripts/generateReportHtml.js",
-    "loadtest:cloud": "artillery run test.yml --record --key a9_wtk68dqytlrqdrn4ey8yq7m9hx3rug61"
+    "test:rajiv": "node --test services/customerCareTicket.test.js services/ticketRestrictions.test.js test_markdown_and_restrictions.js services/superAdminAiSupport.test.js services/webrtcVoice.test.js"
   },
   "dependencies": {
     "@faker-js/faker": "^10.0.0",
@@ -28,6 +26,7 @@
     "@opentelemetry/sdk-node": "^0.223.1",
     "@sentry/node": "^11.11.0",
     "axios": "^1.21.0",
+    "bcrypt": "^6.0.0",
     "bcryptjs": "^2.4.3",
     "bullmq": "^5.76.6",
     "cloudinary": "^1.41.3",
@@ -82,6 +81,7 @@
   "devDependencies": {
     "@eslint/js": "^9.9.1",
     "@vitest/coverage-v8": "^5.1.0",
+    "artillery-plugin-metrics-by-endpoint": "^1.27.0",
     "eslint": "^9.9.1",
     "eslint-plugin-react-hooks": "^5.1.0-rc.0",
     "eslint-plugin-react-refresh": "^0.4.11",

@@ -253,11 +253,11 @@ const SellerVendorReport: React.FC = () => {
 
   const renderFilterToolbar = (searchPlaceholder: string, extraActions?: React.ReactNode) => {
     return (
-      <div className="bg-white rounded-2xl border border-gray-200/90 p-3.5 shadow-2xs space-y-3">
-        {/* Row 1: Search bar + Quick Date Presets + Actions */}
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-gray-200/90 p-4 shadow-2xs space-y-3.5">
+        {/* Row 1: Search bar + Action Buttons */}
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
           {/* Search Bar */}
-          <div className="relative flex-1 max-w-md">
+          <div className="relative flex-1 min-w-[260px] max-w-lg">
             <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -268,7 +268,7 @@ const SellerVendorReport: React.FC = () => {
               value={filters.search}
               onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value, page: 1 }))}
               placeholder={searchPlaceholder}
-              className="w-full text-xs pl-9 pr-8 py-2 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 placeholder-gray-400 font-medium focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition-all"
+              className="w-full text-xs pl-9 pr-8 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 placeholder-gray-400 font-medium focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition-all"
             />
             {filters.search && (
               <button
@@ -282,31 +282,8 @@ const SellerVendorReport: React.FC = () => {
             )}
           </div>
 
-          {/* Quick Date Presets */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] font-semibold text-gray-400 mr-1 flex items-center gap-1">
-              <Calendar className="w-3 h-3" /> Quick:
-            </span>
-            {[
-              { id: 'today', label: 'Today' },
-              { id: 'yesterday', label: 'Yesterday' },
-              { id: '7days', label: 'Last 7 Days' },
-              { id: 'month', label: 'This Month' },
-              { id: 'all', label: 'All Time' },
-            ].map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setDatePreset(p.id as any)}
-                className="px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 hover:border-purple-300 hover:bg-purple-50/50 text-gray-600 hover:text-purple-700 transition-colors"
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
           {/* Refresh & Extra actions */}
-          <div className="flex items-center gap-2 justify-end flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-2 justify-end flex-wrap sm:flex-nowrap shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -319,43 +296,80 @@ const SellerVendorReport: React.FC = () => {
               title="Refresh Data"
             >
               <RotateCwFadingClock className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-purple-600' : ''}`} />
-              <span className="hidden sm:inline">Refresh</span>
+              <span>Refresh</span>
             </button>
             {extraActions}
           </div>
         </div>
 
-        {/* Row 2: Comprehensive filters */}
-        <div className="flex items-center gap-2.5 flex-wrap pt-2.5 border-t border-gray-100 text-xs">
+        {/* Row 2: Quick Date Presets & Reset Button */}
+        <div className="flex items-center justify-between gap-3 flex-wrap pt-3 border-t border-gray-100">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[11px] font-bold text-gray-400 mr-1 flex items-center gap-1 uppercase tracking-wider">
+              <Calendar className="w-3.5 h-3.5 text-purple-600" /> Quick:
+            </span>
+            {[
+              { id: 'today', label: 'Today' },
+              { id: 'yesterday', label: 'Yesterday' },
+              { id: '7days', label: 'Last 7 Days' },
+              { id: 'month', label: 'This Month' },
+              { id: 'all', label: 'All Time' },
+            ].map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setDatePreset(p.id as any)}
+                className="px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 hover:border-purple-300 hover:bg-purple-50/60 text-gray-600 hover:text-purple-700 transition-colors"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors"
+              title="Reset all active filters"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Reset Filters</span>
+            </button>
+          )}
+        </div>
+
+        {/* Row 3: Comprehensive filters in a structured 5-column grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 pt-3 border-t border-gray-100">
           {/* From Date */}
-          <div className="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-200">
-            <label className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">From:</label>
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-gray-600 block">From Date</label>
             <input
               type="date"
               value={filters.dateFrom}
               onChange={(e) => setFilters((prev) => ({ ...prev, dateFrom: e.target.value, page: 1 }))}
-              className="bg-transparent text-xs text-gray-800 font-medium focus:outline-none"
+              className="w-full text-xs px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 font-medium focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition-all"
             />
           </div>
 
           {/* To Date */}
-          <div className="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-200">
-            <label className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">To:</label>
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-gray-600 block">To Date</label>
             <input
               type="date"
               value={filters.dateTo}
               onChange={(e) => setFilters((prev) => ({ ...prev, dateTo: e.target.value, page: 1 }))}
-              className="bg-transparent text-xs text-gray-800 font-medium focus:outline-none"
+              className="w-full text-xs px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 font-medium focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition-all"
             />
           </div>
 
           {/* Booking Status Filter */}
-          <div className="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-200">
-            <label className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">Booking Status:</label>
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-gray-600 block">Booking Status</label>
             <select
               value={filters.status}
               onChange={(e) => setFilters((prev) => ({ ...prev, status: e.target.value, page: 1 }))}
-              className="bg-transparent text-xs text-gray-800 font-medium focus:outline-none cursor-pointer"
+              className="w-full text-xs px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 font-medium focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition-all cursor-pointer"
             >
               <option value="">All Statuses</option>
               <option value="completed">Completed</option>
@@ -366,12 +380,12 @@ const SellerVendorReport: React.FC = () => {
           </div>
 
           {/* Payment Status Filter */}
-          <div className="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-200">
-            <label className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">Payment Status:</label>
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-gray-600 block">Payment Status</label>
             <select
               value={filters.paymentStatus}
               onChange={(e) => setFilters((prev) => ({ ...prev, paymentStatus: e.target.value, page: 1 }))}
-              className="bg-transparent text-xs text-gray-800 font-medium focus:outline-none cursor-pointer"
+              className="w-full text-xs px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 font-medium focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition-all cursor-pointer"
             >
               <option value="">All Payments</option>
               <option value="paid">Paid</option>
@@ -382,12 +396,12 @@ const SellerVendorReport: React.FC = () => {
           </div>
 
           {/* Booking Type Filter */}
-          <div className="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-200">
-            <label className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">Type:</label>
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-gray-600 block">Booking Type</label>
             <select
               value={filters.bookingType}
               onChange={(e) => setFilters((prev) => ({ ...prev, bookingType: e.target.value, page: 1 }))}
-              className="bg-transparent text-xs text-gray-800 font-medium focus:outline-none cursor-pointer"
+              className="w-full text-xs px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 font-medium focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition-all cursor-pointer"
             >
               <option value="">All Types</option>
               <option value="buyer">Online (Buyer App)</option>
@@ -395,19 +409,6 @@ const SellerVendorReport: React.FC = () => {
               <option value="pass">Monthly Pass</option>
             </select>
           </div>
-
-          {/* Reset Filters button */}
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors ml-auto"
-              title="Reset all active filters"
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>Reset Filters</span>
-            </button>
-          )}
         </div>
       </div>
     );

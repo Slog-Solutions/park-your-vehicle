@@ -5,6 +5,39 @@ import * as userService from '../services/user.service.js';
 import { toOperatorSelfDTO } from '../utils/operatorDto.js';
 import { logger } from '../utils/logger.js';
 
+const DEFAULT_REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+const parseDurationMs = (raw, fallbackMs = DEFAULT_REFRESH_COOKIE_MAX_AGE_MS) => {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw * 1000;
+  if (typeof raw !== 'string') return fallbackMs;
+  const trimmed = raw.trim();
+  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
+  const match = /^(\d+(?:\.\d+)?)\s*(ms|s|m|h|d|w)$/i.exec(trimmed);
+  if (!match) return fallbackMs;
+  const value = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  const multipliers = { ms: 1, s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
+  return Math.round(value * multipliers[unit]);
+};
+
+export const setRefreshTokenCookie = (res, refreshToken) => {
+  const isProd = process.env.NODE_ENV === 'production';
+  res.cookie('refreshToken', refreshToken, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'strict' : 'lax',
+    maxAge: parseDurationMs(process.env.REFRESH_TOKEN_EXPIRES_IN, DEFAULT_REFRESH_COOKIE_MAX_AGE_MS),
+    path: '/api/auth',
+  });
+};
+
+const sendSessionResponse = (res, result) => {
+  if (result?.refreshToken) {
+    setRefreshTokenCookie(res, result.refreshToken);
+  }
+  return res.json(result);
+};
+
 // ==========================================
 // AUTHENTICATION & OTP HANDLERS (authService)
 // ==========================================
@@ -78,7 +111,7 @@ export const verifyEmail = async (req, res) => {
   try {
     const { token } = req.params;
     const result = await authService.verifyEmail({ token });
-    res.json(result);
+    sendSessionResponse(res, result);
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
@@ -109,7 +142,7 @@ export const login = async (req, res) => {
   try {
     const { email, password } = req.body;
     const result = await authService.login({ email, password });
-    res.json(result);
+    sendSessionResponse(res, result);
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
@@ -152,7 +185,7 @@ export const googleAuth = async (req, res) => {
   try {
     const { credential } = req.body;
     const result = await authService.googleAuth({ credential });
-    res.json(result);
+    sendSessionResponse(res, result);
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
@@ -165,7 +198,7 @@ export const firebaseLogin = async (req, res) => {
   try {
     const { token } = req.body;
     const result = await authService.firebaseLogin({ token });
-    res.json(result);
+    sendSessionResponse(res, result);
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({
@@ -198,7 +231,7 @@ export const verifyPhoneOtpLogin = async (req, res) => {
   try {
     const { phone, code, name } = req.body;
     const result = await authService.verifyPhoneOtpLogin({ phone, code, name });
-    res.json(result);
+    sendSessionResponse(res, result);
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
@@ -216,7 +249,7 @@ export const appleLogin = async (req, res) => {
       email,
       fullName,
     });
-    res.json(result);
+    sendSessionResponse(res, result);
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({
@@ -268,7 +301,7 @@ export const operatorLogin = async (req, res) => {
     const { username, password } = req.body || {};
     const result = await authService.operatorLogin({ username, password });
     res.set('Cache-Control', 'no-store');
-    return res.json(result);
+    return sendSessionResponse(res, result);
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({ message: error.message, ...(error.code && { code: error.code }) });
@@ -287,7 +320,7 @@ export const changeOperatorPassword = async (req, res) => {
       newPassword,
     });
     res.set('Cache-Control', 'no-store');
-    return res.json(result);
+    return sendSessionResponse(res, result);
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({ message: error.message, ...(error.code && { code: error.code }) });
@@ -303,7 +336,20 @@ export const getMe = async (req, res) => {
       // Operators never receive the seller's document.
       return res.json({ user: toOperatorSelfDTO(req.operator, req.operatorSeller) });
     }
-    const user = await userService.getMe({ userId: req.user._id });
+    // High-performance: req.user is already fetched and verified in the protect middleware
+    if (req.user) {
+      if (req.user.disabledUntil && new Date() > new Date(req.user.disabledUntil)) {
+        User.findByIdAndUpdate(req.user._id, {
+          isActive: true,
+          disabledUntil: null,
+          disabledAt: null,
+          disableReason: null,
+        }).catch(() => {});
+        req.user.isActive = true;
+      }
+      return res.json(req.user);
+    }
+    const user = await userService.getMe({ userId: req.user?._id });
     res.json(user);
   } catch (error) {
     if (error.status) {
@@ -326,6 +372,23 @@ export const updateProfile = async (req, res) => {
     }
     logger.error('updateProfile error:', error);
     res.status(500).json({ message: 'Could not update profile' });
+  }
+};
+
+export const updatePhoneNumber = async (req, res) => {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const { phone } = req.body;
+    const result = await userService.updatePhoneNumber({ userId, phone });
+    res.json(result);
+  } catch (error) {
+    if (error.status) {
+      const payload = { message: error.message };
+      if (error.success !== undefined) payload.success = error.success;
+      return res.status(error.status).json(payload);
+    }
+    console.error('updatePhoneNumber error:', error);
+    res.status(500).json({ success: false, message: 'Could not update phone number' });
   }
 };
 
@@ -436,17 +499,6 @@ export const deleteAccount = async (req, res) => {
   }
 };
 
-
-export const setRefreshTokenCookie = (res, refreshToken) => {
-  const isProd = process.env.NODE_ENV === 'production';
-  res.cookie('refreshToken', refreshToken, {
-    httpOnly: true,
-    secure: isProd,
-    sameSite: isProd ? 'strict' : 'lax',
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-    path: '/api/auth',
-  });
-};
 
 export const refreshTokenHandler = async (req, res) => {
   try {
