@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   Bell,
   Shield,
-  MapPin,
   Smartphone,
   Search,
 } from "lucide-react";
@@ -264,16 +263,6 @@ export default function Navbar() {
                   </Link>
                 )}
 
-                {/* List your parking (buyer -> seller signup, separate account) */}
-                {!isAdminUser && !isCaptainUser && role === "buyer" && (
-                  <Link
-                    to="/become-seller"
-                    className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/become-seller") ? "bg-slate-100 text-teal-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
-                  >
-                    <MapPin className="h-5 w-5" />
-                    <span className="text-[10px] font-bold mt-0.5">{t("nav.becomeSeller")}</span>
-                  </Link>
-                )}
 
                 {/* Dashboard (seller) */}
                 {!isAdminUser && !isCaptainUser && role === "seller" && (
@@ -470,13 +459,6 @@ export default function Navbar() {
                     </Link>
                   )}
 
-                  {/* List your parking (buyer -> seller signup, separate account) */}
-                  {!isAdminUser && !isCaptainUser && role === "buyer" && (
-                    <Link to="/become-seller" className={getNavItemClass("/become-seller")}>
-                      <MdMap className="h-4 w-4 text-teal-600 shrink-0" />
-                      <span>{t("nav.becomeSeller")}</span>
-                    </Link>
-                  )}
 
                   {/* Dashboard for sellers */}
                   {!isAdminUser && !isCaptainUser && role === "seller" && (

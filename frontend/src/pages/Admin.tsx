@@ -1613,12 +1613,12 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
   // Layout return
   // -------------------------
   return (
-    <div className="flex min-h-screen bg-gray-50" style={{ zoom: "90%" }}>
+    <div className="flex h-[calc(100vh-5rem)] overflow-hidden bg-gray-50">
       {/* White Sidebar (Matching Super Admin panel) */}
       <aside
         className={`${
           sidebarCollapsed ? "w-20" : "w-64"
-        } fixed top-0 bottom-0 left-0 h-full flex flex-col shrink-0 select-none bg-white text-gray-700 border-r border-gray-200 shadow-xs z-30 transition-all duration-300 ease-in-out`}
+        } h-full flex flex-col shrink-0 select-none bg-white text-gray-700 border-r border-gray-200 shadow-xs z-30 transition-all duration-300 ease-in-out`}
       >
         <div className="flex flex-col h-full min-h-0 bg-white">
           {/* Scrollable Area: Brand Header + Navigation Tree */}
@@ -1753,7 +1753,7 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
     </aside>
 
     {/* Main content area */}
-    <div className={`flex-1 min-w-0 p-6 ${sidebarCollapsed ? "ml-20" : "ml-64"} transition-all duration-300 ease-in-out`}>
+    <div className="flex-1 min-w-0 h-full overflow-y-auto p-6 transition-all duration-300 ease-in-out custom-scrollbar">
         <div className="mb-6">{renderContent()}</div>
 
 {disableUserModal && (

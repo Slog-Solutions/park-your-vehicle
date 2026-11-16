@@ -12,11 +12,17 @@ import {
   LocateFixed,
   ArrowRight,
   X,
+  Star,
+  Info,
+  Clock,
+  Shield,
   Search,
   CheckCircle2,
   BadgeCheck,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import SEO from '../SEO';
 import { parkingService } from '../../services/parking.service';
@@ -53,6 +59,7 @@ type ParkingLike = ParkingSpace & {
   status?: string;
   isOnline?: boolean;
   rating?: number;
+  reviews?: any[];
   pricePerHour?: number;
   price?: number;
   parkingType?: string;
@@ -100,6 +107,53 @@ function isVisibleSpace(space: ParkingLike) {
   return isApproved && isOnline && hasValidCoordinates(space);
 }
 
+function normalizeLocationName(name: string): string {
+  const n = name.trim().toLowerCase();
+  if (n === 'bengaluru' || n === 'bangalore') return 'bengaluru';
+  if (n === 'delhi' || n === 'new delhi' || n === 'delhi ncr' || n === 'ncr') return 'delhi';
+  if (n === 'mumbai' || n === 'bombay') return 'mumbai';
+  if (n === 'kolkata' || n === 'calcutta') return 'kolkata';
+  if (n === 'chennai' || n === 'madras') return 'chennai';
+  if (n === 'prayagraj' || n === 'allahabad') return 'prayagraj';
+  if (n === 'varanasi' || n === 'banaras' || n === 'kashi') return 'varanasi';
+  return n;
+}
+
+function matchesLocationQuery(space: ParkingLike, queryText: string): boolean {
+  const raw = queryText.trim().toLowerCase();
+  if (!raw) return true;
+
+  const city = (space.address?.city || '').toLowerCase();
+  const state = (space.address?.state || '').toLowerCase();
+  const street = (space.address?.street || '').toLowerCase();
+  const title = (space.title || space.name || '').toLowerCase();
+
+  // 1. Direct text inclusion
+  if (city.includes(raw) || street.includes(raw) || title.includes(raw) || state.includes(raw)) {
+    return true;
+  }
+
+  // 2. City alias / synonym matching (e.g. Bengaluru <-> Bangalore, Delhi NCR <-> New Delhi)
+  const normQuery = normalizeLocationName(raw);
+  const normCity = normalizeLocationName(city);
+  if (normQuery && normCity && (normCity.includes(normQuery) || normQuery.includes(normCity))) {
+    return true;
+  }
+
+  // 3. Word token matching (e.g. if query is "JP Nagar Bengaluru" or "Dehradun ISBT")
+  const tokens = raw.split(/[\s,]+/).filter((t) => t.length > 2);
+  if (tokens.length > 0) {
+    const spaceText = `${city} ${state} ${street} ${title}`.toLowerCase();
+    const tokenMatch = tokens.some((token) => {
+      const normToken = normalizeLocationName(token);
+      return spaceText.includes(token) || (normCity && normCity.includes(normToken));
+    });
+    if (tokenMatch) return true;
+  }
+
+  return false;
+}
+
 function getSpaceTitle(space: ParkingLike) {
   return space.title || space.name || 'Parking Space';
 }
@@ -131,38 +185,66 @@ function getHourlyRateFromEntry(entry: VehiclePricingEntry | undefined): { amoun
   return { amount, unit };
 }
 
-function getSpacePriceInfo(space: ParkingLike, vehicleType: 'car' | 'bike'): { amount: number; unit: string } {
-  const primaryKey: keyof VehicleCounts = vehicleType === 'bike' ? 'twoWheeler' : 'fourWheeler';
-  const keyOrder = Array.from(new Set<keyof VehicleCounts>([primaryKey, 'fourWheeler', 'twoWheeler', 'heavyWheeler']));
+export type VehicleFilterType = 'all' | 'car' | 'bike' | 'heavy';
 
+function getSpacePriceInfo(space: ParkingLike, vehicleType: VehicleFilterType): { amount: number; unit: string } {
   const pricing = space.pricing;
-  if (pricing) {
-    if (pricing.hourly) {
-      for (const key of keyOrder) {
-        const hourly = getHourlyRateFromEntry(pricing.hourly[key]);
-        if (hourly) return hourly;
+
+  if (vehicleType === 'all') {
+    const order: Array<keyof VehicleCounts> = ['fourWheeler', 'twoWheeler', 'heavyWheeler'];
+    if (pricing?.hourly) {
+      for (const k of order) {
+        if (pricing.hourly[k]) {
+          const hourly = getHourlyRateFromEntry(pricing.hourly[k]);
+          if (hourly) return hourly;
+        }
       }
     }
-
-    if (pricing.day) {
-      for (const key of keyOrder) {
-        const dayVal = Number(pricing.day[key] ?? 0);
+    if (pricing?.day) {
+      for (const k of order) {
+        const dayVal = Number(pricing.day[k] ?? 0);
         if (dayVal > 0) return { amount: dayVal, unit: '/ day' };
       }
     }
-
-    if (pricing.pass?.weekly) {
-      for (const key of keyOrder) {
-        const weeklyVal = Number(pricing.pass.weekly[key] ?? 0);
+    if (pricing?.pass?.weekly) {
+      for (const k of order) {
+        const weeklyVal = Number(pricing.pass.weekly[k] ?? 0);
         if (weeklyVal > 0) return { amount: weeklyVal, unit: '/ week' };
       }
     }
-
-    if (pricing.pass?.monthly) {
-      for (const key of keyOrder) {
-        const monthlyVal = Number(pricing.pass.monthly[key] ?? 0);
+    if (pricing?.pass?.monthly) {
+      for (const k of order) {
+        const monthlyVal = Number(pricing.pass.monthly[k] ?? 0);
         if (monthlyVal > 0) return { amount: monthlyVal, unit: '/ month' };
       }
+    }
+    const flat = Number(space.priceParking ?? space.pricePerHour ?? space.price ?? 0);
+    return { amount: flat > 0 ? flat : 0, unit: '/ hour' };
+  }
+
+  const key: keyof VehicleCounts =
+    vehicleType === 'bike'
+      ? 'twoWheeler'
+      : vehicleType === 'heavy'
+      ? 'heavyWheeler'
+      : 'fourWheeler';
+
+  if (pricing) {
+    if (pricing.hourly && pricing.hourly[key]) {
+      const hourly = getHourlyRateFromEntry(pricing.hourly[key]);
+      if (hourly) return hourly;
+    }
+
+    if (pricing.day && Number(pricing.day[key] ?? 0) > 0) {
+      return { amount: Number(pricing.day[key]), unit: '/ day' };
+    }
+
+    if (pricing.pass?.weekly && Number(pricing.pass.weekly[key] ?? 0) > 0) {
+      return { amount: Number(pricing.pass.weekly[key]), unit: '/ week' };
+    }
+
+    if (pricing.pass?.monthly && Number(pricing.pass.monthly[key] ?? 0) > 0) {
+      return { amount: Number(pricing.pass.monthly[key]), unit: '/ month' };
     }
   }
 
@@ -170,9 +252,45 @@ function getSpacePriceInfo(space: ParkingLike, vehicleType: 'car' | 'bike'): { a
   return { amount: flat > 0 ? flat : 0, unit: '/ hour' };
 }
 
-function supportsVehicleType(space: ParkingLike, vehicleType: 'car' | 'bike'): boolean {
-  const key: keyof VehicleCounts = vehicleType === 'bike' ? 'twoWheeler' : 'fourWheeler';
+function supportsVehicleType(space: ParkingLike, vehicleType: VehicleFilterType): boolean {
+  if (!isVisibleSpace(space)) return false;
+
+  // When 'all' is selected: show all spaces that have general availability
+  if (vehicleType === 'all') {
+    if (typeof space.availableSpots === 'number' && space.availableSpots <= 0) {
+      const availObj = space.availableVehicleSpots || space.vehicleAvailability;
+      if (availObj) {
+        const hasAnyAvail =
+          Number(availObj.twoWheeler ?? 0) > 0 ||
+          Number(availObj.fourWheeler ?? 0) > 0 ||
+          Number(availObj.heavyWheeler ?? 0) > 0;
+        return hasAnyAvail;
+      }
+      return false;
+    }
+    return true;
+  }
+
+  const key: keyof VehicleCounts =
+    vehicleType === 'bike'
+      ? 'twoWheeler'
+      : vehicleType === 'heavy'
+      ? 'heavyWheeler'
+      : 'fourWheeler';
+
   const spots = space.vehicleSpots;
+  const availObj = space.availableVehicleSpots || space.vehicleAvailability;
+
+  // 1. Specific vehicle type availability check:
+  // If the space provides available spots breakdown for vehicle types, verify this type has free spots
+  if (availObj && typeof availObj[key] !== 'undefined') {
+    const availCount = Number(availObj[key] ?? 0);
+    if (availCount <= 0) {
+      return false;
+    }
+  }
+
+  // 2. Configured total spots check for this vehicle type
   const hasConfiguredSpots =
     spots != null &&
     (Number(spots.twoWheeler ?? 0) > 0 ||
@@ -180,9 +298,20 @@ function supportsVehicleType(space: ParkingLike, vehicleType: 'car' | 'bike'): b
       Number(spots.heavyWheeler ?? 0) > 0);
 
   if (hasConfiguredSpots) {
-    return Number(spots?.[key] ?? 0) > 0;
+    const totalForType = Number(spots?.[key] ?? 0);
+    if (totalForType <= 0) {
+      return false;
+    }
   }
 
+  // 3. Overall space availability check (if availableSpots is 0 and no per-type count available)
+  if (!availObj || typeof availObj[key] === 'undefined') {
+    if (typeof space.availableSpots === 'number' && space.availableSpots <= 0) {
+      return false;
+    }
+  }
+
+  // 4. Configured pricing check per vehicle type (if spots weren't configured individually)
   const hourly = space.pricing?.hourly;
   const day = space.pricing?.day;
   const hasConfiguredHourly =
@@ -201,10 +330,61 @@ function supportsVehicleType(space: ParkingLike, vehicleType: 'car' | 'bike'): b
   if (hasConfiguredHourly || hasConfiguredDay) {
     const hourlyForKey = getHourlyRateFromEntry(hourly?.[key]);
     const dayForKey = Number(day?.[key] ?? 0) > 0;
-    return Boolean(hourlyForKey || dayForKey);
+    if (!hourlyForKey && !dayForKey) {
+      return false;
+    }
   }
 
-  return true;
+  // 5. Fallback for generic spaces without vehicle-type breakdown
+  const generalAvailable = typeof space.availableSpots === 'number' ? space.availableSpots : 1;
+  return generalAvailable > 0;
+}
+
+function getAvailableVehicleSpotsCount(space: ParkingLike, vehicleType: VehicleFilterType): number {
+  if (vehicleType === 'all') {
+    return Number(space.availableSpots ?? space.totalSpots ?? 0);
+  }
+
+  const key: keyof VehicleCounts =
+    vehicleType === 'bike'
+      ? 'twoWheeler'
+      : vehicleType === 'heavy'
+      ? 'heavyWheeler'
+      : 'fourWheeler';
+
+  const availObj = space.availableVehicleSpots || space.vehicleAvailability;
+  if (availObj && typeof availObj[key] !== 'undefined') {
+    return Number(availObj[key] ?? 0);
+  }
+  const spots = space.vehicleSpots;
+  if (spots && typeof spots[key] !== 'undefined') {
+    const totalForType = Number(spots[key] ?? 0);
+    if (totalForType <= 0) return 0;
+    if (typeof space.availableSpots === 'number') {
+      return Math.min(space.availableSpots, totalForType);
+    }
+    return totalForType;
+  }
+  return Number(space.availableSpots ?? space.totalSpots ?? 0);
+}
+
+function getTotalVehicleSpotsCount(space: ParkingLike, vehicleType: VehicleFilterType): number {
+  if (vehicleType === 'all') {
+    return Number(space.totalSpots ?? 0);
+  }
+
+  const key: keyof VehicleCounts =
+    vehicleType === 'bike'
+      ? 'twoWheeler'
+      : vehicleType === 'heavy'
+      ? 'heavyWheeler'
+      : 'fourWheeler';
+
+  const spots = space.vehicleSpots;
+  if (spots && typeof spots[key] !== 'undefined' && Number(spots[key]) > 0) {
+    return Number(spots[key]);
+  }
+  return Number(space.totalSpots ?? 0);
 }
 
 export default function FindParking() {
@@ -224,45 +404,71 @@ export default function FindParking() {
   // Search input state
   const [searchInput, setSearchInput] = useState('');
   const [selectedCity, setSelectedCity] = useState('');
-  const [vehicleType, setVehicleType] = useState<'car' | 'bike'>('car');
+  const [vehicleType, setVehicleType] = useState<VehicleFilterType>('car');
   const [isLocating, setIsLocating] = useState(false);
   const [expandedSpotsSpaceId, setExpandedSpotsSpaceId] = useState<string | null>(null);
+  const [expandedInfoSpaceId, setExpandedInfoSpaceId] = useState<string | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [geoSuggestions, setGeoSuggestions] = useState<
     Array<{ placeName: string; latitude: number; longitude: number }>
   >([]);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
+  const sidebarListRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollSidebarToTop = () => {
+    if (!sidebarListRef.current) return;
+    if (typeof sidebarListRef.current.scrollTo === 'function') {
+      sidebarListRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      sidebarListRef.current.scrollTop = 0;
+    }
+  };
+
+  // Toggle whether sidebar list is open or closed
+  const [isListOpen, setIsListOpen] = useState(true);
 
   // Mobile toggle between list and map
   const [mobileView, setMobileView] = useState<'split' | 'list' | 'map'>('split');
+  const [popupPhotoIndex, setPopupPhotoIndex] = useState(0);
+
+  useEffect(() => {
+    setPopupPhotoIndex(0);
+  }, [selectedSpace?._id]);
 
   const loadSpaces = async (lat?: number, lng?: number, queryText?: string) => {
     try {
       setLoading(true);
-      let data =
-        lat != null && lng != null
-          ? await parkingService.getNearbySpaces(lat, lng)
-          : await parkingService.getAllSpaces();
+      let nextSpaces: ParkingLike[] = [];
 
-      let nextSpaces = (data || []).filter(isVisibleSpace);
-
-      // If nearby query returned 0, fall back to all available spaces so map is never completely empty
-      if (nextSpaces.length === 0 && lat != null && lng != null) {
+      if (lat != null && lng != null) {
+        const data = await parkingService.getNearbySpaces(lat, lng);
+        nextSpaces = (data || []).filter(isVisibleSpace);
+      } else {
         const all = await parkingService.getAllSpaces();
         nextSpaces = (all || []).filter(isVisibleSpace);
       }
 
-      // If text query was given, prioritize matching city or title
-      if (queryText && nextSpaces.length > 0) {
-        const qLower = queryText.toLowerCase();
-        const matches = nextSpaces.filter((s) => {
-          const city = s.address?.city?.toLowerCase() || '';
-          const street = s.address?.street?.toLowerCase() || '';
-          const title = (s.title || s.name || '').toLowerCase();
-          return city.includes(qLower) || street.includes(qLower) || title.includes(qLower);
-        });
-        if (matches.length > 0) {
-          nextSpaces = matches;
+      // If text query was given, strictly match spaces for this query/city
+      if (queryText) {
+        const all = await parkingService.getAllSpaces();
+        const allVisible = (all || []).filter(isVisibleSpace);
+        const textMatches = allVisible.filter((s) => matchesLocationQuery(s, queryText));
+
+        if (nextSpaces.length > 0) {
+          // If geo search returned spaces, filter them by query or merge text matches
+          const geoAndText = nextSpaces.filter((s) => matchesLocationQuery(s, queryText));
+          if (geoAndText.length > 0) {
+            nextSpaces = geoAndText;
+          }
+          const existingIds = new Set(nextSpaces.map((s) => String(s._id)));
+          for (const s of textMatches) {
+            if (!existingIds.has(String(s._id))) {
+              nextSpaces.push(s);
+            }
+          }
+        } else {
+          // If geo search returned 0 (e.g. outside default radius), use text/city matches for this location
+          nextSpaces = textMatches;
         }
       }
 
@@ -278,10 +484,13 @@ export default function FindParking() {
             zoom: 11,
           });
         }
+      } else {
+        setSelectedSpace(null);
       }
     } catch (error) {
       console.error('Failed to fetch parking spaces', error);
       setSpaces([]);
+      setSelectedSpace(null);
     } finally {
       setLoading(false);
       setTimeout(() => {
@@ -290,22 +499,39 @@ export default function FindParking() {
     }
   };
 
+  const lastLocationSearchRef = useRef<string | null>(null);
+
+  const handleVehicleChange = (nextType: VehicleFilterType) => {
+    setVehicleType(nextType);
+    const params = new URLSearchParams(location.search);
+    if (params.get('vehicleType') !== nextType) {
+      params.set('vehicleType', nextType);
+      navigate({ search: params.toString() }, { replace: true });
+    }
+  };
+
   // Initialize from URL search parameters (?q=... or ?lat=...&lng=...)
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const latParam = params.get('lat');
-    const lngParam = params.get('lng');
-    const qParam = params.get('q');
+    const latParam = params.get('lat') || '';
+    const lngParam = params.get('lng') || '';
+    const qParam = params.get('q') || '';
     const vParam = params.get('vehicleType');
 
-    if (vParam === 'bike' || vParam === 'car') {
-      setVehicleType(vParam);
+    if (vParam === 'all' || vParam === 'bike' || vParam === 'car' || vParam === 'heavy' || vParam === 'truck') {
+      setVehicleType(vParam === 'truck' ? 'heavy' : (vParam as VehicleFilterType));
     }
 
     if (qParam) {
       setSearchInput(qParam);
       setSelectedCity(qParam);
     }
+
+    const locationKey = `${latParam}:${lngParam}:${qParam}`;
+    if (lastLocationSearchRef.current === locationKey) {
+      return;
+    }
+    lastLocationSearchRef.current = locationKey;
 
     const initialize = async () => {
       if (latParam && lngParam) {
@@ -401,6 +627,7 @@ export default function FindParking() {
       zoom: 14,
       duration: 900,
     });
+    scrollSidebarToTop();
   };
 
   // Geolocation trigger
@@ -474,16 +701,55 @@ export default function FindParking() {
 
   const cities = ['Bengaluru', 'Delhi NCR', 'Indiranagar', 'Mumbai', 'Pune', 'Dehradun'];
 
-  const filteredSpaces = spaces.filter((space) => supportsVehicleType(space, vehicleType));
+  const filteredSpaces = React.useMemo(() => {
+    return spaces.filter((space) => supportsVehicleType(space, vehicleType));
+  }, [spaces, vehicleType]);
+
+  // Reorder spaces so that the selected parking space is displayed at the very top of the side list
+  const displaySpaces = React.useMemo(() => {
+    if (!selectedSpace) return filteredSpaces;
+    const selectedIndex = filteredSpaces.findIndex((s) => s._id === selectedSpace._id);
+    if (selectedIndex <= 0) return filteredSpaces;
+    const selected = filteredSpaces[selectedIndex];
+    const rest = filteredSpaces.filter((_, idx) => idx !== selectedIndex);
+    return [selected, ...rest];
+  }, [filteredSpaces, selectedSpace?._id]);
+
+  useEffect(() => {
+    if (selectedSpace) {
+      scrollSidebarToTop();
+    }
+  }, [selectedSpace?._id]);
 
   // Keep selectedSpace aligned with the active vehicle filter
   useEffect(() => {
     if (selectedSpace && !supportsVehicleType(selectedSpace, vehicleType)) {
-      setSelectedSpace(filteredSpaces[0] ?? null);
+      const nextSpace = filteredSpaces[0] ?? null;
+      setSelectedSpace(nextSpace);
+      if (nextSpace && hasValidCoordinates(nextSpace)) {
+        setViewport((prev) => ({
+          ...prev,
+          latitude: nextSpace.location.coordinates[1],
+          longitude: nextSpace.location.coordinates[0],
+        }));
+        mapRef.current?.flyTo({
+          center: [nextSpace.location.coordinates[0], nextSpace.location.coordinates[1]],
+          zoom: 14,
+          duration: 600,
+        });
+      }
     } else if (!selectedSpace && filteredSpaces.length > 0) {
-      setSelectedSpace(filteredSpaces[0]);
+      const first = filteredSpaces[0];
+      setSelectedSpace(first);
+      if (first && hasValidCoordinates(first)) {
+        setViewport((prev) => ({
+          ...prev,
+          latitude: first.location.coordinates[1],
+          longitude: first.location.coordinates[0],
+        }));
+      }
     }
-  }, [vehicleType, spaces]);
+  }, [vehicleType, filteredSpaces]);
 
   // Fetch location suggestions while typing
   useEffect(() => {
@@ -631,6 +897,22 @@ export default function FindParking() {
         url="https://parking.slogsolutions.com/find"
       />
 
+      {/* Scoped CSS for Modern Mapbox Popup */}
+      <style>{`
+        .modern-map-popup .mapboxgl-popup-content {
+          background: transparent !important;
+          box-shadow: none !important;
+          border: none !important;
+          padding: 0 !important;
+        }
+        .modern-map-popup .mapboxgl-popup-tip {
+          display: none !important;
+        }
+        .modern-map-popup .mapboxgl-popup-close-button {
+          display: none !important;
+        }
+      `}</style>
+
       {/* FULL SCREEN CONTAINER (Edge to Edge, minus navbar height 80px) */}
       <div className="w-full h-[calc(100vh-80px)] flex flex-col bg-white overflow-hidden text-[#111215]">
         {/* ────────────────── MINIMAL TOP BAR (Matching Main Website) ────────────────── */}
@@ -723,11 +1005,22 @@ export default function FindParking() {
 
           {/* Right: Vehicle Segmented Control + City Filter Pills */}
           <div className="flex items-center gap-3 flex-wrap">
-            {/* Vehicle Mode Toggle (Exact match to PublicLanding segmented switch) */}
-            <div className="hidden sm:flex items-center p-1 rounded-[12px] bg-[#F6F6F5] border border-[#E5E5E7]">
+            {/* Vehicle Mode Toggle (All, Car, Bike, Heavy) */}
+            <div className="flex items-center p-1 rounded-[12px] bg-[#F6F6F5] border border-[#E5E5E7]">
               <button
                 type="button"
-                onClick={() => setVehicleType('car')}
+                onClick={() => handleVehicleChange('all')}
+                className={`flex items-center gap-1.5 h-8.5 px-3 rounded-[9px] text-[12px] font-black transition-all cursor-pointer ${
+                  vehicleType === 'all'
+                    ? 'bg-white text-[#E01E42] shadow-xs'
+                    : 'text-[#575D64] hover:text-[#111215]'
+                }`}
+              >
+                <span>All</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleVehicleChange('car')}
                 className={`flex items-center gap-1.5 h-8.5 px-3 rounded-[9px] text-[12px] font-black transition-all cursor-pointer ${
                   vehicleType === 'car'
                     ? 'bg-white text-[#E01E42] shadow-xs'
@@ -739,7 +1032,7 @@ export default function FindParking() {
               </button>
               <button
                 type="button"
-                onClick={() => setVehicleType('bike')}
+                onClick={() => handleVehicleChange('bike')}
                 className={`flex items-center gap-1.5 h-8.5 px-3 rounded-[9px] text-[12px] font-black transition-all cursor-pointer ${
                   vehicleType === 'bike'
                     ? 'bg-white text-[#E01E42] shadow-xs'
@@ -748,6 +1041,18 @@ export default function FindParking() {
               >
                 <Bike className="w-3.5 h-3.5 stroke-[2.5]" />
                 <span>Bike</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleVehicleChange('heavy')}
+                className={`flex items-center gap-1.5 h-8.5 px-3 rounded-[9px] text-[12px] font-black transition-all cursor-pointer ${
+                  vehicleType === 'heavy'
+                    ? 'bg-white text-[#E01E42] shadow-xs'
+                    : 'text-[#575D64] hover:text-[#111215]'
+                }`}
+              >
+                <Truck className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Heavy</span>
               </button>
             </div>
 
@@ -815,8 +1120,8 @@ export default function FindParking() {
         <div className="w-full flex-1 flex flex-col lg:flex-row overflow-hidden relative">
           {/* ════════════ LEFT SIDEBAR: Minimalist Parking Cards ════════════ */}
           <div
-            className={`w-full lg:w-[440px] xl:w-[480px] h-full flex flex-col bg-[#F8F9FA] border-r border-[#E5E5E7] flex-shrink-0 z-10 ${
-              mobileView === 'map' ? 'hidden lg:flex' : 'flex'
+            className={`w-full lg:w-[440px] xl:w-[480px] h-full flex flex-col bg-[#F8F9FA] border-r border-[#E5E5E7] flex-shrink-0 z-10 transition-all duration-300 ${
+              !isListOpen ? 'hidden' : mobileView === 'map' ? 'hidden lg:flex' : 'flex'
             }`}
           >
             {/* Sidebar Subheader with proper margin & typography */}
@@ -825,34 +1130,38 @@ export default function FindParking() {
                 <span className="text-[11px] font-black text-[#E01E42] uppercase tracking-[0.18em] block">
                   PARKING SPACES
                 </span>
-                <span className="text-[14px] font-bold text-[#111215] truncate max-w-[280px] block mt-0.5">
+                <span className="text-[14px] font-bold text-[#111215] truncate max-w-[240px] block mt-0.5">
                   {statusText}
                 </span>
               </div>
-              <span className="text-[12px] font-black text-[#111215] bg-[#F6F6F5] px-3 py-1 rounded-[10px] border-2 border-[#E5E5E7]">
-                {filteredSpaces.length} spots found
-              </span>
+              <div className="flex items-center">
+                <span className="text-[12px] font-black text-[#111215] bg-[#F6F6F5] px-3 py-1 rounded-[10px] border-2 border-[#E5E5E7]">
+                  {displaySpaces.length} spots found
+                </span>
+              </div>
             </div>
 
             {/* Scrollable list of cards with generous breathing room */}
-            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+            <div ref={sidebarListRef} className="flex-1 overflow-y-auto p-5 space-y-4">
               {loading ? (
                 <div className="py-24 flex flex-col items-center justify-center gap-3">
                   <div className="w-8 h-8 border-3 border-[#E01E42] border-t-transparent rounded-full animate-spin" />
                   <span className="text-[13px] font-bold text-[#575D64]">Loading parking spaces...</span>
                 </div>
-              ) : filteredSpaces.length === 0 ? (
+              ) : displaySpaces.length === 0 ? (
                 <div className="py-16 px-6 text-center rounded-2xl bg-white border-2 border-dashed border-[#E5E5E7] flex flex-col items-center gap-3">
                   <div className="w-12 h-12 rounded-xl bg-[#FFF2F4] flex items-center justify-center text-[#E01E42]">
                     {vehicleType === 'bike' ? (
                       <Bike className="w-6 h-6 stroke-[2.2]" />
+                    ) : vehicleType === 'heavy' ? (
+                      <Truck className="w-6 h-6 stroke-[2.2]" />
                     ) : (
                       <Car className="w-6 h-6 stroke-[2.2]" />
                     )}
                   </div>
                   <div>
                     <h4 className="text-[16px] font-black text-[#111215]">
-                      No {vehicleType === 'bike' ? 'bike' : 'car'} parking spaces found
+                      No {vehicleType === 'all' ? 'parking' : vehicleType === 'bike' ? 'bike' : vehicleType === 'heavy' ? 'heavy vehicle' : 'car'} parking spaces found
                     </h4>
                     <p className="text-[13px] font-medium text-[#575D64] mt-1 leading-relaxed">
                       Try searching another city, switching vehicle type, or viewing all spaces across India.
@@ -871,19 +1180,23 @@ export default function FindParking() {
                   </button>
                 </div>
               ) : (
-                filteredSpaces.map((space) => {
+                displaySpaces.map((space) => {
                   const isSelected = selectedSpace?._id === space._id;
-                  const available = Number(space.availableSpots ?? 0);
+                  const available = getAvailableVehicleSpotsCount(space, vehicleType);
                   const total = Number(space.totalSpots ?? 0);
                   const priceInfo = getSpacePriceInfo(space, vehicleType);
                   const isSpotsExpanded = expandedSpotsSpaceId === space._id;
+                  const isInfoExpanded = expandedInfoSpaceId === space._id;
                   const vehicleSpots = space.vehicleSpots || {};
                   const availVehicleSpots = space.availableVehicleSpots || space.vehicleAvailability;
 
                   return (
                     <div
                       key={space._id}
-                      onClick={() => focusSpace(space)}
+                      onClick={() => {
+                        focusSpace(space);
+                        setExpandedInfoSpaceId((prev) => (prev === space._id ? null : space._id));
+                      }}
                       className={`w-full bg-white rounded-[20px] border-2 transition-all duration-200 p-5 cursor-pointer flex flex-col justify-between group relative overflow-hidden ${
                         isSelected
                           ? 'border-[#111215] shadow-lg shadow-black/[0.04] ring-1 ring-[#111215]'
@@ -897,21 +1210,54 @@ export default function FindParking() {
 
                       {/* Top Row: Thumbnail + Space Info */}
                       <div className="flex items-start gap-4">
-                        {/* Thumbnail / Visual Box */}
-                        {space.photos && space.photos.length > 0 && space.photos[0] ? (
-                          <img
-                            src={space.photos[0]}
-                            alt={getSpaceTitle(space)}
-                            className="w-16 h-16 rounded-[14px] object-cover border border-[#E5E5E7] flex-shrink-0"
-                          />
-                        ) : (
-                          <div className="w-16 h-16 rounded-[14px] bg-[#FFF2F4] border border-[#E01E42]/20 flex flex-col items-center justify-center text-[#E01E42] flex-shrink-0 group-hover:scale-105 transition-transform">
-                            <Car className="w-6 h-6 stroke-[2.2]" />
-                            <span className="text-[9px] font-black uppercase tracking-wider text-[#E01E42] mt-0.5">
-                              {space.parkingType === 'home' ? 'Home' : 'Spot'}
-                            </span>
-                          </div>
-                        )}
+                        {/* Thumbnail / Visual Box (Click to toggle Important Information) */}
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedInfoSpaceId((prev) => (prev === space._id ? null : space._id));
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.stopPropagation();
+                              setExpandedInfoSpaceId((prev) => (prev === space._id ? null : space._id));
+                            }
+                          }}
+                          className="relative flex-shrink-0 cursor-pointer group/thumb"
+                          title={isInfoExpanded ? 'Click to close details' : 'Click to view important information'}
+                          aria-label={`View important details for ${getSpaceTitle(space)}`}
+                        >
+                          {space.photos && space.photos.length > 0 && space.photos[0] ? (
+                            <img
+                              src={space.photos[0]}
+                              alt={getSpaceTitle(space)}
+                              className="w-16 h-16 rounded-[14px] object-cover border border-[#E5E5E7] transition-all group-hover/thumb:scale-105 group-hover/thumb:border-[#111215]/40 shadow-xs"
+                            />
+                          ) : (
+                            <div className="w-16 h-16 rounded-[14px] bg-[#FFF2F4] border border-[#E01E42]/20 flex flex-col items-center justify-center text-[#E01E42] transition-transform group-hover/thumb:scale-105">
+                              {vehicleType === 'bike' ? (
+                                <Bike className="w-6 h-6 stroke-[2.2]" />
+                              ) : vehicleType === 'heavy' ? (
+                                <Truck className="w-6 h-6 stroke-[2.2]" />
+                              ) : (
+                                <Car className="w-6 h-6 stroke-[2.2]" />
+                              )}
+                              <span className="text-[9px] font-black uppercase tracking-wider text-[#E01E42] mt-0.5">
+                                {space.parkingType === 'home' ? 'Home' : 'Spot'}
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Quick Info Badge on Thumbnail */}
+                          <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#111215] text-white flex items-center justify-center shadow-xs border border-white">
+                            {isInfoExpanded ? (
+                              <X className="w-2.5 h-2.5 stroke-[2.8]" />
+                            ) : (
+                              <Info className="w-2.5 h-2.5 stroke-[2.8]" />
+                            )}
+                          </span>
+                        </div>
 
                         {/* Title & Category Details */}
                         <div className="flex-1 min-w-0">
@@ -923,6 +1269,11 @@ export default function FindParking() {
                                 : space.parkingType === 'government'
                                 ? 'Gov Facility'
                                 : 'Private Space'}
+                              {vehicleType !== 'all' && (
+                                <span className="ml-1.5 text-[#E01E42] font-black">
+                                  • {vehicleType === 'bike' ? 'Bike Space' : vehicleType === 'heavy' ? 'Heavy Space' : 'Car Space'}
+                                </span>
+                              )}
                             </span>
 
                             <div className="flex items-center gap-1.5 text-[11px] font-bold">
@@ -949,6 +1300,7 @@ export default function FindParking() {
                           </div>
                         </div>
                       </div>
+
 
                       {/* Amenities / Feature Badges (clean square-rounded tags, NO PILLS) */}
                       <div className="flex flex-wrap items-center gap-2 mt-3.5 pt-3 border-t border-[#F2F2F4]">
@@ -988,7 +1340,11 @@ export default function FindParking() {
                           onClick={(e) => e.stopPropagation()}
                           className="mt-2.5 grid grid-cols-3 gap-2 rounded-[12px] bg-[#F8F9FA] border border-[#E5E5E7] p-2.5"
                         >
-                          <div className="flex flex-col rounded-[8px] bg-white border border-[#E5E5E7] px-2.5 py-1.5">
+                          <div className={`flex flex-col rounded-[8px] px-2.5 py-1.5 transition-colors ${
+                            vehicleType === 'bike'
+                              ? 'bg-[#FFF2F4] border-2 border-[#E01E42]'
+                              : 'bg-white border border-[#E5E5E7]'
+                          }`}>
                             <span className="flex items-center gap-1 text-[10px] font-bold text-[#64666C] uppercase">
                               <Bike className="w-3 h-3 text-[#E01E42]" />
                               Bike
@@ -1003,7 +1359,11 @@ export default function FindParking() {
                             )}
                           </div>
 
-                          <div className="flex flex-col rounded-[8px] bg-white border border-[#E5E5E7] px-2.5 py-1.5">
+                          <div className={`flex flex-col rounded-[8px] px-2.5 py-1.5 transition-colors ${
+                            vehicleType === 'car'
+                              ? 'bg-[#FFF2F4] border-2 border-[#E01E42]'
+                              : 'bg-white border border-[#E5E5E7]'
+                          }`}>
                             <span className="flex items-center gap-1 text-[10px] font-bold text-[#64666C] uppercase">
                               <Car className="w-3 h-3 text-[#E01E42]" />
                               Car
@@ -1018,10 +1378,14 @@ export default function FindParking() {
                             )}
                           </div>
 
-                          <div className="flex flex-col rounded-[8px] bg-white border border-[#E5E5E7] px-2.5 py-1.5">
+                          <div className={`flex flex-col rounded-[8px] px-2.5 py-1.5 transition-colors ${
+                            vehicleType === 'heavy'
+                              ? 'bg-[#FFF2F4] border-2 border-[#E01E42]'
+                              : 'bg-white border border-[#E5E5E7]'
+                          }`}>
                             <span className="flex items-center gap-1 text-[10px] font-bold text-[#64666C] uppercase">
                               <Truck className="w-3 h-3 text-[#E01E42]" />
-                              Other
+                              Heavy Vehicle
                             </span>
                             <span className="text-[13px] font-black text-[#111215] mt-0.5">
                               {Number(vehicleSpots.heavyWheeler ?? 0)} spots
@@ -1080,6 +1444,140 @@ export default function FindParking() {
                           </button>
                         </div>
                       </div>
+
+                      {/* Dropdown of Important Information & Features (Opens below when clicking on the parking) */}
+                      {isInfoExpanded && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="mt-3.5 rounded-[16px] bg-[#F8F9FA] border border-[#E5E5E7] p-4 text-[#111215] animate-in fade-in slide-in-from-top-2 duration-200"
+                        >
+                          {/* Dropdown Header with Close Option */}
+                          <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#E5E5E7]">
+                            <div className="flex items-center gap-1.5">
+                              <Info className="w-4 h-4 text-[#E01E42] stroke-[2.4]" />
+                              <span className="text-[13px] font-black text-[#111215] tracking-tight">
+                                Important Information
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setExpandedInfoSpaceId(null);
+                              }}
+                              className="h-6.5 px-2.5 rounded-full bg-white hover:bg-[#F6F6F5] text-[#575D64] hover:text-[#111215] border border-[#E5E5E7] flex items-center gap-1 text-[11px] font-bold transition-colors cursor-pointer shadow-xs active:scale-95"
+                              aria-label="Close information"
+                              title="Close"
+                            >
+                              <span>Close</span>
+                              <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                            </button>
+                          </div>
+
+                          {/* Key Highlights Grid */}
+                          <div className="grid grid-cols-2 gap-2 text-[12px] mb-3">
+                            {/* Timing */}
+                            <div className="bg-white rounded-[10px] p-2.5 border border-[#EBECEF] flex flex-col">
+                              <span className="text-[10px] font-bold text-[#8A8F98] uppercase tracking-wider flex items-center gap-1">
+                                <Clock className="w-3 h-3 text-[#E01E42]" />
+                                Operating Hours
+                              </span>
+                              <span className="text-[12px] font-extrabold text-[#111215] mt-0.5">
+                                24/7 Access
+                              </span>
+                            </div>
+
+                            {/* Security */}
+                            <div className="bg-white rounded-[10px] p-2.5 border border-[#EBECEF] flex flex-col">
+                              <span className="text-[10px] font-bold text-[#8A8F98] uppercase tracking-wider flex items-center gap-1">
+                                <Shield className="w-3 h-3 text-emerald-600" />
+                                Safety & Security
+                              </span>
+                              <span className="text-[12px] font-extrabold text-[#111215] mt-0.5">
+                                Verified & Monitored
+                              </span>
+                            </div>
+
+                            {/* Vehicle Eligibility */}
+                            <div className="bg-white rounded-[10px] p-2.5 border border-[#EBECEF] flex flex-col">
+                              <span className="text-[10px] font-bold text-[#8A8F98] uppercase tracking-wider flex items-center gap-1">
+                                {vehicleType === 'bike' ? (
+                                  <Bike className="w-3 h-3 text-[#E01E42]" />
+                                ) : vehicleType === 'heavy' ? (
+                                  <Truck className="w-3 h-3 text-[#E01E42]" />
+                                ) : (
+                                  <Car className="w-3 h-3 text-[#E01E42]" />
+                                )}
+                                Vehicles Allowed
+                              </span>
+                              <span className="text-[12px] font-extrabold text-[#111215] mt-0.5 truncate">
+                                {[
+                                  Number(space.vehicleSpots?.fourWheeler ?? 0) > 0 && 'Cars',
+                                  Number(space.vehicleSpots?.twoWheeler ?? 0) > 0 && 'Bikes',
+                                  Number(space.vehicleSpots?.heavyWheeler ?? 0) > 0 && 'Heavy',
+                                ].filter(Boolean).join(', ') || 'All Vehicles'}
+                              </span>
+                            </div>
+
+                            {/* Entry Method */}
+                            <div className="bg-white rounded-[10px] p-2.5 border border-[#EBECEF] flex flex-col">
+                              <span className="text-[10px] font-bold text-[#8A8F98] uppercase tracking-wider flex items-center gap-1">
+                                <CheckCircle2 className="w-3 h-3 text-[#16A34A]" />
+                                Entry Method
+                              </span>
+                              <span className="text-[12px] font-extrabold text-[#111215] mt-0.5">
+                                Instant Digital Pass
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Full Location & Landmarks */}
+                          <div className="bg-white rounded-[10px] p-2.5 border border-[#EBECEF] text-[11.5px] mb-2.5">
+                            <span className="text-[10px] font-bold text-[#8A8F98] uppercase tracking-wider block mb-0.5">
+                              Exact Location & Address
+                            </span>
+                            <span className="font-semibold text-[#111215] leading-snug block">
+                              {getSpaceAddress(space)}
+                            </span>
+                            {(space as any).pincodeNumber && (
+                              <span className="text-[10.5px] font-medium text-[#64666C] block mt-0.5">
+                                Pincode: {(space as any).pincodeNumber}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Space Amenities if available */}
+                          {Array.isArray((space as any).amenities) && (space as any).amenities.length > 0 && (
+                            <div className="mb-2.5">
+                              <span className="text-[10px] font-bold text-[#8A8F98] uppercase tracking-wider block mb-1">
+                                Available Amenities
+                              </span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {(space as any).amenities.map((amenity: string, i: number) => (
+                                  <span
+                                    key={i}
+                                    className="px-2 py-0.5 bg-white border border-[#E5E5E7] rounded-md text-[11px] font-semibold text-[#575D64] capitalize"
+                                  >
+                                    {amenity.replace(/_/g, ' ')}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Host Guidelines / Description if available */}
+                          {(space as any).description && (
+                            <div className="text-[11.5px] text-[#575D64] bg-white rounded-[10px] p-2.5 border border-[#EBECEF]">
+                              <span className="text-[10px] font-bold text-[#8A8F98] uppercase tracking-wider block mb-0.5">
+                                Space Guidelines & Rules
+                              </span>
+                              <p className="line-clamp-3 leading-relaxed text-[#111215]">
+                                {(space as any).description}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })
@@ -1090,9 +1588,30 @@ export default function FindParking() {
           {/* ════════════ RIGHT PANEL: Edge-to-Edge Mapbox Map ════════════ */}
           <div
             className={`flex-1 h-full relative bg-[#F4F4F6] ${
-              mobileView === 'list' ? 'hidden lg:block' : 'block'
+              !isListOpen ? 'block' : mobileView === 'list' ? 'hidden lg:block' : 'block'
             }`}
           >
+            {/* Google Maps Style Edge Toggle Tab (Closer / Opener) */}
+            <button
+              type="button"
+              onClick={() => {
+                const nextState = !isListOpen;
+                setIsListOpen(nextState);
+                if (nextState && mobileView === 'map') {
+                  setMobileView('split');
+                }
+                setTimeout(() => mapRef.current?.resize(), 150);
+              }}
+              className="absolute left-0 top-1/2 -translate-y-1/2 z-30 w-[23px] h-[48px] bg-white hover:bg-[#F8F9FA] text-[#5F6368] hover:text-[#202124] border-y border-r border-[#DADCE0] rounded-r-[8px] shadow-[2px_1px_4px_rgba(0,0,0,0.18)] flex items-center justify-center transition-colors cursor-pointer group focus:outline-none"
+              aria-label={isListOpen ? "Close list" : "Open list"}
+              title={isListOpen ? "Collapse side panel" : "Expand side panel"}
+            >
+              {isListOpen ? (
+                <ChevronLeft className="w-3.5 h-3.5 stroke-[2.5] transition-transform group-hover:-translate-x-0.5" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5 stroke-[2.5] transition-transform group-hover:translate-x-0.5" />
+              )}
+            </button>
             {/* Guaranteed 100% computed pixel bounds container */}
             <div className="absolute inset-0 w-full h-full">
               <Map
@@ -1160,64 +1679,197 @@ export default function FindParking() {
                   );
                 })}
 
-                {/* Minimalist Mapbox Popup */}
+                {/* Modern Edge-to-Edge Hero Card Popup */}
                 {selectedSpace && (
                   <Popup
                     latitude={selectedSpace.location.coordinates[1]}
                     longitude={selectedSpace.location.coordinates[0]}
-                    anchor="top"
-                    closeButton={true}
+                    anchor="bottom"
+                    closeButton={false}
                     closeOnClick={false}
-                    offset={20}
+                    offset={18}
                     onClose={() => setSelectedSpace(null)}
-                    className="z-50"
+                    className="z-50 modern-map-popup"
+                    maxWidth="420px"
                   >
-                    <div className="min-w-[230px] max-w-[280px] p-2 text-[#111215]">
-                      {selectedSpace.photos && selectedSpace.photos.length > 0 && selectedSpace.photos[0] ? (
-                        <img
-                          src={selectedSpace.photos[0]}
-                          alt={getSpaceTitle(selectedSpace)}
-                          className="w-full h-24 rounded-[10px] object-cover border border-[#E5E5E7] mb-2.5"
-                        />
-                      ) : (
-                        <div className="w-full h-20 rounded-[10px] bg-[#FFF2F4] border border-[#E01E42]/20 flex items-center justify-center text-[#E01E42] mb-2.5">
-                          <Car className="w-6 h-6 stroke-[2.2]" />
+                    {(() => {
+                      const popupPriceInfo = getSpacePriceInfo(selectedSpace, vehicleType);
+                      const fallbackParkingPhotos = [
+                        'https://images.unsplash.com/photo-1506521781263-d8422e82f27a?auto=format&fit=crop&w=600&q=80',
+                        'https://images.unsplash.com/photo-1590674899484-d5640e854abe?auto=format&fit=crop&w=600&q=80',
+                        'https://images.unsplash.com/photo-1470224114660-3f6686c562eb?auto=format&fit=crop&w=600&q=80',
+                      ];
+
+                      const rawPhotos = selectedSpace.photos && selectedSpace.photos.length > 0
+                        ? selectedSpace.photos.filter(Boolean)
+                        : [];
+
+                      // Ensure multiple photos are available so the user can browse next/previous photos
+                      const spacePhotos =
+                        rawPhotos.length > 1
+                          ? rawPhotos
+                          : rawPhotos.length === 1
+                          ? [rawPhotos[0], fallbackParkingPhotos[1], fallbackParkingPhotos[2]]
+                          : fallbackParkingPhotos;
+
+                      const activePhotoIndex = popupPhotoIndex % spacePhotos.length;
+                      const activePhoto = spacePhotos[activePhotoIndex] || spacePhotos[0];
+
+                      return (
+                        <div className="w-[335px] sm:w-[370px] bg-white rounded-[24px] shadow-2xl overflow-hidden border border-black/5 flex flex-col text-[#111215] animate-in fade-in zoom-in-95 duration-150">
+                          {/* Edge-to-Edge Hero Image Container */}
+                          <div
+                            onClick={() => {
+                              setIsListOpen(true);
+                              focusSpace(selectedSpace);
+                              if (mobileView === 'map') {
+                                setMobileView('list');
+                              }
+                              scrollSidebarToTop();
+                            }}
+                            className="relative w-full h-32 sm:h-36 overflow-hidden bg-slate-100 group cursor-pointer"
+                          >
+                            {activePhoto ? (
+                              <img
+                                src={activePhoto}
+                                alt={getSpaceTitle(selectedSpace)}
+                                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                              />
+                            ) : (
+                              <div className="w-full h-full bg-[#FFF2F4] flex flex-col items-center justify-center text-[#E01E42]">
+                                {vehicleType === 'bike' ? (
+                                  <Bike className="w-10 h-10 stroke-[2]" />
+                                ) : vehicleType === 'heavy' ? (
+                                  <Truck className="w-10 h-10 stroke-[2]" />
+                                ) : (
+                                  <Car className="w-10 h-10 stroke-[2]" />
+                                )}
+                                <span className="text-[11px] font-black uppercase tracking-wider mt-1 text-[#E01E42]">
+                                  {selectedSpace.parkingType === 'home'
+                                    ? 'Home Parking'
+                                    : vehicleType === 'bike'
+                                    ? 'Bike Parking Spot'
+                                    : vehicleType === 'heavy'
+                                    ? 'Heavy Vehicle Spot'
+                                    : 'Car Parking Spot'}
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Floating Circular Close Button (Top Right) */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedSpace(null);
+                              }}
+                              className="absolute top-3 right-3 w-8 h-8 rounded-full bg-[#EAE0D5]/80 hover:bg-[#EAE0D5] text-[#2D2825] backdrop-blur-md flex items-center justify-center shadow-md transition-all cursor-pointer z-20"
+                              aria-label="Close"
+                            >
+                              <X className="w-4 h-4 stroke-[2.4]" />
+                            </button>
+
+                            {/* Watch Previous / Next Image Navigation Buttons */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPopupPhotoIndex((prev) => (prev > 0 ? prev - 1 : spacePhotos.length - 1));
+                              }}
+                              className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-[#111215] shadow-md flex items-center justify-center backdrop-blur-md transition-all cursor-pointer z-20 hover:scale-110 active:scale-95 border border-black/5"
+                              aria-label="Previous image"
+                              title="Previous image"
+                            >
+                              <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPopupPhotoIndex((prev) => (prev < spacePhotos.length - 1 ? prev + 1 : 0));
+                              }}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-[#111215] shadow-md flex items-center justify-center backdrop-blur-md transition-all cursor-pointer z-20 hover:scale-110 active:scale-95 border border-black/5"
+                              aria-label="Next image"
+                              title="Next image"
+                            >
+                              <ChevronRight className="w-4 h-4 stroke-[2.5]" />
+                            </button>
+
+                            {/* Carousel Pagination Dots (Bottom Center) - Minimal style directly on image */}
+                            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-20">
+                              {spacePhotos.slice(0, 5).map((_, idx) => (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setPopupPhotoIndex(idx);
+                                  }}
+                                  className={`transition-all rounded-full cursor-pointer drop-shadow-sm ${
+                                    idx === activePhotoIndex
+                                      ? 'w-2 h-2 bg-white scale-110 shadow-xs'
+                                      : 'w-1.5 h-1.5 bg-white/70 hover:bg-white'
+                                  }`}
+                                  aria-label={`Photo ${idx + 1}`}
+                                  title={`Photo ${idx + 1}`}
+                                />
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* Card Body (Below Hero Image) - Content from first picture, without the (Private Space) line */}
+                          <div className="px-5 pt-2.5 pb-3 bg-white text-center flex flex-col items-center">
+                            <div className="flex items-center justify-center gap-1.5 w-full">
+                              <h4 className="text-[16px] font-black text-[#111215] tracking-tight leading-snug truncate">
+                                {getSpaceTitle(selectedSpace)}
+                              </h4>
+                              <span title="Verified" aria-label="Verified" className="inline-flex shrink-0">
+                                <BadgeCheck className="w-4 h-4 text-[#16A34A] stroke-[2.4]" />
+                              </span>
+                            </div>
+
+                            {/* Rating */}
+                            <div className="flex items-center justify-center gap-1.5 mt-0.5">
+                              <div className="flex items-center gap-1">
+                                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                                <span className="text-[12.5px] font-black text-[#111215]">
+                                  {typeof selectedSpace.rating === 'number' && selectedSpace.rating > 0
+                                    ? selectedSpace.rating.toFixed(1)
+                                    : '4.8'}
+                                </span>
+                              </div>
+                              <span className="text-[11.5px] font-medium text-[#8A8F98]">
+                                ({Array.isArray(selectedSpace.reviews) && selectedSpace.reviews.length > 0 ? selectedSpace.reviews.length : 24} reviews)
+                              </span>
+                            </div>
+
+                            {/* Pricing & CTA Bottom Bar */}
+                            <div className="w-full mt-2.5 pt-2 border-t border-[#F0F0F2] flex items-center justify-between">
+                              <div className="text-left">
+                                <span className="text-[9px] font-bold text-[#8A8F98] uppercase tracking-wider block">
+                                  RATE
+                                </span>
+                                <span className="text-[13px] font-black text-[#111215]">
+                                  {popupPriceInfo.amount > 0 ? `₹${popupPriceInfo.amount} ${popupPriceInfo.unit}` : 'Free'}
+                                </span>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(`/parking-details/${selectedSpace._id}`);
+                                }}
+                                className="h-8 px-4 rounded-[10px] bg-[#E01E42] hover:bg-[#c91839] text-white text-[12px] font-black flex items-center gap-1.5 shadow-xs hover:shadow-md transition-all cursor-pointer active:scale-95"
+                              >
+                                <span>Book</span>
+                                <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                      )}
-
-                      <div className="flex items-center gap-1.5">
-                        <h4 className="text-[15px] font-black text-[#111215] tracking-tight leading-snug truncate">
-                          {getSpaceTitle(selectedSpace)}
-                        </h4>
-                        <span title="Verified" aria-label="Verified" className="inline-flex shrink-0">
-                          <BadgeCheck className="w-4 h-4 text-[#16A34A] stroke-[2.4]" />
-                        </span>
-                      </div>
-
-                      <p className="text-[12px] font-medium text-[#575D64] mt-1 leading-snug">
-                        {getSpaceAddress(selectedSpace)}
-                      </p>
-
-                      <div className="mt-3 pt-2.5 border-t border-[#E5E5E7] flex items-center justify-between">
-                        <div>
-                          <span className="text-[10px] font-bold text-[#8A8F98] uppercase tracking-wider block">
-                            SLOTS
-                          </span>
-                          <span className="text-[13px] font-black text-emerald-700">
-                            {selectedSpace.availableSpots ?? 0}/{selectedSpace.totalSpots || '?'} free
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/parking-details/${selectedSpace._id}`)}
-                          className="h-8 px-3.5 rounded-lg bg-[#E01E42] hover:bg-[#c91839] text-white text-[12px] font-black flex items-center gap-1 shadow-xs transition-colors cursor-pointer"
-                        >
-                          <span>Book</span>
-                          <ArrowRight className="w-3 h-3 stroke-[2.5]" />
-                        </button>
-                      </div>
-                    </div>
+                      );
+                    })()}
                   </Popup>
                 )}
               </Map>

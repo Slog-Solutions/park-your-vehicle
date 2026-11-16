@@ -930,7 +930,11 @@ export async function getParkingSpaceById({ id, query, protocol, host }) {
  * Get Parking Spaces owned by the authenticated user.
  */
 export async function getMyParkingSpaces({ user, query, protocol, host }) {
-  const { startTime, endTime, startDate, endDate, vehicleType } = query;
+  let { startTime, endTime, startDate, endDate, vehicleType } = query;
+  if (vehicleType === 'car') vehicleType = 'fourWheeler';
+  if (vehicleType === 'bike') vehicleType = 'twoWheeler';
+  if (vehicleType === 'heavy' || vehicleType === 'truck' || vehicleType === 'heavyVehicle') vehicleType = 'heavyWheeler';
+  if (vehicleType === 'all' || vehicleType === 'any') vehicleType = null;
 
   const parkingSpaces = await ParkingSpace.find({
     owner: user._id,

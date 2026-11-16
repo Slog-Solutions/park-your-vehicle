@@ -61,6 +61,42 @@ const mockSpaces = vi.hoisted(() => [
       },
     },
   },
+  {
+    _id: 'space-4',
+    title: 'New Web Parking',
+    name: 'New Web Parking',
+    status: 'submitted',
+    isOnline: true,
+    location: { coordinates: [77.5855, 12.9063] as [number, number] },
+    address: { street: 'JP Nagar, Bangalore', city: 'Bangalore' },
+    availableSpots: 100,
+    totalSpots: 100,
+    vehicleSpots: { twoWheeler: 20, fourWheeler: 60, heavyWheeler: 20 },
+    pricing: {
+      hourly: {
+        fourWheeler: { slabs: [{ fromHour: 0, toHour: 1, price: 40, type: 'fixed' }] },
+      },
+    },
+  },
+  {
+    _id: 'space-5',
+    title: 'Car Available Bike Full',
+    name: 'Car Available Bike Full',
+    status: 'submitted',
+    isOnline: true,
+    location: { coordinates: [78.0622, 30.3465] as [number, number] },
+    address: { street: 'Paltan Bazaar, Dehradun', city: 'Dehradun' },
+    availableSpots: 10,
+    totalSpots: 30,
+    vehicleSpots: { twoWheeler: 20, fourWheeler: 10, heavyWheeler: 0 },
+    availableVehicleSpots: { twoWheeler: 0, fourWheeler: 10, heavyWheeler: 0 },
+    pricing: {
+      hourly: {
+        fourWheeler: { slabs: [{ fromHour: 0, toHour: 1, price: 50, type: 'fixed' }] },
+        twoWheeler: { slabs: [{ fromHour: 0, toHour: 1, price: 20, type: 'fixed' }] },
+      },
+    },
+  },
 ]);
 
 vi.mock('../components/SEO', () => ({
@@ -190,22 +226,28 @@ describe('FindParking Pricing & Total Spots Breakdown', () => {
       expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
     });
 
-    // Default is Car -> Car Only Plaza shown, Bike Only Stand hidden
+    // Default is Car -> Car Only Plaza & Car Available Bike Full shown, Bike Only Stand hidden
     expect(screen.getByText('Car Only Plaza')).toBeInTheDocument();
+    expect(screen.getByText('Car Available Bike Full')).toBeInTheDocument();
     expect(screen.queryByText('Bike Only Stand')).not.toBeInTheDocument();
+    expect(screen.getByText('85 spots free')).toBeInTheDocument();
 
-    // Switch to Bike -> Bike Only Stand shown, Car Only Plaza hidden
+    // Switch to Bike -> Bike Only Stand shown, Car Only Plaza & Car Available Bike Full hidden (since bike avail = 0)
     await userEvent.click(screen.getByRole('button', { name: /^bike$/i }));
     expect(screen.getByText('Bike Only Stand')).toBeInTheDocument();
     expect(screen.queryByText('Car Only Plaza')).not.toBeInTheDocument();
+    expect(screen.queryByText('Car Available Bike Full')).not.toBeInTheDocument();
+    expect(screen.getByText('55 spots free')).toBeInTheDocument();
 
     // Switch back to Car -> Car Only Plaza shown, Bike Only Stand hidden
     await userEvent.click(screen.getByRole('button', { name: /^car$/i }));
     expect(screen.getByText('Car Only Plaza')).toBeInTheDocument();
+    expect(screen.getByText('Car Available Bike Full')).toBeInTheDocument();
     expect(screen.queryByText('Bike Only Stand')).not.toBeInTheDocument();
+    expect(screen.getByText('85 spots free')).toBeInTheDocument();
   });
 
-  it('shows parking photo and verified logo only (no "Verified Space" text) in map popup', async () => {
+  it('shows map popup content from reference picture 1 with (Private Space) line removed', async () => {
     render(
       <MemoryRouter>
         <FindParking />
@@ -216,9 +258,264 @@ describe('FindParking Pricing & Total Spots Breakdown', () => {
       expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
     });
 
-    expect(screen.queryByText(/verified space/i)).not.toBeInTheDocument();
+    // Verified badge icon and rating are present
     expect(screen.getByLabelText('Verified')).toBeInTheDocument();
+    expect(screen.getByText('4.8')).toBeInTheDocument();
+    expect(screen.getByText(/24 reviews/i)).toBeInTheDocument();
+
+    // The line "Private Space • spots free" is removed from the map popup
+    expect(screen.queryByText(/Private Space •/i)).not.toBeInTheDocument();
+
+    // RATE and Book button are present
+    expect(screen.getByText('RATE')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /book/i }).length).toBeGreaterThan(0);
+
     const images = screen.getAllByAltText('Aakash Parking') as HTMLImageElement[];
     expect(images.some((img) => img.src.includes('aakash-parking.jpg'))).toBe(true);
+
+    const nextBtn = screen.getByLabelText('Next image');
+    expect(nextBtn).toBeInTheDocument();
+    await userEvent.click(nextBtn);
+  });
+
+  it('shows Bengaluru parking spaces and excludes Dehradun parking spaces when searching Bengaluru', async () => {
+    const { searchLocation } = await import('../utils/geocoding');
+    (searchLocation as any).mockResolvedValueOnce([
+      {
+        placeName: 'Bengaluru, Karnataka, India',
+        latitude: 12.9716,
+        longitude: 77.5946,
+      },
+    ]);
+
+    render(
+      <MemoryRouter>
+        <FindParking />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
+    });
+
+    const searchBox = screen.getByPlaceholderText(/search destination, area or city/i) as HTMLInputElement;
+    const searchBtn = screen.getByRole('button', { name: /^search$/i });
+
+    await userEvent.clear(searchBox);
+    await userEvent.type(searchBox, 'Bengaluru');
+    await userEvent.click(searchBtn);
+
+    await waitFor(() => {
+      // Should show the Bengaluru parking space
+      expect(screen.getAllByText('New Web Parking').length).toBeGreaterThan(0);
+      // Should NOT show Dehradun spaces
+      expect(screen.queryByText('Aakash Parking')).not.toBeInTheDocument();
+      expect(screen.queryByText('Car Only Plaza')).not.toBeInTheDocument();
+    });
+  });
+
+  it('displays the clicked parking spot at the very top of the side parking options list', async () => {
+    render(
+      <MemoryRouter>
+        <FindParking />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
+    });
+
+    const carPlazaCards = screen.getAllByText('Car Only Plaza');
+    await userEvent.click(carPlazaCards[0]);
+
+    await waitFor(() => {
+      const cardTitles = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
+      expect(cardTitles[0]).toBe('Car Only Plaza');
+    });
+  });
+
+  it('opens a dropdown of important information when clicking the parking space picture and allows closing it', async () => {
+    render(
+      <MemoryRouter>
+        <FindParking />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
+    });
+
+    // Initially, the Important Information dropdown is not open
+    expect(screen.queryByText('Important Information')).not.toBeInTheDocument();
+
+    // Click the thumbnail picture button for Aakash Parking
+    const thumbBtn = screen.getByRole('button', { name: /view important details for aakash parking/i });
+    await userEvent.click(thumbBtn);
+
+    // Now Important Information dropdown is open
+    expect(screen.getByText('Important Information')).toBeInTheDocument();
+    expect(screen.getByText('Operating Hours')).toBeInTheDocument();
+    expect(screen.getByText('24/7 Access')).toBeInTheDocument();
+
+    // Click the Close button inside the dropdown
+    const closeBtn = screen.getByRole('button', { name: /close information/i });
+    await userEvent.click(closeBtn);
+
+    // Dropdown is closed
+    expect(screen.queryByText('Important Information')).not.toBeInTheDocument();
+  });
+
+  it('allows closing and opening the sidebar parking list', async () => {
+    render(
+      <MemoryRouter>
+        <FindParking />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
+    });
+
+    // Close button should be present in the sidebar header
+    const closeListBtn = screen.getByRole('button', { name: /close list/i });
+    expect(closeListBtn).toBeInTheDocument();
+
+    // Click Close to collapse the sidebar list
+    await userEvent.click(closeListBtn);
+
+    // Open List button appears
+    const openListBtn = screen.getByRole('button', { name: /open list/i });
+    expect(openListBtn).toBeInTheDocument();
+
+    // Click Open List to expand the sidebar list again
+    await userEvent.click(openListBtn);
+
+    // Sidebar list is back and Close button is visible again
+    expect(screen.getByRole('button', { name: /close list/i })).toBeInTheDocument();
+  });
+
+  it('opens important information dropdown below when clicking on a parking card and closes it via Close button', async () => {
+    render(
+      <MemoryRouter>
+        <FindParking />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
+    });
+
+    const titleEl = screen.getAllByText('Aakash Parking')[0];
+    await userEvent.click(titleEl);
+
+    expect(screen.getByText(/important information/i)).toBeInTheDocument();
+    expect(screen.getByText('Operating Hours')).toBeInTheDocument();
+    expect(screen.getByText('24/7 Access')).toBeInTheDocument();
+    expect(screen.getByText('Safety & Security')).toBeInTheDocument();
+
+    const closeBtn = screen.getByRole('button', { name: /close information/i });
+    await userEvent.click(closeBtn);
+
+    expect(screen.queryByText(/important information/i)).not.toBeInTheDocument();
+  });
+
+  it('immediately updates pricing and availability everywhere across list, markers, and popup when switching between Car and Bike', async () => {
+    render(
+      <MemoryRouter>
+        <FindParking />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
+    });
+
+    // 1. CAR MODE (default):
+    // Car available spots: 85 free spots
+    expect(screen.getByText('85 spots free')).toBeInTheDocument();
+    // Car hourly rate: ₹50 / hour
+    expect(screen.getByText('₹50 / hour')).toBeInTheDocument();
+    // Popup RATE shows ₹50 / hour
+    const rateEl = screen.getByText('RATE').nextElementSibling;
+    expect(rateEl?.textContent).toContain('₹50 / hour');
+
+    // Car-only plaza is visible, Bike-only stand is filtered out
+    expect(screen.getByText('Car Only Plaza')).toBeInTheDocument();
+    expect(screen.queryByText('Bike Only Stand')).not.toBeInTheDocument();
+
+    // 2. SWITCH TO BIKE:
+    const bikeBtn = screen.getByRole('button', { name: /^bike$/i });
+    await userEvent.click(bikeBtn);
+
+    // Bike available spots: 55 free spots immediately
+    expect(screen.getByText('55 spots free')).toBeInTheDocument();
+    // Bike hourly rate: ₹20 / hour immediately
+    expect(screen.getByText('₹20 / hour')).toBeInTheDocument();
+    // Popup RATE immediately updates to ₹20 / hour
+    expect(rateEl?.textContent).toContain('₹20 / hour');
+
+    // Bike-only stand is now visible, Car-only plaza is filtered out
+    expect(screen.getByText('Bike Only Stand')).toBeInTheDocument();
+    expect(screen.queryByText('Car Only Plaza')).not.toBeInTheDocument();
+
+    // 3. SWITCH BACK TO CAR:
+    const carBtn = screen.getByRole('button', { name: /^car$/i });
+    await userEvent.click(carBtn);
+
+    // Instantly back to car data
+    expect(screen.getByText('85 spots free')).toBeInTheDocument();
+    expect(screen.getByText('₹50 / hour')).toBeInTheDocument();
+    expect(rateEl?.textContent).toContain('₹50 / hour');
+    expect(screen.getByText('Car Only Plaza')).toBeInTheDocument();
+    expect(screen.queryByText('Bike Only Stand')).not.toBeInTheDocument();
+  });
+
+  it('supports selecting All, Car, Bike, or Heavy vehicle with vehicle-specific pricing, spots, and filtering', async () => {
+    render(
+      <MemoryRouter>
+        <FindParking />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
+    });
+
+    // 1. ALL option:
+    const allBtn = screen.getByRole('button', { name: /^all$/i });
+    await userEvent.click(allBtn);
+
+    // Shows all parkings (Car-only plaza, Bike-only stand, and Aakash parking)
+    expect(screen.getByText('Car Only Plaza')).toBeInTheDocument();
+    expect(screen.getByText('Bike Only Stand')).toBeInTheDocument();
+    expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
+
+    // 2. HEAVY option:
+    const heavyBtn = screen.getByRole('button', { name: /^heavy$/i });
+    await userEvent.click(heavyBtn);
+
+    // Aakash Parking has 20 heavy spots and ₹80 slab pricing
+    expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
+    expect(screen.getByText('20 spots free')).toBeInTheDocument();
+    expect(screen.getByText('₹80 / hour')).toBeInTheDocument();
+    // Car Only Plaza and Bike Only Stand have 0 heavy spots -> filtered out
+    expect(screen.queryByText('Car Only Plaza')).not.toBeInTheDocument();
+    expect(screen.queryByText('Bike Only Stand')).not.toBeInTheDocument();
+
+    // 3. BIKE option:
+    const bikeBtn = screen.getByRole('button', { name: /^bike$/i });
+    await userEvent.click(bikeBtn);
+    expect(screen.getByText('Bike Only Stand')).toBeInTheDocument();
+    expect(screen.getByText('55 spots free')).toBeInTheDocument();
+    expect(screen.getByText('₹20 / hour')).toBeInTheDocument();
+    expect(screen.queryByText('Car Only Plaza')).not.toBeInTheDocument();
+
+    // 4. CAR option:
+    const carBtn = screen.getByRole('button', { name: /^car$/i });
+    await userEvent.click(carBtn);
+    expect(screen.getByText('Car Only Plaza')).toBeInTheDocument();
+    expect(screen.getByText('85 spots free')).toBeInTheDocument();
+    expect(screen.getByText('₹50 / hour')).toBeInTheDocument();
+    expect(screen.queryByText('Bike Only Stand')).not.toBeInTheDocument();
   });
 });

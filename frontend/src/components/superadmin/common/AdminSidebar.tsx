@@ -206,8 +206,8 @@ export default function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarPr
         <div className="flex items-center gap-2.5 text-xs text-gray-500 dark:text-slate-400">
           <MdOutlineSecurity className="text-red-600 dark:text-red-400 text-base shrink-0" />
           <div className="min-w-0">
-            <p className="font-bold text-gray-800 dark:text-slate-200 truncate">Slog Security Guard</p>
-            <p className="text-[10px] text-gray-500 dark:text-slate-400 truncate">RBAC • Seller Console</p>
+            <p className="font-bold text-gray-800 dark:text-slate-200 truncate">Super Admin</p>
+            <p className="text-[10px] text-gray-500 dark:text-slate-400 truncate">RBAC • Super Admin Console</p>
           </div>
         </div>
       </div>

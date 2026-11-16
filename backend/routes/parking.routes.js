@@ -33,6 +33,7 @@ import {
   updateParkingSpace,
   deleteParkingSpace,
   getParkingSpaces,
+  getParkingSpacesByVehicle,
   getParkingSpaceById,
   getMyParkingSpaces,
   getParkingSpaceAvailability,
@@ -74,6 +75,7 @@ router.put('/:id', protect, blockCustomerCare, upload.array('photos', 10), updat
 router.patch('/:id', protect, blockCustomerCare, upload.array('photos', 10), updateParkingSpace);
 
 // Specific routes before parameterized ones
+router.get('/filter-by-vehicle', getParkingSpacesByVehicle);
 router.get('/my-spaces', protect, blockCustomerCare, getMyParkingSpaces);
 router.get('/:id/availability', protect, getParkingSpaceAvailability);
 router.get('/:id/insights', getParkingSpaceInsights);
