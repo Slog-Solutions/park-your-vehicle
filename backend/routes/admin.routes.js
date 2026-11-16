@@ -54,14 +54,6 @@ import {
   getRevenueConfigTargets,
   getFinancialAnalyticsAndSettlements,
   recordSellerSettlementPayout,
-  getCustomers,
-  createCustomer,
-  updateCustomer,
-  toggleCustomerStatus,
-  getCustomerCareUsers,
-  createCustomerCareUser,
-  updateCustomerCareUser,
-  toggleCustomerCareStatus,
 } from "../controllers/admin.controller.js";
 
 const router = express.Router();
@@ -90,18 +82,6 @@ router.post("/users/:id/request-disable", protect, adminOnly, requestDisableUser
 router.get("/fetch-suspicious-user", fetchSuspiciousUsers);
 router.post("/users/:id/approve-disable", protect, superAdminOnly, approveDisableUser);
 router.post("/users/:id/reject-disable", protect, superAdminOnly, rejectDisableUser);
-
-// === CUSTOMER CARE ROLE MANAGEMENT ===
-router.get("/customercare", protect, adminOnly, getCustomerCareUsers);
-router.post("/customercare", protect, adminOnly, createCustomerCareUser);
-router.put("/customercare/:id", protect, adminOnly, updateCustomerCareUser);
-router.patch("/customercare/:id/status", protect, adminOnly, toggleCustomerCareStatus);
-
-// Backwards compatibility aliases
-router.get("/customers", protect, adminOnly, getCustomers);
-router.post("/customers", protect, adminOnly, createCustomer);
-router.put("/customers/:id", protect, adminOnly, updateCustomer);
-router.patch("/customers/:id/status", protect, adminOnly, toggleCustomerStatus);
 
 // === CAPTAIN & ADMIN LISTINGS ===
 router.get("/fetch-captains", protect, superAdminOnly, fetchCaptains);

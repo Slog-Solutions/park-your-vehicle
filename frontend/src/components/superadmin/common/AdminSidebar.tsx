@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { 
+  MdDashboard, 
   MdPeople, 
   MdLocalParking, 
   MdConfirmationNumber, 
@@ -43,12 +44,20 @@ export interface NavSection {
 
 const SIDEBAR_SECTIONS: NavSection[] = [
   {
+    title: "Dashboard",
+    icon: <MdDashboard className="text-lg" />,
+    defaultOpen: true,
+    items: [
+      { id: "dashboard", label: "Executive Analytics", icon: <MdDashboard /> },
+    ],
+  },
+  {
     title: "Payment Management",
     icon: <MdPayment className="text-lg text-emerald-600" />,
     defaultOpen: true,
     items: [
-      { id: "paymendetail", label: "Payment Operations", icon: <MdPayment />, badge: "PRIMARY", badgeColor: "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300", isPriority: true },
-      { id: "payment_revenue_hub", label: "Revenue & Settlement Hub", icon: <MdOutlineRule />, badge: "NEW", badgeColor: "bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300", isPriority: true},
+      { id: "paymendetail", label: "Payment Operations", icon: <MdPayment />, badge: "PRIMARY", badgeColor: "bg-emerald-100 text-emerald-800", isPriority: true, subheading: "Transactions & Ledger" },
+      { id: "payment_revenue_hub", label: "Revenue & Settlement Hub", icon: <MdOutlineRule />, badge: "NEW", badgeColor: "bg-purple-100 text-purple-800", isPriority: true},
       { id: "statepricing", label: "State Pricing Rules", icon: <MdOutlineAttachMoney />,  },
       { id: "sellervendorreport", label: "Seller & Vendor Reports", icon: <MdOutlineAttachMoney />,  },
     ],
@@ -59,7 +68,6 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     defaultOpen: true,
     items: [
       { id: "users", label: "All Users & KYC", icon: <MdPeople /> },
-      { id: "customercare", label: "Manage Customer Care", icon: <MdSupportAgent /> },
       { id: "admin", label: "Platform Admins", icon: <MdAdminPanelSettings /> },
       { id: "vehicletracker", label: "Vehicle Tracker", icon: <MdAdminPanelSettings /> },
     ],
@@ -70,7 +78,7 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     defaultOpen: true,
     items: [
       { id: "captains", label: "Verified Captains", icon: <MdSupervisorAccount /> },
-      { id: "makecaptain", label: "Make Captain", icon: <MdVerifiedUser />, badge: "NEW", badgeColor: "bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300" },
+      { id: "makecaptain", label: "Make Captain", icon: <MdVerifiedUser />, badge: "NEW", badgeColor: "bg-amber-100 text-amber-800" },
     ],
   },
   {
@@ -78,7 +86,7 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     icon: <MdSupportAgent className="text-lg" />,
     defaultOpen: true,
     items: [
-      { id: "tickets", label: "Support Tickets", icon: <MdSupportAgent />, badge: "ACTIVE", badgeColor: "bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-300" },
+      { id: "tickets", label: "Support Tickets", icon: <MdSupportAgent />, badge: "ACTIVE", badgeColor: "bg-blue-100 text-blue-800" },
     ],
   },
   {
@@ -125,7 +133,7 @@ export default function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarPr
   };
 
   return (
-    <aside className="w-64 min-h-screen bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 flex flex-col border-r border-gray-200 dark:border-slate-800 shrink-0 select-none shadow-sm transition-colors">
+    <aside className="w-64 min-h-screen bg-white text-gray-700 flex flex-col border-r border-gray-200 shrink-0 select-none shadow-sm">
       {/* Navigation Tree */}
       <div className="flex-1 overflow-y-auto py-3 px-2.5 space-y-1.5 custom-scrollbar">
         {SIDEBAR_SECTIONS.map((section) => {
@@ -139,17 +147,17 @@ export default function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarPr
                 type="button"
                 onClick={() => toggleSection(section.title)}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-colors ${
-                  hasActiveItem ? "text-[#E01E42] dark:text-red-400 font-bold" : "text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-100 hover:bg-gray-50 dark:hover:bg-slate-800/70"
+                  hasActiveItem ? "text-red-600 font-bold" : "text-gray-500 hover:text-gray-800 hover:bg-gray-50"
                 }`}
               >
                 <div className="flex items-center gap-2 truncate">
-                  <span className={hasActiveItem ? "text-[#E01E42] dark:text-red-400" : "text-gray-400 dark:text-slate-500"}>{section.icon}</span>
+                  <span className={hasActiveItem ? "text-red-600" : "text-gray-400"}>{section.icon}</span>
                   <span className="truncate">{section.title}</span>
                 </div>
                 {isOpen ? (
-                  <MdExpandLess className="text-gray-400 dark:text-slate-500 text-base shrink-0" />
+                  <MdExpandLess className="text-gray-400 text-base shrink-0" />
                 ) : (
-                  <MdExpandMore className="text-gray-400 dark:text-slate-500 text-base shrink-0" />
+                  <MdExpandMore className="text-gray-400 text-base shrink-0" />
                 )}
               </button>
 
@@ -161,8 +169,8 @@ export default function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarPr
                     return (
                       <React.Fragment key={item.id}>
                         {item.subheading && (
-                          <div className="text-[10px] font-extrabold uppercase tracking-widest text-[#E01E42] dark:text-red-400 px-2.5 pt-2 pb-1 flex items-center gap-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#E01E42] dark:bg-red-400 inline-block"></span>
+                          <div className="text-[10px] font-extrabold uppercase tracking-widest text-red-600 px-2.5 pt-2 pb-1 flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-red-600 inline-block"></span>
                             <span className="truncate">{item.subheading}</span>
                           </div>
                         )}
@@ -171,12 +179,12 @@ export default function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarPr
                           onClick={() => setActiveTab(item.id)}
                           className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-all duration-150 ${
                             isActive
-                              ? "bg-[#E01E42] text-white shadow-md shadow-[#E01E42]/20 font-bold"
-                              : "text-gray-600 dark:text-slate-300 hover:bg-[#E01E42]/5 dark:hover:bg-slate-800/80 hover:text-[#E01E42] dark:hover:text-white"
+                              ? "bg-red-600 text-white shadow-md shadow-red-600/20 font-bold"
+                              : "text-gray-600 hover:bg-red-50/70 hover:text-red-700"
                           }`}
                         >
                           <div className="flex items-center gap-2 truncate">
-                            <span className={`text-base shrink-0 ${isActive ? "text-white" : "text-gray-400 dark:text-slate-500"}`}>
+                            <span className={`text-base shrink-0 ${isActive ? "text-white" : "text-gray-400"}`}>
                               {item.icon}
                             </span>
                             <span className="truncate">{item.label}</span>
@@ -184,7 +192,7 @@ export default function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarPr
                           {item.badge && (
                             <span
                               className={`ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0 ${
-                                isActive ? "bg-white/20 text-white" : item.badgeColor || "bg-gray-200 dark:bg-slate-800 text-gray-700 dark:text-slate-300"
+                                isActive ? "bg-white/20 text-white" : item.badgeColor || "bg-gray-200 text-gray-700"
                               }`}
                             >
                               {item.badge}
@@ -202,12 +210,12 @@ export default function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarPr
       </div>
 
       {/* Security Footer */}
-      <div className="px-4 py-3.5 border-t border-gray-200 dark:border-slate-800 bg-gray-50/80 dark:bg-slate-900/90">
-        <div className="flex items-center gap-2.5 text-xs text-gray-500 dark:text-slate-400">
-          <MdOutlineSecurity className="text-red-600 dark:text-red-400 text-base shrink-0" />
+      <div className="px-4 py-3.5 border-t border-gray-200 bg-gray-50/80">
+        <div className="flex items-center gap-2.5 text-xs text-gray-500">
+          <MdOutlineSecurity className="text-red-600 text-base shrink-0" />
           <div className="min-w-0">
-            <p className="font-bold text-gray-800 dark:text-slate-200 truncate">Super Admin</p>
-            <p className="text-[10px] text-gray-500 dark:text-slate-400 truncate">RBAC • Super Admin Console</p>
+            <p className="font-bold text-gray-800 truncate">Slog Security Guard</p>
+            <p className="text-[10px] text-gray-500 truncate">RBAC • Seller Console</p>
           </div>
         </div>
       </div>

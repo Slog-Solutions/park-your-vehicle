@@ -271,12 +271,7 @@ export default function RefundsReconcilerPanel({
 
       const res = await api.get(`/payment/admin/refunds-reconciler?${params.toString()}`);
       const payload: any = res.data || {};
-      if (payload.summary) {
-        setSummary((prev) => ({
-          ...prev,
-          ...payload.summary,
-        }));
-      }
+      if (payload.summary) setSummary(payload.summary);
       setRefunds(payload.refunds || []);
       if (payload.refundPagination) setRefundPagination(payload.refundPagination);
       if (payload.reconciler) {
@@ -823,8 +818,8 @@ export default function RefundsReconcilerPanel({
       <KPIGrid cols={4}>
         <StatsCard
           title="Total Refunded"
-          value={`₹${(summary.totalRefundAmount ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-          subValue={`${summary.totalRefundCases ?? 0} refund case(s)`}
+          value={`₹${summary.totalRefundAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          subValue={`${summary.totalRefundCases} refund case(s)`}
           icon={<MdOutlineAssignmentReturn />}
           color="red"
           onClick={() => setViewMode("audit")}
@@ -832,15 +827,15 @@ export default function RefundsReconcilerPanel({
         />
         <StatsCard
           title="Refund Pipeline Status"
-          value={`${summary.processedCount ?? 0} Processed`}
-          subValue={`${summary.pendingCount ?? 0} pending · ${summary.failedCount ?? 0} failed`}
+          value={`${summary.processedCount} Processed`}
+          subValue={`${summary.pendingCount} pending · ${summary.failedCount} failed`}
           icon={<MdCheckCircle />}
           color="emerald"
         />
         <StatsCard
           title="Reconciler Auto-Refunds"
-          value={`₹${(summary.reconcilerAmount ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-          subValue={`${summary.reconcilerCount ?? 0} auto-refund(s)${summary.deletedOrphanCount ? ` (${summary.deletedOrphanCount} orphan)` : ""}`}
+          value={`₹${summary.reconcilerAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          subValue={`${summary.reconcilerCount} auto-refund(s)${summary.deletedOrphanCount ? ` (${summary.deletedOrphanCount} orphan)` : ""}`}
           icon={<MdAutorenew />}
           color="indigo"
           onClick={() => {
@@ -851,8 +846,8 @@ export default function RefundsReconcilerPanel({
         />
         <StatsCard
           title="Reconciler Activity Feed"
-          value={`${outcomeCounts?.all ?? 0} Events`}
-          subValue={`${outcomeCounts?.rescued ?? 0} rescued · ${outcomeCounts?.skipped ?? 0} skipped · ${outcomeCounts?.failed ?? 0} errors`}
+          value={`${outcomeCounts.all} Events`}
+          subValue={`${outcomeCounts.rescued} rescued · ${outcomeCounts.skipped} skipped · ${outcomeCounts.failed} errors`}
           icon={<MdOutlineHistory />}
           color="amber"
           onClick={() => setViewMode("reconciler")}

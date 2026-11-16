@@ -6,10 +6,9 @@ import api from '../utils/api';
 import { identifyUser, resetUser } from '../analytics/identify';
 
 interface AuthContextType extends AuthState {
-  login: (email: string, password: string) => Promise<any>;
+  login: (email: string, password: string) => Promise<void>;
   operatorLogin: (username: string, password: string) => Promise<any>;
   applyOperatorToken: (token: string) => Promise<void>;
-  applySession: (token: string, user?: any) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<{ user?: User }>;
   logout: () => void;
   googleLogin: (credential: string) => Promise<void>;
@@ -214,16 +213,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'LOGIN_SUCCESS', payload: user });
   };
 
-  // Apply an already-issued session token (e.g. after email verification).
-  const applySession = async (token: string, providedUser?: any) => {
-    localStorage.setItem('token', token);
-    const user = providedUser || ((await authService.getMe()) as any);
-    dispatch({ type: 'LOGIN_SUCCESS', payload: user });
-    identifyUser(user);
-    setGlobalUserForRN(user);
-    sendUserToRN(user);
-  };
-
   const register = async (name: string, email: string, password: string) => {
     try {
       const data = (await authService.register(name, email, password)) as { user?: any };
@@ -256,7 +245,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       identifyUser(data.user);
       setGlobalUserForRN(data.user);
       sendUserToRN(data.user);
-      return data.user;
     } catch (error: any) {
       console.warn('[WEB DEBUG] googleLogin failed:', error);
       const message = error.response?.data?.message || 'Google login failed';
@@ -337,10 +325,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   try {
-    // Best-effort server logout to clear refresh cookie and revoke tokenVersion
-    if (localStorage.getItem("token")) {
-      await api.post("/auth/logout").catch(() => {});
-    }
     // remove auth/session token
     localStorage.removeItem("token");
     resetUser();
@@ -406,7 +390,6 @@ const refreshUser = async () => {
         login,
         operatorLogin,
         applyOperatorToken,
-        applySession,
         register,
         logout,
         googleLogin,

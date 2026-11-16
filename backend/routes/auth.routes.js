@@ -53,7 +53,7 @@
 import express from 'express';
 import { body } from 'express-validator';
  // use your auth middleware
-import { acceptTerms, appleLogin, deleteAccount, getMyOnboarding, onBoarding, requestOnboardingUpdate, sendPhoneOtpLogin, updateProfile, updatePhoneNumber, verifyPhoneOtpLogin } from '../controllers/auth.controller.js';
+import { acceptTerms, appleLogin, deleteAccount, getMyOnboarding, onBoarding, requestOnboardingUpdate, sendPhoneOtpLogin, updateProfile, verifyPhoneOtpLogin } from '../controllers/auth.controller.js';
 import { sendPhoneOtp, verifyPhoneOtp } from '../controllers/auth.controller.js';
 import {
   register,
@@ -114,8 +114,7 @@ router.get('/verify-email/:token', verifyEmail);
 router.post('/resend-verification', resendVerification);
 router.patch('/online', protect, setOnlineStatus);
 router.patch('/me', protect, updateProfile);
-router.patch('/phone', protect, updatePhoneNumber);
-router.put('/phone', protect, updatePhoneNumber);
+router.patch('/me', protect, updateProfile);
 router.post('/send-phone-otp',protect,  sendPhoneOtp);
 router.post('/verify-phone-otp', protect, verifyPhoneOtp);
 // Phone OTP login routes (supports multiple common aliases)

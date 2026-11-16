@@ -1,5 +1,4 @@
 import React from "react";
-import { formatAiMarkdown } from "./common/MarkdownRenderer";
 
 export interface Message {
   sender: "user" | "bot";
@@ -7,35 +6,59 @@ export interface Message {
   timestamp?: Date;
 }
 
+/**
+ * sanitizeText - removes leading/trailing asterisks and common markdown bold markers like **.
+ * You can extend this to strip HTML tags or other unwanted characters.
+ */
+function sanitizeText(raw: string) {
+  if (!raw) return "";
+
+  let s = raw.trim();
+
+  // Remove leading/trailing groups of asterisks (e.g. "**Hello**" -> "Hello")
+  s = s.replace(/^\*+/, "").replace(/\*+$/, "");
+
+  // Remove any remaining double-asterisks used for bold in Markdown
+  s = s.replace(/\*\*/g, "");
+
+  // Collapse multiple spaces
+  s = s.replace(/\s{2,}/g, " ");
+
+  return s;
+}
+
 const formatTime = (date?: Date) =>
   date ? new Date(date).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }) : "";
 
 export default function ChatMessage({ msg }: { msg: Message }) {
   const isUser = msg.sender === "user";
+  const text = sanitizeText(msg.text);
 
   return (
-    <div className={`flex ${isUser ? "justify-end" : "justify-start"} animate-fadeIn w-full`}>
-      <div className={`flex flex-col ${isUser ? "items-end" : "items-start"} max-w-[85%] min-w-0`}>
+    <div className={`flex ${isUser ? "justify-end" : "justify-start"} animate-fadeIn`}>
+      <div className={`flex flex-col ${isUser ? "items-end" : "items-start"} max-w-[85%]`}>
         <div
-          className={`p-3.5 rounded-2xl shadow-sm text-sm leading-relaxed font-medium break-words [overflow-wrap:anywhere] ${
+          className={`p-3.5 rounded-2xl shadow-sm ${
             isUser
-              ? "bg-[#E01E42] text-white rounded-br-md shadow-xs shadow-[#E01E42]/25"
-              : "bg-white text-slate-800 rounded-tl-md border border-slate-100"
+              ? "bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-br-md"
+              : "bg-white text-gray-800 rounded-tl-md border border-gray-100"
           }`}
-          style={{
-            fontFamily: '"Noto Sans", ui-sans-serif, system-ui, sans-serif',
-            letterSpacing: "0.01em",
-            margin: 0,
-          }}
         >
-          {isUser ? msg.text : formatAiMarkdown(msg.text)}
+          <p
+            className="text-sm leading-relaxed font-medium"
+            style={{
+              fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+              letterSpacing: "0.01em",
+              whiteSpace: "pre-wrap",
+              margin: 0,
+            }}
+          >
+            {text}
+          </p>
         </div>
 
         {msg.timestamp && (
-          <span
-            className={`text-xs mt-1 ${isUser ? "text-slate-400" : "text-slate-400"}`}
-            style={{ fontFamily: '"Noto Sans", ui-sans-serif, system-ui, sans-serif' }}
-          >
+          <span className={`text-xs mt-1 ${isUser ? "text-gray-500" : "text-gray-400"}`}>
             {formatTime(msg.timestamp)}
           </span>
         )}
@@ -43,4 +66,3 @@ export default function ChatMessage({ msg }: { msg: Message }) {
     </div>
   );
 }
-

@@ -1,10 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
 import { useSupport } from "./context/SupportContext";
 import CreateTicket from "./ticket/CreateTicket";
 import ChatWindow from "./chat/ChatWindow";
 import { useAuth } from "../context/AuthContext";
-import { useRole } from "../context/RoleContext";
 import { supportSessionApi } from "./services/api";
 
 type View = "home" | "bot" | "create" | "chat" | "history";
@@ -88,30 +86,6 @@ function fmtDate(dt?: string) {
 const SupportWidget: React.FC = () => {
   const { isWidgetOpen, closeWidget, openTicket, tickets } = useSupport();
   const { isAuthenticated, user } = useAuth();
-  const { role } = useRole();
-  let location: any = null;
-  try {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    location = useLocation();
-  } catch {
-    /* ignore outside router */
-  }
-
-  const isSuperOrAdmin = Boolean((user as any)?.isSuperAdmin || (user as any)?.isAdmin);
-  const onCCRoute = Boolean(
-    location?.pathname?.startsWith("/ccdashboard") ||
-    location?.pathname?.startsWith("/customercaredashboard") ||
-    location?.pathname?.startsWith("/customer/dashboard")
-  );
-  const hasAgentRole = Boolean(
-    role === "customer_care" ||
-    role === "customercare" ||
-    (user as any)?.role === "customer_care" ||
-    (user as any)?.role === "customercare" ||
-    (!isSuperOrAdmin && (role === "customer" || (user as any)?.role === "customer"))
-  );
-
-  const isCustomerCare = onCCRoute || (hasAgentRole && !isSuperOrAdmin);
 
   const [view, setView]                     = useState<View>("home");
   const [ticket, setTicket]                 = useState<Ticket | null>(null);
@@ -217,7 +191,7 @@ const SupportWidget: React.FC = () => {
     setView("chat");
   };
 
-  if (!isWidgetOpen || isCustomerCare) return null;
+  if (!isWidgetOpen) return null;
 
   // ── Header title ────────────────────────────────────────────────────────────
   const headerTitle =

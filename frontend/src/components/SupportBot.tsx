@@ -1,46 +1,12 @@
 
 import React, { useState, useRef, useEffect } from "react";
-import { useLocation } from "react-router-dom";
 import { IoChatbubbleEllipsesOutline, IoSend, IoClose } from "react-icons/io5";
 import ChatMessage, { Message } from "./ChatMessage";
-import { useAuth } from "../context/AuthContext";
-import { useRole } from "../context/RoleContext";
 
 const API_BASE_URL =
   `${import.meta.env.VITE_BASE_URL}/api` || "http://localhost:5000/api";
 
 const SupportBot: React.FC = () => {
-  const { user } = useAuth();
-  const { role } = useRole();
-  let location: any = null;
-  try {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    location = useLocation();
-  } catch {
-    /* ignore if outside Router context */
-  }
-
-  const isSuperOrAdmin = Boolean((user as any)?.isSuperAdmin || (user as any)?.isAdmin);
-  const onCCRoute = Boolean(
-    location?.pathname?.startsWith("/ccdashboard") ||
-    location?.pathname?.startsWith("/customercaredashboard") ||
-    location?.pathname?.startsWith("/customer/dashboard")
-  );
-  const hasAgentRole = Boolean(
-    role === "customer_care" ||
-    role === "customercare" ||
-    (user as any)?.role === "customer_care" ||
-    (user as any)?.role === "customercare" ||
-    (!isSuperOrAdmin && (role === "customer" || (user as any)?.role === "customer"))
-  );
-
-  const isCustomerCare = onCCRoute || (hasAgentRole && !isSuperOrAdmin);
-
-  // Completely remove floating AI widget for Customer Care Agent role
-  if (isCustomerCare) {
-    return null;
-  }
-
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -146,11 +112,11 @@ text: data?.response?.trim() || "⚠️ No response from AI",
           width: 52,
           height: 52,
           borderRadius: "50%",
-          background: "linear-gradient(135deg, #E01E42 0%, #B91434 100%)",
+          background: "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
           color: "#fff",
           border: "none",
           cursor: "pointer",
-          boxShadow: "0 4px 20px rgba(224,30,66,0.45)",
+          boxShadow: "0 4px 20px rgba(37,99,235,0.45)",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -171,7 +137,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
               position: "absolute",
               inset: 0,
               borderRadius: "50%",
-              border: "2px solid rgba(224,30,66,0.5)",
+              border: "2px solid rgba(37,99,235,0.5)",
               animation: "pulse 2s infinite",
             }}
           />
@@ -234,13 +200,12 @@ text: data?.response?.trim() || "⚠️ No response from AI",
             {/* ── Header ── */}
             <div
               style={{
-                background: "linear-gradient(135deg, #E01E42 0%, #B91434 100%)",
+                background: "linear-gradient(135deg, #1e40af 0%, #2563eb 60%, #4f46e5 100%)",
                 padding: "14px 16px",
                 display: "flex",
                 alignItems: "center",
                 gap: 12,
                 flexShrink: 0,
-                fontFamily: '"Noto Sans", ui-sans-serif, system-ui, sans-serif',
               }}
             >
               {/* Avatar */}
@@ -269,7 +234,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                     height: 10,
                     background: "#4ade80",
                     borderRadius: "50%",
-                    border: "2px solid #E01E42",
+                    border: "2px solid #2563eb",
                   }}
                 />
               </div>
@@ -366,7 +331,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                       width: 28,
                       height: 28,
                       borderRadius: "50%",
-                      background: "linear-gradient(135deg, #E01E42, #B91434)",
+                      background: "linear-gradient(135deg, #2563eb, #4f46e5)",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
@@ -395,7 +360,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                         style={{
                           width: 7,
                           height: 7,
-                          background: "#E01E42",
+                          background: "#2563eb",
                           borderRadius: "50%",
                           display: "inline-block",
                           animation: `bounce 0.9s ${delay}ms infinite`,
@@ -450,7 +415,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                     boxShadow: "none",
                     fontSize: 14,
                     color: "#1e293b",
-                    fontFamily: '"Noto Sans", ui-sans-serif, system-ui, sans-serif',
+                    fontFamily: "'DM Sans', system-ui, sans-serif",
                     padding: "8px 0",
                     minWidth: 0,
                   }}
@@ -467,7 +432,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                     background:
                       isLoading || !input.trim()
                         ? "#cbd5e1"
-                        : "linear-gradient(135deg, #E01E42 0%, #B91434 100%)",
+                        : "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
                     color: "#fff",
                     display: "flex",
                     alignItems: "center",
@@ -477,7 +442,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                     boxShadow:
                       isLoading || !input.trim()
                         ? "none"
-                        : "0 2px 10px rgba(224,30,66,0.35)",
+                        : "0 2px 10px rgba(37,99,235,0.35)",
                   }}
                 >
                   <IoSend size={16} />
@@ -489,7 +454,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                   fontSize: 10,
                   color: "#94a3b8",
                   marginTop: 6,
-                  fontFamily: '"Noto Sans", ui-sans-serif, system-ui, sans-serif',
+                  fontFamily: "'DM Sans', system-ui, sans-serif",
                   letterSpacing: "0.03em",
                 }}
               >

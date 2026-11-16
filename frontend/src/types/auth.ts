@@ -6,7 +6,7 @@ export interface User {
   isVerified: boolean;
   kycCompleted: boolean;
   phoneVerified: boolean;
-  role?: 'buyer' | 'seller' | 'none' | 'operator' | 'customer' | 'customer_care' | 'customercare';
+  role?: 'buyer' | 'seller' | 'none' | 'operator';
   // Operator-only (seller-managed staff login)
   username?: string;
   permissions?: string[];

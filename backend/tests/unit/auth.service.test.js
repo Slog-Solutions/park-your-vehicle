@@ -127,28 +127,6 @@ describe('auth.service.js', () => {
       expect(res.user).toBe(user);
     });
 
-    it('rejects operator refresh when owning seller is inactive or operators are disabled', async () => {
-      const op = {
-        _id: 'op1',
-        role: 'operator',
-        operatorOf: 'sel1',
-        isActive: true,
-        isDeletedAccount: false,
-        tokenVersion: 0,
-      };
-      const opRefresh = generateRefreshToken(op);
-
-      vi.spyOn(User, 'findById')
-        .mockResolvedValueOnce(op)
-        .mockReturnValueOnce({ select: vi.fn().mockResolvedValue({ role: 'seller', isActive: false }) });
-      await expect(refreshSession(opRefresh)).rejects.toMatchObject({ status: 401 });
-
-      process.env.OPERATORS_ENABLED = 'false';
-      vi.spyOn(User, 'findById').mockResolvedValueOnce(op);
-      await expect(refreshSession(opRefresh)).rejects.toMatchObject({ status: 401 });
-      process.env.OPERATORS_ENABLED = 'true';
-    });
-
     it('revokeUserTokens increments tokenVersion via findByIdAndUpdate', async () => {
       const spy = vi.spyOn(User, 'findByIdAndUpdate').mockResolvedValue({});
       await revokeUserTokens('u_revoke');
@@ -218,7 +196,6 @@ describe('auth.service.js', () => {
 
       const result = await operatorLogin({ username: 'OP.ONE', password: 'secret' });
       expect(result.token).toBeDefined();
-      expect(jwt.decode(result.refreshToken).type).toBe('refresh');
       expect(result.user.username).toBe('op.one');
       expect(updateSpy).toHaveBeenCalled();
     });
@@ -304,8 +281,6 @@ describe('auth.service.js', () => {
       const res = await login({ email: 'alice@test.com', password: 'Password1!' });
       expect(activeUser.save).toHaveBeenCalled();
       expect(res.token).toBeDefined();
-      expect(res.accessToken).toBe(res.token);
-      expect(jwt.decode(res.refreshToken).type).toBe('refresh');
       expect(res.user.email).toBe('alice@test.com');
     });
   });
@@ -322,7 +297,6 @@ describe('auth.service.js', () => {
 
       const ok = await googleAuth({ credential: 'tok' });
       expect(ok.token).toBeDefined();
-      expect(jwt.decode(ok.refreshToken).type).toBe('refresh');
       expect(ok.user.email).toBe('g@test.com');
 
       vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockRejectedValue(new Error('bad google token'));

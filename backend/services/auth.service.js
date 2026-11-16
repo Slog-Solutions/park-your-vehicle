@@ -3,10 +3,9 @@ import { generateSecureOtp, timingSafeMatch } from '../utils/cryptoHelper.js';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import crypto from 'crypto';
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 import { toOperatorSelfDTO } from '../utils/operatorDto.js';
 import User from '../models/User.js';
-import { getRedisClient } from '../config/redis.js';
 import { sendVerificationEmail, sendPasswordResetEmail } from '../utils/email.js';
 import admin from 'firebase-admin';
 import jwkToPem from 'jwk-to-pem';
@@ -56,19 +55,6 @@ export const generateToken = (user) => {
   return generateAccessToken(user);
 };
 
-/**
- * Issue a paired 15m access token and 7d rotating refresh token for a session.
- */
-export const issueSessionTokens = (user) => {
-  const accessToken = generateAccessToken(user);
-  const refreshToken = generateRefreshToken(user);
-  return {
-    token: accessToken,
-    accessToken,
-    refreshToken,
-  };
-};
-
 export const refreshSession = async (refreshToken) => {
   if (!refreshToken) {
     const error = new Error('Refresh token is required');
@@ -100,20 +86,13 @@ export const refreshSession = async (refreshToken) => {
     throw error;
   }
 
-  if (user.role === 'operator') {
-    if (process.env.OPERATORS_ENABLED === 'false') {
-      throw fail(401, 'Operator sessions are disabled');
-    }
-    const seller = user.operatorOf
-      ? await User.findById(user.operatorOf).select('role isActive isDeletedAccount')
-      : null;
-    if (!seller || seller.role !== 'seller' || !seller.isActive || seller.isDeletedAccount) {
-      throw fail(401, 'The owning seller account is unavailable.');
-    }
-  }
+  const newAccessToken = generateAccessToken(user);
+  const newRefreshToken = generateRefreshToken(user);
 
   return {
-    ...issueSessionTokens(user),
+    accessToken: newAccessToken,
+    refreshToken: newRefreshToken,
+    token: newAccessToken,
     user,
   };
 };
@@ -161,7 +140,7 @@ export const operatorLogin = async ({ username, password }) => {
 
   await User.updateOne({ _id: operator._id }, { $set: { 'operatorProfile.lastLoginAt': new Date() } });
 
-  return { ...issueSessionTokens(operator), user: toOperatorSelfDTO(operator, seller) };
+  return { token: generateToken(operator), user: toOperatorSelfDTO(operator, seller) };
 };
 
 /**
@@ -181,7 +160,7 @@ export const changeOperatorPassword = async ({ operatorId, currentPassword, newP
   operator.tokenVersion = (operator.tokenVersion || 0) + 1;
   operator.operatorProfile.updatedAt = new Date();
   await operator.save();
-  return { message: 'Password changed successfully', ...issueSessionTokens(operator) };
+  return { message: 'Password changed successfully', token: generateToken(operator) };
 };
 
 /**
@@ -219,11 +198,7 @@ export const register = async ({ name, email, password }) => {
  * Email and password login
  */
 export const login = async ({ email, password }) => {
-  const normalizedEmail = String(email || '').trim().toLowerCase();
-
-  // Optimized selective projection: drops Atlas payload from 2,000+ bytes to 254 bytes (8x speedup)
-  const user = await User.findOne({ email: normalizedEmail })
-    .select('password name email isDeletedAccount isActive onBoarding termsAccepted tokenVersion role disabledUntil disableRequest isAdmin isSuperAdmin isPolice isCaptain isCaptainHired');
+  const user = await User.findOne({ email });
   logger.debug({ userId: user?._id }, 'User found for login');
 
   if (user && user.isDeletedAccount) {
@@ -246,34 +221,25 @@ export const login = async ({ email, password }) => {
   const restored = user.checkAndRestoreStatus();
   if (restored) await user.save();
 
-  const tokens = issueSessionTokens(user);
-
-  // Pre-warm Redis session cache (30s) so subsequent /api/auth/me or dashboard calls hit Redis in < 0.5ms with 0 Atlas DB queries
-  try {
-    const redis = getRedisClient();
-    if (redis && redis.status === 'ready') {
-      const sessionUser = user.toObject ? user.toObject() : { ...user };
-      delete sessionUser.password;
-      redis.setex(`session:user:${user._id}`, 30, JSON.stringify(sessionUser)).catch(() => {});
-    }
-  } catch {}
+  const token = generateToken(user);
 
   return {
-    ...tokens,
+    token,
     user: {
-      id: user._id,
-      _id: user._id,
+      // id: user._id,
       name: user.name,
       email: user.email,
+      // isVerified: user.isVerified,
+      // isSuperAdmin: user.isSuperAdmin,
       onBoarding: user.onBoarding,
+      // userAddressStatus: user.userAddressStatus,
       termsAccepted: user.termsAccepted,
       isActive: user.isActive,
-      role: user.role,
-      isAdmin: !!user.isAdmin,
-      isSuperAdmin: !!user.isSuperAdmin,
-      isPolice: !!user.isPolice,
-      isCaptain: !!user.isCaptain,
-      isCaptainHired: !!user.isCaptainHired,
+      // disabledAt: user.disabledAt,
+      // disabledUntil: user.disabledUntil,
+      // disableReason: user.disableReason,
+      // isAdharNumberGiven: user.isAdharNumberGiven,
+      // role: user.role,
     },
   };
 };
@@ -301,13 +267,12 @@ export const googleAuth = async ({ credential }) => {
       await user.save();
     }
 
-    const tokens = issueSessionTokens(user);
+    const token = generateToken(user);
 
     return {
-      ...tokens,
+      token,
       user: {
         id: user._id,
-        _id: user._id,
         name: user.name,
         email: user.email,
         isVerified: user.isVerified,
@@ -315,11 +280,6 @@ export const googleAuth = async ({ credential }) => {
         phoneVerified: !!user.phoneVerified,
         kycStatus: user.kycStatus || null,
         role: user.role || null,
-        isAdmin: !!user.isAdmin,
-        isSuperAdmin: !!user.isSuperAdmin,
-        isPolice: !!user.isPolice,
-        isCaptain: !!user.isCaptain,
-        isCaptainHired: !!user.isCaptainHired,
       },
     };
   } catch (err) {
@@ -351,12 +311,12 @@ export const firebaseLogin = async ({ token }) => {
       });
     }
 
-    const tokens = issueSessionTokens(user);
+    const jwtToken = generateToken(user);
     logger.debug({ userId: user?._id }, 'JWT token created');
     logger.debug({ userId: user?._id }, 'User profile loaded');
 
     return {
-      ...tokens,
+      token: jwtToken,
       user,
     };
   } catch (err) {
@@ -430,10 +390,10 @@ export const appleLogin = async ({ identityToken, email, fullName }) => {
     }
 
     // 🔥 STEP 6: Generate JWT
-    const tokens = issueSessionTokens(user);
+    const jwtToken = generateToken(user);
 
     return {
-      ...tokens,
+      token: jwtToken,
       user,
       onboardingCompleted: !!user.profileCompleted,
     };
@@ -519,11 +479,11 @@ export const verifyEmail = async ({ token }) => {
   user.verificationExpire = undefined;
   await user.save();
 
-  const tokens = issueSessionTokens(user);
+  const authToken = generateToken(user);
 
   return {
     message: 'Email verified successfully',
-    ...tokens,
+    token: authToken,
     user: {
       id: user._id,
       name: user.name,
@@ -805,11 +765,14 @@ export const verifyPhoneOtpLogin = async ({ phone, code, name }) => {
 
     await user.save();
 
-    const tokens = issueSessionTokens(user);
+    const token = generateToken(user);
+    const refreshToken = generateRefreshToken(user);
 
     return {
       message: 'Login successful',
-      ...tokens,
+      token,
+      accessToken: token,
+      refreshToken,
       user,
     };
   } catch (err) {

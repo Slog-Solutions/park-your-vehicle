@@ -43,7 +43,7 @@ const termsAndConditionsSchema = new mongoose.Schema({
   type: {
     type: String,
     required: true,
-    enum: ['buyer', 'seller', 'customer_care'],
+    enum: ['buyer', 'seller'],
     default: 'buyer',
   },
 }, {

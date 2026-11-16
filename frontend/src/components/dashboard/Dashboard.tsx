@@ -785,7 +785,7 @@ const BarTip = ({ active, payload, label }: any) =>
   active && payload?.length ? (
     <div className="bg-gray-900 text-white text-xs px-3 py-2 rounded-lg shadow-xl border border-gray-700">
       <p className="font-semibold mb-1">{label}</p>
-      <p className="text-emerald-400">Earnings: <span className="font-bold">₹{Number(payload[0].value).toFixed(2)}</span></p>
+      <p className="text-emerald-400">Earnings: <span className="font-bold">${Number(payload[0].value).toFixed(2)}</span></p>
     </div>
   ) : null;
 
@@ -1249,7 +1249,7 @@ export function Dashboard({ provider }: DashboardProps) {
                 sub={toStringSafe(selectedSpace.address) || 'No address'}
               />
               <div className="grid grid-cols-2 gap-3">
-                <MiniKpi label="Revenue" value={`₹${toNumberSafe(selectedSpace.revenue).toFixed(2)}`} />
+                <MiniKpi label="Revenue" value={`$${toNumberSafe(selectedSpace.revenue).toFixed(2)}`} />
                 <MiniKpi label="Bookings" value={selectedSpace.bookings} />
                 <MiniKpi label="Completed" value={selectedSpace.completedBookings ?? 0} />
                 <MiniKpi label="Pending" value={selectedSpace.pendingRequests ?? 0} />

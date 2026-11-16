@@ -283,6 +283,9 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
 }
 
 /**
+ * Get comprehensive statistics for the provider dashboard.
+ * @route GET /api/dashboard/provider-stats
+ * @access Private (Provider only)
  */
 export const getProviderStats = async (req, res) => {
   try {

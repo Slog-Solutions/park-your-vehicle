@@ -6,7 +6,7 @@
  */
 
 import express from 'express';
-import { protect, superAdminOnly, blockCustomerCare } from '../middlewares/auth.js';
+import { protect, superAdminOnly } from '../middlewares/auth.js';
 import * as paymentController from '../controllers/payment.controller.js';
 
 export { calculateFee } from '../services/payment.service.js';
@@ -15,9 +15,6 @@ export { refundExpiredCapture } from '../services/refund.service.js';
 const router = express.Router();
 
 router.post('/webhook', paymentController.handleWebhook);
-
-// Customer Care role is prohibited from making or managing payments
-router.use(blockCustomerCare);
 router.post('/create-qr', protect, paymentController.createQr);
 router.post('/initiate-payment', protect, paymentController.initiatePayment);
 router.post('/verify-payment', protect, paymentController.verifyPayment);

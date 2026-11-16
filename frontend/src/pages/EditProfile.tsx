@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, User, MapPin, CreditCard, AlignLeft, Building2, Map, Hash, Sparkles, Check, Phone } from 'lucide-react';
+import { ArrowLeft, User, MapPin, CreditCard, AlignLeft, Building2, Map, Hash, Sparkles, Check } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../utils/api';
 import { toast } from 'react-toastify';
@@ -75,7 +75,6 @@ export default function EditProfile() {
     resolver: zodResolver(editProfileSchema),
     defaultValues: {
       name: '',
-      phone: '',
       address: '',
       city: '',
       state: '',
@@ -88,7 +87,6 @@ export default function EditProfile() {
     if (!user) return;
     const u = user as any;
     setValue('name', u.name || '');
-    setValue('phone', u.phone || u.kycData?.phoneNumber || '');
     setValue('address', u.kycData?.address || u.address || '');
     setValue('city', u.kycData?.city || u.city || '');
     setValue('state', u.kycData?.state || u.state || '');
@@ -99,6 +97,11 @@ export default function EditProfile() {
 
   const onSubmit = async (data: ProfileInput) => {
     if (loading) return;
+
+    if (!adharMasked && !data.adhar?.trim()) {
+      toast.error(t('editProfile.aadhaarRequired', 'Aadhaar number is required.'));
+      return;
+    }
 
     setLoading(true);
     try {
@@ -111,20 +114,6 @@ export default function EditProfile() {
           pincode: data.pincode.trim(),
         },
       };
-
-      if (data.phone && data.phone.trim()) {
-        let cleaned = data.phone.trim().replace(/[\s\-()]/g, '');
-        if (cleaned.startsWith('+91')) cleaned = cleaned.slice(3);
-        else if (cleaned.startsWith('0') && cleaned.length === 11) cleaned = cleaned.slice(1);
-
-        if (!/^[6-9]\d{9}$/.test(cleaned)) {
-          setLoading(false);
-          toast.error('Please enter a valid 10-digit mobile number starting with 6, 7, 8, or 9.');
-          return;
-        }
-        payload.phone = cleaned;
-      }
-
       if (!adharMasked && data.adhar?.trim()) {
         payload.adharNumber = data.adhar.trim();
       }
@@ -191,19 +180,6 @@ export default function EditProfile() {
             {errors.name && (
               <p className="mt-1 text-xs font-semibold text-rose-500">{errors.name.message}</p>
             )}
-
-            <div className="mt-4">
-              <Field
-                label="Phone Number"
-                type="tel"
-                icon={<Phone className="w-4 h-4" />}
-                {...register('phone')}
-                placeholder="10-digit mobile number (e.g. 9876543210)"
-              />
-              {errors.phone && (
-                <p className="mt-1 text-xs font-semibold text-rose-500">{errors.phone.message}</p>
-              )}
-            </div>
           </CardContent>
         </Card>
 

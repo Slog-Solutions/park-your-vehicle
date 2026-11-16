@@ -159,24 +159,6 @@ export const getParkingSpaces = async (req, res) => {
   }
 };
 
-// Custom Endpoint: Get Parking Spaces Filtered by Vehicle Type (car, bike, heavy, all)
-export const getParkingSpacesByVehicle = async (req, res) => {
-  try {
-    const results = await parkingCacheService.getParkingSpacesCached({
-      query: req.query,
-      protocol: req.protocol,
-      host: req.get('host')
-    });
-    res.json(results);
-  } catch (err) {
-    if (err.status) {
-      return res.status(err.status).json({ message: err.message });
-    }
-    logger.error('[getParkingSpacesByVehicle] error:', err);
-    res.status(500).json({ message: 'Failed to fetch parking spaces by vehicle', error: err.message });
-  }
-};
-
 // Get Single Parking Space
 export const getParkingSpaceById = async (req, res) => {
   try {

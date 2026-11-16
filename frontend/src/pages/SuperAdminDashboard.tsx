@@ -21,7 +21,6 @@ import SellerVendorReport from "./superadmin/SellerVendorReport";
 import RefundPolicy from "./superadmin/RefundPolicy";
 import TermsManagement from "./superadmin/TermsManagement";
 import VehicleTracker from "./superadmin/VehicleTracker";
-import CustomerManagement from "./superadmin/CustomerManagement";
 
 export default function SuperAdminDashboard() {
   const [activeTab, setActiveTab] = useState("paymendetail"); // Default to Payment Operations Ecosystem
@@ -34,9 +33,6 @@ export default function SuperAdminDashboard() {
         return <AdminSupportTickets />;
       case "users":
         return <Users />;
-      case "customercare":
-      case "customers":
-        return <CustomerManagement isSuperAdmin={true} />;
       case "captains":
         return <Captains />;
       case "admin":

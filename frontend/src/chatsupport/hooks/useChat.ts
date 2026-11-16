@@ -170,16 +170,10 @@ export const useChat = (
       ]);
     };
 
-    const onAgentAssigned = (data: any) => {
-      const name = data?.agentName || data?.ticket?.assignedAgent?.agentName || "Customer Care Agent";
-      onAgentJoined({ agentName: name });
-    };
-
     socket.on("joined",       onJoined);
     socket.on("new_message",  onNewMessage);
     socket.on("typing",       onTyping);
     socket.on("agent_joined", onAgentJoined);
-    socket.on("agent_assigned", onAgentAssigned);
 
     return () => {
       socket.off("connect",     rejoin);
@@ -187,7 +181,6 @@ export const useChat = (
       socket.off("new_message", onNewMessage);
       socket.off("typing",      onTyping);
       socket.off("agent_joined", onAgentJoined);
-      socket.off("agent_assigned", onAgentAssigned);
     };
   }, [socket, ticketId, currentUserId]);
 

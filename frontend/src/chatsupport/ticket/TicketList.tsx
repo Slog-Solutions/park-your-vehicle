@@ -22,7 +22,7 @@ interface Ticket {
 
 interface TicketListProps {
   onOpenTicket: (ticket: Ticket) => void;
-  onOpenAiChat?: () => void;
+  onOpenAiChat: () => void;
 }
 
 const statusColors: Record<TicketStatus, string> = {
@@ -70,17 +70,24 @@ const TicketList: React.FC<TicketListProps> = ({
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-slate-50">
-      {/* 🤖 AI Chat Info Card */}
+      {/* 🤖 AI Chat Card */}
       <div className="p-4 bg-gradient-to-r from-indigo-500/10 to-purple-500/10 border-b border-indigo-100/50 flex-shrink-0">
-        <div className="flex items-start gap-3.5">
-          <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center text-white text-xl shrink-0 shadow-md shadow-indigo-200">
+        <div className="flex items-start gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center text-white text-2xl shrink-0 shadow-md shadow-indigo-200">
             🤖
           </div>
           <div className="flex-1 min-w-0">
             <h3 className="text-[13px] font-black text-slate-800 tracking-tight">AI Support Assistant</h3>
-            <p className="text-[11px] leading-relaxed font-semibold text-slate-500 mt-0.5">
-              Need instant answers? Use the <strong className="text-indigo-600">Start AI Chat</strong> button above to ask about Pink Parking, KYC, invoices, passes, maps, and late fees.
+            <p className="text-[11px] leading-relaxed font-semibold text-slate-500 mt-1">
+              Need instant answers? Chat with our AI assistant about Pink Parking, KYC, invoices, passes, maps, and late fees.
             </p>
+            <button
+              type="button"
+              onClick={onOpenAiChat}
+              className="mt-2.5 px-4 h-8 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[10px] uppercase tracking-wider rounded-xl transition active:scale-[0.98] shadow-sm shadow-indigo-150 flex items-center justify-center"
+            >
+              Start AI Chat
+            </button>
           </div>
         </div>
       </div>
@@ -96,7 +103,7 @@ const TicketList: React.FC<TicketListProps> = ({
             <div className="text-4xl">🎫</div>
             <p className="font-semibold text-slate-700 text-xs">No support tickets yet</p>
             <p className="text-[11px] text-slate-400 font-medium max-w-xs">
-              Click &quot;Raise Ticket&quot; at the top to submit a request to our live agent support team.
+              Click &quot;+ New&quot; at the top to submit a request to our live agent support team.
             </p>
           </div>
         ) : (
@@ -136,9 +143,9 @@ const TicketList: React.FC<TicketListProps> = ({
 
                 {/* Ticket Content */}
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2 mb-0.5">
+                  <div className="flex items-center gap-2 mb-0.5">
                     <p
-                      className="font-bold text-xs transition-colors text-slate-800 break-words [overflow-wrap:anywhere] flex-1 min-w-0"
+                      className="font-bold text-xs truncate transition-colors text-slate-800"
                     >
                       {ticket.subject}
                     </p>

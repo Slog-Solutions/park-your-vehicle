@@ -23,14 +23,7 @@ export default function TermsAndConditions() {
   const [dbTerms, setDbTerms] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  const isAgent =
-    role === 'customer_care' ||
-    role === 'customercare' ||
-    role === 'customer' ||
-    user?.role === 'customer_care' ||
-    user?.role === 'customercare' ||
-    user?.role === 'customer';
-  const targetType = isAgent ? 'customer_care' : role === 'seller' ? 'seller' : 'buyer';
+  const targetType = role === 'seller' ? 'seller' : 'buyer';
 
   useEffect(() => {
     const fetchLatestTerms = async () => {
@@ -75,7 +68,7 @@ export default function TermsAndConditions() {
       await api.post('/auth/accepet-term');
       await refreshUser(); // sync termsAccepted=true into context before navigating
       toast.success(t('terms.acceptedSuccess'));
-      navigate(isAgent ? '/ccdashboard' : '/', { replace: true });
+      navigate('/', { replace: true });
     } catch (err: any) {
       toast.error(err?.response?.data?.message || t('common.somethingWentWrong'));
     } finally {
@@ -88,7 +81,7 @@ export default function TermsAndConditions() {
     try {
       await api.post('/auth/accepet-term');
       await refreshUser();
-      navigate(isAgent ? '/ccdashboard' : '/', { replace: true });
+      navigate('/', { replace: true });
     } catch (err) {
       toast.error(t('common.somethingWentWrong'));
     } finally {

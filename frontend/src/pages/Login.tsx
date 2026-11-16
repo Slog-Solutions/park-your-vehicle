@@ -65,7 +65,7 @@ export default function Login() {
       navigate("/super-admin", { replace: true });
     } else if (user.isPolice) {
       navigate("/police", { replace: true });
-    } else if (user.isAdmin || (user as any).role === 'admin') {
+    } else if (user.isAdmin) {
       navigate("/admin", { replace: true });
     } else {
       navigate("/", { replace: true });
@@ -98,15 +98,7 @@ export default function Login() {
       }
 
       toast.success('Login successful!');
-      if (loggedInUser?.isSuperAdmin) {
-        navigate("/super-admin", { replace: true });
-      } else if (loggedInUser?.isPolice) {
-        navigate("/police", { replace: true });
-      } else if (loggedInUser?.isAdmin || loggedInUser?.role === 'admin') {
-        navigate("/admin", { replace: true });
-      } else {
-        navigate('/', { replace: true });
-      }
+      redirectUser(loggedInUser);
     } catch (error: any) {
       const message =
         error?.response?.data?.message || // axios case
@@ -170,21 +162,13 @@ export default function Login() {
       const idToken = await result.user.getIdToken();
 
       // Send Firebase token to backend
-      const loggedInUser: any = await googleLogin(idToken);
+      await googleLogin(idToken);
 
       localStorage.setItem('rememberMe', String(rememberMe));
       if (!rememberMe) localStorage.removeItem('rememberedEmail');
 
       toast.success('Google login successful!');
-      if (loggedInUser?.isSuperAdmin) {
-        navigate("/super-admin", { replace: true });
-      } else if (loggedInUser?.isPolice) {
-        navigate("/police", { replace: true });
-      } else if (loggedInUser?.isAdmin || loggedInUser?.role === 'admin') {
-        navigate("/admin", { replace: true });
-      } else {
-        navigate('/', { replace: true });
-      }
+      navigate('/', { replace: true });
 
     } catch (error: any) {
       toast.error(error?.message || 'Google login failed');

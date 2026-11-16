@@ -3,7 +3,6 @@ import { personName, address, cityName, stateName, zipcodeSchema } from './commo
 
 export const editProfileSchema = z.object({
   name: personName,
-  phone: z.string().trim().optional().or(z.literal('')),
   address: address,
   city: cityName,
   state: stateName,

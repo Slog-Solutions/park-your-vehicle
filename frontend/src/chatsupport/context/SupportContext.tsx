@@ -136,26 +136,9 @@ export const SupportProvider: React.FC<SupportProviderProps> = ({ children }) =>
 
     const handleTicketUpdate = () => { loadTickets(); };
 
-    const handleAgentAssigned = ({ ticketId, ticket, agentName }: any) => {
-      setTickets((prev) =>
-        prev.map((t) =>
-          String(t._id) === String(ticketId)
-            ? { ...t, ...(ticket || {}), assignedAgent: ticket?.assignedAgent || (agentName ? { agentName } : t.assignedAgent) }
-            : t
-        )
-      );
-      setActiveTicket((prev) =>
-        prev && String(prev._id) === String(ticketId)
-          ? { ...prev, ...(ticket || {}), assignedAgent: ticket?.assignedAgent || (agentName ? { agentName } : prev.assignedAgent) }
-          : prev
-      );
-      loadTickets();
-    };
-
     s.on("connect",              handleConnect);
     s.on("ticket_closed",        handleTicketClosed);
     s.on("ticket_status_change", handleTicketClosed);
-    s.on("agent_assigned",       handleAgentAssigned);
     s.on("new_buyer_ticket",     handleTicketUpdate);
     s.on("new_user_ticket",      handleTicketUpdate);
 
@@ -163,7 +146,6 @@ export const SupportProvider: React.FC<SupportProviderProps> = ({ children }) =>
       s.off("connect",              handleConnect);
       s.off("ticket_closed",        handleTicketClosed);
       s.off("ticket_status_change", handleTicketClosed);
-      s.off("agent_assigned",       handleAgentAssigned);
       s.off("new_buyer_ticket",     handleTicketUpdate);
       s.off("new_user_ticket",      handleTicketUpdate);
       // Do NOT disconnect here — socket must stay alive across ticket switches

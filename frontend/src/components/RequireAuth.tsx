@@ -5,7 +5,7 @@ import { useRole } from "../context/RoleContext";
 
 type RequireAuthProps = {
   children: JSX.Element;
-  role?: "captain" | "admin" | "buyer" | "seller" | "superadmin" | "police" | "customer" | "customer_care" | "customercare";
+  role?: "captain" | "admin" | "buyer" | "seller" | "superadmin" | "police";
 };
 
 export default function RequireAuth({ children, role }: RequireAuthProps) {
@@ -29,25 +29,14 @@ export default function RequireAuth({ children, role }: RequireAuthProps) {
   // no role requirement
   if (!role) return children;
 
-  const isCustomerCareUser =
-    user.role === "customer_care" ||
-    user.role === "customercare" ||
-    user.role === "customer" ||
-    ctxRole === "customer_care" ||
-    ctxRole === "customercare" ||
-    ctxRole === "customer" ||
-    user.isAdmin ||
-    user.isSuperAdmin;
-
   // check role logic
   const allowed =
     (role === "captain" && (user.isCaptain || ctxRole === "captain")) ||
-    (role === "admin" && (user.isAdmin || user.role === "admin" || user.isSuperAdmin || ctxRole === "admin")) ||
+    (role === "admin" && (user.isAdmin || ctxRole === "admin")) ||
     (role === "superadmin" && user.isSuperAdmin) || // for super admin
     (role === "police" && user.isPolice) ||
     (role === "buyer" && ctxRole === "buyer") ||
-    (role === "seller" && ctxRole === "seller") ||
-    ((role === "customer" || role === "customer_care" || role === "customercare") && isCustomerCareUser);
+    (role === "seller" && ctxRole === "seller");
 
   if (!allowed) {
     return <Navigate to="/" replace />;

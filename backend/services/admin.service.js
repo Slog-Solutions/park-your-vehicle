@@ -226,9 +226,6 @@ export const getUsersPaginated = async (queryReq) => {
     city,
     region,
     search,
-    role,
-    isActive,
-    status,
     page = 1,
     limit = 20,
   } = queryReq || {};
@@ -236,62 +233,9 @@ export const getUsersPaginated = async (queryReq) => {
   page = Number(page) || 1;
   limit = Number(limit) || 20;
 
-  const query = {};
-
-  if (role) {
-    const roleLower = String(role).trim().toLowerCase();
-    if (roleLower === "superadmin") {
-      query.isSuperAdmin = true;
-    } else if (roleLower === "admin") {
-      query.isAdmin = true;
-      query.isSuperAdmin = { $ne: true };
-    } else if (roleLower === "captain") {
-      query.isCaptain = true;
-      query.isSuperAdmin = { $ne: true };
-    } else if (roleLower === "police") {
-      query.isPolice = true;
-      query.isSuperAdmin = { $ne: true };
-    } else if (roleLower === "seller") {
-      const sellerSpaceOwners = await ParkingSpace.distinct("owner");
-      query.$or = [{ role: "seller" }, { _id: { $in: sellerSpaceOwners } }];
-      query.isSuperAdmin = { $ne: true };
-    } else if (roleLower === "operator") {
-      query.role = "operator";
-      query.isSuperAdmin = { $ne: true };
-    } else if (roleLower === "buyer") {
-      query.role = "buyer";
-      query.isSuperAdmin = { $ne: true };
-    } else if (roleLower === "user") {
-      query.role = { $in: ["buyer", "none"] };
-      query.isSuperAdmin = { $ne: true };
-    } else {
-      query.isSuperAdmin = { $ne: true };
-    }
-  } else {
-    query.isSuperAdmin = { $ne: true };
-  }
-
-  if (status) {
-    if (status === "active") {
-      query.isActive = { $ne: false };
-    } else if (status === "disabled") {
-      query.isActive = false;
-    } else if (status === "pending_disable") {
-      query["disableRequest.status"] = "pending";
-    }
-  }
-
-  if (role) {
-    if (role === "customer_care" || role === "customer" || role === "customercare") {
-      query.role = { $in: ["customer_care", "customercare", "customer"] };
-    } else {
-      query.role = role;
-    }
-  }
-
-  if (isActive !== undefined) {
-    query.isActive = isActive === "true" || isActive === true;
-  }
+  const query = {
+    isSuperAdmin: { $ne: true }
+  };
 
   if (isVerified !== undefined) {
     query.isVerified = isVerified === "true";
@@ -340,35 +284,13 @@ export const getUsersPaginated = async (queryReq) => {
       .select("-password")
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(limit)
-      .lean(),
+      .limit(limit),
 
     User.countDocuments(query),
   ]);
 
-  const userIds = users.map((u) => u._id);
-  const ownedSpaces = userIds.length
-    ? await ParkingSpace.find({ owner: { $in: userIds } }, "owner").lean()
-    : [];
-  const ownerIdSet = new Set(ownedSpaces.map((s) => String(s.owner)));
-
-  const enrichedUsers = users.map((u) => {
-    const isOwner = ownerIdSet.has(String(u._id));
-    const effectiveRole = (u.role === "seller" || isOwner)
-      ? "seller"
-      : (u.role && u.role !== "none")
-      ? u.role
-      : "buyer";
-
-    return {
-      ...u,
-      isSeller: isOwner || u.role === "seller",
-      role: effectiveRole,
-    };
-  });
-
   return {
-    users: enrichedUsers,
+    users,
     total,
     page,
     pages: Math.ceil(total / limit),
@@ -516,111 +438,11 @@ export const deleteUsersBulk = async (ids) => {
   return { deletedCount: result.deletedCount };
 };
 
-export const getBookingsPaginated = async (queryReq = {}) => {
-  let {
-    page = 1,
-    limit = 20,
-    status,
-    city,
-    search,
-    paginate,
-  } = queryReq;
-
-  // If paginate is explicitly "false", return all bookings without pagination
-  if (paginate === "false") {
-    const bookings = await Booking.find()
-      .populate("user", "name email phone")
-      .populate("parkingSpace", "title address location pricePerHour photos images parkingId")
-      .sort({ createdAt: -1 })
-      .lean();
-    return {
-      bookings,
-      total: bookings.length,
-      page: 1,
-      pages: 1,
-    };
-  }
-
-  page = Math.max(1, Number(page) || 1);
-  limit = Math.max(1, Math.min(100, Number(limit) || 20));
-
-  const query = {};
-
-  if (status && status !== "all") {
-    query.status = status;
-  }
-
-  if (city && city !== "all") {
-    const matchingSpaces = await ParkingSpace.find({
-      "address.city": { $regex: escapeRegex(city.trim()), $options: "i" },
-    }).select("_id");
-    query.parkingSpace = { $in: matchingSpaces.map((s) => s._id) };
-  }
-
-  if (search && search.trim()) {
-    const searchRegex = new RegExp(escapeRegex(search.trim()), "i");
-
-    const [matchingUsers, matchingSpaces] = await Promise.all([
-      User.find({
-        $or: [
-          { name: searchRegex },
-          { email: searchRegex },
-          { phone: searchRegex },
-        ],
-      }).select("_id"),
-      ParkingSpace.find({
-        $or: [
-          { title: searchRegex },
-          { "address.city": searchRegex },
-        ],
-      }).select("_id"),
-    ]);
-
-    const userIds = matchingUsers.map((u) => u._id);
-    let spaceIds = matchingSpaces.map((s) => s._id);
-
-    if (query.parkingSpace && query.parkingSpace.$in) {
-      spaceIds = spaceIds.filter((id) =>
-        query.parkingSpace.$in.some((cid) => String(cid) === String(id))
-      );
-    }
-
-    const orConditions = [
-      { customerName: searchRegex },
-      { vehicleNumber: searchRegex },
-      { contactNumber: searchRegex },
-      { passCode: searchRegex },
-    ];
-
-    if (userIds.length > 0) {
-      orConditions.push({ user: { $in: userIds } });
-    }
-    if (spaceIds.length > 0) {
-      orConditions.push({ parkingSpace: { $in: spaceIds } });
-    }
-
-    query.$or = orConditions;
-  }
-
-  const skip = (page - 1) * limit;
-
-  const [bookings, total] = await Promise.all([
-    Booking.find(query)
-      .populate("user", "name email phone")
-      .populate("parkingSpace", "title address location pricePerHour photos images parkingId")
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .lean(),
-    Booking.countDocuments(query),
-  ]);
-
-  return {
-    bookings,
-    total,
-    page,
-    pages: Math.ceil(total / limit) || 1,
-  };
+export const getBookingsPaginated = async () => {
+  const bookings = await Booking.find()
+    .populate("user", "name email")
+    .populate("parkingSpace", "title address location pricePerHour");
+  return { bookings };
 };
 
 export const updateBooking = async ({ id, body }) => {
@@ -763,95 +585,11 @@ export const deleteBookingsBulk = async (ids) => {
   return { deletedCount: result.deletedCount };
 };
 
-export const getParkingSpacesPaginated = async (queryReq = {}) => {
-  let {
-    page = 1,
-    limit = 20,
-    status,
-    state,
-    city,
-    search,
-    paginate,
-  } = queryReq;
-
-  // If paginate is explicitly "false", return all spaces without pagination
-  if (paginate === "false") {
-    const spaces = await ParkingSpace.find()
-      .populate("owner", "name email")
-      .sort({ createdAt: -1 })
-      .lean();
-    return {
-      spaces,
-      total: spaces.length,
-      page: 1,
-      pages: 1,
-    };
-  }
-
-  page = Math.max(1, Number(page) || 1);
-  limit = Math.max(1, Math.min(100, Number(limit) || 20));
-
-  const query = {};
-
-  if (status && status !== "all") {
-    query.status = status;
-  }
-
-  if (state && state !== "all") {
-    query["address.state"] = { $regex: escapeRegex(state.trim()), $options: "i" };
-  }
-
-  if (city && city !== "all") {
-    query["address.city"] = { $regex: escapeRegex(city.trim()), $options: "i" };
-  }
-
-  if (search && search.trim()) {
-    const searchRegex = new RegExp(escapeRegex(search.trim()), "i");
-
-    const matchingOwners = await User.find({
-      $or: [
-        { name: searchRegex },
-        { email: searchRegex },
-        { phone: searchRegex },
-      ],
-    }).select("_id");
-
-    const ownerIds = matchingOwners.map((u) => u._id);
-
-    const orConditions = [
-      { title: searchRegex },
-      { parkingId: searchRegex },
-      { "address.street": searchRegex },
-      { "address.city": searchRegex },
-      { "address.state": searchRegex },
-      { "address.zipCode": searchRegex },
-    ];
-
-    if (ownerIds.length > 0) {
-      orConditions.push({ owner: { $in: ownerIds } });
-    }
-
-    query.$or = orConditions;
-  }
-
-  const skip = (page - 1) * limit;
-
-  const [spaces, total] = await Promise.all([
-    ParkingSpace.find(query)
-      .populate("owner", "name email")
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .lean(),
-    ParkingSpace.countDocuments(query),
-  ]);
-
-  return {
-    spaces,
-    total,
-    page,
-    pages: Math.ceil(total / limit) || 1,
-  };
+export const getParkingSpacesPaginated = async () => {
+  const spaces = await ParkingSpace.find()
+    .populate("owner", "name email")
+    .lean();
+  return { spaces };
 };
 
 export const updateParkingSpace = async ({ id, body }) => {
@@ -1313,105 +1051,3 @@ export const getAdminUsers = async ({ query, user }) => {
     pages: Math.ceil(total / limit)
   };
 };
-
-export const createCustomerCareAccount = async ({ name, email, phone, password }) => {
-  if (!name || !email || !password) {
-    const error = new Error("Name, email, and password are required");
-    error.status = 400;
-    throw error;
-  }
-
-  const trimmedEmail = email.trim().toLowerCase();
-  const existingUser = await User.findOne({
-    $or: [
-      { email: trimmedEmail },
-      ...(phone ? [{ phone: phone.trim() }] : []),
-    ],
-  });
-
-  if (existingUser) {
-    const error = new Error(
-      existingUser.email === trimmedEmail
-        ? "A user with this email already exists"
-        : "A user with this phone number already exists"
-    );
-    error.status = 400;
-    throw error;
-  }
-
-  const customerCareUser = new User({
-    name: name.trim(),
-    email: trimmedEmail,
-    phone: phone ? phone.trim() : undefined,
-    password,
-    role: "customer_care",
-    isVerified: true,
-    isActive: true,
-    termsAccepted: true,
-  });
-
-  await customerCareUser.save();
-
-  const userObj = customerCareUser.toObject();
-  delete userObj.password;
-  return userObj;
-};
-
-export const updateCustomerCareAccount = async (id, { name, email, phone }) => {
-  const customerCareUser = await User.findOne({ _id: id, role: { $in: ["customer_care", "customercare", "customer"] } });
-  if (!customerCareUser) {
-    const error = new Error("Customer Care user not found");
-    error.status = 404;
-    throw error;
-  }
-
-  if (name !== undefined && name.trim()) {
-    customerCareUser.name = name.trim();
-  }
-  if (email !== undefined && email.trim().toLowerCase() !== customerCareUser.email) {
-    const trimmedEmail = email.trim().toLowerCase();
-    const existing = await User.findOne({ email: trimmedEmail, _id: { $ne: id } });
-    if (existing) {
-      const error = new Error("Email is already in use by another account");
-      error.status = 400;
-      throw error;
-    }
-    customerCareUser.email = trimmedEmail;
-  }
-  if (phone !== undefined) {
-    customerCareUser.phone = phone ? phone.trim() : null;
-  }
-
-  await customerCareUser.save();
-  const userObj = customerCareUser.toObject();
-  delete userObj.password;
-  return userObj;
-};
-
-export const toggleCustomerCareActiveStatus = async (id, isActive) => {
-  const customerCareUser = await User.findOne({ _id: id, role: { $in: ["customer_care", "customercare", "customer"] } });
-  if (!customerCareUser) {
-    const error = new Error("Customer Care user not found");
-    error.status = 404;
-    throw error;
-  }
-
-  const newStatus = typeof isActive === "boolean" ? isActive : !customerCareUser.isActive;
-  customerCareUser.isActive = newStatus;
-  if (!newStatus) {
-    customerCareUser.disabledAt = new Date();
-  } else {
-    customerCareUser.disabledAt = null;
-  }
-
-  await customerCareUser.save();
-  const userObj = customerCareUser.toObject();
-  delete userObj.password;
-  return userObj;
-};
-
-// Aliases for backwards compatibility
-export const createCustomerAccount = createCustomerCareAccount;
-export const updateCustomerAccount = updateCustomerCareAccount;
-export const toggleCustomerActiveStatus = toggleCustomerCareActiveStatus;
-

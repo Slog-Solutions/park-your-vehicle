@@ -195,7 +195,7 @@ export const bulkDeleteUsers = async (req, res) => {
 
 export const getPaginatedBookings = async (req, res) => {
   try {
-    const result = await adminService.getBookingsPaginated(req.query);
+    const result = await adminService.getBookingsPaginated();
     return res.status(200).json(result);
   } catch (err) {
     logger.error("Error fetching bookings:", err);
@@ -295,7 +295,7 @@ export const getParkingSpaceOccupancy = async (req, res) => {
 
 export const getPaginatedParkingSpaces = async (req, res) => {
   try {
-    const result = await adminService.getParkingSpacesPaginated(req.query);
+    const result = await adminService.getParkingSpacesPaginated();
     return res.status(200).json(result);
   } catch (err) {
     logger.error("Error fetching parking spaces:", err);
@@ -981,67 +981,4 @@ export const recordSellerSettlementPayout = async (req, res) => {
     return res.status(500).json({ success: false, message: "Server error recording payout" });
   }
 };
-
-// ================= CUSTOMER CARE ROLE MANAGEMENT =================
-export const getCustomerCareUsers = async (req, res) => {
-  try {
-    const result = await adminService.getUsersPaginated({
-      ...req.query,
-      role: "customer_care",
-    });
-    return res.status(200).json({ success: true, ...result });
-  } catch (err) {
-    console.error("getCustomerCareUsers error:", err);
-    return res.status(500).json({ success: false, error: err.message });
-  }
-};
-
-export const createCustomerCareUser = async (req, res) => {
-  try {
-    const customer = await adminService.createCustomerCareAccount(req.body);
-    return res.status(201).json({
-      success: true,
-      message: "Customer Care account created successfully",
-      customer,
-    });
-  } catch (err) {
-    console.error("createCustomerCareUser error:", err);
-    return res.status(err.status || 500).json({ success: false, error: err.message });
-  }
-};
-
-export const updateCustomerCareUser = async (req, res) => {
-  try {
-    const customer = await adminService.updateCustomerCareAccount(req.params.id, req.body);
-    return res.status(200).json({
-      success: true,
-      message: "Customer Care account updated successfully",
-      customer,
-    });
-  } catch (err) {
-    console.error("updateCustomerCareUser error:", err);
-    return res.status(err.status || 500).json({ success: false, error: err.message });
-  }
-};
-
-export const toggleCustomerCareStatus = async (req, res) => {
-  try {
-    const customer = await adminService.toggleCustomerCareActiveStatus(req.params.id, req.body?.isActive);
-    return res.status(200).json({
-      success: true,
-      message: `Customer Care account ${customer.isActive ? "activated" : "deactivated"} successfully`,
-      customer,
-    });
-  } catch (err) {
-    console.error("toggleCustomerCareStatus error:", err);
-    return res.status(err.status || 500).json({ success: false, error: err.message });
-  }
-};
-
-// Backwards compatibility aliases
-export const getCustomers = getCustomerCareUsers;
-export const createCustomer = createCustomerCareUser;
-export const updateCustomer = updateCustomerCareUser;
-export const toggleCustomerStatus = toggleCustomerCareStatus;
-
 

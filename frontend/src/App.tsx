@@ -23,11 +23,13 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { PostHogProvider } from "./providers/PostHogProvider";
 import { capturePage } from "./analytics/events";
 
-// Public landing loads eagerly — it is the primary landing path
+// Front page loads eagerly — it is the LCP path for all unauthenticated visitors
 import PublicLanding from "./pages/PublicLanding";
+import Front from "./pages/Front";
 import ScrollToTop from "./components/ScrollToTop";
 
 // All other pages are lazy-loaded — they are only needed after user interaction
+const Home = React.lazy(() => import("./pages/Home"));
 const Login = React.lazy(() => import("./pages/Login"));
 const Register = React.lazy(() => import("./pages/Register"));
 const KYC = React.lazy(() => import("./pages/KYC"));
@@ -43,6 +45,7 @@ const ProviderBookings = React.lazy(() => import("./pages/ProivderBookings"));
 const AddVehicle = React.lazy(() => import("./pages/AddVechicle"));
 const VehicleList = React.lazy(() => import("./pages/VehicleList"));
 const TrackNowPage = React.lazy(() => import("./components/parking/TrackNowPage"));
+const FilterParkingPage = React.lazy(() => import("./pages/FilterParkingPage"));
 const ParkingDetails = React.lazy(() => import("./pages/ParkinSpaceDetails"));
 const Dash = React.lazy(() => import("./Dash"));
 const Favorites = React.lazy(() => import("./pages/Favorite"));
@@ -52,7 +55,6 @@ const EditProfile = React.lazy(() => import("./pages/EditProfile"));
 const CaptainDashboard = React.lazy(() => import("./pages/CaptainDashboard"));
 const PoliceDashboard = React.lazy(() => import("./pages/PoliceDashboard"));
 const SuperAdminDashboard = React.lazy(() => import("./pages/SuperAdminDashboard"));
-const CustomerDashboard = React.lazy(() => import("./pages/customer/CustomerDashboard"));
 const NotificationsScreen = React.lazy(() => import("./pages/NotificationsScreen"));
 const DeleteAccount = React.lazy(() => import("./pages/DeleteAccount"));
 const GuestLoginPlaceholder = React.lazy(() => import("./components/GuestLoginPlaceholder"));
@@ -112,13 +114,21 @@ function HomeOrFront() {
   const { user, loading } = useAuth();
   const { role } = useRole();
   const location = useLocation();
+  const [showBuyerHome, setShowBuyerHome] = useState(false);
+
+  useEffect(() => {
+    if (location.state?.showFront) {
+      setShowBuyerHome(false);
+    } else if (location.state?.showHome) {
+      setShowBuyerHome(true);
+    }
+  }, [location.state]);
 
   if (loading) return <PageLoader />;
 
-  // Redirect legacy state to modern map search page
-  if (location.state?.showHome || location.state?.nearby) {
-    return <Navigate to="/find" replace />;
-  }
+  // The public route deliberately stays focused on discovery and account entry.
+  // Feature workspaces are entered only after authentication and role selection.
+  if (!user || role === "none") return <PublicLanding />;
 
   // Operators (seller-managed staff) work only inside the seller dashboard
   if (role === 'operator') {
@@ -126,41 +136,36 @@ function HomeOrFront() {
   }
 
   // Police users should always be redirected to /police command center
-  if ((user as any)?.isPolice) {
+  if ((user as any).isPolice) {
     return <Navigate to="/police" replace />;
   }
 
-  // Customer Care agents work only inside the customer care dashboard
-  const isCustomerCare =
-    role === 'customer_care' ||
-    role === 'customercare' ||
-    role === 'customer' ||
-    (user as any)?.role === 'customer_care' ||
-    (user as any)?.role === 'customercare' ||
-    (user as any)?.role === 'customer';
-  if (isCustomerCare && !(user as any)?.isAdmin && !(user as any)?.isSuperAdmin) {
-    return <Navigate to="/ccdashboard" replace />;
-  }
+  try {
+    if (role === 'seller') {
+      return (
+        <Suspense fallback={<PageLoader />}>
+          <SellerFront />
+        </Suspense>
+      );
+    }
+    if (showBuyerHome) {
+      return (
+        <Suspense fallback={<PageLoader />}>
+          <Home />
+        </Suspense>
+      );
+    }
 
-  // Super Admin should always be redirected to /super-admin
-  if ((user as any)?.isSuperAdmin) {
-    return <Navigate to="/super-admin" replace />;
-  }
-
-  // Admin users should always be redirected to /admin
-  if ((user as any)?.isAdmin || (user as any)?.role === 'admin' || role === 'admin') {
-    return <Navigate to="/admin" replace />;
-  }
-
-  if (role === 'seller') {
+    return <Front onProceed={() => setShowBuyerHome(true)} />;
+  } catch (err) {
+    console.error("Error rendering HomeOrFront:", err);
     return (
-      <Suspense fallback={<PageLoader />}>
-        <SellerFront />
-      </Suspense>
+      <div style={{ padding: 24 }}>
+        <h2>Something went wrong while rendering the front page.</h2>
+        <p>Check the browser console for details.</p>
+      </div>
     );
   }
-
-  return <PublicLanding />;
 }
 
 function AppRoutes() {
@@ -181,7 +186,6 @@ function AppRoutes() {
     else if (path === '/checkout') pageName = 'Checkout';
     else if (path === '/payment') pageName = 'Payment';
     else if (path === '/dashboard') pageName = 'Seller Dashboard';
-    else if (path === '/ccdashboard' || path === '/customercaredashboard' || path === '/customer/dashboard') pageName = 'Customer Care Dashboard';
     else if (path === '/super-admin') pageName = 'Super Admin Dashboard';
     else if (path === '/history') pageName = 'Booking History';
     else if (path === '/profileuser') pageName = 'Profile';
@@ -204,36 +208,23 @@ function AppRoutes() {
     }
   }, [user]);
 
-  const isAdminUser = Boolean((user as any)?.isAdmin || (user as any)?.isSuperAdmin);
-
-  const isAdminPage =
-    location.pathname === '/admin' ||
-    location.pathname.startsWith('/admin/') ||
-    location.pathname === '/super-admin' ||
-    location.pathname.startsWith('/super-admin/');
-
-  // Profile completion gate — show sheet once per session after terms accepted (never for admins or on admin pages)
+  // Profile completion gate — show sheet once per session after terms accepted
   React.useEffect(() => {
-    if (isAdminUser || isAdminPage) {
-      setShowProfileSheet(false);
-      return;
-    }
     if (!user || (user as any).termsAccepted === false) return;
     if (profileSheetShown.current) return;
     const missingAadhar = (user as any).isAdharNumberGiven === false;
     const missingAddress = (user as any).userAddressStatus === false;
     if (missingAadhar || missingAddress) {
       profileSheetShown.current = true;
-      const timer = setTimeout(() => setShowProfileSheet(true), 600);
-      return () => clearTimeout(timer);
+      setTimeout(() => setShowProfileSheet(true), 600);
     }
-  }, [user, isAdminUser, isAdminPage]);
+  }, [user]);
 
   // Register FCM for the whole app session
   useFirebaseMessaging(user);
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
+    <div className="min-h-screen bg-gray-50">
       <Navbar />
       <ScrollToTop />
 
@@ -268,7 +259,7 @@ function AppRoutes() {
           <Route path="/vehicle-details" element={<ProtectedRoute><VehicleDetails /></ProtectedRoute>} />
           <Route path="/add-vehicle" element={<ProtectedRoute><AddVehicle /></ProtectedRoute>} />
           <Route path="/track" element={<ProtectedRoute><TrackNowPage /></ProtectedRoute>} />
-          <Route path="/filter-parking" element={<Navigate to="/find" replace />} />
+          <Route path="/filter-parking" element={<ProtectedRoute><FilterParkingPage /></ProtectedRoute>} />
           <Route path="/check-vehicle" element={<ProtectedRoute><VehicleList /></ProtectedRoute>} />
           <Route path="/kyc" element={<ProtectedRoute><KYC /></ProtectedRoute>} />
           <Route path="/register-parking" element={<ProtectedRoute><RegisterParking /></ProtectedRoute>} />
@@ -281,9 +272,6 @@ function AppRoutes() {
           <Route path="/captain" element={<RequireAuth role="captain"><CaptainDashboard /></RequireAuth>} />
           <Route path="/admin" element={<RequireAuth role="admin"><AdminPanel /></RequireAuth>} />
           <Route path="/police" element={<RequireAuth role="police"><PoliceDashboard /></RequireAuth>} />
-          <Route path="/ccdashboard" element={<RequireAuth role="customer_care"><CustomerDashboard /></RequireAuth>} />
-          <Route path="/customercaredashboard" element={<Navigate to="/ccdashboard" replace />} />
-          <Route path="/customer/dashboard" element={<Navigate to="/ccdashboard" replace />} />
 
           {/* Seller ops */}
           <Route path="/provider-bookings" element={<ProtectedRoute><ProviderBookings /></ProtectedRoute>} />
@@ -330,7 +318,7 @@ function AppRoutes() {
 
       <ToastContainer position="top-right" />
 
-      {showProfileSheet && !isAdminUser && !isAdminPage && (
+      {showProfileSheet && (
         <ProfileCompletionSheet
           user={user}
           onClose={() => setShowProfileSheet(false)}

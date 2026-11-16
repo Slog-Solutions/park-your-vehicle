@@ -3,13 +3,11 @@ import TermsAndConditions from '../models/TermsAndConditions.js';
 import { clearCachePattern } from '../middlewares/cache.js';
 import { logger } from '../utils/logger.js';
 
-const VALID_TYPES = ['buyer', 'seller', 'customer_care'];
-
 // GET /api/terms-conditions/latest
 export const getLatestPublishedTerms = async (req, res) => {
   try {
     const { type = 'buyer' } = req.query;
-    if (!VALID_TYPES.includes(type)) {
+    if (!['buyer', 'seller'].includes(type)) {
       return res.status(400).json({ success: false, message: 'Invalid document type.' });
     }
 
@@ -44,7 +42,7 @@ export const getLatestPublishedTerms = async (req, res) => {
 export const getCurrentDraft = async (req, res) => {
   try {
     const { type = 'buyer' } = req.query;
-    if (!VALID_TYPES.includes(type)) {
+    if (!['buyer', 'seller'].includes(type)) {
       return res.status(400).json({ success: false, message: 'Invalid document type.' });
     }
 
@@ -72,7 +70,7 @@ export const createTermsDraft = async (req, res) => {
   try {
     const { title, content, type = 'buyer' } = req.body;
 
-    if (!VALID_TYPES.includes(type)) {
+    if (!['buyer', 'seller'].includes(type)) {
       return res.status(400).json({ success: false, message: 'Invalid document type.' });
     }
     if (!title || !title.trim()) {
@@ -222,7 +220,7 @@ export const publishTerms = async (req, res) => {
 export const getVersionHistory = async (req, res) => {
   try {
     const { type = 'buyer' } = req.query;
-    if (!VALID_TYPES.includes(type)) {
+    if (!['buyer', 'seller'].includes(type)) {
       return res.status(400).json({ success: false, message: 'Invalid document type.' });
     }
 

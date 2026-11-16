@@ -3,7 +3,6 @@ import { useSupport } from "../context/SupportContext";
 import { useChat } from "../hooks/useChat";
 import { voiceApi, ticketApi } from "../services/api";
 import MessageBubble from "./MessageBubble";
-import WebRTCCallControl from "./WebRTCCallControl";
 
 interface Ticket {
   _id: string;
@@ -14,12 +13,6 @@ interface Ticket {
   userId?: string;
   assignedAgent?: { agentId?: string; agentName?: string };
   metadata?: { sellerId?: string; sellerName?: string; [key: string]: any };
-  rating?: {
-    score: number;
-    feedback?: string;
-    ratedAt?: string;
-    agentId?: string;
-  };
 }
 
 const SendIcon = () => (
@@ -42,47 +35,17 @@ const ChatWindow: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
   const [callState, setCallState]     = useState<null | "loading" | "success" | "error">(null);
   const [callMessage, setCallMessage] = useState("");
   const [bookingCard, setBookingCard] = useState<any[] | null>(null);
-  const [isClosed, setIsClosed]       = useState(ticket.status === "closed" || ticket.status === "resolved");
+  const [isClosed, setIsClosed]       = useState(ticket.status === "closed");
   const [endingChat, setEndingChat]   = useState(false);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  // Agent Rating State
-  const [rating, setRating] = useState<any>(ticket.rating || null);
-  const [ratingScore, setRatingScore] = useState<number>(0);
-  const [hoverScore, setHoverScore] = useState<number>(0);
-  const [ratingFeedback, setRatingFeedback] = useState<string>("");
-  const [submittingRating, setSubmittingRating] = useState(false);
-  const [ratingError, setRatingError] = useState("");
-  const [ratingDismissed, setRatingDismissed] = useState(false);
 
   // Auto-scroll on new messages / typing
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, typingUsers]);
 
-  // Keep rating in sync if ticket prop changes
-  useEffect(() => {
-    if (ticket.rating) {
-      setRating(ticket.rating);
-    }
-  }, [ticket.rating]);
-
-  // If chat is closed and ticket had an assigned agent, fetch ticket to populate existing rating
-  useEffect(() => {
-    if (isClosed && ticket._id && !rating) {
-      ticketApi
-        .get(ticket._id)
-        .then((res: any) => {
-          if (res?.ticket?.rating) {
-            setRating(res.ticket.rating);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [isClosed, ticket._id, rating]);
-
-  // Listen for ticket_closed event from agent or system
+  // Listen for ticket_closed event from seller or system
   useEffect(() => {
     if (!socket) return;
     const handler = ({ ticketId }: { ticketId: string }) => {
@@ -152,32 +115,6 @@ const ChatWindow: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
     }
   };
 
-  const handleSubmitRating = async () => {
-    if (ratingScore < 1 || ratingScore > 5) {
-      setRatingError("Please select a rating between 1 and 5 stars.");
-      return;
-    }
-    setSubmittingRating(true);
-    setRatingError("");
-    try {
-      const res = await ticketApi.rate(ticket._id, ratingScore, ratingFeedback);
-      if (res?.rating) {
-        setRating(res.rating);
-      } else {
-        setRating({
-          score: ratingScore,
-          feedback: ratingFeedback,
-          ratedAt: new Date().toISOString(),
-          agentId: ticket.assignedAgent?.agentId,
-        });
-      }
-    } catch (err: any) {
-      setRatingError(err?.response?.data?.error || err?.message || "Failed to submit rating. Please try again.");
-    } finally {
-      setSubmittingRating(false);
-    }
-  };
-
   const agentAssigned  = !!ticket.assignedAgent?.agentId;
   const sellerLinked   = !!ticket.metadata?.sellerId;
   const captainLinked  = !!ticket.metadata?.captainId;
@@ -229,18 +166,49 @@ const ChatWindow: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
 
       {/* Status bar */}
-      <div style={{ padding: "8px 14px", display: "flex", alignItems: "center", gap: 6, fontSize: 12, flexShrink: 0, borderBottom: `1px solid ${statusColor.border}`, background: statusColor.bg, color: statusColor.text }}>
+      <div style={{ padding: "7px 14px", display: "flex", alignItems: "center", gap: 6, fontSize: 12, flexShrink: 0, borderBottom: `1px solid ${statusColor.border}`, background: statusColor.bg, color: statusColor.text }}>
         <span style={{ width: 7, height: 7, borderRadius: "50%", background: statusColor.dot, flexShrink: 0 }} />
-        <span style={{ flex: 1, fontWeight: 600 }}>{statusLabel}</span>
+        <span style={{ flex: 1 }}>{statusLabel}</span>
+        {!isClosed && (
+          <button
+            onClick={() => setShowEndConfirm(true)}
+            style={{ padding: "2px 10px", fontSize: 11, fontWeight: 700, borderRadius: 8, border: "1px solid #fca5a5", background: "#fff1f2", color: "#dc2626", cursor: "pointer" }}
+          >
+            End Chat
+          </button>
+        )}
       </div>
 
-      {/* Messages feed with independent scrolling */}
-      <div style={{ flex: 1, overflowY: "auto", minHeight: 0, padding: "12px 14px" }}>
+      {/* End-chat confirmation */}
+      {showEndConfirm && (
+        <div style={{ margin: "10px 14px 0", background: "#fff1f2", border: "1px solid #fecaca", borderRadius: 12, padding: "12px 14px" }}>
+          <p style={{ margin: "0 0 10px", fontSize: 13, fontWeight: 700, color: "#991b1b" }}>End this chat?</p>
+          <p style={{ margin: "0 0 12px", fontSize: 12, color: "#b91c1c" }}>The ticket will be closed and no further messages can be sent.</p>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              onClick={handleEndChat}
+              disabled={endingChat}
+              style={{ flex: 1, padding: "8px", borderRadius: 8, border: "none", background: "#dc2626", color: "#fff", fontSize: 12, fontWeight: 700, cursor: endingChat ? "not-allowed" : "pointer" }}
+            >
+              {endingChat ? "Closing..." : "Yes, End Chat"}
+            </button>
+            <button
+              onClick={() => setShowEndConfirm(false)}
+              style={{ flex: 1, padding: "8px", borderRadius: 8, border: "1px solid #e2e8f0", background: "#fff", color: "#475569", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
-        {/* Ticket subject shown as user's first message */}
+      {/* Messages */}
+      <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px" }}>
+
+        {/* Ticket subject shown as user's first message — replaces the hardcoded AI greeting */}
         {subjectMsg && (
           <MessageBubble
             message={subjectMsg}
@@ -288,265 +256,77 @@ const ChatWindow: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* ================= CLOSED / RATING PANEL ================= */}
+      {/* Chat Ended banner */}
       {isClosed && (
-        <div style={{ margin: "0 12px 10px", flexShrink: 0 }}>
-          {agentAssigned ? (
-            rating ? (
-              /* Already Rated Card */
-              <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 14, padding: "14px 16px", textAlign: "center" }}>
-                <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#166534" }}>
-                  Thank you for rating Agent {ticket.assignedAgent?.agentName}!
-                </p>
-                <div style={{ display: "flex", justifyContent: "center", gap: 4, margin: "8px 0" }}>
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <span
-                      key={star}
-                      style={{
-                        fontSize: 18,
-                        color: star <= (rating.score || 0) ? "#f59e0b" : "#cbd5e1",
-                      }}
-                    >
-                      ★
-                    </span>
-                  ))}
-                </div>
-                {rating.feedback && (
-                  <p style={{ margin: "4px 0 0", fontSize: 11, color: "#64748b", fontStyle: "italic" }}>
-                    "{rating.feedback}"
-                  </p>
-                )}
-                <p style={{ margin: "8px 0 0", fontSize: 11, color: "#94a3b8" }}>
-                  This support session is closed.
-                </p>
-              </div>
-            ) : !ratingDismissed ? (
-              /* 1-5 Star Interactive Rating Prompt */
-              <div style={{ background: "#fff", border: "1.5px solid #e0e7ff", borderRadius: 14, padding: "12px 14px", boxShadow: "0 2px 8px rgba(99,102,241,0.08)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                  <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#1e1b4b" }}>
-                    Rate your support experience
-                  </p>
-                  <button
-                    onClick={() => setRatingDismissed(true)}
-                    style={{ background: "none", border: "none", fontSize: 11, color: "#94a3b8", cursor: "pointer", fontWeight: 600 }}
-                  >
-                    Skip
-                  </button>
-                </div>
-                <p style={{ margin: "0 0 8px", fontSize: 11, color: "#64748b" }}>
-                  How was your support with Agent {ticket.assignedAgent?.agentName || "Customer Care"}?
-                </p>
-
-                {/* 1-5 Star Selection */}
-                <div style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 8 }}>
-                  {[1, 2, 3, 4, 5].map((star) => {
-                    const active = (hoverScore || ratingScore) >= star;
-                    return (
-                      <button
-                        key={star}
-                        type="button"
-                        onClick={() => setRatingScore(star)}
-                        onMouseEnter={() => setHoverScore(star)}
-                        onMouseLeave={() => setHoverScore(0)}
-                        style={{
-                          background: "none",
-                          border: "none",
-                          fontSize: 24,
-                          lineHeight: 1,
-                          cursor: "pointer",
-                          color: active ? "#f59e0b" : "#cbd5e1",
-                          transition: "transform 0.1s, color 0.15s",
-                          transform: active ? "scale(1.15)" : "scale(1)",
-                          padding: "2px 4px",
-                        }}
-                        title={`${star} star${star > 1 ? "s" : ""}`}
-                      >
-                        ★
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <textarea
-                  value={ratingFeedback}
-                  onChange={(e) => setRatingFeedback(e.target.value)}
-                  placeholder="Leave a comment about the support received (optional)..."
-                  rows={2}
-                  maxLength={500}
-                  style={{
-                    width: "100%",
-                    boxSizing: "border-box",
-                    border: "1px solid #cbd5e1",
-                    borderRadius: 8,
-                    padding: "6px 10px",
-                    fontSize: 12,
-                    resize: "none",
-                    outline: "none",
-                    fontFamily: "inherit",
-                    background: "#f8fafc",
-                    marginBottom: 8,
-                  }}
-                />
-
-                {ratingError && (
-                  <p style={{ margin: "0 0 6px", fontSize: 11, color: "#dc2626", fontWeight: 600 }}>
-                    {ratingError}
-                  </p>
-                )}
-
-                <div style={{ display: "flex", gap: 8 }}>
-                  <button
-                    type="button"
-                    onClick={handleSubmitRating}
-                    disabled={submittingRating || ratingScore === 0}
-                    style={{
-                      flex: 1,
-                      padding: "7px",
-                      borderRadius: 8,
-                      border: "none",
-                      background: ratingScore === 0 ? "#cbd5e1" : "linear-gradient(135deg, #4f46e5, #4338ca)",
-                      color: "#fff",
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: ratingScore === 0 || submittingRating ? "not-allowed" : "pointer",
-                    }}
-                  >
-                    {submittingRating ? "Submitting..." : "Submit Rating"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRatingDismissed(true)}
-                    style={{
-                      padding: "7px 12px",
-                      borderRadius: 8,
-                      border: "1px solid #e2e8f0",
-                      background: "#fff",
-                      color: "#64748b",
-                      fontSize: 11,
-                      cursor: "pointer",
-                    }}
-                  >
-                    No thanks
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div style={{ padding: "12px 16px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, textAlign: "center" }}>
-                <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#64748b" }}>Chat Ended</p>
-                <p style={{ margin: "4px 0 0", fontSize: 11, color: "#94a3b8" }}>This ticket is closed. No further messages can be sent.</p>
-              </div>
-            )
-          ) : (
-            <div style={{ padding: "12px 16px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, textAlign: "center" }}>
-              <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#64748b" }}>Chat Ended</p>
-              <p style={{ margin: "4px 0 0", fontSize: 11, color: "#94a3b8" }}>This ticket is closed. No further messages can be sent.</p>
-            </div>
-          )}
+        <div style={{ margin: "0 12px 10px", padding: "12px 16px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, textAlign: "center" }}>
+          <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#64748b" }}>Chat Ended</p>
+          <p style={{ margin: "4px 0 0", fontSize: 11, color: "#94a3b8" }}>This ticket is closed. No further messages can be sent.</p>
         </div>
       )}
 
-      {/* ================= STICKY BOTTOM CONTROLS & INPUT ================= */}
+      {/* Call banner — visible once conversation has 6+ messages or a human joined */}
+      {!callState && canRequestCall && !isClosed && (
+        <div style={{ margin: "0 12px 10px", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 12, padding: "10px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+          <div>
+            <p style={{ fontSize: 12, fontWeight: 700, color: "#166534", margin: 0 }}>Need to speak with someone?</p>
+            <p style={{ fontSize: 11, color: "#166534", margin: "2px 0 0" }}>Request a call via our support line</p>
+          </div>
+          <button
+            onClick={handleCall}
+            style={{ display: "flex", alignItems: "center", gap: 6, background: "#16a34a", color: "#fff", border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+          >
+            <PhoneIcon /> Request a call
+          </button>
+        </div>
+      )}
+
+      {callState && callState !== "loading" && (
+        <div style={{ margin: "0 12px 10px", padding: "10px 14px", borderRadius: 12, fontSize: 12, fontWeight: 600, textAlign: "center", background: callState === "success" ? "#f0fdf4" : "#fef2f2", color: callState === "success" ? "#166534" : "#dc2626", border: `1px solid ${callState === "success" ? "#bbf7d0" : "#fecaca"}` }}>
+          {callState === "success" ? (callMessage || "Call initiated.") : "Couldn't initiate call."}
+          {callState === "error" && callMessage && <div style={{ marginTop: 4, fontSize: 11, fontWeight: 500 }}>{callMessage}</div>}
+        </div>
+      )}
+
+      {/* Input area — hidden when closed */}
       {!isClosed && (
-        <div style={{ flexShrink: 0, borderTop: "1px solid #f1f5f9", background: "#fff", zIndex: 10 }}>
-          {/* Sticky Call Controls & End Chat Action Bar */}
-          <div style={{ padding: "6px 12px 4px", display: "flex", flexDirection: "column", gap: 6 }}>
-            <WebRTCCallControl
-              ticket={ticket}
-              socket={socket}
-              currentUser={user}
-              isAgent={false}
+        <div style={{ borderTop: "1px solid #f1f5f9", background: "#fff", padding: "10px 12px 14px", flexShrink: 0 }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+            <textarea
+              value={input}
+              onChange={(e: ChangeEvent<HTMLTextAreaElement>) => { setInput(e.target.value); handleInputChange(); }}
+              onKeyDown={handleKey}
+              placeholder={agentAssigned ? ("Message " + (ticket.assignedAgent?.agentName || "Agent") + "...") : "Type your message..."}
+              rows={1}
+              disabled={!isConnected && !sending}
+              style={{
+                flex: 1, border: "1.5px solid #e2e8f0", borderRadius: 12, padding: "8px 12px",
+                fontSize: 13, color: "#1e293b", background: "#f8fafc", outline: "none", resize: "none",
+                fontFamily: "inherit", lineHeight: 1.5, minHeight: 38, maxHeight: 96,
+                height: Math.min(96, Math.max(38, (input.match(/\n/g) || []).length * 20 + 38)) + "px",
+                transition: "border-color 0.15s",
+              }}
+              onFocus={(e) => (e.target.style.borderColor = "#1a1a2e")}
+              onBlur={(e) => (e.target.style.borderColor = "#e2e8f0")}
             />
-
-            <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center" }}>
-              <button
-                type="button"
-                onClick={() => setShowEndConfirm(true)}
-                style={{
-                  padding: "3px 10px",
-                  fontSize: 11,
-                  fontWeight: 700,
-                  borderRadius: 6,
-                  border: "1px solid #fecaca",
-                  background: "#fff1f2",
-                  color: "#dc2626",
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 4,
-                }}
-              >
-                <span>End Chat</span>
-              </button>
-            </div>
+            <button
+              onClick={() => handleSend()}
+              disabled={!input.trim() || sending}
+              style={{
+                width: 38, height: 38, borderRadius: 10, border: "none", flexShrink: 0,
+                background: !input.trim() || sending ? "#e2e8f0" : "linear-gradient(135deg,#1a1a2e,#0f3460)",
+                color: !input.trim() || sending ? "#94a3b8" : "#fff",
+                cursor: !input.trim() || sending ? "not-allowed" : "pointer",
+                display: "flex", alignItems: "center", justifyContent: "center",
+              }}
+            >
+              {sending
+                ? <span style={{ width: 12, height: 12, borderRadius: "50%", border: "2px solid #94a3b8", borderTopColor: "#475569", animation: "cwSpin 0.7s linear infinite" }} />
+                : <SendIcon />}
+            </button>
           </div>
-
-          {/* End-chat confirmation banner */}
-          {showEndConfirm && (
-            <div style={{ margin: "4px 12px 8px", background: "#fff1f2", border: "1px solid #fecaca", borderRadius: 12, padding: "10px 14px" }}>
-              <p style={{ margin: "0 0 6px", fontSize: 12, fontWeight: 700, color: "#991b1b" }}>End this chat?</p>
-              <p style={{ margin: "0 0 10px", fontSize: 11, color: "#b91c1c" }}>The ticket will be closed and no further messages can be sent.</p>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={handleEndChat}
-                  disabled={endingChat}
-                  style={{ flex: 1, padding: "7px", borderRadius: 8, border: "none", background: "#dc2626", color: "#fff", fontSize: 11, fontWeight: 700, cursor: endingChat ? "not-allowed" : "pointer" }}
-                >
-                  {endingChat ? "Closing..." : "Yes, End Chat"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowEndConfirm(false)}
-                  style={{ flex: 1, padding: "7px", borderRadius: 8, border: "1px solid #e2e8f0", background: "#fff", color: "#475569", fontSize: 11, fontWeight: 600, cursor: "pointer" }}
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Input area */}
-          <div style={{ padding: "4px 12px 10px" }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
-              <textarea
-                value={input}
-                onChange={(e: ChangeEvent<HTMLTextAreaElement>) => { setInput(e.target.value); handleInputChange(); }}
-                onKeyDown={handleKey}
-                placeholder={agentAssigned ? ("Message " + (ticket.assignedAgent?.agentName || "Agent") + "...") : "Type your message..."}
-                rows={1}
-                disabled={!isConnected && !sending}
-                style={{
-                  flex: 1, border: "1.5px solid #e2e8f0", borderRadius: 12, padding: "8px 12px",
-                  fontSize: 13, color: "#1e293b", background: "#f8fafc", outline: "none", resize: "none",
-                  fontFamily: "inherit", lineHeight: 1.5, minHeight: 38, maxHeight: 96,
-                  height: Math.min(96, Math.max(38, (input.match(/\n/g) || []).length * 20 + 38)) + "px",
-                  transition: "border-color 0.15s",
-                }}
-                onFocus={(e) => (e.target.style.borderColor = "#1a1a2e")}
-                onBlur={(e) => (e.target.style.borderColor = "#e2e8f0")}
-              />
-              <button
-                type="button"
-                onClick={() => handleSend()}
-                disabled={!input.trim() || sending}
-                style={{
-                  width: 38, height: 38, borderRadius: 10, border: "none", flexShrink: 0,
-                  background: !input.trim() || sending ? "#e2e8f0" : "linear-gradient(135deg,#1a1a2e,#0f3460)",
-                  color: !input.trim() || sending ? "#94a3b8" : "#fff",
-                  cursor: !input.trim() || sending ? "not-allowed" : "pointer",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                }}
-              >
-                {sending
-                  ? <span style={{ width: 12, height: 12, borderRadius: "50%", border: "2px solid #94a3b8", borderTopColor: "#475569", animation: "cwSpin 0.7s linear infinite" }} />
-                  : <SendIcon />}
-              </button>
-            </div>
-            <p style={{ textAlign: "center", fontSize: 10, color: "#94a3b8", marginTop: 4 }}>
-              Enter to Send · Shift+Enter New line
-            </p>
-          </div>
+          <p style={{ textAlign: "center", fontSize: 10, color: "#94a3b8", marginTop: 6 }}>
+            Enter to Send · Shift+Enter New line
+          </p>
         </div>
       )}
 
