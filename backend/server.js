@@ -271,6 +271,10 @@ app.use('/api/auth/forgot-password', authLimiter);
 app.use('/api/auth/reset-password', authLimiter);
 app.use('/api/auth/refresh-token', authLimiter);
 app.use('/api/auth/phone/send-otp', otpLimiter);
+app.use('/api/auth/send-otp-login', otpLimiter);
+app.use('/api/auth/send-phone-otp-login', otpLimiter);
+app.use('/api/auth/verify-phone-otp-login', otpLimiter);
+app.use('/api/auth/verify-otp-login', otpLimiter);
 
 // OTP rate limiters
 app.use('/api/booking/:id/generate-otp', otpLimiter);

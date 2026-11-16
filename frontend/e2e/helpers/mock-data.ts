@@ -196,25 +196,32 @@ export const mockParkingSpacesList = [
   },
 ];
 
+export const mockQrImage =
+  'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><rect width="200" height="200" fill="white"/><rect x="20" y="20" width="60" height="60" fill="black"/><rect x="120" y="20" width="60" height="60" fill="black"/><rect x="20" y="120" width="60" height="60" fill="black"/><rect x="40" y="40" width="20" height="20" fill="white"/><rect x="140" y="40" width="20" height="20" fill="white"/><rect x="40" y="140" width="20" height="20" fill="white"/><rect x="90" y="90" width="40" height="40" fill="black"/></svg>';
+
+export const mockPendingPaymentBooking = {
+  _id: 'book_pay_pending_001',
+  id: 'book_pay_pending_001',
+  parkingSpace: mockSingleParkingSpace,
+  parkingSpaceId: mockSingleParkingSpace._id,
+  startTime: new Date(Date.now() + 1800000).toISOString(),
+  endTime: new Date(Date.now() + 9000000).toISOString(),
+  status: 'confirmed',
+  paymentStatus: 'pending',
+  totalPrice: 130,
+  baseAmount: 100,
+  convenienceFee: 10,
+  handlingFee: 5,
+  gstAmount: 15,
+  vehicleNumber: 'KA01AB1234',
+  vehicleType: 'fourWheeler',
+  vehicleModel: 'Hyundai Creta',
+  contactNumber: '9876543210',
+  createdAt: new Date().toISOString(),
+};
+
 export const mockBookingsList = [
-  {
-    _id: 'book_901',
-    id: 'book_901',
-    parkingSpace: mockSingleParkingSpace,
-    parkingSpaceId: mockSingleParkingSpace._id,
-    startTime: new Date(Date.now() + 3600000).toISOString(),
-    endTime: new Date(Date.now() + 10800000).toISOString(),
-    status: 'confirmed',
-    paymentStatus: 'paid',
-    totalPrice: 130,
-    baseAmount: 110,
-    gstAmount: 20,
-    vehicleNumber: 'KA01AB1234',
-    vehicleType: 'fourWheeler',
-    vehicleModel: 'Hyundai Creta',
-    contactNumber: '9876543210',
-    createdAt: new Date().toISOString(),
-  },
+  mockPendingPaymentBooking,
   {
     _id: 'book_902',
     id: 'book_902',
@@ -230,4 +237,3 @@ export const mockBookingsList = [
     createdAt: new Date(Date.now() - 86400000).toISOString(),
   },
 ];
-

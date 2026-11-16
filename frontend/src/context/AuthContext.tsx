@@ -12,7 +12,9 @@ interface AuthContextType extends AuthState {
   applySession: (token: string, user?: any) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<{ user?: User }>;
   logout: () => void;
-  googleLogin: (credential: string) => Promise<any>;
+  googleLogin: (credential: string) => Promise<void>;
+  sendPhoneLoginOtp: (phone: string) => Promise<any>;
+  verifyPhoneLoginOtp: (phone: string, code: string, name?: string) => Promise<any>;
   refreshUser: () => Promise<void>;
   setUser: (user: User | null) => void;
 }
@@ -264,6 +266,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const sendPhoneLoginOtp = async (phone: string) => {
+    return await authService.sendPhoneOtpLogin(phone);
+  };
+
+  const verifyPhoneLoginOtp = async (phone: string, code: string, name?: string) => {
+    try {
+      const data = (await authService.verifyPhoneOtpLogin(phone, code, name)) as {
+        token: string;
+        accessToken?: string;
+        refreshToken?: string;
+        user: any;
+      };
+      const authToken = data.token || data.accessToken;
+      if (authToken) {
+        localStorage.setItem('token', authToken);
+      }
+      if (data.refreshToken) {
+        localStorage.setItem('refreshToken', data.refreshToken);
+      }
+      dispatch({ type: 'LOGIN_SUCCESS', payload: data.user });
+      identifyUser(data.user);
+      setGlobalUserForRN(data.user);
+      sendUserToRN(data.user);
+      return data.user;
+    } catch (error: any) {
+      console.warn('[WEB DEBUG] verifyPhoneLoginOtp failed:', error);
+      const message = error.response?.data?.message || 'OTP verification failed';
+      dispatch({ type: 'LOGIN_FAIL', payload: message });
+      setGlobalUserForRN(null);
+      throw new Error(message);
+    }
+  };
+
 
   //Logout OLD
   // const logout = async () => {
@@ -375,6 +410,8 @@ const refreshUser = async () => {
         register,
         logout,
         googleLogin,
+        sendPhoneLoginOtp,
+        verifyPhoneLoginOtp,
         refreshUser,
         setUser,
       }}

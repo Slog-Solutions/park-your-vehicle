@@ -118,9 +118,11 @@ router.patch('/phone', protect, updatePhoneNumber);
 router.put('/phone', protect, updatePhoneNumber);
 router.post('/send-phone-otp',protect,  sendPhoneOtp);
 router.post('/verify-phone-otp', protect, verifyPhoneOtp);
-//for otp verification while direct booking
-router.post('/send-otp-login',sendPhoneOtpLogin)
-router.post('/verify-phone-otp-login', verifyPhoneOtpLogin)
+// Phone OTP login routes (supports multiple common aliases)
+router.post('/send-otp-login', sendPhoneOtpLogin);
+router.post('/send-phone-otp-login', sendPhoneOtpLogin);
+router.post('/verify-phone-otp-login', verifyPhoneOtpLogin);
+router.post('/verify-otp-login', verifyPhoneOtpLogin);
 
 router.post("/onboarding",protect,upload.fields([{ name: "aadharFront", maxCount: 1 },{ name: "aadharBack", maxCount: 1 },{ name: "picture", maxCount: 1 }]),onBoarding);
 router.get('/get-onboarding',protect,getMyOnboarding)

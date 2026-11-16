@@ -6,6 +6,7 @@ import {
   mockSingleParkingSpace,
   mockVehicles,
   mockBookingsList,
+  mockQrImage,
 } from './mock-data';
 
 export async function setupCommonMocks(page: Page) {
@@ -233,6 +234,39 @@ export async function mockBookingEndpoints(page: Page) {
     });
   });
 
+  // Fee preview
+  await page.route(/.*\/api\/payment\/preview-fee.*/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          baseAmount: 100,
+          convenienceFee: 10,
+          handlingFee: 5,
+          gstAmount: 15,
+          totalAmount: 130,
+        },
+      }),
+    });
+  });
+
+  // Payment create-qr
+  await page.route(/.*\/api\/payment\/create-qr.*/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        qrId: 'qr_test_888',
+        qrImage: mockQrImage,
+        amount: 130,
+        expiresAt: Math.floor(Date.now() / 1000) + 600,
+      }),
+    });
+  });
+
   // Create booking
   await page.route(/.*\/api\/booking$/, async (route) => {
     if (route.request().method() === 'POST') {
@@ -268,4 +302,3 @@ export async function mockBookingEndpoints(page: Page) {
     });
   });
 }
-

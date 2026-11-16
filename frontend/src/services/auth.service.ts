@@ -66,6 +66,18 @@ export const authService = {
     return response.data;
   },
 
+  // Sends an OTP to mobile number for login (unauthenticated)
+  async sendPhoneOtpLogin(phone: string) {
+    const response = await api.post('auth/send-otp-login', { phone });
+    return response.data;
+  },
+
+  // Verifies the mobile login OTP and returns { token, user }
+  async verifyPhoneOtpLogin(phone: string, code: string, name?: string) {
+    const response = await api.post('auth/verify-phone-otp-login', { phone, code, name });
+    return response.data;
+  },
+
   async selectRole(role: 'buyer' | 'seller') {
     const response = await api.post('auth/select-role', { role });
     return response.data;
