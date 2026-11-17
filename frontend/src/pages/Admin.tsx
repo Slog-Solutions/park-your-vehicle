@@ -1613,14 +1613,14 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
   // Layout return
   // -------------------------
   return (
-    <div className="flex h-[calc(100vh-5rem)] overflow-hidden bg-gray-50">
+    <div className="admin-console flex h-[calc(100vh-5rem)] overflow-hidden bg-gray-50 dark:bg-slate-950 text-gray-900 dark:text-slate-100 font-sans antialiased">
       {/* White Sidebar (Matching Super Admin panel) */}
       <aside
         className={`${
           sidebarCollapsed ? "w-20" : "w-64"
-        } h-full flex flex-col shrink-0 select-none bg-white text-gray-700 border-r border-gray-200 shadow-xs z-30 transition-all duration-300 ease-in-out`}
+        } h-full flex flex-col shrink-0 select-none bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-200 border-r border-gray-200 dark:border-slate-800 shadow-xs z-30 transition-all duration-300 ease-in-out`}
       >
-        <div className="flex flex-col h-full min-h-0 bg-white">
+        <div className="flex flex-col h-full min-h-0 bg-white dark:bg-slate-900">
           {/* Scrollable Area: Brand Header + Navigation Tree */}
           <div className="flex-1 min-h-0 overflow-y-auto admin-sidebar-scroll">
             <style>{`

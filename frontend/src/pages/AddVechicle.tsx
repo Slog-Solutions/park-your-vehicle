@@ -32,16 +32,16 @@ const Field = React.forwardRef<HTMLInputElement, any>(
 
     return (
       <div className="mb-3">
-        <span className="text-[11px] font-bold text-gray-400 mb-1 block uppercase tracking-wider">
+        <span className="text-[11px] font-bold text-gray-400 dark:text-slate-400 mb-1 block uppercase tracking-wider">
           {label} {required && <span className="text-red-600">*</span>}
         </span>
 
         <div
-          className="flex items-center gap-2.5 rounded-[13px] px-3 py-2.5 transition-all"
-          style={{
-            backgroundColor: focus ? '#fff' : '#FAFAFB',
-            border: `1.5px solid ${focus ? '#DC2626' : '#E9EBF0'}`
-          }}
+          className={`flex items-center gap-2.5 rounded-[13px] px-3 py-2.5 transition-all border-[1.5px] ${
+            focus
+              ? 'bg-white dark:bg-slate-800 border-red-600'
+              : 'bg-[#FAFAFB] dark:bg-slate-800/80 border-[#E9EBF0] dark:border-slate-700'
+          }`}
         >
           <FieldIcon icon={icon} color={iconColor} />
 
@@ -58,7 +58,7 @@ const Field = React.forwardRef<HTMLInputElement, any>(
               rest.onBlur?.(e);
             }}
             placeholder={placeholder}
-            className="flex-1 bg-transparent outline-none text-[14px] text-gray-800 placeholder:text-gray-400"
+            className="flex-1 bg-transparent outline-none text-[14px] text-gray-800 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
           />
         </div>
       </div>
@@ -69,9 +69,9 @@ Field.displayName = 'Field';
 
 function SectionCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
-    <div className="bg-white rounded-[20px] p-4 mb-4 border border-gray-100 shadow-sm">
-      <p className="font-extrabold text-[15px] text-gray-900">{title}</p>
-      {subtitle && <p className="text-[12px] text-gray-400 mb-3">{subtitle}</p>}
+    <div className="bg-white dark:bg-slate-900 rounded-[20px] p-4 mb-4 border border-gray-100 dark:border-slate-800 shadow-sm">
+      <p className="font-extrabold text-[15px] text-gray-900 dark:text-white">{title}</p>
+      {subtitle && <p className="text-[12px] text-gray-400 dark:text-slate-400 mb-3">{subtitle}</p>}
       {children}
     </div>
   );
@@ -239,7 +239,7 @@ export default function AddVehicle() {
 
   return (
     <div
-      className="min-h-screen bg-[#F2F4F8] md:pb-0 pb-24 flex flex-col"
+      className="min-h-screen bg-[#F2F4F8] dark:bg-slate-950 text-slate-900 dark:text-slate-100 md:pb-0 pb-24 flex flex-col"
       style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}
     >
       {/* HEADER */}
@@ -327,11 +327,11 @@ export default function AddVehicle() {
             </form>
 
             <div className="mt-5 text-center">
-              <span className="text-gray-400 text-xs font-bold uppercase tracking-wider block mb-2">— OR —</span>
+              <span className="text-gray-400 dark:text-slate-500 text-xs font-bold uppercase tracking-wider block mb-2">— OR —</span>
               <button
                 type="button"
                 onClick={handleManualEntry}
-                className="w-full py-3 px-4 rounded-[14px] bg-white border border-gray-200 text-gray-700 font-bold text-sm shadow-sm hover:bg-gray-50 flex items-center justify-center gap-2 transition-all"
+                className="w-full py-3 px-4 rounded-[14px] bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 text-gray-700 dark:text-slate-200 font-bold text-sm shadow-sm hover:bg-gray-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2 transition-all"
               >
                 <MdEditNote className="text-lg text-gray-500" />
                 {t('vehicles.enterManually', 'Enter Details Manually')}

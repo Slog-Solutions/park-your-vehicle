@@ -11,6 +11,7 @@ const mockSpaces = vi.hoisted(() => [
     name: 'Aakash Parking',
     status: 'submitted',
     isOnline: true,
+    rating: 4.8,
     photos: ['https://example.com/aakash-parking.jpg'],
     location: { coordinates: [78.0322, 30.3165] as [number, number] },
     address: { street: 'ISBT Flyover, Dehradun, 248171, India', city: 'Dehradun' },

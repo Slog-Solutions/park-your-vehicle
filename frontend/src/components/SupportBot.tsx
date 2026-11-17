@@ -47,6 +47,20 @@ const SupportBot: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    return typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+  });
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const syncTheme = () => {
+      setIsDark(document.documentElement.classList.contains("dark"));
+    };
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
@@ -141,7 +155,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
         aria-label={isOpen ? "Close chat" : "Open chat"}
         style={{
           position: "fixed",
-          bottom: 105,
+          bottom: 25,
           right: 16,
           width: 52,
           height: 52,
@@ -219,9 +233,10 @@ text: data?.response?.trim() || "⚠️ No response from AI",
               height: "min(92vh, 620px)",
               marginRight: 0,
               marginBottom: 0,
-              background: "#f8fafc",
+              background: isDark ? "#0f172a" : "#f8fafc",
+              border: isDark ? "1px solid #334155" : "none",
               borderRadius: "20px 20px 0 0",
-              boxShadow: "0 -4px 40px rgba(0,0,0,0.13)",
+              boxShadow: isDark ? "0 -4px 40px rgba(0,0,0,0.5)" : "0 -4px 40px rgba(0,0,0,0.13)",
               display: "flex",
               flexDirection: "column",
               overflow: "hidden",
@@ -350,7 +365,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                 display: "flex",
                 flexDirection: "column",
                 gap: 10,
-                background: "#f8fafc",
+                background: isDark ? "#0f172a" : "#f8fafc",
               }}
               className="msgs-scroll"
             >
@@ -379,11 +394,11 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                   </div>
                   <div
                     style={{
-                      background: "#fff",
+                      background: isDark ? "#1e293b" : "#fff",
                       borderRadius: "18px 18px 18px 4px",
                       padding: "10px 14px",
-                      boxShadow: "0 1px 4px rgba(0,0,0,0.08)",
-                      border: "1px solid #f1f5f9",
+                      boxShadow: isDark ? "0 1px 4px rgba(0,0,0,0.3)" : "0 1px 4px rgba(0,0,0,0.08)",
+                      border: isDark ? "1px solid #334155" : "1px solid #f1f5f9",
                       display: "flex",
                       gap: 4,
                       alignItems: "center",
@@ -412,8 +427,8 @@ text: data?.response?.trim() || "⚠️ No response from AI",
             <div
               style={{
                 padding: "10px 12px 12px",
-                background: "#fff",
-                borderTop: "1px solid #e2e8f0",
+                background: isDark ? "#0f172a" : "#fff",
+                borderTop: isDark ? "1px solid #334155" : "1px solid #e2e8f0",
                 flexShrink: 0,
               }}
             >
@@ -422,17 +437,17 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                   display: "flex",
                   gap: 8,
                   alignItems: "center",
-                  background: "#f1f5f9",
+                  background: isDark ? "#1e293b" : "#f1f5f9",
                   borderRadius: 14,
                   padding: "4px 4px 4px 14px",
-                  border: "1.5px solid #e2e8f0",
+                  border: isDark ? "1.5px solid #334155" : "1.5px solid #e2e8f0",
                   transition: "border-color 0.15s",
                 }}
                 onFocusCapture={(e) =>
-                  ((e.currentTarget as HTMLDivElement).style.borderColor = "")
+                  ((e.currentTarget as HTMLDivElement).style.borderColor = "#E01E42")
                 }
                 onBlurCapture={(e) =>
-                  ((e.currentTarget as HTMLDivElement).style.borderColor = "#e2e8f0")
+                  ((e.currentTarget as HTMLDivElement).style.borderColor = isDark ? "#334155" : "#e2e8f0")
                 }
               >
                 <input
@@ -449,7 +464,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                     outline: "none",
                     boxShadow: "none",
                     fontSize: 14,
-                    color: "#1e293b",
+                    color: isDark ? "#f8fafc" : "#1e293b",
                     fontFamily: '"Noto Sans", ui-sans-serif, system-ui, sans-serif',
                     padding: "8px 0",
                     minWidth: 0,

@@ -58,6 +58,7 @@ const DeleteAccount = React.lazy(() => import("./pages/DeleteAccount"));
 const GuestLoginPlaceholder = React.lazy(() => import("./components/GuestLoginPlaceholder"));
 const TermsAndConditions = React.lazy(() => import("./pages/TermsAndConditions"));
 const SupportPage = React.lazy(() => import("./chatsupport/SupportPage"));
+const HelpSupport = React.lazy(() => import("./pages/HelpSupport"));
 const SellerFront = React.lazy(() => import("./pages/SellerFront"));
 const RechargeBills = React.lazy(() => import("./pages/RechargeBills"));
 
@@ -187,6 +188,7 @@ function AppRoutes() {
     else if (path === '/profileuser') pageName = 'Profile';
     else if (path === '/login') pageName = 'Login';
     else if (path === '/register') pageName = 'Register';
+    else if (path === '/contact' || path === '/contact-us') pageName = 'Help & Contact';
 
     capturePage(pageName, { path });
   }, [location.pathname]);
@@ -195,7 +197,7 @@ function AppRoutes() {
   React.useEffect(() => {
     if (!user) return;
     if ((user as any).termsAccepted === false) {
-      const skip = ['/terms', '/login', '/register', '/guest', '/forgot-password', '/delete-account'];
+      const skip = ['/terms', '/login', '/register', '/guest', '/forgot-password', '/delete-account', '/contact', '/help'];
       const path = window.location.pathname;
       const isSkip = skip.some((p) => path.startsWith(p))
         || path.startsWith('/reset-password')
@@ -294,6 +296,11 @@ function AppRoutes() {
           <Route path="/find" element={<FindParking />} />
           <Route path="/search" element={<FindParking />} />
           <Route path="/favorite" element={<Favorites />} />
+          <Route path="/contact" element={<HelpSupport />} />
+          <Route path="/contact-us" element={<HelpSupport />} />
+          <Route path="/help-center" element={<HelpSupport />} />
+          <Route path="/help-centre" element={<HelpSupport />} />
+          <Route path="/owner-enquiries" element={<HelpSupport />} />
           <Route path="/help" element={<SupportPage />} />
           <Route path="/profileuser" element={<Profile />} />
 

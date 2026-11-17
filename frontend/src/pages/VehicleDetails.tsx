@@ -105,32 +105,32 @@ function VehicleSelectCard({ vehicle, selected, onSelect, onDelete }: {
         </div>
       )}
 
-      <div className="flex items-center justify-center py-4 bg-white">
+      <div className="flex items-center justify-center py-4 bg-white dark:bg-slate-900">
         <VehicleIcon vehicle={vehicle} size={40} />
       </div>
 
-      <p className="text-center text-[12px] font-black px-3 truncate" style={{ color: DARK }}>
+      <p className="text-center text-[12px] font-black px-3 truncate text-[#1C1C2E] dark:text-white">
         {vehicle.make} {vehicle.model}
       </p>
 
       <div className="flex justify-center mt-1.5 mb-2.5">
-        <div className="rounded-[6px] px-2.5 py-1" style={{ backgroundColor: DARK }}>
+        <div className="rounded-[6px] px-2.5 py-1 bg-[#1C1C2E] dark:bg-slate-800 border border-transparent dark:border-slate-700">
           <span className="text-white text-[10px] font-extrabold tracking-[1.2px]">
             {vehicle.licensePlate || '—'}
           </span>
         </div>
       </div>
 
-      <div className="mx-3 mb-3 rounded-[10px] px-2.5 py-2 flex flex-col gap-1" style={{ backgroundColor: '#F6F7F9' }}>
+      <div className="mx-3 mb-3 rounded-[10px] px-2.5 py-2 flex flex-col gap-1 bg-[#F6F7F9] dark:bg-slate-800/80">
         {[
           { Icon: MdCalendarToday, label: 'Year',    value: vehicle.year?.toString() || '—' },
           { Icon: MdNumbers,       label: 'Chassis', value: shortenChassis(vehicle.chassisNumber) },
           { Icon: MdVerified,      label: 'Reg.',    value: fmtDate(vehicle.registrationDate) },
         ].map(({ Icon, label, value }) => (
           <div key={label} className="flex items-center gap-1">
-            <Icon className="text-[10px] flex-shrink-0" style={{ color: '#B0B7C3' }} />
-            <span className="text-[10px] font-medium" style={{ color: MUTED }}>{label}</span>
-            <span className="ml-auto text-[10px] font-bold truncate max-w-[70px] text-right" style={{ color: DARK }}>{value}</span>
+            <Icon className="text-[10px] flex-shrink-0 text-gray-400 dark:text-slate-400" />
+            <span className="text-[10px] font-medium text-gray-400 dark:text-slate-400">{label}</span>
+            <span className="ml-auto text-[10px] font-bold truncate max-w-[70px] text-right text-[#1C1C2E] dark:text-white">{value}</span>
           </div>
         ))}
       </div>
@@ -442,22 +442,34 @@ export default function VehicleDetails() {
     return d;
   };
 
-  const applyDuration = (hours: number) => {
-    const now   = new Date();
-    const start = new Date(now.getTime() + 15 * 60 * 1000);
-    const end   = new Date(start.getTime() + hours * 3600 * 1000);
-    setStartDate(new Date(start.getFullYear(), start.getMonth(), start.getDate()));
-    setStartTimeStr(`${start.getHours().toString().padStart(2,'0')}:${start.getMinutes().toString().padStart(2,'0')}`);
-    setEndDate(new Date(end.getFullYear(), end.getMonth(), end.getDate()));
-    setEndTimeStr(`${end.getHours().toString().padStart(2,'0')}:${end.getMinutes().toString().padStart(2,'0')}`);
+  const getNextHalfHour = (d = new Date()) => {
+    const ms = 1000 * 60 * 30;
+    return new Date(Math.ceil((d.getTime() + 15 * 60 * 1000) / ms) * ms);
   };
 
-  const recalcEnd = (hours: number) => {
-    const s = combineDateTime(startDate, startTimeStr);
-    if (!s) { applyDuration(hours); return; }
+  const formatTimeSlot = (d: Date) =>
+    `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+
+  const applyDuration = (hours: number, baseDate?: Date | null) => {
+    const start = getNextHalfHour();
+    const d = baseDate || new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    const s = new Date(d);
+    s.setHours(start.getHours(), start.getMinutes(), 0, 0);
+    const end = new Date(s.getTime() + hours * 3600 * 1000);
+    setStartDate(d);
+    setStartTimeStr(formatTimeSlot(s));
+    setEndDate(new Date(end.getFullYear(), end.getMonth(), end.getDate()));
+    setEndTimeStr(formatTimeSlot(end));
+  };
+
+  const recalcEnd = (hours: number, baseDate?: Date | null, baseTimeStr?: string) => {
+    const d = baseDate !== undefined ? baseDate : startDate;
+    const t = baseTimeStr !== undefined ? baseTimeStr : startTimeStr;
+    const s = combineDateTime(d, t);
+    if (!s) { applyDuration(hours, d); return; }
     const end = new Date(s.getTime() + hours * 3600 * 1000);
     setEndDate(new Date(end.getFullYear(), end.getMonth(), end.getDate()));
-    setEndTimeStr(`${end.getHours().toString().padStart(2,'0')}:${end.getMinutes().toString().padStart(2,'0')}`);
+    setEndTimeStr(formatTimeSlot(end));
   };
 
   const clearPreset = () => {
@@ -470,17 +482,25 @@ export default function VehicleDetails() {
     setSlabIndex(i);
     const applyVal = dynamicSlabs[i]?.apply ?? 2;
     setExactHours(applyVal);
-    applyDuration(applyVal);
+    if (startDate && startTimeStr) {
+      recalcEnd(applyVal, startDate, startTimeStr);
+    } else {
+      applyDuration(applyVal, startDate);
+    }
   };
 
   const handleExactHourChange = (val: number) => {
     setExactHours(val);
-    recalcEnd(val);
+    recalcEnd(val, startDate, startTimeStr);
   };
 
   const handleDaySelect = (days: number) => {
     setDayAmount(days);
-    applyDuration(days * 24);
+    if (startDate && startTimeStr) {
+      recalcEnd(days * 24, startDate, startTimeStr);
+    } else {
+      applyDuration(days * 24, startDate);
+    }
   };
 
   const handleDurationTypeChange = (type: 'hourly' | 'day') => {
@@ -763,7 +783,7 @@ export default function VehicleDetails() {
 
   // ─────────────────────────────────────────────────────────────────────────
   return (
-    <div className="md:pb-0 mb-24 min-h-screen flex flex-col" style={{ backgroundColor: BG, fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}>
+    <div className="md:pb-0 mb-24 min-h-screen flex flex-col bg-[#F2F4F8] dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}>
 
       {/* ── Red gradient header ─────────────────────────────────────────── */}
       <div className="relative overflow-hidden flex-shrink-0"
@@ -1010,13 +1030,24 @@ export default function VehicleDetails() {
                 time={startTimeStr}
                 onDateChange={(d) => {
                   setStartDate(d);
-                  clearPreset();
+                  if (durationType === 'day' && dayAmount && d) {
+                    const newEnd = new Date(d);
+                    newEnd.setDate(newEnd.getDate() + dayAmount);
+                    setEndDate(newEnd);
+                  } else if (exactHours && d && startTimeStr) {
+                    recalcEnd(exactHours, d, startTimeStr);
+                  } else if (durationType !== 'day') {
+                    clearPreset();
+                  }
                   setFormErrors((p) => ({ ...p, startTime: '' }));
                 }}
                 onTimeChange={(t) => {
                   setStartTimeStr(t);
-                  if (exactHours) recalcEnd(exactHours);
-                  else if (dayAmount) recalcEnd(dayAmount * 24);
+                  if (exactHours) {
+                    recalcEnd(exactHours, startDate, t);
+                  } else if (dayAmount) {
+                    recalcEnd(dayAmount * 24, startDate, t);
+                  }
                   setFormErrors((p) => ({ ...p, startTime: '' }));
                 }}
                 minDate={new Date()}
@@ -1028,8 +1059,16 @@ export default function VehicleDetails() {
                 accentColor="#10B981"
                 date={endDate}
                 time={endTimeStr}
-                onDateChange={(d) => { clearPreset(); setEndDate(d); setFormErrors((p) => ({ ...p, endTime: '' })); }}
-                onTimeChange={(t) => { clearPreset(); setEndTimeStr(t); setFormErrors((p) => ({ ...p, endTime: '' })); }}
+                onDateChange={(d) => {
+                  if (durationType !== 'day') clearPreset();
+                  setEndDate(d);
+                  setFormErrors((p) => ({ ...p, endTime: '' }));
+                }}
+                onTimeChange={(t) => {
+                  if (durationType !== 'day') clearPreset();
+                  setEndTimeStr(t);
+                  setFormErrors((p) => ({ ...p, endTime: '' }));
+                }}
                 minDate={startDate ?? new Date()}
                 error={formErrors.endTime}
               />

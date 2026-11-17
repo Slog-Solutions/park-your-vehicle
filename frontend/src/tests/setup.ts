@@ -56,7 +56,23 @@ window.scrollTo = vi.fn();
 // Mock react-i18next
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t: (key: string, defaultValueOrOptions?: any) => {
+      if (typeof defaultValueOrOptions === 'string') {
+        return defaultValueOrOptions;
+      }
+      if (defaultValueOrOptions && typeof defaultValueOrOptions === 'object') {
+        if (typeof defaultValueOrOptions.defaultValue === 'string') {
+          let text = defaultValueOrOptions.defaultValue;
+          Object.keys(defaultValueOrOptions).forEach((k) => {
+            if (k !== 'defaultValue') {
+              text = text.replace(new RegExp(`{{\\s*${k}\\s*}}`, 'g'), String(defaultValueOrOptions[k]));
+            }
+          });
+          return text;
+        }
+      }
+      return key;
+    },
     i18n: {
       changeLanguage: () => new Promise(() => {}),
       language: 'en',

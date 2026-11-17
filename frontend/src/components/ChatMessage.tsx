@@ -20,7 +20,7 @@ export default function ChatMessage({ msg }: { msg: Message }) {
           className={`p-3.5 rounded-2xl shadow-sm text-sm leading-relaxed font-medium break-words [overflow-wrap:anywhere] ${
             isUser
               ? "bg-[#E01E42] text-white rounded-br-md shadow-xs shadow-[#E01E42]/25"
-              : "bg-white text-slate-800 rounded-tl-md border border-slate-100"
+              : "bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-tl-md border border-slate-100 dark:border-slate-700 shadow-sm"
           }`}
           style={{
             fontFamily: '"Noto Sans", ui-sans-serif, system-ui, sans-serif',

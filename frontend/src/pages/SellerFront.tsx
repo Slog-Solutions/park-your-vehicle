@@ -154,7 +154,7 @@ export default function SellerFront() {
   const entrance = (delay = 0) => reduceMotion ? {} : { initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.55, delay } };
 
   return (
-    <main className="min-h-screen w-full bg-slate-950 text-slate-900 overflow-x-hidden font-sans">
+    <main className="min-h-screen w-full bg-slate-950 text-slate-100 overflow-x-hidden font-sans">
       {/* Hero Section */}
       <section className="relative overflow-hidden bg-slate-950 text-white">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(20,184,166,0.25),transparent_60%)]" />
@@ -266,23 +266,23 @@ export default function SellerFront() {
         {/* Key Metrics Row */}
         <motion.section
           {...entrance(0.22)}
-          className="grid overflow-hidden rounded-3xl border border-slate-200 bg-white p-2 shadow-xl sm:grid-cols-3 gap-2"
+          className="grid overflow-hidden rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xl sm:grid-cols-3 gap-2"
         >
           {[
-            { label: "Total Revenue", value: `₹${earnings.toLocaleString("en-IN")}`, hint: "Calculated seller earnings", icon: CircleDollarSign, color: "text-emerald-600 bg-emerald-50 border-emerald-100" },
-            { label: "Active Parkings", value: arrivals.toString(), hint: "Current active reservations", icon: ParkingSquare, color: "text-indigo-600 bg-indigo-50 border-indigo-100" },
-            { label: "Space Utilisation", value: `${occupancy}%`, hint: "Live slot occupancy rate", icon: BarChart3, color: "text-sky-600 bg-sky-50 border-sky-100" },
+            { label: "Total Revenue", value: `₹${earnings.toLocaleString("en-IN")}`, hint: "Calculated seller earnings", icon: CircleDollarSign, color: "text-emerald-600 bg-emerald-50 border-emerald-100 dark:bg-emerald-950/40 dark:border-emerald-900/40" },
+            { label: "Active Parkings", value: arrivals.toString(), hint: "Current active reservations", icon: ParkingSquare, color: "text-indigo-600 bg-indigo-50 border-indigo-100 dark:bg-indigo-950/40 dark:border-indigo-900/40" },
+            { label: "Space Utilisation", value: `${occupancy}%`, hint: "Live slot occupancy rate", icon: BarChart3, color: "text-sky-600 bg-sky-50 border-sky-100 dark:bg-sky-950/40 dark:border-sky-900/40" },
           ].map((stat, index) => {
             const Icon = stat.icon;
             return (
-              <div key={stat.label} className="flex items-center gap-4 p-5 rounded-2xl hover:bg-slate-50 transition-colors">
+              <div key={stat.label} className="flex items-center gap-4 p-5 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
                 <div className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl border ${stat.color}`}>
                   <Icon size={22} />
                 </div>
                 <div>
-                  <p className="text-xs font-black uppercase tracking-wider text-slate-500">{stat.label}</p>
-                  <p className="mt-1 text-2xl sm:text-3xl font-black tracking-tight text-slate-900">{stat.value}</p>
-                  <p className="mt-0.5 text-xs font-bold text-emerald-600">{stat.hint}</p>
+                  <p className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">{stat.label}</p>
+                  <p className="mt-1 text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">{stat.value}</p>
+                  <p className="mt-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">{stat.hint}</p>
                 </div>
               </div>
             );
@@ -295,8 +295,8 @@ export default function SellerFront() {
           <motion.section {...entrance(0.3)}>
             <div className="mb-5 flex items-center justify-between">
               <div>
-                <h2 className="text-xl font-black tracking-tight text-slate-900">Run Your Workspace</h2>
-                <p className="mt-0.5 text-xs font-bold text-slate-500">Quick access to daily parking management operations</p>
+                <h2 className="text-xl font-black tracking-tight text-slate-900 dark:text-white">Run Your Workspace</h2>
+                <p className="mt-0.5 text-xs font-bold text-slate-500 dark:text-slate-400">Quick access to daily parking management operations</p>
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -306,16 +306,16 @@ export default function SellerFront() {
                   <button
                     key={action.page}
                     onClick={() => go(action.page)}
-                    className="group flex items-center gap-4 rounded-3xl border border-slate-200/90 bg-white p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-teal-500/40 hover:shadow-xl hover:shadow-slate-200/60 focus:outline-none"
+                    className="group flex items-center gap-4 rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-teal-500/40 hover:shadow-xl focus:outline-none"
                   >
                     <div className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-white shadow-md ${action.tone}`}>
                       <Icon size={22} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-black text-slate-900 group-hover:text-teal-700 transition-colors">{action.label}</p>
-                      <p className="mt-0.5 text-xs text-slate-500 font-medium truncate">{action.description}</p>
+                      <p className="text-sm font-black text-slate-900 dark:text-white group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors">{action.label}</p>
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-medium truncate">{action.description}</p>
                     </div>
-                    <ArrowRight size={18} className="text-slate-300 transition group-hover:translate-x-1 group-hover:text-teal-600" />
+                    <ArrowRight size={18} className="text-slate-300 dark:text-slate-600 transition group-hover:translate-x-1 group-hover:text-teal-600 dark:group-hover:text-teal-400" />
                   </button>
                 );
               })}
@@ -323,14 +323,14 @@ export default function SellerFront() {
           </motion.section>
 
           {/* Live Activity Feed */}
-          <motion.section {...entrance(0.38)} className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm flex flex-col justify-between">
+          <motion.section {...entrance(0.38)} className="rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                 <div>
-                  <h3 className="text-base font-black text-slate-900">Live Space Feed</h3>
-                  <p className="mt-0.5 text-xs font-bold text-slate-500">Real-time check-ins & activity stream</p>
+                  <h3 className="text-base font-black text-slate-900 dark:text-white">Live Space Feed</h3>
+                  <p className="mt-0.5 text-xs font-bold text-slate-500 dark:text-slate-400">Real-time check-ins & activity stream</p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-700 border border-emerald-100">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1 text-xs font-black text-emerald-700 dark:text-emerald-300 border border-emerald-100 dark:border-emerald-900/40">
                   <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" /> Live
                 </span>
               </div>
@@ -338,21 +338,21 @@ export default function SellerFront() {
               {loadingActivities ? (
                 <div className="py-12 text-center text-xs font-bold text-slate-400">Loading live activities...</div>
               ) : activities.length > 0 ? (
-                <div className="mt-3 divide-y divide-slate-100">
+                <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
                   {activities.map((item) => {
                     const Icon = item.icon;
                     return (
                       <div
                         key={item.id}
-                        className="flex items-center gap-3.5 py-3.5 hover:bg-slate-50 rounded-2xl px-2 transition-colors cursor-pointer"
+                        className="flex items-center gap-3.5 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 rounded-2xl px-2 transition-colors cursor-pointer"
                         onClick={() => go("walkin-list")}
                       >
                         <div className={`grid h-10 w-10 place-items-center rounded-xl shrink-0 border ${item.tone}`}>
                           <Icon size={18} />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-black text-slate-900 truncate">{item.title}</p>
-                          <p className="mt-0.5 truncate text-[11px] font-semibold text-slate-500">{item.detail}</p>
+                          <p className="text-xs font-black text-slate-900 dark:text-white truncate">{item.title}</p>
+                          <p className="mt-0.5 truncate text-[11px] font-semibold text-slate-500 dark:text-slate-400">{item.detail}</p>
                         </div>
                       </div>
                     );
@@ -367,7 +367,7 @@ export default function SellerFront() {
 
             <button
               onClick={() => go("walkin-list")}
-              className="mt-4 pt-3 border-t border-slate-100 inline-flex items-center gap-2 text-xs font-black text-rose-600 hover:text-rose-500 transition-colors"
+              className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 inline-flex items-center gap-2 text-xs font-black text-rose-600 hover:text-rose-500 transition-colors"
             >
               <span>View Full Booking History</span>
               <ArrowRight size={14} />
@@ -378,20 +378,20 @@ export default function SellerFront() {
         {/* Space Readiness Banner */}
         <motion.section
           {...entrance(0.45)}
-          className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-6 rounded-3xl border border-teal-200/80 bg-gradient-to-r from-teal-50 via-white to-cyan-50 p-6 sm:p-8 shadow-sm"
+          className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-6 rounded-3xl border border-teal-200/80 dark:border-teal-900/40 bg-gradient-to-r from-teal-50 via-white to-cyan-50 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 p-6 sm:p-8 shadow-sm"
         >
           <div className="flex items-center gap-4">
             <div className="grid h-12 w-12 place-items-center rounded-2xl bg-teal-600 text-white shadow-lg shadow-teal-600/30 shrink-0">
               <Sparkles size={22} />
             </div>
             <div>
-              <p className="text-base font-black text-slate-900">Keep Every Space Booking-Ready</p>
-              <p className="mt-0.5 text-xs font-medium text-slate-600">Review your listings, hourly rates, and slot availability anytime.</p>
+              <p className="text-base font-black text-slate-900 dark:text-white">Keep Every Space Booking-Ready</p>
+              <p className="mt-0.5 text-xs font-medium text-slate-600 dark:text-slate-300">Review your listings, hourly rates, and slot availability anytime.</p>
             </div>
           </div>
           <button
             onClick={() => go("spaces")}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-900 px-6 py-3.5 text-xs font-black text-white transition hover:bg-slate-800 shadow-md shrink-0"
+            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 px-6 py-3.5 text-xs font-black transition hover:bg-slate-800 dark:hover:bg-slate-100 shadow-md shrink-0"
           >
             <span>Manage My Spaces</span>
             <ArrowRight size={15} />

@@ -202,7 +202,7 @@ export default function Login() {
         url="https://parking.slogsolutions.com/login"
         noIndex={true}
       />
-      <div className="min-h-[calc(100vh-80px)] lg:h-[calc(100vh-80px)] w-full grid lg:grid-cols-12 bg-[#FAF9F7] text-[#111215] antialiased lg:overflow-hidden">
+      <div className="min-h-[calc(100vh-80px)] lg:h-[calc(100vh-80px)] w-full grid lg:grid-cols-12 bg-[#FAF9F7] dark:bg-slate-950 text-[#111215] dark:text-slate-100 antialiased lg:overflow-hidden transition-colors">
         {/* Left Side: Brand Visual Showcase with feature5.png */}
         <div className="relative hidden lg:flex lg:col-span-7 flex-col justify-between p-10 xl:p-14 2xl:p-16 overflow-hidden bg-[#0D0F12] text-white h-full select-none">
           <img
@@ -253,30 +253,30 @@ export default function Login() {
         </div>
 
         {/* Right Side: Clean Minimalist Login Card Container */}
-        <div className="lg:col-span-5 flex min-h-[calc(100vh-80px)] w-full items-center justify-center bg-[#FAF9F7] p-5 sm:p-8 lg:p-10">
-          <div className="w-full max-w-[430px] bg-white p-7 sm:p-9 rounded-[28px] border-2 border-[#E5E5E7] shadow-xl shadow-black/[0.03]">
+        <div className="lg:col-span-5 flex min-h-[calc(100vh-80px)] w-full items-center justify-center bg-[#FAF9F7] dark:bg-slate-950 p-5 sm:p-8 lg:p-10">
+          <div className="w-full max-w-[430px] bg-white dark:bg-slate-900 p-7 sm:p-9 rounded-[28px] border-2 border-[#E5E5E7] dark:border-slate-800 shadow-xl shadow-black/[0.03] dark:shadow-none">
             {/* Form Header */}
             <div className="text-center mb-5">
-              <div className="mx-auto w-12 h-12 rounded-[14px] bg-[#FFF2F4] border border-[#E01E42]/20 flex items-center justify-center text-[#E01E42] mb-3 shadow-xs">
+              <div className="mx-auto w-12 h-12 rounded-[14px] bg-[#FFF2F4] dark:bg-rose-950/40 border border-[#E01E42]/20 dark:border-rose-900/40 flex items-center justify-center text-[#E01E42] mb-3 shadow-xs">
                 <LockKeyhole className="w-6 h-6 stroke-[2.2]" />
               </div>
-              <h2 className="text-2xl sm:text-[26px] font-black tracking-tight text-[#111215]">
+              <h2 className="text-2xl sm:text-[26px] font-black tracking-tight text-[#111215] dark:text-white">
                 {t("auth.welcomeBack")}
               </h2>
-              <p className="text-[13px] font-medium text-[#575D64] mt-1">
+              <p className="text-[13px] font-medium text-[#575D64] dark:text-slate-400 mt-1">
                 Sign in to manage and book your parking spots
               </p>
             </div>
 
             {/* Method Switcher: Email vs Mobile OTP */}
-            <div className="flex bg-[#F2F4F8] p-1 rounded-[16px] mb-5 border border-[#E5E5E7]">
+            <div className="flex bg-[#F2F4F8] dark:bg-slate-800 p-1 rounded-[16px] mb-5 border border-[#E5E5E7] dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setLoginMethod('email')}
                 className={`flex-1 py-2.5 rounded-[12px] text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   loginMethod === 'email'
-                    ? 'bg-white text-[#111215] shadow-xs'
-                    : 'text-gray-500 hover:text-gray-900'
+                    ? 'bg-white dark:bg-slate-900 text-[#111215] dark:text-white shadow-xs'
+                    : 'text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white'
                 }`}
               >
                 <Mail size={15} />
@@ -287,8 +287,8 @@ export default function Login() {
                 onClick={() => setLoginMethod('phone')}
                 className={`flex-1 py-2.5 rounded-[12px] text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   loginMethod === 'phone'
-                    ? 'bg-white text-[#E01E42] shadow-xs'
-                    : 'text-gray-500 hover:text-gray-900'
+                    ? 'bg-white dark:bg-slate-900 text-[#E01E42] shadow-xs'
+                    : 'text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white'
                 }`}
               >
                 <Smartphone size={15} />

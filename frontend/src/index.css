@@ -387,69 +387,406 @@ html.dark {
 }
 
 /* -------------------------------------------------------------
-   ADMIN CONSOLE DARK THEME — low-specificity (:where) fallbacks
-   so every superadmin tab harmonizes with slate-950/900/800
-   while explicit Tailwind dark:* classes always take precedence.
+   GLOBAL & CONSOLE DARK THEME ENGINE
+   Authoritative overrides for light utilities without explicit dark: variants.
+   Explicit Tailwind `dark:*` classes take absolute precedence.
+   Inverts dark elements on light surfaces to light elements on dark ("dark makes light").
    ------------------------------------------------------------- */
-:where(.dark .admin-console) :where(.bg-white, .bg-white\/90, .bg-white\/80) {
-  background-color: #0f172a;
+
+/* 1. LIGHT SURFACES & CONTAINERS -> DARK */
+.dark .bg-white:not([class*="dark:bg-"]),
+.dark .bg-white\/95:not([class*="dark:bg-"]),
+.dark .bg-white\/90:not([class*="dark:bg-"]),
+.dark .bg-white\/80:not([class*="dark:bg-"]),
+.dark .bg-white\/70:not([class*="dark:bg-"]),
+.dark .bg-paper:not([class*="dark:bg-"]),
+.dark .bg-paper-panel:not([class*="dark:bg-"]) {
+  background-color: #0f172a !important;
 }
 
-:where(.dark .admin-console) :where(.bg-gray-50, .bg-gray-50\/80, .bg-gray-50\/60, .bg-slate-50) {
-  background-color: #1e293b;
+.dark .bg-gray-50:not([class*="dark:bg-"]),
+.dark .bg-gray-50\/80:not([class*="dark:bg-"]),
+.dark .bg-gray-50\/70:not([class*="dark:bg-"]),
+.dark .bg-gray-50\/60:not([class*="dark:bg-"]),
+.dark .bg-slate-50:not([class*="dark:bg-"]),
+.dark .bg-slate-50\/80:not([class*="dark:bg-"]),
+.dark .bg-\[\#F8FAFC\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#f8fafc\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F9FAFB\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F6F6F5\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F8F9FA\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#f8f9fb\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F8F9FF\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F8F8F6\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FAF9F6\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FAF9F7\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FAFAFB\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FAFAFD\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F6F7F9\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F2F4F8\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F4F6F9\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F4F4F6\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F4F4F8\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F4F5F8\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F4F5F9\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F5F6F8\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F5F8F7\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#f5f3ee\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#f6f3ee\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#f7f6fb\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#f3f4f6\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F1F5F9\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F0F2F8\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#EEEFF4\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#EDEEEB\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#ECEEEB\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#efeae2\]:not([class*="dark:bg-"]) {
+  background-color: #1e293b !important;
 }
 
-:where(.dark .admin-console) :where(.bg-gray-100, .bg-gray-100\/80, .bg-slate-100) {
-  background-color: #1e293b;
+.dark .bg-gray-100:not([class*="dark:bg-"]),
+.dark .bg-gray-100\/80:not([class*="dark:bg-"]),
+.dark .bg-slate-100:not([class*="dark:bg-"]),
+.dark .bg-slate-100\/80:not([class*="dark:bg-"]),
+.dark .bg-\[\#E5E5E7\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#E6E7E4\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#E9EBF0\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#DDDFDB\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#DADDD9\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#C5C9C7\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#D2D5D0\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#D7DAD7\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#DAD3D4\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#B9B5B6\]:not([class*="dark:bg-"]) {
+  background-color: #334155 !important;
 }
 
-:where(.dark .admin-console) :where(.border-gray-200, .border-gray-200\/80, .border-gray-100, .border-slate-200) {
-  border-color: #1e293b;
+/* 2. LIGHT PASTEL TINT CONTAINERS */
+.dark .bg-\[\#FFF8F9\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FFF9FA\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FFF7F8\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FFF6F7\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FFF5F5\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FFF2F4\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FFF1F3\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FFE5E8\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FBD7DC\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FEE2E2\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F3E9EB\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#fff7f5\]:not([class*="dark:bg-"]),
+.dark .bg-red-50:not([class*="dark:bg-"]),
+.dark .bg-rose-50:not([class*="dark:bg-"]) {
+  background-color: rgba(224, 30, 66, 0.15) !important;
 }
 
-:where(.dark .admin-console) :where(.border-gray-300, .border-slate-300) {
-  border-color: #334155;
+.dark .bg-\[\#F5F9F6\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F4F9F7\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F0FDF4\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#EAF9F1\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#EBF7EE\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#E8F5F1\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#e2f3e6\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#d9fdd3\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#D1F2E0\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#D1FAE5\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#D3E8DA\]:not([class*="dark:bg-"]),
+.dark .bg-emerald-50:not([class*="dark:bg-"]),
+.dark .bg-green-50:not([class*="dark:bg-"]) {
+  background-color: rgba(22, 163, 74, 0.15) !important;
 }
 
-:where(.dark .admin-console) :where(.divide-gray-100, .divide-gray-200, .divide-slate-100) > :not([hidden]) ~ :not([hidden]) {
-  border-color: #1e293b;
+.dark .bg-\[\#F6F8FA\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#EBF3FC\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#EBF9FC\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#D0F3F9\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#E0E7FF\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#EEEDFE\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#EEEEFF\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#EEF2FF\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#f0eff8\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#f2f0ff\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#E9DAFB\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F5EEFD\]:not([class*="dark:bg-"]),
+.dark .bg-blue-50:not([class*="dark:bg-"]),
+.dark .bg-sky-50:not([class*="dark:bg-"]),
+.dark .bg-indigo-50:not([class*="dark:bg-"]) {
+  background-color: rgba(30, 41, 59, 0.75) !important;
 }
 
-:where(.dark .admin-console) :where(.text-gray-900, .text-slate-900) {
-  color: #f8fafc;
+.dark .bg-\[\#FEF0C7\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FEF6EB\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FFFBEA\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FFFBEB\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FFE1CE\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#FFF1E8\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#fdedda\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#fff3cd\]:not([class*="dark:bg-"]),
+.dark .bg-amber-50:not([class*="dark:bg-"]),
+.dark .bg-yellow-50:not([class*="dark:bg-"]) {
+  background-color: rgba(217, 119, 6, 0.15) !important;
 }
 
-:where(.dark .admin-console) :where(.text-gray-800, .text-slate-800) {
-  color: #e2e8f0;
+/* 3. LIGHT BORDERS -> DARK IN DARK MODE */
+.dark .border-gray-200:not([class*="dark:border-"]),
+.dark .border-gray-200\/80:not([class*="dark:border-"]),
+.dark .border-gray-100:not([class*="dark:border-"]),
+.dark .border-slate-200:not([class*="dark:border-"]),
+.dark .border-slate-100:not([class*="dark:border-"]),
+.dark .border-line:not([class*="dark:border-"]),
+.dark .border-\[\#E5E5E7\]:not([class*="dark:border-"]),
+.dark .border-\[\#E5E5E7\]\/80:not([class*="dark:border-"]),
+.dark .border-\[\#E5E5E7\]\/60:not([class*="dark:border-"]),
+.dark .border-\[\#E5E7EB\]:not([class*="dark:border-"]),
+.dark .border-\[\#E7E5E0\]:not([class*="dark:border-"]),
+.dark .border-\[\#EBECEF\]:not([class*="dark:border-"]),
+.dark .border-\[\#DCE4EC\]:not([class*="dark:border-"]),
+.dark .border-\[\#E2E7ED\]:not([class*="dark:border-"]),
+.dark .border-\[\#E9EBF0\]:not([class*="dark:border-"]),
+.dark .border-\[\#EEEFF2\]:not([class*="dark:border-"]),
+.dark .border-\[\#F0F0F2\]:not([class*="dark:border-"]),
+.dark .border-\[\#F0F0F5\]:not([class*="dark:border-"]),
+.dark .border-\[\#F1F5F9\]:not([class*="dark:border-"]),
+.dark .border-\[\#F2F2F4\]:not([class*="dark:border-"]),
+.dark .border-\[\#D0D0D3\]:not([class*="dark:border-"]),
+.dark .border-\[\#D1D5DB\]:not([class*="dark:border-"]),
+.dark .border-\[\#DADCE0\]:not([class*="dark:border-"]),
+.dark .border-\[\#dbe4ea\]:not([class*="dark:border-"]),
+.dark .border-\[\#E5DDDF\]:not([class*="dark:border-"]),
+.dark .border-\[\#F0CED3\]:not([class*="dark:border-"]),
+.dark .border-\[\#F0E7EA\]:not([class*="dark:border-"]) {
+  border-color: #334155 !important;
 }
 
-:where(.dark .admin-console) :where(.text-gray-700, .text-slate-700) {
-  color: #cbd5e1;
+.dark .border-gray-300:not([class*="dark:border-"]),
+.dark .border-slate-300:not([class*="dark:border-"]),
+.dark .border-\[\#ADB1B4\]:not([class*="dark:border-"]) {
+  border-color: #475569 !important;
 }
 
-:where(.dark .admin-console) :where(.text-gray-600, .text-slate-600) {
-  color: #94a3b8;
+.dark .border-\[\#FBD9DE\]:not([class*="dark:border-"]),
+.dark .border-\[\#FBD7DC\]:not([class*="dark:border-"]),
+.dark .border-\[\#FEE2E2\]:not([class*="dark:border-"]),
+.dark .border-rose-200:not([class*="dark:border-"]),
+.dark .border-red-200:not([class*="dark:border-"]) {
+  border-color: rgba(224, 30, 66, 0.35) !important;
 }
 
-:where(.dark .admin-console) :where(.text-gray-500, .text-slate-500) {
-  color: #94a3b8;
+.dark .border-\[\#DBECE0\]:not([class*="dark:border-"]),
+.dark .border-\[\#D3E8DA\]:not([class*="dark:border-"]),
+.dark .border-\[\#D1F2E0\]:not([class*="dark:border-"]),
+.dark .border-\[\#D5EFE0\]:not([class*="dark:border-"]),
+.dark .border-emerald-200:not([class*="dark:border-"]) {
+  border-color: rgba(22, 163, 74, 0.35) !important;
 }
 
-:where(.dark .admin-console) :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
-  background-color: #1e293b;
-  border-color: #334155;
-  color: #f1f5f9;
+.dark .border-\[\#D0F3F9\]:not([class*="dark:border-"]),
+.dark .border-\[\#E0E7FF\]:not([class*="dark:border-"]),
+.dark .border-\[\#E8ECFF\]:not([class*="dark:border-"]),
+.dark .border-\[\#EEF2FF\]:not([class*="dark:border-"]),
+.dark .border-\[\#E9DAFB\]:not([class*="dark:border-"]) {
+  border-color: rgba(99, 102, 241, 0.35) !important;
 }
 
-:where(.dark .admin-console) :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea)::placeholder {
-  color: #64748b;
+.dark .divide-gray-100:not([class*="dark:divide-"]) > :not([hidden]) ~ :not([hidden]),
+.dark .divide-gray-200:not([class*="dark:divide-"]) > :not([hidden]) ~ :not([hidden]),
+.dark .divide-slate-100:not([class*="dark:divide-"]) > :not([hidden]) ~ :not([hidden]),
+.dark .divide-slate-200:not([class*="dark:divide-"]) > :not([hidden]) ~ :not([hidden]),
+.dark .divide-\[\#E5E5E7\]:not([class*="dark:divide-"]) > :not([hidden]) ~ :not([hidden]) {
+  border-color: #334155 !important;
 }
 
-:where(.dark .admin-console) :where(.hover\:bg-gray-50:hover, .hover\:bg-gray-100:hover, .hover\:bg-white:hover) {
-  background-color: #1e293b;
+/* 4. PRIMARY HIGH-CONTRAST DARK TEXT -> BRIGHT WHITE */
+.dark .text-gray-900:not([class*="dark:text-"]),
+.dark .text-slate-900:not([class*="dark:text-"]),
+.dark .text-\[\#111215\]:not([class*="dark:text-"]),
+.dark .text-\[\#121316\]:not([class*="dark:text-"]),
+.dark .text-\[\#14212b\]:not([class*="dark:text-"]),
+.dark .text-\[\#171717\]:not([class*="dark:text-"]),
+.dark .text-\[\#1A1A1A\]:not([class*="dark:text-"]),
+.dark .text-\[\#1C1C2E\]:not([class*="dark:text-"]),
+.dark .text-\[\#1e2f38\]:not([class*="dark:text-"]),
+.dark .text-\[\#202124\]:not([class*="dark:text-"]),
+.dark .text-black:not([class*="dark:text-"]),
+.dark .text-ink:not([class*="dark:text-"]) {
+  color: #f8fafc !important;
 }
 
-/* react-select dark theme inside admin console */
+.dark .text-gray-800:not([class*="dark:text-"]),
+.dark .text-slate-800:not([class*="dark:text-"]),
+.dark .text-ink-800:not([class*="dark:text-"]) {
+  color: #e2e8f0 !important;
+}
+
+.dark .text-gray-700:not([class*="dark:text-"]),
+.dark .text-slate-700:not([class*="dark:text-"]),
+.dark .text-\[\#374151\]:not([class*="dark:text-"]) {
+  color: #cbd5e1 !important;
+}
+
+/* 5. SECONDARY / SUBTITLE TEXT */
+.dark .text-gray-600:not([class*="dark:text-"]),
+.dark .text-slate-600:not([class*="dark:text-"]),
+.dark .text-\[\#4C4E55\]:not([class*="dark:text-"]),
+.dark .text-\[\#575D64\]:not([class*="dark:text-"]),
+.dark .text-\[\#5F6368\]:not([class*="dark:text-"]),
+.dark .text-\[\#64666C\]:not([class*="dark:text-"]),
+.dark .text-\[\#64748B\]:not([class*="dark:text-"]),
+.dark .text-\[\#6B7280\]:not([class*="dark:text-"]),
+.dark .text-ink-600:not([class*="dark:text-"]) {
+  color: #94a3b8 !important;
+}
+
+/* 6. MUTED / CAPTION / PLACEHOLDER TEXT */
+.dark .text-gray-500:not([class*="dark:text-"]),
+.dark .text-slate-500:not([class*="dark:text-"]),
+.dark .text-gray-400:not([class*="dark:text-"]),
+.dark .text-slate-400:not([class*="dark:text-"]),
+.dark .text-\[\#8A8F98\]:not([class*="dark:text-"]),
+.dark .text-\[\#8B9096\]:not([class*="dark:text-"]),
+.dark .text-\[\#8B90A0\]:not([class*="dark:text-"]),
+.dark .text-\[\#8E9297\]:not([class*="dark:text-"]),
+.dark .text-\[\#8E9299\]:not([class*="dark:text-"]),
+.dark .text-\[\#9A9DA2\]:not([class*="dark:text-"]),
+.dark .text-\[\#9CA3AF\]:not([class*="dark:text-"]),
+.dark .text-\[\#A0A4A8\]:not([class*="dark:text-"]),
+.dark .text-\[\#A1A5B3\]:not([class*="dark:text-"]),
+.dark .text-\[\#A5A6AB\]:not([class*="dark:text-"]),
+.dark .text-\[\#B0B7C3\]:not([class*="dark:text-"]),
+.dark .text-\[\#C4C7C5\]:not([class*="dark:text-"]),
+.dark .text-\[\#CBCDD6\]:not([class*="dark:text-"]),
+.dark .text-\[\#D1D5DB\]:not([class*="dark:text-"]),
+.dark .text-ink-400:not([class*="dark:text-"]) {
+  color: #94a3b8 !important;
+}
+
+/* 7. "DARK MAKES LIGHT" — Invert solid black & deep dark buttons / pills / tags */
+.dark button.bg-black:not([class*="dark:bg-"]),
+.dark button.bg-\[\#111215\]:not([class*="dark:bg-"]),
+.dark button.bg-\[\#121316\]:not([class*="dark:bg-"]),
+.dark button.bg-\[\#1C1C2E\]:not([class*="dark:bg-"]),
+.dark button.bg-\[\#1c1c1e\]:not([class*="dark:bg-"]),
+.dark button.bg-\[\#171717\]:not([class*="dark:bg-"]),
+.dark button.bg-slate-900:not([class*="dark:bg-"]),
+.dark button.bg-gray-900:not([class*="dark:bg-"]),
+.dark a.bg-black:not([class*="dark:bg-"]),
+.dark a.bg-\[\#111215\]:not([class*="dark:bg-"]),
+.dark a.bg-\[\#121316\]:not([class*="dark:bg-"]),
+.dark a.bg-\[\#1C1C2E\]:not([class*="dark:bg-"]),
+.dark a.bg-\[\#1c1c1e\]:not([class*="dark:bg-"]),
+.dark a.bg-\[\#171717\]:not([class*="dark:bg-"]),
+.dark a.bg-slate-900:not([class*="dark:bg-"]),
+.dark a.bg-gray-900:not([class*="dark:bg-"]),
+.dark [role="button"].bg-black:not([class*="dark:bg-"]),
+.dark [role="button"].bg-\[\#111215\]:not([class*="dark:bg-"]),
+.dark [role="button"].bg-slate-900:not([class*="dark:bg-"]) {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+}
+
+.dark button.bg-black:not([class*="dark:bg-"]) *:not([class*="text-red-"]):not([class*="text-[#E01E42]"]),
+.dark button.bg-\[\#111215\]:not([class*="dark:bg-"]) *:not([class*="text-red-"]):not([class*="text-[#E01E42]"]),
+.dark button.bg-slate-900:not([class*="dark:bg-"]) *:not([class*="text-red-"]):not([class*="text-[#E01E42]"]),
+.dark a.bg-black:not([class*="dark:bg-"]) *:not([class*="text-red-"]):not([class*="text-[#E01E42]"]),
+.dark a.bg-\[\#111215\]:not([class*="dark:bg-"]) *:not([class*="text-red-"]):not([class*="text-[#E01E42]"]),
+.dark a.bg-slate-900:not([class*="dark:bg-"]) *:not([class*="text-red-"]):not([class*="text-[#E01E42]"]) {
+  color: #0f172a !important;
+}
+
+.dark button.bg-black:hover:not([class*="dark:hover:bg-"]),
+.dark button.bg-\[\#111215\]:hover:not([class*="dark:hover:bg-"]),
+.dark button.bg-slate-900:hover:not([class*="dark:hover:bg-"]),
+.dark a.bg-black:hover:not([class*="dark:hover:bg-"]),
+.dark a.bg-\[\#111215\]:hover:not([class*="dark:hover:bg-"]),
+.dark a.bg-slate-900:hover:not([class*="dark:hover:bg-"]) {
+  background-color: #ffffff !important;
+  color: #020617 !important;
+}
+
+.dark span.bg-black:not([class*="dark:bg-"]),
+.dark span.bg-\[\#111215\]:not([class*="dark:bg-"]),
+.dark span.bg-slate-900:not([class*="dark:bg-"]),
+.dark span.bg-gray-900:not([class*="dark:bg-"]) {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+/* 8. INPUTS, TEXTAREAS, SELECTS */
+.dark input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([class*="dark:bg-"]),
+.dark select:not([class*="dark:bg-"]),
+.dark textarea:not([class*="dark:bg-"]) {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+.dark input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([class*="dark:placeholder-"])::placeholder,
+.dark select::placeholder,
+.dark textarea:not([class*="dark:placeholder-"])::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* 9. HOVER STATES */
+.dark .hover\:bg-gray-50:hover:not([class*="dark:hover:bg-"]),
+.dark .hover\:bg-gray-100:hover:not([class*="dark:hover:bg-"]),
+.dark .hover\:bg-white:hover:not([class*="dark:hover:bg-"]),
+.dark .hover\:bg-\[\#F6F6F5\]:hover:not([class*="dark:hover:bg-"]),
+.dark .hover\:bg-\[\#FFF9FA\]:hover:not([class*="dark:hover:bg-"]),
+.dark .hover\:bg-\[\#EDEEEB\]:hover:not([class*="dark:hover:bg-"]) {
+  background-color: #334155 !important;
+}
+
+.dark .hover\:text-\[\#111215\]:hover:not([class*="dark:hover:text-"]),
+.dark .hover\:text-gray-900:hover:not([class*="dark:hover:text-"]),
+.dark .hover\:text-slate-900:hover:not([class*="dark:hover:text-"]) {
+  color: #ffffff !important;
+}
+
+/* 10. INLINE STYLES OVERRIDE FALLBACKS (both hex and computed rgb) */
+.dark [style*="background: #f8fafc"],
+.dark [style*="background:#f8fafc"],
+.dark [style*="background: rgb(248, 250, 252)"],
+.dark [style*="background-color: rgb(248, 250, 252)"],
+.dark [style*="background: #F2F4F8"],
+.dark [style*="background:#F2F4F8"],
+.dark [style*="background-color: #F2F4F8"],
+.dark [style*="background-color: rgb(242, 244, 248)"],
+.dark [style*="background-color: #F6F7F9"],
+.dark [style*="background-color: rgb(246, 247, 249)"],
+.dark [style*="background-color: #F0F0F5"],
+.dark [style*="background-color: rgb(240, 240, 245)"],
+.dark [style*="background-color: white"],
+.dark [style*="background-color: rgb(255, 255, 255)"],
+.dark [style*="background-color: #fff"],
+.dark [style*="background-color: #ffffff"] {
+  background-color: #0f172a !important;
+}
+
+.dark [style*="color: #1C1C2E"],
+.dark [style*="color: rgb(28, 28, 46)"],
+.dark [style*="color: #111215"],
+.dark [style*="color: rgb(17, 18, 21)"],
+.dark [style*="color: #1A1A1A"],
+.dark [style*="color: rgb(26, 26, 26)"],
+.dark [style*="color: #202124"],
+.dark [style*="color: rgb(32, 33, 36)"],
+.dark [style*="color: black"],
+.dark [style*="color: rgb(0, 0, 0)"],
+.dark [style*="color: #000"] {
+  color: #f8fafc !important;
+}
+
+.dark [style*="border: 1.2px solid #E9EBF0"],
+.dark [style*="border: 1.2px solid #F0F0F5"],
+.dark [style*="border-color: #E9EBF0"],
+.dark [style*="border-color: rgb(233, 235, 240)"],
+.dark [style*="border-color: #E5E5E7"],
+.dark [style*="border-color: rgb(229, 229, 231)"] {
+  border-color: #334155 !important;
+}
+
+/* react-select dark theme across all forms & filters */
+.dark [class$="-control"],
 .dark .admin-console [class$="-control"] {
   background-color: #1e293b !important;
   border-color: #334155 !important;
@@ -457,26 +794,127 @@ html.dark {
   border-radius: 0.5rem;
 }
 
+.dark [class$="-singleValue"],
+.dark [class$="-Input"] input,
 .dark .admin-console [class$="-singleValue"],
 .dark .admin-console [class$="-Input"] input {
   color: #f1f5f9 !important;
 }
 
+.dark [class$="-placeholder"],
 .dark .admin-console [class$="-placeholder"] {
   color: #94a3b8 !important;
 }
 
+.dark [class$="-menu"],
 .dark .admin-console [class$="-menu"] {
   background-color: #0f172a !important;
   border: 1px solid #334155 !important;
   color: #f1f5f9 !important;
 }
 
+.dark [class$="-option"],
 .dark .admin-console [class$="-option"] {
   background-color: transparent !important;
   color: #e2e8f0 !important;
 }
 
+.dark [class$="-option"]:hover,
 .dark .admin-console [class$="-option"]:hover {
   background-color: #1e293b !important;
+}
+
+/* Mapbox popup dark styling */
+.dark .mapboxgl-popup-content {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5) !important;
+  border-radius: 1rem !important;
+  padding: 0 !important;
+}
+
+.dark .mapboxgl-popup-anchor-top .mapboxgl-popup-tip {
+  border-bottom-color: #0f172a !important;
+}
+.dark .mapboxgl-popup-anchor-bottom .mapboxgl-popup-tip {
+  border-top-color: #0f172a !important;
+}
+.dark .mapboxgl-popup-anchor-left .mapboxgl-popup-tip {
+  border-right-color: #0f172a !important;
+}
+.dark .mapboxgl-popup-anchor-right .mapboxgl-popup-tip {
+  border-left-color: #0f172a !important;
+}
+.dark .mapboxgl-popup-close-button {
+  color: #94a3b8 !important;
+}
+.dark .mapboxgl-popup-close-button:hover {
+  background-color: #1e293b !important;
+  color: #ffffff !important;
+}
+
+/* react-datepicker dark theme */
+.dark .react-datepicker {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+  font-family: inherit !important;
+  border-radius: 1rem !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5) !important;
+}
+
+.dark .react-datepicker__header {
+  background-color: #1e293b !important;
+  border-bottom-color: #334155 !important;
+}
+
+.dark .react-datepicker__current-month,
+.dark .react-datepicker-time__header,
+.dark .react-datepicker-year-header,
+.dark .react-datepicker__day-name {
+  color: #f1f5f9 !important;
+}
+
+.dark .react-datepicker__day {
+  color: #cbd5e1 !important;
+}
+
+.dark .react-datepicker__day:hover,
+.dark .react-datepicker__month-text:hover,
+.dark .react-datepicker__quarter-text:hover,
+.dark .react-datepicker__year-text:hover {
+  background-color: #334155 !important;
+  color: #ffffff !important;
+}
+
+.dark .react-datepicker__day--selected,
+.dark .react-datepicker__day--keyboard-selected {
+  background-color: #E01E42 !important;
+  color: #ffffff !important;
+}
+
+.dark .react-datepicker__day--disabled {
+  color: #475569 !important;
+}
+
+.dark .react-datepicker__time-container {
+  border-left-color: #334155 !important;
+}
+
+.dark .react-datepicker__time-container .react-datepicker__time {
+  background-color: #0f172a !important;
+}
+
+.dark .react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box ul.react-datepicker__time-list li.react-datepicker__time-list-item {
+  color: #cbd5e1 !important;
+}
+
+.dark .react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box ul.react-datepicker__time-list li.react-datepicker__time-list-item:hover {
+  background-color: #334155 !important;
+  color: #ffffff !important;
+}
+
+.dark .react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box ul.react-datepicker__time-list li.react-datepicker__time-list-item--selected {
+  background-color: #E01E42 !important;
+  color: #ffffff !important;
 }

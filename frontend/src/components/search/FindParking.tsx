@@ -23,6 +23,7 @@ import {
   ChevronUp,
   ChevronLeft,
   ChevronRight,
+  Maximize2,
 } from 'lucide-react';
 import SEO from '../SEO';
 import { parkingService } from '../../services/parking.service';
@@ -162,14 +163,21 @@ function getSpaceAddress(space: ParkingLike) {
   return space.address?.street || space.address?.city || 'Location near you';
 }
 
-function getHourlyRateFromEntry(entry: VehiclePricingEntry | undefined): { amount: number; unit: string } | null {
+export type PriceInfo = {
+  amount: number;
+  unit: string;
+  unitKey?: 'hour' | 'day' | 'week' | 'month' | 'hours';
+  span?: number;
+};
+
+function getHourlyRateFromEntry(entry: VehiclePricingEntry | undefined): PriceInfo | null {
   if (typeof entry === 'number') {
-    return entry > 0 ? { amount: entry, unit: '/ hour' } : null;
+    return entry > 0 ? { amount: entry, unit: '/ hour', unitKey: 'hour' } : null;
   }
   if (!entry || typeof entry !== 'object') return null;
 
   if (typeof entry.startingPrice === 'number' && entry.startingPrice > 0) {
-    return { amount: entry.startingPrice, unit: '/ hour' };
+    return { amount: entry.startingPrice, unit: '/ hour', unitKey: 'hour' };
   }
 
   const slabs = Array.isArray(entry.slabs) ? entry.slabs : [];
@@ -181,13 +189,14 @@ function getHourlyRateFromEntry(entry: VehiclePricingEntry | undefined): { amoun
 
   const amount = Number(positiveSlab.price);
   const span = Number(positiveSlab.toHour ?? 1) - Number(positiveSlab.fromHour ?? 0);
-  const unit = positiveSlab.type === 'fixed' && span > 1 ? `/ ${span} hrs` : '/ hour';
-  return { amount, unit };
+  const isMulti = positiveSlab.type === 'fixed' && span > 1;
+  const unit = isMulti ? `/ ${span} hrs` : '/ hour';
+  return { amount, unit, unitKey: isMulti ? 'hours' : 'hour', span };
 }
 
 export type VehicleFilterType = 'all' | 'car' | 'bike' | 'heavy';
 
-function getSpacePriceInfo(space: ParkingLike, vehicleType: VehicleFilterType): { amount: number; unit: string } {
+function getSpacePriceInfo(space: ParkingLike, vehicleType: VehicleFilterType): PriceInfo {
   const pricing = space.pricing;
 
   if (vehicleType === 'all') {
@@ -203,23 +212,23 @@ function getSpacePriceInfo(space: ParkingLike, vehicleType: VehicleFilterType): 
     if (pricing?.day) {
       for (const k of order) {
         const dayVal = Number(pricing.day[k] ?? 0);
-        if (dayVal > 0) return { amount: dayVal, unit: '/ day' };
+        if (dayVal > 0) return { amount: dayVal, unit: '/ day', unitKey: 'day' };
       }
     }
     if (pricing?.pass?.weekly) {
       for (const k of order) {
         const weeklyVal = Number(pricing.pass.weekly[k] ?? 0);
-        if (weeklyVal > 0) return { amount: weeklyVal, unit: '/ week' };
+        if (weeklyVal > 0) return { amount: weeklyVal, unit: '/ week', unitKey: 'week' };
       }
     }
     if (pricing?.pass?.monthly) {
       for (const k of order) {
         const monthlyVal = Number(pricing.pass.monthly[k] ?? 0);
-        if (monthlyVal > 0) return { amount: monthlyVal, unit: '/ month' };
+        if (monthlyVal > 0) return { amount: monthlyVal, unit: '/ month', unitKey: 'month' };
       }
     }
     const flat = Number(space.priceParking ?? space.pricePerHour ?? space.price ?? 0);
-    return { amount: flat > 0 ? flat : 0, unit: '/ hour' };
+    return { amount: flat > 0 ? flat : 0, unit: '/ hour', unitKey: 'hour' };
   }
 
   const key: keyof VehicleCounts =
@@ -236,20 +245,31 @@ function getSpacePriceInfo(space: ParkingLike, vehicleType: VehicleFilterType): 
     }
 
     if (pricing.day && Number(pricing.day[key] ?? 0) > 0) {
-      return { amount: Number(pricing.day[key]), unit: '/ day' };
+      return { amount: Number(pricing.day[key]), unit: '/ day', unitKey: 'day' };
     }
 
     if (pricing.pass?.weekly && Number(pricing.pass.weekly[key] ?? 0) > 0) {
-      return { amount: Number(pricing.pass.weekly[key]), unit: '/ week' };
+      return { amount: Number(pricing.pass.weekly[key]), unit: '/ week', unitKey: 'week' };
     }
 
     if (pricing.pass?.monthly && Number(pricing.pass.monthly[key] ?? 0) > 0) {
-      return { amount: Number(pricing.pass.monthly[key]), unit: '/ month' };
+      return { amount: Number(pricing.pass.monthly[key]), unit: '/ month', unitKey: 'month' };
     }
   }
 
   const flat = Number(space.priceParking ?? space.pricePerHour ?? space.price ?? 0);
-  return { amount: flat > 0 ? flat : 0, unit: '/ hour' };
+  return { amount: flat > 0 ? flat : 0, unit: '/ hour', unitKey: 'hour' };
+}
+
+function formatPriceUnit(priceInfo: PriceInfo, t: any): string {
+  if (priceInfo.unitKey === 'hour') return t('findParking.perHour', '/ hour');
+  if (priceInfo.unitKey === 'day') return t('findParking.perDay', '/ day');
+  if (priceInfo.unitKey === 'week') return t('findParking.perWeek', '/ week');
+  if (priceInfo.unitKey === 'month') return t('findParking.perMonth', '/ month');
+  if (priceInfo.unitKey === 'hours') {
+    return t('findParking.perHours', { count: priceInfo.span ?? 1, defaultValue: `/ ${priceInfo.span} hrs` });
+  }
+  return priceInfo.unit;
 }
 
 function supportsVehicleType(space: ParkingLike, vehicleType: VehicleFilterType): boolean {
@@ -387,6 +407,39 @@ function getTotalVehicleSpotsCount(space: ParkingLike, vehicleType: VehicleFilte
   return Number(space.totalSpots ?? 0);
 }
 
+const fallbackParkingPhotos = [
+  'https://images.unsplash.com/photo-1506521781263-d8422e82f27a?auto=format&fit=crop&w=1200&q=85',
+  'https://images.unsplash.com/photo-1590674899484-d5640e854abe?auto=format&fit=crop&w=1200&q=85',
+  'https://images.unsplash.com/photo-1470224114660-3f6686c562eb?auto=format&fit=crop&w=1200&q=85',
+  'https://images.unsplash.com/photo-1573348722427-f1d6819fdf98?auto=format&fit=crop&w=1200&q=85',
+  'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=1200&q=85',
+];
+
+function getSpacePhotos(space: ParkingLike | null): string[] {
+  if (!space) return fallbackParkingPhotos;
+  const rawPhotos = space.photos && Array.isArray(space.photos) && space.photos.length > 0
+    ? space.photos.filter(Boolean)
+    : [];
+
+  const normalized = rawPhotos.map((p) => {
+    if (typeof p === 'string') {
+      if (p.startsWith('http://') || p.startsWith('https://')) return p;
+      if (p.startsWith('/')) return `${window.location.origin}${p}`;
+      return p;
+    }
+    if (typeof p === 'object' && p !== null) {
+      return (p as any).url || (p as any).path || '';
+    }
+    return '';
+  }).filter(Boolean);
+
+  if (normalized.length > 1) return normalized;
+  if (normalized.length === 1) {
+    return [normalized[0], fallbackParkingPhotos[1], fallbackParkingPhotos[2], fallbackParkingPhotos[3]];
+  }
+  return fallbackParkingPhotos;
+}
+
 export default function FindParking() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -398,7 +451,33 @@ export default function FindParking() {
   const [spaces, setSpaces] = useState<ParkingLike[]>([]);
   const [selectedSpace, setSelectedSpace] = useState<ParkingLike | null>(null);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
-  const [statusText, setStatusText] = useState('Showing all available parking spaces');
+  type StatusInfo =
+    | { type: 'all' }
+    | { type: 'coords' }
+    | { type: 'currentLocation' }
+    | { type: 'locationError' }
+    | { type: 'query'; query: string };
+
+  const [statusInfo, setStatusInfo] = useState<StatusInfo>({ type: 'all' });
+
+  const renderStatusText = () => {
+    switch (statusInfo.type) {
+      case 'coords':
+        return t('findParking.statusCoords', 'Showing parking near your coordinates');
+      case 'currentLocation':
+        return t('findParking.statusCurrentLocation', 'Showing parking near your current location');
+      case 'locationError':
+        return t('findParking.statusLocationError', 'Could not access device location. Showing all spaces.');
+      case 'query':
+        return t('findParking.statusQuery', {
+          query: statusInfo.query,
+          defaultValue: `Showing parking in "${statusInfo.query}"`,
+        });
+      case 'all':
+      default:
+        return t('findParking.statusAll', 'Showing all available parking spaces');
+    }
+  };
   const [viewport, setViewport] = useState(DEFAULT_VIEWPORT);
 
   // Search input state
@@ -430,10 +509,29 @@ export default function FindParking() {
   // Mobile toggle between list and map
   const [mobileView, setMobileView] = useState<'split' | 'list' | 'map'>('split');
   const [popupPhotoIndex, setPopupPhotoIndex] = useState(0);
+  const [isFullPhotoModalOpen, setIsFullPhotoModalOpen] = useState(false);
+  const [fullPhotoModalIndex, setFullPhotoModalIndex] = useState(0);
 
   useEffect(() => {
     setPopupPhotoIndex(0);
+    setFullPhotoModalIndex(0);
   }, [selectedSpace?._id]);
+
+  useEffect(() => {
+    if (!isFullPhotoModalOpen || !selectedSpace) return;
+    const photos = getSpacePhotos(selectedSpace);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullPhotoModalOpen(false);
+      } else if (e.key === 'ArrowLeft') {
+        setFullPhotoModalIndex((prev) => (prev > 0 ? prev - 1 : photos.length - 1));
+      } else if (e.key === 'ArrowRight') {
+        setFullPhotoModalIndex((prev) => (prev < photos.length - 1 ? prev + 1 : 0));
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isFullPhotoModalOpen, selectedSpace]);
 
   const loadSpaces = async (lat?: number, lng?: number, queryText?: string) => {
     try {
@@ -540,14 +638,14 @@ export default function FindParking() {
         if (!isNaN(lat) && !isNaN(lng)) {
           setUserLocation({ lat, lng });
           setViewport({ latitude: lat, longitude: lng, zoom: 13 });
-          setStatusText('Showing parking near your coordinates');
+          setStatusInfo({ type: 'coords' });
           await loadSpaces(lat, lng);
           return;
         }
       }
 
       if (qParam) {
-        setStatusText(`Showing parking in "${qParam}"`);
+        setStatusInfo({ type: 'query', query: qParam });
         try {
           const geoResults = await searchLocation(qParam);
           if (geoResults && geoResults.length > 0) {
@@ -633,7 +731,7 @@ export default function FindParking() {
   // Geolocation trigger
   const useCurrentLocation = () => {
     if (!navigator.geolocation) {
-      alert('Location is not supported on this browser.');
+      alert(t('findParking.geoNotSupported', 'Location is not supported on this browser.'));
       return;
     }
 
@@ -651,12 +749,12 @@ export default function FindParking() {
           longitude: coords.lng,
           zoom: 13,
         });
-        setStatusText('Showing parking near your current location');
+        setStatusInfo({ type: 'currentLocation' });
         await loadSpaces(coords.lat, coords.lng);
       },
       () => {
         setIsLocating(false);
-        setStatusText('Could not access device location. Showing all spaces.');
+        setStatusInfo({ type: 'locationError' });
         loadSpaces();
       }
     );
@@ -667,13 +765,13 @@ export default function FindParking() {
     setShowSuggestions(false);
     if (!query) {
       setSelectedCity('');
-      setStatusText('Showing all available parking spaces');
+      setStatusInfo({ type: 'all' });
       loadSpaces();
       return;
     }
 
     setSelectedCity(query);
-    setStatusText(`Showing parking in "${query}"`);
+    setStatusInfo({ type: 'query', query });
     try {
       const geoResults = await searchLocation(query);
       if (geoResults && geoResults.length > 0) {
@@ -861,7 +959,7 @@ export default function FindParking() {
         pushUnique({
           key: `city-${c}`,
           label: c,
-          subtitle: 'Popular city',
+          subtitle: t('findParking.popularCity', 'Popular city'),
           fillText: c,
         });
       });
@@ -873,7 +971,7 @@ export default function FindParking() {
     setSearchInput(item.fillText);
     setShowSuggestions(false);
     setSelectedCity(item.fillText);
-    setStatusText(`Showing parking in "${item.fillText}"`);
+    setStatusInfo({ type: 'query', query: item.fillText });
 
     if (item.lat != null && item.lng != null) {
       setViewport({ latitude: item.lat, longitude: item.lng, zoom: 12 });
@@ -914,9 +1012,9 @@ export default function FindParking() {
       `}</style>
 
       {/* FULL SCREEN CONTAINER (Edge to Edge, minus navbar height 80px) */}
-      <div className="w-full h-[calc(100vh-80px)] flex flex-col bg-white overflow-hidden text-[#111215]">
+      <div className="w-full h-[calc(100vh-80px)] flex flex-col bg-white dark:bg-slate-950 overflow-hidden text-[#111215] dark:text-slate-100 transition-colors">
         {/* ────────────────── MINIMAL TOP BAR (Matching Main Website) ────────────────── */}
-        <header className="w-full px-6 py-3.5 bg-white border-b border-[#E5E5E7] flex flex-wrap items-center justify-between gap-4 flex-shrink-0 z-20">
+        <header className="w-full px-6 py-3.5 bg-white dark:bg-slate-900 border-b border-[#E5E5E7] dark:border-slate-800 flex flex-wrap items-center justify-between gap-4 flex-shrink-0 z-20">
           {/* Left: Clean Location Search Input + Near Me & Search Buttons */}
           <div ref={searchContainerRef} className="flex items-center gap-2.5 flex-1 min-w-[280px] max-w-[720px]">
             <form id="find-parking-search-form" onSubmit={handleSearchSubmit} className="relative flex-1">
@@ -929,7 +1027,7 @@ export default function FindParking() {
                   setSearchInput(e.target.value);
                   setShowSuggestions(true);
                 }}
-                placeholder="Search destination, area or city..."
+                placeholder={t('findParking.searchPlaceholder', 'Search destination, area or city...')}
                 className="w-full h-[46px] pl-10 pr-9 rounded-[12px] border-2 border-[#E5E5E7] hover:border-[#ADB1B4] focus:border-[#E01E42] bg-white text-[14px] font-bold text-[#111215] placeholder:text-[#8E9299] placeholder:font-medium outline-none transition-all"
               />
               <Search className="w-4.5 h-4.5 text-[#64666C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -940,7 +1038,7 @@ export default function FindParking() {
                     setSearchInput('');
                     setSelectedCity('');
                     setGeoSuggestions([]);
-                    setStatusText('Showing all available parking spaces');
+                    setStatusInfo({ type: 'all' });
                     loadSpaces();
                   }}
                   className="w-6 h-6 rounded-full bg-[#F6F6F5] hover:bg-[#E5E5E7] flex items-center justify-center text-[#64666C] hover:text-[#111215] absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer transition-colors"
@@ -953,7 +1051,7 @@ export default function FindParking() {
               {showSuggestions && suggestionItems.length > 0 && (
                 <div
                   role="listbox"
-                  aria-label="Search suggestions"
+                  aria-label={t('findParking.searchSuggestions', 'Search suggestions')}
                   className="absolute top-full left-0 right-0 mt-1.5 max-h-72 overflow-y-auto rounded-[14px] bg-white shadow-xl border-2 border-[#E5E5E7] py-1.5 z-50"
                 >
                   {suggestionItems.map((item) => (
@@ -988,7 +1086,7 @@ export default function FindParking() {
               className="h-[46px] px-4 rounded-[12px] bg-[#E01E42] hover:bg-[#c91839] text-white text-[13px] font-black flex items-center gap-1.5 transition-all cursor-pointer flex-shrink-0 shadow-xs active:scale-[0.99]"
             >
               <Search className="w-4 h-4 stroke-[2.5]" />
-              <span className="hidden sm:inline">Search</span>
+              <span className="hidden sm:inline">{t('findParking.search', 'Search')}</span>
             </button>
 
             {/* GPS Location Button (Matching Hero Button) */}
@@ -999,7 +1097,7 @@ export default function FindParking() {
               className="h-[46px] px-4 rounded-[12px] bg-[#FFF2F4] hover:bg-[#FFE5E8] border border-[#E01E42]/20 text-[#E01E42] text-[13px] font-black flex items-center gap-2 transition-all cursor-pointer flex-shrink-0 active:scale-[0.99]"
             >
               <LocateFixed className={`w-4 h-4 stroke-[2.5] ${isLocating ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">Near me</span>
+              <span className="hidden sm:inline">{t('findParking.nearMe', 'Near me')}</span>
             </button>
           </div>
 
@@ -1016,7 +1114,7 @@ export default function FindParking() {
                     : 'text-[#575D64] hover:text-[#111215]'
                 }`}
               >
-                <span>All</span>
+                <span>{t('findParking.vehicleAll', 'All')}</span>
               </button>
               <button
                 type="button"
@@ -1028,7 +1126,7 @@ export default function FindParking() {
                 }`}
               >
                 <Car className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>Car</span>
+                <span>{t('findParking.vehicleCar', 'Car')}</span>
               </button>
               <button
                 type="button"
@@ -1040,7 +1138,7 @@ export default function FindParking() {
                 }`}
               >
                 <Bike className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>Bike</span>
+                <span>{t('findParking.vehicleBike', 'Bike')}</span>
               </button>
               <button
                 type="button"
@@ -1052,7 +1150,7 @@ export default function FindParking() {
                 }`}
               >
                 <Truck className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>Heavy</span>
+                <span>{t('findParking.vehicleHeavy', 'Heavy')}</span>
               </button>
             </div>
 
@@ -1074,7 +1172,7 @@ export default function FindParking() {
                         : 'bg-[#F6F6F5] hover:bg-[#EDEEEB] text-[#575D64] hover:text-[#111215]'
                     }`}
                   >
-                    {city}
+                    {t(`findParking.cities.${city}`, city)}
                   </button>
                 );
               })}
@@ -1083,12 +1181,12 @@ export default function FindParking() {
                 onClick={() => {
                   setSearchInput('');
                   setSelectedCity('');
-                  setStatusText('Showing all available parking spaces');
+                  setStatusInfo({ type: 'all' });
                   loadSpaces();
                 }}
                 className="h-9 px-3 rounded-[10px] text-[12px] font-bold bg-[#F6F6F5] hover:bg-[#EDEEEB] text-[#575D64] transition-all cursor-pointer"
               >
-                Show all
+                {t('findParking.showAllCities', 'Show all')}
               </button>
             </div>
 
@@ -1101,7 +1199,7 @@ export default function FindParking() {
                   mobileView === 'list' ? 'bg-white shadow-xs text-[#E01E42]' : 'text-[#575D64]'
                 }`}
               >
-                List
+                {t('findParking.list', 'List')}
               </button>
               <button
                 type="button"
@@ -1110,7 +1208,7 @@ export default function FindParking() {
                   mobileView === 'map' ? 'bg-white shadow-xs text-[#E01E42]' : 'text-[#575D64]'
                 }`}
               >
-                Map
+                {t('findParking.map', 'Map')}
               </button>
             </div>
           </div>
@@ -1120,23 +1218,23 @@ export default function FindParking() {
         <div className="w-full flex-1 flex flex-col lg:flex-row overflow-hidden relative">
           {/* ════════════ LEFT SIDEBAR: Minimalist Parking Cards ════════════ */}
           <div
-            className={`w-full lg:w-[440px] xl:w-[480px] h-full flex flex-col bg-[#F8F9FA] border-r border-[#E5E5E7] flex-shrink-0 z-10 transition-all duration-300 ${
+            className={`w-full lg:w-[440px] xl:w-[480px] h-full flex flex-col bg-[#F8F9FA] dark:bg-slate-950 border-r border-[#E5E5E7] dark:border-slate-800 flex-shrink-0 z-10 transition-all duration-300 ${
               !isListOpen ? 'hidden' : mobileView === 'map' ? 'hidden lg:flex' : 'flex'
             }`}
           >
             {/* Sidebar Subheader with proper margin & typography */}
-            <div className="px-6 py-4 bg-white border-b border-[#E5E5E7] flex items-center justify-between">
+            <div className="px-6 py-4 bg-white dark:bg-slate-900 border-b border-[#E5E5E7] dark:border-slate-800 flex items-center justify-between">
               <div>
                 <span className="text-[11px] font-black text-[#E01E42] uppercase tracking-[0.18em] block">
-                  PARKING SPACES
+                  {t('findParking.parkingSpaces', 'PARKING SPACES')}
                 </span>
                 <span className="text-[14px] font-bold text-[#111215] truncate max-w-[240px] block mt-0.5">
-                  {statusText}
+                  {renderStatusText()}
                 </span>
               </div>
               <div className="flex items-center">
                 <span className="text-[12px] font-black text-[#111215] bg-[#F6F6F5] px-3 py-1 rounded-[10px] border-2 border-[#E5E5E7]">
-                  {displaySpaces.length} spots found
+                  {t('findParking.spotsFound', { count: displaySpaces.length, defaultValue: `${displaySpaces.length} spots found` })}
                 </span>
               </div>
             </div>
@@ -1146,7 +1244,7 @@ export default function FindParking() {
               {loading ? (
                 <div className="py-24 flex flex-col items-center justify-center gap-3">
                   <div className="w-8 h-8 border-3 border-[#E01E42] border-t-transparent rounded-full animate-spin" />
-                  <span className="text-[13px] font-bold text-[#575D64]">Loading parking spaces...</span>
+                  <span className="text-[13px] font-bold text-[#575D64]">{t('findParking.loadingSpaces', 'Loading parking spaces...')}</span>
                 </div>
               ) : displaySpaces.length === 0 ? (
                 <div className="py-16 px-6 text-center rounded-2xl bg-white border-2 border-dashed border-[#E5E5E7] flex flex-col items-center gap-3">
@@ -1161,10 +1259,20 @@ export default function FindParking() {
                   </div>
                   <div>
                     <h4 className="text-[16px] font-black text-[#111215]">
-                      No {vehicleType === 'all' ? 'parking' : vehicleType === 'bike' ? 'bike' : vehicleType === 'heavy' ? 'heavy vehicle' : 'car'} parking spaces found
+                      {t('findParking.noSpacesHeading', {
+                        type:
+                          vehicleType === 'all'
+                            ? t('findParking.typeParking', 'parking')
+                            : vehicleType === 'bike'
+                            ? t('findParking.typeBike', 'bike')
+                            : vehicleType === 'heavy'
+                            ? t('findParking.typeHeavy', 'heavy vehicle')
+                            : t('findParking.typeCar', 'car'),
+                        defaultValue: `No ${vehicleType === 'all' ? 'parking' : vehicleType === 'bike' ? 'bike' : vehicleType === 'heavy' ? 'heavy vehicle' : 'car'} parking spaces found`,
+                      })}
                     </h4>
                     <p className="text-[13px] font-medium text-[#575D64] mt-1 leading-relaxed">
-                      Try searching another city, switching vehicle type, or viewing all spaces across India.
+                      {t('findParking.noSpacesDescription', 'Try searching another city, switching vehicle type, or viewing all spaces across India.')}
                     </p>
                   </div>
                   <button
@@ -1176,7 +1284,7 @@ export default function FindParking() {
                     }}
                     className="mt-1 h-10 px-5 rounded-[11px] bg-[#111215] hover:bg-black text-white text-[13px] font-black transition-all cursor-pointer shadow-xs"
                   >
-                    View All Spaces
+                    {t('findParking.viewAllSpaces', 'View All Spaces')}
                   </button>
                 </div>
               ) : (
@@ -1225,8 +1333,8 @@ export default function FindParking() {
                             }
                           }}
                           className="relative flex-shrink-0 cursor-pointer group/thumb"
-                          title={isInfoExpanded ? 'Click to close details' : 'Click to view important information'}
-                          aria-label={`View important details for ${getSpaceTitle(space)}`}
+                          title={isInfoExpanded ? t('findParking.closeDetails', 'Click to close details') : t('findParking.viewImportantDetails', 'Click to view important information')}
+                          aria-label={t('findParking.viewImportantDetailsFor', { name: getSpaceTitle(space), defaultValue: `View important details for ${getSpaceTitle(space)}` })}
                         >
                           {space.photos && space.photos.length > 0 && space.photos[0] ? (
                             <img
@@ -1244,7 +1352,7 @@ export default function FindParking() {
                                 <Car className="w-6 h-6 stroke-[2.2]" />
                               )}
                               <span className="text-[9px] font-black uppercase tracking-wider text-[#E01E42] mt-0.5">
-                                {space.parkingType === 'home' ? 'Home' : 'Spot'}
+                                {space.parkingType === 'home' ? t('findParking.home', 'Home') : t('findParking.spot', 'Spot')}
                               </span>
                             </div>
                           )}
@@ -1265,13 +1373,17 @@ export default function FindParking() {
                           <div className="flex items-center justify-between gap-2 mb-1">
                             <span className="text-[10px] font-black tracking-[0.14em] uppercase text-[#64666C]">
                               {space.parkingType === 'home'
-                                ? 'Home Parking'
+                                ? t('findParking.homeParking', 'Home Parking')
                                 : space.parkingType === 'government'
-                                ? 'Gov Facility'
-                                : 'Private Space'}
+                                ? t('findParking.govFacility', 'Gov Facility')
+                                : t('findParking.privateSpace', 'Private Space')}
                               {vehicleType !== 'all' && (
                                 <span className="ml-1.5 text-[#E01E42] font-black">
-                                  • {vehicleType === 'bike' ? 'Bike Space' : vehicleType === 'heavy' ? 'Heavy Space' : 'Car Space'}
+                                  {vehicleType === 'bike'
+                                    ? t('findParking.bikeSpace', '• Bike Space')
+                                    : vehicleType === 'heavy'
+                                    ? t('findParking.heavySpace', '• Heavy Space')
+                                    : t('findParking.carSpace', '• Car Space')}
                                 </span>
                               )}
                             </span>
@@ -1283,7 +1395,9 @@ export default function FindParking() {
                                 }`}
                               />
                               <span className={available > 0 ? 'text-emerald-700' : 'text-rose-600'}>
-                                {available > 0 ? `${available} spots free` : 'Fully booked'}
+                                {available > 0
+                                  ? t('findParking.spotsFree', { count: available, defaultValue: `${available} spots free` })
+                                  : t('findParking.fullyBooked', 'Fully booked')}
                               </span>
                             </div>
                           </div>
@@ -1306,10 +1420,10 @@ export default function FindParking() {
                       <div className="flex flex-wrap items-center gap-2 mt-3.5 pt-3 border-t border-[#F2F2F4]">
                         <span className="rounded-[8px] bg-[#F6F6F5] border border-[#E5E5E7] px-2.5 py-1 text-[11px] font-bold text-[#575D64] flex items-center gap-1">
                           <CheckCircle2 className="w-3 h-3 text-[#16A34A] stroke-[2.5]" />
-                          Verified
+                          {t('findParking.verified', 'Verified')}
                         </span>
                         <span className="rounded-[8px] bg-[#F6F6F5] border border-[#E5E5E7] px-2.5 py-1 text-[11px] font-bold text-[#575D64]">
-                          Instant booking
+                          {t('findParking.instantBooking', 'Instant booking')}
                         </span>
                         {total > 0 && (
                           <button
@@ -1325,7 +1439,7 @@ export default function FindParking() {
                                 : 'bg-[#F6F6F5] border-[#E5E5E7] text-[#575D64] hover:border-[#111215]/40 hover:text-[#111215]'
                             }`}
                           >
-                            <span>{total} total spots</span>
+                            <span>{t('findParking.totalSpots', { count: total, defaultValue: `${total} total spots` })}</span>
                             {isSpotsExpanded ? (
                               <ChevronUp className="w-3 h-3 stroke-[2.5]" />
                             ) : (
@@ -1347,14 +1461,14 @@ export default function FindParking() {
                           }`}>
                             <span className="flex items-center gap-1 text-[10px] font-bold text-[#64666C] uppercase">
                               <Bike className="w-3 h-3 text-[#E01E42]" />
-                              Bike
+                              {t('findParking.bikeLabel', 'Bike')}
                             </span>
                             <span className="text-[13px] font-black text-[#111215] mt-0.5">
-                              {Number(vehicleSpots.twoWheeler ?? 0)} spots
+                              {t('findParking.spotsCount', { count: Number(vehicleSpots.twoWheeler ?? 0), defaultValue: `${Number(vehicleSpots.twoWheeler ?? 0)} spots` })}
                             </span>
                             {availVehicleSpots && Number(vehicleSpots.twoWheeler ?? 0) > 0 && (
                               <span className="text-[10px] font-semibold text-emerald-700">
-                                {Number(availVehicleSpots.twoWheeler ?? 0)} free
+                                {t('findParking.freeCount', { count: Number(availVehicleSpots.twoWheeler ?? 0), defaultValue: `${Number(availVehicleSpots.twoWheeler ?? 0)} free` })}
                               </span>
                             )}
                           </div>
@@ -1366,14 +1480,14 @@ export default function FindParking() {
                           }`}>
                             <span className="flex items-center gap-1 text-[10px] font-bold text-[#64666C] uppercase">
                               <Car className="w-3 h-3 text-[#E01E42]" />
-                              Car
+                              {t('findParking.carLabel', 'Car')}
                             </span>
                             <span className="text-[13px] font-black text-[#111215] mt-0.5">
-                              {Number(vehicleSpots.fourWheeler ?? 0)} spots
+                              {t('findParking.spotsCount', { count: Number(vehicleSpots.fourWheeler ?? 0), defaultValue: `${Number(vehicleSpots.fourWheeler ?? 0)} spots` })}
                             </span>
                             {availVehicleSpots && Number(vehicleSpots.fourWheeler ?? 0) > 0 && (
                               <span className="text-[10px] font-semibold text-emerald-700">
-                                {Number(availVehicleSpots.fourWheeler ?? 0)} free
+                                {t('findParking.freeCount', { count: Number(availVehicleSpots.fourWheeler ?? 0), defaultValue: `${Number(availVehicleSpots.fourWheeler ?? 0)} free` })}
                               </span>
                             )}
                           </div>
@@ -1385,14 +1499,14 @@ export default function FindParking() {
                           }`}>
                             <span className="flex items-center gap-1 text-[10px] font-bold text-[#64666C] uppercase">
                               <Truck className="w-3 h-3 text-[#E01E42]" />
-                              Heavy Vehicle
+                              {t('findParking.heavyLabel', 'Heavy Vehicle')}
                             </span>
                             <span className="text-[13px] font-black text-[#111215] mt-0.5">
-                              {Number(vehicleSpots.heavyWheeler ?? 0)} spots
+                              {t('findParking.spotsCount', { count: Number(vehicleSpots.heavyWheeler ?? 0), defaultValue: `${Number(vehicleSpots.heavyWheeler ?? 0)} spots` })}
                             </span>
                             {availVehicleSpots && Number(vehicleSpots.heavyWheeler ?? 0) > 0 && (
                               <span className="text-[10px] font-semibold text-emerald-700">
-                                {Number(availVehicleSpots.heavyWheeler ?? 0)} free
+                                {t('findParking.freeCount', { count: Number(availVehicleSpots.heavyWheeler ?? 0), defaultValue: `${Number(availVehicleSpots.heavyWheeler ?? 0)} free` })}
                               </span>
                             )}
                           </div>
@@ -1403,14 +1517,16 @@ export default function FindParking() {
                       <div className="mt-3.5 pt-3 border-t border-[#F0F0F2] flex items-center justify-between">
                         <div className="flex flex-col">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E9297] leading-none mb-1">
-                            Pricing
+                            {t('findParking.pricing', 'Pricing')}
                           </span>
                           <div className="flex items-baseline gap-1">
                             <span className="text-[20px] font-black text-[#111215] tracking-tight leading-none">
-                              {priceInfo.amount > 0 ? `₹${priceInfo.amount}` : 'Free'}
+                              {priceInfo.amount > 0 ? `₹${priceInfo.amount}` : t('findParking.freeRate', 'Free')}
                             </span>
                             {priceInfo.amount > 0 && (
-                              <span className="text-[12px] font-bold text-[#64666C]">{priceInfo.unit}</span>
+                              <span className="text-[12px] font-bold text-[#64666C]">
+                                {formatPriceUnit(priceInfo, t)}
+                              </span>
                             )}
                           </div>
                         </div>
@@ -1428,7 +1544,7 @@ export default function FindParking() {
                             className="h-9 px-3 rounded-[11px] border-2 border-[#E5E5E7] hover:border-[#111215] bg-white text-[12px] font-bold text-[#111215] transition-all cursor-pointer flex items-center gap-1.5"
                           >
                             <MapPin className="w-3.5 h-3.5 text-[#E01E42] stroke-[2.2]" />
-                            <span>Map</span>
+                            <span>{t('findParking.mapBtn', 'Map')}</span>
                           </button>
 
                           <button
@@ -1439,7 +1555,7 @@ export default function FindParking() {
                             }}
                             className="h-9 px-4 rounded-[11px] bg-[#E01E42] hover:bg-[#c91839] active:scale-[0.98] text-white text-[12px] font-black flex items-center gap-1.5 shadow-sm shadow-[#E01E42]/20 transition-all cursor-pointer"
                           >
-                            <span>Book</span>
+                            <span>{t('findParking.book', 'Book')}</span>
                             <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
                           </button>
                         </div>
@@ -1456,7 +1572,7 @@ export default function FindParking() {
                             <div className="flex items-center gap-1.5">
                               <Info className="w-4 h-4 text-[#E01E42] stroke-[2.4]" />
                               <span className="text-[13px] font-black text-[#111215] tracking-tight">
-                                Important Information
+                                {t('findParking.importantInfo', 'Important Information')}
                               </span>
                             </div>
                             <button
@@ -1466,10 +1582,10 @@ export default function FindParking() {
                                 setExpandedInfoSpaceId(null);
                               }}
                               className="h-6.5 px-2.5 rounded-full bg-white hover:bg-[#F6F6F5] text-[#575D64] hover:text-[#111215] border border-[#E5E5E7] flex items-center gap-1 text-[11px] font-bold transition-colors cursor-pointer shadow-xs active:scale-95"
-                              aria-label="Close information"
-                              title="Close"
+                              aria-label={t('findParking.closeInformation', 'Close information')}
+                              title={t('findParking.close', 'Close')}
                             >
-                              <span>Close</span>
+                              <span>{t('findParking.close', 'Close')}</span>
                               <X className="w-3.5 h-3.5 stroke-[2.5]" />
                             </button>
                           </div>
@@ -1480,10 +1596,10 @@ export default function FindParking() {
                             <div className="bg-white rounded-[10px] p-2.5 border border-[#EBECEF] flex flex-col">
                               <span className="text-[10px] font-bold text-[#8A8F98] uppercase tracking-wider flex items-center gap-1">
                                 <Clock className="w-3 h-3 text-[#E01E42]" />
-                                Operating Hours
+                                {t('findParking.operatingHours', 'Operating Hours')}
                               </span>
                               <span className="text-[12px] font-extrabold text-[#111215] mt-0.5">
-                                24/7 Access
+                                {t('findParking.access247', '24/7 Access')}
                               </span>
                             </div>
 
@@ -1491,10 +1607,10 @@ export default function FindParking() {
                             <div className="bg-white rounded-[10px] p-2.5 border border-[#EBECEF] flex flex-col">
                               <span className="text-[10px] font-bold text-[#8A8F98] uppercase tracking-wider flex items-center gap-1">
                                 <Shield className="w-3 h-3 text-emerald-600" />
-                                Safety & Security
+                                {t('findParking.safetySecurity', 'Safety & Security')}
                               </span>
                               <span className="text-[12px] font-extrabold text-[#111215] mt-0.5">
-                                Verified & Monitored
+                                {t('findParking.verifiedMonitored', 'Verified & Monitored')}
                               </span>
                             </div>
 
@@ -1508,14 +1624,14 @@ export default function FindParking() {
                                 ) : (
                                   <Car className="w-3 h-3 text-[#E01E42]" />
                                 )}
-                                Vehicles Allowed
+                                {t('findParking.vehiclesAllowed', 'Vehicles Allowed')}
                               </span>
                               <span className="text-[12px] font-extrabold text-[#111215] mt-0.5 truncate">
                                 {[
-                                  Number(space.vehicleSpots?.fourWheeler ?? 0) > 0 && 'Cars',
-                                  Number(space.vehicleSpots?.twoWheeler ?? 0) > 0 && 'Bikes',
-                                  Number(space.vehicleSpots?.heavyWheeler ?? 0) > 0 && 'Heavy',
-                                ].filter(Boolean).join(', ') || 'All Vehicles'}
+                                  Number(space.vehicleSpots?.fourWheeler ?? 0) > 0 && t('findParking.allowedCars', 'Cars'),
+                                  Number(space.vehicleSpots?.twoWheeler ?? 0) > 0 && t('findParking.allowedBikes', 'Bikes'),
+                                  Number(space.vehicleSpots?.heavyWheeler ?? 0) > 0 && t('findParking.allowedHeavy', 'Heavy'),
+                                ].filter(Boolean).join(', ') || t('findParking.allowedAll', 'All Vehicles')}
                               </span>
                             </div>
 
@@ -1523,10 +1639,10 @@ export default function FindParking() {
                             <div className="bg-white rounded-[10px] p-2.5 border border-[#EBECEF] flex flex-col">
                               <span className="text-[10px] font-bold text-[#8A8F98] uppercase tracking-wider flex items-center gap-1">
                                 <CheckCircle2 className="w-3 h-3 text-[#16A34A]" />
-                                Entry Method
+                                {t('findParking.entryMethod', 'Entry Method')}
                               </span>
                               <span className="text-[12px] font-extrabold text-[#111215] mt-0.5">
-                                Instant Digital Pass
+                                {t('findParking.instantPass', 'Instant Digital Pass')}
                               </span>
                             </div>
                           </div>
@@ -1534,14 +1650,14 @@ export default function FindParking() {
                           {/* Full Location & Landmarks */}
                           <div className="bg-white rounded-[10px] p-2.5 border border-[#EBECEF] text-[11.5px] mb-2.5">
                             <span className="text-[10px] font-bold text-[#8A8F98] uppercase tracking-wider block mb-0.5">
-                              Exact Location & Address
+                              {t('findParking.exactLocation', 'Exact Location & Address')}
                             </span>
                             <span className="font-semibold text-[#111215] leading-snug block">
                               {getSpaceAddress(space)}
                             </span>
                             {(space as any).pincodeNumber && (
                               <span className="text-[10.5px] font-medium text-[#64666C] block mt-0.5">
-                                Pincode: {(space as any).pincodeNumber}
+                                {t('findParking.pincode', 'Pincode')}: {(space as any).pincodeNumber}
                               </span>
                             )}
                           </div>
@@ -1550,7 +1666,7 @@ export default function FindParking() {
                           {Array.isArray((space as any).amenities) && (space as any).amenities.length > 0 && (
                             <div className="mb-2.5">
                               <span className="text-[10px] font-bold text-[#8A8F98] uppercase tracking-wider block mb-1">
-                                Available Amenities
+                                {t('findParking.amenities', 'Available Amenities')}
                               </span>
                               <div className="flex flex-wrap gap-1.5">
                                 {(space as any).amenities.map((amenity: string, i: number) => (
@@ -1569,7 +1685,7 @@ export default function FindParking() {
                           {(space as any).description && (
                             <div className="text-[11.5px] text-[#575D64] bg-white rounded-[10px] p-2.5 border border-[#EBECEF]">
                               <span className="text-[10px] font-bold text-[#8A8F98] uppercase tracking-wider block mb-0.5">
-                                Space Guidelines & Rules
+                                {t('findParking.guidelines', 'Space Guidelines & Rules')}
                               </span>
                               <p className="line-clamp-3 leading-relaxed text-[#111215]">
                                 {(space as any).description}
@@ -1603,8 +1719,8 @@ export default function FindParking() {
                 setTimeout(() => mapRef.current?.resize(), 150);
               }}
               className="absolute left-0 top-1/2 -translate-y-1/2 z-30 w-[23px] h-[48px] bg-white hover:bg-[#F8F9FA] text-[#5F6368] hover:text-[#202124] border-y border-r border-[#DADCE0] rounded-r-[8px] shadow-[2px_1px_4px_rgba(0,0,0,0.18)] flex items-center justify-center transition-colors cursor-pointer group focus:outline-none"
-              aria-label={isListOpen ? "Close list" : "Open list"}
-              title={isListOpen ? "Collapse side panel" : "Expand side panel"}
+              aria-label={isListOpen ? t('findParking.closeList', "Close list") : t('findParking.openList', "Open list")}
+              title={isListOpen ? t('findParking.collapseSidePanel', "Collapse side panel") : t('findParking.expandSidePanel', "Expand side panel")}
             >
               {isListOpen ? (
                 <ChevronLeft className="w-3.5 h-3.5 stroke-[2.5] transition-transform group-hover:-translate-x-0.5" />
@@ -1679,7 +1795,7 @@ export default function FindParking() {
                   );
                 })}
 
-                {/* Modern Edge-to-Edge Hero Card Popup */}
+                {/* Modern Edge-to-Edge Hero Card Popup - Compact & Polished */}
                 {selectedSpace && (
                   <Popup
                     latitude={selectedSpace.location.coordinates[1]}
@@ -1687,47 +1803,28 @@ export default function FindParking() {
                     anchor="bottom"
                     closeButton={false}
                     closeOnClick={false}
-                    offset={18}
+                    offset={14}
                     onClose={() => setSelectedSpace(null)}
                     className="z-50 modern-map-popup"
-                    maxWidth="420px"
+                    maxWidth="280px"
                   >
                     {(() => {
                       const popupPriceInfo = getSpacePriceInfo(selectedSpace, vehicleType);
-                      const fallbackParkingPhotos = [
-                        'https://images.unsplash.com/photo-1506521781263-d8422e82f27a?auto=format&fit=crop&w=600&q=80',
-                        'https://images.unsplash.com/photo-1590674899484-d5640e854abe?auto=format&fit=crop&w=600&q=80',
-                        'https://images.unsplash.com/photo-1470224114660-3f6686c562eb?auto=format&fit=crop&w=600&q=80',
-                      ];
-
-                      const rawPhotos = selectedSpace.photos && selectedSpace.photos.length > 0
-                        ? selectedSpace.photos.filter(Boolean)
-                        : [];
-
-                      // Ensure multiple photos are available so the user can browse next/previous photos
-                      const spacePhotos =
-                        rawPhotos.length > 1
-                          ? rawPhotos
-                          : rawPhotos.length === 1
-                          ? [rawPhotos[0], fallbackParkingPhotos[1], fallbackParkingPhotos[2]]
-                          : fallbackParkingPhotos;
-
+                      const spacePhotos = getSpacePhotos(selectedSpace);
                       const activePhotoIndex = popupPhotoIndex % spacePhotos.length;
                       const activePhoto = spacePhotos[activePhotoIndex] || spacePhotos[0];
 
                       return (
-                        <div className="w-[335px] sm:w-[370px] bg-white rounded-[24px] shadow-2xl overflow-hidden border border-black/5 flex flex-col text-[#111215] animate-in fade-in zoom-in-95 duration-150">
-                          {/* Edge-to-Edge Hero Image Container */}
+                        <div className="w-[240px] sm:w-[260px] bg-white dark:bg-slate-900 rounded-[18px] shadow-2xl overflow-hidden border border-black/10 dark:border-slate-800 flex flex-col text-[#111215] dark:text-white animate-in fade-in zoom-in-95 duration-150">
+                          {/* Edge-to-Edge Hero Image Container - Click to view full size */}
                           <div
-                            onClick={() => {
-                              setIsListOpen(true);
-                              focusSpace(selectedSpace);
-                              if (mobileView === 'map') {
-                                setMobileView('list');
-                              }
-                              scrollSidebarToTop();
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setFullPhotoModalIndex(activePhotoIndex);
+                              setIsFullPhotoModalOpen(true);
                             }}
-                            className="relative w-full h-32 sm:h-36 overflow-hidden bg-slate-100 group cursor-pointer"
+                            className="relative w-full h-24 sm:h-28 overflow-hidden bg-slate-100 dark:bg-slate-800 group cursor-pointer select-none"
+                            title={t('findParking.clickFullPhoto', 'Click to view full size photo')}
                           >
                             {activePhoto ? (
                               <img
@@ -1736,25 +1833,41 @@ export default function FindParking() {
                                 className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                               />
                             ) : (
-                              <div className="w-full h-full bg-[#FFF2F4] flex flex-col items-center justify-center text-[#E01E42]">
+                              <div className="w-full h-full bg-[#FFF2F4] dark:bg-rose-950/30 flex flex-col items-center justify-center text-[#E01E42]">
                                 {vehicleType === 'bike' ? (
-                                  <Bike className="w-10 h-10 stroke-[2]" />
+                                  <Bike className="w-8 h-8 stroke-[2]" />
                                 ) : vehicleType === 'heavy' ? (
-                                  <Truck className="w-10 h-10 stroke-[2]" />
+                                  <Truck className="w-8 h-8 stroke-[2]" />
                                 ) : (
-                                  <Car className="w-10 h-10 stroke-[2]" />
+                                  <Car className="w-8 h-8 stroke-[2]" />
                                 )}
-                                <span className="text-[11px] font-black uppercase tracking-wider mt-1 text-[#E01E42]">
+                                <span className="text-[10px] font-black uppercase tracking-wider mt-0.5 text-[#E01E42]">
                                   {selectedSpace.parkingType === 'home'
-                                    ? 'Home Parking'
+                                    ? t('findParking.homeParking', 'Home Parking')
                                     : vehicleType === 'bike'
-                                    ? 'Bike Parking Spot'
+                                    ? t('findParking.bikeParkingSpot', 'Bike Parking Spot')
                                     : vehicleType === 'heavy'
-                                    ? 'Heavy Vehicle Spot'
-                                    : 'Car Parking Spot'}
+                                    ? t('findParking.heavyParkingSpot', 'Heavy Vehicle Spot')
+                                    : t('findParking.carParkingSpot', 'Car Parking Spot')}
                                 </span>
                               </div>
                             )}
+
+                            {/* Top Left: Full Size Photo Badge Option */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setFullPhotoModalIndex(activePhotoIndex);
+                                setIsFullPhotoModalOpen(true);
+                              }}
+                              className="absolute top-2 left-2 px-1.5 py-0.5 rounded-full bg-black/60 hover:bg-black/80 text-white text-[9.5px] font-bold backdrop-blur-md flex items-center gap-1 shadow-sm transition-all cursor-pointer z-20 hover:scale-105 active:scale-95 border border-white/15"
+                              title={t('findParking.viewFullPhoto', 'View full size photo')}
+                              aria-label={t('findParking.viewFullPhoto', 'View full size photo')}
+                            >
+                              <Maximize2 className="w-2.5 h-2.5 stroke-[2.5]" />
+                              <span>{activePhotoIndex + 1}/{spacePhotos.length}</span>
+                            </button>
 
                             {/* Floating Circular Close Button (Top Right) */}
                             <button
@@ -1763,94 +1876,103 @@ export default function FindParking() {
                                 e.stopPropagation();
                                 setSelectedSpace(null);
                               }}
-                              className="absolute top-3 right-3 w-8 h-8 rounded-full bg-[#EAE0D5]/80 hover:bg-[#EAE0D5] text-[#2D2825] backdrop-blur-md flex items-center justify-center shadow-md transition-all cursor-pointer z-20"
-                              aria-label="Close"
+                              className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/55 hover:bg-black/80 text-white backdrop-blur-md flex items-center justify-center shadow-md transition-all cursor-pointer z-20 hover:scale-110 active:scale-95 border border-white/15"
+                              aria-label={t('findParking.close', 'Close')}
                             >
-                              <X className="w-4 h-4 stroke-[2.4]" />
+                              <X className="w-3.5 h-3.5 stroke-[2.5]" />
                             </button>
 
-                            {/* Watch Previous / Next Image Navigation Buttons */}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setPopupPhotoIndex((prev) => (prev > 0 ? prev - 1 : spacePhotos.length - 1));
-                              }}
-                              className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-[#111215] shadow-md flex items-center justify-center backdrop-blur-md transition-all cursor-pointer z-20 hover:scale-110 active:scale-95 border border-black/5"
-                              aria-label="Previous image"
-                              title="Previous image"
-                            >
-                              <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setPopupPhotoIndex((prev) => (prev < spacePhotos.length - 1 ? prev + 1 : 0));
-                              }}
-                              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-[#111215] shadow-md flex items-center justify-center backdrop-blur-md transition-all cursor-pointer z-20 hover:scale-110 active:scale-95 border border-black/5"
-                              aria-label="Next image"
-                              title="Next image"
-                            >
-                              <ChevronRight className="w-4 h-4 stroke-[2.5]" />
-                            </button>
-
-                            {/* Carousel Pagination Dots (Bottom Center) - Minimal style directly on image */}
-                            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-20">
-                              {spacePhotos.slice(0, 5).map((_, idx) => (
+                            {/* Previous / Next Image Navigation Arrows */}
+                            {spacePhotos.length > 1 && (
+                              <>
                                 <button
-                                  key={idx}
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setPopupPhotoIndex(idx);
+                                    setPopupPhotoIndex((prev) => (prev > 0 ? prev - 1 : spacePhotos.length - 1));
                                   }}
-                                  className={`transition-all rounded-full cursor-pointer drop-shadow-sm ${
-                                    idx === activePhotoIndex
-                                      ? 'w-2 h-2 bg-white scale-110 shadow-xs'
-                                      : 'w-1.5 h-1.5 bg-white/70 hover:bg-white'
-                                  }`}
-                                  aria-label={`Photo ${idx + 1}`}
-                                  title={`Photo ${idx + 1}`}
-                                />
-                              ))}
-                            </div>
+                                  className="absolute left-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/90 dark:bg-slate-900/90 hover:bg-white dark:hover:bg-slate-900 text-[#111215] dark:text-white shadow-md flex items-center justify-center backdrop-blur-md transition-all cursor-pointer z-20 hover:scale-110 active:scale-95 border border-black/10 dark:border-white/10"
+                                  aria-label={t('findParking.prevImage', 'Previous image')}
+                                  title={t('findParking.prevImage', 'Previous image')}
+                                >
+                                  <ChevronLeft className="w-3.5 h-3.5 stroke-[2.5]" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setPopupPhotoIndex((prev) => (prev < spacePhotos.length - 1 ? prev + 1 : 0));
+                                  }}
+                                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/90 dark:bg-slate-900/90 hover:bg-white dark:hover:bg-slate-900 text-[#111215] dark:text-white shadow-md flex items-center justify-center backdrop-blur-md transition-all cursor-pointer z-20 hover:scale-110 active:scale-95 border border-black/10 dark:border-white/10"
+                                  aria-label={t('findParking.nextImage', 'Next image')}
+                                  title={t('findParking.nextImage', 'Next image')}
+                                >
+                                  <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
+                                </button>
+                              </>
+                            )}
+
+                            {/* Carousel Pagination Dots (Bottom Center) */}
+                            {spacePhotos.length > 1 && (
+                              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-1 z-20 bg-black/40 px-1.5 py-0.5 rounded-full backdrop-blur-xs">
+                                {spacePhotos.slice(0, 6).map((_, idx) => (
+                                  <button
+                                    key={idx}
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setPopupPhotoIndex(idx);
+                                    }}
+                                    className={`transition-all rounded-full cursor-pointer ${
+                                      idx === activePhotoIndex
+                                        ? 'w-2.5 h-1.5 bg-white shadow-xs'
+                                        : 'w-1.5 h-1.5 bg-white/60 hover:bg-white'
+                                    }`}
+                                    aria-label={t('findParking.photoNumber', { current: idx + 1, defaultValue: `Photo ${idx + 1}` })}
+                                    title={t('findParking.photoNumber', { current: idx + 1, defaultValue: `Photo ${idx + 1}` })}
+                                  />
+                                ))}
+                              </div>
+                            )}
                           </div>
 
-                          {/* Card Body (Below Hero Image) - Content from first picture, without the (Private Space) line */}
-                          <div className="px-5 pt-2.5 pb-3 bg-white text-center flex flex-col items-center">
-                            <div className="flex items-center justify-center gap-1.5 w-full">
-                              <h4 className="text-[16px] font-black text-[#111215] tracking-tight leading-snug truncate">
+                          {/* Card Body (Below Hero Image) */}
+                          <div className="px-3.5 pt-2 pb-2.5 bg-white dark:bg-slate-900 text-center flex flex-col items-center">
+                            <div className="flex items-center justify-center gap-1 w-full">
+                              <h4 className="text-[13px] sm:text-[14px] font-black text-[#111215] dark:text-white tracking-tight leading-snug truncate">
                                 {getSpaceTitle(selectedSpace)}
                               </h4>
-                              <span title="Verified" aria-label="Verified" className="inline-flex shrink-0">
-                                <BadgeCheck className="w-4 h-4 text-[#16A34A] stroke-[2.4]" />
+                              <span title={t('findParking.verified', 'Verified')} aria-label={t('findParking.verified', 'Verified')} className="inline-flex shrink-0">
+                                <BadgeCheck className="w-3.5 h-3.5 text-[#16A34A] stroke-[2.4]" />
                               </span>
                             </div>
 
                             {/* Rating */}
-                            <div className="flex items-center justify-center gap-1.5 mt-0.5">
-                              <div className="flex items-center gap-1">
-                                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                                <span className="text-[12.5px] font-black text-[#111215]">
+                            <div className="flex items-center justify-center gap-1 mt-0.5">
+                              <div className="flex items-center gap-0.5">
+                                <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
+                                <span className="text-[11.5px] font-black text-[#111215] dark:text-white">
                                   {typeof selectedSpace.rating === 'number' && selectedSpace.rating > 0
                                     ? selectedSpace.rating.toFixed(1)
-                                    : '4.8'}
+                                    : '5.0'}
                                 </span>
                               </div>
-                              <span className="text-[11.5px] font-medium text-[#8A8F98]">
-                                ({Array.isArray(selectedSpace.reviews) && selectedSpace.reviews.length > 0 ? selectedSpace.reviews.length : 24} reviews)
+                              <span className="text-[10.5px] font-medium text-[#8A8F98] dark:text-slate-400">
+                                ({t('findParking.reviews', {
+                                  count: Array.isArray(selectedSpace.reviews) && selectedSpace.reviews.length > 0 ? selectedSpace.reviews.length : 24,
+                                  defaultValue: `${Array.isArray(selectedSpace.reviews) && selectedSpace.reviews.length > 0 ? selectedSpace.reviews.length : 24} reviews`,
+                                })})
                               </span>
                             </div>
 
                             {/* Pricing & CTA Bottom Bar */}
-                            <div className="w-full mt-2.5 pt-2 border-t border-[#F0F0F2] flex items-center justify-between">
+                            <div className="w-full mt-2 pt-1.5 border-t border-[#F0F0F2] dark:border-slate-800 flex items-center justify-between">
                               <div className="text-left">
-                                <span className="text-[9px] font-bold text-[#8A8F98] uppercase tracking-wider block">
-                                  RATE
+                                <span className="text-[8px] font-bold text-[#8A8F98] dark:text-slate-400 uppercase tracking-wider block leading-none">
+                                  {t('findParking.rate', 'RATE')}
                                 </span>
-                                <span className="text-[13px] font-black text-[#111215]">
-                                  {popupPriceInfo.amount > 0 ? `₹${popupPriceInfo.amount} ${popupPriceInfo.unit}` : 'Free'}
+                                <span className="text-[12px] font-black text-[#111215] dark:text-white leading-tight mt-0.5 block">
+                                  {popupPriceInfo.amount > 0 ? `₹${popupPriceInfo.amount} ${formatPriceUnit(popupPriceInfo, t)}` : t('findParking.freeRate', 'Free')}
                                 </span>
                               </div>
 
@@ -1860,10 +1982,10 @@ export default function FindParking() {
                                   e.stopPropagation();
                                   navigate(`/parking-details/${selectedSpace._id}`);
                                 }}
-                                className="h-8 px-4 rounded-[10px] bg-[#E01E42] hover:bg-[#c91839] text-white text-[12px] font-black flex items-center gap-1.5 shadow-xs hover:shadow-md transition-all cursor-pointer active:scale-95"
+                                className="h-7 px-3 rounded-[8px] bg-[#E01E42] hover:bg-[#c91839] text-white text-[11px] font-black flex items-center gap-1 shadow-xs hover:shadow-md transition-all cursor-pointer active:scale-95"
                               >
-                                <span>Book</span>
-                                <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
+                                <span>{t('findParking.book', 'Book')}</span>
+                                <ArrowRight className="w-3 h-3 stroke-[2.5]" />
                               </button>
                             </div>
                           </div>
@@ -1876,6 +1998,134 @@ export default function FindParking() {
             </div>
           </div>
         </div>
+
+        {/* Full-Size Photo Lightbox / Modal */}
+        {isFullPhotoModalOpen && selectedSpace && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('findParking.photoViewer', 'Full size photo viewer')}
+            className="fixed inset-0 z-[10000] bg-black/95 backdrop-blur-md flex flex-col justify-between p-3 sm:p-6 animate-in fade-in duration-200"
+            onClick={() => setIsFullPhotoModalOpen(false)}
+          >
+            {/* Top Bar */}
+            <div
+              className="w-full max-w-5xl mx-auto flex items-center justify-between text-white z-10 px-2 py-2"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <h3 className="text-sm sm:text-base font-black truncate text-white">
+                  {getSpaceTitle(selectedSpace)}
+                </h3>
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-white/15 text-white/90 shrink-0">
+                  {(fullPhotoModalIndex % getSpacePhotos(selectedSpace).length) + 1} / {getSpacePhotos(selectedSpace).length}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsFullPhotoModalOpen(false)}
+                  className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-all cursor-pointer"
+                  aria-label={t('findParking.close', 'Close')}
+                  title={t('findParking.closeEsc', 'Close (Esc)')}
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Center: Image Stage with Navigation Arrows */}
+            <div
+              className="relative flex-1 w-full max-w-5xl mx-auto flex items-center justify-center my-auto min-h-0 px-2"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {getSpacePhotos(selectedSpace).length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFullPhotoModalIndex((prev) =>
+                      prev > 0 ? prev - 1 : getSpacePhotos(selectedSpace).length - 1
+                    )
+                  }
+                  className="absolute left-2 sm:left-4 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/20 hover:bg-white/35 active:scale-90 text-white backdrop-blur-md flex items-center justify-center transition-all cursor-pointer shadow-xl border border-white/20"
+                  aria-label={t('findParking.prevImage', 'Previous photo')}
+                  title={t('findParking.prevArrow', 'Previous (Left arrow)')}
+                >
+                  <ChevronLeft className="w-6 h-6 stroke-[2.5]" />
+                </button>
+              )}
+
+              <img
+                src={getSpacePhotos(selectedSpace)[fullPhotoModalIndex % getSpacePhotos(selectedSpace).length]}
+                alt={`${getSpaceTitle(selectedSpace)} photo ${fullPhotoModalIndex + 1}`}
+                className="max-h-[72vh] sm:max-h-[76vh] max-w-full object-contain rounded-2xl shadow-2xl select-none transition-all duration-200"
+              />
+
+              {getSpacePhotos(selectedSpace).length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFullPhotoModalIndex((prev) =>
+                      prev < getSpacePhotos(selectedSpace).length - 1 ? prev + 1 : 0
+                    )
+                  }
+                  className="absolute right-2 sm:right-4 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/20 hover:bg-white/35 active:scale-90 text-white backdrop-blur-md flex items-center justify-center transition-all cursor-pointer shadow-xl border border-white/20"
+                  aria-label={t('findParking.nextImage', 'Next photo')}
+                  title={t('findParking.nextArrow', 'Next (Right arrow)')}
+                >
+                  <ChevronRight className="w-6 h-6 stroke-[2.5]" />
+                </button>
+              )}
+            </div>
+
+            {/* Bottom Bar: Dots and Thumbnails */}
+            <div
+              className="w-full max-w-2xl mx-auto flex flex-col items-center gap-2 z-10 px-2 py-2"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Pagination Dots */}
+              {getSpacePhotos(selectedSpace).length > 1 && (
+                <div className="flex items-center gap-2 py-1 px-3 rounded-full bg-white/10 backdrop-blur-md">
+                  {getSpacePhotos(selectedSpace).map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setFullPhotoModalIndex(idx)}
+                      className={`transition-all rounded-full cursor-pointer ${
+                        idx === fullPhotoModalIndex % getSpacePhotos(selectedSpace).length
+                          ? 'w-5 h-2 bg-white scale-110 shadow-sm'
+                          : 'w-2 h-2 bg-white/40 hover:bg-white/80'
+                      }`}
+                      aria-label={`Go to photo ${idx + 1}`}
+                      title={`Photo ${idx + 1}`}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* Thumbnail Strip */}
+              {getSpacePhotos(selectedSpace).length > 1 && (
+                <div className="flex items-center gap-2 overflow-x-auto max-w-full px-2 py-1 no-scrollbar">
+                  {getSpacePhotos(selectedSpace).map((photo, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setFullPhotoModalIndex(idx)}
+                      className={`relative shrink-0 w-12 h-9 sm:w-14 sm:h-10 rounded-lg overflow-hidden border-2 transition-all cursor-pointer ${
+                        idx === fullPhotoModalIndex % getSpacePhotos(selectedSpace).length
+                          ? 'border-white scale-105 shadow-md'
+                          : 'border-transparent opacity-50 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={photo} alt="" className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </>
   );
