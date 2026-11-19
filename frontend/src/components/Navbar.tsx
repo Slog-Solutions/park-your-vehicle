@@ -287,7 +287,7 @@ export default function Navbar() {
                 )}
 
                 {/* Admin Panel */}
-                {isAdminUser && (
+                {isAdminUser && !isSuperAdminUser && (
                   <Link
                     to="/admin"
                     className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/admin") ? "bg-slate-100 text-purple-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
@@ -480,7 +480,7 @@ export default function Navbar() {
                   )}
 
                   {/* Admin Panel Link */}
-                  {((user as any)?.isAdmin || (user as any)?.isSuperAdmin) && (
+                  {(user as any)?.isAdmin && !(user as any)?.isSuperAdmin && (
                     <Link to="/admin" className={getNavItemClass("/admin")}>
                       <LayoutDashboard className="h-4 w-4 text-purple-600 shrink-0" />
                       <span>{t("nav.admin")}</span>

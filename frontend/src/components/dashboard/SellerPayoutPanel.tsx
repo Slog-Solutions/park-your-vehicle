@@ -136,6 +136,7 @@ interface VehicleStat {
   bookings: number;
   revenue: number;
   share: number;
+  vendorEarning?: number;
 }
 
 interface DeepAnalytics {
@@ -147,9 +148,9 @@ interface DeepAnalytics {
     activeBookings: number;
   };
   channels: {
-    online: { bookings: number; revenue: number; completed: number; active: number; bookingShare: number; revenueShare: number };
-    walkIn: { bookings: number; revenue: number; completed: number; active: number; bookingShare: number; revenueShare: number };
-    fastag: { bookings: number; revenue: number; completed: number; active: number; bookingShare: number; revenueShare: number };
+    online: { bookings: number; revenue: number; vendorEarning?: number; completed: number; active: number; bookingShare: number; revenueShare: number };
+    walkIn: { bookings: number; revenue: number; vendorEarning?: number; completed: number; active: number; bookingShare: number; revenueShare: number };
+    fastag: { bookings: number; revenue: number; vendorEarning?: number; completed: number; active: number; bookingShare: number; revenueShare: number };
   };
   vehicles: {
     twoWheeler: VehicleStat;
@@ -179,6 +180,7 @@ interface TopSpace {
   address: string;
   revenue: number;
   bookings: number;
+  vendorEarning?: number;
 }
 
 const fmt = (n: number) => `₹${(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -275,11 +277,24 @@ export default function SellerPayoutPanel() {
       'Item / Description',
       'Count / Bookings',
       'Revenue (INR)',
-      'Status / Share',
+      'Status / Actual Price (INR)',
       'Details',
     ];
 
     const rows: string[][] = [];
+
+    // Helper to calculate actual price going to vendor
+    const getVendorActualPrice = (item?: { vendorEarning?: number; revenue?: number }, fallbackRevenue = 0) => {
+      if (item && item.vendorEarning !== undefined && item.vendorEarning !== null) {
+        return Number(item.vendorEarning).toFixed(2);
+      }
+      const totalVendorNet = payoutAnalytics?.financialSummary?.vendorNetEarning;
+      const totalGross = payoutAnalytics?.financialSummary?.grossCustomerPaid;
+      if (totalVendorNet !== undefined && totalGross && totalGross > 0 && fallbackRevenue > 0) {
+        return Number(fallbackRevenue * (totalVendorNet / totalGross)).toFixed(2);
+      }
+      return Number(fallbackRevenue || 0).toFixed(2);
+    };
 
     // Financial balance summary
     rows.push(['Balance', 'Current Unsettled Balance', String(balance?.currentBalanceBookingCount || 0), String(balance?.currentBalance || 0), 'Pending Clearance', `Cleared every ${balance?.scheduleDays || 7} days`]);
@@ -290,17 +305,17 @@ export default function SellerPayoutPanel() {
       rows.push(['Balance', 'Last Confirmed Settlement', '—', String(balance.lastSettlement.amount || 0), 'Paid', `Ref: ${balance.lastSettlement.reference} on ${new Date(balance.lastSettlement.date).toLocaleDateString()}`]);
     }
 
-    // Vehicle breakdown
+    // Vehicle breakdown - export actual vendor price instead of share percentage
     if (analytics?.vehicles) {
-      rows.push(['Vehicle Breakdown', '2-Wheeler', String(analytics.vehicles.twoWheeler.bookings), String(analytics.vehicles.twoWheeler.revenue), `${analytics.vehicles.twoWheeler.share}% share`, 'Motorcycles, Scooters']);
-      rows.push(['Vehicle Breakdown', '4-Wheeler', String(analytics.vehicles.fourWheeler.bookings), String(analytics.vehicles.fourWheeler.revenue), `${analytics.vehicles.fourWheeler.share}% share`, 'Cars, SUVs, Sedans']);
-      rows.push(['Vehicle Breakdown', 'Heavy-Wheeler', String(analytics.vehicles.heavyWheeler.bookings), String(analytics.vehicles.heavyWheeler.revenue), `${analytics.vehicles.heavyWheeler.share}% share`, 'Trucks, Buses, Commercial']);
+      rows.push(['Vehicle Breakdown', '2-Wheeler', String(analytics.vehicles.twoWheeler.bookings), String(analytics.vehicles.twoWheeler.revenue), getVendorActualPrice(analytics.vehicles.twoWheeler, analytics.vehicles.twoWheeler.revenue), 'Motorcycles, Scooters']);
+      rows.push(['Vehicle Breakdown', '4-Wheeler', String(analytics.vehicles.fourWheeler.bookings), String(analytics.vehicles.fourWheeler.revenue), getVendorActualPrice(analytics.vehicles.fourWheeler, analytics.vehicles.fourWheeler.revenue), 'Cars, SUVs, Sedans']);
+      rows.push(['Vehicle Breakdown', 'Heavy-Wheeler', String(analytics.vehicles.heavyWheeler.bookings), String(analytics.vehicles.heavyWheeler.revenue), getVendorActualPrice(analytics.vehicles.heavyWheeler, analytics.vehicles.heavyWheeler.revenue), 'Trucks, Buses, Commercial']);
     }
 
-    // Channel breakdown
+    // Channel breakdown - export actual vendor price instead of share percentage
     if (analytics?.channels) {
-      rows.push(['Channel Breakdown', 'Online App Bookings', String(analytics.channels.online.bookings), String(analytics.channels.online.revenue), `${analytics.channels.online.revenueShare}% revenue`, `Completed: ${analytics.channels.online.completed}`]);
-      rows.push(['Channel Breakdown', 'Walk-In On-Site Bookings', String(analytics.channels.walkIn.bookings), String(analytics.channels.walkIn.revenue), `${analytics.channels.walkIn.revenueShare}% revenue`, `Completed: ${analytics.channels.walkIn.completed}`]);
+      rows.push(['Channel Breakdown', 'Online App Bookings', String(analytics.channels.online.bookings), String(analytics.channels.online.revenue), getVendorActualPrice(analytics.channels.online, analytics.channels.online.revenue), `Completed: ${analytics.channels.online.completed}`]);
+      rows.push(['Channel Breakdown', 'Walk-In On-Site Bookings', String(analytics.channels.walkIn.bookings), String(analytics.channels.walkIn.revenue), getVendorActualPrice(analytics.channels.walkIn, analytics.channels.walkIn.revenue), `Completed: ${analytics.channels.walkIn.completed}`]);
     }
 
     // Space-wise revenue

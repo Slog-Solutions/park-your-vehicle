@@ -75,7 +75,7 @@ export async function getParkingSpaces({ query: queryParams, protocol, host }) {
   if (vehicleType === 'bike') vehicleType = 'twoWheeler';
   if (vehicleType === 'heavy' || vehicleType === 'truck' || vehicleType === 'heavyVehicle') vehicleType = 'heavyWheeler';
   if (vehicleType === 'all' || vehicleType === 'any') vehicleType = null;
-  const query = { isDeleted: { $ne: true }, isOnline: true, status: 'submitted' };
+  const query = { isDeleted: { $ne: true }, isOnline: true, status: { $in: ['submitted', 'approved', 'active'] } };
 
   if (amenities) {
     const amenitiesArray = amenities.split(',').map(a => a.trim().toLowerCase());

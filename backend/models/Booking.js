@@ -20,6 +20,7 @@ const refundSchema = new mongoose.Schema({
   refundedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'ParkFinderSecondUser', default: null }, // optional actor who processed refund
   reason: { type: String, default: null },   // internal reason code (e.g. slot_expired_before_payment, user_cancellation)
   message: { type: String, default: null },  // customer-facing explanation shown in the app
+  gatewayError: { type: String, default: null }, // actual gateway error message/code if failed
 }, { _id: false });
 
 const financialBreakdownSchema = new mongoose.Schema({
@@ -346,6 +347,7 @@ checkoutReminderSent: {
       'user_cancellation',
       'seller_cancellation',
       'admin_cancellation',
+      'admin_refund',
       'no_show',
       'no_checkout',
       'payment_expired',

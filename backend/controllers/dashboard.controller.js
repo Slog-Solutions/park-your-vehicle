@@ -53,6 +53,27 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
               $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalPrice', 0]
             }
           },
+          vendorEarning: {
+            $sum: {
+              $cond: [
+                { $and: [{ $eq: ['$paymentStatus', 'paid'] }, { $ne: ['$status', 'cancelled'] }] },
+                {
+                  $cond: [
+                    { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                    '$financialBreakdown.vendorNetEarning',
+                    {
+                      $cond: [
+                        { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                        '$financialBreakdown.parkingRevenue',
+                        '$totalPrice'
+                      ]
+                    }
+                  ]
+                },
+                0
+              ]
+            }
+          },
           completed: {
             $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] }
           },
@@ -73,6 +94,27 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
           revenue: {
             $sum: {
               $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalPrice', 0]
+            }
+          },
+          vendorEarning: {
+            $sum: {
+              $cond: [
+                { $and: [{ $eq: ['$paymentStatus', 'paid'] }, { $ne: ['$status', 'cancelled'] }] },
+                {
+                  $cond: [
+                    { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                    '$financialBreakdown.vendorNetEarning',
+                    {
+                      $cond: [
+                        { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                        '$financialBreakdown.parkingRevenue',
+                        '$totalPrice'
+                      ]
+                    }
+                  ]
+                },
+                0
+              ]
             }
           }
         }
@@ -147,9 +189,9 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
   });
 
   const channels = {
-    online: { bookings: 0, revenue: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
-    walkIn: { bookings: 0, revenue: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
-    fastag: { bookings: 0, revenue: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
+    online: { bookings: 0, revenue: 0, vendorEarning: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
+    walkIn: { bookings: 0, revenue: 0, vendorEarning: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
+    fastag: { bookings: 0, revenue: 0, vendorEarning: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
   };
 
   channelStatsRaw.forEach(c => {
@@ -157,6 +199,7 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
     if (channels[key]) {
       channels[key].bookings += c.count;
       channels[key].revenue += c.revenue;
+      channels[key].vendorEarning = Number(((channels[key].vendorEarning || 0) + (c.vendorEarning || 0)).toFixed(2));
       channels[key].completed += c.completed;
       channels[key].active += c.active;
     }
@@ -175,15 +218,16 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
 
   // Vehicles processing
   const vehicles = {
-    twoWheeler: { bookings: 0, revenue: 0, share: 0 },
-    fourWheeler: { bookings: 0, revenue: 0, share: 0 },
-    heavyWheeler: { bookings: 0, revenue: 0, share: 0 },
+    twoWheeler: { bookings: 0, revenue: 0, vendorEarning: 0, share: 0 },
+    fourWheeler: { bookings: 0, revenue: 0, vendorEarning: 0, share: 0 },
+    heavyWheeler: { bookings: 0, revenue: 0, vendorEarning: 0, share: 0 },
   };
 
   vehicleStatsRaw.forEach(v => {
     if (vehicles[v._id]) {
       vehicles[v._id].bookings += v.count;
       vehicles[v._id].revenue += v.revenue;
+      vehicles[v._id].vendorEarning = Number(((vehicles[v._id].vendorEarning || 0) + (v.vendorEarning || 0)).toFixed(2));
       if (totalBookingsInPeriod > 0) {
         vehicles[v._id].share = Number(((v.count / totalBookingsInPeriod) * 100).toFixed(1));
       }
@@ -530,6 +574,21 @@ export const getProviderStats = async (req, res) => {
         $group: {
           _id: '$parkingSpace',
           revenue: { $sum: '$totalPrice' },
+          vendorEarning: {
+            $sum: {
+              $cond: [
+                { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                '$financialBreakdown.vendorNetEarning',
+                {
+                  $cond: [
+                    { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                    '$financialBreakdown.parkingRevenue',
+                    { $subtract: ['$totalPrice', { $ifNull: ['$financialBreakdown.platformCommission', 0] }] }
+                  ]
+                }
+              ]
+            }
+          },
           bookings: { $sum: 1 }
         }
       },
@@ -553,6 +612,7 @@ export const getProviderStats = async (req, res) => {
         $project: {
           parkingSpaceId: '$_id',
           revenue: 1,
+          vendorEarning: 1,
           bookings: 1,
           title: '$space.title',
           address: {
@@ -583,6 +643,7 @@ export const getProviderStats = async (req, res) => {
       title: item.title || 'Unnamed space',
       address: item.address || 'Address unavailable',
       revenue: item.revenue || 0,
+      vendorEarning: item.vendorEarning !== undefined ? Number(item.vendorEarning.toFixed(2)) : undefined,
       bookings: item.bookings || 0,
     }));
 

@@ -134,7 +134,8 @@ export const getVendorsSummaryReport = async ({
         rows: [
           {
             $project: {
-              _id: 0,
+              _id: '$_id',
+              id: '$_id',
               vendorId: '$_id',
               vendorName: { $ifNull: ['$vendor.name', 'Unknown Vendor'] },
               vendorEmail: { $ifNull: ['$vendor.email', ''] },
@@ -334,7 +335,8 @@ export const getVendorParkingSpacesSummaryReport = async ({
         rows: [
           {
             $project: {
-              _id: 0,
+              _id: '$_id',
+              id: '$_id',
               parkingSpaceId: '$_id',
               parkingTitle: { $ifNull: ['$parking.title', 'Deleted Parking'] },
               address: { $ifNull: ['$parking.address', {}] },
@@ -472,27 +474,43 @@ export const getTransactionDetailsReport = async ({
     ...(status ? { status } : {}),
     ...(paymentStatus ? { paymentStatus } : {}),
     ...(bookingType ? { bookingType } : {}),
-    ...(vendorId && {
-      providerId: mongoose.Types.ObjectId.isValid(vendorId)
-        ? new mongoose.Types.ObjectId(vendorId)
-        : vendorId,
-    }),
-    ...(parkingSpaceId && {
-      parkingSpace: mongoose.Types.ObjectId.isValid(parkingSpaceId)
-        ? new mongoose.Types.ObjectId(parkingSpaceId)
-        : parkingSpaceId,
-    }),
     ...(createdAtMatch && { createdAt: createdAtMatch }),
   };
 
+  if (parkingSpaceId && parkingSpaceId !== 'undefined' && parkingSpaceId !== 'null') {
+    const spaceObjectId = mongoose.Types.ObjectId.isValid(parkingSpaceId)
+      ? new mongoose.Types.ObjectId(parkingSpaceId)
+      : null;
+    matchStage.parkingSpace = spaceObjectId
+      ? { $in: [spaceObjectId, String(parkingSpaceId)] }
+      : parkingSpaceId;
+  } else if (vendorId && vendorId !== 'undefined' && vendorId !== 'null') {
+    const vendorObjectId = mongoose.Types.ObjectId.isValid(vendorId)
+      ? new mongoose.Types.ObjectId(vendorId)
+      : null;
+    matchStage.providerId = vendorObjectId
+      ? { $in: [vendorObjectId, String(vendorId)] }
+      : vendorId;
+  }
+
   // Add search filter if provided
   if (search) {
-    matchStage.$or = [
-      { vehicleNumber: { $regex: search, $options: 'i' } },
-      { customerName: { $regex: search, $options: 'i' } },
-      { contactNumber: { $regex: search, $options: 'i' } },
-      { _id: mongoose.Types.ObjectId.isValid(search) ? new mongoose.Types.ObjectId(search) : null },
-    ].filter((f) => Object.values(f)[0] !== null);
+    const searchTrimmed = String(search).trim();
+    if (searchTrimmed) {
+      const searchRegex = { $regex: searchTrimmed, $options: 'i' };
+      const orConditions = [
+        { vehicleNumber: searchRegex },
+        { customerName: searchRegex },
+        { contactNumber: searchRegex },
+        { paymentStatus: searchRegex },
+        { status: searchRegex },
+      ];
+      const cleanId = searchTrimmed.replace(/^#/, '');
+      if (mongoose.Types.ObjectId.isValid(cleanId)) {
+        orConditions.push({ _id: new mongoose.Types.ObjectId(cleanId) });
+      }
+      matchStage.$or = orConditions;
+    }
   }
 
   const aggregation = [

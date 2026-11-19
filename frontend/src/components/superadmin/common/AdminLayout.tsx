@@ -23,6 +23,16 @@ export default function AdminLayout({ activeTab, setActiveTab, children }: Admin
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  useEffect(() => {
+    const handleAdminNavigate = (e: any) => {
+      if (e.detail?.tab) {
+        setActiveTab(e.detail.tab);
+      }
+    };
+    window.addEventListener("admin_navigate", handleAdminNavigate);
+    return () => window.removeEventListener("admin_navigate", handleAdminNavigate);
+  }, [setActiveTab]);
+
   const handleSelectResult = (tab: string) => {
     setActiveTab(tab);
     setIsSearchOpen(false);

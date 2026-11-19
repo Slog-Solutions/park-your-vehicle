@@ -595,9 +595,17 @@ const SpaceDrawer = ({ spaceId, onClose }: { spaceId: string; onClose: () => voi
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-export default function VehicleTracker() {
+export default function VehicleTracker({ initialQuery }: { initialQuery?: string } = {}) {
   // vehicle search
-  const [plateInput, setPlateInput] = useState("");
+  const [plateInput, setPlateInput] = useState(() => {
+    const fromStorage = sessionStorage.getItem("vehicle_tracker_query");
+    if (fromStorage) {
+      sessionStorage.removeItem("vehicle_tracker_query");
+      return fromStorage;
+    }
+    const params = new URLSearchParams(window.location.search);
+    return params.get("plate") || params.get("vehicle") || initialQuery || "";
+  });
   const [plateError, setPlateError] = useState<string | null>(null);
   const [searchResult, setSearchResult] = useState<SearchResponse | null>(null);
   const [searching, setSearching] = useState(false);
@@ -617,9 +625,8 @@ export default function VehicleTracker() {
 
   const [openSpaceId, setOpenSpaceId] = useState<string | null>(null);
 
-  const runSearch = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    const normalized = normalizePlate(plateInput);
+  const executeSearch = useCallback(async (plate: string) => {
+    const normalized = normalizePlate(plate);
     if (normalized.length < MIN_QUERY_LENGTH) {
       setPlateError(`Enter at least ${MIN_QUERY_LENGTH} letters or digits of the vehicle number.`);
       return;
@@ -639,7 +646,18 @@ export default function VehicleTracker() {
     } finally {
       if (req === searchReq.current) setSearching(false);
     }
+  }, []);
+
+  const runSearch = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    executeSearch(plateInput);
   };
+
+  useEffect(() => {
+    if (plateInput && normalizePlate(plateInput).length >= MIN_QUERY_LENGTH) {
+      executeSearch(plateInput);
+    }
+  }, [executeSearch]);
 
   const clearSearch = () => {
     searchReq.current++; // drop any in-flight response

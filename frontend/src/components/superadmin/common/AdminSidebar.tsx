@@ -48,9 +48,6 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     defaultOpen: true,
     items: [
       { id: "paymendetail", label: "Payment Operations", icon: <MdPayment />, badge: "PRIMARY", badgeColor: "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300", isPriority: true },
-      { id: "payment_revenue_hub", label: "Revenue & Settlement Hub", icon: <MdOutlineRule />, badge: "NEW", badgeColor: "bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300", isPriority: true},
-      { id: "statepricing", label: "State Pricing Rules", icon: <MdOutlineAttachMoney />,  },
-      { id: "sellervendorreport", label: "Seller & Vendor Reports", icon: <MdOutlineAttachMoney />,  },
     ],
   },
   {

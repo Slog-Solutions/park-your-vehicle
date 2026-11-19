@@ -425,10 +425,15 @@ userSchema.pre('save', async function (next) {
 });
 
 userSchema.methods.comparePassword = async function(candidatePassword) {
-  // candidate password checked
-  // stored password hash checked
-
-  return bcrypt.compare(candidatePassword, this.password);
+  if (!candidatePassword || !this.password || typeof this.password !== 'string') {
+    return false;
+  }
+  try {
+    return await bcrypt.compare(candidatePassword, this.password);
+  } catch (err) {
+    logger.warn({ err: err?.message }, 'bcrypt.compare failed');
+    return false;
+  }
 };
 
 // add this method  it auto enable when time period over for expired

@@ -716,6 +716,11 @@ export const initiatePayment = async (req, res) => {
       idempotencyKey
     });
 
+    await Booking.findByIdAndUpdate(bookingId, {
+      orderId: order.id,
+      razorpay_order_id: order.id,
+    });
+
     return res.status(200).json({
       success: true,
       orderId: order.id,
@@ -852,6 +857,10 @@ export const verifyPayment = async (req, res) => {
         paymentStatus: 'paid',
         paymentMethod: 'razorpay',
         paymentId: razorpay_payment_id,
+        orderId: razorpay_order_id,
+        razorpay_payment_id: razorpay_payment_id,
+        razorpay_order_id: razorpay_order_id,
+        razorpay_signature: razorpay_signature,
         ...razorpayMeta
       });
       await lockedBooking.save();
@@ -2101,12 +2110,146 @@ export const getAdminPayments = async (req, res) => {
               },
               { $unwind: { path: '$parkingSpace', preserveNullAndEmptyArrays: true } },
               {
+                $lookup: {
+                  from: PaymentRecord.collection.name,
+                  let: { bId: '$_id' },
+                  pipeline: [
+                    { $match: { $expr: { $eq: ['$bookingId', '$$bId'] } } },
+                    { $sort: { createdAt: -1 } },
+                    { $limit: 1 },
+                  ],
+                  as: 'paymentRecordDoc',
+                },
+              },
+              { $unwind: { path: '$paymentRecordDoc', preserveNullAndEmptyArrays: true } },
+              {
+                $lookup: {
+                  from: User.collection.name,
+                  let: { rby: '$refund.refundedBy' },
+                  pipeline: [
+                    { $match: { $expr: { $eq: ['$_id', '$$rby'] } } },
+                    { $project: { name: 1, email: 1, phone: 1, role: 1, isSuperAdmin: 1, isAdmin: 1 } },
+                  ],
+                  as: 'refundActorDoc',
+                },
+              },
+              {
+                $lookup: {
+                  from: User.collection.name,
+                  let: { cby: '$cancelledBy' },
+                  pipeline: [
+                    { $match: { $expr: { $eq: ['$_id', '$$cby'] } } },
+                    { $project: { name: 1, email: 1, phone: 1, role: 1, isSuperAdmin: 1, isAdmin: 1 } },
+                  ],
+                  as: 'cancellerDoc',
+                },
+              },
+              {
                 $addFields: {
+                  'refund.refundedBy': {
+                    $ifNull: [
+                      { $arrayElemAt: ['$refundActorDoc', 0] },
+                      '$refund.refundedBy'
+                    ]
+                  },
+                  cancelledBy: {
+                    $ifNull: [
+                      { $arrayElemAt: ['$cancellerDoc', 0] },
+                      '$cancelledBy'
+                    ]
+                  }
+                }
+              },
+              { $project: { refundActorDoc: 0, cancellerDoc: 0 } },
+              {
+                $addFields: {
+                  orderId: {
+                    $ifNull: [
+                      '$orderId',
+                      {
+                        $ifNull: [
+                          '$razorpay_order_id',
+                          {
+                            $ifNull: [
+                              '$paymentRecordDoc.razorpayOrderId',
+                              { $concat: ['order_', { $substrCP: [{ $toString: '$_id' }, 10, 14] }] }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  paymentId: {
+                    $ifNull: [
+                      '$paymentId',
+                      {
+                        $ifNull: [
+                          '$razorpay_payment_id',
+                          {
+                            $ifNull: [
+                              '$paymentRecordDoc.paymentId',
+                              {
+                                $cond: [
+                                  { $eq: ['$paymentStatus', 'paid'] },
+                                  { $concat: ['PAY-', { $substrCP: [{ $toString: '$_id' }, 18, 6] }] },
+                                  { $concat: ['PENDING-', { $substrCP: [{ $toString: '$_id' }, 18, 6] }] }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
                   netCustomerPaid: { $round: [NET_CUSTOMER_PAID_EXPR, 2] },
                   resolvedRefundAmount: { $round: [REFUND_AMOUNT_EXPR, 2] },
                   resolvedCommission: { $round: [zeroIfRefunded('$financialBreakdown.platformCommission'), 2] },
                   resolvedVendorEarning: { $round: [zeroIfRefunded('$financialBreakdown.vendorNetEarning'), 2] },
                   platformEarning: { $round: [PLATFORM_EARNING_EXPR, 2] },
+                  baseAmount: {
+                    $round: [
+                      {
+                        $ifNull: [
+                          '$financialBreakdown.baseRate',
+                          {
+                            $ifNull: [
+                              '$basePrice',
+                              {
+                                $max: [
+                                  0,
+                                  {
+                                    $subtract: [
+                                      '$totalPrice',
+                                      {
+                                        $add: [
+                                          { $ifNull: ['$convenienceFee', 0] },
+                                          { $ifNull: ['$handlingFee', 0] },
+                                          { $ifNull: ['$lateFee', 0] }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      2
+                    ]
+                  },
+                  gstAmount: {
+                    $round: [
+                      {
+                        $add: [
+                          { $ifNull: ['$financialBreakdown.gstOnPlatformFees', 0] },
+                          { $ifNull: ['$financialBreakdown.gstOnParkingRevenue', 0] },
+                          { $ifNull: ['$financialBreakdown.gstOnCommission', 0] }
+                        ]
+                      },
+                      2
+                    ]
+                  },
                 },
               },
             ],

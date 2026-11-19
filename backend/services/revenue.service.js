@@ -452,12 +452,24 @@ export async function calculateCancellationBreakdown({
 
   // financialBreakdown snapshot to compute the refundable base and the
   // original commission/earning split from. Legacy bookings created before
+  // financialBreakdown snapshot to compute the refundable base and the
+  // original commission/earning split from. Legacy bookings created before
   // financialBreakdown existed have this as null.
   const fb = booking.financialBreakdown || null;
   const customerPaid = Number((fb && fb.customerPaid) ?? booking.totalPrice ?? 0);
 
-  // If cancellation is not enabled, no refund — original split stands.
-  if (!cancellationRules.enabled) {
+  // Administrative, super-admin, captain, or operator cancellations and admin refunds
+  // always take priority over cancellation policy flags and customer tiers.
+  const isAdminOrStaff =
+    cancelledByRole === 'admin' ||
+    cancelledByRole === 'superadmin' ||
+    cancelledByRole === 'seller' ||
+    cancelledByRole === 'captain' ||
+    cancelledByRole === 'customer_care' ||
+    cancelReason === 'admin_refund';
+
+  // If cancellation is not enabled, no refund — unless cancelled by admin/seller/staff
+  if (!cancellationRules.enabled && !isAdminOrStaff) {
     return {
       refundPercent: 0,
       refundAmount: 0,
@@ -487,7 +499,14 @@ export async function calculateCancellationBreakdown({
   let refundPercent = 0;
   let platformRetainFee = 0;
 
-  if (cancelReason === 'no_show') {
+  if (isAdminOrStaff) {
+    // The cancellation was initiated administratively or by seller/operator — refund in full
+    // regardless of how close to start time it is or if the booking already started or ended.
+    // The tiers exist to discourage last-minute BUYER cancellations; they don't apply when
+    // staff or an admin cancels or refunds a booking.
+    refundPercent = 100;
+    platformRetainFee = 0;
+  } else if (cancelReason === 'no_show') {
     refundPercent = cancellationRules.noShowRefundPercent || 0;
   } else if (hoursUntilStart < 0) {
     // Booking has already started — this is not a "cancel ahead of time"
@@ -496,14 +515,6 @@ export async function calculateCancellationBreakdown({
     // the smallest tier, granting a refund on a booking already in
     // progress. Treat it like a no-show instead.
     refundPercent = cancellationRules.noShowRefundPercent || 0;
-    platformRetainFee = 0;
-  } else if (cancelledByRole === 'seller' || cancelledByRole === 'admin') {
-    // The customer didn't cause this cancellation — refund in full
-    // regardless of how close to start time it is. The tiers exist to
-    // discourage last-minute BUYER cancellations; they don't apply when
-    // the seller or an admin cancels a paid booking out from under the
-    // customer.
-    refundPercent = 100;
     platformRetainFee = 0;
   } else {
     // Resolve applicable refund tier (tiers sorted ascending by hoursBeforeStart)
@@ -528,7 +539,10 @@ export async function calculateCancellationBreakdown({
 
   // ── Refundable base: sum only the components this policy marks refundable ──
   let refundableBase;
-  if (fb) {
+  if (isAdminOrStaff) {
+    // Administrative / operator refund gives full refund on customer spend
+    refundableBase = customerPaid;
+  } else if (fb) {
     refundableBase = 0;
     if (refundableComponents.parkingRevenue) refundableBase += Number(fb.parkingRevenue || 0);
     if (refundableComponents.convenienceFee) refundableBase += Number(fb.convenienceFee || 0);

@@ -79,6 +79,11 @@ export const getVendorParkingSpacesSummaryReport = async (req, res) => {
   }
 };
 
+const cleanParam = (val) => {
+  if (!val || val === 'undefined' || val === 'null' || val === '') return null;
+  return String(val).trim();
+};
+
 /**
  * GET /payout/super-admin/reports/transactions
  * Detailed transaction-level report for Seller & Vendor Reports
@@ -86,13 +91,13 @@ export const getVendorParkingSpacesSummaryReport = async (req, res) => {
 export const getTransactionDetailsReport = async (req, res) => {
   try {
     const result = await payoutService.getTransactionDetailsReport({
-      vendorId: req.query.vendorId || null,
-      parkingSpaceId: req.query.parkingSpaceId || null,
-      dateFrom: req.query.dateFrom,
-      dateTo: req.query.dateTo,
-      status: req.query.status || null,
-      paymentStatus: req.query.paymentStatus || null,
-      bookingType: req.query.bookingType || null,
+      vendorId: cleanParam(req.query.vendorId),
+      parkingSpaceId: cleanParam(req.query.parkingSpaceId),
+      dateFrom: cleanParam(req.query.dateFrom),
+      dateTo: cleanParam(req.query.dateTo),
+      status: cleanParam(req.query.status),
+      paymentStatus: cleanParam(req.query.paymentStatus),
+      bookingType: cleanParam(req.query.bookingType),
       search: req.query.search || '',
       page: req.query.page || 1,
       limit: req.query.limit || 25,
@@ -126,13 +131,13 @@ export const getTransactionDetailsReport = async (req, res) => {
 export const exportTransactionReportExcel = async (req, res) => {
   try {
     const result = await payoutService.getTransactionDetailsReport({
-      vendorId: req.query.vendorId || null,
-      parkingSpaceId: req.query.parkingSpaceId || null,
-      dateFrom: req.query.dateFrom,
-      dateTo: req.query.dateTo,
-      status: req.query.status || null,
-      paymentStatus: req.query.paymentStatus || null,
-      bookingType: req.query.bookingType || null,
+      vendorId: cleanParam(req.query.vendorId),
+      parkingSpaceId: cleanParam(req.query.parkingSpaceId),
+      dateFrom: cleanParam(req.query.dateFrom),
+      dateTo: cleanParam(req.query.dateTo),
+      status: cleanParam(req.query.status),
+      paymentStatus: cleanParam(req.query.paymentStatus),
+      bookingType: cleanParam(req.query.bookingType),
       search: req.query.search || '',
       page: 1,
       limit: 25,

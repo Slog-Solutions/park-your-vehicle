@@ -1128,29 +1128,59 @@ export default function Users() {
 
                   {/* KYC Moderation Controls */}
                   <div className="flex items-center gap-2 pt-2 border-t border-gray-100">
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateKycStatus(selectedUser._id, "approved", true)}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs transition-colors flex items-center gap-1"
-                    >
-                      <MdCheck className="text-sm" />
-                      <span>Approve KYC</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateKycStatus(selectedUser._id, "rejected", false)}
-                      className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition-colors flex items-center gap-1"
-                    >
-                      <MdClose className="text-sm" />
-                      <span>Reject KYC</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateKycStatus(selectedUser._id, "pending", false)}
-                      className="px-3 py-1.5 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 text-xs font-semibold transition-colors"
-                    >
-                      Reset to Pending
-                    </button>
+                    {selectedUser.kycStatus === "approved" || selectedUser.isVerified ? (
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateKycStatus(selectedUser._id, "pending", false)}
+                        className="px-3 py-1.5 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 text-xs font-semibold transition-colors flex items-center gap-1"
+                      >
+                        <span>Reset to Pending</span>
+                      </button>
+                    ) : selectedUser.kycStatus === "rejected" ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateKycStatus(selectedUser._id, "approved", true)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs transition-colors flex items-center gap-1"
+                        >
+                          <MdCheck className="text-sm" />
+                          <span>Approve KYC</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateKycStatus(selectedUser._id, "pending", false)}
+                          className="px-3 py-1.5 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 text-xs font-semibold transition-colors flex items-center gap-1"
+                        >
+                          <span>Reset to Pending</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateKycStatus(selectedUser._id, "approved", true)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs transition-colors flex items-center gap-1"
+                        >
+                          <MdCheck className="text-sm" />
+                          <span>Approve KYC</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateKycStatus(selectedUser._id, "rejected", false)}
+                          className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition-colors flex items-center gap-1"
+                        >
+                          <MdClose className="text-sm" />
+                          <span>Reject KYC</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateKycStatus(selectedUser._id, "pending", false)}
+                          className="px-3 py-1.5 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 text-xs font-semibold transition-colors flex items-center gap-1"
+                        >
+                          <span>Reset to Pending</span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
 

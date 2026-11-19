@@ -1,6 +1,6 @@
 // frontend/src/pages/superadmin/SellerVendorReport.tsx
-import React, { useState, useCallback, useMemo } from 'react';
-import { Building, CircleDollarSign, ChartNoAxesCombined, HandCoins, HeartHandshake, RotateCwFadingClock, Undo2, ChartArea, Calendar, X } from 'lucide-react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { Building, CircleDollarSign, ChartNoAxesCombined, HandCoins, HeartHandshake, RotateCwFadingClock, Undo2, ChartArea, Calendar, X, Clock, Timer, Hourglass, ShieldAlert, AlertCircle, RefreshCw } from 'lucide-react';
 import { FaArrowLeft, FaDownload, FaBan } from 'react-icons/fa';
 import api from '../../utils/api';
 import PageHeader from '../../components/superadmin/common/PageHeader';
@@ -124,14 +124,103 @@ interface PayoutPreviewRow {
   refundedWithinWindow: number;
 }
 
+interface CooldownInfo {
+  holdHours: number;
+  onHoldCount: number;
+  onHoldAmount: number;
+  earliestUnlockAt: string | null;
+  latestUnlockAt: string | null;
+  isCooldownActive: boolean;
+  vendorScheduleDays?: number | null;
+}
+
 interface PayoutPreview {
   cutoff: string;
+  rangeStart?: string | null;
   windowLabel: string;
   rows: PayoutPreviewRow[];
   grandTotal: number;
   vendorCount: number;
   totalBookings: number;
+  serverTime?: string;
+  holdHours?: number;
+  cooldown?: CooldownInfo;
+  outsideWindow?: {
+    count: number;
+    amount: number;
+  };
+  activePaid?: {
+    count: number;
+    amount: number;
+  };
 }
+
+/** Live countdown timer that computes remaining time until internal settlement hold expires */
+const CountdownDisplay: React.FC<{
+  targetTime: string;
+  serverTime?: string;
+  onExpire?: () => void;
+}> = ({ targetTime, serverTime, onExpire }) => {
+  const [timeLeft, setTimeLeft] = useState<{
+    days: number;
+    hours: number;
+    minutes: number;
+    seconds: number;
+    totalMs: number;
+  }>({ days: 0, hours: 0, minutes: 0, seconds: 0, totalMs: 1 });
+
+  const clientServerOffset = useMemo(() => {
+    if (!serverTime) return 0;
+    const diff = new Date(serverTime).getTime() - Date.now();
+    return Math.abs(diff) > 2000 ? diff : 0;
+  }, [serverTime]);
+
+  useEffect(() => {
+    const calc = () => {
+      const now = Date.now() + clientServerOffset;
+      const target = new Date(targetTime).getTime();
+      const diff = target - now;
+      if (diff <= 0) {
+        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, totalMs: 0 });
+        return;
+      }
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+      setTimeLeft({ days, hours, minutes, seconds, totalMs: diff });
+    };
+
+    calc();
+    const interval = setInterval(calc, 1000);
+    return () => clearInterval(interval);
+  }, [targetTime, clientServerOffset]);
+
+  if (timeLeft.totalMs <= 0) {
+    return (
+      <span className="inline-flex items-center gap-1 text-emerald-600 font-bold">
+        <span>Cooldown Complete</span>
+        {onExpire && (
+          <button
+            type="button"
+            onClick={onExpire}
+            className="text-[10px] underline ml-1 text-emerald-700 hover:text-emerald-900"
+          >
+            (Refresh)
+          </button>
+        )}
+      </span>
+    );
+  }
+
+  const parts: string[] = [];
+  if (timeLeft.days > 0) parts.push(`${timeLeft.days}d`);
+  parts.push(`${String(timeLeft.hours).padStart(2, '0')}h`);
+  parts.push(`${String(timeLeft.minutes).padStart(2, '0')}m`);
+  parts.push(`${String(timeLeft.seconds).padStart(2, '0')}s`);
+
+  return <span className="font-mono">{parts.join(' ')}</span>;
+};
 
 interface SettlementBatch {
   _id: string;
@@ -476,10 +565,12 @@ const SellerVendorReport: React.FC = () => {
   const fetchTransactions = useCallback(async (vendorId?: string, parkingSpaceId?: string) => {
     setLoading(true);
     try {
+      const cleanVendorId = vendorId && vendorId !== 'undefined' && vendorId !== 'null' ? vendorId : undefined;
+      const cleanParkingSpaceId = parkingSpaceId && parkingSpaceId !== 'undefined' && parkingSpaceId !== 'null' ? parkingSpaceId : undefined;
       const { data } = await api.get('/payouts/super-admin/reports/transactions', {
         params: {
-          vendorId,
-          parkingSpaceId,
+          vendorId: cleanVendorId,
+          parkingSpaceId: cleanParkingSpaceId,
           search: filters.search,
           dateFrom: filters.dateFrom,
           dateTo: filters.dateTo,
@@ -508,23 +599,26 @@ const SellerVendorReport: React.FC = () => {
     if (drillLevel === 'vendors') {
       fetchVendors();
     } else if (drillLevel === 'parkingSpaces' && selectedVendor) {
-      fetchParkingSpaces(selectedVendor.vendorId);
+      const vId = selectedVendor.vendorId || (selectedVendor as any)._id || (selectedVendor as any).id;
+      fetchParkingSpaces(vId);
     } else if (drillLevel === 'transactions') {
-      fetchTransactions(selectedVendor?.vendorId, selectedParking?.parkingSpaceId);
+      const pId = selectedParking?.parkingSpaceId || (selectedParking as any)?._id || (selectedParking as any)?.id;
+      const vId = selectedVendor?.vendorId || (selectedVendor as any)?._id || (selectedVendor as any)?.id;
+      fetchTransactions(vId, pId);
     }
   }, [drillLevel, selectedVendor, selectedParking, filters, fetchVendors, fetchParkingSpaces, fetchTransactions]);
 
   // Handle vendor row click - drill into parking spaces
   const handleVendorClick = (vendor: Vendor) => {
     setSelectedVendor(vendor);
-    setFilters((prev) => ({ ...prev, page: 1 }));
+    setFilters((prev) => ({ ...prev, search: '', page: 1 }));
     setDrillLevel('parkingSpaces');
   };
 
   // Handle parking space row click - drill into transactions
   const handleParkingClick = (parking: ParkingSpace) => {
     setSelectedParking(parking);
-    setFilters((prev) => ({ ...prev, page: 1 }));
+    setFilters((prev) => ({ ...prev, search: '', page: 1 }));
     setDrillLevel('transactions');
   };
 
@@ -537,17 +631,19 @@ const SellerVendorReport: React.FC = () => {
       setSelectedVendor(null);
       setDrillLevel('vendors');
     }
-    setFilters((prev) => ({ ...prev, page: 1 }));
+    setFilters((prev) => ({ ...prev, search: '', page: 1 }));
   };
 
   // Handle export
   const handleExport = async () => {
     setExporting(true);
     try {
+      const pId = selectedParking?.parkingSpaceId || (selectedParking as any)?._id || (selectedParking as any)?.id;
+      const vId = selectedVendor?.vendorId || (selectedVendor as any)?._id || (selectedVendor as any)?.id;
       const response = await api.get('/payouts/super-admin/reports/transactions/export', {
         params: {
-          vendorId: selectedVendor?.vendorId,
-          parkingSpaceId: selectedParking?.parkingSpaceId,
+          vendorId: vId && vId !== 'undefined' && vId !== 'null' ? vId : undefined,
+          parkingSpaceId: pId && pId !== 'undefined' && pId !== 'null' ? pId : undefined,
           search: filters.search,
           dateFrom: filters.dateFrom,
           dateTo: filters.dateTo,
@@ -832,7 +928,7 @@ const SellerVendorReport: React.FC = () => {
 
     return (
       <div className="space-y-2">
-        <KPIGrid cols={8}>
+        <KPIGrid cols={7}>
           <StatsCard
             title="Gross User Paid"
             value={formatCurrency(grandTotals.totalCustomerPaid)}
@@ -853,13 +949,6 @@ const SellerVendorReport: React.FC = () => {
             subValue="Returned back to buyers"
             icon={<Undo2 className="w-4 h-4" />}
             color="red"
-          />
-          <StatsCard
-            title="Net Retained Revenue"
-            value={formatCurrency(grandTotals.totalNetCustomerPaid ?? ((grandTotals.totalCustomerPaid || 0) - (grandTotals.totalRefundAmount || 0)))}
-            subValue="Gross Paid − Refunded"
-            icon={<CircleDollarSign className="w-4 h-4 text-emerald-600" />}
-            color="emerald"
           />
           <StatsCard
             title="Platform Commission"
@@ -1088,12 +1177,130 @@ const SellerVendorReport: React.FC = () => {
                 </p>
               </div>
 
+              {/* Internal Cooldown Timer Card & Policy Status */}
+              {payoutPreview && (
+                <div className="space-y-2">
+                  {payoutPreview.cooldown?.isCooldownActive ? (
+                    <div className="bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl p-4 shadow-xs">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <div className="p-2 bg-amber-500 text-white rounded-xl shadow-xs mt-0.5 animate-pulse shrink-0">
+                            <Clock className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-black uppercase tracking-wider text-amber-900">
+                                Internal Cooldown Timer Active
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200 text-amber-900 border border-amber-300">
+                                {payoutPreview.cooldown.holdHours}h Settlement Hold
+                              </span>
+                            </div>
+                            <p className="text-xs text-amber-800 font-medium mt-1">
+                              <strong>{payoutPreview.cooldown.onHoldCount} booking{payoutPreview.cooldown.onHoldCount > 1 ? 's' : ''}</strong> (₹{payoutPreview.cooldown.onHoldAmount.toFixed(2)}) currently cooling down under the platform settlement hold period.
+                            </p>
+                          </div>
+                        </div>
+
+                        {payoutPreview.cooldown.earliestUnlockAt && (
+                          <div className="text-right bg-white/90 border border-amber-200 rounded-xl px-3 py-1.5 shadow-2xs shrink-0">
+                            <span className="text-[10px] font-bold uppercase text-amber-600 block">
+                              Time Remaining
+                            </span>
+                            <div className="text-sm font-black font-mono text-amber-900 tracking-tight">
+                              <CountdownDisplay
+                                targetTime={payoutPreview.cooldown.earliestUnlockAt}
+                                serverTime={payoutPreview.serverTime}
+                                onExpire={fetchPayoutPreview}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {payoutPreview.cooldown.earliestUnlockAt && (
+                        <div className="mt-2.5 pt-2 border-t border-amber-200/80 flex items-center justify-between text-[11px] text-amber-700 flex-wrap gap-1">
+                          <span>
+                            Next unlock: <strong>{new Date(payoutPreview.cooldown.earliestUnlockAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</strong>
+                          </span>
+                          <span className="text-amber-600 italic text-[10px]">
+                            Auto-eligible once timer reaches zero
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 flex items-center justify-between text-xs text-slate-600">
+                      <div className="flex items-center gap-2">
+                        <span className="text-slate-500 font-bold">⏱️ Cooldown Policy:</span>
+                        <span>
+                          {(payoutPreview.holdHours || payoutPreview.cooldown?.holdHours || 0) > 0
+                            ? `${payoutPreview.holdHours || payoutPreview.cooldown?.holdHours}h Settlement Hold Period (0 bookings currently cooling down)`
+                            : '0h (Instant Settlement — No Cooldown)'}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-400 font-mono">
+                        Cutoff: {new Date(payoutPreview.cutoff).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 min-h-[100px]">
                 {payoutPreviewLoading ? (
                   <div className="text-sm text-gray-400 text-center py-4">Loading preview…</div>
                 ) : payoutPreview ? (
                   payoutPreview.vendorCount === 0 ? (
-                    <div className="text-sm text-gray-500 text-center py-4">No eligible unsettled bookings in this window.</div>
+                    <div className="py-3 text-center space-y-2.5">
+                      <div className="text-sm font-semibold text-gray-700">
+                        No eligible unsettled bookings in this window.
+                      </div>
+
+                      {payoutPreview.cooldown?.isCooldownActive ? (
+                        <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 max-w-md mx-auto text-left space-y-1">
+                          <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                            <span>Earnings are Cooling Down:</span>
+                          </div>
+                          <p className="text-amber-700">
+                            <strong>{payoutPreview.cooldown.onHoldCount} booking(s)</strong> totaling <strong>₹{payoutPreview.cooldown.onHoldAmount.toFixed(2)}</strong> are waiting for the {payoutPreview.cooldown.holdHours}h settlement hold cooldown to finish.
+                          </p>
+                          {payoutPreview.cooldown.earliestUnlockAt && (
+                            <p className="text-[11px] text-amber-600 font-mono pt-1">
+                              Cooldown Timer: <CountdownDisplay targetTime={payoutPreview.cooldown.earliestUnlockAt} serverTime={payoutPreview.serverTime} onExpire={fetchPayoutPreview} />
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-gray-500">
+                          All completed bookings for this selection have either already been settled or no bookings match the selected date window.
+                        </p>
+                      )}
+
+                      {/* Shortcut if older bookings exist outside current window */}
+                      {(payoutPreview.outsideWindow?.count || 0) > 0 && payoutWindow !== 'all' && (
+                        <div className="text-xs text-purple-700 bg-purple-50 border border-purple-200 rounded-xl p-2.5 flex items-center justify-between text-left">
+                          <span>
+                            <strong>{payoutPreview.outsideWindow?.count}</strong> older booking(s) (₹{payoutPreview.outsideWindow?.amount.toFixed(2)}) exist outside the "{payoutWindow}" window.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPayoutWindow('all')}
+                            className="font-bold underline hover:text-purple-900 ml-2 whitespace-nowrap text-xs cursor-pointer"
+                          >
+                            Include All
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Notice if in-progress / active bookings exist */}
+                      {(payoutPreview.activePaid?.count || 0) > 0 && (
+                        <div className="text-[11px] text-blue-700 bg-blue-50 border border-blue-200 rounded-xl p-2.5 text-left">
+                          ℹ️ <strong>{payoutPreview.activePaid?.count}</strong> active/in-progress paid booking(s) (₹{payoutPreview.activePaid?.amount.toFixed(2)}) will enter the {payoutPreview.cooldown?.holdHours || 0}h cooldown timer upon vehicle checkout.
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <div className="space-y-2">
                       <div className="flex justify-between text-sm">
@@ -1108,8 +1315,13 @@ const SellerVendorReport: React.FC = () => {
                         <span className="font-bold text-gray-800">Total Payout</span>
                         <span className="font-bold text-emerald-700">₹{payoutPreview.grandTotal.toFixed(2)}</span>
                       </div>
-                      <div className="text-[11px] text-gray-400 pt-1">
-                        Cutoff: {new Date(payoutPreview.cutoff).toLocaleString('en-IN')} (IST)
+                      <div className="text-[11px] text-gray-400 pt-1 flex justify-between items-center">
+                        <span>Cutoff: {new Date(payoutPreview.cutoff).toLocaleString('en-IN')} (IST)</span>
+                        {payoutPreview.cooldown?.isCooldownActive && (
+                          <span className="text-amber-600 font-semibold">
+                            (+₹{payoutPreview.cooldown.onHoldAmount.toFixed(2)} cooling down)
+                          </span>
+                        )}
                       </div>
                       {payoutPreview.vendorCount > 1 && (
                         <div className="max-h-32 overflow-y-auto mt-2 border-t border-gray-200 pt-2 space-y-1">
@@ -1152,7 +1364,24 @@ const SellerVendorReport: React.FC = () => {
   // Render parking spaces (Level 2)
   const renderParkingSpaces = () => {
     const columns = [
-      { header: 'Parking Space', accessorKey: 'parkingTitle', sortable: true, align: 'left' as const },
+      {
+        header: 'Parking Space',
+        accessorKey: 'parkingTitle',
+        sortable: true,
+        align: 'left' as const,
+        cell: (item: ParkingSpace) => (
+          <span
+            onClick={(e) => {
+              e.stopPropagation();
+              handleParkingClick(item);
+            }}
+            className="font-semibold text-purple-700 hover:text-purple-900 hover:underline cursor-pointer"
+            title="View transactions for this parking space"
+          >
+            {item.parkingTitle}
+          </span>
+        )
+      },
       {
         header: 'Address',
         accessorKey: 'address',
@@ -1171,8 +1400,15 @@ const SellerVendorReport: React.FC = () => {
         align: 'center' as const,
         width: 110,
         cell: (item: ParkingSpace) => (
-          <div>
-            <div className="font-semibold text-gray-800">{item.bookingCount}</div>
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              handleParkingClick(item);
+            }}
+            className="cursor-pointer group"
+            title="View transactions for this parking space"
+          >
+            <div className="font-bold text-purple-700 group-hover:underline">{item.bookingCount}</div>
             {(item.cancelledCount || 0) > 0 && (
               <div className="text-[10px] text-rose-500 font-medium">({item.cancelledCount} cancelled)</div>
             )}
@@ -1244,7 +1480,7 @@ const SellerVendorReport: React.FC = () => {
           <h3 className="text-lg font-semibold text-gray-900">{selectedVendor?.vendorName}</h3>
         </div>
 
-        <KPIGrid cols={8}>
+        <KPIGrid cols={7}>
           <StatsCard
             title="Gross User Paid"
             value={formatCurrency(grandTotals.totalCustomerPaid)}
@@ -1265,13 +1501,6 @@ const SellerVendorReport: React.FC = () => {
             subValue="Returned back to buyers"
             icon={<Undo2 className="w-4 h-4" />}
             color="red"
-          />
-          <StatsCard
-            title="Net Retained Revenue"
-            value={formatCurrency(grandTotals.totalNetCustomerPaid ?? ((grandTotals.totalCustomerPaid || 0) - (grandTotals.totalRefundAmount || 0)))}
-            subValue="Gross Paid − Refunded"
-            icon={<CircleDollarSign className="w-4 h-4 text-emerald-600" />}
-            color="emerald"
           />
           <StatsCard
             title="Platform Commission"
@@ -1630,7 +1859,7 @@ const SellerVendorReport: React.FC = () => {
         </div>
 
         <div>
-          <KPIGrid cols={8}>
+          <KPIGrid cols={7}>
             <StatsCard
               title="Gross User Paid"
               value={formatCurrency(grandTotals.totalCustomerPaid)}
@@ -1651,13 +1880,6 @@ const SellerVendorReport: React.FC = () => {
               subValue="Returned back to buyers"
               icon={<Undo2 className="w-4 h-4" />}
               color="red"
-            />
-            <StatsCard
-              title="Net Retained Revenue"
-              value={formatCurrency(grandTotals.totalNetCustomerPaid ?? ((grandTotals.totalCustomerPaid || 0) - (grandTotals.totalRefund ?? grandTotals.totalRefundAmount ?? 0)))}
-              subValue="Gross Paid − Refunded"
-              icon={<CircleDollarSign className="w-4 h-4 text-emerald-600" />}
-              color="emerald"
             />
             <StatsCard
               title="Platform Commission"
@@ -1688,66 +1910,6 @@ const SellerVendorReport: React.FC = () => {
               color="amber"
             />
           </KPIGrid>
-
-          <div className="mt-4 p-4 bg-gray-50 rounded-xl border border-gray-200">
-            <div className="text-sm font-semibold text-gray-700 mb-3">📊 Detailed Financial Breakdown (All Rows)</div>
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 text-sm">
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Gross Paid (Collected)</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalCustomerPaid || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Cancelled Bookings</div>
-                <div className="font-bold text-rose-600">
-                  {grandTotals.cancelledCount || 0} ({formatCurrency(grandTotals.totalCancelledAmount || 0)})
-                </div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Parking Price</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalParkingRevenue || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Commission</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalCommission || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Convenience Fee</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalConvenienceFee || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Handling Fee</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalHandlingFee || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Total GST</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalGST || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Total Discount</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalDiscount || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Total Refund</div>
-                <div className="font-bold text-rose-600">−{formatCurrency(grandTotals.totalRefund ?? grandTotals.totalRefundAmount ?? 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Net Retained (Paid − Refund)</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalNetCustomerPaid || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200 col-span-2 md:col-span-2">
-                <div className="text-gray-600 text-xs font-medium">To Platform (Our Revenue, net refunds)</div>
-                <div className="font-bold text-blue-700">{formatCurrency(grandTotals.totalPlatformEarning || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200 col-span-2 md:col-span-2">
-                <div className="text-gray-600 text-xs font-medium">To Vendor (Net Earning)</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalVendorNetEarning || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200 col-span-2 md:col-span-2">
-                <div className="text-gray-600 text-xs font-medium">Transactions Count</div>
-                <div className="font-bold text-gray-900">{totalCount || 0}</div>
-              </div>
-            </div>
-          </div>
         </div>
 
         {renderFilterToolbar(

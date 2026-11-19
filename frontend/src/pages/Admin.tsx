@@ -1593,7 +1593,7 @@ const handleTogglePolice = async (userId: string, isPolice: boolean) => {
         return <Notification />;
 
       case "paymentdetail":
-        return <PaymentDetail />;
+        return <PaymentDetail onNavigateToTab={setActiveTab} />;
 
       case "partners":
         return <Partners />;

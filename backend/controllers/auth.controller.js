@@ -147,7 +147,8 @@ export const login = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    res.status(500).json({ message: 'Server error', error: error });
+    logger.error({ err: error, stack: error?.stack }, 'Login server error');
+    res.status(500).json({ message: error?.message || 'Server error', error: error?.message });
   }
 };
 
