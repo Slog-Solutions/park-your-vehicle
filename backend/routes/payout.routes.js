@@ -5,6 +5,7 @@ import {
   getVendorParkingSpacesSummaryReport,
   getTransactionDetailsReport,
   exportTransactionReportExcel,
+  exportVendorsBankReportCSV,
 } from '../controllers/payout.controller.js';
 import {
   previewSettlement,
@@ -41,6 +42,9 @@ router.get('/super-admin/reports/analytics', protect, superAdminOnly, getSuperAd
 
 // Excel export: same filters as transactions endpoint
 router.get('/super-admin/reports/transactions/export', protect, superAdminOnly, exportTransactionReportExcel);
+
+// Bank CSV export: vendor bank details and payout amount
+router.get('/super-admin/reports/vendors/export-bank-csv', protect, superAdminOnly, exportVendorsBankReportCSV);
 
 // ===== Payout Settlement (Superadmin) =====
 // Booking-level settlement. Payable amount is always read from

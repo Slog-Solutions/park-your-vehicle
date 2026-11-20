@@ -15,6 +15,8 @@ import SystemConfig from "../models/SystemConfig.js";
 import axios from "axios";
 import { calculateCancellationBreakdown } from "./revenue.service.js";
 import { applyRefundToBooking } from "../helpers/applyRefund.helper.js";
+import { getRedisClient } from "../config/redis.js";
+import { clearCachePattern } from "../middlewares/cache.js";
 import { logger } from '../utils/logger.js';
 
 const hashSecret = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
@@ -481,11 +483,20 @@ export const updateUser = async ({ id, body }) => {
   return { user };
 };
 
-export const setUserVerified = async ({ id, body }) => {
+export const setUserVerified = async ({ id, body, adminId }) => {
   const { isVerified, kycStatus } = body || {};
   const updateData = {};
   if (isVerified !== undefined) updateData.isVerified = isVerified;
-  if (kycStatus) updateData.kycStatus = kycStatus;
+  if (kycStatus) {
+    updateData.kycStatus = kycStatus;
+    if (kycStatus === 'approved') {
+      updateData.kycApprovedAt = new Date();
+      if (adminId) updateData.kycApprovedBy = adminId;
+    } else if (kycStatus === 'pending') {
+      updateData.kycApprovedAt = null;
+      updateData.kycApprovedBy = null;
+    }
+  }
 
   const user = await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
   if (!user) {
@@ -493,6 +504,38 @@ export const setUserVerified = async ({ id, body }) => {
     err.status = 404;
     throw err;
   }
+
+  // Clear Redis session cache so any active seller session instantly reflects the new status
+  try {
+    const redis = getRedisClient();
+    if (redis && redis.status === 'ready') {
+      await redis.del(`session:user:${id}`);
+    }
+  } catch (err) {
+    logger.warn("Failed to clear user session cache in Redis:", err);
+  }
+
+  // When KYC is approved, also approve and activate the seller's parking spaces
+  // so they don't remain stuck in "pending" status and get listed live in our parking!
+  if (kycStatus === 'approved') {
+    await ParkingSpace.updateMany(
+      { owner: id, status: { $in: ['pending', 'submitted'] } },
+      {
+        $set: {
+          status: 'submitted',
+          isOnline: true,
+          approvedAt: new Date(),
+          ...(adminId ? { approvedBy: adminId } : {}),
+        }
+      }
+    );
+    try {
+      await clearCachePattern('*parking*');
+    } catch (cacheErr) {
+      logger.warn("Failed to clear parking search cache pattern:", cacheErr);
+    }
+  }
+
   return { user };
 };
 
@@ -666,8 +709,8 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
     err.status = 404;
     throw err;
   }
-  if (booking.paymentStatus === "refunded") {
-    const err = new Error("Booking is already refunded");
+  if (booking.paymentStatus === "refunded" && booking.refund?.status === "processed") {
+    const err = new Error("Booking is already refunded and processed at the gateway");
     err.status = 400;
     throw err;
   }
@@ -682,6 +725,7 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
 
   let razorpayRefund = null;
   let refundError = null;
+  let gatewayError = null;
   try {
     if (
       booking.paymentMethod === "razorpay" &&
@@ -700,11 +744,25 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
         }
       );
       razorpayRefund = response.data;
+    } else if (booking.paymentMethod === "razorpay" && booking.paymentStatus !== "paid") {
+      gatewayError = "Payment was not captured at gateway (booking status is pending/unpaid). No refund could be executed.";
     }
   } catch (err) {
     refundError = err?.response?.data || err.message;
-    logger.error("[Admin Refund] razorpay error (refund still recorded as pending):", refundError);
+    gatewayError =
+      err?.response?.data?.error?.description ||
+      err?.response?.data?.error?.reason ||
+      err?.response?.data?.message ||
+      err.message ||
+      (typeof refundError === "object" ? JSON.stringify(refundError) : String(refundError));
+    logger.error("[Admin Refund] razorpay error:", { refundError, gatewayError });
   }
+
+  const refundStatus = razorpayRefund
+    ? (razorpayRefund.status === "processed" ? "processed" : "pending")
+    : (gatewayError
+        ? "failed"
+        : (refundAmount > 0 ? "pending" : "not_applicable"));
 
   applyRefundToBooking({
     booking,
@@ -713,16 +771,16 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
     reason: "admin_refund",
     message: adminRemark || "Administrative refund via Enterprise Console",
     razorpayRefundId: razorpayRefund?.id || null,
-    status: razorpayRefund
-      ? (razorpayRefund.status === "processed" ? "processed" : "pending")
-      : (refundAmount > 0 ? "pending" : "not_applicable"),
-    processedAt: razorpayRefund ? new Date() : null,
+    status: refundStatus,
+    gatewayError: gatewayError || null,
+    processedAt: razorpayRefund ? new Date() : (gatewayError ? new Date() : null),
     refundedBy,
     cancelBreakdown,
   });
 
   booking.status = "cancelled";
   booking.cancelledAt = booking.cancelledAt || new Date();
+  booking.cancelledBy = refundedBy || booking.cancelledBy;
   booking.cancelReason = "admin_refund";
 
   if (razorpayRefund && razorpayRefund.status === "processed") {
@@ -739,6 +797,8 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
     booking,
     refundAmount,
     refundPercent: cancelBreakdown.refundPercent,
+    refundStatus,
+    gatewayError,
     refundError,
   };
 };

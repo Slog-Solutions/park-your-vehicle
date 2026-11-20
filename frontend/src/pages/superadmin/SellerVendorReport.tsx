@@ -1,6 +1,6 @@
 // frontend/src/pages/superadmin/SellerVendorReport.tsx
-import React, { useState, useCallback, useMemo } from 'react';
-import { Building, CircleDollarSign, ChartNoAxesCombined, HandCoins, HeartHandshake, RotateCwFadingClock, Undo2, ChartArea, Calendar, X } from 'lucide-react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { Building, CircleDollarSign, ChartNoAxesCombined, HandCoins, HeartHandshake, RotateCwFadingClock, Undo2, ChartArea, Calendar, X, Clock, Timer, Hourglass, ShieldAlert, AlertCircle, RefreshCw, ChevronDown } from 'lucide-react';
 import { FaArrowLeft, FaDownload, FaBan } from 'react-icons/fa';
 import api from '../../utils/api';
 import PageHeader from '../../components/superadmin/common/PageHeader';
@@ -44,6 +44,17 @@ interface Vendor {
   // this is what's ACTUALLY still owed via a payout run right now.
   totalUnsettledBalance: number;
   payoutScheduleDays: number;
+  bankDetails?: {
+    accountNumber?: string;
+    ifscCode?: string;
+    accountHolderName?: string;
+    bankName?: string;
+    upiId?: string;
+  };
+  accountNumber?: string;
+  ifscCode?: string;
+  firstBookingDate?: string;
+  lastBookingDate?: string;
 }
 
 interface ParkingSpace {
@@ -124,14 +135,103 @@ interface PayoutPreviewRow {
   refundedWithinWindow: number;
 }
 
+interface CooldownInfo {
+  holdHours: number;
+  onHoldCount: number;
+  onHoldAmount: number;
+  earliestUnlockAt: string | null;
+  latestUnlockAt: string | null;
+  isCooldownActive: boolean;
+  vendorScheduleDays?: number | null;
+}
+
 interface PayoutPreview {
   cutoff: string;
+  rangeStart?: string | null;
   windowLabel: string;
   rows: PayoutPreviewRow[];
   grandTotal: number;
   vendorCount: number;
   totalBookings: number;
+  serverTime?: string;
+  holdHours?: number;
+  cooldown?: CooldownInfo;
+  outsideWindow?: {
+    count: number;
+    amount: number;
+  };
+  activePaid?: {
+    count: number;
+    amount: number;
+  };
 }
+
+/** Live countdown timer that computes remaining time until internal settlement hold expires */
+const CountdownDisplay: React.FC<{
+  targetTime: string;
+  serverTime?: string;
+  onExpire?: () => void;
+}> = ({ targetTime, serverTime, onExpire }) => {
+  const [timeLeft, setTimeLeft] = useState<{
+    days: number;
+    hours: number;
+    minutes: number;
+    seconds: number;
+    totalMs: number;
+  }>({ days: 0, hours: 0, minutes: 0, seconds: 0, totalMs: 1 });
+
+  const clientServerOffset = useMemo(() => {
+    if (!serverTime) return 0;
+    const diff = new Date(serverTime).getTime() - Date.now();
+    return Math.abs(diff) > 2000 ? diff : 0;
+  }, [serverTime]);
+
+  useEffect(() => {
+    const calc = () => {
+      const now = Date.now() + clientServerOffset;
+      const target = new Date(targetTime).getTime();
+      const diff = target - now;
+      if (diff <= 0) {
+        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, totalMs: 0 });
+        return;
+      }
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+      setTimeLeft({ days, hours, minutes, seconds, totalMs: diff });
+    };
+
+    calc();
+    const interval = setInterval(calc, 1000);
+    return () => clearInterval(interval);
+  }, [targetTime, clientServerOffset]);
+
+  if (timeLeft.totalMs <= 0) {
+    return (
+      <span className="inline-flex items-center gap-1 text-emerald-600 font-bold">
+        <span>Cooldown Complete</span>
+        {onExpire && (
+          <button
+            type="button"
+            onClick={onExpire}
+            className="text-[10px] underline ml-1 text-emerald-700 hover:text-emerald-900"
+          >
+            (Refresh)
+          </button>
+        )}
+      </span>
+    );
+  }
+
+  const parts: string[] = [];
+  if (timeLeft.days > 0) parts.push(`${timeLeft.days}d`);
+  parts.push(`${String(timeLeft.hours).padStart(2, '0')}h`);
+  parts.push(`${String(timeLeft.minutes).padStart(2, '0')}m`);
+  parts.push(`${String(timeLeft.seconds).padStart(2, '0')}s`);
+
+  return <span className="font-mono">{parts.join(' ')}</span>;
+};
 
 interface SettlementBatch {
   _id: string;
@@ -156,6 +256,8 @@ const SellerVendorReport: React.FC = () => {
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [exportingBank, setExportingBank] = useState(false);
+  const [showKpis, setShowKpis] = useState(false);
 
   // ── Payout Settlement (booking-level, replaces the old period-based
   //    weekly payout flow for day-to-day use) ──
@@ -476,10 +578,12 @@ const SellerVendorReport: React.FC = () => {
   const fetchTransactions = useCallback(async (vendorId?: string, parkingSpaceId?: string) => {
     setLoading(true);
     try {
+      const cleanVendorId = vendorId && vendorId !== 'undefined' && vendorId !== 'null' ? vendorId : undefined;
+      const cleanParkingSpaceId = parkingSpaceId && parkingSpaceId !== 'undefined' && parkingSpaceId !== 'null' ? parkingSpaceId : undefined;
       const { data } = await api.get('/payouts/super-admin/reports/transactions', {
         params: {
-          vendorId,
-          parkingSpaceId,
+          vendorId: cleanVendorId,
+          parkingSpaceId: cleanParkingSpaceId,
           search: filters.search,
           dateFrom: filters.dateFrom,
           dateTo: filters.dateTo,
@@ -508,23 +612,26 @@ const SellerVendorReport: React.FC = () => {
     if (drillLevel === 'vendors') {
       fetchVendors();
     } else if (drillLevel === 'parkingSpaces' && selectedVendor) {
-      fetchParkingSpaces(selectedVendor.vendorId);
+      const vId = selectedVendor.vendorId || (selectedVendor as any)._id || (selectedVendor as any).id;
+      fetchParkingSpaces(vId);
     } else if (drillLevel === 'transactions') {
-      fetchTransactions(selectedVendor?.vendorId, selectedParking?.parkingSpaceId);
+      const pId = selectedParking?.parkingSpaceId || (selectedParking as any)?._id || (selectedParking as any)?.id;
+      const vId = selectedVendor?.vendorId || (selectedVendor as any)?._id || (selectedVendor as any)?.id;
+      fetchTransactions(vId, pId);
     }
   }, [drillLevel, selectedVendor, selectedParking, filters, fetchVendors, fetchParkingSpaces, fetchTransactions]);
 
   // Handle vendor row click - drill into parking spaces
   const handleVendorClick = (vendor: Vendor) => {
     setSelectedVendor(vendor);
-    setFilters((prev) => ({ ...prev, page: 1 }));
+    setFilters((prev) => ({ ...prev, search: '', page: 1 }));
     setDrillLevel('parkingSpaces');
   };
 
   // Handle parking space row click - drill into transactions
   const handleParkingClick = (parking: ParkingSpace) => {
     setSelectedParking(parking);
-    setFilters((prev) => ({ ...prev, page: 1 }));
+    setFilters((prev) => ({ ...prev, search: '', page: 1 }));
     setDrillLevel('transactions');
   };
 
@@ -537,17 +644,19 @@ const SellerVendorReport: React.FC = () => {
       setSelectedVendor(null);
       setDrillLevel('vendors');
     }
-    setFilters((prev) => ({ ...prev, page: 1 }));
+    setFilters((prev) => ({ ...prev, search: '', page: 1 }));
   };
 
   // Handle export
   const handleExport = async () => {
     setExporting(true);
     try {
+      const pId = selectedParking?.parkingSpaceId || (selectedParking as any)?._id || (selectedParking as any)?.id;
+      const vId = selectedVendor?.vendorId || (selectedVendor as any)?._id || (selectedVendor as any)?.id;
       const response = await api.get('/payouts/super-admin/reports/transactions/export', {
         params: {
-          vendorId: selectedVendor?.vendorId,
-          parkingSpaceId: selectedParking?.parkingSpaceId,
+          vendorId: vId && vId !== 'undefined' && vId !== 'null' ? vId : undefined,
+          parkingSpaceId: pId && pId !== 'undefined' && pId !== 'null' ? pId : undefined,
           search: filters.search,
           dateFrom: filters.dateFrom,
           dateTo: filters.dateTo,
@@ -573,6 +682,95 @@ const SellerVendorReport: React.FC = () => {
       alert('Failed to export report');
     } finally {
       setExporting(false);
+    }
+  };
+
+  // Handle Export Bank CSV (vendor name, account number, ifsccode, phone number, number of parking, payout amount)
+  const handleExportBankCSV = async () => {
+    setExportingBank(true);
+    try {
+      const response = await api.get('/payouts/super-admin/reports/vendors/export-bank-csv', {
+        params: {
+          search: filters.search,
+          dateFrom: filters.dateFrom,
+          dateTo: filters.dateTo,
+          status: filters.status,
+          paymentStatus: filters.paymentStatus,
+          bookingType: filters.bookingType,
+          vendorIds: selectedVendorIds.length > 0 ? selectedVendorIds.join(',') : undefined,
+        },
+        responseType: 'blob',
+      });
+
+      const timePeriodTag = filters.dateFrom && filters.dateTo
+        ? `${filters.dateFrom}_to_${filters.dateTo}`
+        : 'all-time';
+
+      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'text/csv;charset=utf-8;' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `vendor-bank-details-${timePeriodTag}-${Date.now()}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode?.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Export bank CSV failed via API, attempting client fallback:', error);
+      try {
+        const targetVendors = selectedVendorIds.length > 0
+          ? vendors.filter((v) => selectedVendorIds.includes(v.vendorId))
+          : vendors;
+
+        const formatDateStr = (d?: string) => {
+          if (!d) return '';
+          const dt = new Date(d);
+          return isNaN(dt.getTime()) ? String(d) : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        };
+
+        const headers = ['Vendor Name', 'Account Number', 'IFSC Code', 'Phone Number', 'Payout Amount', 'Time Period'];
+        const csvRows = targetVendors.map((v) => {
+          let timePeriod = 'All Time';
+          if (filters.dateFrom && filters.dateTo) {
+            timePeriod = `${formatDateStr(filters.dateFrom)} to ${formatDateStr(filters.dateTo)}`;
+          } else if (filters.dateFrom) {
+            timePeriod = `${formatDateStr(filters.dateFrom)} to Present`;
+          } else if (filters.dateTo) {
+            timePeriod = `Up to ${formatDateStr(filters.dateTo)}`;
+          } else if (v.firstBookingDate && v.lastBookingDate) {
+            timePeriod = `${formatDateStr(v.firstBookingDate)} to ${formatDateStr(v.lastBookingDate)}`;
+          } else {
+            const schedule = v.payoutScheduleDays ? `Last ${v.payoutScheduleDays} Days` : 'All Time';
+            timePeriod = `${schedule} (as of ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})`;
+          }
+
+          return [
+            `"${(v.vendorName || 'Unknown Vendor').replace(/"/g, '""')}"`,
+            `"${String(v.bankDetails?.accountNumber || v.accountNumber || '').replace(/"/g, '""')}"`,
+            `"${String(v.bankDetails?.ifscCode || v.ifscCode || '').replace(/"/g, '""')}"`,
+            `"${String(v.vendorPhone || '').replace(/"/g, '""')}"`,
+            (v.totalUnsettledBalance > 0 ? v.totalUnsettledBalance : (v.totalVendorNetEarning || 0)).toFixed(2),
+            `"${timePeriod.replace(/"/g, '""')}"`,
+          ];
+        });
+
+        const csvContent = '\uFEFF' + [headers.join(','), ...csvRows.map((r) => r.join(','))].join('\r\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        const timePeriodTag = filters.dateFrom && filters.dateTo
+          ? `${filters.dateFrom}_to_${filters.dateTo}`
+          : 'all-time';
+        link.setAttribute('download', `vendor-bank-details-${timePeriodTag}-${Date.now()}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        link.parentNode?.removeChild(link);
+        window.URL.revokeObjectURL(url);
+      } catch (fallbackErr) {
+        alert('Failed to export bank CSV');
+      }
+    } finally {
+      setExportingBank(false);
     }
   };
 
@@ -832,64 +1030,91 @@ const SellerVendorReport: React.FC = () => {
 
     return (
       <div className="space-y-2">
-        <KPIGrid cols={8}>
-          <StatsCard
-            title="Gross User Paid"
-            value={formatCurrency(grandTotals.totalCustomerPaid)}
-            subValue={`${grandTotals.paidBookingCount ?? grandTotals.bookingCount ?? 0} paid booking(s)`}
-            icon={<CircleDollarSign className="w-4 h-4" />}
-            color="emerald"
-          />
-          <StatsCard
-            title="Cancelled Bookings"
-            value={grandTotals.cancelledCount || 0}
-            subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
-            icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
-            color="red"
-          />
-          <StatsCard
-            title="Total Refunded"
-            value={formatCurrency(grandTotals.totalRefundAmount || 0)}
-            subValue="Returned back to buyers"
-            icon={<Undo2 className="w-4 h-4" />}
-            color="red"
-          />
-          <StatsCard
-            title="Net Retained Revenue"
-            value={formatCurrency(grandTotals.totalNetCustomerPaid ?? ((grandTotals.totalCustomerPaid || 0) - (grandTotals.totalRefundAmount || 0)))}
-            subValue="Gross Paid − Refunded"
-            icon={<CircleDollarSign className="w-4 h-4 text-emerald-600" />}
-            color="emerald"
-          />
-          <StatsCard
-            title="Platform Commission"
-            value={formatCurrency(grandTotals.totalCommission)}
-            subValue="Base commission fee"
-            icon={<ChartNoAxesCombined className="w-4 h-4" />}
-            color="blue"
-          />
-          <StatsCard
-            title="Our Revenue"
-            value={formatCurrency(grandTotals.totalPlatformEarning)}
-            subValue="Commission + fees + GST, net refunds"
-            icon={<HandCoins className="w-4 h-4" />}
-            color="blue"
-          />
-          <StatsCard
-            title="Vendor Net Earning"
-            value={formatCurrency(grandTotals.totalVendorNetEarning)}
-            subValue="Total earned (settled + unsettled)"
-            icon={<HeartHandshake className="w-4 h-4" />}
-            color="indigo"
-          />
-          <StatsCard
-            title="Unsettled Balance"
-            value={formatCurrency(grandTotals.totalUnsettledBalance)}
-            subValue="Payable now via Payout Settlement"
-            icon={<RotateCwFadingClock className="w-4 h-4" />}
-            color="amber"
-          />
-        </KPIGrid>
+        {/* Collapsible Dropdown for KPI Cards */}
+        <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => setShowKpis((prev) => !prev)}
+            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-gray-50/80 transition-colors cursor-pointer group"
+          >
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="flex items-center justify-center w-7 h-7 rounded-xl bg-purple-50 text-purple-600 group-hover:bg-purple-100 transition-colors">
+                <ChartArea className="w-4 h-4" />
+              </span>
+              <span className="text-xs sm:text-sm font-bold text-gray-800 group-hover:text-purple-700 transition-colors">
+                Financial KPI Overview
+              </span>
+              <span className="text-[11px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+                7 Metrics
+              </span>
+              {!showKpis && (
+                <span className="text-[11px] text-gray-400 font-medium hidden md:inline">
+                  Gross: {formatCurrency(grandTotals.totalCustomerPaid)} • Revenue: {formatCurrency(grandTotals.totalPlatformEarning)} • Unsettled: {formatCurrency(grandTotals.totalUnsettledBalance)}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 px-3 py-1.5 rounded-xl transition-all shrink-0">
+              <span>{showKpis ? 'Close KPIs' : 'Open KPIs'}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
+            </div>
+          </button>
+
+          {showKpis && (
+            <div className="p-4 pt-1 border-t border-gray-100 bg-gray-50/30">
+              <KPIGrid cols={7}>
+                <StatsCard
+                  title="Gross User Paid"
+                  value={formatCurrency(grandTotals.totalCustomerPaid)}
+                  subValue={`${grandTotals.paidBookingCount ?? grandTotals.bookingCount ?? 0} paid booking(s)`}
+                  icon={<CircleDollarSign className="w-4 h-4" />}
+                  color="emerald"
+                />
+                <StatsCard
+                  title="Cancelled Bookings"
+                  value={grandTotals.cancelledCount || 0}
+                  subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
+                  icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Total Refunded"
+                  value={formatCurrency(grandTotals.totalRefundAmount || 0)}
+                  subValue="Returned back to buyers"
+                  icon={<Undo2 className="w-4 h-4" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Platform Commission"
+                  value={formatCurrency(grandTotals.totalCommission)}
+                  subValue="Base commission fee"
+                  icon={<ChartNoAxesCombined className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Our Revenue"
+                  value={formatCurrency(grandTotals.totalPlatformEarning)}
+                  subValue="Commission + fees + GST, net refunds"
+                  icon={<HandCoins className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Vendor Net Earning"
+                  value={formatCurrency(grandTotals.totalVendorNetEarning)}
+                  subValue="Total earned (settled + unsettled)"
+                  icon={<HeartHandshake className="w-4 h-4" />}
+                  color="indigo"
+                />
+                <StatsCard
+                  title="Unsettled Balance"
+                  value={formatCurrency(grandTotals.totalUnsettledBalance)}
+                  subValue="Payable now via Payout Settlement"
+                  icon={<RotateCwFadingClock className="w-4 h-4" />}
+                  color="amber"
+                />
+              </KPIGrid>
+            </div>
+          )}
+        </div>
 
         {processingBatches.length > 0 && (
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
@@ -1003,6 +1228,15 @@ const SellerVendorReport: React.FC = () => {
               <FaDownload className="text-xs" />
               <span>{exporting ? 'Exporting...' : 'Export'}</span>
             </button>
+            <button
+              onClick={handleExportBankCSV}
+              disabled={exportingBank}
+              className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
+              title="Download vendor bank details CSV for payout processing"
+            >
+              <FaDownload className="text-xs" />
+              <span>{exportingBank ? 'Exporting Bank...' : 'Export Bank CSV'}</span>
+            </button>
           </div>
         )}
 
@@ -1088,12 +1322,130 @@ const SellerVendorReport: React.FC = () => {
                 </p>
               </div>
 
+              {/* Internal Cooldown Timer Card & Policy Status */}
+              {payoutPreview && (
+                <div className="space-y-2">
+                  {payoutPreview.cooldown?.isCooldownActive ? (
+                    <div className="bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl p-4 shadow-xs">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <div className="p-2 bg-amber-500 text-white rounded-xl shadow-xs mt-0.5 animate-pulse shrink-0">
+                            <Clock className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-black uppercase tracking-wider text-amber-900">
+                                Internal Cooldown Timer Active
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200 text-amber-900 border border-amber-300">
+                                {payoutPreview.cooldown.holdHours}h Settlement Hold
+                              </span>
+                            </div>
+                            <p className="text-xs text-amber-800 font-medium mt-1">
+                              <strong>{payoutPreview.cooldown.onHoldCount} booking{payoutPreview.cooldown.onHoldCount > 1 ? 's' : ''}</strong> (₹{payoutPreview.cooldown.onHoldAmount.toFixed(2)}) currently cooling down under the platform settlement hold period.
+                            </p>
+                          </div>
+                        </div>
+
+                        {payoutPreview.cooldown.earliestUnlockAt && (
+                          <div className="text-right bg-white/90 border border-amber-200 rounded-xl px-3 py-1.5 shadow-2xs shrink-0">
+                            <span className="text-[10px] font-bold uppercase text-amber-600 block">
+                              Time Remaining
+                            </span>
+                            <div className="text-sm font-black font-mono text-amber-900 tracking-tight">
+                              <CountdownDisplay
+                                targetTime={payoutPreview.cooldown.earliestUnlockAt}
+                                serverTime={payoutPreview.serverTime}
+                                onExpire={fetchPayoutPreview}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {payoutPreview.cooldown.earliestUnlockAt && (
+                        <div className="mt-2.5 pt-2 border-t border-amber-200/80 flex items-center justify-between text-[11px] text-amber-700 flex-wrap gap-1">
+                          <span>
+                            Next unlock: <strong>{new Date(payoutPreview.cooldown.earliestUnlockAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</strong>
+                          </span>
+                          <span className="text-amber-600 italic text-[10px]">
+                            Auto-eligible once timer reaches zero
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 flex items-center justify-between text-xs text-slate-600">
+                      <div className="flex items-center gap-2">
+                        <span className="text-slate-500 font-bold">⏱️ Cooldown Policy:</span>
+                        <span>
+                          {(payoutPreview.holdHours || payoutPreview.cooldown?.holdHours || 0) > 0
+                            ? `${payoutPreview.holdHours || payoutPreview.cooldown?.holdHours}h Settlement Hold Period (0 bookings currently cooling down)`
+                            : '0h (Instant Settlement — No Cooldown)'}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-400 font-mono">
+                        Cutoff: {new Date(payoutPreview.cutoff).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 min-h-[100px]">
                 {payoutPreviewLoading ? (
                   <div className="text-sm text-gray-400 text-center py-4">Loading preview…</div>
                 ) : payoutPreview ? (
                   payoutPreview.vendorCount === 0 ? (
-                    <div className="text-sm text-gray-500 text-center py-4">No eligible unsettled bookings in this window.</div>
+                    <div className="py-3 text-center space-y-2.5">
+                      <div className="text-sm font-semibold text-gray-700">
+                        No eligible unsettled bookings in this window.
+                      </div>
+
+                      {payoutPreview.cooldown?.isCooldownActive ? (
+                        <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 max-w-md mx-auto text-left space-y-1">
+                          <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                            <span>Earnings are Cooling Down:</span>
+                          </div>
+                          <p className="text-amber-700">
+                            <strong>{payoutPreview.cooldown.onHoldCount} booking(s)</strong> totaling <strong>₹{payoutPreview.cooldown.onHoldAmount.toFixed(2)}</strong> are waiting for the {payoutPreview.cooldown.holdHours}h settlement hold cooldown to finish.
+                          </p>
+                          {payoutPreview.cooldown.earliestUnlockAt && (
+                            <p className="text-[11px] text-amber-600 font-mono pt-1">
+                              Cooldown Timer: <CountdownDisplay targetTime={payoutPreview.cooldown.earliestUnlockAt} serverTime={payoutPreview.serverTime} onExpire={fetchPayoutPreview} />
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-gray-500">
+                          All completed bookings for this selection have either already been settled or no bookings match the selected date window.
+                        </p>
+                      )}
+
+                      {/* Shortcut if older bookings exist outside current window */}
+                      {(payoutPreview.outsideWindow?.count || 0) > 0 && payoutWindow !== 'all' && (
+                        <div className="text-xs text-purple-700 bg-purple-50 border border-purple-200 rounded-xl p-2.5 flex items-center justify-between text-left">
+                          <span>
+                            <strong>{payoutPreview.outsideWindow?.count}</strong> older booking(s) (₹{payoutPreview.outsideWindow?.amount.toFixed(2)}) exist outside the "{payoutWindow}" window.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPayoutWindow('all')}
+                            className="font-bold underline hover:text-purple-900 ml-2 whitespace-nowrap text-xs cursor-pointer"
+                          >
+                            Include All
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Notice if in-progress / active bookings exist */}
+                      {(payoutPreview.activePaid?.count || 0) > 0 && (
+                        <div className="text-[11px] text-blue-700 bg-blue-50 border border-blue-200 rounded-xl p-2.5 text-left">
+                          ℹ️ <strong>{payoutPreview.activePaid?.count}</strong> active/in-progress paid booking(s) (₹{payoutPreview.activePaid?.amount.toFixed(2)}) will enter the {payoutPreview.cooldown?.holdHours || 0}h cooldown timer upon vehicle checkout.
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <div className="space-y-2">
                       <div className="flex justify-between text-sm">
@@ -1108,8 +1460,13 @@ const SellerVendorReport: React.FC = () => {
                         <span className="font-bold text-gray-800">Total Payout</span>
                         <span className="font-bold text-emerald-700">₹{payoutPreview.grandTotal.toFixed(2)}</span>
                       </div>
-                      <div className="text-[11px] text-gray-400 pt-1">
-                        Cutoff: {new Date(payoutPreview.cutoff).toLocaleString('en-IN')} (IST)
+                      <div className="text-[11px] text-gray-400 pt-1 flex justify-between items-center">
+                        <span>Cutoff: {new Date(payoutPreview.cutoff).toLocaleString('en-IN')} (IST)</span>
+                        {payoutPreview.cooldown?.isCooldownActive && (
+                          <span className="text-amber-600 font-semibold">
+                            (+₹{payoutPreview.cooldown.onHoldAmount.toFixed(2)} cooling down)
+                          </span>
+                        )}
                       </div>
                       {payoutPreview.vendorCount > 1 && (
                         <div className="max-h-32 overflow-y-auto mt-2 border-t border-gray-200 pt-2 space-y-1">
@@ -1152,7 +1509,24 @@ const SellerVendorReport: React.FC = () => {
   // Render parking spaces (Level 2)
   const renderParkingSpaces = () => {
     const columns = [
-      { header: 'Parking Space', accessorKey: 'parkingTitle', sortable: true, align: 'left' as const },
+      {
+        header: 'Parking Space',
+        accessorKey: 'parkingTitle',
+        sortable: true,
+        align: 'left' as const,
+        cell: (item: ParkingSpace) => (
+          <span
+            onClick={(e) => {
+              e.stopPropagation();
+              handleParkingClick(item);
+            }}
+            className="font-semibold text-purple-700 hover:text-purple-900 hover:underline cursor-pointer"
+            title="View transactions for this parking space"
+          >
+            {item.parkingTitle}
+          </span>
+        )
+      },
       {
         header: 'Address',
         accessorKey: 'address',
@@ -1171,8 +1545,15 @@ const SellerVendorReport: React.FC = () => {
         align: 'center' as const,
         width: 110,
         cell: (item: ParkingSpace) => (
-          <div>
-            <div className="font-semibold text-gray-800">{item.bookingCount}</div>
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              handleParkingClick(item);
+            }}
+            className="cursor-pointer group"
+            title="View transactions for this parking space"
+          >
+            <div className="font-bold text-purple-700 group-hover:underline">{item.bookingCount}</div>
             {(item.cancelledCount || 0) > 0 && (
               <div className="text-[10px] text-rose-500 font-medium">({item.cancelledCount} cancelled)</div>
             )}
@@ -1244,64 +1625,91 @@ const SellerVendorReport: React.FC = () => {
           <h3 className="text-lg font-semibold text-gray-900">{selectedVendor?.vendorName}</h3>
         </div>
 
-        <KPIGrid cols={8}>
-          <StatsCard
-            title="Gross User Paid"
-            value={formatCurrency(grandTotals.totalCustomerPaid)}
-            subValue={`${grandTotals.paidBookingCount ?? grandTotals.bookingCount ?? 0} paid booking(s)`}
-            icon={<CircleDollarSign className="w-4 h-4" />}
-            color="emerald"
-          />
-          <StatsCard
-            title="Cancelled Bookings"
-            value={grandTotals.cancelledCount || 0}
-            subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
-            icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
-            color="red"
-          />
-          <StatsCard
-            title="Total Refunded"
-            value={formatCurrency(grandTotals.totalRefundAmount || 0)}
-            subValue="Returned back to buyers"
-            icon={<Undo2 className="w-4 h-4" />}
-            color="red"
-          />
-          <StatsCard
-            title="Net Retained Revenue"
-            value={formatCurrency(grandTotals.totalNetCustomerPaid ?? ((grandTotals.totalCustomerPaid || 0) - (grandTotals.totalRefundAmount || 0)))}
-            subValue="Gross Paid − Refunded"
-            icon={<CircleDollarSign className="w-4 h-4 text-emerald-600" />}
-            color="emerald"
-          />
-          <StatsCard
-            title="Platform Commission"
-            value={formatCurrency(grandTotals.totalCommission)}
-            subValue="Base commission fee"
-            icon={<ChartNoAxesCombined className="w-4 h-4" />}
-            color="blue"
-          />
-          <StatsCard
-            title="Our Revenue"
-            value={formatCurrency(grandTotals.totalPlatformEarning)}
-            subValue="Commission + fees + GST, net refunds"
-            icon={<HandCoins className="w-4 h-4" />}
-            color="blue"
-          />
-          <StatsCard
-            title="Vendor Net Earning"
-            value={formatCurrency(grandTotals.totalVendorNetEarning)}
-            subValue="Space net earning"
-            icon={<HeartHandshake className="w-4 h-4" />}
-            color="indigo"
-          />
-          <StatsCard
-            title="Total Spaces"
-            value={grandTotals.parkingCount ?? parkingSpaces.length}
-            subValue={`for ${selectedVendor?.vendorName || 'selected vendor'}`}
-            icon={<Building className="w-4 h-4" />}
-            color="purple"
-          />
-        </KPIGrid>
+        {/* Collapsible Dropdown for KPI Cards */}
+        <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => setShowKpis((prev) => !prev)}
+            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-gray-50/80 transition-colors cursor-pointer group"
+          >
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="flex items-center justify-center w-7 h-7 rounded-xl bg-purple-50 text-purple-600 group-hover:bg-purple-100 transition-colors">
+                <ChartArea className="w-4 h-4" />
+              </span>
+              <span className="text-xs sm:text-sm font-bold text-gray-800 group-hover:text-purple-700 transition-colors">
+                Financial KPI Overview — {selectedVendor?.vendorName}
+              </span>
+              <span className="text-[11px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+                7 Metrics
+              </span>
+              {!showKpis && (
+                <span className="text-[11px] text-gray-400 font-medium hidden md:inline">
+                  Gross: {formatCurrency(grandTotals.totalCustomerPaid)} • Revenue: {formatCurrency(grandTotals.totalPlatformEarning)} • Spaces: {grandTotals.parkingCount ?? parkingSpaces.length}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 px-3 py-1.5 rounded-xl transition-all shrink-0">
+              <span>{showKpis ? 'Close KPIs' : 'Open KPIs'}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
+            </div>
+          </button>
+
+          {showKpis && (
+            <div className="p-4 pt-1 border-t border-gray-100 bg-gray-50/30">
+              <KPIGrid cols={7}>
+                <StatsCard
+                  title="Gross User Paid"
+                  value={formatCurrency(grandTotals.totalCustomerPaid)}
+                  subValue={`${grandTotals.paidBookingCount ?? grandTotals.bookingCount ?? 0} paid booking(s)`}
+                  icon={<CircleDollarSign className="w-4 h-4" />}
+                  color="emerald"
+                />
+                <StatsCard
+                  title="Cancelled Bookings"
+                  value={grandTotals.cancelledCount || 0}
+                  subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
+                  icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Total Refunded"
+                  value={formatCurrency(grandTotals.totalRefundAmount || 0)}
+                  subValue="Returned back to buyers"
+                  icon={<Undo2 className="w-4 h-4" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Platform Commission"
+                  value={formatCurrency(grandTotals.totalCommission)}
+                  subValue="Base commission fee"
+                  icon={<ChartNoAxesCombined className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Our Revenue"
+                  value={formatCurrency(grandTotals.totalPlatformEarning)}
+                  subValue="Commission + fees + GST, net refunds"
+                  icon={<HandCoins className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Vendor Net Earning"
+                  value={formatCurrency(grandTotals.totalVendorNetEarning)}
+                  subValue="Space net earning"
+                  icon={<HeartHandshake className="w-4 h-4" />}
+                  color="indigo"
+                />
+                <StatsCard
+                  title="Total Spaces"
+                  value={grandTotals.parkingCount ?? parkingSpaces.length}
+                  subValue={`for ${selectedVendor?.vendorName || 'selected vendor'}`}
+                  icon={<Building className="w-4 h-4" />}
+                  color="purple"
+                />
+              </KPIGrid>
+            </div>
+          )}
+        </div>
 
         {renderFilterToolbar("Search parking space by title, street...")}
 
@@ -1629,125 +2037,90 @@ const SellerVendorReport: React.FC = () => {
           </div>
         </div>
 
-        <div>
-          <KPIGrid cols={8}>
-            <StatsCard
-              title="Gross User Paid"
-              value={formatCurrency(grandTotals.totalCustomerPaid)}
-              subValue="Excludes unpaid / cancelled"
-              icon={<CircleDollarSign className="w-4 h-4" />}
-              color="emerald"
-            />
-            <StatsCard
-              title="Cancelled Bookings"
-              value={grandTotals.cancelledCount || 0}
-              subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
-              icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
-              color="red"
-            />
-            <StatsCard
-              title="Total Refunded"
-              value={formatCurrency(grandTotals.totalRefund ?? grandTotals.totalRefundAmount ?? 0)}
-              subValue="Returned back to buyers"
-              icon={<Undo2 className="w-4 h-4" />}
-              color="red"
-            />
-            <StatsCard
-              title="Net Retained Revenue"
-              value={formatCurrency(grandTotals.totalNetCustomerPaid ?? ((grandTotals.totalCustomerPaid || 0) - (grandTotals.totalRefund ?? grandTotals.totalRefundAmount ?? 0)))}
-              subValue="Gross Paid − Refunded"
-              icon={<CircleDollarSign className="w-4 h-4 text-emerald-600" />}
-              color="emerald"
-            />
-            <StatsCard
-              title="Platform Commission"
-              value={formatCurrency(grandTotals.totalCommission)}
-              subValue="Commission on completed stays"
-              icon={<ChartNoAxesCombined className="w-4 h-4" />}
-              color="blue"
-            />
-            <StatsCard
-              title="Our Revenue"
-              value={formatCurrency(grandTotals.totalPlatformEarning)}
-              subValue="Commission + fees + GST, net refunds"
-              icon={<HandCoins className="w-4 h-4" />}
-              color="blue"
-            />
-            <StatsCard
-              title="Vendor Net Earning"
-              value={formatCurrency(grandTotals.totalVendorNetEarning)}
-              subValue="Net payable to vendor"
-              icon={<HeartHandshake className="w-4 h-4" />}
-              color="indigo"
-            />
-            <StatsCard
-              title="Base Parking Price"
-              value={formatCurrency(grandTotals.totalParkingRevenue || 0)}
-              subValue="Rate × booked hours"
-              icon={<Building className="w-4 h-4" />}
-              color="amber"
-            />
-          </KPIGrid>
-
-          <div className="mt-4 p-4 bg-gray-50 rounded-xl border border-gray-200">
-            <div className="text-sm font-semibold text-gray-700 mb-3">📊 Detailed Financial Breakdown (All Rows)</div>
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 text-sm">
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Gross Paid (Collected)</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalCustomerPaid || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Cancelled Bookings</div>
-                <div className="font-bold text-rose-600">
-                  {grandTotals.cancelledCount || 0} ({formatCurrency(grandTotals.totalCancelledAmount || 0)})
-                </div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Parking Price</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalParkingRevenue || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Commission</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalCommission || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Convenience Fee</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalConvenienceFee || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Handling Fee</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalHandlingFee || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Total GST</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalGST || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Total Discount</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalDiscount || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Total Refund</div>
-                <div className="font-bold text-rose-600">−{formatCurrency(grandTotals.totalRefund ?? grandTotals.totalRefundAmount ?? 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Net Retained (Paid − Refund)</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalNetCustomerPaid || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200 col-span-2 md:col-span-2">
-                <div className="text-gray-600 text-xs font-medium">To Platform (Our Revenue, net refunds)</div>
-                <div className="font-bold text-blue-700">{formatCurrency(grandTotals.totalPlatformEarning || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200 col-span-2 md:col-span-2">
-                <div className="text-gray-600 text-xs font-medium">To Vendor (Net Earning)</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalVendorNetEarning || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200 col-span-2 md:col-span-2">
-                <div className="text-gray-600 text-xs font-medium">Transactions Count</div>
-                <div className="font-bold text-gray-900">{totalCount || 0}</div>
-              </div>
+        {/* Collapsible Dropdown for KPI Cards */}
+        <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => setShowKpis((prev) => !prev)}
+            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-gray-50/80 transition-colors cursor-pointer group"
+          >
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="flex items-center justify-center w-7 h-7 rounded-xl bg-purple-50 text-purple-600 group-hover:bg-purple-100 transition-colors">
+                <ChartArea className="w-4 h-4" />
+              </span>
+              <span className="text-xs sm:text-sm font-bold text-gray-800 group-hover:text-purple-700 transition-colors">
+                Financial KPI Overview — Transactions
+              </span>
+              <span className="text-[11px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+                7 Metrics
+              </span>
+              {!showKpis && (
+                <span className="text-[11px] text-gray-400 font-medium hidden md:inline">
+                  Gross: {formatCurrency(grandTotals.totalCustomerPaid)} • Revenue: {formatCurrency(grandTotals.totalPlatformEarning)} • Vendor: {formatCurrency(grandTotals.totalVendorNetEarning)}
+                </span>
+              )}
             </div>
-          </div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 px-3 py-1.5 rounded-xl transition-all shrink-0">
+              <span>{showKpis ? 'Close KPIs' : 'Open KPIs'}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
+            </div>
+          </button>
+
+          {showKpis && (
+            <div className="p-4 pt-1 border-t border-gray-100 bg-gray-50/30">
+              <KPIGrid cols={7}>
+                <StatsCard
+                  title="Gross User Paid"
+                  value={formatCurrency(grandTotals.totalCustomerPaid)}
+                  subValue="Excludes unpaid / cancelled"
+                  icon={<CircleDollarSign className="w-4 h-4" />}
+                  color="emerald"
+                />
+                <StatsCard
+                  title="Cancelled Bookings"
+                  value={grandTotals.cancelledCount || 0}
+                  subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
+                  icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Total Refunded"
+                  value={formatCurrency(grandTotals.totalRefund ?? grandTotals.totalRefundAmount ?? 0)}
+                  subValue="Returned back to buyers"
+                  icon={<Undo2 className="w-4 h-4" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Platform Commission"
+                  value={formatCurrency(grandTotals.totalCommission)}
+                  subValue="Commission on completed stays"
+                  icon={<ChartNoAxesCombined className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Our Revenue"
+                  value={formatCurrency(grandTotals.totalPlatformEarning)}
+                  subValue="Commission + fees + GST, net refunds"
+                  icon={<HandCoins className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Vendor Net Earning"
+                  value={formatCurrency(grandTotals.totalVendorNetEarning)}
+                  subValue="Net payable to vendor"
+                  icon={<HeartHandshake className="w-4 h-4" />}
+                  color="indigo"
+                />
+                <StatsCard
+                  title="Base Parking Price"
+                  value={formatCurrency(grandTotals.totalParkingRevenue || 0)}
+                  subValue="Rate × booked hours"
+                  icon={<Building className="w-4 h-4" />}
+                  color="amber"
+                />
+              </KPIGrid>
+            </div>
+          )}
         </div>
 
         {renderFilterToolbar(

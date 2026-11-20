@@ -10,6 +10,7 @@ import {
   Shield,
   Smartphone,
   Search,
+  Menu,
 } from "lucide-react";
 import {
   MdCalendarMonth,
@@ -84,6 +85,17 @@ export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate(); // ✅ NEW
   const isSeller = role === "seller" || user?.role === "seller" || (user as any)?.isSeller === true || location.pathname.includes('/seller') || location.pathname.includes('/dashboard');
+
+  const isVendorPage = location.pathname.startsWith('/dashboard') || location.pathname.startsWith('/seller');
+  const isSuperAdminPage = location.pathname.startsWith('/super-admin');
+
+  const handleToggleSidebar = () => {
+    if (isVendorPage) {
+      window.dispatchEvent(new CustomEvent('toggle_vendor_sidebar'));
+    } else if (isSuperAdminPage) {
+      window.dispatchEvent(new CustomEvent('toggle_admin_sidebar'));
+    }
+  };
 
   const isAdminUser = Boolean((user as any)?.isAdmin || (user as any)?.isSuperAdmin);
   const isSuperAdminUser = Boolean((user as any)?.isSuperAdmin);
@@ -191,10 +203,23 @@ export default function Navbar() {
       <>
         {/* Mobile top bar with logo and language selector */}
         <header className="sticky top-0 z-40 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 py-2 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2">
-            <img className="h-7 w-7 object-contain" src={logoUrl} alt="ParkYourVehicles" />
-            <span className="text-sm font-black text-slate-900 dark:text-white tracking-tight">ParkYourVehicles</span>
-          </Link>
+          <div className="flex items-center gap-2">
+            {(isVendorPage || isSuperAdminPage) && (
+              <button
+                type="button"
+                onClick={handleToggleSidebar}
+                className="p-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                title="Toggle Navigation Menu"
+                aria-label="Toggle Navigation Menu"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+            )}
+            <Link to="/" className="flex items-center gap-2">
+              <img className="h-7 w-7 object-contain" src={logoUrl} alt="ParkYourVehicles" />
+              <span className="text-sm font-black text-slate-900 dark:text-white tracking-tight">ParkYourVehicles</span>
+            </Link>
+          </div>
           <div className="flex items-center gap-2">
             <LanguageSwitcher compact />
             <button
@@ -287,7 +312,7 @@ export default function Navbar() {
                 )}
 
                 {/* Admin Panel */}
-                {isAdminUser && (
+                {isAdminUser && !isSuperAdminUser && (
                   <Link
                     to="/admin"
                     className={`flex flex-col items-center px-3 py-1.5 rounded-2xl transition-all ${isActive("/admin") ? "bg-slate-100 text-purple-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
@@ -382,7 +407,18 @@ export default function Navbar() {
         <div className="w-full px-4 sm:px-6 xl:px-8 2xl:px-14">
           <div className="flex h-20 items-center justify-between gap-2 lg:gap-3 xl:gap-5">
             {/* Brand Logo & Role Badge */}
-            <div className="flex items-center gap-2.5 xl:gap-3 shrink-0">
+            <div className="flex items-center gap-2 xl:gap-2.5 shrink-0">
+              {(isVendorPage || isSuperAdminPage) && (
+                <button
+                  type="button"
+                  onClick={handleToggleSidebar}
+                  className="flex items-center justify-center h-10 w-10 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors cursor-pointer mr-0.5"
+                  title="Toggle Navigation Menu"
+                  aria-label="Toggle Navigation Menu"
+                >
+                  <Menu className="h-5 w-5" />
+                </button>
+              )}
               <Link to="/" className="flex items-center gap-2 xl:gap-2.5 group shrink-0">
                 <div className="h-[40px] w-[36px] rounded-[11px] bg-[#E01E42] flex items-center justify-center text-white text-[25px] font-black shadow-sm group-hover:scale-105 transition-transform flex-shrink-0">
                   P
@@ -480,7 +516,7 @@ export default function Navbar() {
                   )}
 
                   {/* Admin Panel Link */}
-                  {((user as any)?.isAdmin || (user as any)?.isSuperAdmin) && (
+                  {(user as any)?.isAdmin && !(user as any)?.isSuperAdmin && (
                     <Link to="/admin" className={getNavItemClass("/admin")}>
                       <LayoutDashboard className="h-4 w-4 text-purple-600 shrink-0" />
                       <span>{t("nav.admin")}</span>

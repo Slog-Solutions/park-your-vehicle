@@ -1689,8 +1689,27 @@ export const updateBookingStatus = async (req) => {
     if (status === 'cancelled') {
       booking.cancelledAt = new Date();
       booking.cancelledBy = req.user._id;
-      if (cancelReason) {
+
+      const validCancelReasons = [
+        'user_cancellation',
+        'seller_cancellation',
+        'admin_cancellation',
+        'admin_refund',
+        'no_show',
+        'no_checkout',
+        'payment_expired',
+        'slot_expired_before_payment',
+        'system'
+      ];
+      if (cancelReason && validCancelReasons.includes(cancelReason)) {
         booking.cancelReason = cancelReason;
+      } else {
+        booking.cancelReason = req.user?.isSuperAdmin ? 'admin_cancellation' : 'seller_cancellation';
+      }
+
+      const noteText = req.body.cancellationNote || cancelReason;
+      if (noteText) {
+        booking.cancellationNote = String(noteText).trim();
       }
 
       // 🔁 free parking slot
@@ -1732,54 +1751,58 @@ export const updateBookingStatus = async (req) => {
         const cancelledByRole = req.user?.isSuperAdmin ? 'admin' : 'seller';
         const refundReason = cancelledByRole === 'admin' ? 'admin_cancellation' : 'seller_cancellation';
 
-        const cancelBreakdown = await calculateCancellationBreakdown({
-          booking,
-          cancelledByRole,
-          cancellationTime: new Date(),
-          cancelReason: refundReason,
-        });
-        const refundAmount = cancelBreakdown.refundAmount;
-
-        let razorpayRefund = null;
-        let refundError = null;
         try {
-          if (refundAmount > 0) {
-            const response = await axios.post(
-              `https://api.razorpay.com/v1/payments/${booking.paymentId}/refund`,
-              { amount: Math.round(refundAmount * 100), speed: "optimum" },
-              {
-                auth: {
-                  username: process.env.RAZORPAY_KEY_ID,
-                  password: process.env.RAZORPAY_KEY_SECRET,
-                },
-              }
-            );
-            razorpayRefund = response.data;
+          const cancelBreakdown = await calculateCancellationBreakdown({
+            booking,
+            cancelledByRole,
+            cancellationTime: new Date(),
+            cancelReason: refundReason,
+          });
+          const refundAmount = cancelBreakdown.refundAmount;
+
+          let razorpayRefund = null;
+          let refundError = null;
+          try {
+            if (refundAmount > 0) {
+              const response = await axios.post(
+                `https://api.razorpay.com/v1/payments/${booking.paymentId}/refund`,
+                { amount: Math.round(refundAmount * 100), speed: "optimum" },
+                {
+                  auth: {
+                    username: process.env.RAZORPAY_KEY_ID,
+                    password: process.env.RAZORPAY_KEY_SECRET,
+                  },
+                }
+              );
+              razorpayRefund = response.data;
+            }
+          } catch (err) {
+            refundError = err?.response?.data || err.message;
+            logger.error("❌ REFUND ERROR (seller cancel, cancel still proceeds, refund marked pending):", refundError);
           }
-        } catch (err) {
-          refundError = err?.response?.data || err.message;
-          logger.error("❌ REFUND ERROR (seller cancel, cancel still proceeds, refund marked pending):", refundError);
-        }
 
-        applyRefundToBooking({
-          booking,
-          refundAmount,
-          refundPercent: cancelBreakdown.refundPercent,
-          reason: refundReason,
-          message: refundError
-            ? "Booking cancelled by the parking provider. Your refund is being processed and will reflect within 2-3 working days."
-            : null,
-          razorpayRefundId: razorpayRefund?.id || null,
-          status: razorpayRefund
-            ? (razorpayRefund.status === "processed" ? "processed" : "pending")
-            : (refundAmount > 0 ? "pending" : "not_applicable"),
-          processedAt: razorpayRefund ? new Date() : null,
-          refundedBy: req.user._id,
-          cancelBreakdown,
-        });
+          applyRefundToBooking({
+            booking,
+            refundAmount,
+            refundPercent: cancelBreakdown.refundPercent,
+            reason: refundReason,
+            message: refundError
+              ? "Booking cancelled by the parking provider. Your refund is being processed and will reflect within 2-3 working days."
+              : (booking.cancellationNote || null),
+            razorpayRefundId: razorpayRefund?.id || null,
+            status: razorpayRefund
+              ? (razorpayRefund.status === "processed" ? "processed" : "pending")
+              : (refundAmount > 0 ? "pending" : "not_applicable"),
+            processedAt: razorpayRefund ? new Date() : null,
+            refundedBy: req.user._id,
+            cancelBreakdown,
+          });
 
-        if (razorpayRefund && razorpayRefund.status === "processed") {
-          booking.paymentStatus = "refunded";
+          if (razorpayRefund && razorpayRefund.status === "processed") {
+            booking.paymentStatus = "refunded";
+          }
+        } catch (rfErr) {
+          logger.error('[updateBookingStatus] calculateCancellationBreakdown error:', rfErr);
         }
       }
     }
@@ -1801,7 +1824,11 @@ export const updateBookingStatus = async (req) => {
     }
 
     if (['completed', 'cancelled'].includes(status)) {
-      await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
+      try {
+        await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
+      } catch (chatErr) {
+        logger.warn('[updateBookingStatus] deleteBookingChat error', chatErr);
+      }
     }
 
     // Emit via Socket.IO if needed
@@ -1854,14 +1881,15 @@ export const updateBookingStatus = async (req) => {
       .populate('user', 'name email');
 
     return res.status(200).json({
+      success: true,
       message: 'Booking status updated successfully',
       booking: freshBooking,
     });
   } catch (error) {
     logger.error('updateBookingStatus error', error);
-    res
+    return res
       .status(500)
-      .json({ message: 'Failed to update booking status', error: error.message });
+      .json({ success: false, message: 'Failed to update booking status', error: error.message });
   }
 };
 

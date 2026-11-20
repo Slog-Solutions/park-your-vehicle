@@ -42,6 +42,7 @@ export function applyRefundToBooking({
   razorpayRefundId = null,
   status = null,
   refundedBy = null,
+  gatewayError = null,
   // Explicit control over the timestamp: pass a Date when the refund has
   // actually completed at the gateway, or leave undefined to preserve
   // whatever was already stored (do NOT default this to "now" — a
@@ -75,6 +76,7 @@ export function applyRefundToBooking({
     ...(reason != null ? { reason } : {}),
     ...(message != null ? { message } : {}),
     ...(refundedBy != null ? { refundedBy } : {}),
+    ...(gatewayError != null ? { gatewayError } : {}),
     ...(refundRequestedAt !== undefined ? { refundRequestedAt } : {}),
     processedAt: processedAt !== undefined ? processedAt : (existingRefund.processedAt ?? null),
   };

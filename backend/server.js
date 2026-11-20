@@ -133,11 +133,9 @@ if (!process.env.MONGODB_URI) {
 
 // ------------------------------
 // Database
-try {
-  connectDB();
-} catch (err) {
+connectDB().catch((err) => {
   logger.error('[Startup] connectDB error:', err);
-}
+});
 
 // Redis â€” optional, won't crash server if unavailable
 connectRedis().catch(() => { });

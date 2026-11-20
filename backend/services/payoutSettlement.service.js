@@ -177,51 +177,122 @@ export const previewSettlement = async ({ vendorIds, all, window, from, to }) =>
   const holdHours = await resolveHoldHours();
   const { cutoff, rangeStart, windowLabel } = resolveWindow({ window, from, to, holdHours });
 
+  const vendorFilter = all ? {} : { providerId: { $in: vendorIds.map(toObjectId) } };
+
   const match = {
     status: 'completed',
     paymentStatus: 'paid',
     ...UNSETTLED_FILTER,
     createdAt: createdAtRangeMatch(cutoff, rangeStart),
-    ...(all ? {} : { providerId: { $in: vendorIds.map(toObjectId) } }),
+    ...vendorFilter,
   };
 
-  const rows = await Booking.aggregate([
-    { $match: match },
-    {
-      $group: {
-        _id: '$providerId',
-        bookingCount: { $sum: 1 },
-        // zeroIfRefunded guards against a booking that was refunded
-        // AFTER completion but before this payout run — it must never
-        // be counted as payable to the vendor regardless of the stored
-        // vendorNetEarning snapshot.
-        payableAmount: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
-        refundedWithinWindow: { $sum: { $cond: [{ $gt: [REFUND_AMOUNT_EXPR, 0] }, 1, 0] } },
+  const onHoldMatch = {
+    status: 'completed',
+    paymentStatus: 'paid',
+    ...UNSETTLED_FILTER,
+    createdAt: { $gte: cutoff },
+    ...vendorFilter,
+  };
+
+  const outsideWindowMatch = rangeStart ? {
+    status: 'completed',
+    paymentStatus: 'paid',
+    ...UNSETTLED_FILTER,
+    createdAt: { $lt: rangeStart },
+    ...vendorFilter,
+  } : null;
+
+  const activePaidMatch = {
+    status: { $in: ['confirmed', 'active', 'pending'] },
+    paymentStatus: 'paid',
+    ...UNSETTLED_FILTER,
+    ...vendorFilter,
+  };
+
+  const [rows, onHoldAgg, outsideWindowAgg, activePaidAgg, singleVendor] = await Promise.all([
+    Booking.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: '$providerId',
+          bookingCount: { $sum: 1 },
+          payableAmount: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
+          refundedWithinWindow: { $sum: { $cond: [{ $gt: [REFUND_AMOUNT_EXPR, 0] }, 1, 0] } },
+        },
       },
-    },
-    {
-      $lookup: {
-        from: User.collection.name,
-        localField: '_id',
-        foreignField: '_id',
-        as: 'vendor',
+      {
+        $lookup: {
+          from: User.collection.name,
+          localField: '_id',
+          foreignField: '_id',
+          as: 'vendor',
+        },
       },
-    },
-    { $unwind: { path: '$vendor', preserveNullAndEmptyArrays: true } },
-    {
-      $project: {
-        _id: 0,
-        vendorId: '$_id',
-        vendorName: { $ifNull: ['$vendor.name', 'Unknown Vendor'] },
-        vendorEmail: { $ifNull: ['$vendor.email', ''] },
-        vendorPhone: { $ifNull: ['$vendor.phone', ''] },
-        bookingCount: 1,
-        payableAmount: { $round: ['$payableAmount', 2] },
-        refundedWithinWindow: 1,
+      { $unwind: { path: '$vendor', preserveNullAndEmptyArrays: true } },
+      {
+        $project: {
+          _id: 0,
+          vendorId: '$_id',
+          vendorName: { $ifNull: ['$vendor.name', 'Unknown Vendor'] },
+          vendorEmail: { $ifNull: ['$vendor.email', ''] },
+          vendorPhone: { $ifNull: ['$vendor.phone', ''] },
+          bookingCount: 1,
+          payableAmount: { $round: ['$payableAmount', 2] },
+          refundedWithinWindow: 1,
+        },
       },
-    },
-    { $sort: { payableAmount: -1 } },
+      { $sort: { payableAmount: -1 } },
+    ]),
+    Booking.aggregate([
+      { $match: onHoldMatch },
+      {
+        $group: {
+          _id: null,
+          count: { $sum: 1 },
+          amount: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
+          earliestCreatedAt: { $min: '$createdAt' },
+          latestCreatedAt: { $max: '$createdAt' },
+        },
+      },
+    ]),
+    outsideWindowMatch ? Booking.aggregate([
+      { $match: outsideWindowMatch },
+      {
+        $group: {
+          _id: null,
+          count: { $sum: 1 },
+          amount: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
+        },
+      },
+    ]) : Promise.resolve([]),
+    Booking.aggregate([
+      { $match: activePaidMatch },
+      {
+        $group: {
+          _id: null,
+          count: { $sum: 1 },
+          amount: { $sum: zeroIfRefunded('$financialBreakdown.vendorNetEarning') },
+        },
+      },
+    ]),
+    (!all && vendorIds.length === 1) ? User.findById(vendorIds[0]).select('payoutSettings name').lean() : Promise.resolve(null),
   ]);
+
+  const onHoldStats = onHoldAgg[0] || { count: 0, amount: 0, earliestCreatedAt: null, latestCreatedAt: null };
+  const onHoldCount = onHoldStats.count || 0;
+  const onHoldAmount = roundMoney(onHoldStats.amount || 0);
+
+  let earliestUnlockAt = null;
+  let latestUnlockAt = null;
+  if (holdHours > 0 && onHoldCount > 0) {
+    if (onHoldStats.earliestCreatedAt) {
+      earliestUnlockAt = new Date(new Date(onHoldStats.earliestCreatedAt).getTime() + holdHours * 60 * 60 * 1000).toISOString();
+    }
+    if (onHoldStats.latestCreatedAt) {
+      latestUnlockAt = new Date(new Date(onHoldStats.latestCreatedAt).getTime() + holdHours * 60 * 60 * 1000).toISOString();
+    }
+  }
 
   const grandTotal = roundMoney(rows.reduce((sum, r) => sum + r.payableAmount, 0));
   const totalBookings = rows.reduce((sum, r) => sum + r.bookingCount, 0);
@@ -234,6 +305,25 @@ export const previewSettlement = async ({ vendorIds, all, window, from, to }) =>
     grandTotal,
     vendorCount: rows.length,
     totalBookings,
+    serverTime: new Date().toISOString(),
+    holdHours,
+    cooldown: {
+      holdHours,
+      onHoldCount,
+      onHoldAmount,
+      earliestUnlockAt,
+      latestUnlockAt,
+      isCooldownActive: onHoldCount > 0,
+      vendorScheduleDays: singleVendor?.payoutSettings?.scheduleDays ?? null,
+    },
+    outsideWindow: {
+      count: outsideWindowAgg[0]?.count || 0,
+      amount: roundMoney(outsideWindowAgg[0]?.amount || 0),
+    },
+    activePaid: {
+      count: activePaidAgg[0]?.count || 0,
+      amount: roundMoney(activePaidAgg[0]?.amount || 0),
+    },
   };
 };
 

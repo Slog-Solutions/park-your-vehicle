@@ -165,6 +165,7 @@ export const toggleUserVerification = async (req, res) => {
     const result = await adminService.setUserVerified({
       id: req.params.id,
       body: req.body,
+      adminId: req.user?._id,
     });
     return res.status(200).json(result);
   } catch (err) {

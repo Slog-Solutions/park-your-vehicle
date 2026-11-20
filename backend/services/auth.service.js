@@ -23,6 +23,7 @@ const APPLE_KEYS_URL = 'https://appleid.apple.com/auth/keys';
  * Generate standard 1y JWT for authenticated user
  */
 export const generateAccessToken = (user) => {
+  const secret = process.env.JWT_SECRET || 'park-your-vehicle-jwt-secret-key';
   return withSpan('auth.jwt.sign', { 'auth.token.type': 'access' }, () =>
     jwt.sign(
       {
@@ -30,13 +31,14 @@ export const generateAccessToken = (user) => {
         tv: user.tokenVersion || 0,
         role: user.role,
       },
-      process.env.JWT_SECRET,
+      secret,
       { expiresIn: process.env.ACCESS_TOKEN_EXPIRES_IN || '15m' }
     )
   );
 };
 
 export const generateRefreshToken = (user) => {
+  const secret = process.env.JWT_SECRET || 'park-your-vehicle-jwt-secret-key';
   return withSpan('auth.jwt.sign', { 'auth.token.type': 'refresh' }, () =>
     jwt.sign(
       {
@@ -44,7 +46,7 @@ export const generateRefreshToken = (user) => {
         tv: user.tokenVersion || 0,
         type: 'refresh',
       },
-      process.env.JWT_SECRET,
+      secret,
       { expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d' }
     )
   );
@@ -224,7 +226,7 @@ export const login = async ({ email, password }) => {
 
   // Optimized selective projection: drops Atlas payload from 2,000+ bytes to 254 bytes (8x speedup)
   const user = await User.findOne({ email: normalizedEmail })
-    .select('password name email isDeletedAccount isActive onBoarding termsAccepted tokenVersion role disabledUntil disableRequest isAdmin isSuperAdmin isPolice isCaptain isCaptainHired');
+    .select('password name email isDeletedAccount isActive onBoarding termsAccepted tokenVersion role disabledUntil disableRequest isAdmin isSuperAdmin isPolice isCaptain isCaptainHired googleId firebaseUid appleUid');
   logger.debug({ userId: user?._id }, 'User found for login');
 
   if (user && user.isDeletedAccount) {
@@ -239,13 +241,35 @@ export const login = async ({ email, password }) => {
       )
     : false;
   if (!user || !passwordValid) {
+    if (user && !user.password && (user.googleId || user.firebaseUid || user.appleUid)) {
+      const error = new Error('This account was registered using Google. Please sign in using "Sign in with Google" or reset your password.');
+      error.status = 400;
+      throw error;
+    }
     const error = new Error('Invalid credentials');
     error.status = 401;
     throw error;
   }
 
   const restored = user.checkAndRestoreStatus();
-  if (restored) await user.save();
+  if (restored) {
+    try {
+      if (typeof user.save === 'function') {
+        await user.save();
+      }
+    } catch (saveErr) {
+      logger.warn({ err: saveErr?.message }, 'user.save failed after checkAndRestoreStatus, updating DB directly');
+      await User.findByIdAndUpdate(user._id, {
+        $set: {
+          isActive: true,
+          disabledUntil: null,
+          disabledAt: null,
+          disableReason: null,
+          'disableRequest.status': 'none',
+        },
+      }).catch(() => {});
+    }
+  }
 
   const tokens = issueSessionTokens(user);
 
