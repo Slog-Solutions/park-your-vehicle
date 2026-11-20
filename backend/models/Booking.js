@@ -357,6 +357,10 @@ checkoutReminderSent: {
     ],
     default: null,
   },
+  cancellationNote: {
+    type: String,
+    default: null,
+  },
   completionReason: {
     type: String,
     enum: ['normal_checkout', 'force_checkout', 'auto_complete_overdue', 'pass_expired', null],

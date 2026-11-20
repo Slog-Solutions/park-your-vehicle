@@ -100,18 +100,43 @@ export const IS_REFUNDED_EXPR = { $gt: [REFUND_AMOUNT_EXPR, 0] };
 // Zero out a financialBreakdown field when the booking is unpaid OR refunded — used
 // for platformCommission and vendorNetEarning, which must read as ₹0 on
 // any unpaid or refunded booking regardless of what the stored snapshot says.
-export const zeroIfRefunded = (fieldPath) => ({
-  $cond: [
-    {
-      $or: [
-        { $not: IS_PAID_OR_REFUNDED_EXPR },
-        IS_REFUNDED_EXPR,
-      ],
-    },
-    0,
-    { $ifNull: [fieldPath, 0] },
-  ],
-});
+// For vendorNetEarning, if missing or 0 on legacy/unmigrated bookings, safely fall back
+// to parkingRevenue minus platformCommission or 90% of totalPrice.
+export const zeroIfRefunded = (fieldPath) => {
+  const valueExpr = fieldPath === '$financialBreakdown.vendorNetEarning'
+    ? {
+        $cond: [
+          { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+          '$financialBreakdown.vendorNetEarning',
+          {
+            $cond: [
+              { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+              { $subtract: ['$financialBreakdown.parkingRevenue', { $ifNull: ['$financialBreakdown.platformCommission', 0] }] },
+              {
+                $multiply: [
+                  { $ifNull: ['$financialBreakdown.customerPaid', { $ifNull: ['$totalPrice', 0] }] },
+                  0.9
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    : { $ifNull: [fieldPath, 0] };
+
+  return {
+    $cond: [
+      {
+        $or: [
+          { $not: IS_PAID_OR_REFUNDED_EXPR },
+          IS_REFUNDED_EXPR,
+        ],
+      },
+      0,
+      valueExpr,
+    ],
+  };
+};
 
 // customerPaid net of whatever was refunded. If unpaid, exactly 0.
 export const NET_CUSTOMER_PAID_EXPR = {

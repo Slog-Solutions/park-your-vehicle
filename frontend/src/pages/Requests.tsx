@@ -412,7 +412,7 @@ const [pagination, setPagination] = useState({
         {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ status: 'cancelled', notifyMessage, cancelReason: reason }),
+          body: JSON.stringify({ status: 'cancelled', notifyMessage, cancelReason: 'seller_cancellation', cancellationNote: reason }),
         }
       );
 

@@ -11,6 +11,25 @@ interface AdminLayoutProps {
 export default function AdminLayout({ activeTab, setActiveTab, children }: AdminLayoutProps) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('admin_sidebar_open') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    const handleToggle = () => {
+      setIsSidebarOpen((prev) => {
+        const next = !prev;
+        try { localStorage.setItem('admin_sidebar_open', String(next)); } catch {}
+        return next;
+      });
+    };
+    window.addEventListener('toggle_admin_sidebar', handleToggle);
+    return () => window.removeEventListener('toggle_admin_sidebar', handleToggle);
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -40,12 +59,21 @@ export default function AdminLayout({ activeTab, setActiveTab, children }: Admin
   };
 
   return (
-    <div className="admin-console flex min-h-screen bg-[#F8FAFC] dark:bg-slate-950 font-sans antialiased">
-      {/* Permanent Enterprise Sidebar */}
-      <AdminSidebar activeTab={activeTab} setActiveTab={setActiveTab} />
+    <div className="admin-console flex min-h-screen bg-[#F8FAFC] dark:bg-slate-950 font-sans antialiased relative">
+      {/* Permanent Enterprise Sidebar with Toggle */}
+      {isSidebarOpen && (
+        <AdminSidebar
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          onToggleCollapse={() => {
+            setIsSidebarOpen(false);
+            try { localStorage.setItem('admin_sidebar_open', 'false'); } catch {}
+          }}
+        />
+      )}
 
       {/* Main Container */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
         {/* Content Area */}
         <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 custom-scrollbar">
           <div className="w-full max-w-[1600px] mx-auto space-y-6">

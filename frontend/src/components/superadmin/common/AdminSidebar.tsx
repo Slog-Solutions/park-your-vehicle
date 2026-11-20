@@ -21,7 +21,8 @@ import {
   MdNotificationsActive,
   MdAdminPanelSettings,
   MdVerifiedUser,
-  MdAccessTime
+  MdAccessTime,
+  MdMenu,
 } from "react-icons/md";
 
 export interface NavItem {
@@ -106,9 +107,10 @@ interface AdminSidebarProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
   isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
-export default function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarProps) {
+export default function AdminSidebar({ activeTab, setActiveTab, onToggleCollapse }: AdminSidebarProps) {
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     SIDEBAR_SECTIONS.forEach((sec) => {
@@ -123,6 +125,24 @@ export default function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarPr
 
   return (
     <aside className="w-64 min-h-screen bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 flex flex-col border-r border-gray-200 dark:border-slate-800 shrink-0 select-none shadow-sm transition-colors">
+      {/* Sidebar Header with Close Hamburger */}
+      <div className="flex items-center justify-between px-3.5 py-3 border-b border-gray-200 dark:border-slate-800">
+        <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+          Super Admin Menu
+        </span>
+        {onToggleCollapse && (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            className="p-1 rounded-lg text-gray-500 hover:text-gray-900 dark:text-slate-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            title="Close navigation menu"
+            aria-label="Close navigation menu"
+          >
+            <MdMenu className="text-xl" />
+          </button>
+        )}
+      </div>
+
       {/* Navigation Tree */}
       <div className="flex-1 overflow-y-auto py-3 px-2.5 space-y-1.5 custom-scrollbar">
         {SIDEBAR_SECTIONS.map((section) => {

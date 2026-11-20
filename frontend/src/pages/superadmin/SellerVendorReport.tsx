@@ -1,6 +1,6 @@
 // frontend/src/pages/superadmin/SellerVendorReport.tsx
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
-import { Building, CircleDollarSign, ChartNoAxesCombined, HandCoins, HeartHandshake, RotateCwFadingClock, Undo2, ChartArea, Calendar, X, Clock, Timer, Hourglass, ShieldAlert, AlertCircle, RefreshCw } from 'lucide-react';
+import { Building, CircleDollarSign, ChartNoAxesCombined, HandCoins, HeartHandshake, RotateCwFadingClock, Undo2, ChartArea, Calendar, X, Clock, Timer, Hourglass, ShieldAlert, AlertCircle, RefreshCw, ChevronDown } from 'lucide-react';
 import { FaArrowLeft, FaDownload, FaBan } from 'react-icons/fa';
 import api from '../../utils/api';
 import PageHeader from '../../components/superadmin/common/PageHeader';
@@ -44,6 +44,17 @@ interface Vendor {
   // this is what's ACTUALLY still owed via a payout run right now.
   totalUnsettledBalance: number;
   payoutScheduleDays: number;
+  bankDetails?: {
+    accountNumber?: string;
+    ifscCode?: string;
+    accountHolderName?: string;
+    bankName?: string;
+    upiId?: string;
+  };
+  accountNumber?: string;
+  ifscCode?: string;
+  firstBookingDate?: string;
+  lastBookingDate?: string;
 }
 
 interface ParkingSpace {
@@ -245,6 +256,8 @@ const SellerVendorReport: React.FC = () => {
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [exportingBank, setExportingBank] = useState(false);
+  const [showKpis, setShowKpis] = useState(false);
 
   // ── Payout Settlement (booking-level, replaces the old period-based
   //    weekly payout flow for day-to-day use) ──
@@ -672,6 +685,95 @@ const SellerVendorReport: React.FC = () => {
     }
   };
 
+  // Handle Export Bank CSV (vendor name, account number, ifsccode, phone number, number of parking, payout amount)
+  const handleExportBankCSV = async () => {
+    setExportingBank(true);
+    try {
+      const response = await api.get('/payouts/super-admin/reports/vendors/export-bank-csv', {
+        params: {
+          search: filters.search,
+          dateFrom: filters.dateFrom,
+          dateTo: filters.dateTo,
+          status: filters.status,
+          paymentStatus: filters.paymentStatus,
+          bookingType: filters.bookingType,
+          vendorIds: selectedVendorIds.length > 0 ? selectedVendorIds.join(',') : undefined,
+        },
+        responseType: 'blob',
+      });
+
+      const timePeriodTag = filters.dateFrom && filters.dateTo
+        ? `${filters.dateFrom}_to_${filters.dateTo}`
+        : 'all-time';
+
+      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'text/csv;charset=utf-8;' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `vendor-bank-details-${timePeriodTag}-${Date.now()}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode?.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Export bank CSV failed via API, attempting client fallback:', error);
+      try {
+        const targetVendors = selectedVendorIds.length > 0
+          ? vendors.filter((v) => selectedVendorIds.includes(v.vendorId))
+          : vendors;
+
+        const formatDateStr = (d?: string) => {
+          if (!d) return '';
+          const dt = new Date(d);
+          return isNaN(dt.getTime()) ? String(d) : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        };
+
+        const headers = ['Vendor Name', 'Account Number', 'IFSC Code', 'Phone Number', 'Payout Amount', 'Time Period'];
+        const csvRows = targetVendors.map((v) => {
+          let timePeriod = 'All Time';
+          if (filters.dateFrom && filters.dateTo) {
+            timePeriod = `${formatDateStr(filters.dateFrom)} to ${formatDateStr(filters.dateTo)}`;
+          } else if (filters.dateFrom) {
+            timePeriod = `${formatDateStr(filters.dateFrom)} to Present`;
+          } else if (filters.dateTo) {
+            timePeriod = `Up to ${formatDateStr(filters.dateTo)}`;
+          } else if (v.firstBookingDate && v.lastBookingDate) {
+            timePeriod = `${formatDateStr(v.firstBookingDate)} to ${formatDateStr(v.lastBookingDate)}`;
+          } else {
+            const schedule = v.payoutScheduleDays ? `Last ${v.payoutScheduleDays} Days` : 'All Time';
+            timePeriod = `${schedule} (as of ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})`;
+          }
+
+          return [
+            `"${(v.vendorName || 'Unknown Vendor').replace(/"/g, '""')}"`,
+            `"${String(v.bankDetails?.accountNumber || v.accountNumber || '').replace(/"/g, '""')}"`,
+            `"${String(v.bankDetails?.ifscCode || v.ifscCode || '').replace(/"/g, '""')}"`,
+            `"${String(v.vendorPhone || '').replace(/"/g, '""')}"`,
+            (v.totalUnsettledBalance > 0 ? v.totalUnsettledBalance : (v.totalVendorNetEarning || 0)).toFixed(2),
+            `"${timePeriod.replace(/"/g, '""')}"`,
+          ];
+        });
+
+        const csvContent = '\uFEFF' + [headers.join(','), ...csvRows.map((r) => r.join(','))].join('\r\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        const timePeriodTag = filters.dateFrom && filters.dateTo
+          ? `${filters.dateFrom}_to_${filters.dateTo}`
+          : 'all-time';
+        link.setAttribute('download', `vendor-bank-details-${timePeriodTag}-${Date.now()}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        link.parentNode?.removeChild(link);
+        window.URL.revokeObjectURL(url);
+      } catch (fallbackErr) {
+        alert('Failed to export bank CSV');
+      }
+    } finally {
+      setExportingBank(false);
+    }
+  };
+
   // Downloads a settlement batch's Excel — same blob pattern as handleExport
   // above. Reused both right after a payout run and from the "Pending
   // Confirmation" panel for a manual re-download.
@@ -928,57 +1030,91 @@ const SellerVendorReport: React.FC = () => {
 
     return (
       <div className="space-y-2">
-        <KPIGrid cols={7}>
-          <StatsCard
-            title="Gross User Paid"
-            value={formatCurrency(grandTotals.totalCustomerPaid)}
-            subValue={`${grandTotals.paidBookingCount ?? grandTotals.bookingCount ?? 0} paid booking(s)`}
-            icon={<CircleDollarSign className="w-4 h-4" />}
-            color="emerald"
-          />
-          <StatsCard
-            title="Cancelled Bookings"
-            value={grandTotals.cancelledCount || 0}
-            subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
-            icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
-            color="red"
-          />
-          <StatsCard
-            title="Total Refunded"
-            value={formatCurrency(grandTotals.totalRefundAmount || 0)}
-            subValue="Returned back to buyers"
-            icon={<Undo2 className="w-4 h-4" />}
-            color="red"
-          />
-          <StatsCard
-            title="Platform Commission"
-            value={formatCurrency(grandTotals.totalCommission)}
-            subValue="Base commission fee"
-            icon={<ChartNoAxesCombined className="w-4 h-4" />}
-            color="blue"
-          />
-          <StatsCard
-            title="Our Revenue"
-            value={formatCurrency(grandTotals.totalPlatformEarning)}
-            subValue="Commission + fees + GST, net refunds"
-            icon={<HandCoins className="w-4 h-4" />}
-            color="blue"
-          />
-          <StatsCard
-            title="Vendor Net Earning"
-            value={formatCurrency(grandTotals.totalVendorNetEarning)}
-            subValue="Total earned (settled + unsettled)"
-            icon={<HeartHandshake className="w-4 h-4" />}
-            color="indigo"
-          />
-          <StatsCard
-            title="Unsettled Balance"
-            value={formatCurrency(grandTotals.totalUnsettledBalance)}
-            subValue="Payable now via Payout Settlement"
-            icon={<RotateCwFadingClock className="w-4 h-4" />}
-            color="amber"
-          />
-        </KPIGrid>
+        {/* Collapsible Dropdown for KPI Cards */}
+        <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => setShowKpis((prev) => !prev)}
+            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-gray-50/80 transition-colors cursor-pointer group"
+          >
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="flex items-center justify-center w-7 h-7 rounded-xl bg-purple-50 text-purple-600 group-hover:bg-purple-100 transition-colors">
+                <ChartArea className="w-4 h-4" />
+              </span>
+              <span className="text-xs sm:text-sm font-bold text-gray-800 group-hover:text-purple-700 transition-colors">
+                Financial KPI Overview
+              </span>
+              <span className="text-[11px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+                7 Metrics
+              </span>
+              {!showKpis && (
+                <span className="text-[11px] text-gray-400 font-medium hidden md:inline">
+                  Gross: {formatCurrency(grandTotals.totalCustomerPaid)} • Revenue: {formatCurrency(grandTotals.totalPlatformEarning)} • Unsettled: {formatCurrency(grandTotals.totalUnsettledBalance)}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 px-3 py-1.5 rounded-xl transition-all shrink-0">
+              <span>{showKpis ? 'Close KPIs' : 'Open KPIs'}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
+            </div>
+          </button>
+
+          {showKpis && (
+            <div className="p-4 pt-1 border-t border-gray-100 bg-gray-50/30">
+              <KPIGrid cols={7}>
+                <StatsCard
+                  title="Gross User Paid"
+                  value={formatCurrency(grandTotals.totalCustomerPaid)}
+                  subValue={`${grandTotals.paidBookingCount ?? grandTotals.bookingCount ?? 0} paid booking(s)`}
+                  icon={<CircleDollarSign className="w-4 h-4" />}
+                  color="emerald"
+                />
+                <StatsCard
+                  title="Cancelled Bookings"
+                  value={grandTotals.cancelledCount || 0}
+                  subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
+                  icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Total Refunded"
+                  value={formatCurrency(grandTotals.totalRefundAmount || 0)}
+                  subValue="Returned back to buyers"
+                  icon={<Undo2 className="w-4 h-4" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Platform Commission"
+                  value={formatCurrency(grandTotals.totalCommission)}
+                  subValue="Base commission fee"
+                  icon={<ChartNoAxesCombined className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Our Revenue"
+                  value={formatCurrency(grandTotals.totalPlatformEarning)}
+                  subValue="Commission + fees + GST, net refunds"
+                  icon={<HandCoins className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Vendor Net Earning"
+                  value={formatCurrency(grandTotals.totalVendorNetEarning)}
+                  subValue="Total earned (settled + unsettled)"
+                  icon={<HeartHandshake className="w-4 h-4" />}
+                  color="indigo"
+                />
+                <StatsCard
+                  title="Unsettled Balance"
+                  value={formatCurrency(grandTotals.totalUnsettledBalance)}
+                  subValue="Payable now via Payout Settlement"
+                  icon={<RotateCwFadingClock className="w-4 h-4" />}
+                  color="amber"
+                />
+              </KPIGrid>
+            </div>
+          )}
+        </div>
 
         {processingBatches.length > 0 && (
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
@@ -1091,6 +1227,15 @@ const SellerVendorReport: React.FC = () => {
             >
               <FaDownload className="text-xs" />
               <span>{exporting ? 'Exporting...' : 'Export'}</span>
+            </button>
+            <button
+              onClick={handleExportBankCSV}
+              disabled={exportingBank}
+              className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
+              title="Download vendor bank details CSV for payout processing"
+            >
+              <FaDownload className="text-xs" />
+              <span>{exportingBank ? 'Exporting Bank...' : 'Export Bank CSV'}</span>
             </button>
           </div>
         )}
@@ -1480,57 +1625,91 @@ const SellerVendorReport: React.FC = () => {
           <h3 className="text-lg font-semibold text-gray-900">{selectedVendor?.vendorName}</h3>
         </div>
 
-        <KPIGrid cols={7}>
-          <StatsCard
-            title="Gross User Paid"
-            value={formatCurrency(grandTotals.totalCustomerPaid)}
-            subValue={`${grandTotals.paidBookingCount ?? grandTotals.bookingCount ?? 0} paid booking(s)`}
-            icon={<CircleDollarSign className="w-4 h-4" />}
-            color="emerald"
-          />
-          <StatsCard
-            title="Cancelled Bookings"
-            value={grandTotals.cancelledCount || 0}
-            subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
-            icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
-            color="red"
-          />
-          <StatsCard
-            title="Total Refunded"
-            value={formatCurrency(grandTotals.totalRefundAmount || 0)}
-            subValue="Returned back to buyers"
-            icon={<Undo2 className="w-4 h-4" />}
-            color="red"
-          />
-          <StatsCard
-            title="Platform Commission"
-            value={formatCurrency(grandTotals.totalCommission)}
-            subValue="Base commission fee"
-            icon={<ChartNoAxesCombined className="w-4 h-4" />}
-            color="blue"
-          />
-          <StatsCard
-            title="Our Revenue"
-            value={formatCurrency(grandTotals.totalPlatformEarning)}
-            subValue="Commission + fees + GST, net refunds"
-            icon={<HandCoins className="w-4 h-4" />}
-            color="blue"
-          />
-          <StatsCard
-            title="Vendor Net Earning"
-            value={formatCurrency(grandTotals.totalVendorNetEarning)}
-            subValue="Space net earning"
-            icon={<HeartHandshake className="w-4 h-4" />}
-            color="indigo"
-          />
-          <StatsCard
-            title="Total Spaces"
-            value={grandTotals.parkingCount ?? parkingSpaces.length}
-            subValue={`for ${selectedVendor?.vendorName || 'selected vendor'}`}
-            icon={<Building className="w-4 h-4" />}
-            color="purple"
-          />
-        </KPIGrid>
+        {/* Collapsible Dropdown for KPI Cards */}
+        <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => setShowKpis((prev) => !prev)}
+            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-gray-50/80 transition-colors cursor-pointer group"
+          >
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="flex items-center justify-center w-7 h-7 rounded-xl bg-purple-50 text-purple-600 group-hover:bg-purple-100 transition-colors">
+                <ChartArea className="w-4 h-4" />
+              </span>
+              <span className="text-xs sm:text-sm font-bold text-gray-800 group-hover:text-purple-700 transition-colors">
+                Financial KPI Overview — {selectedVendor?.vendorName}
+              </span>
+              <span className="text-[11px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+                7 Metrics
+              </span>
+              {!showKpis && (
+                <span className="text-[11px] text-gray-400 font-medium hidden md:inline">
+                  Gross: {formatCurrency(grandTotals.totalCustomerPaid)} • Revenue: {formatCurrency(grandTotals.totalPlatformEarning)} • Spaces: {grandTotals.parkingCount ?? parkingSpaces.length}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 px-3 py-1.5 rounded-xl transition-all shrink-0">
+              <span>{showKpis ? 'Close KPIs' : 'Open KPIs'}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
+            </div>
+          </button>
+
+          {showKpis && (
+            <div className="p-4 pt-1 border-t border-gray-100 bg-gray-50/30">
+              <KPIGrid cols={7}>
+                <StatsCard
+                  title="Gross User Paid"
+                  value={formatCurrency(grandTotals.totalCustomerPaid)}
+                  subValue={`${grandTotals.paidBookingCount ?? grandTotals.bookingCount ?? 0} paid booking(s)`}
+                  icon={<CircleDollarSign className="w-4 h-4" />}
+                  color="emerald"
+                />
+                <StatsCard
+                  title="Cancelled Bookings"
+                  value={grandTotals.cancelledCount || 0}
+                  subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
+                  icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Total Refunded"
+                  value={formatCurrency(grandTotals.totalRefundAmount || 0)}
+                  subValue="Returned back to buyers"
+                  icon={<Undo2 className="w-4 h-4" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Platform Commission"
+                  value={formatCurrency(grandTotals.totalCommission)}
+                  subValue="Base commission fee"
+                  icon={<ChartNoAxesCombined className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Our Revenue"
+                  value={formatCurrency(grandTotals.totalPlatformEarning)}
+                  subValue="Commission + fees + GST, net refunds"
+                  icon={<HandCoins className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Vendor Net Earning"
+                  value={formatCurrency(grandTotals.totalVendorNetEarning)}
+                  subValue="Space net earning"
+                  icon={<HeartHandshake className="w-4 h-4" />}
+                  color="indigo"
+                />
+                <StatsCard
+                  title="Total Spaces"
+                  value={grandTotals.parkingCount ?? parkingSpaces.length}
+                  subValue={`for ${selectedVendor?.vendorName || 'selected vendor'}`}
+                  icon={<Building className="w-4 h-4" />}
+                  color="purple"
+                />
+              </KPIGrid>
+            </div>
+          )}
+        </div>
 
         {renderFilterToolbar("Search parking space by title, street...")}
 
@@ -1858,58 +2037,90 @@ const SellerVendorReport: React.FC = () => {
           </div>
         </div>
 
-        <div>
-          <KPIGrid cols={7}>
-            <StatsCard
-              title="Gross User Paid"
-              value={formatCurrency(grandTotals.totalCustomerPaid)}
-              subValue="Excludes unpaid / cancelled"
-              icon={<CircleDollarSign className="w-4 h-4" />}
-              color="emerald"
-            />
-            <StatsCard
-              title="Cancelled Bookings"
-              value={grandTotals.cancelledCount || 0}
-              subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
-              icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
-              color="red"
-            />
-            <StatsCard
-              title="Total Refunded"
-              value={formatCurrency(grandTotals.totalRefund ?? grandTotals.totalRefundAmount ?? 0)}
-              subValue="Returned back to buyers"
-              icon={<Undo2 className="w-4 h-4" />}
-              color="red"
-            />
-            <StatsCard
-              title="Platform Commission"
-              value={formatCurrency(grandTotals.totalCommission)}
-              subValue="Commission on completed stays"
-              icon={<ChartNoAxesCombined className="w-4 h-4" />}
-              color="blue"
-            />
-            <StatsCard
-              title="Our Revenue"
-              value={formatCurrency(grandTotals.totalPlatformEarning)}
-              subValue="Commission + fees + GST, net refunds"
-              icon={<HandCoins className="w-4 h-4" />}
-              color="blue"
-            />
-            <StatsCard
-              title="Vendor Net Earning"
-              value={formatCurrency(grandTotals.totalVendorNetEarning)}
-              subValue="Net payable to vendor"
-              icon={<HeartHandshake className="w-4 h-4" />}
-              color="indigo"
-            />
-            <StatsCard
-              title="Base Parking Price"
-              value={formatCurrency(grandTotals.totalParkingRevenue || 0)}
-              subValue="Rate × booked hours"
-              icon={<Building className="w-4 h-4" />}
-              color="amber"
-            />
-          </KPIGrid>
+        {/* Collapsible Dropdown for KPI Cards */}
+        <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => setShowKpis((prev) => !prev)}
+            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-gray-50/80 transition-colors cursor-pointer group"
+          >
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="flex items-center justify-center w-7 h-7 rounded-xl bg-purple-50 text-purple-600 group-hover:bg-purple-100 transition-colors">
+                <ChartArea className="w-4 h-4" />
+              </span>
+              <span className="text-xs sm:text-sm font-bold text-gray-800 group-hover:text-purple-700 transition-colors">
+                Financial KPI Overview — Transactions
+              </span>
+              <span className="text-[11px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+                7 Metrics
+              </span>
+              {!showKpis && (
+                <span className="text-[11px] text-gray-400 font-medium hidden md:inline">
+                  Gross: {formatCurrency(grandTotals.totalCustomerPaid)} • Revenue: {formatCurrency(grandTotals.totalPlatformEarning)} • Vendor: {formatCurrency(grandTotals.totalVendorNetEarning)}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 px-3 py-1.5 rounded-xl transition-all shrink-0">
+              <span>{showKpis ? 'Close KPIs' : 'Open KPIs'}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
+            </div>
+          </button>
+
+          {showKpis && (
+            <div className="p-4 pt-1 border-t border-gray-100 bg-gray-50/30">
+              <KPIGrid cols={7}>
+                <StatsCard
+                  title="Gross User Paid"
+                  value={formatCurrency(grandTotals.totalCustomerPaid)}
+                  subValue="Excludes unpaid / cancelled"
+                  icon={<CircleDollarSign className="w-4 h-4" />}
+                  color="emerald"
+                />
+                <StatsCard
+                  title="Cancelled Bookings"
+                  value={grandTotals.cancelledCount || 0}
+                  subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
+                  icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Total Refunded"
+                  value={formatCurrency(grandTotals.totalRefund ?? grandTotals.totalRefundAmount ?? 0)}
+                  subValue="Returned back to buyers"
+                  icon={<Undo2 className="w-4 h-4" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Platform Commission"
+                  value={formatCurrency(grandTotals.totalCommission)}
+                  subValue="Commission on completed stays"
+                  icon={<ChartNoAxesCombined className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Our Revenue"
+                  value={formatCurrency(grandTotals.totalPlatformEarning)}
+                  subValue="Commission + fees + GST, net refunds"
+                  icon={<HandCoins className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Vendor Net Earning"
+                  value={formatCurrency(grandTotals.totalVendorNetEarning)}
+                  subValue="Net payable to vendor"
+                  icon={<HeartHandshake className="w-4 h-4" />}
+                  color="indigo"
+                />
+                <StatsCard
+                  title="Base Parking Price"
+                  value={formatCurrency(grandTotals.totalParkingRevenue || 0)}
+                  subValue="Rate × booked hours"
+                  icon={<Building className="w-4 h-4" />}
+                  color="amber"
+                />
+              </KPIGrid>
+            </div>
+          )}
         </div>
 
         {renderFilterToolbar(
