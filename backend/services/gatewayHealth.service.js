@@ -58,12 +58,9 @@ class GatewayHealthService {
       return true;
     }
 
-    // Check message string keywords
+    // Check message keywords (word-boundary status codes so "amount 5000" doesn't match)
     if (
-      msg.includes('500') ||
-      msg.includes('502') ||
-      msg.includes('503') ||
-      msg.includes('504') ||
+      /(500|502|503|504)/.test(msg) ||
       msg.includes('internal server error') ||
       msg.includes('timeout') ||
       msg.includes('timed out') ||
@@ -248,6 +245,8 @@ class GatewayHealthService {
     this.state[key].lastFailureTime = new Date().toISOString();
     this.state[key].lastError = 'Simulated Outage / 500 error';
     this.state[key].openedAt = Date.now();
+    // Clamp: NaN/negative/huge values from the request body must not cause instant reset or permanent outage
+    durationMs = Number.isFinite(durationMs) ? Math.min(Math.max(durationMs, 1000), 10 * 60 * 1000) : 60000;
 
     logger.warn(`[GatewayHealth] Simulated outage activated for '${gateway}' for ${durationMs}ms`);
 

@@ -242,8 +242,7 @@ export const handleWebhook = async (req, res) => {
       return res.status(200).json({ received: true });
     }
     logger.error("Webhook processing error:", err);
-    // 🚨 Record Razorpay internal failure — may trip circuit breaker
-    gatewayHealthService.recordFailure('razorpay', err);
+    // Webhook-handler errors are our own failures, not a Razorpay outage — do not trip the breaker.
     return res.status(500).send("Webhook error");
   }
 
@@ -464,8 +463,6 @@ if (event.event === "refund.processed" || event.event === "refund.failed") {
   } catch (err) {
 
     logger.error("Webhook error:", err);
-    // 🚨 Outer Razorpay webhook handler crashed
-    gatewayHealthService.recordFailure('razorpay', err);
     res.status(500).send("Webhook error");
 
   }
@@ -760,7 +757,7 @@ export const initiatePayment = async (req, res) => {
     if (gatewayHealthService.isServerErrorOrTimeout(err)) {
       gatewayHealthService.recordFailure('razorpay', err);
     }
-    return res.status(500).json({ success: false, message: 'Failed to create order', error: err.message || err });
+    return res.status(500).json({ success: false, message: 'Failed to create order' });
   }
 };
 
@@ -1208,6 +1205,7 @@ export const initiateCashfreePayment = async (req, res) => {
       },
     });
 
+    gatewayHealthService.recordSuccess('cashfree');
     const paymentSessionId = orderData.payment_session_id;
 
     await PaymentRecord.create({
@@ -1234,18 +1232,32 @@ export const initiateCashfreePayment = async (req, res) => {
     });
   } catch (err) {
     logger.error('[initiate-cashfree-payment] error', err);
-    return res.status(500).json({ success: false, message: 'Failed to create Cashfree order', error: err.message || err });
+    if (gatewayHealthService.isServerErrorOrTimeout(err)) {
+      gatewayHealthService.recordFailure('cashfree', err);
+    }
+    return res.status(500).json({ success: false, message: 'Failed to create Cashfree order' });
   }
 };
 
 export const verifyCashfreePayment = async (req, res) => {
   try {
-    const { bookingId, orderId, extend, fine, endTime } = req.body;
+    const { bookingId, orderId, endTime } = req.body;
     const { couponId, discount, vehicleNumber } = req.body;
 
-    if (!bookingId || !orderId) {
+    if (!bookingId || !orderId || typeof orderId !== 'string' || typeof bookingId !== 'string') {
       return res.status(400).json({ success: false, message: 'bookingId and orderId are required' });
     }
+
+    // The order MUST be one we created, for THIS booking. Never trust client-supplied orderId alone,
+    // otherwise a cheap paid order could be replayed against an expensive booking.
+    const record = await PaymentRecord.findOne({ cashfreeOrderId: orderId, gateway: 'cashfree' });
+    if (!record || String(record.bookingId) !== String(bookingId)) {
+      return res.status(400).json({ success: false, message: 'Order does not belong to this booking' });
+    }
+
+    // Derive fine/extend from the server-side record, not from client flags.
+    const fine = record.type === 'fine';
+    const extend = record.type === 'extension';
 
     let payments = [];
     try {
@@ -1267,12 +1279,18 @@ export const verifyCashfreePayment = async (req, res) => {
     const paidPaise = Math.round(paidRupees * 100);
     const cfPaymentId = String(successfulPayment.cf_payment_id || successfulPayment.payment_id || orderId);
 
+    // Paid amount must cover what we asked for.
+    if (paidPaise < Number(record.amount)) {
+      logger.warn('[verify-cashfree-payment] amount mismatch', { orderId, paidPaise, expected: record.amount });
+      return res.status(400).json({ success: false, message: 'Paid amount does not match the order amount' });
+    }
+
     const booking = await Booking.findById(bookingId);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
 
-    const record = await PaymentRecord.findOne({
-      $or: [{ cashfreeOrderId: orderId }, { razorpayOrderId: orderId }],
-    });
+    if (req.user && String(booking.user) !== String(req.user._id) && !req.user.isAdmin && !req.user.isSuperAdmin) {
+      return res.status(403).json({ success: false, message: 'You are not authorized to verify this booking' });
+    }
 
     if (record && record.verifyProcessed) {
       return res.status(200).json({
@@ -1464,7 +1482,7 @@ export const verifyCashfreePayment = async (req, res) => {
     });
   } catch (err) {
     logger.error('[verify-cashfree-payment] error', err);
-    return res.status(500).json({ success: false, message: 'Cashfree payment verification failed', error: err.message || err });
+    return res.status(500).json({ success: false, message: 'Cashfree payment verification failed' });
   }
 };
 
@@ -1497,31 +1515,36 @@ export const handleCashfreeWebhook = async (req, res) => {
     const orderId = order.order_id || payload?.order_id;
     const paymentStatus = payment.payment_status || data?.payment_status;
 
-    if (paymentStatus === 'SUCCESS') {
-      const bookingId = order.order_tags?.bookingId || payload?.order_tags?.bookingId;
+    if (paymentStatus === 'SUCCESS' && typeof orderId === 'string') {
+      // Resolve everything from OUR record (never from payload tags) and validate the amount.
+      const record = await PaymentRecord.findOne({ cashfreeOrderId: orderId, gateway: 'cashfree' });
+      const paidPaise = Math.round(Number(payment.payment_amount || 0) * 100);
 
-      if (bookingId) {
-        const booking = await Booking.findById(bookingId);
-        if (booking && booking.paymentStatus !== 'paid') {
-          booking.paymentStatus = 'paid';
-          booking.paymentMethod = 'cashfree';
-          booking.status = 'accepted';
-          booking.paymentId = String(payment.cf_payment_id || orderId);
-          booking.orderId = orderId;
-          booking.cashfreeOrderId = orderId;
-          booking.cashfreePaymentId = String(payment.cf_payment_id || orderId);
-          await booking.save();
+      if (!record) {
+        logger.warn('[Cashfree Webhook] Unknown order, ignoring', { orderId });
+      } else if (paidPaise < Number(record.amount)) {
+        logger.warn('[Cashfree Webhook] Amount mismatch, ignoring', { orderId, paidPaise, expected: record.amount });
+      } else if (!record.webhookProcessed) {
+        const cfPaymentId = String(payment.cf_payment_id || orderId);
+        record.status = 'captured';
+        record.webhookProcessed = true;
+        record.cashfreePaymentId = cfPaymentId;
+        await record.save();
 
-          const record = await PaymentRecord.findOne({ cashfreeOrderId: orderId });
-          if (record) {
-            record.status = 'captured';
-            record.webhookProcessed = true;
-            record.cashfreePaymentId = String(payment.cf_payment_id || orderId);
-            await record.save();
-          }
-
-          if (global.io) {
-            global.io.emit('booking-updated', { booking });
+        // Only initial booking payments are finalised here; fine/extension need the verify flow's side effects.
+        if (record.type === 'booking') {
+          const booking = await Booking.findById(record.bookingId);
+          const dead = booking && (booking.status === 'cancelled' || booking.paymentStatus === 'refunded');
+          if (booking && !dead && booking.paymentStatus !== 'paid') {
+            booking.paymentStatus = 'paid';
+            booking.paymentMethod = 'cashfree';
+            booking.status = 'accepted';
+            booking.paymentId = cfPaymentId;
+            booking.orderId = orderId;
+            booking.cashfreeOrderId = orderId;
+            booking.cashfreePaymentId = cfPaymentId;
+            await booking.save();
+            if (global.io) global.io.emit('booking-updated', { booking });
           }
         }
       }
@@ -1530,8 +1553,7 @@ export const handleCashfreeWebhook = async (req, res) => {
     return res.status(200).json({ received: true });
   } catch (err) {
     logger.error('[Cashfree Webhook Error]:', err);
-    // 🚨 Record Cashfree failure — may trigger failback to Razorpay
-    gatewayHealthService.recordFailure('cashfree', err);
+    // Webhook-handler errors are OUR bugs/DB issues, not gateway outages — never trip the breaker here.
     return res.status(500).json({ error: 'Webhook processing failed' });
   }
 };

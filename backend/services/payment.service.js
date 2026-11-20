@@ -154,10 +154,14 @@ export const fetchCashfreeOrderPayments = async (orderId) => {
 export const verifyCashfreeWebhookSignature = ({ signature, rawBody, timestamp }) => {
   if (!signature || !rawBody || !timestamp) return false;
   try {
-    if (typeof cashfree?.PGVerifyWebhookSignature === 'function') {
-      return cashfree.PGVerifyWebhookSignature(signature, rawBody, timestamp);
+    // Replay protection: reject deliveries whose timestamp is older/newer than 5 minutes.
+    const tsMs = Number(timestamp);
+    if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > 5 * 60 * 1000) {
+      logger.warn('[Cashfree] Webhook timestamp outside tolerance window');
+      return false;
     }
-    const secret = process.env.CASHFREE_SECRET_KEY || '';
+    const secret = process.env.CASHFREE_SECRET_KEY || process.env.CASHFREE_CLIENT_SECRET || '';
+    if (!secret) return false;
     const payload = timestamp + rawBody;
     const expected = crypto.createHmac('sha256', secret).update(payload).digest('base64');
     return timingSafeMatch(expected, signature);
