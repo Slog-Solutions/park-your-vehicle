@@ -54,6 +54,8 @@ export interface DataTableProps<T> {
   // Label shown in the first cell of the footer row (only used when that
   // column itself has no footerCell content), e.g. "Totals (this page)".
   footerLabel?: string;
+  // When true, omits outer border, shadow, and rounded corners so DataTable can be embedded seamlessly into a parent card
+  borderless?: boolean;
 }
 
 export default function DataTable<T extends Record<string, any>>({
@@ -76,6 +78,7 @@ export default function DataTable<T extends Record<string, any>>({
   idAccessor = (item) => item._id || item.id,
   footerCell,
   footerLabel = "Totals (this page)",
+  borderless = false,
 }: DataTableProps<T>) {
   const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
@@ -124,7 +127,7 @@ export default function DataTable<T extends Record<string, any>>({
     data.every((item) => selectedIds.includes(idAccessor(item)));
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden flex flex-col">
+    <div className={`bg-white dark:bg-slate-900 flex flex-col ${borderless ? '' : 'border border-gray-200 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden'}`}>
       {/* Optional Table Toolbar (Column Picker) */}
       <div className="px-4 py-2 bg-gray-50/60 dark:bg-slate-800/60 border-b border-gray-200/80 dark:border-slate-800 flex items-center justify-between text-xs text-gray-500 dark:text-slate-400">
         <div>
