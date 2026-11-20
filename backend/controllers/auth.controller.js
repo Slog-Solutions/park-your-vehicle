@@ -332,25 +332,13 @@ export const changeOperatorPassword = async (req, res) => {
 
 export const getMe = async (req, res) => {
   try {
+    if (res?.set) res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     if (req.operator) {
       // Operators never receive the seller's document.
       return res.json({ user: toOperatorSelfDTO(req.operator, req.operatorSeller) });
     }
-    // High-performance: req.user is already fetched and verified in the protect middleware
-    if (req.user) {
-      if (req.user.disabledUntil && new Date() > new Date(req.user.disabledUntil)) {
-        User.findByIdAndUpdate(req.user._id, {
-          isActive: true,
-          disabledUntil: null,
-          disabledAt: null,
-          disableReason: null,
-        }).catch(() => {});
-        req.user.isActive = true;
-      }
-      return res.json(req.user);
-    }
-    const user = await userService.getMe({ userId: req.user?._id });
-    res.json(user);
+    const user = await userService.getMe({ userId: req.user?._id || req.user?.id });
+    return res.json(user);
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });

@@ -181,7 +181,7 @@ chargesApplied: { type: Boolean, default: false },
     // before this enum existed / a since-removed code path) — any .save()
     // on those bookings was failing Mongoose validation, e.g. invoice
     // regeneration at routes/payment.js's invoice endpoint.
-    enum:['razorpay','cash','fastag'],
+    enum:['razorpay','cashfree','cash','fastag'],
     default:null
   },
   bookingType:{
@@ -221,6 +221,16 @@ chargesApplied: { type: Boolean, default: false },
   },
   razorpayTransactionId: {
     type: String, // Razorpay acquirer_data.rrn or acquirer_data.transaction_id
+    default: null,
+    index: true,
+  },
+  cashfreeOrderId: {
+    type: String,
+    default: null,
+    index: true,
+  },
+  cashfreePaymentId: {
+    type: String,
     default: null,
     index: true,
   },

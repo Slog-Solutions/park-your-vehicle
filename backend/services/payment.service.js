@@ -1,6 +1,7 @@
 // backend/services/payment.service.js
 import crypto from 'crypto';
 import razorpay from '../config/razorpay.js';
+import cashfree from '../config/cashfree.js';
 import { getAvailability } from './availabilityService.js';
 import { logger } from '../utils/logger.js';
 import { LATE_PAYMENT_REFUND_MESSAGE, refundExpiredCapture } from './refund.service.js';
@@ -105,6 +106,80 @@ export const verifyWebhookSignature = ({ rawBody, signature, secret }) => {
   return timingSafeMatch(generatedSignature, signature);
 };
 
+/**
+ * Creates a Cashfree order.
+ */
+export const createCashfreeOrder = async ({
+  orderId,
+  amountRupees,
+  currency = 'INR',
+  customer,
+  returnUrl,
+  notifyUrl,
+  notes = {},
+}) => {
+  const request = {
+    order_id: orderId,
+    order_amount: Number(Number(amountRupees).toFixed(2)),
+    order_currency: currency,
+    customer_details: {
+      customer_id: String(customer?.id || customer?._id || `cust_${Date.now()}`),
+      customer_email: customer?.email || 'customer@example.com',
+      customer_phone: customer?.phone || '9999999999',
+      customer_name: customer?.name || 'Valued Customer',
+    },
+    order_meta: {
+      return_url: returnUrl,
+      notify_url: notifyUrl,
+    },
+    order_note: notes?.note || `Parking booking ${notes?.bookingId || orderId}`,
+    order_tags: notes,
+  };
+
+  const response = await cashfree.PGCreateOrder(request);
+  return response?.data || response;
+};
+
+/**
+ * Fetches payments for a Cashfree order to verify payment status.
+ */
+export const fetchCashfreeOrderPayments = async (orderId) => {
+  const response = await cashfree.PGOrderFetchPayments(orderId);
+  return response?.data || response;
+};
+
+/**
+ * Verifies Cashfree webhook signature using constant-time comparison or SDK.
+ */
+export const verifyCashfreeWebhookSignature = ({ signature, rawBody, timestamp }) => {
+  if (!signature || !rawBody || !timestamp) return false;
+  try {
+    if (typeof cashfree?.PGVerifyWebhookSignature === 'function') {
+      return cashfree.PGVerifyWebhookSignature(signature, rawBody, timestamp);
+    }
+    const secret = process.env.CASHFREE_SECRET_KEY || '';
+    const payload = timestamp + rawBody;
+    const expected = crypto.createHmac('sha256', secret).update(payload).digest('base64');
+    return timingSafeMatch(expected, signature);
+  } catch (err) {
+    logger.warn('[Cashfree] Webhook signature verification failed:', err.message);
+    return false;
+  }
+};
+
+/**
+ * Creates a Cashfree refund.
+ */
+export const createCashfreeRefund = async ({ orderId, refundAmount, refundId, refundNote = 'Cancellation' }) => {
+  const request = {
+    refund_amount: Number(Number(refundAmount).toFixed(2)),
+    refund_id: refundId,
+    refund_note: refundNote,
+  };
+  const response = await cashfree.PGOrderCreateRefund(orderId, request);
+  return response?.data || response;
+};
+
 export default {
   LATE_PAYMENT_REFUND_MESSAGE,
   getActiveSlotAvailability,
@@ -115,4 +190,8 @@ export default {
   createRazorpayOrder,
   verifyPaymentSignature,
   verifyWebhookSignature,
+  createCashfreeOrder,
+  fetchCashfreeOrderPayments,
+  verifyCashfreeWebhookSignature,
+  createCashfreeRefund,
 };

@@ -30,6 +30,7 @@ import BookingChatModal from "../../bookingchat/components/BookingChatModal";
 import { fetchBookingChatUnreadSummary } from "../../bookingchat/services/api";
 import { getBookingChatSocket, onBookingChatUnread } from "../../bookingchat/services/socket";
 import { useTranslation } from "react-i18next";
+import { openCashfreeCheckout } from "../../utils/cashfree";
 
 type Refund = {
   percent?: number;
@@ -737,6 +738,80 @@ const MyBookings: React.FC = () => {
     } catch (err) {
       console.error("handlePayViaRazorpay error:", err);
       alert("Failed to initiate payment");
+    }
+  };
+
+  // ── Cashfree SDK flow ──
+  const handlePayViaCashfree = async (bookingId: string, amountInRupees: number) => {
+    closePayMethodModal();
+    try {
+      const amountInPaise = Math.round(Number(amountInRupees) * 100);
+      const token = localStorage.getItem("token");
+
+      const { data: initData } = await axios.post(
+        `${API_BASE}/api/payment/cashfree-initiate`,
+        { bookingId, amount: amountInPaise, isPaise: true },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      if (!initData.success || !initData.paymentSessionId) {
+        throw new Error(initData.message || "Failed to initiate Cashfree payment");
+      }
+
+      await openCashfreeCheckout(initData.paymentSessionId);
+
+      // Verify payment with backend once modal finishes
+      try {
+        const { data: verifyResp } = await axios.post(
+          `${API_BASE}/api/payment/cashfree-verify`,
+          {
+            bookingId,
+            orderId: initData.orderId,
+            extend: false,
+          },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+
+        if (verifyResp?.success) {
+          alert("Payment successful via Cashfree!");
+          closePayMethodModal();
+          const updatedBooking = verifyResp?.booking;
+          setBookings((prev) =>
+            prev.map((b) =>
+              b._id === bookingId
+                ? updatedBooking
+                  ? {
+                      ...b,
+                      ...updatedBooking,
+                      parkingSpace:
+                        typeof updatedBooking.parkingSpace === "object" && updatedBooking.parkingSpace
+                          ? updatedBooking.parkingSpace
+                          : b.parkingSpace,
+                      user:
+                        typeof updatedBooking.user === "object" && updatedBooking.user
+                          ? updatedBooking.user
+                          : b.user,
+                      paymentStatus: "paid",
+                      status: updatedBooking.status || "accepted",
+                    }
+                  : { ...b, paymentStatus: "paid", status: "accepted" }
+                : b
+            )
+          );
+          fetchBookings();
+
+          const otpObj = verifyResp?.otp;
+          if (otpObj?.otp) {
+            setGeneratedOtps((prev) => ({ ...prev, [bookingId]: { otp: otpObj.otp, expiresAt: otpObj.expiresAt } }));
+          }
+        }
+      } catch (verifyErr) {
+        console.warn("Cashfree verification sync error (webhook will confirm):", verifyErr);
+        fetchBookings();
+      }
+    } catch (err: any) {
+      console.error("handlePayViaCashfree error:", err);
+      alert(err?.response?.data?.message || err.message || "Failed to start Cashfree payment");
     }
   };
 
@@ -1971,7 +2046,24 @@ const MyBookings: React.FC = () => {
                 <span className="text-[#6366F1] text-lg">›</span>
               </button>
 
-              {/* Option 2: QR Code */}
+              {/* Option 2: UPI / Card via Cashfree */}
+              <button
+                type="button"
+                onClick={() => handlePayViaCashfree(payMethodModal.booking!._id, payMethodModal.booking!.totalPrice || 0)}
+                className="flex w-full items-center gap-4 rounded-2xl border-2 border-[#E0F2FE] bg-[#F0F9FF] px-5 py-4 text-left transition-all hover:border-[#0284C7]/40 hover:bg-[#E0F2FE] active:scale-[0.98]"
+              >
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white shadow-lg"
+                  style={{ background: 'linear-gradient(135deg, #0284C7, #2563EB)' }}>
+                  <MdPayment className="text-xl" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[14px] font-extrabold text-[#1C1C2E]">{t('bookings.payViaCashfree', 'Cashfree Payments')}</p>
+                  <p className="text-[11px] text-[#9CA3AF] mt-0.5">{t('bookings.paySecurelyCashfree', 'Pay securely via Cashfree Gateway')}</p>
+                </div>
+                <span className="text-[#0284C7] text-lg">›</span>
+              </button>
+
+              {/* Option 3: QR Code */}
               <button
                 type="button"
                 onClick={() => handlePayViaQr(payMethodModal.booking!)}

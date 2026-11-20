@@ -274,14 +274,18 @@ describe('auth.service.js', () => {
     });
 
     it('login rejects deleted accounts and bad passwords; restores expired disable and returns JWT', async () => {
-      vi.spyOn(User, 'findOne').mockResolvedValue({ isDeletedAccount: true });
+      vi.spyOn(User, 'findOne').mockReturnValue({
+        select: vi.fn().mockResolvedValue({ isDeletedAccount: true }),
+      });
       await expect(login({ email: 'del@test.com', password: 'pw' })).rejects.toMatchObject({
         status: 403,
       });
 
-      vi.spyOn(User, 'findOne').mockResolvedValue({
-        isDeletedAccount: false,
-        comparePassword: vi.fn().mockResolvedValue(false),
+      vi.spyOn(User, 'findOne').mockReturnValue({
+        select: vi.fn().mockResolvedValue({
+          isDeletedAccount: false,
+          comparePassword: vi.fn().mockResolvedValue(false),
+        }),
       });
       await expect(login({ email: 'a@b.com', password: 'wrong' })).rejects.toMatchObject({
         status: 401,
@@ -299,7 +303,9 @@ describe('auth.service.js', () => {
         checkAndRestoreStatus: vi.fn().mockReturnValue(true),
         save: vi.fn().mockResolvedValue(true),
       };
-      vi.spyOn(User, 'findOne').mockResolvedValue(activeUser);
+      vi.spyOn(User, 'findOne').mockReturnValue({
+        select: vi.fn().mockResolvedValue(activeUser),
+      });
 
       const res = await login({ email: 'alice@test.com', password: 'Password1!' });
       expect(activeUser.save).toHaveBeenCalled();

@@ -5,7 +5,7 @@ import { useRole } from "../context/RoleContext";
 import { toast } from "react-toastify";
 
 export default function RoleSelectionOverlay({ user }: { user: any }) {
-  const { setUser } = useAuth();
+  const { setUser, refreshUser } = useAuth();
   const { setRole } = useRole();
   const [selected, setSelected] = useState<"buyer" | "seller" | null>(null);
   const [loading, setLoading] = useState(false);
@@ -25,12 +25,20 @@ export default function RoleSelectionOverlay({ user }: { user: any }) {
         if (setUser) {
           setUser({ ...user, role: selected });
         }
+        await refreshUser?.();
       } else {
         toast.error(res.message || "Failed to set role.");
       }
     } catch (err: any) {
       console.error(err);
-      toast.error(err.response?.data?.message || "Something went wrong.");
+      const msg = err.response?.data?.message || err.message || "Something went wrong.";
+      if (typeof msg === 'string' && msg.toLowerCase().includes("already been permanently set")) {
+        // Backend already has role set — force refresh user state so overlay dismisses
+        toast.info("Role has already been set.");
+        await refreshUser?.();
+      } else {
+        toast.error(msg);
+      }
     } finally {
       setLoading(false);
     }

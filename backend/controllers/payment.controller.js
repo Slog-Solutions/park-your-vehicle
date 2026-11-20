@@ -37,6 +37,10 @@ import {
   createRazorpayOrder,
   verifyPaymentSignature,
   verifyWebhookSignature,
+  createCashfreeOrder,
+  fetchCashfreeOrderPayments,
+  verifyCashfreeWebhookSignature,
+  createCashfreeRefund,
 } from '../services/payment.service.js';
 import {
   LATE_PAYMENT_REFUND_MESSAGE,
@@ -44,6 +48,7 @@ import {
 } from '../services/refund.service.js';
 import { PAYMENT_WINDOW_MS } from '../config/timings.js';
 import { logger } from '../utils/logger.js';
+import { gatewayHealthService } from '../services/gatewayHealth.service.js';
 
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID;
 
@@ -94,8 +99,12 @@ export const handleWebhook = async (req, res) => {
 
     if (!isValid) {
       logger.info("Invalid webhook signature");
+      // Invalid sig = likely a spoofed / stale delivery — don't penalise Razorpay health
       return res.status(400).send("Invalid signature");
     }
+
+    // ✅ Razorpay delivered a valid webhook → it is reachable and healthy
+    gatewayHealthService.recordSuccess('razorpay');
 
     const event = JSON.parse(req.body.toString());
     
@@ -233,6 +242,8 @@ export const handleWebhook = async (req, res) => {
       return res.status(200).json({ received: true });
     }
     logger.error("Webhook processing error:", err);
+    // 🚨 Record Razorpay internal failure — may trip circuit breaker
+    gatewayHealthService.recordFailure('razorpay', err);
     return res.status(500).send("Webhook error");
   }
 
@@ -453,7 +464,8 @@ if (event.event === "refund.processed" || event.event === "refund.failed") {
   } catch (err) {
 
     logger.error("Webhook error:", err);
-
+    // 🚨 Outer Razorpay webhook handler crashed
+    gatewayHealthService.recordFailure('razorpay', err);
     res.status(500).send("Webhook error");
 
   }
@@ -610,6 +622,19 @@ export const initiatePayment = async (req, res) => {
 
     if (!bookingId) return res.status(400).json({ success: false, message: 'bookingId required' });
 
+    // ─── Gateway failover check ───────────────────────────────────────────────
+    // If Razorpay is degraded/DOWN, redirect the client to use Cashfree instead.
+    const preferredGateway = gatewayHealthService.getPreferredGateway('razorpay');
+    if (preferredGateway !== 'razorpay') {
+      logger.warn(`[initiatePayment] Razorpay is ${gatewayHealthService.getStatus('razorpay')?.status} – redirecting client to Cashfree`);
+      return res.status(200).json({
+        success: true,
+        gatewayRedirect: 'cashfree',
+        message: 'Razorpay is temporarily unavailable. Please complete payment via Cashfree.',
+      });
+    }
+    // ─────────────────────────────────────────────────────────────────────────
+
     const booking = await Booking.findById(bookingId);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
 
@@ -726,6 +751,10 @@ export const initiatePayment = async (req, res) => {
     });
   } catch (err) {
     logger.error('[initiate-payment] error', err);
+    // 🚨 If Razorpay API itself is throwing 500/timeout, record the failure
+    if (gatewayHealthService.isServerErrorOrTimeout(err)) {
+      gatewayHealthService.recordFailure('razorpay', err);
+    }
     return res.status(500).json({ success: false, message: 'Failed to create order', error: err.message || err });
   }
 };
@@ -1053,6 +1082,448 @@ await sendNotificationToUser(
   } catch (err) {
     logger.error('[verify-payment] error', err);
     return res.status(500).json({ success: false, message: 'Payment verification failed', error: err.message || err });
+  }
+};
+
+/**
+ * ── CASHFREE PG INTEGRATION ──────────────────────────────────────────────
+ */
+
+export const initiateCashfreePayment = async (req, res) => {
+  try {
+    const { bookingId, amount, isPaise, extend, fine } = req.body;
+
+    if (!bookingId) return res.status(400).json({ success: false, message: 'bookingId required' });
+
+    // ─── Reverse failover check ───────────────────────────────────────────────
+    // If this request comes in while Razorpay has recovered, let the client know
+    // so it can switch back to Razorpay for a smoother experience.
+    const preferredGateway = gatewayHealthService.getPreferredGateway('razorpay');
+    if (preferredGateway === 'razorpay') {
+      const rzpStatus = gatewayHealthService.getStatus('razorpay');
+      if (rzpStatus?.status === 'HEALTHY') {
+        logger.info(`[initiateCashfreePayment] Razorpay has recovered – advising client to switch back`);
+        return res.status(200).json({
+          success: true,
+          gatewayRedirect: 'razorpay',
+          message: 'Razorpay is now available. Please complete payment via Razorpay.',
+        });
+      }
+    }
+    // ─────────────────────────────────────────────────────────────────────────
+
+    const booking = await Booking.findById(bookingId);
+    if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
+
+    // Enforce booking ownership: only booking owner or admin can initiate payment
+    if (req.user && String(booking.user) !== String(req.user._id) && !req.user.isAdmin && !req.user.isSuperAdmin) {
+      return res.status(403).json({ success: false, message: 'You are not authorized to pay for this booking' });
+    }
+
+    // Authoritative server-side price computation
+    let calculatedPaise;
+    if (fine) {
+      const fineRupees = (booking.lateFee && booking.lateFee > 0) ? booking.lateFee : (amount ? Number(amount) : 100);
+      calculatedPaise = Math.round(fineRupees * 100);
+    } else if (extend) {
+      const hourlyRupees = booking.pricePerHour || 50;
+      calculatedPaise = Math.round(hourlyRupees * 100);
+    } else {
+      const serverTotal = (booking.financialBreakdown && booking.financialBreakdown.customerPaid !== undefined)
+        ? booking.financialBreakdown.customerPaid
+        : booking.totalPrice;
+      calculatedPaise = Math.round(Number(serverTotal || 0) * 100);
+    }
+
+    const amountPaise = calculatedPaise > 0 ? calculatedPaise : normalizeToPaise(amount, { isPaise });
+    if (!amountPaise || !Number.isInteger(amountPaise) || amountPaise <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid server-computed booking amount' });
+    }
+
+    const amountRupees = Number((amountPaise / 100).toFixed(2));
+    const type = fine ? 'fine' : (extend ? 'extension' : 'booking');
+    const idempotencyKey = `cf_${bookingId}_${amountPaise}_${type}`;
+    const existingRecord = await PaymentRecord.findOne({ idempotencyKey, status: 'created' });
+
+    if (existingRecord && existingRecord.metadata?.paymentSessionId) {
+      return res.status(200).json({
+        success: true,
+        orderId: existingRecord.cashfreeOrderId,
+        paymentSessionId: existingRecord.metadata.paymentSessionId,
+        amount: existingRecord.amount / 100,
+        currency: existingRecord.currency || 'INR',
+        bookingId,
+      });
+    }
+
+    const parking = await ParkingSpace.findById(booking.parkingSpace);
+    if (!parking) {
+      return res.status(404).json({ success: false, message: 'Parking not found' });
+    }
+
+    const avail = await getAvailability(parking, {
+      vehicleType: booking.vehicleType,
+      start: booking.startTime,
+      end: booking.endTime,
+      excludeBookingId: booking._id,
+    });
+
+    const physicalFree = avail ? (avail.capacity - avail.occupied) : 0;
+    if (!avail || (avail.availableForWalkIn <= 0 && physicalFree <= 0)) {
+      return res.status(400).json({ success: false, message: 'No slots available' });
+    }
+
+    const shortBooking = String(bookingId).slice(-6);
+    const shortTs = Date.now().toString().slice(-6);
+    const orderId = `cf_${shortBooking}_${shortTs}`;
+
+    const customerUser = req.user || {};
+    const frontendBase = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const backendBase = process.env.BACKEND_URL || 'http://localhost:5000';
+
+    const orderData = await createCashfreeOrder({
+      orderId,
+      amountRupees,
+      currency: 'INR',
+      customer: {
+        id: String(customerUser._id || booking.user || `cust_${shortBooking}`),
+        email: customerUser.email || 'customer@example.com',
+        phone: customerUser.phone || customerUser.mobile || booking.contactNumber || '9999999999',
+        name: customerUser.name || 'Valued Customer',
+      },
+      returnUrl: `${frontendBase}/bookings?cf_order_id=${orderId}`,
+      notifyUrl: `${backendBase}/api/payment/cashfree-webhook`,
+      notes: {
+        bookingId: String(bookingId),
+        type,
+      },
+    });
+
+    const paymentSessionId = orderData.payment_session_id;
+
+    await PaymentRecord.create({
+      bookingId,
+      gateway: 'cashfree',
+      cashfreeOrderId: orderId,
+      amount: amountPaise,
+      currency: 'INR',
+      type,
+      idempotencyKey,
+      metadata: {
+        paymentSessionId,
+        cfOrderId: orderData.cf_order_id,
+      },
+    });
+
+    return res.status(200).json({
+      success: true,
+      orderId,
+      paymentSessionId,
+      amount: amountRupees,
+      currency: 'INR',
+      bookingId,
+    });
+  } catch (err) {
+    logger.error('[initiate-cashfree-payment] error', err);
+    return res.status(500).json({ success: false, message: 'Failed to create Cashfree order', error: err.message || err });
+  }
+};
+
+export const verifyCashfreePayment = async (req, res) => {
+  try {
+    const { bookingId, orderId, extend, fine, endTime } = req.body;
+    const { couponId, discount, vehicleNumber } = req.body;
+
+    if (!bookingId || !orderId) {
+      return res.status(400).json({ success: false, message: 'bookingId and orderId are required' });
+    }
+
+    let payments = [];
+    try {
+      payments = await fetchCashfreeOrderPayments(orderId);
+    } catch (fetchErr) {
+      logger.error('[verify-cashfree-payment] fetch payments failed:', fetchErr.message || fetchErr);
+      return res.status(400).json({ success: false, message: 'Failed to fetch Cashfree payments for order' });
+    }
+
+    const paymentList = Array.isArray(payments) ? payments : (payments?.data || []);
+    const successfulPayment = paymentList.find((p) => (p.payment_status || p.status) === 'SUCCESS');
+
+    if (!successfulPayment) {
+      logger.warn('[verify-cashfree-payment] No SUCCESS payment found for order:', orderId, paymentList);
+      return res.status(400).json({ success: false, message: 'Payment not successful on Cashfree' });
+    }
+
+    const paidRupees = Number(successfulPayment.payment_amount || successfulPayment.amount || 0);
+    const paidPaise = Math.round(paidRupees * 100);
+    const cfPaymentId = String(successfulPayment.cf_payment_id || successfulPayment.payment_id || orderId);
+
+    const booking = await Booking.findById(bookingId);
+    if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
+
+    const record = await PaymentRecord.findOne({
+      $or: [{ cashfreeOrderId: orderId }, { razorpayOrderId: orderId }],
+    });
+
+    if (record && record.verifyProcessed) {
+      return res.status(200).json({
+        success: true,
+        message: 'Payment already verified',
+        booking,
+      });
+    }
+
+    const isPayOutWalkIn = booking.bookingType === "walkin" && booking.paymentMode === "pay_out";
+    const actualEndTime = isPayOutWalkIn ? (endTime ? new Date(endTime) : new Date()) : null;
+
+    if (actualEndTime && (isNaN(actualEndTime) || actualEndTime.getTime() <= new Date(booking.startTime).getTime())) {
+      return res.status(400).json({ success: false, message: 'endTime must be after startTime' });
+    }
+
+    const isInitialPayment =
+      !(fine === true || fine === 'true' || fine === 1) &&
+      !(extend === true || extend === 'true' || extend === 1);
+
+    if (isInitialPayment && (booking.status === 'cancelled' || booking.paymentStatus === 'refunded')) {
+      return res.status(200).json({
+        success: false,
+        refunded: true,
+        message: LATE_PAYMENT_REFUND_MESSAGE,
+        booking,
+      });
+    }
+
+    const lockKey = `lock:parking:${booking.parkingSpace}:${booking.vehicleType || 'all'}`;
+
+    await withLock(lockKey, 10000, async () => {
+      const lockedBooking = await Booking.findById(bookingId);
+      if (lockedBooking.paymentStatus === 'paid') return;
+
+      if (!lockedBooking.financialBreakdown || lockedBooking.financialBreakdown.vendorNetEarning === undefined) {
+        try {
+          await recalculateBookingCharges(lockedBooking, lockedBooking.endTime);
+        } catch (e) {
+          logger.warn('[verifyCashfreePayment] failed to calc financialBreakdown snapshot', e.message);
+        }
+      }
+
+      lockedBooking.set({
+        totalPrice: paidRupees > 0 ? paidRupees : lockedBooking.totalPrice,
+        paymentStatus: 'paid',
+        paymentMethod: 'cashfree',
+        paymentId: cfPaymentId,
+        orderId: orderId,
+        cashfreeOrderId: orderId,
+        cashfreePaymentId: cfPaymentId,
+      });
+      await lockedBooking.save();
+
+      booking.set(lockedBooking.toObject());
+      booking.isNew = false;
+    });
+
+    if (record) {
+      record.verifyProcessed = true;
+      record.status = 'captured';
+      record.cashfreePaymentId = cfPaymentId;
+      await record.save();
+    }
+
+    let generatedOtp = null;
+    if (booking.bookingType === "walkin") {
+      if (booking.paymentMode === "pay_out") {
+        booking.status = "completed";
+        booking.completedAt = new Date();
+        booking.endTime = actualEndTime;
+        booking.sessionEndAt = actualEndTime;
+        booking.startedAt = booking.startedAt || booking.startTime;
+      } else {
+        booking.status = "active";
+        booking.startedAt = new Date();
+        if (!booking.secondOtp) {
+          booking.secondOtp = generateSecureOtp(6);
+        }
+        await sendBulkSms(booking.contactNumber, booking.secondOtp);
+      }
+    } else {
+      booking.status = "accepted";
+    }
+
+    if (extend === true || extend === 'true' || extend === 1) {
+      const currentEndTs = booking.endTime ? new Date(booking.endTime).getTime() : Date.now();
+      const baseTs = isNaN(currentEndTs) ? Date.now() : currentEndTs;
+      booking.endTime = new Date(baseTs + 60 * 60 * 1000);
+    }
+
+    if (fine === true || fine === 'true' || fine === 1) {
+      booking.overdueFinePaid = true;
+      booking.status = 'active';
+      if (!booking.secondOtp) {
+        generatedOtp = generateSecureOtp(6);
+        booking.secondOtp = generatedOtp;
+        booking.secondOtpExpires = null;
+      } else {
+        generatedOtp = booking.secondOtp;
+      }
+    }
+
+    let coupon = null;
+    if (couponId) {
+      coupon = await Coupon.findById(couponId);
+      if (coupon && !coupon.isUsedByVehicle(booking.vehicleNumber) && coupon.isValidNow()) {
+        booking.coupon = {
+          code: coupon.code,
+          discountAmount: discount,
+          couponId: coupon._id,
+          vehicleNumber: booking.vehicleNumber,
+        };
+      }
+    }
+
+    await booking.save();
+
+    const populated = await Booking.findById(booking._id)
+      .populate("parkingSpace")
+      .populate("user", "name email phone");
+
+    if (!booking.invoiceGenerated) {
+      booking.invoiceNumber = `INV-${Date.now().toString().slice(-5)}-${String(booking._id).slice(-3).toUpperCase()}`;
+      await booking.save();
+
+      setImmediate(async () => {
+        try {
+          const freshBooking = await Booking.findById(booking._id)
+            .populate("parkingSpace")
+            .populate("user", "name email phone");
+
+          const invoiceUrl = await generateInvoicePdf(freshBooking.toObject());
+          freshBooking.invoiceUrl = invoiceUrl;
+          freshBooking.invoiceGenerated = true;
+          await freshBooking.save();
+
+          await sendInvoiceEmail({
+            email: freshBooking?.user?.email,
+            name: freshBooking?.user?.name,
+            booking: freshBooking,
+            invoiceUrl,
+          });
+        } catch (invErr) {
+          logger.error("[verify-cashfree-payment] async invoice generation failed:", invErr);
+        }
+      });
+    }
+
+    if (coupon && req.user?._id) {
+      await markCouponUsed(req.user._id, coupon._id, booking.vehicleNumber);
+    }
+
+    if (booking.paymentStatus === 'paid') {
+      scheduleBookingEndReminders(booking);
+    }
+
+    await sendNotificationToUser(
+      booking,
+      "Payment Successful",
+      "Your slot is confirmed via Cashfree. You can check-in at scheduled time."
+    );
+
+    try {
+      if (global.io) {
+        global.io.emit('booking-updated', { booking: populated });
+        if (booking.user) global.io.to(booking.user.toString()).emit('booking-updated', { booking: populated });
+        if (isPayOutWalkIn) {
+          const slotInfo = await getActiveSlotAvailability(booking.parkingSpace, booking.vehicleType);
+          if (slotInfo) {
+            global.io.emit("parking-updated", {
+              parkingId: slotInfo.parking._id.toString(),
+              availableSpots: slotInfo.availableSpots,
+            });
+          }
+        }
+      }
+    } catch (emitErr) {
+      logger.warn('[verify-cashfree-payment] socket emit error', emitErr);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Payment verified and booking updated',
+      booking: populated,
+      paidAmount: paidRupees,
+      newTotal: booking.totalPrice,
+      otp: generatedOtp ? { otp: generatedOtp, expiresAt: booking.secondOtpExpires } : null,
+    });
+  } catch (err) {
+    logger.error('[verify-cashfree-payment] error', err);
+    return res.status(500).json({ success: false, message: 'Cashfree payment verification failed', error: err.message || err });
+  }
+};
+
+export const handleCashfreeWebhook = async (req, res) => {
+  try {
+    const signature = req.headers['x-webhook-signature'];
+    const timestamp = req.headers['x-webhook-timestamp'];
+    const rawBody = req.body.toString();
+
+    const isValid = verifyCashfreeWebhookSignature({
+      signature,
+      rawBody,
+      timestamp,
+    });
+
+    if (!isValid) {
+      logger.warn('[Cashfree Webhook] Invalid signature');
+      // Invalid sig = spoofed/stale — don't penalise Cashfree health
+      return res.status(400).send('Invalid webhook signature');
+    }
+
+    // ✅ Cashfree delivered a valid webhook → healthy
+    gatewayHealthService.recordSuccess('cashfree');
+
+    const payload = JSON.parse(rawBody);
+    const data = payload?.data || {};
+    const order = data?.order || {};
+    const payment = data?.payment || {};
+
+    const orderId = order.order_id || payload?.order_id;
+    const paymentStatus = payment.payment_status || data?.payment_status;
+
+    if (paymentStatus === 'SUCCESS') {
+      const bookingId = order.order_tags?.bookingId || payload?.order_tags?.bookingId;
+
+      if (bookingId) {
+        const booking = await Booking.findById(bookingId);
+        if (booking && booking.paymentStatus !== 'paid') {
+          booking.paymentStatus = 'paid';
+          booking.paymentMethod = 'cashfree';
+          booking.status = 'accepted';
+          booking.paymentId = String(payment.cf_payment_id || orderId);
+          booking.orderId = orderId;
+          booking.cashfreeOrderId = orderId;
+          booking.cashfreePaymentId = String(payment.cf_payment_id || orderId);
+          await booking.save();
+
+          const record = await PaymentRecord.findOne({ cashfreeOrderId: orderId });
+          if (record) {
+            record.status = 'captured';
+            record.webhookProcessed = true;
+            record.cashfreePaymentId = String(payment.cf_payment_id || orderId);
+            await record.save();
+          }
+
+          if (global.io) {
+            global.io.emit('booking-updated', { booking });
+          }
+        }
+      }
+    }
+
+    return res.status(200).json({ received: true });
+  } catch (err) {
+    logger.error('[Cashfree Webhook Error]:', err);
+    // 🚨 Record Cashfree failure — may trigger failback to Razorpay
+    gatewayHealthService.recordFailure('cashfree', err);
+    return res.status(500).json({ error: 'Webhook processing failed' });
   }
 };
 

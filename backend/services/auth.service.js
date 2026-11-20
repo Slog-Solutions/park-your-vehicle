@@ -7,6 +7,7 @@ import bcrypt from 'bcrypt';
 import { toOperatorSelfDTO } from '../utils/operatorDto.js';
 import User from '../models/User.js';
 import { getRedisClient } from '../config/redis.js';
+import { invalidateUserSession } from '../middlewares/auth.js';
 import { sendVerificationEmail, sendPasswordResetEmail } from '../utils/email.js';
 import admin from 'firebase-admin';
 import jwkToPem from 'jwk-to-pem';
@@ -582,6 +583,19 @@ export const selectRole = async ({ userId, role }) => {
   }
 
   if (user.role && user.role !== 'none') {
+    if (user.role === role) {
+      await invalidateUserSession(userId);
+      return {
+        success: true,
+        message: 'Role already set.',
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+        },
+      };
+    }
     const error = new Error('Role has already been permanently set.');
     error.status = 400;
     error.success = false;
@@ -590,6 +604,7 @@ export const selectRole = async ({ userId, role }) => {
 
   user.role = role;
   await user.save();
+  await invalidateUserSession(userId);
 
   return {
     success: true,

@@ -5,6 +5,7 @@ import Booking from '../models/Booking.js';
 import DeletedUser from '../models/deletedUser.js';
 import { uploadBuffer } from '../utils/uploadToCloudinary.js';
 import { sendAgreementMail } from '../config/mail.config.js';
+import { invalidateUserSession } from '../middlewares/auth.js';
 
 /**
  * Toggle boolean online status for logged-in user
@@ -30,7 +31,12 @@ export const setOnlineStatus = async ({ user, online }) => {
  */
 export const getMe = async ({ userId }) => {
   const user = await User.findById(userId).select('-password');
-  const restored = user.checkAndRestoreStatus();
+  if (!user) {
+    const error = new Error('User not found');
+    error.status = 404;
+    throw error;
+  }
+  const restored = user.checkAndRestoreStatus ? user.checkAndRestoreStatus() : false;
   if (restored) await user.save();
   return user;
 };
@@ -213,6 +219,7 @@ export const updateProfile = async ({ userId, body }) => {
   }
 
   const updated = await user.save();
+  await invalidateUserSession(userId);
 
   const out = updated.toObject ? updated.toObject() : updated;
   if (out.password) delete out.password;
@@ -448,6 +455,7 @@ export const acceptTerms = async ({ userId }) => {
   user.termsAccepted = true;
   user.termsAcceptedAt = new Date();
   await user.save();
+  await invalidateUserSession(userId);
 
   return {
     message: 'Terms accepted successfully',
@@ -705,6 +713,7 @@ export const updatePhoneNumber = async ({ userId, phone }) => {
   }
 
   const updated = await user.save();
+  await invalidateUserSession(userId);
   const out = updated.toObject ? updated.toObject() : updated;
   if (out.password) delete out.password;
 
