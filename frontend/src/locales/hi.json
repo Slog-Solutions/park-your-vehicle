@@ -333,6 +333,8 @@
     "choosePaymentMethod": "भुगतान विधि चुनें",
     "upiCardNetBanking": "यूपीआई / कार्ड / नेट बैंकिंग",
     "paySecurelyRazorpay": "Razorpay के माध्यम से सुरक्षित भुगतान",
+    "payViaCashfree": "Cashfree (यूपीआई / कार्ड / नेट बैंकिंग)",
+    "paySecurelyCashfree": "Cashfree गेटवे से सुरक्षित भुगतान करें",
     "payViaQrCode": "क्यूआर कोड से भुगतान करें",
     "scanShareQrToPay": "भुगतान के लिए क्यूआर स्कैन या साझा करें",
     "scanAndPay": "स्कैन और भुगतान",

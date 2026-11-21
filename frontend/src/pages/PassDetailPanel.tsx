@@ -7,6 +7,7 @@ import {
 import axios from 'axios';
 import { useSocket } from '../context/SocketContext';
 import { capitalize, fmtAddress, getStatusColor, getStatusLabel, UserPassSummary } from './passShared';
+import { openCashfreeCheckout } from '../utils/cashfree';
 
 function StatusDot({ color, label }: { color: string; label: string }) {
   return (
@@ -478,6 +479,39 @@ export default function PassDetailPanel({
     }
   }, [pass, paying, bookingId, onPaymentDone]);
 
+  const handlePayViaCashfree = useCallback(async () => {
+    if (!pass || paying) return;
+    const amount = pass.totalPrice > 0
+      ? pass.totalPrice
+      : (pass.baseAmount > 0 ? pass.baseAmount : pass.parking.discountedPrice);
+
+    setPaying(true);
+    try {
+      const { data } = await axios.post(
+        `${API_BASE}/api/payment/cashfree-initiate`,
+        { bookingId, amount: Math.round(amount * 100), isPaise: true },
+        { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } },
+      );
+
+      if (!data.success || !data.paymentSessionId) {
+        throw new Error(data.message || 'Failed to initiate Cashfree payment');
+      }
+
+      await openCashfreeCheckout(data.paymentSessionId);
+
+      await axios.post(
+        `${API_BASE}/api/payment/cashfree-verify`,
+        { bookingId, orderId: data.orderId },
+        { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } },
+      );
+      onPaymentDone();
+    } catch (err: any) {
+      alert(err?.response?.data?.message ?? 'Payment incomplete or verification pending.');
+    } finally {
+      if (mounted.current) setPaying(false);
+    }
+  }, [pass, paying, bookingId, onPaymentDone]);
+
   const isPaid = pass
     ? (pass.paymentStatus || '').toLowerCase() === 'paid'
     : (summary.paymentStatus || '').toLowerCase() === 'paid';
@@ -540,17 +574,28 @@ export default function PassDetailPanel({
             {/* History */}
             <HistoryCard history={pass.history} />
 
-            {/* Pay Now */}
+            {/* Pay Now Options */}
             {!isPaid && (
-              <button
-                type="button"
-                onClick={handlePayNow}
-                disabled={paying}
-                className="flex h-14 w-full items-center justify-center gap-2 rounded-[14px] bg-[#6366F1] text-[15px] font-extrabold text-white transition hover:bg-[#4F46E5] disabled:opacity-60"
-              >
-                <Wallet size={18} />
-                {paying ? 'Processing…' : 'Pay Now'}
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={handlePayNow}
+                  disabled={paying}
+                  className="flex h-12 items-center justify-center gap-2 rounded-[14px] bg-[#6366F1] text-[13px] font-extrabold text-white transition hover:bg-[#4F46E5] active:scale-[0.98] disabled:opacity-60"
+                >
+                  <Wallet size={16} />
+                  {paying ? 'Processing…' : 'Pay via Razorpay'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePayViaCashfree}
+                  disabled={paying}
+                  className="flex h-12 items-center justify-center gap-2 rounded-[14px] bg-[#0284C7] text-[13px] font-extrabold text-white transition hover:bg-[#0369A1] active:scale-[0.98] disabled:opacity-60"
+                >
+                  <Wallet size={16} />
+                  {paying ? 'Processing…' : 'Pay via Cashfree'}
+                </button>
+              </div>
             )}
           </div>
         ) : null}

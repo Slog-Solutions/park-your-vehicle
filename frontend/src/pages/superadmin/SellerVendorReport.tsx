@@ -1147,17 +1147,17 @@ const SellerVendorReport: React.FC = () => {
               <span className="text-sm font-bold text-gray-900 group-hover:text-purple-700 transition-colors">
                 Seller & Vendor Reports
               </span>
-              <span className="text-[11px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
-                7 Metrics
-              </span>
               {!showKpis && (
                 <span className="text-[11px] text-gray-400 font-medium hidden md:inline">
                   Gross: {formatCurrency(grandTotals.totalCustomerPaid)} • Revenue: {formatCurrency(grandTotals.totalPlatformEarning)} • Unsettled: {formatCurrency(grandTotals.totalUnsettledBalance)}
                 </span>
               )}
             </div>
-            <div className="flex items-center justify-center text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 p-1.5 rounded-xl transition-all shrink-0">
-              <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
+            <div
+              aria-label={showKpis ? 'Collapse KPIs' : 'Expand KPIs'}
+              className="flex items-center justify-center text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 p-1.5 rounded-xl transition-all shrink-0"
+            >
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
             </div>
           </button>
 
@@ -1929,17 +1929,17 @@ const SellerVendorReport: React.FC = () => {
               <span className="text-sm font-bold text-gray-900 group-hover:text-purple-700 transition-colors">
                 Seller & Vendor Reports — {selectedVendor?.vendorName}
               </span>
-              <span className="text-[11px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
-                7 Metrics
-              </span>
               {!showKpis && (
                 <span className="text-[11px] text-gray-400 font-medium hidden md:inline">
                   Gross: {formatCurrency(grandTotals.totalCustomerPaid)} • Revenue: {formatCurrency(grandTotals.totalPlatformEarning)} • Spaces: {grandTotals.parkingCount ?? parkingSpaces.length}
                 </span>
               )}
             </div>
-            <div className="flex items-center justify-center text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 p-1.5 rounded-xl transition-all shrink-0">
-              <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
+            <div
+              aria-label={showKpis ? 'Collapse KPIs' : 'Expand KPIs'}
+              className="flex items-center justify-center text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 p-1.5 rounded-xl transition-all shrink-0"
+            >
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
             </div>
           </button>
 
@@ -2344,17 +2344,17 @@ const SellerVendorReport: React.FC = () => {
               <span className="text-sm font-bold text-gray-900 group-hover:text-purple-700 transition-colors">
                 Seller & Vendor Reports — Transactions
               </span>
-              <span className="text-[11px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
-                7 Metrics
-              </span>
               {!showKpis && (
                 <span className="text-[11px] text-gray-400 font-medium hidden md:inline">
                   Gross: {formatCurrency(grandTotals.totalCustomerPaid)} • Revenue: {formatCurrency(grandTotals.totalPlatformEarning)} • Vendor: {formatCurrency(grandTotals.totalVendorNetEarning)}
                 </span>
               )}
             </div>
-            <div className="flex items-center justify-center text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 p-1.5 rounded-xl transition-all shrink-0">
-              <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
+            <div
+              aria-label={showKpis ? 'Collapse KPIs' : 'Expand KPIs'}
+              className="flex items-center justify-center text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 p-1.5 rounded-xl transition-all shrink-0"
+            >
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
             </div>
           </button>
 

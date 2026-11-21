@@ -223,6 +223,47 @@ export const parkingService = {
   },
 
   /**
+   * Initiate a Cashfree payment for a booking.
+   * Returns: { orderId, paymentSessionId, amount, currency }
+   */
+  async initiateCashfreePayment(bookingId: string, amount?: number) {
+    const token = localStorage.getItem('token');
+    const response = await api.post(
+      '/payment/cashfree-initiate',
+      { bookingId, amount },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+    return response.data;
+  },
+
+  /**
+   * Verify Cashfree payment after checkout
+   */
+  async verifyCashfreePayment(payload: {
+    bookingId: string;
+    orderId: string;
+    extend?: boolean;
+    fine?: boolean;
+    couponId?: string;
+    discount?: number;
+    vehicleNumber?: string;
+  }) {
+    const token = localStorage.getItem('token');
+    const response = await api.post('/payment/cashfree-verify', payload, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+    });
+    return response.data;
+  },
+
+  /**
    * Hold a slot temporarily before booking/payment
    */
   async holdSlot(parkingSpace: string, vehicleType: string, startTime: string, endTime: string, slotId?: string | null) {

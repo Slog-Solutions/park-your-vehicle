@@ -245,6 +245,8 @@ app.use(
 
 // Raw body for webhook signature verification (must be before json parser)
 app.use('/api/payment/webhook', express.raw({ type: 'application/json' }));
+// Cashfree signs the exact raw bytes; without this, req.body is a parsed object and every signature check fails.
+app.use('/api/payment/cashfree-webhook', express.raw({ type: '*/*', limit: '1mb' }));
 app.use('/api/kwik-bbps/webhook', express.raw({ type: 'application/json' }));
 app.use('/api/bbps/webhook', express.raw({ type: 'application/json' }));
 

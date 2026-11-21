@@ -8,15 +8,26 @@ const paymentRecordSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    gateway: {
+      type: String,
+      enum: ["razorpay", "cashfree"],
+      default: "razorpay",
+    },
     razorpayOrderId: {
       type: String,
-      required: true,
-      unique: true,
+      default: undefined,
+    },
+    cashfreeOrderId: {
+      type: String,
+      default: undefined,
     },
     razorpayPaymentId: {
       type: String,
-      sparse: true,
-      unique: true, // sparse unique since it's only present after capture
+      default: undefined,
+    },
+    cashfreePaymentId: {
+      type: String,
+      default: undefined,
     },
     amount: {
       type: Number, // in paise
@@ -59,6 +70,23 @@ const paymentRecordSchema = new mongoose.Schema(
     },
   },
   { timestamps: true }
+);
+
+paymentRecordSchema.index(
+  { razorpayOrderId: 1 },
+  { unique: true, partialFilterExpression: { razorpayOrderId: { $type: "string" } }, background: true }
+);
+paymentRecordSchema.index(
+  { cashfreeOrderId: 1 },
+  { unique: true, partialFilterExpression: { cashfreeOrderId: { $type: "string" } }, background: true }
+);
+paymentRecordSchema.index(
+  { razorpayPaymentId: 1 },
+  { unique: true, partialFilterExpression: { razorpayPaymentId: { $type: "string" } }, background: true }
+);
+paymentRecordSchema.index(
+  { cashfreePaymentId: 1 },
+  { unique: true, partialFilterExpression: { cashfreePaymentId: { $type: "string" } }, background: true }
 );
 
 export const PaymentRecord = mongoose.models.PaymentRecord || mongoose.model("PaymentRecord", paymentRecordSchema);

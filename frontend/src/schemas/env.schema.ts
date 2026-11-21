@@ -20,6 +20,7 @@ export const envSchema = z.object({
   // the whole app the way a thrown .parse() error did.
   VITE_MAPBOX_TOKEN: z.string().min(1, "VITE_MAPBOX_TOKEN is not set — map features will not work"),
   VITE_RAZORPAY_KEY: z.string().min(1, "VITE_RAZORPAY_KEY is not set — payment will not work"),
+  VITE_CASHFREE_MODE: z.enum(['sandbox', 'production']).optional(),
   VITE_FIREBASE_API_KEY: z.string().optional(),
   VITE_FIREBASE_AUTH_DOMAIN: z.string().optional(),
   VITE_FIREBASE_PROJECT_ID: z.string().optional(),

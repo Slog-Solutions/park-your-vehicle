@@ -333,6 +333,8 @@
     "choosePaymentMethod": "Choose Payment Method",
     "upiCardNetBanking": "UPI / Card / Net Banking",
     "paySecurelyRazorpay": "Pay securely via Razorpay",
+    "payViaCashfree": "Cashfree Payments (UPI / Card / Net Banking)",
+    "paySecurelyCashfree": "Pay securely via Cashfree Gateway",
     "payViaQrCode": "Pay via QR Code",
     "scanShareQrToPay": "Scan or share QR to pay",
     "scanAndPay": "Scan & Pay",
