@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
+import { ChevronDown } from "lucide-react";
 import api from "../../utils/api";
 import Select from "react-select";
 import {
@@ -542,6 +543,7 @@ export default function PaymentDetail({
 
   // State
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [showScopeKpis, setShowScopeKpis] = useState(false);
   const [stats, setStats] = useState<StatsData | null>(null);
   const [summary, setSummary] = useState<SummaryData | null>(null);
   const [revenueGraph, setRevenueGraph] = useState<any[]>([]);
@@ -1609,61 +1611,73 @@ export default function PaymentDetail({
 
         {/* Bottom Row: Executive Scope Analytics & Spend Calculation Summary Card */}
         <div className="bg-gradient-to-r from-red-50/80 via-rose-50/40 to-white dark:from-rose-950/35 dark:via-slate-900 dark:to-slate-900 border border-red-200/80 dark:border-rose-500/25 rounded-xl p-4 shadow-2xs">
-          <div className="flex items-center justify-between mb-3 border-b border-red-100/60 dark:border-rose-500/20 pb-2">
+          <div
+            onClick={() => setShowScopeKpis((prev) => !prev)}
+            className={`flex items-center justify-between cursor-pointer select-none transition-all ${
+              showScopeKpis ? "mb-3 border-b border-red-100/60 dark:border-rose-500/20 pb-2" : ""
+            }`}
+          >
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-red-600 dark:bg-rose-500 animate-pulse inline-block" />
               <span className="text-xs font-black text-gray-900 dark:text-white uppercase tracking-wide">
                 Executive Scope Analytics & Spend Calculation
               </span>
             </div>
-            <span className="text-[11px] font-semibold text-red-700 dark:text-rose-300 bg-red-100/80 dark:bg-rose-500/15 px-2.5 py-0.5 rounded-full border border-red-200 dark:border-rose-500/30">
-              {payments.length} Transaction(s) in Active View
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-            <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Scope Gross Spend</p>
-              <p className="text-base font-extrabold text-red-600 dark:text-rose-400 font-mono mt-0.5">
-                ₹{scopeAnalytics.totalRevenue.toLocaleString()}
-              </p>
-            </div>
-
-            <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Transactions Count</p>
-              <p className="text-base font-extrabold text-gray-900 dark:text-white font-mono mt-0.5">
-                {scopeAnalytics.count.toLocaleString()}
-              </p>
-            </div>
-
-            <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Refunds & Reversals</p>
-              <p className="text-base font-extrabold text-rose-600 dark:text-rose-400 font-mono mt-0.5">
-                ₹{scopeAnalytics.refunded.toLocaleString()}
-              </p>
-            </div>
-
-            <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Active Customers</p>
-              <p className="text-base font-extrabold text-gray-900 dark:text-white font-mono mt-0.5">
-                {scopeAnalytics.uniqueUsers} User(s)
-              </p>
-            </div>
-
-            <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Active Facilities</p>
-              <p className="text-base font-extrabold text-gray-900 dark:text-white font-mono mt-0.5">
-                {scopeAnalytics.uniqueSpaces} Facility(s)
-              </p>
-            </div>
-
-            <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Avg Spend / Booking</p>
-              <p className="text-base font-extrabold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">
-                ₹{scopeAnalytics.avgSpend.toLocaleString()}
-              </p>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-semibold text-red-700 dark:text-rose-300 bg-red-100/80 dark:bg-rose-500/15 px-2.5 py-0.5 rounded-full border border-red-200 dark:border-rose-500/30">
+                {payments.length} Transaction(s) in Active View
+              </span>
+              <div className="flex items-center justify-center text-red-700 dark:text-rose-300 bg-white dark:bg-slate-800 border border-red-200/80 dark:border-rose-500/30 p-1.5 rounded-lg shadow-2xs hover:bg-red-50 dark:hover:bg-slate-700 transition-all shrink-0">
+                <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${showScopeKpis ? "rotate-180" : ""}`} />
+              </div>
             </div>
           </div>
+
+          {showScopeKpis && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+              <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Scope Gross Spend</p>
+                <p className="text-base font-extrabold text-red-600 dark:text-rose-400 font-mono mt-0.5">
+                  ₹{scopeAnalytics.totalRevenue.toLocaleString()}
+                </p>
+              </div>
+
+              <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Transactions Count</p>
+                <p className="text-base font-extrabold text-gray-900 dark:text-white font-mono mt-0.5">
+                  {scopeAnalytics.count.toLocaleString()}
+                </p>
+              </div>
+
+              <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Refunds & Reversals</p>
+                <p className="text-base font-extrabold text-rose-600 dark:text-rose-400 font-mono mt-0.5">
+                  ₹{scopeAnalytics.refunded.toLocaleString()}
+                </p>
+              </div>
+
+              <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Active Customers</p>
+                <p className="text-base font-extrabold text-gray-900 dark:text-white font-mono mt-0.5">
+                  {scopeAnalytics.uniqueUsers} User(s)
+                </p>
+              </div>
+
+              <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Active Facilities</p>
+                <p className="text-base font-extrabold text-gray-900 dark:text-white font-mono mt-0.5">
+                  {scopeAnalytics.uniqueSpaces} Facility(s)
+                </p>
+              </div>
+
+              <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Avg Spend / Booking</p>
+                <p className="text-base font-extrabold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">
+                  ₹{scopeAnalytics.avgSpend.toLocaleString()}
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
