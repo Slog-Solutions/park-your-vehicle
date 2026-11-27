@@ -236,3 +236,14 @@ export const uploadLimiter = createLimiter({
   message: 'Upload limit exceeded. Please try again later.',
   prefix: 'upload',
 });
+
+/**
+ * Public enquiry limiter: 15 submissions / 15 minutes per IP.
+ * Prevents automated enquiry form spam while allowing legitimate sellers & buyers.
+ */
+export const enquiryLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: 'Too many enquiries submitted from this IP. Please wait a few minutes before trying again.',
+  prefix: 'enquiry',
+});

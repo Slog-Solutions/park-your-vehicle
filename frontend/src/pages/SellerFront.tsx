@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
@@ -19,10 +19,12 @@ import {
   UsersRound,
   Send,
   Mail,
+  MessageSquarePlus,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import api from "../utils/api";
 import { useTranslation } from "react-i18next";
+import EnquiryFormSection from "../components/EnquiryFormSection";
 
 type Action = {
   label: string;
@@ -79,8 +81,18 @@ interface LiveActivityItem {
 export default function SellerFront() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (location.hash === "#enquiry") {
+      const timer = setTimeout(() => {
+        document.getElementById("enquiry")?.scrollIntoView({ behavior: "smooth" });
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [location.hash]);
   const [stats, setStats] = useState<{
     totalEarnings?: number;
     activeBookings?: number;
@@ -179,14 +191,24 @@ export default function SellerFront() {
               </div>
             </div>
 
-            <button
-              onClick={() => navigate("/help")}
-              aria-label={t('common.helpAndSupport', 'Help and Support')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl border border-slate-700 bg-slate-900/80 text-white text-xs font-bold transition hover:bg-slate-800 hover:border-teal-400/40"
-            >
-              <HelpCircle size={16} className="text-teal-400" />
-              <span className="hidden sm:inline">{t('common.helpAndSupport', 'Help & Support')}</span>
-            </button>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => document.getElementById("enquiry")?.scrollIntoView({ behavior: "smooth" })}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl border border-teal-500/40 bg-teal-500/15 text-teal-200 text-xs font-bold transition hover:bg-teal-500/25 cursor-pointer"
+              >
+                <MessageSquarePlus size={16} className="text-teal-300" />
+                <span>Send Enquiry</span>
+              </button>
+              <button
+                onClick={() => navigate("/help")}
+                aria-label={t('common.helpAndSupport', 'Help and Support')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl border border-slate-700 bg-slate-900/80 text-white text-xs font-bold transition hover:bg-slate-800 hover:border-teal-400/40 cursor-pointer"
+              >
+                <HelpCircle size={16} className="text-teal-400" />
+                <span className="hidden sm:inline">{t('common.helpAndSupport', 'Help & Support')}</span>
+              </button>
+            </div>
           </motion.div>
 
           {/* Hero Content */}
@@ -398,6 +420,9 @@ export default function SellerFront() {
           </button>
         </motion.section>
       </div>
+
+      {/* Seller & Buyer Enquiry Section */}
+      <EnquiryFormSection id="enquiry" source="seller_home" defaultEnquiryType="seller" darkSurface />
 
       {/* Footer */}
       <footer className="w-full bg-slate-950 text-white px-4 sm:px-8 lg:px-14 py-16 border-t border-slate-800">

@@ -3,6 +3,7 @@ import { AdminLayout } from "../components/superadmin/common";
 
 import Dashboard from "./superadmin/Dashboard";
 import AdminSupportTickets from "./superadmin/AdminSupportTickets";
+import Enquiries from "./superadmin/Enquiries";
 import Users from "./superadmin/User";
 import Captains from "./superadmin/Captain";
 import Admins from "./superadmin/Admin";
@@ -32,6 +33,8 @@ export default function SuperAdminDashboard() {
         return <Dashboard />;
       case "tickets":
         return <AdminSupportTickets />;
+      case "enquiries":
+        return <Enquiries />;
       case "users":
         return <Users />;
       case "customercare":

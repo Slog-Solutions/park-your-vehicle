@@ -7,6 +7,7 @@ import {
   MdQuestionAnswer, MdStorefront, MdOutlineSupportAgent,
 } from 'react-icons/md';
 import SEO from '../components/SEO';
+import EnquiryFormSection from '../components/EnquiryFormSection';
 
 // ── Helpers & Constants ────────────────────────────────────────────────────────
 
@@ -378,6 +379,16 @@ export default function HelpSupport() {
               </button>
             </div>
           </div>
+        </div>
+
+        {/* Embedded Seller & Buyer Enquiry Form */}
+        <div className="rounded-[24px] overflow-hidden mb-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <EnquiryFormSection
+            id="enquiry-form"
+            source="help_page"
+            defaultEnquiryType={location.search.includes('owner') ? 'seller' : undefined}
+            compact
+          />
         </div>
 
         {/* FAQ section */}

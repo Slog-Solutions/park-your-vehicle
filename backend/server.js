@@ -38,7 +38,7 @@ import { connectRedis } from './config/redis.js';
 import { swaggerSpec } from './swagger.js';
 
 // Cron jobs
-import { startBookingReminderCron, startBbpsSyncCron, startRechargeSyncCron } from './jobs/index.js';
+import { startBookingReminderCron, startBbpsSyncCron, startRechargeSyncCron, startAgreementTerminationCron } from './jobs/index.js';
 import { startOrphanPaymentWorker } from './workers/orphanPaymentWorker.js';
 import { startAbandonedBookingWorker } from './workers/abandonedBookingWorker.js';
 
@@ -66,6 +66,7 @@ import paymentRoutes from './routes/payment.routes.js';
 import adminRoutes from './routes/admin.routes.js';
 import userTokensRouter from './routes/userToken.routes.js';
 import captainRoutes from './routes/captain.routes.js';
+import agreementRoutes from './routes/agreement.routes.js';
 import policeRoutes from './routes/police.routes.js';
 import ratingRoutes from './routes/ratings.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
@@ -100,6 +101,7 @@ import { handleIncomingMessage } from './services/chat.service.js';
 
 // Booking chat
 import bookingChatRoutes from './routes/bookingChat.routes.js';
+import enquiryRoutes from './routes/enquiry.routes.js';
 import { logger, formatIstIsoTimestamp } from './utils/logger.js';
 import { initSentry, Sentry } from './config/sentry.js';
 import { prometheusExporter } from './instrumentation.js';
@@ -415,6 +417,7 @@ app.use('/api/bbps', bbpsRoutes);
 app.use('/api/recharge', rechargeRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/captain', captainRoutes);
+app.use('/api/agreements', agreementRoutes);
 app.use('/api/police', policeRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/payouts', payoutRoutes);
@@ -433,6 +436,7 @@ app.use('/api/ai', protect, aiRoutes);
 app.use('/webhooks/exotel', exotelWebhook);
 app.use('/api/support/context', supportContextRoutes);
 app.use('/api/ai-support', aiSupportRoutes);
+app.use('/api/enquiries', enquiryRoutes);
 
 // Captain hire
 app.use('/api', hireCaptain);
@@ -594,8 +598,8 @@ io.on('connection', (socket) => {
   });
 
   socket.on('join-support-admin', () => {
-    // Only verified admins may join the support-admin room
-    if (!socket.data.isAdmin) return;
+    // Only verified admins or superadmins may join the support-admin room
+    if (!socket.data.isAdmin && !socket.data.isSuperAdmin) return;
     socket.join('support-admin');
   });
 
@@ -797,6 +801,12 @@ try {
   startBbpsSyncCron();
 } catch (e) {
   logger.error('[Cron] Failed to start BBPS sync cron:', e.message);
+}
+
+try {
+  startAgreementTerminationCron();
+} catch (e) {
+  logger.error('[Cron] Failed to start agreement termination cron:', e.message);
 }
 
 try {

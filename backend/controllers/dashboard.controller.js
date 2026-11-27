@@ -56,7 +56,7 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
           vendorEarning: {
             $sum: {
               $cond: [
-                { $and: [{ $eq: ['$paymentStatus', 'paid'] }, { $ne: ['$status', 'cancelled'] }] },
+                { $eq: ['$paymentStatus', 'paid'] },
                 {
                   $cond: [
                     { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
@@ -99,7 +99,7 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
           vendorEarning: {
             $sum: {
               $cond: [
-                { $and: [{ $eq: ['$paymentStatus', 'paid'] }, { $ne: ['$status', 'cancelled'] }] },
+                { $eq: ['$paymentStatus', 'paid'] },
                 {
                   $cond: [
                     { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
@@ -365,16 +365,36 @@ export const getProviderStats = async (req, res) => {
 
     // Parallelize all 4 independent aggregations to eliminate sequential database round-trips
     const [earningsResult, totalSpaces, bookingStatusCounts, monthlyEarningsRaw] = await Promise.all([
-      // 1. Total earnings for paid bookings in timeframe
+      // 1. Total vendor earnings for paid bookings in timeframe.
+      // Matches the CSV export logic: uses vendorNetEarning (after platform commission)
+      // with parkingRevenue or totalPrice as fallback, including all paid bookings.
       Booking.aggregate([
         {
           $match: {
             ...timeMatch,
-            paymentStatus: 'paid',
-            status: { $ne: 'cancelled' }
+            paymentStatus: 'paid'
           }
         },
-        { $group: { _id: null, totalEarnings: { $sum: '$totalPrice' } } }
+        {
+          $group: {
+            _id: null,
+            totalEarnings: {
+              $sum: {
+                $cond: [
+                  { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                  '$financialBreakdown.vendorNetEarning',
+                  {
+                    $cond: [
+                      { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                      '$financialBreakdown.parkingRevenue',
+                      '$totalPrice'
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
       ]),
 
       // 2. Total spaces owned by provider
@@ -391,7 +411,6 @@ export const getProviderStats = async (req, res) => {
         {
           $match: {
             ...baseMatch,
-            status: 'completed',
             paymentStatus: 'paid',
             createdAt: { $gte: startOfSixMonthsAgo }
           }
@@ -399,7 +418,21 @@ export const getProviderStats = async (req, res) => {
         {
           $group: {
             _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
-            total: { $sum: '$totalPrice' }
+            total: {
+              $sum: {
+                $cond: [
+                  { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                  '$financialBreakdown.vendorNetEarning',
+                  {
+                    $cond: [
+                      { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                      '$financialBreakdown.parkingRevenue',
+                      '$totalPrice'
+                    ]
+                  }
+                ]
+              }
+            }
           }
         },
         { $sort: { '_id.year': 1, '_id.month': 1 } }
@@ -482,8 +515,20 @@ export const getProviderStats = async (req, res) => {
             revenue: {
               $sum: {
                 $cond: [
-                  { $and: [{ $eq: ['$paymentStatus', 'paid'] }, { $ne: ['$status', 'cancelled'] }] },
-                  '$totalPrice',
+                  { $eq: ['$paymentStatus', 'paid'] },
+                  {
+                    $cond: [
+                      { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                      '$financialBreakdown.vendorNetEarning',
+                      {
+                        $cond: [
+                          { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                          '$financialBreakdown.parkingRevenue',
+                          '$totalPrice'
+                        ]
+                      }
+                    ]
+                  },
                   0
                 ]
               }
@@ -497,14 +542,27 @@ export const getProviderStats = async (req, res) => {
           $match: {
             providerId,
             paymentStatus: 'paid',
-            status: { $ne: 'cancelled' },
             createdAt: { $gte: startOfToday }
           }
         },
         {
           $group: {
             _id: { hour: { $hour: '$createdAt' } },
-            total: { $sum: '$totalPrice' }
+            total: {
+              $sum: {
+                $cond: [
+                  { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                  '$financialBreakdown.vendorNetEarning',
+                  {
+                    $cond: [
+                      { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                      '$financialBreakdown.parkingRevenue',
+                      '$totalPrice'
+                    ]
+                  }
+                ]
+              }
+            }
           }
         },
         { $sort: { '_id.hour': 1 } }
@@ -514,7 +572,6 @@ export const getProviderStats = async (req, res) => {
           $match: {
             providerId,
             paymentStatus: 'paid',
-            status: { $ne: 'cancelled' },
             createdAt: { $gte: sevenDaysAgo }
           }
         },
@@ -525,7 +582,21 @@ export const getProviderStats = async (req, res) => {
               month: { $month: '$createdAt' },
               day: { $dayOfMonth: '$createdAt' }
             },
-            total: { $sum: '$totalPrice' }
+            total: {
+              $sum: {
+                $cond: [
+                  { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                  '$financialBreakdown.vendorNetEarning',
+                  {
+                    $cond: [
+                      { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                      '$financialBreakdown.parkingRevenue',
+                      '$totalPrice'
+                    ]
+                  }
+                ]
+              }
+            }
           }
         },
         { $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 } }
@@ -651,23 +722,59 @@ export const getProviderStats = async (req, res) => {
       {
         $match: {
           providerId,
-          status: 'completed',
           paymentStatus: 'paid',
           createdAt: { $gte: startOfCurrentMonth }
         }
       },
-      { $group: { _id: null, total: { $sum: '$totalPrice' } } }
+      {
+        $group: {
+          _id: null,
+          total: {
+            $sum: {
+              $cond: [
+                { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                '$financialBreakdown.vendorNetEarning',
+                {
+                  $cond: [
+                    { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                    '$financialBreakdown.parkingRevenue',
+                    '$totalPrice'
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
     ]);
     const revenueLastMonthResult = await Booking.aggregate([
       {
         $match: {
           providerId,
-          status: 'completed',
           paymentStatus: 'paid',
           createdAt: { $gte: startOfLastMonth, $lte: endOfLastMonth }
         }
       },
-      { $group: { _id: null, total: { $sum: '$totalPrice' } } }
+      {
+        $group: {
+          _id: null,
+          total: {
+            $sum: {
+              $cond: [
+                { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                '$financialBreakdown.vendorNetEarning',
+                {
+                  $cond: [
+                    { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                    '$financialBreakdown.parkingRevenue',
+                    '$totalPrice'
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
     ]);
 
     const revenueThisMonth = revenueThisMonthResult.length > 0 ? revenueThisMonthResult[0].total : 0;
@@ -680,7 +787,6 @@ export const getProviderStats = async (req, res) => {
       {
         $match: {
           ...timeMatch,
-          status: 'completed',
           paymentStatus: 'paid'
         }
       },
@@ -843,11 +949,29 @@ export const getProviderSpaceStats = async (req, res) => {
         {
           $match: {
             ...spaceTimeMatch,
-            paymentStatus: 'paid',
-            status: { $ne: 'cancelled' }
+            paymentStatus: 'paid'
           }
         },
-        { $group: { _id: null, total: { $sum: '$totalPrice' } } }
+        {
+          $group: {
+            _id: null,
+            total: {
+              $sum: {
+                $cond: [
+                  { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                  '$financialBreakdown.vendorNetEarning',
+                  {
+                    $cond: [
+                      { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                      '$financialBreakdown.parkingRevenue',
+                      '$totalPrice'
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
       ]),
       Booking.aggregate([
         {
@@ -932,7 +1056,6 @@ export const getProviderSpaceStats = async (req, res) => {
           $match: {
             providerId,
             parkingSpace: spaceId,
-            status: { $in: ['completed', 'active'] },
             paymentStatus: 'paid',
             createdAt: { $gte: startOfSixMonthsAgo }
           }
@@ -940,7 +1063,21 @@ export const getProviderSpaceStats = async (req, res) => {
         {
           $group: {
             _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
-            total: { $sum: '$totalPrice' }
+            total: {
+              $sum: {
+                $cond: [
+                  { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                  '$financialBreakdown.vendorNetEarning',
+                  {
+                    $cond: [
+                      { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                      '$financialBreakdown.parkingRevenue',
+                      '$totalPrice'
+                    ]
+                  }
+                ]
+              }
+            }
           }
         },
         { $sort: { '_id.year': 1, '_id.month': 1 } }
@@ -951,7 +1088,6 @@ export const getProviderSpaceStats = async (req, res) => {
             providerId,
             parkingSpace: spaceId,
             paymentStatus: 'paid',
-            status: { $ne: 'cancelled' },
             createdAt: { $gte: sevenDaysAgoSpace }
           }
         },
@@ -962,7 +1098,21 @@ export const getProviderSpaceStats = async (req, res) => {
               month: { $month: '$createdAt' },
               day: { $dayOfMonth: '$createdAt' }
             },
-            total: { $sum: '$totalPrice' }
+            total: {
+              $sum: {
+                $cond: [
+                  { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                  '$financialBreakdown.vendorNetEarning',
+                  {
+                    $cond: [
+                      { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                      '$financialBreakdown.parkingRevenue',
+                      '$totalPrice'
+                    ]
+                  }
+                ]
+              }
+            }
           }
         },
         { $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 } }
@@ -973,14 +1123,27 @@ export const getProviderSpaceStats = async (req, res) => {
             providerId,
             parkingSpace: spaceId,
             paymentStatus: 'paid',
-            status: { $ne: 'cancelled' },
             createdAt: { $gte: startOfTodaySpace }
           }
         },
         {
           $group: {
             _id: { hour: { $hour: '$createdAt' } },
-            total: { $sum: '$totalPrice' }
+            total: {
+              $sum: {
+                $cond: [
+                  { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                  '$financialBreakdown.vendorNetEarning',
+                  {
+                    $cond: [
+                      { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                      '$financialBreakdown.parkingRevenue',
+                      '$totalPrice'
+                    ]
+                  }
+                ]
+              }
+            }
           }
         },
         { $sort: { '_id.hour': 1 } }
