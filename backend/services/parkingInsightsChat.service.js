@@ -40,7 +40,8 @@ const ANALYTICS_KEYWORDS = [
   'checkin', 'checkins', 'check-in', 'check-ins', 'check in',
   'weekday', 'weekdays', 'weekend', 'weekends', 'off peak', 'off-peak',
   'quiet hour', 'best time', 'average stay', 'ml model', 'retrain',
-  'compare all', 'which parking',
+  'compare all', 'which parking', 'sabhi parking', 'list parking', 'parking stats',
+  'cancellation rate', 'cancellation stats', 'how many cancel', 'cancellations',
 ];
 
 const SUPPORT_GUARD_KEYWORDS = [
@@ -185,8 +186,8 @@ function runPredictCliFallback(payload) {
   });
 }
 
-const TWO_WHEELER_RE = /\b(bikes?|scooters?|scooty|mopeds?|motorcycles?|2\s*w|two.?wheelers?|activa|jupiter|access|vespa|dio|ntorq|splendor|pulsar|apache|bullet|enfield|ktm|duke|shine|unicorn|ola|ather|chetak)\b/;
-const FOUR_WHEELER_RE = /\b(cars?|4\s*w|four.?wheelers?|sedans?|suvs?|hatchbacks?|cabs?|taxis?|swift|alto|wagonr|baleno|creta|seltos|nexon|brezza|fortuner|innova|thar|scorpio|xuv|amaze|verna|i20|i10|polo|tiago|dzire|ertiga)\b/;
+const TWO_WHEELER_RE = /\b(bikes?|scooters?|scooty|mopeds?|motorcycles?|2\s*w|2\s*wheelers?|two.?wheelers?|activa|jupiter|access|vespa|dio|ntorq|splendor|pulsar|apache|bullet|enfield|ktm|duke|shine|unicorn|ola|ather|chetak)\b/;
+const FOUR_WHEELER_RE = /\b(cars?|4\s*w|4\s*wheelers?|four.?wheelers?|sedans?|suvs?|hatchbacks?|cabs?|taxis?|swift|alto|wagonr|baleno|creta|seltos|nexon|brezza|fortuner|innova|thar|scorpio|xuv|amaze|verna|i20|i10|polo|tiago|dzire|ertiga)\b/;
 const HEAVY_WHEELER_RE = /\b(heavy|trucks?|buses?|tempos?|lorry|lorries|travellers?)\b/;
 const SPECIFIC_MODEL_RE = /\b(activa|jupiter|access|vespa|dio|ntorq|splendor|pulsar|apache|bullet|enfield|ktm|duke|shine|unicorn|ola|ather|chetak|swift|alto|wagonr|baleno|creta|seltos|nexon|brezza|fortuner|innova|thar|scorpio|xuv|amaze|verna|i20|i10|polo|tiago|dzire|ertiga)\b/;
 
@@ -198,7 +199,7 @@ function isTodayVehicleOrCheckinQuery(message) {
   const asksToday = /\b(today|aaj|so far today)\b/.test(lower);
   if (!asksToday) return false;
   return (
-    /\b(how many|count|number of|total|came|arrived|check.?ins?|entered|vehicles?)\b/.test(lower) ||
+    /\b(how many|count|number of|total|came|arrived|check.?ins?|entered|vehicles?|bookings?)\b/.test(lower) ||
     TWO_WHEELER_RE.test(lower) ||
     FOUR_WHEELER_RE.test(lower) ||
     HEAVY_WHEELER_RE.test(lower)
@@ -291,7 +292,8 @@ function isParkedVehicleTypeOrIdentityQuery(message) {
   const lower = message.toLowerCase();
   return (
     /\b(which|whose|what|who)\b.*\b(vehicle|vehicles|car|cars|bike|bikes|scooter|scooters|2w|4w|owner|number|plate|model)\b.*\b(parked|inside|rn|right now|currently|now)\b/.test(lower) ||
-    /\b(whose vehicle|which vehicle|which car|which bike|vehicle number|number plate|license plate|who parked)\b/.test(lower)
+    /\b(whose vehicle|which vehicle|which car|which bike|vehicle number|number plate|license plate|who parked)\b/.test(lower) ||
+    /\b(owner of|who owns)\b.*\b(vehicle|car|bike|scooter|2w|4w|parked)\b/.test(lower)
   );
 }
 
@@ -345,7 +347,7 @@ async function buildParkedVehiclesPrivacyAnswer(parkingId) {
 function isLiveCurrentQuery(message, intent) {
   const lower = message.toLowerCase();
   const hasFutureOrAggregateQualifier =
-    /\b(monday|mon|tuesday|tue|wednesday|wed|thursday|thu|friday|fri|saturday|sat|sunday|sun|tomorrow|kal|weekend|weekday|weekdays|weekends|peak|rush|average|avg|typical|usually|morning|afternoon|evening|night|distribution|percentage|percent|mix|ratio|split|compare|vs|more|overview|summary|stats|about|info|details?)\b/.test(lower) ||
+    /\b(monday|mon|tuesday|tue|wednesday|wed|thursday|thu|friday|fri|saturday|sat|sunday|sun|tomorrow|kal|weekend|weekday|weekdays|weekends|peak|rush|average|avg|typical|usually|morning|afternoon|evening|night|distribution|percentage|percent|mix|ratio|split|breakdown|compare|vs|more|zyada|overview|summary|stats|about|info|details?)\b/.test(lower) ||
     /\b(1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(am|pm)\b/.test(lower) ||
     /\b([01]?\d|2[0-3]):[0-5]\d\b/.test(lower);
 
