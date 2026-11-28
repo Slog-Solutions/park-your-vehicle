@@ -16,10 +16,10 @@ export default function ChatMessage({ msg }: { msg: Message }) {
   const isUser = msg.sender === "user";
 
   return (
-    <div className={`flex ${isUser ? "justify-end" : "justify-start"} animate-fadeIn w-full`}>
-      <div className={`flex flex-col ${isUser ? "items-end" : "items-start"} max-w-[85%] min-w-0`}>
+    <div className={`flex ${isUser ? "justify-end" : "justify-start"} animate-fadeIn w-full min-w-0`}>
+      <div className={`flex flex-col ${isUser ? "items-end" : "items-start"} ${msg.card ? "w-full max-w-[95%]" : "max-w-[85%]"} min-w-0`}>
         <div
-          className={`p-3.5 rounded-2xl shadow-sm text-sm leading-relaxed font-medium break-words [overflow-wrap:anywhere] ${
+          className={`p-3 rounded-2xl shadow-sm text-sm leading-relaxed font-medium break-words [overflow-wrap:anywhere] w-full max-w-full overflow-hidden ${
             isUser
               ? "bg-[#E01E42] text-white rounded-br-md shadow-xs shadow-[#E01E42]/25"
               : "bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-tl-md border border-slate-100 dark:border-slate-700 shadow-sm"

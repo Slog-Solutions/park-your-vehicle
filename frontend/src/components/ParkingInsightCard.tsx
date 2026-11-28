@@ -152,28 +152,28 @@ const ParkingsBlock: React.FC<{
   items: ParkingListItem[];
   onNavigate: (path: string) => void;
 }> = ({ title, items, onNavigate }) => (
-  <div className="flex flex-col gap-2">
+  <div className="flex flex-col gap-2 w-full min-w-0">
     {title && <SectionTitle>{title}</SectionTitle>}
     {items.map((p) => {
       const t = TONES[p.tone || (p.free > 0 ? "good" : "bad")];
       return (
         <div
           key={p.id}
-          className="rounded-xl p-2.5 bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700 flex flex-col gap-1.5"
+          className="rounded-xl p-2.5 bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700 flex flex-col gap-1.5 w-full min-w-0 overflow-hidden"
         >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 leading-snug truncate">
+          <div className="flex items-start justify-between gap-2 w-full min-w-0">
+            <div className="min-w-0 flex-1">
+              <div className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 leading-snug break-words">
                 {p.title}
               </div>
               {p.address && (
-                <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                <div className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-snug break-words line-clamp-2 mt-0.5">
                   📍 {p.address}
                 </div>
               )}
             </div>
             <span
-              className="shrink-0 px-2 py-0.5 rounded-full text-[10.5px] font-bold"
+              className="shrink-0 px-2 py-0.5 rounded-full text-[10.5px] font-bold whitespace-nowrap"
               style={{ background: t.bg, color: t.fg }}
             >
               {p.free > 0 ? `${p.free} free` : "Full"}
@@ -181,18 +181,18 @@ const ParkingsBlock: React.FC<{
           </div>
 
           {p.vehicleText && (
-            <div className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+            <div className="text-[11px] font-medium text-slate-600 dark:text-slate-300 break-words">
               {p.vehicleText}
             </div>
           )}
 
           {(p.viewPath || p.routeUrl) && (
-            <div className="flex items-center gap-1.5 pt-0.5">
+            <div className="flex items-center gap-1.5 pt-0.5 w-full min-w-0">
               {p.viewPath && (
                 <button
                   type="button"
                   onClick={() => onNavigate(p.viewPath!)}
-                  className="flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-bold text-white cursor-pointer transition-opacity hover:opacity-90"
+                  className="flex-1 min-w-0 py-1.5 px-2 rounded-lg text-[11px] font-bold text-white cursor-pointer transition-opacity hover:opacity-90 whitespace-nowrap"
                   style={{ background: "#E01E42", border: "none" }}
                 >
                   View &amp; Book
@@ -203,7 +203,7 @@ const ParkingsBlock: React.FC<{
                   href={p.routeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="py-1.5 px-2.5 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 no-underline text-center"
+                  className="shrink-0 py-1.5 px-2.5 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 no-underline text-center whitespace-nowrap"
                 >
                   🧭 Route
                 </a>
@@ -230,7 +230,7 @@ const ParkingInsightCard: React.FC<{ card: InsightCard }> = ({ card }) => {
   }
 
   return (
-    <div className="flex flex-col gap-3 w-full" style={{ minWidth: 250 }}>
+    <div className="flex flex-col gap-2.5 w-full max-w-full min-w-0 overflow-hidden">
       <div>
         <div className="text-[13px] font-extrabold text-slate-800 dark:text-slate-100">🅿️ {card.title}</div>
         {card.subtitle && <div className="text-[11px] text-slate-400 mt-0.5">{card.subtitle}</div>}

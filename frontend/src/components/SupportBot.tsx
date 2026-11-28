@@ -366,6 +366,7 @@ const SupportBot: React.FC = () => {
               style={{
                 flex: 1,
                 overflowY: "auto",
+                overflowX: "hidden",
                 padding: "16px 14px",
                 display: "flex",
                 flexDirection: "column",
