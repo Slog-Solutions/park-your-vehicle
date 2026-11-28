@@ -42,6 +42,7 @@ const ANALYTICS_KEYWORDS = [
   'quiet hour', 'best time', 'average stay', 'ml model', 'retrain',
   'compare all', 'comparison of all', 'compare popular', 'which parking', 'sabhi parking', 'list parking', 'parking stats',
   'cancellation rate', 'cancellation stats', 'cancellation percentage', 'how many cancel', 'cancellations', 'get cancelled', 'bookings cancelled', 'bookings get cancelled', 'often do people cancel', 'bookings cancel',
+  'near me', 'nearby', 'nearest', 'closest', 'around me', 'mere paas', 'paas me',
 ];
 
 const SUPPORT_GUARD_KEYWORDS = [
@@ -540,8 +541,141 @@ function formatSpaceLinks(space) {
   };
 }
 
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = (d) => (d * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function buildParkingListItems(matchedSpaces, availMap, lower, userLocation = null) {
+  const asksCars = FOUR_WHEELER_RE.test(lower);
+  const asksBikes = TWO_WHEELER_RE.test(lower);
+  const asksHeavy = HEAVY_WHEELER_RE.test(lower);
+
+  return matchedSpaces.map((space) => {
+    const avail = availMap.get(space._id.toString()) || {};
+    const va = avail.vehicleAvailability || {};
+    const vs = space.vehicleSpots || {};
+    const freeTotal = Number(avail.available ?? space.totalSpots ?? 0);
+    const capTotal = Number(avail.capacity ?? space.totalSpots ?? 0);
+
+    let free = freeTotal;
+    let cap = capTotal;
+    let vehicleText = `Total: ${freeTotal}/${capTotal} free`;
+    if (asksCars && !asksBikes && !asksHeavy) {
+      free = Number(va.fourWheeler ?? 0);
+      cap = Number(vs.fourWheeler ?? free);
+      vehicleText = `🚗 4W (Car): ${free}/${cap} free`;
+    } else if (asksBikes && !asksCars && !asksHeavy) {
+      free = Number(va.twoWheeler ?? 0);
+      cap = Number(vs.twoWheeler ?? free);
+      vehicleText = `🏍️ 2W (Bike): ${free}/${cap} free`;
+    } else if (asksHeavy && !asksCars && !asksBikes) {
+      free = Number(va.heavyWheeler ?? 0);
+      cap = Number(vs.heavyWheeler ?? free);
+      vehicleText = `🚚 Heavy: ${free}/${cap} free`;
+    } else {
+      const parts = [];
+      if (vs.twoWheeler) parts.push(`🏍️ ${Number(va.twoWheeler ?? 0)}/${vs.twoWheeler}`);
+      if (vs.fourWheeler) parts.push(`🚗 ${Number(va.fourWheeler ?? 0)}/${vs.fourWheeler}`);
+      if (vs.heavyWheeler) parts.push(`🚚 ${Number(va.heavyWheeler ?? 0)}/${vs.heavyWheeler}`);
+      if (parts.length) vehicleText = parts.join(' · ') + ' free';
+    }
+
+    const { address, viewPath, routeUrl } = formatSpaceLinks(space);
+    let distPrefix = '';
+    if (userLocation && Number.isFinite(space._distKm)) {
+      const distStr = space._distKm < 1
+        ? `${Math.round(space._distKm * 1000)} m away`
+        : `${space._distKm.toFixed(1)} km away`;
+      distPrefix = `${distStr} · `;
+    }
+
+    return {
+      id: space._id.toString(),
+      title: space.title,
+      address: `${distPrefix}${address || ''}`.replace(/ · $/, ''),
+      free,
+      capacity: cap,
+      vehicleText,
+      tone: free > 0 ? 'good' : 'bad',
+      viewPath,
+      routeUrl,
+    };
+  });
+}
+
+async function buildNearMeParkingsResponse(message, userLocation) {
+  const lower = message.toLowerCase();
+  if (!/\b(near me|nearby|nearest|closest|around me|mere paas|paas me)\b/.test(lower)) {
+    return null;
+  }
+
+  const lat = Number(userLocation?.lat);
+  const lng = Number(userLocation?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return {
+      answer:
+        '📍 Please allow browser location access when prompted so I can find parkings near you — or type an area name like **ISBT Dehradun** or **Landour Mussoorie**.',
+      intent: 'near_me_location_needed',
+      confidence: 'high',
+      parking_id: null,
+      card: null,
+    };
+  }
+
+  if (mongoose.connection.readyState !== 1) return null;
+  try {
+    const spaces = await ParkingSpace.find({
+      isDeleted: { $ne: true },
+      'location.coordinates.0': { $exists: true },
+      'location.coordinates.1': { $exists: true },
+    })
+      .select('_id parkingId title totalSpots vehicleSpots address location slotMode')
+      .lean();
+
+    const withDist = spaces
+      .map((s) => {
+        const sLng = Number(s.location?.coordinates?.[0]);
+        const sLat = Number(s.location?.coordinates?.[1]);
+        if (!Number.isFinite(sLat) || !Number.isFinite(sLng) || (sLat === 0 && sLng === 0)) return null;
+        return { ...s, _distKm: haversineKm(lat, lng, sLat, sLng) };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a._distKm - b._distKm)
+      .slice(0, 5);
+
+    if (!withDist.length) return null;
+
+    const availMap = await getAvailabilityForSpaces(withDist);
+    const items = buildParkingListItems(withDist, availMap, lower, userLocation);
+    const lines = items.map((it) => `• **${it.title}** — ${it.vehicleText}${it.address ? ` (${it.address})` : ''}`);
+    return {
+      answer: `📍 **Parkings Near You (${items.length} closest):**\n${lines.join('\n')}`,
+      intent: 'near_me_parkings',
+      confidence: 'high',
+      parking_id: null,
+      card: {
+        type: 'parking_insight',
+        intent: 'near_me_parkings',
+        title: 'Parkings Near You',
+        subtitle: `${items.length} closest parking ${items.length === 1 ? 'space' : 'spaces'}`,
+        blocks: [{ kind: 'parkings', items }],
+      },
+    };
+  } catch (err) {
+    console.warn('[parkingInsights] Near-me search failed:', err.message);
+    return null;
+  }
+}
+
 /**
- * If user asks for parkings in a city/area (e.g. "landour mussoorie", "dehradun", "isbt")
+ * If user asks for parkings in a city/area (e.g. "landour mussoorie", "isbt dehradun")
  * without naming a single specific parking space, return all matching parkings with live slots & routes.
  */
 async function buildAreaParkingsResponse(message) {
@@ -563,17 +697,18 @@ async function buildAreaParkingsResponse(message) {
   });
   if (namesSpecificParking) return null;
 
-  // Extract area phrase after in/at/near/around/for
+  // Extract area phrase after in/at/near/around/for, OR allow bare multi-word area phrases (e.g. "isbt dehradun")
   const locMatch = lower.match(/\b(?:in|at|near|around|for)\s+([a-z0-9\s-]{3,45}?)(?:\s+(?:right now|now|rn|abhi|today|please)\b|[?.!]|$)/);
-  if (!locMatch) return null;
+  const rawArea = locMatch ? locMatch[1] : lower.replace(/[?!.]/g, '').trim();
 
-  const stopWords = new Set(['the', 'a', 'an', 'parking', 'parkings', 'space', 'spaces', 'spot', 'spots', 'slot', 'slots', 'car', 'cars', 'bike', 'bikes', 'wheeler', 'wheelers', '4', '2', 'for', 'right', 'now', 'rn', 'abhi']);
-  const tokens = locMatch[1]
+  const stopWords = new Set(['the', 'a', 'an', 'parking', 'parkings', 'space', 'spaces', 'spot', 'spots', 'slot', 'slots', 'car', 'cars', 'bike', 'bikes', 'wheeler', 'wheelers', '4', '2', 'for', 'right', 'now', 'rn', 'abhi', 'find', 'show', 'give', 'available', 'any', 'how', 'many', 'is', 'are', 'there', 'near', 'me', 'in', 'at']);
+  const tokens = rawArea
     .split(/[\s,]+/)
     .map((t) => t.trim())
     .filter((t) => t.length >= 3 && !stopWords.has(t));
 
   if (tokens.length === 0) return null;
+  if (!locMatch && tokens.length > 4) return null;
 
   try {
     const anyRegex = new RegExp(tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');
@@ -603,53 +738,7 @@ async function buildAreaParkingsResponse(message) {
     const matchedSpaces = scored.filter((x) => x.score >= Math.max(1, topScore === tokens.length ? tokens.length : 1)).slice(0, 6).map((x) => x.s);
 
     const availMap = await getAvailabilityForSpaces(matchedSpaces);
-    const asksCars = FOUR_WHEELER_RE.test(lower);
-    const asksBikes = TWO_WHEELER_RE.test(lower);
-    const asksHeavy = HEAVY_WHEELER_RE.test(lower);
-
-    const items = matchedSpaces.map((space) => {
-      const avail = availMap.get(space._id.toString()) || {};
-      const va = avail.vehicleAvailability || {};
-      const vs = space.vehicleSpots || {};
-      const freeTotal = Number(avail.available ?? space.totalSpots ?? 0);
-      const capTotal = Number(avail.capacity ?? space.totalSpots ?? 0);
-
-      let free = freeTotal;
-      let cap = capTotal;
-      let vehicleText = `Total: ${freeTotal}/${capTotal} free`;
-      if (asksCars && !asksBikes && !asksHeavy) {
-        free = Number(va.fourWheeler ?? 0);
-        cap = Number(vs.fourWheeler ?? free);
-        vehicleText = `🚗 4W (Car): ${free}/${cap} free`;
-      } else if (asksBikes && !asksCars && !asksHeavy) {
-        free = Number(va.twoWheeler ?? 0);
-        cap = Number(vs.twoWheeler ?? free);
-        vehicleText = `🏍️ 2W (Bike): ${free}/${cap} free`;
-      } else if (asksHeavy && !asksCars && !asksBikes) {
-        free = Number(va.heavyWheeler ?? 0);
-        cap = Number(vs.heavyWheeler ?? free);
-        vehicleText = `🚚 Heavy: ${free}/${cap} free`;
-      } else {
-        const parts = [];
-        if (vs.twoWheeler) parts.push(`🏍️ ${Number(va.twoWheeler ?? 0)}/${vs.twoWheeler}`);
-        if (vs.fourWheeler) parts.push(`🚗 ${Number(va.fourWheeler ?? 0)}/${vs.fourWheeler}`);
-        if (vs.heavyWheeler) parts.push(`🚚 ${Number(va.heavyWheeler ?? 0)}/${vs.heavyWheeler}`);
-        if (parts.length) vehicleText = parts.join(' · ') + ' free';
-      }
-
-      const { address, viewPath, routeUrl } = formatSpaceLinks(space);
-      return {
-        id: space._id.toString(),
-        title: space.title,
-        address,
-        free,
-        capacity: cap,
-        vehicleText,
-        tone: free > 0 ? 'good' : 'bad',
-        viewPath,
-        routeUrl,
-      };
-    });
+    const items = buildParkingListItems(matchedSpaces, availMap, lower);
 
     const areaLabel = tokens.map((t) => t.charAt(0).toUpperCase() + t.slice(1)).join(' ');
     const lines = items.map((it) => `• **${it.title}** — ${it.vehicleText}${it.address ? ` (${it.address})` : ''}`);
@@ -675,10 +764,13 @@ async function buildAreaParkingsResponse(message) {
 /**
  * Ask the ML parking insights chatbot a natural-language question.
  */
-export async function askParkingInsights(message, parkingName = null, contextParkingId = null) {
+export async function askParkingInsights(message, parkingName = null, contextParkingId = null, opts = {}) {
   const normalizedMessage = normalizeUserQuery(message);
 
   if (!parkingName) {
+    const nearMeRes = await buildNearMeParkingsResponse(normalizedMessage, opts?.userLocation);
+    if (nearMeRes) return nearMeRes;
+
     const areaRes = await buildAreaParkingsResponse(normalizedMessage);
     if (areaRes) return areaRes;
   }

@@ -111,12 +111,24 @@ const SupportBot: React.FC = () => {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers.Authorization = `Bearer ${token}`;
 
+      let userLocation: { lat: number; lng: number } | undefined;
+      if (/\b(near me|nearby|nearest|closest|around me|mere paas|paas me)\b/i.test(userMessage.text) && typeof navigator !== "undefined" && navigator.geolocation) {
+        userLocation = await new Promise<{ lat: number; lng: number } | undefined>((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+            () => resolve(undefined),
+            { enableHighAccuracy: true, timeout: 4500, maximumAge: 60000 }
+          );
+        });
+      }
+
       const response = await fetch(`${API_BASE_URL}/support/chat`, {
         method: "POST",
         headers,
         body: JSON.stringify({
           message: userMessage.text,
           history: historyForApi,
+          ...(userLocation ? { userLocation } : {}),
         }),
       });
 

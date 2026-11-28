@@ -190,12 +190,12 @@ router.post("/sessions/:sessionId/messages", asyncHandler(async (req, res) => {
 
 // Backward-compatible lightweight route for any older UI still posting here.
 router.post("/chat", asyncHandler(async (req, res) => {
-  const { message } = req.body;
+  const { message, userLocation } = req.body;
   if (!message?.trim()) return res.status(400).json({ error: "Message is required" });
 
   const user = await resolveUserFromAuth(req.headers.authorization);
   const ctxKey = `legacy_support:${user?._id || req.ip || "anonymous"}`;
-  const result = await respond(message.trim(), ctxKey, user?._id?.toString() || null);
+  const result = await respond(message.trim(), ctxKey, user?._id?.toString() || null, { userLocation });
   res.json({ response: adaptPreTicketAnswer(result.answer), matchedIntent: result.matchedIntent, parkingId: result.parkingId || null, card: result.card || null });
 }));
 

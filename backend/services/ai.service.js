@@ -461,7 +461,7 @@ export const INTENTS = [
 
 const SMART_FALLBACK = `Hmm, I didn't fully understand that. 🤔\n\nAap yeh topics ke baare mein pooch sakte hain:\n\n• 🅿️ Find / book parking\n• 💳 Payment failed / refund\n• ❌ Cancel booking\n• 🚗 Gate / access issues\n• 👤 Account / login help\n• 🎫 Parking pass / subscription\n• 📞 Talk to a live agent\n\nPlease apni problem thodi aur detail mein batayein — main help kar dunga!`;
 
-export const respond = async (message, ticketId = "default", userId = null) => {
+export const respond = async (message, ticketId = "default", userId = null, opts = {}) => {
   const ctx = await getContext(ticketId);
   ctx.turn = (ctx.turn || 0) + 1;
 
@@ -469,7 +469,7 @@ export const respond = async (message, ticketId = "default", userId = null) => {
   // Hand off parking rush-hour, occupancy, 2W/4W, check-in & slot-full queries
   // to the Scikit-Learn ML chatbot engine (with multi-turn parking memory).
   if (isParkingInsightsQuery(message, Boolean(ctx.lastParkingId))) {
-    const insightResult = await askParkingInsights(message, null, ctx.lastParkingId || null);
+    const insightResult = await askParkingInsights(message, null, ctx.lastParkingId || null, opts);
     if (insightResult.confidence === "high" || insightResult.confidence === "medium") {
       if (insightResult.parking_id) {
         ctx.lastParkingId = insightResult.parking_id;
