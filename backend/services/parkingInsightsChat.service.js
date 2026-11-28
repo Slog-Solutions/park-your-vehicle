@@ -369,7 +369,7 @@ function isLiveCurrentQuery(message, intent) {
 
   if (intent === 'general_stats') {
     return (
-      /\b(vehicles?|slots?|spots?|spaces?|right now|rn|currently|abhi|live|status)\b/.test(lower) ||
+      /\b(vehicles?|slots?|spots?|spaces?|right now|rn|now|currently|abhi|live|status|busy)\b/.test(lower) ||
       TWO_WHEELER_RE.test(lower) ||
       FOUR_WHEELER_RE.test(lower) ||
       HEAVY_WHEELER_RE.test(lower)

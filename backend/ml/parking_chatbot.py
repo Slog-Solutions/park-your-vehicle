@@ -107,7 +107,7 @@ INTENT_PATTERNS: list[tuple[str, str]] = [
     ("off_peak",         r"off.?peak|quiet(est)?\s*(hours?|time)|least (busy|crowded|crowd)|almost empty|slow hour|best (time|hour)|avoid rush|\bempty (time|hour)s?|less crowd|khali kab|sabse kam (bheed|rush)"),
     ("busiest_day",      r"busiest day|most crowd.*day|which day.*(rush|crowd|busy|busiest)|highest (booking|check.?in).*day|top booking day|sabse busy (din|day)"),
     ("rush_hours",       r"rush|peak (hour|traffic|rush)|busy hour|busiest hours?|hours.*busiest|pea hour|most crowd|(most|maximum|max|highest) traffic|when.*(busy|busiest|rush)|bheed kab|sabse zyada bheed"),
-    ("occupancy",        r"occupan|occupied|\bfilled\b|how busy is\b|how crowded|percent.*(full|occupied)|kitna bhara|kitni bheed|bheed kitni|capacity.*used|crowd level"),
+    ("occupancy",        r"occupan|occupied|\bfilled\b|how busy is\b|is .* busy\b|how crowded|percent.*(full|occupied)|kitna bhara|kitni bheed|bheed kitni|capacity.*used|crowd level"),
     ("weekend_checkins", r"weekend|saturday|sunday|holiday|sat.?sun"),
     ("weekday_checkins", r"weekday|working day|office day|monday|tuesday|wednesday|thursday|friday|mon to fri|daily check.?in|kitne check.?in|how many check.?in"),
     ("avg_duration",     r"how long|how many hours|hours on average|(average|avg).*(stay|hours?|time)|\bstay\b|duration|hours? parked|parking (time|duration)|kitni der|kitne ghante"),
