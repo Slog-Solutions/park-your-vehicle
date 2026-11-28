@@ -2,7 +2,7 @@
 // Lightweight Express app for integration tests — no Redis, BullMQ, crons, or Socket.IO.
 import express from 'express';
 import cookieParser from 'cookie-parser';
-import mongoSanitize from 'express-mongo-sanitize';
+import { sanitizeRequest, defaultEmptyBody } from '../../middlewares/expressCompat.js';
 
 // Routes
 import authRoutes from '../../routes/auth.routes.js';
@@ -36,7 +36,8 @@ export const createTestApp = () => {
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());
-  app.use(mongoSanitize());
+  app.use(defaultEmptyBody);
+  app.use(sanitizeRequest());
 
   // Routes
   app.use('/api/auth', authRoutes);

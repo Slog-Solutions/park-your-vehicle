@@ -192,15 +192,10 @@ enquirySchema.index({ status: 1, createdAt: -1 });
 enquirySchema.index({ email: 1, createdAt: -1 });
 enquirySchema.index({ createdAt: -1 });
 
-enquirySchema.pre('save', async function (next) {
+enquirySchema.pre('save', async function () {
   if (!this.enquiryNumber) {
-    try {
-      this.enquiryNumber = await generateEnquiryNumber(this.createdAt || new Date());
-    } catch (err) {
-      return next(err);
-    }
+    this.enquiryNumber = await generateEnquiryNumber(this.createdAt || new Date());
   }
-  next();
 });
 
 export const Enquiry = mongoose.models.Enquiry || mongoose.model('Enquiry', enquirySchema);

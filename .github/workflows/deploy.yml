@@ -51,7 +51,7 @@ jobs:
           exit 1
 
       - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.PROD_EC2_HOST }}
           username: ${{ secrets.PROD_EC2_USER }}
@@ -109,7 +109,7 @@ jobs:
         # attempt before making a human look at it.
         if: steps.ssh_deploy.outcome == 'failure'
         id: ssh_retry
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.PROD_EC2_HOST }}
           username: ${{ secrets.PROD_EC2_USER }}

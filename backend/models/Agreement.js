@@ -136,9 +136,8 @@ const agreementSchema = new Schema(
 
 agreementSchema.index({ owner: 1, status: 1 });
 
-agreementSchema.pre('save', function (next) {
+agreementSchema.pre('save', function () {
   this.liveSpaceKey = LIVE_STATUSES.includes(this.status) ? String(this.space) : undefined;
-  next();
 });
 
 export default mongoose.models.Agreement || mongoose.model('Agreement', agreementSchema);

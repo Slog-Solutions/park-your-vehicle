@@ -2,7 +2,7 @@ import nodemailer from'nodemailer'
 
 import dotenv from 'dotenv'
 import { logger } from '../utils/logger.js';
-dotenv.config()
+dotenv.config({ quiet: true })
 
 
 const transporter = nodemailer.createTransport({
