@@ -43,6 +43,7 @@ const ANALYTICS_KEYWORDS = [
   'compare all', 'comparison of all', 'compare popular', 'which parking', 'sabhi parking', 'list parking', 'parking stats',
   'cancellation rate', 'cancellation stats', 'cancellation percentage', 'how many cancel', 'cancellations', 'get cancelled', 'bookings cancelled', 'bookings get cancelled', 'often do people cancel', 'bookings cancel',
   'near me', 'nearby', 'nearest', 'closest', 'around me', 'mere paas', 'paas me',
+  'cheapest', 'sasti', 'sbse sasti', 'sabse sasti', 'sasta', 'lowest price', 'most expensive', 'sabse mehengi',
 ];
 
 const SUPPORT_GUARD_KEYWORDS = [
@@ -552,6 +553,75 @@ function haversineKm(lat1, lng1, lat2, lng2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+function getSpacePriceInfo(space, lower) {
+  const h = space?.pricing?.hourly || {};
+  const d = space?.pricing?.day || {};
+  const slabPrice = (vt) => {
+    const p = Number(h?.[vt]?.slabs?.[0]?.price);
+    return Number.isFinite(p) && p >= 0 ? p : null;
+  };
+  const dayPrice = (vt) => {
+    const p = Number(d?.[vt]);
+    return Number.isFinite(p) && p >= 0 ? p : null;
+  };
+
+  const asksCars = FOUR_WHEELER_RE.test(lower);
+  const asksBikes = TWO_WHEELER_RE.test(lower);
+  const asksHeavy = HEAVY_WHEELER_RE.test(lower);
+
+  const pickFor = (vt) => {
+    const hp = slabPrice(vt);
+    if (hp !== null) return { sortPrice: hp, label: `₹${hp}/hr` };
+    const dp = dayPrice(vt);
+    if (dp !== null) return { sortPrice: dp, label: `₹${dp}/day` };
+    return null;
+  };
+
+  if (asksCars && !asksBikes && !asksHeavy) {
+    return pickFor('fourWheeler') || pickFor('twoWheeler') || { sortPrice: Infinity, label: null };
+  }
+  if (asksBikes && !asksCars && !asksHeavy) {
+    return pickFor('twoWheeler') || pickFor('fourWheeler') || { sortPrice: Infinity, label: null };
+  }
+  if (asksHeavy && !asksCars && !asksBikes) {
+    return pickFor('heavyWheeler') || pickFor('fourWheeler') || { sortPrice: Infinity, label: null };
+  }
+
+  const candidates = [pickFor('twoWheeler'), pickFor('fourWheeler'), pickFor('heavyWheeler')].filter(Boolean);
+  if (!candidates.length) return { sortPrice: Infinity, label: null };
+  candidates.sort((a, b) => a.sortPrice - b.sortPrice);
+  return candidates[0];
+}
+
+function parseSearchFilters(message) {
+  const lower = message.toLowerCase();
+  let sortMode = null;
+  if (/\b(cheapest|lowest price|sabse sasti|sbse sasti|sbse sasta|sabse sasta|sasti|sasta|low cost|budget|affordable|kam paise|minimum price)\b/.test(lower)) {
+    sortMode = 'cheapest';
+  } else if (/\b(most expensive|costliest|sabse mehengi|sbse mehengi|mehengi|mehenga|highest price)\b/.test(lower)) {
+    sortMode = 'expensive';
+  } else if (/\b(most free|maximum free|most available|zyada khali|sabse zyada khali)\b/.test(lower)) {
+    sortMode = 'most_free';
+  }
+
+  const wordMap = {
+    one: 1, ek: 1, two: 2, do: 2, three: 3, teen: 3, four: 4, chaar: 4,
+    five: 5, paanch: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  };
+  let limit = null;
+  const numMatch = lower.match(/\b(?:top\s+)?(10|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen|chaar|paanch)\s+(?:cheapest|sasti|sasta|most expensive|closest|nearest|parkings?|spots?|spaces?|options?|best)\b/);
+  if (numMatch) {
+    const raw = numMatch[1];
+    limit = Number.isFinite(Number(raw)) ? Number(raw) : (wordMap[raw] || 3);
+  } else if (sortMode) {
+    limit = /\b(parkings|options|spaces|spots)\b/.test(lower) ? 3 : 1;
+  } else {
+    limit = 5;
+  }
+
+  return { sortMode, limit: Math.max(1, Math.min(10, limit)) };
+}
+
 function buildParkingListItems(matchedSpaces, availMap, lower, userLocation = null) {
   const asksCars = FOUR_WHEELER_RE.test(lower);
   const asksBikes = TWO_WHEELER_RE.test(lower);
@@ -587,6 +657,11 @@ function buildParkingListItems(matchedSpaces, availMap, lower, userLocation = nu
       if (parts.length) vehicleText = parts.join(' · ') + ' free';
     }
 
+    const priceInfo = getSpacePriceInfo(space, lower);
+    if (priceInfo.label) {
+      vehicleText = `💰 ${priceInfo.label} · ${vehicleText}`;
+    }
+
     const { address, viewPath, routeUrl } = formatSpaceLinks(space);
     let distPrefix = '';
     if (userLocation && Number.isFinite(space._distKm)) {
@@ -603,11 +678,28 @@ function buildParkingListItems(matchedSpaces, availMap, lower, userLocation = nu
       free,
       capacity: cap,
       vehicleText,
+      _sortPrice: priceInfo.sortPrice,
+      _distKm: space._distKm,
       tone: free > 0 ? 'good' : 'bad',
       viewPath,
       routeUrl,
     };
   });
+}
+
+function applySortAndLimit(items, sortMode, limit) {
+  const copy = [...items];
+  if (sortMode === 'cheapest') {
+    copy.sort((a, b) => (a._sortPrice - b._sortPrice) || ((a._distKm ?? 9999) - (b._distKm ?? 9999)));
+  } else if (sortMode === 'expensive') {
+    const priced = copy.filter((x) => Number.isFinite(x._sortPrice));
+    const list = priced.length ? priced : copy;
+    list.sort((a, b) => (b._sortPrice - a._sortPrice) || ((a._distKm ?? 9999) - (b._distKm ?? 9999)));
+    return list.slice(0, limit).map(({ _sortPrice, _distKm, ...rest }) => rest);
+  } else if (sortMode === 'most_free') {
+    copy.sort((a, b) => (b.free - a.free) || ((a._distKm ?? 9999) - (b._distKm ?? 9999)));
+  }
+  return copy.slice(0, limit).map(({ _sortPrice, _distKm, ...rest }) => rest);
 }
 
 async function buildNearMeParkingsResponse(message, userLocation) {
@@ -631,15 +723,16 @@ async function buildNearMeParkingsResponse(message, userLocation) {
 
   if (mongoose.connection.readyState !== 1) return null;
   try {
+    const { sortMode, limit } = parseSearchFilters(lower);
     const spaces = await ParkingSpace.find({
       isDeleted: { $ne: true },
       'location.coordinates.0': { $exists: true },
       'location.coordinates.1': { $exists: true },
     })
-      .select('_id parkingId title totalSpots vehicleSpots address location slotMode')
+      .select('_id parkingId title totalSpots vehicleSpots address location slotMode pricing')
       .lean();
 
-    const withDist = spaces
+    const sortedByDist = spaces
       .map((s) => {
         const sLng = Number(s.location?.coordinates?.[0]);
         const sLat = Number(s.location?.coordinates?.[1]);
@@ -647,24 +740,47 @@ async function buildNearMeParkingsResponse(message, userLocation) {
         return { ...s, _distKm: haversineKm(lat, lng, sLat, sLng) };
       })
       .filter(Boolean)
-      .sort((a, b) => a._distKm - b._distKm)
-      .slice(0, 5);
+      .sort((a, b) => a._distKm - b._distKm);
 
-    if (!withDist.length) return null;
+    if (!sortedByDist.length) return null;
 
-    const availMap = await getAvailabilityForSpaces(withDist);
-    const items = buildParkingListItems(withDist, availMap, lower, userLocation);
+    // When filtering by cheapest/expensive/most_free, consider nearby spaces within 15 km (or closest 15)
+    const candidatePool = sortMode
+      ? (() => {
+          const within15 = sortedByDist.filter((s) => s._distKm <= 15);
+          return (within15.length >= limit ? within15 : sortedByDist).slice(0, 20);
+        })()
+      : sortedByDist.slice(0, limit);
+
+    const availMap = await getAvailabilityForSpaces(candidatePool);
+    const rawItems = buildParkingListItems(candidatePool, availMap, lower, userLocation);
+    const items = applySortAndLimit(rawItems, sortMode, limit);
+
+    const title = sortMode === 'cheapest'
+      ? (limit === 1 ? 'Cheapest Parking Near You' : `Top ${items.length} Cheapest Parkings Near You`)
+      : sortMode === 'expensive'
+        ? (limit === 1 ? 'Most Expensive Parking Near You' : `Top ${items.length} Priciest Parkings Near You`)
+        : sortMode === 'most_free'
+          ? `Most Available Parkings Near You`
+          : 'Parkings Near You';
+
+    const subtitle = sortMode === 'cheapest'
+      ? `Sorted by lowest price · ${items.length} shown`
+      : sortMode === 'most_free'
+        ? `Sorted by most free spots · ${items.length} shown`
+        : `${items.length} closest parking ${items.length === 1 ? 'space' : 'spaces'}`;
+
     const lines = items.map((it) => `• **${it.title}** — ${it.vehicleText}${it.address ? ` (${it.address})` : ''}`);
     return {
-      answer: `📍 **Parkings Near You (${items.length} closest):**\n${lines.join('\n')}`,
+      answer: `📍 **${title}:**\n${lines.join('\n')}`,
       intent: 'near_me_parkings',
       confidence: 'high',
       parking_id: null,
       card: {
         type: 'parking_insight',
         intent: 'near_me_parkings',
-        title: 'Parkings Near You',
-        subtitle: `${items.length} closest parking ${items.length === 1 ? 'space' : 'spaces'}`,
+        title,
+        subtitle,
         blocks: [{ kind: 'parkings', items }],
       },
     };
@@ -676,7 +792,7 @@ async function buildNearMeParkingsResponse(message, userLocation) {
 
 /**
  * If user asks for parkings in a city/area (e.g. "landour mussoorie", "isbt dehradun")
- * without naming a single specific parking space, return all matching parkings with live slots & routes.
+ * or asks for cheapest/filtered parkings globally, return matching parkings with live slots & routes.
  */
 async function buildAreaParkingsResponse(message) {
   if (mongoose.connection.readyState !== 1) return null;
@@ -697,61 +813,84 @@ async function buildAreaParkingsResponse(message) {
   });
   if (namesSpecificParking) return null;
 
+  const { sortMode, limit } = parseSearchFilters(lower);
+
   // Extract area phrase after in/at/near/around/for, OR allow bare multi-word area phrases (e.g. "isbt dehradun")
   const locMatch = lower.match(/\b(?:in|at|near|around|for)\s+([a-z0-9\s-]{3,45}?)(?:\s+(?:right now|now|rn|abhi|today|please)\b|[?.!]|$)/);
   const rawArea = locMatch ? locMatch[1] : lower.replace(/[?!.]/g, '').trim();
 
-  const stopWords = new Set(['the', 'a', 'an', 'parking', 'parkings', 'space', 'spaces', 'spot', 'spots', 'slot', 'slots', 'car', 'cars', 'bike', 'bikes', 'wheeler', 'wheelers', '4', '2', 'for', 'right', 'now', 'rn', 'abhi', 'find', 'show', 'give', 'available', 'any', 'how', 'many', 'is', 'are', 'there', 'near', 'me', 'in', 'at']);
+  const stopWords = new Set(['the', 'a', 'an', 'parking', 'parkings', 'space', 'spaces', 'spot', 'spots', 'slot', 'slots', 'car', 'cars', 'bike', 'bikes', 'wheeler', 'wheelers', '4', '2', 'for', 'right', 'now', 'rn', 'abhi', 'find', 'show', 'give', 'available', 'any', 'how', 'many', 'is', 'are', 'there', 'near', 'me', 'in', 'at', 'cheapest', 'sasti', 'sbse', 'sabse', 'sasta', 'lowest', 'price', 'top', 'three', 'two', 'one', 'four', 'five', '3', '5', '1', '2', '4']);
   const tokens = rawArea
     .split(/[\s,]+/)
     .map((t) => t.trim())
     .filter((t) => t.length >= 3 && !stopWords.has(t));
 
-  if (tokens.length === 0) return null;
+  if (tokens.length === 0 && !sortMode) return null;
   if (!locMatch && tokens.length > 4) return null;
 
   try {
-    const anyRegex = new RegExp(tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');
-    const candidates = await ParkingSpace.find({
-      isDeleted: { $ne: true },
-      $or: [
-        { title: anyRegex },
-        { region: anyRegex },
-        { 'address.street': anyRegex },
-        { 'address.city': anyRegex },
-        { 'address.state': anyRegex },
-      ],
-    })
-      .select('_id parkingId title totalSpots vehicleSpots address location slotMode')
-      .limit(20)
-      .lean();
+    let matchedSpaces = [];
+    if (tokens.length > 0) {
+      const anyRegex = new RegExp(tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');
+      const candidates = await ParkingSpace.find({
+        isDeleted: { $ne: true },
+        $or: [
+          { title: anyRegex },
+          { region: anyRegex },
+          { 'address.street': anyRegex },
+          { 'address.city': anyRegex },
+          { 'address.state': anyRegex },
+        ],
+      })
+        .select('_id parkingId title totalSpots vehicleSpots address location slotMode pricing')
+        .limit(25)
+        .lean();
 
-    if (!candidates.length) return null;
+      if (!candidates.length) return null;
 
-    // Prefer spaces matching ALL area tokens (e.g. both "landour" and "mussoorie"), else fall back to all candidates
-    const scoreSpace = (s) => {
-      const hay = `${s.title || ''} ${s.region || ''} ${s.address?.street || ''} ${s.address?.city || ''} ${s.address?.state || ''}`.toLowerCase();
-      return tokens.reduce((acc, t) => acc + (hay.includes(t) ? 1 : 0), 0);
-    };
-    const scored = candidates.map((s) => ({ s, score: scoreSpace(s) })).sort((a, b) => b.score - a.score);
-    const topScore = scored[0].score;
-    const matchedSpaces = scored.filter((x) => x.score >= Math.max(1, topScore === tokens.length ? tokens.length : 1)).slice(0, 6).map((x) => x.s);
+      const scoreSpace = (s) => {
+        const hay = `${s.title || ''} ${s.region || ''} ${s.address?.street || ''} ${s.address?.city || ''} ${s.address?.state || ''}`.toLowerCase();
+        return tokens.reduce((acc, t) => acc + (hay.includes(t) ? 1 : 0), 0);
+      };
+      const scored = candidates.map((s) => ({ s, score: scoreSpace(s) })).sort((a, b) => b.score - a.score);
+      const topScore = scored[0].score;
+      matchedSpaces = scored.filter((x) => x.score >= Math.max(1, topScore === tokens.length ? tokens.length : 1)).slice(0, sortMode ? 20 : 6).map((x) => x.s);
+    } else {
+      // Global cheapest/expensive/most_free search without area
+      matchedSpaces = await ParkingSpace.find({ isDeleted: { $ne: true } })
+        .select('_id parkingId title totalSpots vehicleSpots address location slotMode pricing')
+        .limit(40)
+        .lean();
+      if (!matchedSpaces.length) return null;
+    }
 
     const availMap = await getAvailabilityForSpaces(matchedSpaces);
-    const items = buildParkingListItems(matchedSpaces, availMap, lower);
+    const rawItems = buildParkingListItems(matchedSpaces, availMap, lower);
+    const items = applySortAndLimit(rawItems, sortMode, sortMode ? limit : 6);
 
-    const areaLabel = tokens.map((t) => t.charAt(0).toUpperCase() + t.slice(1)).join(' ');
+    const areaLabel = tokens.length > 0
+      ? tokens.map((t) => t.charAt(0).toUpperCase() + t.slice(1)).join(' ')
+      : null;
+
+    const title = sortMode === 'cheapest'
+      ? (areaLabel ? `Cheapest Parkings in ${areaLabel}` : (limit === 1 ? 'Cheapest Parking' : `Top ${items.length} Cheapest Parkings`))
+      : (areaLabel ? `Parkings in ${areaLabel}` : 'Available Parkings');
+
+    const subtitle = sortMode === 'cheapest'
+      ? `Sorted by lowest price · ${items.length} shown`
+      : `${items.length} parking ${items.length === 1 ? 'space' : 'spaces'} found`;
+
     const lines = items.map((it) => `• **${it.title}** — ${it.vehicleText}${it.address ? ` (${it.address})` : ''}`);
     return {
-      answer: `📍 **Parkings in ${areaLabel} (${items.length} found):**\n${lines.join('\n')}`,
+      answer: `📍 **${title} (${items.length} found):**\n${lines.join('\n')}`,
       intent: 'area_parkings',
       confidence: 'high',
       parking_id: null,
       card: {
         type: 'parking_insight',
         intent: 'area_parkings',
-        title: `Parkings in ${areaLabel}`,
-        subtitle: `${items.length} parking ${items.length === 1 ? 'space' : 'spaces'} found`,
+        title,
+        subtitle,
         blocks: [{ kind: 'parkings', items }],
       },
     };
