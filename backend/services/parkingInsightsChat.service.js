@@ -462,12 +462,36 @@ async function buildLiveOccupancyAnswer(parkingId, intent, message = '') {
     }
 
     const breakdownLine = parts.length > 0 ? `\n• **By Vehicle:** ${parts.join(' · ')}` : '';
+    const { address, viewPath, routeUrl } = formatSpaceLinks(space);
+    const tone = free === 0 ? 'bad' : occupied / Math.max(1, total) >= 0.8 ? 'warn' : 'good';
+
+    const statItems = [];
+    if (bikeCap > 0) statItems.push({ label: 'Bike (2W)', value: `${bikeFree} free`, sub: `${bikeOcc}/${bikeCap} used`, tone: bikeFree > 0 ? 'good' : 'bad' });
+    if (carCap > 0) statItems.push({ label: 'Car (4W)', value: `${carFree} free`, sub: `${carOcc}/${carCap} used`, tone: carFree > 0 ? 'good' : 'bad' });
+    if (heavyCap > 0) statItems.push({ label: 'Heavy', value: `${heavyFree} free`, sub: `${heavyOcc}/${heavyCap} used`, tone: heavyFree > 0 ? 'good' : 'bad' });
+
+    const makeCard = (statusLabel, statusValue, statusSub) => ({
+      type: 'parking_insight',
+      intent: intent || 'occupancy',
+      title: space.title,
+      subtitle: address || undefined,
+      status: { tone, label: statusLabel, value: statusValue, sub: statusSub },
+      blocks: statItems.length > 0 ? [{ kind: 'stats', items: statItems }] : [],
+      actions: { viewPath, routeUrl },
+    });
 
     if (intent === 'slots_full_check') {
       const fullTxt = free === 0
         ? `🔴 **Yes, ${space.title} is FULL right now** (**${occupied}/${total}** spots occupied).`
         : `✅ **No, slots are available at ${space.title} right now** (**${occupied}/${total}** occupied, **${free} free**).`;
-      return `${fullTxt}${breakdownLine}`;
+      return {
+        answer: `${fullTxt}${breakdownLine}`,
+        card: makeCard(
+          free === 0 ? 'FULL RIGHT NOW' : 'SLOTS AVAILABLE',
+          free === 0 ? `0 / ${total} free` : `${free} / ${total} free`,
+          `${occupied} occupied (${pct}%)`
+        ),
+      };
     }
 
     if (/\b(busy|crowded|crowd|bheed|rush|packed)\b/.test(lower)) {
@@ -477,16 +501,173 @@ async function buildLiveOccupancyAnswer(parkingId, intent, message = '') {
         : pctNum >= 50
           ? `🟡 **${space.title} is moderately busy right now** (**${occupied}/${total}** occupied, **${free} free**, **${pct}%**).`
           : `🟢 **No, ${space.title} is not busy right now** (**${occupied}/${total}** occupied, **${free} free**, **${pct}%**).`;
-      return `${busyTxt}${breakdownLine}`;
+      const statusLbl = pctNum >= 80 ? 'BUSY RIGHT NOW' : pctNum >= 50 ? 'MODERATELY BUSY' : 'NOT BUSY RIGHT NOW';
+      return {
+        answer: `${busyTxt}${breakdownLine}`,
+        card: makeCard(statusLbl, `${free} / ${total} free`, `${occupied} occupied (${pct}%)`),
+      };
     }
 
-    return (
-      `🅿️ **Live Slots — ${space.title}:**\n` +
-      `• **Occupied Right Now:** **${occupied} / ${total} spots** (**${free} free**, **${pct}%**)` +
-      breakdownLine
-    );
+    return {
+      answer: (
+        `🅿️ **Live Slots — ${space.title}:**\n` +
+        `• **Occupied Right Now:** **${occupied} / ${total} spots** (**${free} free**, **${pct}%**)` +
+        breakdownLine
+      ),
+      card: makeCard('LIVE AVAILABILITY', `${free} / ${total} free`, `${occupied} occupied (${pct}%)`),
+    };
   } catch (err) {
     console.warn('[parkingInsights] Live availability lookup failed:', err.message);
+    return null;
+  }
+}
+
+function formatSpaceLinks(space) {
+  const addrParts = [space?.address?.street, space?.address?.city, space?.address?.state].filter(Boolean);
+  const address = addrParts.join(', ');
+  const coords = Array.isArray(space?.location?.coordinates) ? space.location.coordinates : null;
+  const lng = coords?.[0];
+  const lat = coords?.[1];
+  const routeUrl = Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)
+    ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+    : address
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+      : undefined;
+  return {
+    address,
+    viewPath: `/parking-details/${space._id.toString()}`,
+    routeUrl,
+  };
+}
+
+/**
+ * If user asks for parkings in a city/area (e.g. "landour mussoorie", "dehradun", "isbt")
+ * without naming a single specific parking space, return all matching parkings with live slots & routes.
+ */
+async function buildAreaParkingsResponse(message) {
+  if (mongoose.connection.readyState !== 1) return null;
+  const lower = message.toLowerCase();
+
+  // Skip if user is asking historical/ML analytics or compares all parkings
+  if (/\b(compare|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|weekend|weekday|rush|peak|off.?peak|distribution|percentage|mix|duration|cancel|cash|upi|overview|summary|today|yesterday)\b/.test(lower)) {
+    return null;
+  }
+
+  // Skip if user explicitly named a specific parking space from registry
+  const entries = getRegistryEntries();
+  const namesSpecificParking = entries.some((e) => {
+    const pName = String(e.parking_name || '').toLowerCase().trim();
+    if (pName.length >= 4 && lower.includes(pName)) return true;
+    const aliases = Array.isArray(e.aliases) ? e.aliases : [];
+    return aliases.some((a) => a && a.length >= 5 && lower.includes(a.toLowerCase()));
+  });
+  if (namesSpecificParking) return null;
+
+  // Extract area phrase after in/at/near/around/for
+  const locMatch = lower.match(/\b(?:in|at|near|around|for)\s+([a-z0-9\s-]{3,45}?)(?:\s+(?:right now|now|rn|abhi|today|please)\b|[?.!]|$)/);
+  if (!locMatch) return null;
+
+  const stopWords = new Set(['the', 'a', 'an', 'parking', 'parkings', 'space', 'spaces', 'spot', 'spots', 'slot', 'slots', 'car', 'cars', 'bike', 'bikes', 'wheeler', 'wheelers', '4', '2', 'for', 'right', 'now', 'rn', 'abhi']);
+  const tokens = locMatch[1]
+    .split(/[\s,]+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 3 && !stopWords.has(t));
+
+  if (tokens.length === 0) return null;
+
+  try {
+    const anyRegex = new RegExp(tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');
+    const candidates = await ParkingSpace.find({
+      isDeleted: { $ne: true },
+      $or: [
+        { title: anyRegex },
+        { region: anyRegex },
+        { 'address.street': anyRegex },
+        { 'address.city': anyRegex },
+        { 'address.state': anyRegex },
+      ],
+    })
+      .select('_id parkingId title totalSpots vehicleSpots address location slotMode')
+      .limit(20)
+      .lean();
+
+    if (!candidates.length) return null;
+
+    // Prefer spaces matching ALL area tokens (e.g. both "landour" and "mussoorie"), else fall back to all candidates
+    const scoreSpace = (s) => {
+      const hay = `${s.title || ''} ${s.region || ''} ${s.address?.street || ''} ${s.address?.city || ''} ${s.address?.state || ''}`.toLowerCase();
+      return tokens.reduce((acc, t) => acc + (hay.includes(t) ? 1 : 0), 0);
+    };
+    const scored = candidates.map((s) => ({ s, score: scoreSpace(s) })).sort((a, b) => b.score - a.score);
+    const topScore = scored[0].score;
+    const matchedSpaces = scored.filter((x) => x.score >= Math.max(1, topScore === tokens.length ? tokens.length : 1)).slice(0, 6).map((x) => x.s);
+
+    const availMap = await getAvailabilityForSpaces(matchedSpaces);
+    const asksCars = FOUR_WHEELER_RE.test(lower);
+    const asksBikes = TWO_WHEELER_RE.test(lower);
+    const asksHeavy = HEAVY_WHEELER_RE.test(lower);
+
+    const items = matchedSpaces.map((space) => {
+      const avail = availMap.get(space._id.toString()) || {};
+      const va = avail.vehicleAvailability || {};
+      const vs = space.vehicleSpots || {};
+      const freeTotal = Number(avail.available ?? space.totalSpots ?? 0);
+      const capTotal = Number(avail.capacity ?? space.totalSpots ?? 0);
+
+      let free = freeTotal;
+      let cap = capTotal;
+      let vehicleText = `Total: ${freeTotal}/${capTotal} free`;
+      if (asksCars && !asksBikes && !asksHeavy) {
+        free = Number(va.fourWheeler ?? 0);
+        cap = Number(vs.fourWheeler ?? free);
+        vehicleText = `🚗 4W (Car): ${free}/${cap} free`;
+      } else if (asksBikes && !asksCars && !asksHeavy) {
+        free = Number(va.twoWheeler ?? 0);
+        cap = Number(vs.twoWheeler ?? free);
+        vehicleText = `🏍️ 2W (Bike): ${free}/${cap} free`;
+      } else if (asksHeavy && !asksCars && !asksBikes) {
+        free = Number(va.heavyWheeler ?? 0);
+        cap = Number(vs.heavyWheeler ?? free);
+        vehicleText = `🚚 Heavy: ${free}/${cap} free`;
+      } else {
+        const parts = [];
+        if (vs.twoWheeler) parts.push(`🏍️ ${Number(va.twoWheeler ?? 0)}/${vs.twoWheeler}`);
+        if (vs.fourWheeler) parts.push(`🚗 ${Number(va.fourWheeler ?? 0)}/${vs.fourWheeler}`);
+        if (vs.heavyWheeler) parts.push(`🚚 ${Number(va.heavyWheeler ?? 0)}/${vs.heavyWheeler}`);
+        if (parts.length) vehicleText = parts.join(' · ') + ' free';
+      }
+
+      const { address, viewPath, routeUrl } = formatSpaceLinks(space);
+      return {
+        id: space._id.toString(),
+        title: space.title,
+        address,
+        free,
+        capacity: cap,
+        vehicleText,
+        tone: free > 0 ? 'good' : 'bad',
+        viewPath,
+        routeUrl,
+      };
+    });
+
+    const areaLabel = tokens.map((t) => t.charAt(0).toUpperCase() + t.slice(1)).join(' ');
+    const lines = items.map((it) => `• **${it.title}** — ${it.vehicleText}${it.address ? ` (${it.address})` : ''}`);
+    return {
+      answer: `📍 **Parkings in ${areaLabel} (${items.length} found):**\n${lines.join('\n')}`,
+      intent: 'area_parkings',
+      confidence: 'high',
+      parking_id: null,
+      card: {
+        type: 'parking_insight',
+        intent: 'area_parkings',
+        title: `Parkings in ${areaLabel}`,
+        subtitle: `${items.length} parking ${items.length === 1 ? 'space' : 'spaces'} found`,
+        blocks: [{ kind: 'parkings', items }],
+      },
+    };
+  } catch (err) {
+    console.warn('[parkingInsights] Area search failed:', err.message);
     return null;
   }
 }
@@ -496,6 +677,12 @@ async function buildLiveOccupancyAnswer(parkingId, intent, message = '') {
  */
 export async function askParkingInsights(message, parkingName = null, contextParkingId = null) {
   const normalizedMessage = normalizeUserQuery(message);
+
+  if (!parkingName) {
+    const areaRes = await buildAreaParkingsResponse(normalizedMessage);
+    if (areaRes) return areaRes;
+  }
+
   const payload = { question: normalizedMessage };
   if (parkingName) payload.parking_name = parkingName;
   if (contextParkingId) payload.context_parking_id = contextParkingId;
@@ -548,13 +735,14 @@ export async function askParkingInsights(message, parkingName = null, contextPar
       }
     }
     if (mlResult.parking_id && isLiveCurrentQuery(normalizedMessage, mlResult.intent)) {
-      const liveAnswer = await buildLiveOccupancyAnswer(mlResult.parking_id, mlResult.intent, normalizedMessage);
-      if (liveAnswer) {
+      const liveResult = await buildLiveOccupancyAnswer(mlResult.parking_id, mlResult.intent, normalizedMessage);
+      if (liveResult) {
         return {
-          answer: liveAnswer,
+          answer: liveResult.answer,
           intent: mlResult.intent,
           confidence: 'high',
           parking_id: mlResult.parking_id,
+          card: liveResult.card || null,
         };
       }
     }

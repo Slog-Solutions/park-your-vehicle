@@ -1,16 +1,29 @@
 import React from "react";
+import { useNavigate } from "react-router-dom";
 
 type Tone = "good" | "warn" | "bad" | "info";
 
 interface StatItem { label: string; value: string; sub?: string; tone?: Tone }
 interface BarItem { label: string; value: number; highlight?: boolean }
 interface SplitSide { label: string; pct: number; count?: number }
+export interface ParkingListItem {
+  id: string;
+  title: string;
+  address?: string;
+  free: number;
+  capacity: number;
+  vehicleText?: string;
+  tone?: Tone;
+  viewPath?: string;
+  routeUrl?: string;
+}
 
 type Block =
   | { kind: "stats"; items: StatItem[] }
   | { kind: "bars"; title?: string; unit?: string; items: BarItem[] }
   | { kind: "split"; title?: string; a: SplitSide; b: SplitSide }
   | { kind: "chips"; title?: string; items: string[] }
+  | { kind: "parkings"; title?: string; items: ParkingListItem[] }
   | { kind: "tip"; text: string };
 
 export interface InsightCard {
@@ -20,6 +33,7 @@ export interface InsightCard {
   subtitle?: string;
   status?: { tone: Tone; label: string; value: string; sub?: string };
   blocks: Block[];
+  actions?: { viewPath?: string; routeUrl?: string };
   footer?: string;
 }
 
@@ -133,8 +147,88 @@ const ChipsBlock: React.FC<{ title?: string; items: string[] }> = ({ title, item
   </div>
 );
 
+const ParkingsBlock: React.FC<{
+  title?: string;
+  items: ParkingListItem[];
+  onNavigate: (path: string) => void;
+}> = ({ title, items, onNavigate }) => (
+  <div className="flex flex-col gap-2">
+    {title && <SectionTitle>{title}</SectionTitle>}
+    {items.map((p) => {
+      const t = TONES[p.tone || (p.free > 0 ? "good" : "bad")];
+      return (
+        <div
+          key={p.id}
+          className="rounded-xl p-2.5 bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700 flex flex-col gap-1.5"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 leading-snug truncate">
+                {p.title}
+              </div>
+              {p.address && (
+                <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                  📍 {p.address}
+                </div>
+              )}
+            </div>
+            <span
+              className="shrink-0 px-2 py-0.5 rounded-full text-[10.5px] font-bold"
+              style={{ background: t.bg, color: t.fg }}
+            >
+              {p.free > 0 ? `${p.free} free` : "Full"}
+            </span>
+          </div>
+
+          {p.vehicleText && (
+            <div className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              {p.vehicleText}
+            </div>
+          )}
+
+          {(p.viewPath || p.routeUrl) && (
+            <div className="flex items-center gap-1.5 pt-0.5">
+              {p.viewPath && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate(p.viewPath!)}
+                  className="flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-bold text-white cursor-pointer transition-opacity hover:opacity-90"
+                  style={{ background: "#E01E42", border: "none" }}
+                >
+                  View &amp; Book
+                </button>
+              )}
+              {p.routeUrl && (
+                <a
+                  href={p.routeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="py-1.5 px-2.5 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 no-underline text-center"
+                >
+                  🧭 Route
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      );
+    })}
+  </div>
+);
+
 const ParkingInsightCard: React.FC<{ card: InsightCard }> = ({ card }) => {
   const tone = card.status ? TONES[card.status.tone] : null;
+  let navFn: ((path: string) => void) | null = null;
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const navigate = useNavigate();
+    navFn = (path: string) => navigate(path);
+  } catch {
+    navFn = (path: string) => {
+      if (typeof window !== "undefined") window.location.href = path;
+    };
+  }
+
   return (
     <div className="flex flex-col gap-3 w-full" style={{ minWidth: 250 }}>
       <div>
@@ -161,6 +255,7 @@ const ParkingInsightCard: React.FC<{ card: InsightCard }> = ({ card }) => {
           case "bars": return <BarsBlock key={i} title={b.title} unit={b.unit} items={b.items} />;
           case "split": return <SplitBlock key={i} title={b.title} a={b.a} b={b.b} />;
           case "chips": return <ChipsBlock key={i} title={b.title} items={b.items} />;
+          case "parkings": return <ParkingsBlock key={i} title={b.title} items={b.items} onNavigate={navFn!} />;
           case "tip":
             return (
               <div key={i} className="rounded-xl px-3 py-2 text-[12px] font-medium bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300">
@@ -170,6 +265,31 @@ const ParkingInsightCard: React.FC<{ card: InsightCard }> = ({ card }) => {
           default: return null;
         }
       })}
+
+      {card.actions && (card.actions.viewPath || card.actions.routeUrl) && (
+        <div className="flex items-center gap-2 pt-0.5">
+          {card.actions.viewPath && (
+            <button
+              type="button"
+              onClick={() => navFn!(card.actions!.viewPath!)}
+              className="flex-1 py-1.5 px-3 rounded-xl text-[11.5px] font-bold text-white cursor-pointer transition-opacity hover:opacity-90"
+              style={{ background: "#E01E42", border: "none" }}
+            >
+              View &amp; Book
+            </button>
+          )}
+          {card.actions.routeUrl && (
+            <a
+              href={card.actions.routeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-1.5 px-3 rounded-xl text-[11.5px] font-bold border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 no-underline text-center"
+            >
+              🧭 Get Route
+            </a>
+          )}
+        </div>
+      )}
 
       {card.footer && <div className="text-[10px] text-slate-400 leading-snug">{card.footer}</div>}
     </div>

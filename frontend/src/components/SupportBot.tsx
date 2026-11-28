@@ -127,6 +127,7 @@ const SupportBot: React.FC = () => {
         {
           sender: "bot",
           text: data?.response?.trim() || "⚠️ No response from AI",
+          card: data?.card || null,
           timestamp: new Date(),
         },
       ]);
