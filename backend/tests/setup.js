@@ -96,12 +96,10 @@ beforeAll(async () => {
       downloadDir,
       version: '7.0.14',
     },
+    // No `spawn: { timeout }`: that caps the mongod's whole lifetime (SIGTERM after N ms), not startup.
     instance: {
       dbPath: currentInstanceDbPath,
       launchTimeout: 60000,
-    },
-    spawn: {
-      timeout: 60000,
     },
   });
   const uri = mongod.getUri();
