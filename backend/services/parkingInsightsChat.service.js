@@ -41,7 +41,7 @@ const ANALYTICS_KEYWORDS = [
   'weekday', 'weekdays', 'weekend', 'weekends', 'off peak', 'off-peak',
   'quiet hour', 'best time', 'average stay', 'ml model', 'retrain',
   'compare all', 'which parking', 'sabhi parking', 'list parking', 'parking stats',
-  'cancellation rate', 'cancellation stats', 'how many cancel', 'cancellations',
+  'cancellation rate', 'cancellation stats', 'cancellation percentage', 'how many cancel', 'cancellations', 'get cancelled', 'bookings cancelled', 'bookings get cancelled',
 ];
 
 const SUPPORT_GUARD_KEYWORDS = [
@@ -116,6 +116,11 @@ function normalizeUserQuery(message) {
 export function isParkingInsightsQuery(message, hasActiveParkingContext = false) {
   if (!message) return false;
   const lower = normalizeUserQuery(message).toLowerCase();
+
+  // Explicit personal booking/account support intents must always go to support AI
+  if (/\b(my booking|cancel my|how (can|do) i book|before check.?in)\b/.test(lower)) {
+    return false;
+  }
 
   const hasAnalyticsKw = ANALYTICS_KEYWORDS.some((kw) => lower.includes(kw));
   const hasSupportKw = SUPPORT_GUARD_KEYWORDS.some((kw) => lower.includes(kw));
@@ -293,7 +298,7 @@ function isParkedVehicleTypeOrIdentityQuery(message) {
   return (
     /\b(which|whose|what|who)\b.*\b(vehicle|vehicles|car|cars|bike|bikes|scooter|scooters|2w|4w|owner|number|plate|model)\b.*\b(parked|inside|rn|right now|currently|now)\b/.test(lower) ||
     /\b(whose vehicle|which vehicle|which car|which bike|vehicle number|number plate|license plate|who parked)\b/.test(lower) ||
-    /\b(owner of|who owns)\b.*\b(vehicle|car|bike|scooter|2w|4w|parked)\b/.test(lower)
+    /\b(owner of|owner name|vehicle owner|who owns)\b.*\b(vehicle|car|bike|scooter|2w|4w|parked)\b/.test(lower)
   );
 }
 
