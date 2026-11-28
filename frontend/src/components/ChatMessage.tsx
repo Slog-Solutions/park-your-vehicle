@@ -1,9 +1,11 @@
 import React from "react";
 import { formatAiMarkdown } from "./common/MarkdownRenderer";
+import ParkingInsightCard, { InsightCard } from "./ParkingInsightCard";
 
 export interface Message {
   sender: "user" | "bot";
   text: string;
+  card?: InsightCard | null;
   timestamp?: Date;
 }
 
@@ -28,7 +30,7 @@ export default function ChatMessage({ msg }: { msg: Message }) {
             margin: 0,
           }}
         >
-          {isUser ? msg.text : formatAiMarkdown(msg.text)}
+          {isUser ? msg.text : msg.card ? <ParkingInsightCard card={msg.card} /> : formatAiMarkdown(msg.text)}
         </div>
 
         {msg.timestamp && (

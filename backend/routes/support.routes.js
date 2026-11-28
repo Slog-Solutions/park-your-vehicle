@@ -194,8 +194,9 @@ router.post("/chat", asyncHandler(async (req, res) => {
   if (!message?.trim()) return res.status(400).json({ error: "Message is required" });
 
   const user = await resolveUserFromAuth(req.headers.authorization);
-  const result = await respond(message.trim(), `legacy_support:${user?._id || "anonymous"}`, user?._id?.toString() || null);
-  res.json({ response: adaptPreTicketAnswer(result.answer) });
+  const ctxKey = `legacy_support:${user?._id || req.ip || "anonymous"}`;
+  const result = await respond(message.trim(), ctxKey, user?._id?.toString() || null);
+  res.json({ response: adaptPreTicketAnswer(result.answer), matchedIntent: result.matchedIntent, parkingId: result.parkingId || null, card: result.card || null });
 }));
 
 export default router;

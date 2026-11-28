@@ -608,6 +608,24 @@ export default function FindParking() {
     }
   };
 
+  // Keep the URL in sync with what the user actually searched, so a page refresh
+  // restores THAT search (or "all") instead of a stale ?q= from an earlier visit.
+  const syncUrl = (query: string, coords?: { lat: number; lng: number }) => {
+    const params = new URLSearchParams(location.search);
+    params.delete('q');
+    params.delete('lat');
+    params.delete('lng');
+    if (coords) {
+      params.set('lat', String(coords.lat));
+      params.set('lng', String(coords.lng));
+    } else if (query) {
+      params.set('q', query);
+    }
+    // Pre-register the key so the URL-init effect doesn't reload what we already loaded
+    lastLocationSearchRef.current = `${coords ? String(coords.lat) : ''}:${coords ? String(coords.lng) : ''}:${coords ? '' : query}`;
+    navigate({ search: params.toString() }, { replace: true });
+  };
+
   // Initialize from URL search parameters (?q=... or ?lat=...&lng=...)
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -750,6 +768,8 @@ export default function FindParking() {
           zoom: 13,
         });
         setStatusInfo({ type: 'currentLocation' });
+        setSelectedCity('');
+        syncUrl('', coords);
         await loadSpaces(coords.lat, coords.lng);
       },
       () => {
@@ -763,6 +783,7 @@ export default function FindParking() {
   const runSearch = async (rawQuery: string) => {
     const query = rawQuery.trim();
     setShowSuggestions(false);
+    syncUrl(query);
     if (!query) {
       setSelectedCity('');
       setStatusInfo({ type: 'all' });
@@ -972,6 +993,7 @@ export default function FindParking() {
     setShowSuggestions(false);
     setSelectedCity(item.fillText);
     setStatusInfo({ type: 'query', query: item.fillText });
+    syncUrl(item.fillText);
 
     if (item.lat != null && item.lng != null) {
       setViewport({ latitude: item.lat, longitude: item.lng, zoom: 12 });
@@ -1039,6 +1061,7 @@ export default function FindParking() {
                     setSelectedCity('');
                     setGeoSuggestions([]);
                     setStatusInfo({ type: 'all' });
+                    syncUrl('');
                     loadSpaces();
                   }}
                   className="w-6 h-6 rounded-full bg-[#F6F6F5] hover:bg-[#E5E5E7] flex items-center justify-center text-[#64666C] hover:text-[#111215] absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer transition-colors"
@@ -1182,6 +1205,7 @@ export default function FindParking() {
                   setSearchInput('');
                   setSelectedCity('');
                   setStatusInfo({ type: 'all' });
+                  syncUrl('');
                   loadSpaces();
                 }}
                 className="h-9 px-3 rounded-[10px] text-[12px] font-bold bg-[#F6F6F5] hover:bg-[#EDEEEB] text-[#575D64] transition-all cursor-pointer"
@@ -1280,6 +1304,7 @@ export default function FindParking() {
                     onClick={() => {
                       setSearchInput('');
                       setSelectedCity('');
+                      syncUrl('');
                       loadSpaces();
                     }}
                     className="mt-1 h-10 px-5 rounded-[11px] bg-[#111215] hover:bg-black text-white text-[13px] font-black transition-all cursor-pointer shadow-xs"

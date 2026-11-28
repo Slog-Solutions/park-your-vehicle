@@ -1,0 +1,262 @@
+{
+  "PYV-42NY7J": {
+    "trained_at": "2026-11-27T12:33:03.100284+00:00",
+    "rows": 37,
+    "sklearn_model": true
+  },
+  "PYV-42X8S2": {
+    "trained_at": "2026-11-27T12:33:03.545068+00:00",
+    "rows": 47,
+    "sklearn_model": true
+  },
+  "PYV-4NKG3A": {
+    "trained_at": "2026-11-27T12:33:03.930939+00:00",
+    "rows": 1,
+    "sklearn_model": false
+  },
+  "PYV-56B8QD": {
+    "trained_at": "2026-11-27T12:33:04.059367+00:00",
+    "rows": 19,
+    "sklearn_model": false
+  },
+  "PYV-5QT69P": {
+    "trained_at": "2026-11-27T12:33:04.140278+00:00",
+    "rows": 18,
+    "sklearn_model": false
+  },
+  "PYV-73XB22": {
+    "trained_at": "2026-11-27T12:33:04.208390+00:00",
+    "rows": 14,
+    "sklearn_model": false
+  },
+  "PYV-7VXA75": {
+    "trained_at": "2026-11-27T12:33:04.606893+00:00",
+    "rows": 5,
+    "sklearn_model": false
+  },
+  "PYV-82XZT3": {
+    "trained_at": "2026-11-27T12:33:05.517862+00:00",
+    "rows": 21,
+    "sklearn_model": false
+  },
+  "PYV-873U5Y": {
+    "trained_at": "2026-11-27T12:33:05.892775+00:00",
+    "rows": 11,
+    "sklearn_model": false
+  },
+  "PYV-8EX93W": {
+    "trained_at": "2026-11-27T12:33:06.794724+00:00",
+    "rows": 17,
+    "sklearn_model": false
+  },
+  "PYV-9L3CLS": {
+    "trained_at": "2026-11-27T12:33:06.863830+00:00",
+    "rows": 1,
+    "sklearn_model": false
+  },
+  "PYV-ABPSW2": {
+    "trained_at": "2026-11-27T12:33:06.934248+00:00",
+    "rows": 2,
+    "sklearn_model": false
+  },
+  "PYV-AH4DFC": {
+    "trained_at": "2026-11-27T12:33:07.091174+00:00",
+    "rows": 1,
+    "sklearn_model": false
+  },
+  "PYV-APG9YB": {
+    "trained_at": "2026-11-27T12:33:10.320242+00:00",
+    "rows": 118257,
+    "sklearn_model": true
+  },
+  "PYV-AVQMTW": {
+    "trained_at": "2026-11-27T12:33:10.386670+00:00",
+    "rows": 1,
+    "sklearn_model": false
+  },
+  "PYV-BGMSHF": {
+    "trained_at": "2026-11-27T12:33:10.931952+00:00",
+    "rows": 34,
+    "sklearn_model": true
+  },
+  "PYV-BGY375": {
+    "trained_at": "2026-11-27T12:33:11.058501+00:00",
+    "rows": 12,
+    "sklearn_model": false
+  },
+  "PYV-C4TSY2": {
+    "trained_at": "2026-11-27T12:33:11.175171+00:00",
+    "rows": 30,
+    "sklearn_model": false
+  },
+  "PYV-CENFYZ": {
+    "trained_at": "2026-11-27T12:33:11.246008+00:00",
+    "rows": 2,
+    "sklearn_model": false
+  },
+  "PYV-CFPE9R": {
+    "trained_at": "2026-11-27T12:33:11.342872+00:00",
+    "rows": 14,
+    "sklearn_model": false
+  },
+  "PYV-D3NP49": {
+    "trained_at": "2026-11-27T12:33:11.406877+00:00",
+    "rows": 1,
+    "sklearn_model": false
+  },
+  "PYV-DWP9AG": {
+    "trained_at": "2026-11-27T12:33:11.486423+00:00",
+    "rows": 19,
+    "sklearn_model": false
+  },
+  "PYV-EQFC3U": {
+    "trained_at": "2026-11-27T12:33:11.553066+00:00",
+    "rows": 1,
+    "sklearn_model": false
+  },
+  "PYV-G9HVFB": {
+    "trained_at": "2026-11-27T12:33:11.623948+00:00",
+    "rows": 13,
+    "sklearn_model": false
+  },
+  "PYV-H5K3VQ": {
+    "trained_at": "2026-11-27T12:33:11.689414+00:00",
+    "rows": 4,
+    "sklearn_model": false
+  },
+  "PYV-HEXVCE": {
+    "trained_at": "2026-11-27T12:33:11.756774+00:00",
+    "rows": 1,
+    "sklearn_model": false
+  },
+  "PYV-HJHZPU": {
+    "trained_at": "2026-11-27T12:33:11.884592+00:00",
+    "rows": 12,
+    "sklearn_model": false
+  },
+  "PYV-HRJ3UY": {
+    "trained_at": "2026-11-27T12:33:12.438433+00:00",
+    "rows": 4,
+    "sklearn_model": false
+  },
+  "PYV-HTLY88": {
+    "trained_at": "2026-11-27T12:33:12.518612+00:00",
+    "rows": 2,
+    "sklearn_model": false
+  },
+  "PYV-J4CLNR": {
+    "trained_at": "2026-11-27T12:33:13.864457+00:00",
+    "rows": 19357,
+    "sklearn_model": true
+  },
+  "PYV-LWNKZK": {
+    "trained_at": "2026-11-27T12:33:15.078314+00:00",
+    "rows": 9544,
+    "sklearn_model": true
+  },
+  "PYV-MP9UB7": {
+    "trained_at": "2026-11-27T12:33:15.175499+00:00",
+    "rows": 2,
+    "sklearn_model": false
+  },
+  "PYV-MR8F73": {
+    "trained_at": "2026-11-27T12:33:15.264048+00:00",
+    "rows": 2,
+    "sklearn_model": false
+  },
+  "PYV-N6WTST": {
+    "trained_at": "2026-11-27T12:33:15.378061+00:00",
+    "rows": 3,
+    "sklearn_model": false
+  },
+  "PYV-Q3MQG2": {
+    "trained_at": "2026-11-27T12:33:15.857675+00:00",
+    "rows": 55,
+    "sklearn_model": true
+  },
+  "PYV-Q8ABVZ": {
+    "trained_at": "2026-11-27T12:33:15.937430+00:00",
+    "rows": 1,
+    "sklearn_model": false
+  },
+  "PYV-QVP88C": {
+    "trained_at": "2026-11-27T12:33:16.089467+00:00",
+    "rows": 6,
+    "sklearn_model": false
+  },
+  "PYV-RUXPYE": {
+    "trained_at": "2026-11-27T12:33:16.173644+00:00",
+    "rows": 2,
+    "sklearn_model": false
+  },
+  "PYV-SGC5Q9": {
+    "trained_at": "2026-11-27T12:33:53.269176+00:00",
+    "rows": 2,
+    "sklearn_model": false
+  },
+  "PYV-SHEY6P": {
+    "trained_at": "2026-11-27T12:33:53.888875+00:00",
+    "rows": 102,
+    "sklearn_model": true
+  },
+  "PYV-TJ94CL": {
+    "trained_at": "2026-11-27T12:33:54.118067+00:00",
+    "rows": 5,
+    "sklearn_model": false
+  },
+  "PYV-U4BNGK": {
+    "trained_at": "2026-11-27T12:33:54.336894+00:00",
+    "rows": 4,
+    "sklearn_model": false
+  },
+  "PYV-U5G4G2": {
+    "trained_at": "2026-11-27T12:33:54.483407+00:00",
+    "rows": 8,
+    "sklearn_model": false
+  },
+  "PYV-UQR78U": {
+    "trained_at": "2026-11-27T12:33:54.851266+00:00",
+    "rows": 31,
+    "sklearn_model": false
+  },
+  "PYV-VFPUWR": {
+    "trained_at": "2026-11-27T12:33:54.959152+00:00",
+    "rows": 26,
+    "sklearn_model": false
+  },
+  "PYV-VKB7XP": {
+    "trained_at": "2026-11-27T12:33:55.128846+00:00",
+    "rows": 32,
+    "sklearn_model": false
+  },
+  "PYV-XSP8LC": {
+    "trained_at": "2026-11-27T12:33:55.565180+00:00",
+    "rows": 21,
+    "sklearn_model": true
+  },
+  "PYV-YDWLV3": {
+    "trained_at": "2026-11-27T12:33:56.355320+00:00",
+    "rows": 3438,
+    "sklearn_model": true
+  },
+  "PYV-YLJ6KB": {
+    "trained_at": "2026-11-27T12:33:56.790681+00:00",
+    "rows": 57,
+    "sklearn_model": true
+  },
+  "PYV-Z69V46": {
+    "trained_at": "2026-11-27T12:33:56.933653+00:00",
+    "rows": 30,
+    "sklearn_model": false
+  },
+  "PYV-Z727PP": {
+    "trained_at": "2026-11-27T12:33:57.054117+00:00",
+    "rows": 21,
+    "sklearn_model": false
+  },
+  "PYV-ZFBAKF": {
+    "trained_at": "2026-11-27T12:33:57.138147+00:00",
+    "rows": 23,
+    "sklearn_model": false
+  }
+}

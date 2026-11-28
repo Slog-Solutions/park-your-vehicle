@@ -1,0 +1,1072 @@
+{
+  "parking_id": "PYV-J4CLNR",
+  "mongo_id": "6ac878d5647b9ff0e6022e7c",
+  "parking_name": "Aakash Parking",
+  "aliases": [
+    "pyv-j4clnr",
+    "aakash parking",
+    "aakash",
+    "akash",
+    "akash parking"
+  ],
+  "trained_at": "2026-11-27T12:33:13.571354+00:00",
+  "data_rows": 19357,
+  "observed_days": 60,
+  "ml_metrics": {
+    "trained_with_sklearn": true,
+    "algorithm": "RandomForest (Occupancy, Demand, Slot-Full, Vehicle-Mix, Duration)",
+    "booking_samples": 19357,
+    "hourly_observations": 1440,
+    "occupancy_mae_pct": 3.87,
+    "occupancy_r2": 0.95,
+    "checkins_mae": 2.8,
+    "slot_full_accuracy": 0.979
+  },
+  "capacity": {
+    "total_2w": 100,
+    "total_4w": 50,
+    "total": 170
+  },
+  "volume": {
+    "total_bookings": 19357,
+    "active_bookings": 17516,
+    "completed": 16797,
+    "active": 719,
+    "cancelled": 1841,
+    "cancellation_pct": 9.5
+  },
+  "vehicle_split": {
+    "two_wheeler_count": 7200,
+    "four_wheeler_count": 10316,
+    "two_wheeler_pct": 41.1,
+    "four_wheeler_pct": 58.9,
+    "dominant_vehicle": "4-Wheelers (Cars)"
+  },
+  "hourly": {
+    "avg_checkins_by_hour": {
+      "0": 7.43,
+      "1": 1.13,
+      "2": 1.13,
+      "3": 0.92,
+      "4": 0.97,
+      "5": 7.08,
+      "6": 7.82,
+      "7": 6.8,
+      "8": 31.05,
+      "9": 31.03,
+      "10": 31.58,
+      "11": 8.1,
+      "12": 7.17,
+      "13": 7.7,
+      "14": 0.75,
+      "15": 1.12,
+      "16": 7.65,
+      "17": 7.88,
+      "18": 27.25,
+      "19": 28.97,
+      "20": 26.28,
+      "21": 27.23,
+      "22": 7.32,
+      "23": 7.57
+    },
+    "avg_occupancy_pct_by_hour": {
+      "0": 31.8,
+      "1": 18.8,
+      "2": 11.3,
+      "3": 6.8,
+      "4": 4.3,
+      "5": 6.5,
+      "6": 10.3,
+      "7": 13.3,
+      "8": 30.3,
+      "9": 45.4,
+      "10": 58.3,
+      "11": 55.9,
+      "12": 45.1,
+      "13": 33.7,
+      "14": 20.7,
+      "15": 11.3,
+      "16": 10.9,
+      "17": 12.3,
+      "18": 25.6,
+      "19": 40.7,
+      "20": 52.7,
+      "21": 61.7,
+      "22": 54.0,
+      "23": 43.0
+    },
+    "weekday_occupancy_pct_by_hour": {
+      "0": 25.5,
+      "1": 14.5,
+      "2": 8.6,
+      "3": 5.1,
+      "4": 3.6,
+      "5": 5.8,
+      "6": 8.7,
+      "7": 10.9,
+      "8": 24.8,
+      "9": 36.2,
+      "10": 45.6,
+      "11": 43.4,
+      "12": 35.9,
+      "13": 27.0,
+      "14": 17.4,
+      "15": 9.6,
+      "16": 9.3,
+      "17": 10.4,
+      "18": 20.7,
+      "19": 32.6,
+      "20": 44.2,
+      "21": 51.0,
+      "22": 45.6,
+      "23": 35.6
+    },
+    "weekend_occupancy_pct_by_hour": {
+      "0": 47.5,
+      "1": 29.5,
+      "2": 17.9,
+      "3": 10.9,
+      "4": 6.2,
+      "5": 8.4,
+      "6": 14.4,
+      "7": 19.1,
+      "8": 44.0,
+      "9": 68.3,
+      "10": 90.0,
+      "11": 86.9,
+      "12": 68.1,
+      "13": 50.5,
+      "14": 28.9,
+      "15": 15.8,
+      "16": 15.1,
+      "17": 17.3,
+      "18": 37.8,
+      "19": 61.1,
+      "20": 73.8,
+      "21": 88.3,
+      "22": 74.8,
+      "23": 61.4
+    },
+    "peak_hours": [
+      8,
+      9,
+      10,
+      18,
+      19,
+      20,
+      21
+    ],
+    "peak_hours_labels": [
+      "8 AM",
+      "9 AM",
+      "10 AM",
+      "6 PM",
+      "7 PM",
+      "8 PM",
+      "9 PM"
+    ],
+    "busiest_hour": 10,
+    "busiest_hour_label": "10 AM",
+    "quietest_hour": 4,
+    "quietest_hour_label": "4 AM"
+  },
+  "daily": {
+    "avg_checkins_by_dow": {
+      "0": 189.89,
+      "1": 192.0,
+      "2": 185.33,
+      "3": 198.11,
+      "4": 433.88,
+      "5": 446.25,
+      "6": 448.38
+    },
+    "busiest_day": "Sunday",
+    "busiest_day_dow": 6,
+    "busiest_day_avg": 448.38,
+    "quietest_day": "Wednesday",
+    "quietest_day_avg": 185.33,
+    "weekday_avg": 235.43,
+    "weekend_avg": 447.31,
+    "weekday_total_checkins": 10359,
+    "weekend_total_checkins": 7157
+  },
+  "occupancy": {
+    "avg_occupancy_pct": 29.0,
+    "max_observed_occupancy_pct": 100.0,
+    "peak_weekday_occupancy_pct": 51.0,
+    "peak_weekend_occupancy_pct": 90.0,
+    "pct_days_reaching_full": 38.3,
+    "slots_full_by_hour_weekday": null,
+    "slots_full_label_weekday": "Rarely fills up",
+    "slots_full_by_hour_weekend": 10,
+    "slots_full_label_weekend": "10 AM",
+    "slots_full_by_hour_on_peak_day": 10,
+    "slots_full_label": "10 AM"
+  },
+  "duration": {
+    "avg_2w_minutes": 149.7,
+    "avg_4w_minutes": 209.4,
+    "avg_overall_minutes": 184.9
+  },
+  "payment": {
+    "online_count": 13905,
+    "cash_count": 5452,
+    "online_pct": 71.8
+  },
+  "ml_predictions_matrix": {
+    "0": {
+      "0": {
+        "occupancy_pct": 39.7,
+        "expected_checkins": 5.57,
+        "slot_full_prob": 0.0
+      },
+      "1": {
+        "occupancy_pct": 22.5,
+        "expected_checkins": 0.69,
+        "slot_full_prob": 0.0
+      },
+      "2": {
+        "occupancy_pct": 11.2,
+        "expected_checkins": 1.0,
+        "slot_full_prob": 0.0
+      },
+      "3": {
+        "occupancy_pct": 6.1,
+        "expected_checkins": 0.73,
+        "slot_full_prob": 0.0
+      },
+      "4": {
+        "occupancy_pct": 3.7,
+        "expected_checkins": 1.14,
+        "slot_full_prob": 0.0
+      },
+      "5": {
+        "occupancy_pct": 5.0,
+        "expected_checkins": 6.69,
+        "slot_full_prob": 0.0
+      },
+      "6": {
+        "occupancy_pct": 8.1,
+        "expected_checkins": 6.32,
+        "slot_full_prob": 0.0
+      },
+      "7": {
+        "occupancy_pct": 10.5,
+        "expected_checkins": 4.28,
+        "slot_full_prob": 0.0
+      },
+      "8": {
+        "occupancy_pct": 19.7,
+        "expected_checkins": 17.63,
+        "slot_full_prob": 0.0
+      },
+      "9": {
+        "occupancy_pct": 25.4,
+        "expected_checkins": 14.63,
+        "slot_full_prob": 0.0
+      },
+      "10": {
+        "occupancy_pct": 31.2,
+        "expected_checkins": 14.97,
+        "slot_full_prob": 0.0
+      },
+      "11": {
+        "occupancy_pct": 31.0,
+        "expected_checkins": 5.66,
+        "slot_full_prob": 0.0
+      },
+      "12": {
+        "occupancy_pct": 26.8,
+        "expected_checkins": 5.78,
+        "slot_full_prob": 0.0
+      },
+      "13": {
+        "occupancy_pct": 19.8,
+        "expected_checkins": 5.07,
+        "slot_full_prob": 0.0
+      },
+      "14": {
+        "occupancy_pct": 15.4,
+        "expected_checkins": 1.1,
+        "slot_full_prob": 0.0
+      },
+      "15": {
+        "occupancy_pct": 8.6,
+        "expected_checkins": 1.44,
+        "slot_full_prob": 0.0
+      },
+      "16": {
+        "occupancy_pct": 7.8,
+        "expected_checkins": 4.71,
+        "slot_full_prob": 0.0
+      },
+      "17": {
+        "occupancy_pct": 8.6,
+        "expected_checkins": 4.61,
+        "slot_full_prob": 0.0
+      },
+      "18": {
+        "occupancy_pct": 17.8,
+        "expected_checkins": 17.88,
+        "slot_full_prob": 0.0
+      },
+      "19": {
+        "occupancy_pct": 28.1,
+        "expected_checkins": 21.24,
+        "slot_full_prob": 0.0
+      },
+      "20": {
+        "occupancy_pct": 35.6,
+        "expected_checkins": 17.44,
+        "slot_full_prob": 0.001
+      },
+      "21": {
+        "occupancy_pct": 40.6,
+        "expected_checkins": 18.03,
+        "slot_full_prob": 0.0
+      },
+      "22": {
+        "occupancy_pct": 36.9,
+        "expected_checkins": 2.81,
+        "slot_full_prob": 0.0
+      },
+      "23": {
+        "occupancy_pct": 27.6,
+        "expected_checkins": 5.64,
+        "slot_full_prob": 0.0
+      }
+    },
+    "1": {
+      "0": {
+        "occupancy_pct": 20.3,
+        "expected_checkins": 4.42,
+        "slot_full_prob": 0.0
+      },
+      "1": {
+        "occupancy_pct": 10.2,
+        "expected_checkins": 0.55,
+        "slot_full_prob": 0.0
+      },
+      "2": {
+        "occupancy_pct": 7.1,
+        "expected_checkins": 0.41,
+        "slot_full_prob": 0.0
+      },
+      "3": {
+        "occupancy_pct": 4.6,
+        "expected_checkins": 0.49,
+        "slot_full_prob": 0.0
+      },
+      "4": {
+        "occupancy_pct": 3.0,
+        "expected_checkins": 1.13,
+        "slot_full_prob": 0.0
+      },
+      "5": {
+        "occupancy_pct": 4.6,
+        "expected_checkins": 5.03,
+        "slot_full_prob": 0.0
+      },
+      "6": {
+        "occupancy_pct": 7.6,
+        "expected_checkins": 7.57,
+        "slot_full_prob": 0.0
+      },
+      "7": {
+        "occupancy_pct": 8.0,
+        "expected_checkins": 3.62,
+        "slot_full_prob": 0.0
+      },
+      "8": {
+        "occupancy_pct": 19.7,
+        "expected_checkins": 21.33,
+        "slot_full_prob": 0.0
+      },
+      "9": {
+        "occupancy_pct": 30.0,
+        "expected_checkins": 19.63,
+        "slot_full_prob": 0.0
+      },
+      "10": {
+        "occupancy_pct": 32.6,
+        "expected_checkins": 18.68,
+        "slot_full_prob": 0.0
+      },
+      "11": {
+        "occupancy_pct": 32.5,
+        "expected_checkins": 4.71,
+        "slot_full_prob": 0.0
+      },
+      "12": {
+        "occupancy_pct": 29.0,
+        "expected_checkins": 4.69,
+        "slot_full_prob": 0.0
+      },
+      "13": {
+        "occupancy_pct": 23.7,
+        "expected_checkins": 7.36,
+        "slot_full_prob": 0.0
+      },
+      "14": {
+        "occupancy_pct": 14.6,
+        "expected_checkins": 1.0,
+        "slot_full_prob": 0.0
+      },
+      "15": {
+        "occupancy_pct": 8.8,
+        "expected_checkins": 1.38,
+        "slot_full_prob": 0.0
+      },
+      "16": {
+        "occupancy_pct": 8.5,
+        "expected_checkins": 4.09,
+        "slot_full_prob": 0.0
+      },
+      "17": {
+        "occupancy_pct": 8.4,
+        "expected_checkins": 4.59,
+        "slot_full_prob": 0.0
+      },
+      "18": {
+        "occupancy_pct": 14.6,
+        "expected_checkins": 16.22,
+        "slot_full_prob": 0.0
+      },
+      "19": {
+        "occupancy_pct": 24.8,
+        "expected_checkins": 20.34,
+        "slot_full_prob": 0.0
+      },
+      "20": {
+        "occupancy_pct": 34.8,
+        "expected_checkins": 18.51,
+        "slot_full_prob": 0.001
+      },
+      "21": {
+        "occupancy_pct": 38.5,
+        "expected_checkins": 18.94,
+        "slot_full_prob": 0.0
+      },
+      "22": {
+        "occupancy_pct": 36.4,
+        "expected_checkins": 4.62,
+        "slot_full_prob": 0.0
+      },
+      "23": {
+        "occupancy_pct": 28.1,
+        "expected_checkins": 4.09,
+        "slot_full_prob": 0.0
+      }
+    },
+    "2": {
+      "0": {
+        "occupancy_pct": 17.4,
+        "expected_checkins": 2.74,
+        "slot_full_prob": 0.0
+      },
+      "1": {
+        "occupancy_pct": 10.6,
+        "expected_checkins": 0.43,
+        "slot_full_prob": 0.0
+      },
+      "2": {
+        "occupancy_pct": 6.5,
+        "expected_checkins": 0.39,
+        "slot_full_prob": 0.0
+      },
+      "3": {
+        "occupancy_pct": 3.9,
+        "expected_checkins": 0.74,
+        "slot_full_prob": 0.0
+      },
+      "4": {
+        "occupancy_pct": 2.9,
+        "expected_checkins": 0.94,
+        "slot_full_prob": 0.0
+      },
+      "5": {
+        "occupancy_pct": 4.9,
+        "expected_checkins": 6.62,
+        "slot_full_prob": 0.0
+      },
+      "6": {
+        "occupancy_pct": 6.8,
+        "expected_checkins": 3.32,
+        "slot_full_prob": 0.0
+      },
+      "7": {
+        "occupancy_pct": 8.5,
+        "expected_checkins": 3.53,
+        "slot_full_prob": 0.0
+      },
+      "8": {
+        "occupancy_pct": 18.9,
+        "expected_checkins": 20.45,
+        "slot_full_prob": 0.0
+      },
+      "9": {
+        "occupancy_pct": 27.3,
+        "expected_checkins": 18.21,
+        "slot_full_prob": 0.0
+      },
+      "10": {
+        "occupancy_pct": 32.7,
+        "expected_checkins": 16.9,
+        "slot_full_prob": 0.0
+      },
+      "11": {
+        "occupancy_pct": 31.5,
+        "expected_checkins": 4.78,
+        "slot_full_prob": 0.0
+      },
+      "12": {
+        "occupancy_pct": 25.9,
+        "expected_checkins": 4.53,
+        "slot_full_prob": 0.0
+      },
+      "13": {
+        "occupancy_pct": 19.7,
+        "expected_checkins": 6.38,
+        "slot_full_prob": 0.0
+      },
+      "14": {
+        "occupancy_pct": 14.0,
+        "expected_checkins": 0.38,
+        "slot_full_prob": 0.0
+      },
+      "15": {
+        "occupancy_pct": 7.8,
+        "expected_checkins": 1.54,
+        "slot_full_prob": 0.0
+      },
+      "16": {
+        "occupancy_pct": 7.9,
+        "expected_checkins": 5.34,
+        "slot_full_prob": 0.0
+      },
+      "17": {
+        "occupancy_pct": 8.4,
+        "expected_checkins": 5.43,
+        "slot_full_prob": 0.0
+      },
+      "18": {
+        "occupancy_pct": 17.3,
+        "expected_checkins": 19.38,
+        "slot_full_prob": 0.0
+      },
+      "19": {
+        "occupancy_pct": 28.2,
+        "expected_checkins": 19.64,
+        "slot_full_prob": 0.0
+      },
+      "20": {
+        "occupancy_pct": 36.9,
+        "expected_checkins": 21.51,
+        "slot_full_prob": 0.001
+      },
+      "21": {
+        "occupancy_pct": 44.2,
+        "expected_checkins": 22.18,
+        "slot_full_prob": 0.0
+      },
+      "22": {
+        "occupancy_pct": 37.2,
+        "expected_checkins": 5.25,
+        "slot_full_prob": 0.0
+      },
+      "23": {
+        "occupancy_pct": 29.8,
+        "expected_checkins": 5.21,
+        "slot_full_prob": 0.0
+      }
+    },
+    "3": {
+      "0": {
+        "occupancy_pct": 23.8,
+        "expected_checkins": 6.58,
+        "slot_full_prob": 0.0
+      },
+      "1": {
+        "occupancy_pct": 14.0,
+        "expected_checkins": 0.64,
+        "slot_full_prob": 0.0
+      },
+      "2": {
+        "occupancy_pct": 8.2,
+        "expected_checkins": 1.08,
+        "slot_full_prob": 0.0
+      },
+      "3": {
+        "occupancy_pct": 4.6,
+        "expected_checkins": 0.9,
+        "slot_full_prob": 0.0
+      },
+      "4": {
+        "occupancy_pct": 3.4,
+        "expected_checkins": 1.32,
+        "slot_full_prob": 0.0
+      },
+      "5": {
+        "occupancy_pct": 4.4,
+        "expected_checkins": 3.64,
+        "slot_full_prob": 0.0
+      },
+      "6": {
+        "occupancy_pct": 6.6,
+        "expected_checkins": 5.07,
+        "slot_full_prob": 0.0
+      },
+      "7": {
+        "occupancy_pct": 7.3,
+        "expected_checkins": 4.01,
+        "slot_full_prob": 0.0
+      },
+      "8": {
+        "occupancy_pct": 19.1,
+        "expected_checkins": 19.15,
+        "slot_full_prob": 0.0
+      },
+      "9": {
+        "occupancy_pct": 26.4,
+        "expected_checkins": 16.69,
+        "slot_full_prob": 0.0
+      },
+      "10": {
+        "occupancy_pct": 37.1,
+        "expected_checkins": 20.57,
+        "slot_full_prob": 0.0
+      },
+      "11": {
+        "occupancy_pct": 35.8,
+        "expected_checkins": 5.47,
+        "slot_full_prob": 0.0
+      },
+      "12": {
+        "occupancy_pct": 28.9,
+        "expected_checkins": 5.87,
+        "slot_full_prob": 0.0
+      },
+      "13": {
+        "occupancy_pct": 24.4,
+        "expected_checkins": 5.76,
+        "slot_full_prob": 0.0
+      },
+      "14": {
+        "occupancy_pct": 16.1,
+        "expected_checkins": 0.02,
+        "slot_full_prob": 0.0
+      },
+      "15": {
+        "occupancy_pct": 7.5,
+        "expected_checkins": 0.93,
+        "slot_full_prob": 0.0
+      },
+      "16": {
+        "occupancy_pct": 7.6,
+        "expected_checkins": 5.43,
+        "slot_full_prob": 0.0
+      },
+      "17": {
+        "occupancy_pct": 8.3,
+        "expected_checkins": 5.08,
+        "slot_full_prob": 0.0
+      },
+      "18": {
+        "occupancy_pct": 17.2,
+        "expected_checkins": 17.62,
+        "slot_full_prob": 0.0
+      },
+      "19": {
+        "occupancy_pct": 25.8,
+        "expected_checkins": 19.23,
+        "slot_full_prob": 0.0
+      },
+      "20": {
+        "occupancy_pct": 36.8,
+        "expected_checkins": 21.42,
+        "slot_full_prob": 0.001
+      },
+      "21": {
+        "occupancy_pct": 42.4,
+        "expected_checkins": 19.73,
+        "slot_full_prob": 0.0
+      },
+      "22": {
+        "occupancy_pct": 39.9,
+        "expected_checkins": 6.52,
+        "slot_full_prob": 0.0
+      },
+      "23": {
+        "occupancy_pct": 33.6,
+        "expected_checkins": 5.33,
+        "slot_full_prob": 0.0
+      }
+    },
+    "4": {
+      "0": {
+        "occupancy_pct": 26.2,
+        "expected_checkins": 11.03,
+        "slot_full_prob": 0.0
+      },
+      "1": {
+        "occupancy_pct": 15.1,
+        "expected_checkins": 1.74,
+        "slot_full_prob": 0.0
+      },
+      "2": {
+        "occupancy_pct": 10.2,
+        "expected_checkins": 0.85,
+        "slot_full_prob": 0.0
+      },
+      "3": {
+        "occupancy_pct": 6.5,
+        "expected_checkins": 0.77,
+        "slot_full_prob": 0.0
+      },
+      "4": {
+        "occupancy_pct": 4.9,
+        "expected_checkins": 1.27,
+        "slot_full_prob": 0.0
+      },
+      "5": {
+        "occupancy_pct": 10.0,
+        "expected_checkins": 12.48,
+        "slot_full_prob": 0.0
+      },
+      "6": {
+        "occupancy_pct": 14.5,
+        "expected_checkins": 11.24,
+        "slot_full_prob": 0.0
+      },
+      "7": {
+        "occupancy_pct": 20.3,
+        "expected_checkins": 9.48,
+        "slot_full_prob": 0.0
+      },
+      "8": {
+        "occupancy_pct": 46.6,
+        "expected_checkins": 50.37,
+        "slot_full_prob": 0.0
+      },
+      "9": {
+        "occupancy_pct": 71.9,
+        "expected_checkins": 50.37,
+        "slot_full_prob": 0.0
+      },
+      "10": {
+        "occupancy_pct": 94.4,
+        "expected_checkins": 50.56,
+        "slot_full_prob": 0.97
+      },
+      "11": {
+        "occupancy_pct": 86.3,
+        "expected_checkins": 8.79,
+        "slot_full_prob": 0.661
+      },
+      "12": {
+        "occupancy_pct": 68.7,
+        "expected_checkins": 8.54,
+        "slot_full_prob": 0.0
+      },
+      "13": {
+        "occupancy_pct": 47.3,
+        "expected_checkins": 11.32,
+        "slot_full_prob": 0.0
+      },
+      "14": {
+        "occupancy_pct": 26.9,
+        "expected_checkins": 0.94,
+        "slot_full_prob": 0.0
+      },
+      "15": {
+        "occupancy_pct": 15.2,
+        "expected_checkins": 1.24,
+        "slot_full_prob": 0.0
+      },
+      "16": {
+        "occupancy_pct": 14.7,
+        "expected_checkins": 10.77,
+        "slot_full_prob": 0.0
+      },
+      "17": {
+        "occupancy_pct": 18.1,
+        "expected_checkins": 12.3,
+        "slot_full_prob": 0.0
+      },
+      "18": {
+        "occupancy_pct": 36.7,
+        "expected_checkins": 39.11,
+        "slot_full_prob": 0.0
+      },
+      "19": {
+        "occupancy_pct": 55.9,
+        "expected_checkins": 37.61,
+        "slot_full_prob": 0.0
+      },
+      "20": {
+        "occupancy_pct": 77.1,
+        "expected_checkins": 39.93,
+        "slot_full_prob": 0.223
+      },
+      "21": {
+        "occupancy_pct": 89.3,
+        "expected_checkins": 39.65,
+        "slot_full_prob": 0.491
+      },
+      "22": {
+        "occupancy_pct": 77.8,
+        "expected_checkins": 11.85,
+        "slot_full_prob": 0.184
+      },
+      "23": {
+        "occupancy_pct": 58.9,
+        "expected_checkins": 11.41,
+        "slot_full_prob": 0.0
+      }
+    },
+    "5": {
+      "0": {
+        "occupancy_pct": 46.6,
+        "expected_checkins": 12.2,
+        "slot_full_prob": 0.0
+      },
+      "1": {
+        "occupancy_pct": 31.0,
+        "expected_checkins": 1.75,
+        "slot_full_prob": 0.0
+      },
+      "2": {
+        "occupancy_pct": 18.1,
+        "expected_checkins": 1.99,
+        "slot_full_prob": 0.0
+      },
+      "3": {
+        "occupancy_pct": 10.8,
+        "expected_checkins": 1.75,
+        "slot_full_prob": 0.0
+      },
+      "4": {
+        "occupancy_pct": 5.5,
+        "expected_checkins": 0.91,
+        "slot_full_prob": 0.0
+      },
+      "5": {
+        "occupancy_pct": 8.0,
+        "expected_checkins": 7.6,
+        "slot_full_prob": 0.0
+      },
+      "6": {
+        "occupancy_pct": 13.3,
+        "expected_checkins": 10.5,
+        "slot_full_prob": 0.0
+      },
+      "7": {
+        "occupancy_pct": 18.5,
+        "expected_checkins": 10.78,
+        "slot_full_prob": 0.0
+      },
+      "8": {
+        "occupancy_pct": 47.5,
+        "expected_checkins": 53.23,
+        "slot_full_prob": 0.0
+      },
+      "9": {
+        "occupancy_pct": 68.4,
+        "expected_checkins": 49.37,
+        "slot_full_prob": 0.0
+      },
+      "10": {
+        "occupancy_pct": 92.6,
+        "expected_checkins": 50.05,
+        "slot_full_prob": 0.977
+      },
+      "11": {
+        "occupancy_pct": 86.8,
+        "expected_checkins": 13.81,
+        "slot_full_prob": 0.317
+      },
+      "12": {
+        "occupancy_pct": 71.3,
+        "expected_checkins": 9.8,
+        "slot_full_prob": 0.0
+      },
+      "13": {
+        "occupancy_pct": 49.2,
+        "expected_checkins": 9.59,
+        "slot_full_prob": 0.0
+      },
+      "14": {
+        "occupancy_pct": 29.0,
+        "expected_checkins": 0.5,
+        "slot_full_prob": 0.0
+      },
+      "15": {
+        "occupancy_pct": 15.4,
+        "expected_checkins": 1.52,
+        "slot_full_prob": 0.0
+      },
+      "16": {
+        "occupancy_pct": 14.6,
+        "expected_checkins": 10.77,
+        "slot_full_prob": 0.0
+      },
+      "17": {
+        "occupancy_pct": 16.5,
+        "expected_checkins": 12.13,
+        "slot_full_prob": 0.0
+      },
+      "18": {
+        "occupancy_pct": 36.8,
+        "expected_checkins": 38.63,
+        "slot_full_prob": 0.0
+      },
+      "19": {
+        "occupancy_pct": 62.3,
+        "expected_checkins": 45.93,
+        "slot_full_prob": 0.0
+      },
+      "20": {
+        "occupancy_pct": 76.9,
+        "expected_checkins": 36.51,
+        "slot_full_prob": 0.213
+      },
+      "21": {
+        "occupancy_pct": 87.1,
+        "expected_checkins": 36.77,
+        "slot_full_prob": 0.885
+      },
+      "22": {
+        "occupancy_pct": 76.5,
+        "expected_checkins": 11.47,
+        "slot_full_prob": 0.02
+      },
+      "23": {
+        "occupancy_pct": 63.8,
+        "expected_checkins": 12.41,
+        "slot_full_prob": 0.0
+      }
+    },
+    "6": {
+      "0": {
+        "occupancy_pct": 48.5,
+        "expected_checkins": 13.1,
+        "slot_full_prob": 0.0
+      },
+      "1": {
+        "occupancy_pct": 28.0,
+        "expected_checkins": 0.69,
+        "slot_full_prob": 0.0
+      },
+      "2": {
+        "occupancy_pct": 17.7,
+        "expected_checkins": 3.04,
+        "slot_full_prob": 0.0
+      },
+      "3": {
+        "occupancy_pct": 11.0,
+        "expected_checkins": 1.35,
+        "slot_full_prob": 0.0
+      },
+      "4": {
+        "occupancy_pct": 6.9,
+        "expected_checkins": 1.83,
+        "slot_full_prob": 0.0
+      },
+      "5": {
+        "occupancy_pct": 8.9,
+        "expected_checkins": 8.81,
+        "slot_full_prob": 0.0
+      },
+      "6": {
+        "occupancy_pct": 15.4,
+        "expected_checkins": 13.36,
+        "slot_full_prob": 0.0
+      },
+      "7": {
+        "occupancy_pct": 19.8,
+        "expected_checkins": 9.85,
+        "slot_full_prob": 0.0
+      },
+      "8": {
+        "occupancy_pct": 40.5,
+        "expected_checkins": 39.98,
+        "slot_full_prob": 0.0
+      },
+      "9": {
+        "occupancy_pct": 68.3,
+        "expected_checkins": 53.83,
+        "slot_full_prob": 0.0
+      },
+      "10": {
+        "occupancy_pct": 87.4,
+        "expected_checkins": 45.96,
+        "slot_full_prob": 0.624
+      },
+      "11": {
+        "occupancy_pct": 87.1,
+        "expected_checkins": 14.76,
+        "slot_full_prob": 0.752
+      },
+      "12": {
+        "occupancy_pct": 64.9,
+        "expected_checkins": 5.92,
+        "slot_full_prob": 0.021
+      },
+      "13": {
+        "occupancy_pct": 51.9,
+        "expected_checkins": 8.8,
+        "slot_full_prob": 0.0
+      },
+      "14": {
+        "occupancy_pct": 28.9,
+        "expected_checkins": 1.26,
+        "slot_full_prob": 0.0
+      },
+      "15": {
+        "occupancy_pct": 16.1,
+        "expected_checkins": 3.05,
+        "slot_full_prob": 0.0
+      },
+      "16": {
+        "occupancy_pct": 15.5,
+        "expected_checkins": 12.48,
+        "slot_full_prob": 0.0
+      },
+      "17": {
+        "occupancy_pct": 18.1,
+        "expected_checkins": 13.25,
+        "slot_full_prob": 0.0
+      },
+      "18": {
+        "occupancy_pct": 38.7,
+        "expected_checkins": 38.73,
+        "slot_full_prob": 0.0
+      },
+      "19": {
+        "occupancy_pct": 59.9,
+        "expected_checkins": 40.23,
+        "slot_full_prob": 0.0
+      },
+      "20": {
+        "occupancy_pct": 70.8,
+        "expected_checkins": 36.82,
+        "slot_full_prob": 0.092
+      },
+      "21": {
+        "occupancy_pct": 89.5,
+        "expected_checkins": 39.22,
+        "slot_full_prob": 0.451
+      },
+      "22": {
+        "occupancy_pct": 73.1,
+        "expected_checkins": 9.61,
+        "slot_full_prob": 0.243
+      },
+      "23": {
+        "occupancy_pct": 59.0,
+        "expected_checkins": 11.2,
+        "slot_full_prob": 0.0
+      }
+    }
+  }
+}

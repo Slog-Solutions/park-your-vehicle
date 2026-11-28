@@ -132,6 +132,7 @@ const AiChatWindow: React.FC<AiChatWindowProps> = ({ onOpenTicket }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
   const [input, setInput] = useState('');
+  const [isAiThinking, setIsAiThinking] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -620,12 +621,49 @@ const AiChatWindow: React.FC<AiChatWindowProps> = ({ onOpenTicket }) => {
   };
 
   // Freeform user text input handler
-  const handleSendInput = () => {
+  const handleSendInput = async () => {
     const query = input.trim();
-    if (!query) return;
+    if (!query || isAiThinking) return;
 
     setInput('');
+    const ql = query.toLowerCase();
+    const isParkingAnalytics =
+      /\b(rush|peak|pea|occupancy|slots? full|how full|how early|2w|4w|two wheeler|four wheeler|weekday|weekend|check.?in|tapkeshwar|tepkeshver|walia|aakash|akash|slog|compare|off.?peak|quiet)\b/i.test(ql);
     const matchedOption = findSupportOption(query, configuredTopics);
+
+    // Use backend ML + AI responder for parking analytics or unmatched freeform queries
+    if (isParkingAnalytics || matchedOption.id === 'other_issues') {
+      const userMsg: ChatMessage = {
+        id: `user_${Date.now()}`,
+        sender: 'user',
+        text: query,
+        timestamp: new Date(),
+      };
+      const baseMsgs = [...messages, userMsg];
+      setMessages(baseMsgs);
+      setIsAiThinking(true);
+      try {
+        const res = await api.post('/support/chat', { message: query });
+        const answer = (res?.data as any)?.response?.trim();
+        if (answer) {
+          const aiMsg: ChatMessage = {
+            id: `ai_${Date.now() + 1}`,
+            sender: 'ai',
+            text: answer,
+            timestamp: new Date(),
+          };
+          const updated = [...baseMsgs, aiMsg];
+          setMessages(updated);
+          saveSession(updated, selectedOption, selectedBooking, attemptCount, isResolved, escalatedTicket);
+          return;
+        }
+      } catch {
+        // fall through to local topic matcher
+      } finally {
+        setIsAiThinking(false);
+      }
+    }
+
     handleSelectOption(matchedOption);
   };
 
@@ -948,7 +986,7 @@ const AiChatWindow: React.FC<AiChatWindowProps> = ({ onOpenTicket }) => {
         <button
           type="button"
           onClick={handleSendInput}
-          disabled={!input.trim()}
+          disabled={!input.trim() || isAiThinking}
           className="w-10 h-10 rounded-xl bg-[#E01E42] hover:bg-[#c41637] disabled:opacity-40 text-white flex items-center justify-center shrink-0 active:scale-95 transition shadow-sm"
         >
           <svg

@@ -5,9 +5,9 @@ import { IoChatbubbleEllipsesOutline, IoSend, IoClose } from "react-icons/io5";
 import ChatMessage, { Message } from "./ChatMessage";
 import { useAuth } from "../context/AuthContext";
 import { useRole } from "../context/RoleContext";
+import { getApiBaseUrl } from "../utils/authRefresh";
 
-const API_BASE_URL =
-  `${import.meta.env.VITE_BASE_URL}/api` || "http://localhost:5000/api";
+const API_BASE_URL = getApiBaseUrl();
 
 const SupportBot: React.FC = () => {
   const { user } = useAuth();
@@ -93,23 +93,27 @@ const SupportBot: React.FC = () => {
     setIsLoading(true);
 
     try {
-const historyForApi = newMessages
-  .slice(1)
-  .filter(
-    (msg) =>
-      msg.text &&
-      msg.text.trim() !== "" &&
-      msg.text !== "⚠️ No response from AI" &&
-      msg.text !== "\"Sorry, no response\"" // 🔥 remove this junk
-  )
-  .map((msg) => ({
-    sender: msg.sender,
-    text: msg.text,
-  }));
+      const historyForApi = newMessages
+        .slice(1)
+        .filter(
+          (msg) =>
+            msg.text &&
+            msg.text.trim() !== "" &&
+            msg.text !== "⚠️ No response from AI" &&
+            msg.text !== "\"Sorry, no response\"" // 🔥 remove this junk
+        )
+        .map((msg) => ({
+          sender: msg.sender,
+          text: msg.text,
+        }));
+
+      const token = localStorage.getItem("token");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
 
       const response = await fetch(`${API_BASE_URL}/support/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           message: userMessage.text,
           history: historyForApi,
@@ -122,7 +126,7 @@ const historyForApi = newMessages
         ...prev,
         {
           sender: "bot",
-text: data?.response?.trim() || "⚠️ No response from AI",
+          text: data?.response?.trim() || "⚠️ No response from AI",
           timestamp: new Date(),
         },
       ]);
@@ -344,12 +348,12 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                   transition: "background 0.15s",
                 }}
                 onMouseEnter={(e) =>
-                  ((e.currentTarget as HTMLButtonElement).style.background =
-                    "rgba(255,255,255,0.28)")
+                ((e.currentTarget as HTMLButtonElement).style.background =
+                  "rgba(255,255,255,0.28)")
                 }
                 onMouseLeave={(e) =>
-                  ((e.currentTarget as HTMLButtonElement).style.background =
-                    "rgba(255,255,255,0.15)")
+                ((e.currentTarget as HTMLButtonElement).style.background =
+                  "rgba(255,255,255,0.15)")
                 }
               >
                 <IoClose size={18} />
