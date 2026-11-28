@@ -11,6 +11,7 @@ import {
   Smartphone,
   Search,
   Menu,
+  MessageSquarePlus,
 } from "lucide-react";
 import {
   MdCalendarMonth,
@@ -88,6 +89,18 @@ export default function Navbar() {
 
   const isVendorPage = location.pathname.startsWith('/dashboard') || location.pathname.startsWith('/seller');
   const isSuperAdminPage = location.pathname.startsWith('/super-admin');
+
+  const handleEnquiryClick = () => {
+    if (role === "operator") {
+      navigate("/enquiry");
+      return;
+    }
+    if (location.pathname === "/") {
+      document.getElementById("enquiry")?.scrollIntoView({ behavior: "smooth" });
+    } else {
+      navigate("/#enquiry");
+    }
+  };
 
   const handleToggleSidebar = () => {
     if (isVendorPage) {
@@ -300,6 +313,18 @@ export default function Navbar() {
                   </button>
                 )}
 
+                {/* Enquiry (Buyer / Seller) */}
+                {!isAdminUser && !isCaptainUser && !isPoliceUser && !isCustomerCareUser && (role === "buyer" || role === "seller") && (
+                  <button
+                    type="button"
+                    onClick={handleEnquiryClick}
+                    className={`flex flex-col items-center px-2.5 py-1.5 rounded-2xl transition-all ${isActive("/enquiry") ? "bg-slate-100 text-red-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
+                  >
+                    <MessageSquarePlus className="h-5 w-5" />
+                    <span className="text-[10px] font-bold mt-0.5">{t("nav.enquiry", "Enquiry")}</span>
+                  </button>
+                )}
+
                 {/* Captain Panel */}
                 {isCaptainUser && (
                   <Link
@@ -363,10 +388,18 @@ export default function Navbar() {
               </>
             ) : (
               <>
-                <Link to="/blogs" className={`flex flex-col items-center px-3 py-1.5 rounded-2xl ${isActive("/blogs") ? "bg-slate-100 text-red-600" : "text-slate-600"}`}>
+                <Link to="/blogs" className={`flex flex-col items-center px-2.5 py-1.5 rounded-2xl ${isActive("/blogs") ? "bg-slate-100 text-red-600" : "text-slate-600"}`}>
                   <span className="text-base font-bold">✍</span>
                   <span className="text-[10px] font-bold mt-0.5">{t("nav.blog")}</span>
                 </Link>
+                <button
+                  type="button"
+                  onClick={handleEnquiryClick}
+                  className={`flex flex-col items-center px-2.5 py-1.5 rounded-2xl cursor-pointer ${isActive("/enquiry") ? "bg-slate-100 text-red-600 font-bold" : "text-slate-600 hover:text-slate-900"}`}
+                >
+                  <MessageSquarePlus className="h-5 w-5" />
+                  <span className="text-[10px] font-bold mt-0.5">{t("nav.enquiry", "Enquiry")}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -376,7 +409,7 @@ export default function Navbar() {
                       navigate("/#download-app");
                     }
                   }}
-                  className="flex flex-col items-center px-3 py-1.5 rounded-2xl text-slate-600 hover:text-slate-900 cursor-pointer"
+                  className="flex flex-col items-center px-2.5 py-1.5 rounded-2xl text-slate-600 hover:text-slate-900 cursor-pointer"
                 >
                   <Smartphone className="h-5 w-5" />
                   <span className="text-[10px] font-bold mt-0.5">App</span>
@@ -539,6 +572,18 @@ export default function Navbar() {
                     </Link>
                   )}
 
+                  {/* Enquiry (Buyer / Seller / Non-Admin) */}
+                  {!isAdminUser && !isSuperAdminUser && !isPoliceUser && !isCustomerCareUser && (
+                    <button
+                      type="button"
+                      onClick={handleEnquiryClick}
+                      className={getNavItemClass("/enquiry")}
+                    >
+                      <MessageSquarePlus className="h-4 w-4 text-rose-600 shrink-0" />
+                      <span>{t("nav.enquiry", "Enquiry")}</span>
+                    </button>
+                  )}
+
                   {/* Profile */}
                   <Link to="/profileuser" className={getNavItemClass("/profileuser")}>
                     <MdPerson className="h-4 w-4 text-red-600 shrink-0" />
@@ -586,7 +631,7 @@ export default function Navbar() {
               </div>
             ) : (
               <div className="hidden lg:flex items-center gap-2 xl:gap-4 shrink-0">
-                <div className="flex items-center gap-7">
+                <div className="flex items-center gap-4 xl:gap-6">
                   {/* Find parking */}
                   <button
                     type="button"
@@ -638,6 +683,20 @@ export default function Navbar() {
                     className="text-[15px] font-bold text-[#111215] dark:text-slate-200 hover:text-[#E01E42] transition-colors cursor-pointer"
                   >
                     Help
+                  </button>
+
+                  {/* Enquiry */}
+                  <button
+                    type="button"
+                    onClick={handleEnquiryClick}
+                    className={`text-[15px] whitespace-nowrap transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                      location.pathname === "/enquiry"
+                        ? "text-[#E01E42] font-black"
+                        : "text-[#111215] dark:text-slate-200 font-bold hover:text-[#E01E42]"
+                    }`}
+                  >
+                    <MessageSquarePlus className="h-4 w-4 text-[#E01E42] shrink-0" />
+                    <span>{t("nav.enquiry", "Enquiry")}</span>
                   </button>
 
                   {/* Separator */}

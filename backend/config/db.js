@@ -10,7 +10,7 @@ import { backfillParkingId } from '../scripts/backfillParkingId.js';
 import { logger } from '../utils/logger.js';
 import { seedDefaultTopicsIfNeeded } from '../services/aiSupport.service.js';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 // Fix for Windows DNS resolution issues with MongoDB Atlas mongodb+srv URIs
 try {

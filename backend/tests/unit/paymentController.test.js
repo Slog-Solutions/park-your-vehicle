@@ -384,6 +384,8 @@ describe('payment.controller.js', () => {
         .spyOn(razorpay.orders, 'create')
         .mockResolvedValue({ id: 'ord_new', amount: 15000, currency: 'INR', receipt: 'rcpt' });
       vi.spyOn(PaymentRecord, 'create').mockResolvedValue({});
+      // initiatePayment also stamps the order id on the booking; unit tests have no DB connection.
+      vi.spyOn(Booking, 'findByIdAndUpdate').mockResolvedValue({});
 
       const rNew = mockRes();
       await paymentController.initiatePayment(

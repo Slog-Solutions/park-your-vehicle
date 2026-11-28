@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { agreementService, errMsg, type AgreementRow } from "../services/agreement.service";
+import { StatusBadge } from "../components/agreements/AgreementUI";
 import api from "../utils/api";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -22,11 +25,13 @@ interface ParkingSpace {
 }
 
 export default function CaptainDashboard() {
+  const navigate = useNavigate();
   const [spaces, setSpaces] = useState<ParkingSpace[]>([]);
   const [filteredSpaces, setFilteredSpaces] = useState<ParkingSpace[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedSpace, setSelectedSpace] = useState<ParkingSpace | null>(null);
   const [activeFilter, setActiveFilter] = useState<FilterStatus>("all");
+  const [draftNotice, setDraftNotice] = useState<{ id: string; number: string } | null>(null);
   const [stats, setStats] = useState({
     total: 0,
     pending: 0,
@@ -73,7 +78,11 @@ export default function CaptainDashboard() {
   const updateStatus = async (spaceId: string, status: "approved" | "rejected") => {
     try {
       const backendStatus = status === "approved" ? "submitted" : status;
-      await api.patch(`/captain/parkingspaces/${spaceId}/status`, { status: backendStatus });
+      const res = await api.patch(`/captain/parkingspaces/${spaceId}/status`, { status: backendStatus });
+      const agreement = (res.data as { agreement?: { _id: string; number: string } } | undefined)?.agreement;
+      if (status === "approved" && agreement?._id) {
+        setDraftNotice({ id: agreement._id, number: agreement.number });
+      }
       await fetchSpaces();
     } catch (err) {
       console.error("Failed to update status", err);
@@ -179,7 +188,36 @@ export default function CaptainDashboard() {
   // Modal
   const CaptainApproveModal = ({ space, onClose }: { space: ParkingSpace; onClose: () => void }) => {
     const [updating, setUpdating] = useState(false);
+    // undefined = loading, null = no agreement yet
+    const [agreement, setAgreement] = useState<AgreementRow | null | undefined>(undefined);
+    const [agreementError, setAgreementError] = useState("");
 
+    useEffect(() => {
+      let live = true;
+      agreementService
+        .staffBySpace(space._id)
+        .then((a) => live && setAgreement(a))
+        .catch(() => live && setAgreement(null));
+      return () => {
+        live = false;
+      };
+    }, [space._id]);
+
+    const prepareAgreement = async () => {
+      setUpdating(true);
+      setAgreementError("");
+      try {
+        const templates = await agreementService.templates();
+        const tpl = templates.find((t) => t.slug === "standard-12m") || templates[0];
+        if (!tpl) throw new Error("No agreement template found");
+        const created = await agreementService.create(space._id, tpl._id);
+        navigate(`/captain/agreements/${created._id}`);
+      } catch (err) {
+        setAgreementError(errMsg(err, "Could not create the agreement"));
+      } finally {
+        setUpdating(false);
+      }
+    };
     const handleStatusUpdate = async (status: "approved" | "rejected") => {
       setUpdating(true);
       try {
@@ -248,6 +286,43 @@ export default function CaptainDashboard() {
             </div>
           )}
 
+          {space.status !== "rejected" && (
+            <div className="mb-6 rounded-2xl border border-blue-200 dark:border-slate-700 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h4 className="font-bold text-gray-800 dark:text-white">Partner agreement</h4>
+                  <p className="text-sm text-gray-500 dark:text-slate-400">
+                    {agreement === undefined
+                      ? "Checking…"
+                      : agreement
+                      ? `${agreement.number}`
+                      : "Not sent yet. Send the seller the agreement to match their request."}
+                  </p>
+                </div>
+                {agreement === undefined ? null : agreement ? (
+                  <div className="flex items-center gap-3">
+                    <StatusBadge status={agreement.status} />
+                    <button
+                      onClick={() => navigate(`/captain/agreements/${agreement._id}`)}
+                      className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold"
+                    >
+                      {agreement.status === "draft" ? "Edit & send" : "Open"}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={prepareAgreement}
+                    disabled={updating}
+                    className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold disabled:opacity-50"
+                  >
+                    {updating ? "Preparing…" : "Create & send agreement"}
+                  </button>
+                )}
+              </div>
+              {agreementError && <p className="mt-2 text-sm text-red-600">{agreementError}</p>}
+            </div>
+          )}
+
           <div className="flex gap-3">
             {space.status === "pending" ? (
               <>
@@ -280,7 +355,27 @@ export default function CaptainDashboard() {
             Captain Dashboard
           </h1>
           <p className="text-gray-600 dark:text-slate-400 text-lg">Manage and review parking space submissions</p>
+          <Link
+            to="/captain/agreements"
+            className="inline-block mt-4 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold shadow hover:shadow-lg transition-shadow"
+          >
+            📄 Agreements, templates &amp; company details
+          </Link>
         </motion.div>
+
+        {draftNotice && (
+          <div className="mb-6 rounded-2xl border border-green-200 bg-green-50 dark:bg-emerald-950/30 dark:border-emerald-900/40 p-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-green-800 dark:text-emerald-300 text-sm font-semibold">
+              ✅ Space approved. Agreement draft {draftNotice.number} is ready — review it and email it to the seller.
+            </p>
+            <div className="flex gap-2">
+              <Link to={`/captain/agreements/${draftNotice.id}`} className="px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-semibold">
+                Review &amp; send
+              </Link>
+              <button onClick={() => setDraftNotice(null)} className="px-3 py-2 text-sm text-green-800 dark:text-emerald-300">Dismiss</button>
+            </div>
+          </div>
+        )}
 
         {/* Stats */}
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">

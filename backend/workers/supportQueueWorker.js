@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../config/loadEnv.js";
 import { Worker } from "bullmq";
 import { connectRedis, getQueueRedisClient, getRedisClient } from "../config/redis.js";
 import { processNotificationJob } from "../services/supportNotification.service.js";

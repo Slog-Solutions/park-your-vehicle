@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   MapPin,
@@ -27,9 +27,11 @@ import {
 } from "lucide-react";
 import carTopViewImg from "../assest/car_top_view.png";
 import AppShowcaseCarousel from "../components/AppShowcaseCarousel";
+import EnquiryFormSection from "../components/EnquiryFormSection";
 
 export default function PublicLanding() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { t, i18n } = useTranslation();
 
   // Search state
@@ -105,19 +107,24 @@ export default function PublicLanding() {
     return () => window.removeEventListener("open-app-modal", handleOpenAppModal);
   }, []);
 
-  // Smooth scroll to download-app section when URL hash has #download-app or #mobile-app
+  // Smooth scroll to section when URL hash targets #download-app, #mobile-app, #how-it-works, #faq, or #enquiry
   useEffect(() => {
-    const handleHashScroll = () => {
-      if (window.location.hash === "#download-app" || window.location.hash === "#mobile-app") {
-        setTimeout(() => {
-          document.getElementById("download-app")?.scrollIntoView({ behavior: "smooth" });
-        }, 150);
-      }
+    const hash = location.hash || window.location.hash;
+    const targetMap: Record<string, string> = {
+      "#download-app": "download-app",
+      "#mobile-app": "download-app",
+      "#how-it-works": "how-it-works",
+      "#faq": "faq",
+      "#enquiry": "enquiry",
     };
-    handleHashScroll();
-    window.addEventListener("hashchange", handleHashScroll);
-    return () => window.removeEventListener("hashchange", handleHashScroll);
-  }, []);
+    const targetId = targetMap[hash];
+    if (!targetId) return;
+
+    const timer = setTimeout(() => {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth" });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [location.hash]);
 
   // Geolocation trigger
   const handleUseCurrentLocation = () => {
@@ -971,7 +978,7 @@ export default function PublicLanding() {
                   "Help drivers find a place to park. Tell us about your property and explore listing your space on ParkYourVehicles."
                 )}
               </p>
-              <div>
+              <div className="flex flex-wrap items-center gap-4">
                 <button
                   type="button"
                   onClick={() => navigate("/become-seller")}
@@ -979,6 +986,16 @@ export default function PublicLanding() {
                 >
                   <span>{t("publicHome.listSpaceBtn", "List your parking space")}</span>
                   <ArrowRight className="w-5 h-5 stroke-[2.5]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.dispatchEvent(new CustomEvent("select-enquiry-type", { detail: { type: "seller" } }));
+                    document.getElementById("enquiry")?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className="h-[58px] px-7 rounded-[14px] bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#111215] dark:text-white border-2 border-[#E5E5E7] dark:border-slate-700 font-black text-[15px] tracking-wide inline-flex items-center gap-2.5 transition-all cursor-pointer"
+                >
+                  <span>{t("publicHome.sellerEnquiryCta", "Send Seller Enquiry")}</span>
                 </button>
               </div>
             </div>
@@ -1106,6 +1123,9 @@ export default function PublicLanding() {
         </div>
       </section>
 
+      {/* ─────────────────────────── SELLER & BUYER ENQUIRY SECTION ─────────────────────────── */}
+      <EnquiryFormSection id="enquiry" source="main_page" />
+
       {/* ─────────────────────────── BOTTOM INVITATION BANNER ─────────────────────────── */}
       <section className="w-full px-6 sm:px-10 lg:px-16 xl:px-20 py-8">
         <div className="max-w-[1360px] mx-auto rounded-[32px] bg-[#E01E42] py-16 sm:py-20 px-8 sm:px-14 lg:px-20 text-white shadow-xl shadow-[#E01E42]/20 flex flex-col md:flex-row md:items-center justify-between gap-10">
@@ -1209,7 +1229,10 @@ export default function PublicLanding() {
               </button>
               <button
                 type="button"
-                onClick={() => navigate("/contact?type=owner")}
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent("select-enquiry-type", { detail: { type: "seller" } }));
+                  document.getElementById("enquiry")?.scrollIntoView({ behavior: "smooth" });
+                }}
                 className="text-[14px] font-semibold text-[#575D64] dark:text-slate-400 hover:text-[#E01E42] dark:hover:text-rose-400 text-left transition-colors cursor-pointer"
               >
                 {t("publicHome.footerOwnerEnquiries", "Owner enquiries")}
