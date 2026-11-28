@@ -470,6 +470,16 @@ async function buildLiveOccupancyAnswer(parkingId, intent, message = '') {
       return `${fullTxt}${breakdownLine}`;
     }
 
+    if (/\b(busy|crowded|crowd|bheed|rush|packed)\b/.test(lower)) {
+      const pctNum = total > 0 ? (occupied / total) * 100 : 0;
+      const busyTxt = pctNum >= 80
+        ? `🔴 **Yes, ${space.title} is busy right now** (**${occupied}/${total}** occupied, **${free} free**, **${pct}%**).`
+        : pctNum >= 50
+          ? `🟡 **${space.title} is moderately busy right now** (**${occupied}/${total}** occupied, **${free} free**, **${pct}%**).`
+          : `🟢 **No, ${space.title} is not busy right now** (**${occupied}/${total}** occupied, **${free} free**, **${pct}%**).`;
+      return `${busyTxt}${breakdownLine}`;
+    }
+
     return (
       `🅿️ **Live Slots — ${space.title}:**\n` +
       `• **Occupied Right Now:** **${occupied} / ${total} spots** (**${free} free**, **${pct}%**)` +
