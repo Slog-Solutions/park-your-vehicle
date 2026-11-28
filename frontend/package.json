@@ -47,7 +47,7 @@
     "konva": "^9.3.22",
     "lucide-react": "^1.37.0",
     "mapbox-gl": "^3.2.0",
-    "mongoose": "^8.2.1",
+    "mongoose": "^9.13.1",
     "multer": "^1.4.5-lts.1",
     "node-cron": "^4.6.0",
     "nodemailer": "^9.0.3",
