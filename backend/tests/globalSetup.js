@@ -74,12 +74,13 @@ export async function setup() {
       downloadDir,
       version: '7.0.14',
     },
+    // NOTE: do NOT pass `spawn: { timeout }` here. Node's child_process `timeout` is a lifetime cap
+    // (SIGTERM after N ms), so it killed this shared mongod 60s into the run and every
+    // integration suite still running after that saw ECONNREFUSED. `launchTimeout` is the
+    // startup-only limit and is the one we want.
     instance: {
       dbPath,
       launchTimeout: 60000,
-    },
-    spawn: {
-      timeout: 60000,
     },
   });
 

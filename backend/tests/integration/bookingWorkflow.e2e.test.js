@@ -146,7 +146,7 @@ beforeAll(async () => {
       version: process.env.MONGOMS_VERSION || '7.0.14',
     },
     instanceOpts: [{ dbPath: replDbPath, launchTimeout: 60000 }],
-    replSet: { count: 1, storageEngine: 'wiredTiger', spawn: { timeout: 60000 } },
+    replSet: { count: 1, storageEngine: 'wiredTiger' },
   });
 
   await mongoose.connect(replSet.getUri());
@@ -519,6 +519,10 @@ describe('Booking Concurrency Verification (Zero Double Booking)', () => {
     const locks = new Map();
     vi.spyOn(redisConfig, 'getRedisClient').mockReturnValue({
       status: 'ready',
+      // `protect` caches the authenticated user in Redis (get/setex/del) — no-op cache here.
+      get: async () => null,
+      setex: async () => 'OK',
+      del: async () => 1,
       set: async (key, val, mode) => {
         if (mode === 'NX' && locks.has(key)) return null;
         locks.set(key, val);
