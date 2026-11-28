@@ -198,7 +198,7 @@ function runPredictCliFallback(payload) {
 
 const TWO_WHEELER_RE = /\b(bikes?|scooters?|scooty|mopeds?|motorcycles?|2\s*w|2\s*wheelers?|two.?wheelers?|activa|jupiter|access|vespa|dio|ntorq|splendor|pulsar|apache|bullet|enfield|ktm|duke|shine|unicorn|ola|ather|chetak)\b/;
 const FOUR_WHEELER_RE = /\b(cars?|4\s*w|4\s*wheelers?|four.?wheelers?|sedans?|suvs?|hatchbacks?|cabs?|taxis?|swift|alto|wagonr|baleno|creta|seltos|nexon|brezza|fortuner|innova|thar|scorpio|xuv|amaze|verna|i20|i10|polo|tiago|dzire|ertiga)\b/;
-const HEAVY_WHEELER_RE = /\b(heavy|trucks?|buses?|tempos?|lorry|lorries|travellers?)\b/;
+const HEAVY_WHEELER_RE = /\b(heavy|trucks?|bus|buses|tempos?|lorry|lorries|travellers?)\b/;
 const SPECIFIC_MODEL_RE = /\b(activa|jupiter|access|vespa|dio|ntorq|splendor|pulsar|apache|bullet|enfield|ktm|duke|shine|unicorn|ola|ather|chetak|swift|alto|wagonr|baleno|creta|seltos|nexon|brezza|fortuner|innova|thar|scorpio|xuv|amaze|verna|i20|i10|polo|tiago|dzire|ertiga)\b/;
 
 /**
