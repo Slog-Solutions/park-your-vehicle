@@ -391,10 +391,10 @@ const userSchema = new mongoose.Schema({
 });
 
 
-userSchema.pre("save", function (next) {
+userSchema.pre("save", function () {
 
   if (!this.isModified("vehicles")) {
-    return next();
+    return;
   }
 
   const plates = this.vehicles.map(v =>
@@ -406,22 +406,17 @@ userSchema.pre("save", function (next) {
   const uniquePlates = new Set(plates);
 
   if (plates.length !== uniquePlates.size) {
-    return next(
-      new Error(
-        "Duplicate vehicle number not allowed in same account"
-      )
+    throw new Error(
+      "Duplicate vehicle number not allowed in same account"
     );
   }
-
-  next();
 });
 
 // Password hash middleware
-userSchema.pre('save', async function (next) {
+userSchema.pre('save', async function () {
   if (this.isModified('password')) {
     this.password = await bcrypt.hash(this.password, 10);
   }
-  next();
 });
 
 userSchema.methods.comparePassword = async function(candidatePassword) {

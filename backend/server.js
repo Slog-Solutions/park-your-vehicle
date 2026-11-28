@@ -14,7 +14,7 @@ import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import swaggerUi from 'swagger-ui-express';
 import helmet from 'helmet';
-import mongoSanitize from 'express-mongo-sanitize';
+import { sanitizeRequest, defaultEmptyBody } from './middlewares/expressCompat.js';
 import rateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
@@ -115,7 +115,7 @@ import {
 
 // ------------------------------
 // Environment
-dotenv.config();
+dotenv.config({ quiet: true });
 // validateEnv(); // Removed in merge - dev feature
 
 // Initialise Sentry error monitoring (no-op when SENTRY_DSN is not set)
@@ -256,9 +256,10 @@ app.use('/api/bbps/webhook', express.raw({ type: 'application/json' }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
+app.use(defaultEmptyBody);
 
 // Sanitize request payloads against NoSQL/operator injection (after body parsing)
-app.use(mongoSanitize());
+app.use(sanitizeRequest());
 
 // ------------------------------
 // Rate Limiters (H4)

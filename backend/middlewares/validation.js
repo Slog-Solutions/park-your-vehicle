@@ -1,5 +1,6 @@
 import { logger } from '../utils/logger.js';
 import { z } from 'zod';
+import { setRequestQuery } from './expressCompat.js';
 
 export const validate = (schemas = {}) => (req, res, next) => {
   const errors = [];
@@ -26,7 +27,8 @@ export const validate = (schemas = {}) => (req, res, next) => {
         message: issue.message
       })));
     } else {
-      req.query = result.data;
+      // Express 5: `req.query` is getter-only, so pin the validated value as an own property.
+      setRequestQuery(req, result.data);
     }
   }
 
