@@ -185,6 +185,11 @@ function runPredictCliFallback(payload) {
   });
 }
 
+const TWO_WHEELER_RE = /\b(bikes?|scooters?|scooty|mopeds?|motorcycles?|2\s*w|two.?wheelers?|activa|jupiter|access|vespa|dio|ntorq|splendor|pulsar|apache|bullet|enfield|ktm|duke|shine|unicorn|ola|ather|chetak)\b/;
+const FOUR_WHEELER_RE = /\b(cars?|4\s*w|four.?wheelers?|sedans?|suvs?|hatchbacks?|cabs?|taxis?|swift|alto|wagonr|baleno|creta|seltos|nexon|brezza|fortuner|innova|thar|scorpio|xuv|amaze|verna|i20|i10|polo|tiago|dzire|ertiga)\b/;
+const HEAVY_WHEELER_RE = /\b(heavy|trucks?|buses?|tempos?|lorry|lorries|travellers?)\b/;
+const SPECIFIC_MODEL_RE = /\b(activa|jupiter|access|vespa|dio|ntorq|splendor|pulsar|apache|bullet|enfield|ktm|duke|shine|unicorn|ola|ather|chetak|swift|alto|wagonr|baleno|creta|seltos|nexon|brezza|fortuner|innova|thar|scorpio|xuv|amaze|verna|i20|i10|polo|tiago|dzire|ertiga)\b/;
+
 /**
  * Check if a question asks about today's actual vehicle/booking counts from MongoDB.
  */
@@ -192,7 +197,12 @@ function isTodayVehicleOrCheckinQuery(message) {
   const lower = message.toLowerCase();
   const asksToday = /\b(today|aaj|so far today)\b/.test(lower);
   if (!asksToday) return false;
-  return /\b(how many|count|number of|total|came|arrived|check.?ins?|entered|cars?|4w|four.?wheelers?|bikes?|scooters?|2w|two.?wheelers?|heavy|vehicles?)\b/.test(lower);
+  return (
+    /\b(how many|count|number of|total|came|arrived|check.?ins?|entered|vehicles?)\b/.test(lower) ||
+    TWO_WHEELER_RE.test(lower) ||
+    FOUR_WHEELER_RE.test(lower) ||
+    HEAVY_WHEELER_RE.test(lower)
+  );
 }
 
 /**
@@ -239,9 +249,9 @@ async function buildTodayCheckinsAnswer(parkingId, message) {
     }
     const total = bookings.length;
     const lower = message.toLowerCase();
-    const asksCars = /\b(cars?|4w|four.?wheelers?)\b/.test(lower);
-    const asksBikes = /\b(bikes?|scooters?|2w|two.?wheelers?)\b/.test(lower);
-    const asksHeavy = /\b(heavy|trucks?|buses?)\b/.test(lower);
+    const asksCars = FOUR_WHEELER_RE.test(lower);
+    const asksBikes = TWO_WHEELER_RE.test(lower);
+    const asksHeavy = HEAVY_WHEELER_RE.test(lower);
 
     if (asksCars && !asksBikes && !asksHeavy) {
       return (
@@ -346,7 +356,12 @@ function isLiveCurrentQuery(message, intent) {
   }
 
   if (intent === 'general_stats') {
-    return /\b(cars?|4w|four.?wheelers?|bikes?|scooters?|2w|two.?wheelers?|heavy|vehicles?|slots?|spots?|spaces?)\b/.test(lower);
+    return (
+      /\b(vehicles?|slots?|spots?|spaces?|right now|rn|currently|abhi)\b/.test(lower) ||
+      TWO_WHEELER_RE.test(lower) ||
+      FOUR_WHEELER_RE.test(lower) ||
+      HEAVY_WHEELER_RE.test(lower)
+    );
   }
 
   return false;
@@ -392,30 +407,33 @@ async function buildLiveOccupancyAnswer(parkingId, intent, message = '') {
     const heavyCap = Number(vs.heavyWheeler ?? (heavyOcc + heavyFree));
 
     const lower = message.toLowerCase();
-    const asksCars = /\b(cars?|4w|four.?wheelers?)\b/.test(lower);
-    const asksBikes = /\b(bikes?|scooters?|2w|two.?wheelers?)\b/.test(lower);
-    const asksHeavy = /\b(heavy|trucks?|buses?)\b/.test(lower);
+    const asksCars = FOUR_WHEELER_RE.test(lower);
+    const asksBikes = TWO_WHEELER_RE.test(lower);
+    const asksHeavy = HEAVY_WHEELER_RE.test(lower);
+    const modelNote = SPECIFIC_MODEL_RE.test(lower)
+      ? ' *(Specific vehicle models aren\'t tracked separately — showing category total.)*'
+      : '';
 
     if (intent !== 'slots_full_check') {
       if (asksCars && !asksBikes && !asksHeavy) {
         const capInfo = carCap > 0 ? ` (**${carFree}** of **${carCap}** car spots free)` : '';
         return (
           `🚗 **Cars (4W) Right Now — ${space.title}:**\n` +
-          `• **${carOcc} ${carOcc === 1 ? 'car' : 'cars'} parked right now**${capInfo}.`
+          `• **${carOcc} ${carOcc === 1 ? 'car' : 'cars'} parked right now**${capInfo}.${modelNote}`
         );
       }
       if (asksBikes && !asksCars && !asksHeavy) {
         const capInfo = bikeCap > 0 ? ` (**${bikeFree}** of **${bikeCap}** bike spots free)` : '';
         return (
           `🏍️ **Two-Wheelers (2W) Right Now — ${space.title}:**\n` +
-          `• **${bikeOcc} ${bikeOcc === 1 ? 'two-wheeler' : 'two-wheelers'} parked right now**${capInfo}.`
+          `• **${bikeOcc} ${bikeOcc === 1 ? 'two-wheeler' : 'two-wheelers'} parked right now**${capInfo}.${modelNote}`
         );
       }
       if (asksHeavy && !asksCars && !asksBikes) {
         const capInfo = heavyCap > 0 ? ` (**${heavyFree}** of **${heavyCap}** heavy spots free)` : '';
         return (
           `🚚 **Heavy Vehicles Right Now — ${space.title}:**\n` +
-          `• **${heavyOcc} heavy ${heavyOcc === 1 ? 'vehicle' : 'vehicles'} parked right now**${capInfo}.`
+          `• **${heavyOcc} heavy ${heavyOcc === 1 ? 'vehicle' : 'vehicles'} parked right now**${capInfo}.${modelNote}`
         );
       }
     }
