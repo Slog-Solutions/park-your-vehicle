@@ -263,7 +263,7 @@
 
 //     return res.status(200).json(response);
 //   } catch (error) {
-//     console.error(
+//     logger.error(
 //       'getUserRecommendations error',
 //       error
 //     );
@@ -279,6 +279,7 @@
 import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import Rating from '../models/Rating.js';
+import { logger } from '../utils/logger.js';
 
 const formatAddress = (address = {}) => {
   if (!address) return null;
@@ -576,7 +577,7 @@ export const getUserRecommendations = async (
       recommendation: topRecommendation,
     });
   } catch (error) {
-    console.error(
+    logger.error(
       'getUserRecommendations error',
       error
     );

@@ -1,6 +1,7 @@
 import { getRedisClient } from "../config/redis.js";
 import User from "../models/User.js";
 import Booking from "../models/Booking.js";
+import { isParkingInsightsQuery, askParkingInsights } from "./parkingInsightsChat.service.js";
 
 // ── Fetch real user data from DB for personalized answers ─────────────────────
 export const fetchUserContext = async (userId) => {
@@ -128,24 +129,46 @@ export const detectEmotion = (msg) => {
 };
 
 const CTX_TTL = 600;
+const memoryCtxStore = new Map();
 
 const getContext = async (ticketId) => {
   try {
-    const raw = await getRedisClient().get(`ai:ctx:${ticketId}`);
-    return raw ? JSON.parse(raw) : { activeContext: null, slots: {}, turn: 0 };
+    const client = getRedisClient();
+    if (!client || client.status !== 'ready') {
+      return memoryCtxStore.get(ticketId) || { activeContext: null, slots: {}, turn: 0, lastParkingId: null };
+    }
+    const raw = await Promise.race([
+      client.get(`ai:ctx:${ticketId}`),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 500)),
+    ]);
+    return raw ? JSON.parse(raw) : (memoryCtxStore.get(ticketId) || { activeContext: null, slots: {}, turn: 0, lastParkingId: null });
   } catch {
-    return { activeContext: null, slots: {}, turn: 0 };
+    return memoryCtxStore.get(ticketId) || { activeContext: null, slots: {}, turn: 0, lastParkingId: null };
   }
 };
 
 const setContext = async (ticketId, ctx) => {
+  memoryCtxStore.set(ticketId, ctx);
   try {
-    await getRedisClient().setex(`ai:ctx:${ticketId}`, CTX_TTL, JSON.stringify(ctx));
+    const client = getRedisClient();
+    if (!client || client.status !== 'ready') return;
+    await Promise.race([
+      client.setex(`ai:ctx:${ticketId}`, CTX_TTL, JSON.stringify(ctx)),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 500)),
+    ]);
   } catch { /* non-fatal */ }
 };
 
 const clearContext = async (ticketId) => {
-  try { await getRedisClient().del(`ai:ctx:${ticketId}`); } catch { /* non-fatal */ }
+  memoryCtxStore.delete(ticketId);
+  try {
+    const client = getRedisClient();
+    if (!client || client.status !== 'ready') return;
+    await Promise.race([
+      client.del(`ai:ctx:${ticketId}`),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 500)),
+    ]);
+  } catch { /* non-fatal */ }
 };
 
 const SLOT_FLOWS = {
@@ -439,9 +462,33 @@ export const INTENTS = [
 const SMART_FALLBACK = `Hmm, I didn't fully understand that. 🤔\n\nAap yeh topics ke baare mein pooch sakte hain:\n\n• 🅿️ Find / book parking\n• 💳 Payment failed / refund\n• ❌ Cancel booking\n• 🚗 Gate / access issues\n• 👤 Account / login help\n• 🎫 Parking pass / subscription\n• 📞 Talk to a live agent\n\nPlease apni problem thodi aur detail mein batayein — main help kar dunga!`;
 
 export const respond = async (message, ticketId = "default", userId = null) => {
-  const userCtx = await fetchUserContext(userId);
   const ctx = await getContext(ticketId);
   ctx.turn = (ctx.turn || 0) + 1;
+
+  // ── Parking Analytics Fast-path ─────────────────────────────────────────
+  // Hand off parking rush-hour, occupancy, 2W/4W, check-in & slot-full queries
+  // to the Scikit-Learn ML chatbot engine (with multi-turn parking memory).
+  if (isParkingInsightsQuery(message, Boolean(ctx.lastParkingId))) {
+    const insightResult = await askParkingInsights(message, null, ctx.lastParkingId || null);
+    if (insightResult.confidence === "high" || insightResult.confidence === "medium") {
+      if (insightResult.parking_id) {
+        ctx.lastParkingId = insightResult.parking_id;
+        await setContext(ticketId, ctx);
+      }
+      return {
+        answer: insightResult.answer,
+        confidence: insightResult.confidence,
+        matchedIntent: `parking_insight:${insightResult.intent}`,
+        parkingId: insightResult.parking_id || null,
+        card: insightResult.card || null,
+        escalate: false,
+      };
+    }
+    // If ML service & fallback both fail, fall through to normal intent pipeline
+  }
+  // ────────────────────────────────────────────────────────────────────────
+
+  const userCtx = await fetchUserContext(userId);
 
   const emotion = detectEmotion(message);
   const normalized = normalizeMessage(message);

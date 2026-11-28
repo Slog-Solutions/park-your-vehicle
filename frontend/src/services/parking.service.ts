@@ -96,6 +96,21 @@ export const parkingService = {
     return response.data;
   },
 
+  /**
+   * Filter parking spaces by vehicle type (all, car, bike, heavy).
+   */
+  async filterSpacesByVehicle(
+    vehicleType: 'all' | 'car' | 'bike' | 'heavy',
+    lat?: number | null,
+    lng?: number | null
+  ) {
+    const v = vehicleType === 'all' ? null : vehicleType;
+    if (lat != null && lng != null) {
+      return this.getNearbySpaces(lat, lng, null, null, false, v);
+    }
+    return this.getAllSpaces(null, null, false, v);
+  },
+
   // Register a parking space (FormData, with photos)
   async registerSpaceFormData(data: FormData) {
     const token = localStorage.getItem('token');
@@ -204,6 +219,47 @@ export const parkingService = {
         },
       }
     );
+    return response.data;
+  },
+
+  /**
+   * Initiate a Cashfree payment for a booking.
+   * Returns: { orderId, paymentSessionId, amount, currency }
+   */
+  async initiateCashfreePayment(bookingId: string, amount?: number) {
+    const token = localStorage.getItem('token');
+    const response = await api.post(
+      '/payment/cashfree-initiate',
+      { bookingId, amount },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+    return response.data;
+  },
+
+  /**
+   * Verify Cashfree payment after checkout
+   */
+  async verifyCashfreePayment(payload: {
+    bookingId: string;
+    orderId: string;
+    extend?: boolean;
+    fine?: boolean;
+    couponId?: string;
+    discount?: number;
+    vehicleNumber?: string;
+  }) {
+    const token = localStorage.getItem('token');
+    const response = await api.post('/payment/cashfree-verify', payload, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+    });
     return response.data;
   },
 

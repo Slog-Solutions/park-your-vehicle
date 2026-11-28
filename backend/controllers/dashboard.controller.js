@@ -1,9 +1,10 @@
 import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import User from '../models/User.js';
-import SystemConfig from '../models/SystemConfig.js';
+import SystemConfig, { getSystemConfigCached } from '../models/SystemConfig.js';
 import { getAvailabilityForSpaces } from '../services/availabilityService.js';
 import mongoose from 'mongoose';
+import { logger } from '../utils/logger.js';
 
 export async function computeDeepAnalytics(providerId, { timeframe = '30d', spaceId = 'all' } = {}) {
   const now = new Date();
@@ -52,6 +53,27 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
               $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalPrice', 0]
             }
           },
+          vendorEarning: {
+            $sum: {
+              $cond: [
+                { $and: [{ $eq: ['$paymentStatus', 'paid'] }, { $ne: ['$status', 'cancelled'] }] },
+                {
+                  $cond: [
+                    { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                    '$financialBreakdown.vendorNetEarning',
+                    {
+                      $cond: [
+                        { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                        '$financialBreakdown.parkingRevenue',
+                        '$totalPrice'
+                      ]
+                    }
+                  ]
+                },
+                0
+              ]
+            }
+          },
           completed: {
             $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] }
           },
@@ -72,6 +94,27 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
           revenue: {
             $sum: {
               $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalPrice', 0]
+            }
+          },
+          vendorEarning: {
+            $sum: {
+              $cond: [
+                { $and: [{ $eq: ['$paymentStatus', 'paid'] }, { $ne: ['$status', 'cancelled'] }] },
+                {
+                  $cond: [
+                    { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                    '$financialBreakdown.vendorNetEarning',
+                    {
+                      $cond: [
+                        { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                        '$financialBreakdown.parkingRevenue',
+                        '$totalPrice'
+                      ]
+                    }
+                  ]
+                },
+                0
+              ]
             }
           }
         }
@@ -132,9 +175,9 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
       owner: providerId,
       isDeleted: false,
       ...(spaceId && spaceId !== 'all' && mongoose.Types.ObjectId.isValid(spaceId) ? { _id: spaceId } : {})
-    }),
+    }).lean(),
 
-    SystemConfig.findOne()
+    getSystemConfigCached()
   ]);
 
   // Channel processing
@@ -146,9 +189,9 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
   });
 
   const channels = {
-    online: { bookings: 0, revenue: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
-    walkIn: { bookings: 0, revenue: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
-    fastag: { bookings: 0, revenue: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
+    online: { bookings: 0, revenue: 0, vendorEarning: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
+    walkIn: { bookings: 0, revenue: 0, vendorEarning: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
+    fastag: { bookings: 0, revenue: 0, vendorEarning: 0, completed: 0, active: 0, bookingShare: 0, revenueShare: 0 },
   };
 
   channelStatsRaw.forEach(c => {
@@ -156,6 +199,7 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
     if (channels[key]) {
       channels[key].bookings += c.count;
       channels[key].revenue += c.revenue;
+      channels[key].vendorEarning = Number(((channels[key].vendorEarning || 0) + (c.vendorEarning || 0)).toFixed(2));
       channels[key].completed += c.completed;
       channels[key].active += c.active;
     }
@@ -174,15 +218,16 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
 
   // Vehicles processing
   const vehicles = {
-    twoWheeler: { bookings: 0, revenue: 0, share: 0 },
-    fourWheeler: { bookings: 0, revenue: 0, share: 0 },
-    heavyWheeler: { bookings: 0, revenue: 0, share: 0 },
+    twoWheeler: { bookings: 0, revenue: 0, vendorEarning: 0, share: 0 },
+    fourWheeler: { bookings: 0, revenue: 0, vendorEarning: 0, share: 0 },
+    heavyWheeler: { bookings: 0, revenue: 0, vendorEarning: 0, share: 0 },
   };
 
   vehicleStatsRaw.forEach(v => {
     if (vehicles[v._id]) {
       vehicles[v._id].bookings += v.count;
       vehicles[v._id].revenue += v.revenue;
+      vehicles[v._id].vendorEarning = Number(((vehicles[v._id].vendorEarning || 0) + (v.vendorEarning || 0)).toFixed(2));
       if (totalBookingsInPeriod > 0) {
         vehicles[v._id].share = Number(((v.count / totalBookingsInPeriod) * 100).toFixed(1));
       }
@@ -282,31 +327,87 @@ export async function computeDeepAnalytics(providerId, { timeframe = '30d', spac
 }
 
 /**
- * Get comprehensive statistics for the provider dashboard.
- * @route GET /api/dashboard/provider-stats
- * @access Private (Provider only)
  */
 export const getProviderStats = async (req, res) => {
   try {
     const providerId = new mongoose.Types.ObjectId(req.user._id);
     const now = new Date();
+    const { timeframe = '30d', spaceId = 'all' } = req.query;
 
-    // Total earnings for paid completed bookings
-    const earningsResult = await Booking.aggregate([
-      { $match: { providerId, status: 'completed', paymentStatus: 'paid' } },
-      { $group: { _id: null, totalEarnings: { $sum: '$totalPrice' } } }
+    let startDate = null;
+    if (timeframe === 'today') {
+      startDate = new Date(now);
+      startDate.setHours(0, 0, 0, 0);
+    } else if (timeframe === '7d') {
+      startDate = new Date(now);
+      startDate.setDate(now.getDate() - 6);
+      startDate.setHours(0, 0, 0, 0);
+    } else if (timeframe === '30d') {
+      startDate = new Date(now);
+      startDate.setDate(now.getDate() - 29);
+      startDate.setHours(0, 0, 0, 0);
+    }
+
+    const baseMatch = { providerId };
+    if (spaceId && spaceId !== 'all' && mongoose.Types.ObjectId.isValid(spaceId)) {
+      baseMatch.parkingSpace = new mongoose.Types.ObjectId(spaceId);
+    }
+    const timeMatch = { ...baseMatch };
+    if (startDate) {
+      timeMatch.createdAt = { $gte: startDate };
+    }
+
+    // Monthly earnings calculation boundary
+    const startOfSixMonthsAgo = new Date(now);
+    startOfSixMonthsAgo.setMonth(startOfSixMonthsAgo.getMonth() - 5);
+    startOfSixMonthsAgo.setDate(1);
+    startOfSixMonthsAgo.setHours(0, 0, 0, 0);
+
+    // Parallelize all 4 independent aggregations to eliminate sequential database round-trips
+    const [earningsResult, totalSpaces, bookingStatusCounts, monthlyEarningsRaw] = await Promise.all([
+      // 1. Total earnings for paid bookings in timeframe
+      Booking.aggregate([
+        {
+          $match: {
+            ...timeMatch,
+            paymentStatus: 'paid',
+            status: { $ne: 'cancelled' }
+          }
+        },
+        { $group: { _id: null, totalEarnings: { $sum: '$totalPrice' } } }
+      ]),
+
+      // 2. Total spaces owned by provider
+      ParkingSpace.countDocuments({ owner: providerId, isDeleted: false }),
+
+      // 3. Booking status counts for provider in timeframe
+      Booking.aggregate([
+        { $match: timeMatch },
+        { $group: { _id: '$status', count: { $sum: 1 } } }
+      ]),
+
+      // 4. Monthly earnings for last 6 months
+      Booking.aggregate([
+        {
+          $match: {
+            ...baseMatch,
+            status: 'completed',
+            paymentStatus: 'paid',
+            createdAt: { $gte: startOfSixMonthsAgo }
+          }
+        },
+        {
+          $group: {
+            _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
+            total: { $sum: '$totalPrice' }
+          }
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1 } }
+      ])
     ]);
+
     const totalEarnings = earningsResult.length > 0 ? earningsResult[0].totalEarnings : 0;
-
-    // Total spaces owned by provider
-    const totalSpaces = await ParkingSpace.countDocuments({ owner: providerId, isDeleted: false });
     const parkingSpaceCollection = ParkingSpace.collection.name;
-
-    // Booking status counts for provider
-    const bookingStatusCounts = await Booking.aggregate([
-      { $match: { providerId } },
-      { $group: { _id: '$status', count: { $sum: 1 } } }
-    ]);
 
     const bookingStats = bookingStatusCounts.reduce((acc, item) => {
       acc[item._id] = item.count;
@@ -322,30 +423,6 @@ export const getProviderStats = async (req, res) => {
       total: 0,
     });
     bookingStats.total = Object.values(bookingStats).reduce((sum, value) => sum + value, 0);
-
-    // Monthly earnings for last 6 months
-    const startOfSixMonthsAgo = new Date(now);
-    startOfSixMonthsAgo.setMonth(startOfSixMonthsAgo.getMonth() - 5);
-    startOfSixMonthsAgo.setDate(1);
-    startOfSixMonthsAgo.setHours(0, 0, 0, 0);
-
-    const monthlyEarningsRaw = await Booking.aggregate([
-      {
-        $match: {
-          providerId,
-          status: 'completed',
-          paymentStatus: 'paid',
-          createdAt: { $gte: startOfSixMonthsAgo }
-        }
-      },
-      {
-        $group: {
-          _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
-          total: { $sum: '$totalPrice' }
-        }
-      },
-      { $sort: { '_id.year': 1, '_id.month': 1 } }
-    ]);
 
     const monthlyEarnings = [];
     for (let i = 0; i < 6; i += 1) {
@@ -378,30 +455,85 @@ export const getProviderStats = async (req, res) => {
       total: totalSpaces,
     });
 
-    // Booking trends for last 7 days
+    // Booking trends for last 7 days and daily/today earnings
     const sevenDaysAgo = new Date(now);
     sevenDaysAgo.setDate(now.getDate() - 6);
     sevenDaysAgo.setHours(0, 0, 0, 0);
 
-    const bookingsLast7DaysRaw = await Booking.aggregate([
-      {
-        $match: {
-          providerId,
-          createdAt: { $gte: sevenDaysAgo }
-        }
-      },
-      {
-        $group: {
-          _id: {
-            year: { $year: '$createdAt' },
-            month: { $month: '$createdAt' },
-            day: { $dayOfMonth: '$createdAt' }
-          },
-          count: { $sum: 1 }
-        }
-      },
-      { $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 } }
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const [bookingsLast7DaysRaw, todayEarningsRaw, weeklyEarningsRaw] = await Promise.all([
+      Booking.aggregate([
+        {
+          $match: {
+            providerId,
+            createdAt: { $gte: sevenDaysAgo }
+          }
+        },
+        {
+          $group: {
+            _id: {
+              year: { $year: '$createdAt' },
+              month: { $month: '$createdAt' },
+              day: { $dayOfMonth: '$createdAt' }
+            },
+            count: { $sum: 1 },
+            revenue: {
+              $sum: {
+                $cond: [
+                  { $and: [{ $eq: ['$paymentStatus', 'paid'] }, { $ne: ['$status', 'cancelled'] }] },
+                  '$totalPrice',
+                  0
+                ]
+              }
+            }
+          }
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 } }
+      ]),
+      Booking.aggregate([
+        {
+          $match: {
+            providerId,
+            paymentStatus: 'paid',
+            status: { $ne: 'cancelled' },
+            createdAt: { $gte: startOfToday }
+          }
+        },
+        {
+          $group: {
+            _id: { hour: { $hour: '$createdAt' } },
+            total: { $sum: '$totalPrice' }
+          }
+        },
+        { $sort: { '_id.hour': 1 } }
+      ]),
+      Booking.aggregate([
+        {
+          $match: {
+            providerId,
+            paymentStatus: 'paid',
+            status: { $ne: 'cancelled' },
+            createdAt: { $gte: sevenDaysAgo }
+          }
+        },
+        {
+          $group: {
+            _id: {
+              year: { $year: '$createdAt' },
+              month: { $month: '$createdAt' },
+              day: { $dayOfMonth: '$createdAt' }
+            },
+            total: { $sum: '$totalPrice' }
+          }
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 } }
+      ])
     ]);
+
+    const monthNamesList = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const dayNamesList = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
     const bookingsLast7Days = Array.from({ length: 7 }).map((_, index) => {
       const date = new Date(sevenDaysAgo);
@@ -416,11 +548,40 @@ export const getProviderStats = async (req, res) => {
         month: date.getMonth() + 1,
         day: date.getDate(),
         count: record ? record.count : 0,
+        revenue: record ? record.revenue : 0,
       };
     });
 
-    const activeBookings = await Booking.countDocuments({ providerId, status: 'active' });
-    const overdueCount = await Booking.countDocuments({ providerId, status: 'overdue' });
+    const weeklyEarnings = Array.from({ length: 7 }).map((_, index) => {
+      const date = new Date(sevenDaysAgo);
+      date.setDate(sevenDaysAgo.getDate() + index);
+      const year = date.getFullYear();
+      const month = date.getMonth() + 1;
+      const day = date.getDate();
+      const record = weeklyEarningsRaw.find((row) =>
+        row._id.year === year &&
+        row._id.month === month &&
+        row._id.day === day
+      );
+      return {
+        _id: { year, month, day },
+        name: `${date.getDate()} ${monthNamesList[month - 1]}`,
+        dayOfWeek: dayNamesList[date.getDay()],
+        total: record ? record.total : 0,
+      };
+    });
+
+    const todayEarnings = Array.from({ length: 24 }).map((_, h) => {
+      const record = todayEarningsRaw.find((row) => row._id.hour === h);
+      return {
+        hour: h,
+        name: `${String(h).padStart(2, '0')}:00`,
+        total: record ? record.total : 0,
+      };
+    });
+
+    const activeBookings = bookingStats.active || 0;
+    const overdueCount = bookingStats.overdue || 0;
     const cancelledCount = bookingStats.cancelled || 0;
     const cancellationRate = bookingStats.total > 0
       ? Number(((cancelledCount / bookingStats.total) * 100).toFixed(1))
@@ -429,7 +590,7 @@ export const getProviderStats = async (req, res) => {
     const avgSessionResult = await Booking.aggregate([
       {
         $match: {
-          providerId,
+          ...timeMatch,
           status: 'completed',
           startedAt: { $ne: null },
           sessionEndAt: { $ne: null }
@@ -518,7 +679,7 @@ export const getProviderStats = async (req, res) => {
     const topSpacesRaw = await Booking.aggregate([
       {
         $match: {
-          providerId,
+          ...timeMatch,
           status: 'completed',
           paymentStatus: 'paid'
         }
@@ -527,6 +688,21 @@ export const getProviderStats = async (req, res) => {
         $group: {
           _id: '$parkingSpace',
           revenue: { $sum: '$totalPrice' },
+          vendorEarning: {
+            $sum: {
+              $cond: [
+                { $gt: [{ $ifNull: ['$financialBreakdown.vendorNetEarning', 0] }, 0] },
+                '$financialBreakdown.vendorNetEarning',
+                {
+                  $cond: [
+                    { $gt: [{ $ifNull: ['$financialBreakdown.parkingRevenue', 0] }, 0] },
+                    '$financialBreakdown.parkingRevenue',
+                    { $subtract: ['$totalPrice', { $ifNull: ['$financialBreakdown.platformCommission', 0] }] }
+                  ]
+                }
+              ]
+            }
+          },
           bookings: { $sum: 1 }
         }
       },
@@ -550,6 +726,7 @@ export const getProviderStats = async (req, res) => {
         $project: {
           parkingSpaceId: '$_id',
           revenue: 1,
+          vendorEarning: 1,
           bookings: 1,
           title: '$space.title',
           address: {
@@ -580,6 +757,7 @@ export const getProviderStats = async (req, res) => {
       title: item.title || 'Unnamed space',
       address: item.address || 'Address unavailable',
       revenue: item.revenue || 0,
+      vendorEarning: item.vendorEarning !== undefined ? Number(item.vendorEarning.toFixed(2)) : undefined,
       bookings: item.bookings || 0,
     }));
 
@@ -599,6 +777,8 @@ export const getProviderStats = async (req, res) => {
       totalSpaces,
       bookingStats,
       monthlyEarnings,
+      weeklyEarnings,
+      todayEarnings,
       spaceStats: {
         ...spaceStats,
         total: totalSpaces,
@@ -617,7 +797,7 @@ export const getProviderStats = async (req, res) => {
       deepAnalytics,
     });
   } catch (error) {
-    console.error('Error fetching provider stats:', error);
+    logger.error('Error fetching provider stats:', error);
     res.status(500).json({ message: 'Server error fetching dashboard statistics', error: error.message });
   }
 };
@@ -633,28 +813,78 @@ export const getProviderSpaceStats = async (req, res) => {
       return res.status(404).json({ message: 'Parking space not found' });
     }
 
-    const [totalBookings, activeCount, overdueCountSpace, cancelledCount] = await Promise.all([
-      Booking.countDocuments({ providerId, parkingSpace: spaceId }),
-      Booking.countDocuments({ providerId, parkingSpace: spaceId, status: 'active' }),
-      Booking.countDocuments({ providerId, parkingSpace: spaceId, status: 'overdue' }),
-      Booking.countDocuments({ providerId, parkingSpace: spaceId, status: 'cancelled' }),
-    ]);
+    const { timeframe = '30d' } = req.query;
 
-    const cancellationRateSpace = totalBookings > 0 ? Number(((cancelledCount / totalBookings) * 100).toFixed(1)) : 0;
+    let startDate = null;
+    if (timeframe === 'today') {
+      startDate = new Date(now);
+      startDate.setHours(0, 0, 0, 0);
+    } else if (timeframe === '7d') {
+      startDate = new Date(now);
+      startDate.setDate(now.getDate() - 6);
+      startDate.setHours(0, 0, 0, 0);
+    } else if (timeframe === '30d') {
+      startDate = new Date(now);
+      startDate.setDate(now.getDate() - 29);
+      startDate.setHours(0, 0, 0, 0);
+    }
 
-    const [completedCount, pendingCount, earningsResult, avgSessionResult] = await Promise.all([
-      Booking.countDocuments({ providerId, parkingSpace: spaceId, status: 'completed' }),
-      Booking.countDocuments({ providerId, parkingSpace: spaceId, status: 'pending' }),
+    const spaceTimeMatch = { providerId, parkingSpace: spaceId };
+    if (startDate) {
+      spaceTimeMatch.createdAt = { $gte: startDate };
+    }
+
+    const [bookingCountsRaw, earningsResult, avgSessionResult] = await Promise.all([
       Booking.aggregate([
-        { $match: { providerId, parkingSpace: spaceId, status: 'completed', paymentStatus: 'paid' } },
+        { $match: spaceTimeMatch },
+        { $group: { _id: '$status', count: { $sum: 1 } } }
+      ]),
+      Booking.aggregate([
+        {
+          $match: {
+            ...spaceTimeMatch,
+            paymentStatus: 'paid',
+            status: { $ne: 'cancelled' }
+          }
+        },
         { $group: { _id: null, total: { $sum: '$totalPrice' } } }
       ]),
       Booking.aggregate([
-        { $match: { providerId, parkingSpace: spaceId, status: 'completed', startedAt: { $ne: null }, sessionEndAt: { $ne: null } } },
+        {
+          $match: {
+            ...spaceTimeMatch,
+            status: 'completed',
+            startedAt: { $ne: null },
+            sessionEndAt: { $ne: null }
+          }
+        },
         { $project: { durationMinutes: { $divide: [{ $subtract: ['$sessionEndAt', '$startedAt'] }, 1000 * 60] } } },
         { $group: { _id: null, avgDuration: { $avg: '$durationMinutes' } } }
       ])
     ]);
+
+    const spaceBookingStats = bookingCountsRaw.reduce((acc, item) => {
+      acc[item._id] = item.count;
+      return acc;
+    }, {
+      pending: 0,
+      accepted: 0,
+      completed: 0,
+      cancelled: 0,
+      active: 0,
+      overdue: 0,
+      rejected: 0,
+      total: 0,
+    });
+    spaceBookingStats.total = Object.values(spaceBookingStats).reduce((sum, v) => sum + v, 0);
+
+    const totalBookings = spaceBookingStats.total;
+    const activeCount = spaceBookingStats.active;
+    const overdueCountSpace = spaceBookingStats.overdue;
+    const cancelledCount = spaceBookingStats.cancelled;
+    const completedCount = spaceBookingStats.completed;
+    const pendingCount = spaceBookingStats.pending;
+    const cancellationRateSpace = totalBookings > 0 ? Number(((cancelledCount / totalBookings) * 100).toFixed(1)) : 0;
 
     const revenue = (earningsResult && earningsResult.length > 0) ? earningsResult[0].total : 0;
     const avgSessionMinutesSpace = (avgSessionResult && avgSessionResult.length > 0) ? Math.round(avgSessionResult[0].avgDuration || 0) : 0;
@@ -684,6 +914,125 @@ export const getProviderSpaceStats = async (req, res) => {
       ? Number(((totalBookedMsSpace / 1000 / 60 / 60) / capacityHoursSpace * 100).toFixed(1))
       : 0;
 
+    const startOfSixMonthsAgo = new Date(now);
+    startOfSixMonthsAgo.setMonth(startOfSixMonthsAgo.getMonth() - 5);
+    startOfSixMonthsAgo.setDate(1);
+    startOfSixMonthsAgo.setHours(0, 0, 0, 0);
+
+    const sevenDaysAgoSpace = new Date(now);
+    sevenDaysAgoSpace.setDate(now.getDate() - 6);
+    sevenDaysAgoSpace.setHours(0, 0, 0, 0);
+
+    const startOfTodaySpace = new Date(now);
+    startOfTodaySpace.setHours(0, 0, 0, 0);
+
+    const [monthlyRawSpace, weeklyRawSpace, todayRawSpace] = await Promise.all([
+      Booking.aggregate([
+        {
+          $match: {
+            providerId,
+            parkingSpace: spaceId,
+            status: { $in: ['completed', 'active'] },
+            paymentStatus: 'paid',
+            createdAt: { $gte: startOfSixMonthsAgo }
+          }
+        },
+        {
+          $group: {
+            _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
+            total: { $sum: '$totalPrice' }
+          }
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1 } }
+      ]),
+      Booking.aggregate([
+        {
+          $match: {
+            providerId,
+            parkingSpace: spaceId,
+            paymentStatus: 'paid',
+            status: { $ne: 'cancelled' },
+            createdAt: { $gte: sevenDaysAgoSpace }
+          }
+        },
+        {
+          $group: {
+            _id: {
+              year: { $year: '$createdAt' },
+              month: { $month: '$createdAt' },
+              day: { $dayOfMonth: '$createdAt' }
+            },
+            total: { $sum: '$totalPrice' }
+          }
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 } }
+      ]),
+      Booking.aggregate([
+        {
+          $match: {
+            providerId,
+            parkingSpace: spaceId,
+            paymentStatus: 'paid',
+            status: { $ne: 'cancelled' },
+            createdAt: { $gte: startOfTodaySpace }
+          }
+        },
+        {
+          $group: {
+            _id: { hour: { $hour: '$createdAt' } },
+            total: { $sum: '$totalPrice' }
+          }
+        },
+        { $sort: { '_id.hour': 1 } }
+      ])
+    ]);
+
+    const monthNamesList = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const dayNamesList = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    const monthlyEarningsSpace = [];
+    for (let i = 0; i < 6; i += 1) {
+      const month = new Date(startOfSixMonthsAgo);
+      month.setMonth(startOfSixMonthsAgo.getMonth() + i);
+      const year = month.getFullYear();
+      const monthIndex = month.getMonth() + 1;
+      const record = monthlyRawSpace.find(
+        (row) => row._id.year === year && row._id.month === monthIndex
+      );
+      monthlyEarningsSpace.push({
+        _id: { year, month: monthIndex },
+        total: record ? record.total : 0,
+      });
+    }
+
+    const weeklyEarningsSpace = Array.from({ length: 7 }).map((_, index) => {
+      const date = new Date(sevenDaysAgoSpace);
+      date.setDate(sevenDaysAgoSpace.getDate() + index);
+      const year = date.getFullYear();
+      const month = date.getMonth() + 1;
+      const day = date.getDate();
+      const record = weeklyRawSpace.find((row) =>
+        row._id.year === year &&
+        row._id.month === month &&
+        row._id.day === day
+      );
+      return {
+        _id: { year, month, day },
+        name: `${date.getDate()} ${monthNamesList[month - 1]}`,
+        dayOfWeek: dayNamesList[date.getDay()],
+        total: record ? record.total : 0,
+      };
+    });
+
+    const todayEarningsSpace = Array.from({ length: 24 }).map((_, h) => {
+      const record = todayRawSpace.find((row) => row._id.hour === h);
+      return {
+        hour: h,
+        name: `${String(h).padStart(2, '0')}:00`,
+        total: record ? record.total : 0,
+      };
+    });
+
     const deepAnalytics = await computeDeepAnalytics(providerId, {
       timeframe: req.query.timeframe || '30d',
       spaceId: spaceId.toString(),
@@ -704,10 +1053,13 @@ export const getProviderSpaceStats = async (req, res) => {
       completedBookings: completedCount,
       pendingRequests: pendingCount,
       avgSessionMinutes: avgSessionMinutesSpace,
+      monthlyEarnings: monthlyEarningsSpace,
+      weeklyEarnings: weeklyEarningsSpace,
+      todayEarnings: todayEarningsSpace,
       deepAnalytics,
     });
   } catch (error) {
-    console.error('Error fetching provider space stats:', error);
+    logger.error('Error fetching provider space stats:', error);
     res.status(500).json({ message: 'Server error fetching space statistics', error: error.message });
   }
 };
@@ -720,7 +1072,7 @@ export const getProviderDeepAnalytics = async (req, res) => {
     const analytics = await computeDeepAnalytics(providerId, { timeframe, spaceId });
     res.status(200).json(analytics);
   } catch (error) {
-    console.error('Error fetching provider deep analytics:', error);
+    logger.error('Error fetching provider deep analytics:', error);
     res.status(500).json({ message: 'Server error fetching deep analytics', error: error.message });
   }
 };

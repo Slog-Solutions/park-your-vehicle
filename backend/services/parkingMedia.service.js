@@ -8,6 +8,7 @@
 import cloudinary from '../config/cloudinary.js';
 import streamifier from 'streamifier';
 import fs from 'fs';
+import { logger } from '../utils/logger.js';
 
 /**
  * Helper to make accessible photo URL from multer file object or stored filename.
@@ -113,7 +114,7 @@ export async function processUploadedPhotos(req) {
             continue;
           }
         } catch (err) {
-          console.error('Cloudinary upload failed for', file.originalname, err);
+          logger.error('Cloudinary upload failed for', file.originalname, err);
         }
       }
 
@@ -130,7 +131,7 @@ export async function processUploadedPhotos(req) {
             continue;
           }
         } catch (err) {
-          console.error('Cloudinary upload from path failed:', err);
+          logger.error('Cloudinary upload from path failed:', err);
         }
       }
 
@@ -167,7 +168,7 @@ export async function deletePhotoFromCloudinary(photoUrlOrPublicId) {
     const res = await cloudinary.uploader.destroy(publicId);
     return res;
   } catch (err) {
-    console.error('Error deleting image from Cloudinary:', err.message);
+    logger.error('Error deleting image from Cloudinary:', err.message);
     return null;
   }
 }

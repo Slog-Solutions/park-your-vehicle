@@ -1,3 +1,5 @@
+import { timingSafeMatch } from '../utils/cryptoHelper.js';
+import { clearCachePattern } from '../middlewares/cache.js';
 /**
  * recharge.controller.js
  * ----------------------
@@ -28,6 +30,7 @@ import razorpay from '../config/razorpay.js';
 import RechargeOperator from '../models/RechargeOperator.js';
 import RechargePlan from '../models/RechargePlan.js';
 import RechargeTransaction from '../models/RechargeTransaction.js';
+import { logger } from '../utils/logger.js';
 import {
   detectOperator,
   syncMobilePlans,
@@ -66,7 +69,7 @@ export async function mobileDetectOperator(req, res) {
       circle_name: details.circle_name,
     });
   } catch (err) {
-    console.error('[Recharge] detectOperator error:', err);
+    logger.error('[Recharge] detectOperator error:', err);
     return res.status(500).json({ success: false, message: err.message || 'Operator detection failed' });
   }
 }
@@ -119,7 +122,7 @@ export async function getMobilePlans(req, res) {
       last_synced_at: planDoc.last_synced_at,
     });
   } catch (err) {
-    console.error('[Recharge] getMobilePlans error:', err);
+    logger.error('[Recharge] getMobilePlans error:', err);
     return res.status(500).json({ success: false, message: 'Failed to fetch plans' });
   }
 }
@@ -196,7 +199,7 @@ export async function mobileInitiatePayment(req, res) {
       operator_name: operator.operator_name,
     });
   } catch (err) {
-    console.error('[Recharge] mobileInitiatePayment error:', err);
+    logger.error('[Recharge] mobileInitiatePayment error:', err);
     return res.status(500).json({ success: false, message: 'Failed to initiate payment', error: err.message });
   }
 }
@@ -293,7 +296,7 @@ export async function mobileVerifyAndPay(req, res) {
       provider: providerResponse?.provider || txn.operator_name,
     });
   } catch (err) {
-    console.error('[Recharge] mobileVerifyAndPay error:', err);
+    logger.error('[Recharge] mobileVerifyAndPay error:', err);
     return res.status(500).json({ success: false, message: 'Payment processing failed', error: err.message });
   }
 }
@@ -313,7 +316,7 @@ export async function getDthOperators(req, res) {
 
     return res.json({ success: true, total: operators.length, operators });
   } catch (err) {
-    console.error('[Recharge] getDthOperators error:', err);
+    logger.error('[Recharge] getDthOperators error:', err);
     return res.status(500).json({ success: false, message: 'Failed to fetch DTH operators' });
   }
 }
@@ -354,7 +357,7 @@ export async function getDthPlans(req, res) {
       last_synced_at: planDoc.last_synced_at,
     });
   } catch (err) {
-    console.error('[Recharge] getDthPlans error:', err);
+    logger.error('[Recharge] getDthPlans error:', err);
     return res.status(500).json({ success: false, message: 'Failed to fetch DTH plans' });
   }
 }
@@ -425,7 +428,7 @@ export async function dthInitiatePayment(req, res) {
       operator_name: operator.operator_name,
     });
   } catch (err) {
-    console.error('[Recharge] dthInitiatePayment error:', err);
+    logger.error('[Recharge] dthInitiatePayment error:', err);
     return res.status(500).json({ success: false, message: 'Failed to initiate DTH payment', error: err.message });
   }
 }
@@ -518,7 +521,7 @@ export async function dthVerifyAndPay(req, res) {
       provider: providerResponse?.provider || txn.operator_name,
     });
   } catch (err) {
-    console.error('[Recharge] dthVerifyAndPay error:', err);
+    logger.error('[Recharge] dthVerifyAndPay error:', err);
     return res.status(500).json({ success: false, message: 'Payment processing failed', error: err.message });
   }
 }
@@ -554,7 +557,7 @@ export async function getRechargeTransactionStatus(req, res) {
           { last_polled_at: new Date(), $inc: { poll_count: 1 } }
         );
       } catch (pollErr) {
-        console.error('[Recharge] poll error:', pollErr.message);
+        logger.error('[Recharge] poll error:', pollErr.message);
       }
     }
 
@@ -571,7 +574,7 @@ export async function getRechargeTransactionStatus(req, res) {
       createdAt: txn.createdAt,
     });
   } catch (err) {
-    console.error('[Recharge] getStatus error:', err);
+    logger.error('[Recharge] getStatus error:', err);
     return res.status(500).json({ success: false, message: 'Failed to fetch status' });
   }
 }
@@ -602,7 +605,7 @@ export async function getMyRechargeTransactions(req, res) {
 
     return res.json({ success: true, total, page, pages: Math.ceil(total / limit), transactions: txns });
   } catch (err) {
-    console.error('[Recharge] getMyTransactions error:', err);
+    logger.error('[Recharge] getMyTransactions error:', err);
     return res.status(500).json({ success: false, message: 'Failed to fetch transactions' });
   }
 }
@@ -612,6 +615,7 @@ export async function getMyRechargeTransactions(req, res) {
 export async function adminSyncRechargeOperators(req, res) {
   try {
     const result = await syncRechargeOperators();
+    await clearCachePattern('recharge:dth:operators*');
     return res.json({ success: true, message: 'Operators synced', ...result });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -622,6 +626,7 @@ export async function adminSyncMobilePlans(req, res) {
   try {
     const batchSize = parseInt(req.query.batch) || 10;
     const result = await syncAllMobilePlansBatch(batchSize);
+    await clearCachePattern('recharge:mobile:plans*');
     return res.json({ success: true, message: 'Mobile plans synced', ...result });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -632,6 +637,7 @@ export async function adminSyncDthPlans(req, res) {
   try {
     const batchSize = parseInt(req.query.batch) || 15;
     const result = await syncAllDthPlansBatch(batchSize);
+    await clearCachePattern('recharge:dth:plans*');
     return res.json({ success: true, message: 'DTH plans synced', ...result });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });

@@ -1,17 +1,65 @@
 
 import React, { useState, useRef, useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { IoChatbubbleEllipsesOutline, IoSend, IoClose } from "react-icons/io5";
 import ChatMessage, { Message } from "./ChatMessage";
+import { useAuth } from "../context/AuthContext";
+import { useRole } from "../context/RoleContext";
+import { getApiBaseUrl } from "../utils/authRefresh";
 
-const API_BASE_URL =
-  `${import.meta.env.VITE_BASE_URL}/api` || "http://localhost:5000/api";
+const API_BASE_URL = getApiBaseUrl();
 
 const SupportBot: React.FC = () => {
+  const { user } = useAuth();
+  const { role } = useRole();
+  let location: any = null;
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    location = useLocation();
+  } catch {
+    /* ignore if outside Router context */
+  }
+
+  const isSuperOrAdmin = Boolean((user as any)?.isSuperAdmin || (user as any)?.isAdmin);
+  const onCCRoute = Boolean(
+    location?.pathname?.startsWith("/ccdashboard") ||
+    location?.pathname?.startsWith("/customercaredashboard") ||
+    location?.pathname?.startsWith("/customer/dashboard")
+  );
+  const hasAgentRole = Boolean(
+    role === "customer_care" ||
+    role === "customercare" ||
+    (user as any)?.role === "customer_care" ||
+    (user as any)?.role === "customercare" ||
+    (!isSuperOrAdmin && (role === "customer" || (user as any)?.role === "customer"))
+  );
+
+  const isCustomerCare = onCCRoute || (hasAgentRole && !isSuperOrAdmin);
+
+  // Completely remove floating AI widget for Customer Care Agent role
+  if (isCustomerCare) {
+    return null;
+  }
+
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    return typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+  });
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const syncTheme = () => {
+      setIsDark(document.documentElement.classList.contains("dark"));
+    };
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -45,23 +93,27 @@ const SupportBot: React.FC = () => {
     setIsLoading(true);
 
     try {
-const historyForApi = newMessages
-  .slice(1)
-  .filter(
-    (msg) =>
-      msg.text &&
-      msg.text.trim() !== "" &&
-      msg.text !== "⚠️ No response from AI" &&
-      msg.text !== "\"Sorry, no response\"" // 🔥 remove this junk
-  )
-  .map((msg) => ({
-    sender: msg.sender,
-    text: msg.text,
-  }));
+      const historyForApi = newMessages
+        .slice(1)
+        .filter(
+          (msg) =>
+            msg.text &&
+            msg.text.trim() !== "" &&
+            msg.text !== "⚠️ No response from AI" &&
+            msg.text !== "\"Sorry, no response\"" // 🔥 remove this junk
+        )
+        .map((msg) => ({
+          sender: msg.sender,
+          text: msg.text,
+        }));
+
+      const token = localStorage.getItem("token");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
 
       const response = await fetch(`${API_BASE_URL}/support/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           message: userMessage.text,
           history: historyForApi,
@@ -74,7 +126,7 @@ const historyForApi = newMessages
         ...prev,
         {
           sender: "bot",
-text: data?.response?.trim() || "⚠️ No response from AI",
+          text: data?.response?.trim() || "⚠️ No response from AI",
           timestamp: new Date(),
         },
       ]);
@@ -107,16 +159,16 @@ text: data?.response?.trim() || "⚠️ No response from AI",
         aria-label={isOpen ? "Close chat" : "Open chat"}
         style={{
           position: "fixed",
-          bottom: 105,
+          bottom: 25,
           right: 16,
           width: 52,
           height: 52,
           borderRadius: "50%",
-          background: "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
+          background: "linear-gradient(135deg, #E01E42 0%, #B91434 100%)",
           color: "#fff",
           border: "none",
           cursor: "pointer",
-          boxShadow: "0 4px 20px rgba(37,99,235,0.45)",
+          boxShadow: "0 4px 20px rgba(224,30,66,0.45)",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -137,7 +189,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
               position: "absolute",
               inset: 0,
               borderRadius: "50%",
-              border: "2px solid rgba(37,99,235,0.5)",
+              border: "2px solid rgba(224,30,66,0.5)",
               animation: "pulse 2s infinite",
             }}
           />
@@ -185,9 +237,10 @@ text: data?.response?.trim() || "⚠️ No response from AI",
               height: "min(92vh, 620px)",
               marginRight: 0,
               marginBottom: 0,
-              background: "#f8fafc",
+              background: isDark ? "#0f172a" : "#f8fafc",
+              border: isDark ? "1px solid #334155" : "none",
               borderRadius: "20px 20px 0 0",
-              boxShadow: "0 -4px 40px rgba(0,0,0,0.13)",
+              boxShadow: isDark ? "0 -4px 40px rgba(0,0,0,0.5)" : "0 -4px 40px rgba(0,0,0,0.13)",
               display: "flex",
               flexDirection: "column",
               overflow: "hidden",
@@ -200,12 +253,13 @@ text: data?.response?.trim() || "⚠️ No response from AI",
             {/* ── Header ── */}
             <div
               style={{
-                background: "linear-gradient(135deg, #1e40af 0%, #2563eb 60%, #4f46e5 100%)",
+                background: "linear-gradient(135deg, #E01E42 0%, #B91434 100%)",
                 padding: "14px 16px",
                 display: "flex",
                 alignItems: "center",
                 gap: 12,
                 flexShrink: 0,
+                fontFamily: '"Noto Sans", ui-sans-serif, system-ui, sans-serif',
               }}
             >
               {/* Avatar */}
@@ -234,7 +288,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                     height: 10,
                     background: "#4ade80",
                     borderRadius: "50%",
-                    border: "2px solid #2563eb",
+                    border: "2px solid #E01E42",
                   }}
                 />
               </div>
@@ -294,12 +348,12 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                   transition: "background 0.15s",
                 }}
                 onMouseEnter={(e) =>
-                  ((e.currentTarget as HTMLButtonElement).style.background =
-                    "rgba(255,255,255,0.28)")
+                ((e.currentTarget as HTMLButtonElement).style.background =
+                  "rgba(255,255,255,0.28)")
                 }
                 onMouseLeave={(e) =>
-                  ((e.currentTarget as HTMLButtonElement).style.background =
-                    "rgba(255,255,255,0.15)")
+                ((e.currentTarget as HTMLButtonElement).style.background =
+                  "rgba(255,255,255,0.15)")
                 }
               >
                 <IoClose size={18} />
@@ -315,7 +369,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                 display: "flex",
                 flexDirection: "column",
                 gap: 10,
-                background: "#f8fafc",
+                background: isDark ? "#0f172a" : "#f8fafc",
               }}
               className="msgs-scroll"
             >
@@ -331,7 +385,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                       width: 28,
                       height: 28,
                       borderRadius: "50%",
-                      background: "linear-gradient(135deg, #2563eb, #4f46e5)",
+                      background: "linear-gradient(135deg, #E01E42, #B91434)",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
@@ -344,11 +398,11 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                   </div>
                   <div
                     style={{
-                      background: "#fff",
+                      background: isDark ? "#1e293b" : "#fff",
                       borderRadius: "18px 18px 18px 4px",
                       padding: "10px 14px",
-                      boxShadow: "0 1px 4px rgba(0,0,0,0.08)",
-                      border: "1px solid #f1f5f9",
+                      boxShadow: isDark ? "0 1px 4px rgba(0,0,0,0.3)" : "0 1px 4px rgba(0,0,0,0.08)",
+                      border: isDark ? "1px solid #334155" : "1px solid #f1f5f9",
                       display: "flex",
                       gap: 4,
                       alignItems: "center",
@@ -360,7 +414,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                         style={{
                           width: 7,
                           height: 7,
-                          background: "#2563eb",
+                          background: "#E01E42",
                           borderRadius: "50%",
                           display: "inline-block",
                           animation: `bounce 0.9s ${delay}ms infinite`,
@@ -377,8 +431,8 @@ text: data?.response?.trim() || "⚠️ No response from AI",
             <div
               style={{
                 padding: "10px 12px 12px",
-                background: "#fff",
-                borderTop: "1px solid #e2e8f0",
+                background: isDark ? "#0f172a" : "#fff",
+                borderTop: isDark ? "1px solid #334155" : "1px solid #e2e8f0",
                 flexShrink: 0,
               }}
             >
@@ -387,17 +441,17 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                   display: "flex",
                   gap: 8,
                   alignItems: "center",
-                  background: "#f1f5f9",
+                  background: isDark ? "#1e293b" : "#f1f5f9",
                   borderRadius: 14,
                   padding: "4px 4px 4px 14px",
-                  border: "1.5px solid #e2e8f0",
+                  border: isDark ? "1.5px solid #334155" : "1.5px solid #e2e8f0",
                   transition: "border-color 0.15s",
                 }}
                 onFocusCapture={(e) =>
-                  ((e.currentTarget as HTMLDivElement).style.borderColor = "")
+                  ((e.currentTarget as HTMLDivElement).style.borderColor = "#E01E42")
                 }
                 onBlurCapture={(e) =>
-                  ((e.currentTarget as HTMLDivElement).style.borderColor = "#e2e8f0")
+                  ((e.currentTarget as HTMLDivElement).style.borderColor = isDark ? "#334155" : "#e2e8f0")
                 }
               >
                 <input
@@ -414,8 +468,8 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                     outline: "none",
                     boxShadow: "none",
                     fontSize: 14,
-                    color: "#1e293b",
-                    fontFamily: "'DM Sans', system-ui, sans-serif",
+                    color: isDark ? "#f8fafc" : "#1e293b",
+                    fontFamily: '"Noto Sans", ui-sans-serif, system-ui, sans-serif',
                     padding: "8px 0",
                     minWidth: 0,
                   }}
@@ -432,7 +486,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                     background:
                       isLoading || !input.trim()
                         ? "#cbd5e1"
-                        : "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
+                        : "linear-gradient(135deg, #E01E42 0%, #B91434 100%)",
                     color: "#fff",
                     display: "flex",
                     alignItems: "center",
@@ -442,7 +496,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                     boxShadow:
                       isLoading || !input.trim()
                         ? "none"
-                        : "0 2px 10px rgba(37,99,235,0.35)",
+                        : "0 2px 10px rgba(224,30,66,0.35)",
                   }}
                 >
                   <IoSend size={16} />
@@ -454,7 +508,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                   fontSize: 10,
                   color: "#94a3b8",
                   marginTop: 6,
-                  fontFamily: "'DM Sans', system-ui, sans-serif",
+                  fontFamily: '"Noto Sans", ui-sans-serif, system-ui, sans-serif',
                   letterSpacing: "0.03em",
                 }}
               >

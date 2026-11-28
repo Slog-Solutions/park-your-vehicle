@@ -1,11 +1,12 @@
 import { Queue } from "bullmq";
-import { getRedisClient } from "../config/redis.js";
+import { getQueueRedisClient, getRedisClient } from "../config/redis.js";
+import { logger } from '../utils/logger.js';
 
 let notificationQueue = null;
 
 const getQueue = () => {
   if (!notificationQueue) {
-    const client = getRedisClient();
+    const client = getQueueRedisClient?.() || getRedisClient();
     if (!client) return null;
     notificationQueue = new Queue("notifications", {
       connection: client,
@@ -33,7 +34,7 @@ export default {
         ),
       ]);
     } catch (err) {
-      console.warn("[QUEUE] Skipped job:", name, "-", err.message);
+      logger.warn("[QUEUE] Skipped job:", name, "-", err.message);
     }
   },
 };

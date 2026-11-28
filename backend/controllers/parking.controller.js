@@ -4,8 +4,10 @@ import { getLiveStatus, slotsEnabled } from '../services/slot.service.js';
 import * as parkingMediaService from '../services/parkingMedia.service.js';
 import * as parkingSearchService from '../services/parkingSearch.service.js';
 import * as parkingCacheService from '../services/parkingCache.service.js';
+import { clearCachePattern } from '../middlewares/cache.js';
 import Booking from '../models/Booking.js';
 import ParkingSpace from '../models/ParkingSpace.js';
+import { logger } from '../utils/logger.js';
 /**
  * Helper to make accessible photo URL from multer file object or stored filename.
  */
@@ -29,13 +31,14 @@ export const registerParkingSpace = async (req, res) => {
     
     // Bust cache on new parking space
     await parkingCacheService.bustParkingSearchCache();
+    if (req.params?.id) { await clearCachePattern(`*${req.params.id}*`); }
     
     res.status(201).json(result);
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error('Error registering parking space:', error.message);
+    logger.error('Error registering parking space:', error.message);
     res.status(500).json({ message: 'Failed to register parking space', error: error.message });
   }
 };
@@ -53,7 +56,7 @@ export const getParkingSpaceAvailability = async (req, res) => {
     if (error.status === 404) {
       return res.status(404).json({ message: error.message });
     }
-    console.error('Error fetching availability:', error.message);
+    logger.error('Error fetching availability:', error.message);
     res.status(500).json({ message: 'Failed to fetch availability', error: error.message });
   }
 };
@@ -74,13 +77,14 @@ export const updateParkingSpace = async (req, res) => {
 
     // Bust cache on update
     await parkingCacheService.bustParkingSearchCache();
+    if (req.params?.id) { await clearCachePattern(`*${req.params.id}*`); }
 
     res.json(updatedObj);
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error(error);
+    logger.error(error);
     res.status(500).json({ message: 'Failed to update parking space' });
   }
 };
@@ -103,13 +107,14 @@ export const setOnlineStatus = async (req, res) => {
     
     // Bust cache on status change
     await parkingCacheService.bustParkingSearchCache();
+    if (req.params?.id) { await clearCachePattern(`*${req.params.id}*`); }
 
     return res.json(result);
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error('Error setting online status', error);
+    logger.error('Error setting online status', error);
     return res.status(500).json({ message: 'Failed to set online status' });
   }
 };
@@ -124,13 +129,14 @@ export const deleteParkingSpace = async (req, res) => {
 
     // Bust cache on delete
     await parkingCacheService.bustParkingSearchCache();
+    if (req.params?.id) { await clearCachePattern(`*${req.params.id}*`); }
 
     res.json(result);
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error(error);
+    logger.error(error);
     res.status(500).json({ message: 'Failed to delete parking space' });
   }
 };
@@ -148,8 +154,26 @@ export const getParkingSpaces = async (req, res) => {
     if (err.status) {
       return res.status(err.status).json({ message: err.message });
     }
-    console.error('[getParkingSpaces] error:', err);
+    logger.error('[getParkingSpaces] error:', err);
     res.status(500).json({ message: 'Failed to fetch parking spaces', error: err.message });
+  }
+};
+
+// Custom Endpoint: Get Parking Spaces Filtered by Vehicle Type (car, bike, heavy, all)
+export const getParkingSpacesByVehicle = async (req, res) => {
+  try {
+    const results = await parkingCacheService.getParkingSpacesCached({
+      query: req.query,
+      protocol: req.protocol,
+      host: req.get('host')
+    });
+    res.json(results);
+  } catch (err) {
+    if (err.status) {
+      return res.status(err.status).json({ message: err.message });
+    }
+    logger.error('[getParkingSpacesByVehicle] error:', err);
+    res.status(500).json({ message: 'Failed to fetch parking spaces by vehicle', error: err.message });
   }
 };
 
@@ -185,7 +209,7 @@ export const getMyParkingSpaces = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error(error);
+    logger.error(error);
     res.status(500).json({ message: 'Failed to get your parking spaces' });
   }
 };
@@ -209,7 +233,7 @@ export const updateParkingSlots = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error('Error updating parking slots', error);
+    logger.error('Error updating parking slots', error);
     return res.status(500).json({ message: 'Failed to update parking slots' });
   }
 };
@@ -239,7 +263,7 @@ export const updateReservePercent = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
-    console.error('Error updating reserve percentage:', error);
+    logger.error('Error updating reserve percentage:', error);
     return res.status(500).json({ message: error.message || 'Failed to update reserve percentage' });
   }
 };
@@ -258,6 +282,7 @@ export const updateParkingPricing = async (req, res) => {
     });
 
     await parkingCacheService.bustParkingSearchCache();
+    if (req.params?.id) { await clearCachePattern(`*${req.params.id}*`); }
     res.json(updatedObj);
   } catch (error) {
     if (error.status) {
@@ -407,7 +432,7 @@ export const getSlotGrid = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Error fetching slot grid:', error);
+    logger.error('Error fetching slot grid:', error);
     return res.status(500).json({ message: 'Failed to fetch slot grid', error: error.message });
   }
 };
@@ -425,7 +450,7 @@ export const getParkingSpaceInsights = async (req, res) => {
     if (error.status) {
       return res.status(error.status).json({ success: false, message: error.message });
     }
-    console.error('Error fetching parking space insights:', error);
+    logger.error('Error fetching parking space insights:', error);
     return res.status(500).json({ success: false, message: error.message || 'Failed to fetch parking space insights' });
   }
 };

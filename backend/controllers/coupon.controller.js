@@ -1,4 +1,6 @@
 import { Coupon } from "../models/coupon.model.js";
+import { clearCachePattern } from "../middlewares/cache.js";
+import { logger } from '../utils/logger.js';
 
 
 //  CREATE COUPON
@@ -60,13 +62,14 @@ const coupon = await Coupon.create({
   validTill,
 });
 
+    await clearCachePattern("coupons:available*");
     return res.status(201).json({
       success: true,
       message: "Coupon created",
       data: coupon,
     });
   } catch (err) {
-    console.error("Error:", err);
+    logger.error("Error:", err);
     return res.status(500).json({
       success: false,
       message: "Server error",
@@ -86,7 +89,7 @@ export const getCoupon = async (req, res) => {
       data: coupons,
     });
   } catch (err) {
-    console.error("Error:", err);
+    logger.error("Error:", err);
     return res.status(500).json({
       success: false,
       message: "Server error",
@@ -125,7 +128,7 @@ export const getAvailableCoupons = async (req, res) => {
       data: validCoupons,
     });
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     return res.status(500).json({
       success: false,
       message: "Failed to fetch coupons",
@@ -149,6 +152,7 @@ export const toggleCouponStatus = async (req, res) => {
 
     coupon.isActive = !coupon.isActive;
     await coupon.save();
+    await clearCachePattern("coupons:available*");
 
     return res.status(200).json({
       success: true,
@@ -157,7 +161,7 @@ export const toggleCouponStatus = async (req, res) => {
       }`,
     });
   } catch (err) {
-    console.error("Error:", err);
+    logger.error("Error:", err);
     return res.status(500).json({
       success: false,
       message: "Server error",
@@ -180,12 +184,13 @@ export const deleteCoupon = async (req, res) => {
       });
     }
 
+    await clearCachePattern("coupons:available*");
     return res.status(200).json({
       success: true,
       message: "Coupon deleted",
     });
   } catch (err) {
-    console.error("Error:", err);
+    logger.error("Error:", err);
     return res.status(500).json({
       success: false,
       message: "Server error",
@@ -252,7 +257,7 @@ export const markCouponUsed = async (userId, couponId, vehicleNumber) => {
       },
     });
   } catch (err) {
-    console.error("Coupon usage update failed:", err);
+    logger.error("Coupon usage update failed:", err);
   }
 };
 
@@ -304,13 +309,14 @@ export const updateCoupon = async (req, res) => {
       });
     }
 
+    await clearCachePattern("coupons:available*");
     return res.status(200).json({
       success: true,
       message: "Coupon updated",
       data: coupon,
     });
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     return res.status(500).json({
       success: false,
       message: "Server error",

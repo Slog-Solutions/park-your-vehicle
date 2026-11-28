@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify';
 import React, { useEffect, useState, useRef } from 'react';
 import { toast } from 'react-toastify';
 import api from '../../utils/api';
@@ -37,8 +38,10 @@ interface TermsVersion {
   };
 }
 
+export type TermsDocType = 'buyer' | 'seller' | 'customer_care';
+
 export default function TermsManagement() {
-  const [docType, setDocType] = useState<'buyer' | 'seller'>('buyer');
+  const [docType, setDocType] = useState<TermsDocType>('buyer');
   const [draftId, setDraftId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -94,7 +97,13 @@ export default function TermsManagement() {
           setStatus('published');
           setDraftId(latestData._id); // reference to allow cloning into new draft later
         } else {
-          setTitle(docType === 'buyer' ? 'Terms & Conditions (Buyer)' : 'Terms & Conditions (Seller)');
+          setTitle(
+            docType === 'buyer'
+              ? 'Terms & Conditions (Buyer)'
+              : docType === 'seller'
+              ? 'Terms & Conditions (Seller)'
+              : 'Terms & Conditions (Customer Care Agent)'
+          );
           setContent('');
           setVersion(1);
           setStatus('none');
@@ -228,7 +237,8 @@ export default function TermsManagement() {
     setDraftId(null);
     setStatus('none');
     setVersion(version ? version + 1 : 1);
-    toast.info(`Ready to author new version v${version ? version + 1 : 1} for ${docType === 'buyer' ? 'Buyers' : 'Sellers'}.`);
+    const targetLabel = docType === 'buyer' ? 'Buyers' : docType === 'seller' ? 'Sellers' : 'Customer Care Agents';
+    toast.info(`Ready to author new version v${version ? version + 1 : 1} for ${targetLabel}.`);
   };
 
   if (loading) {
@@ -250,7 +260,7 @@ export default function TermsManagement() {
           </div>
           <div>
             <h1 className="text-2xl font-black text-gray-900">Terms & Conditions Management</h1>
-            <p className="text-gray-500 text-sm mt-0.5">Author separate legal guidelines for Buyers and Sellers.</p>
+            <p className="text-gray-500 text-sm mt-0.5">Author separate legal guidelines for Buyers, Sellers, and Customer Care Agents.</p>
           </div>
         </div>
 
@@ -303,11 +313,12 @@ export default function TermsManagement() {
                 <span className="text-xs font-black uppercase tracking-wider text-slate-400">Document Type</span>
                 <select
                   value={docType}
-                  onChange={(e) => setDocType(e.target.value as 'buyer' | 'seller')}
+                  onChange={(e) => setDocType(e.target.value as TermsDocType)}
                   className="px-3.5 py-1.5 border border-gray-300 rounded-xl text-xs font-bold text-gray-800 bg-white focus:outline-none focus:border-indigo-500 transition"
                 >
                   <option value="buyer">Buyer</option>
                   <option value="seller">Seller</option>
+                  <option value="customer_care">Customer Care Agent</option>
                 </select>
               </div>
 
@@ -328,7 +339,7 @@ export default function TermsManagement() {
                 <h1 className="text-2xl font-black text-slate-800">{title || 'Untitled Terms'}</h1>
                 <div
                   className="prose prose-sm max-w-none text-slate-700 leading-relaxed text-sm space-y-4 border-t pt-4"
-                  dangerouslySetInnerHTML={{ __html: content || '<p className="text-gray-400 italic">No content written yet.</p>' }}
+                  dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(content || '<p className="text-gray-400 italic">No content written yet.</p>') }}
                 />
               </div>
             ) : (
@@ -340,7 +351,7 @@ export default function TermsManagement() {
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder={`e.g. Terms & Conditions (${docType === 'buyer' ? 'Buyer' : 'Seller'})`}
+                    placeholder={`e.g. Terms & Conditions (${docType === 'buyer' ? 'Buyer' : docType === 'seller' ? 'Seller' : 'Customer Care Agent'})`}
                     className="w-full h-11 border border-gray-300 rounded-xl px-4 text-xs font-bold text-gray-800 focus:outline-none focus:border-indigo-500 transition"
                   />
                 </div>

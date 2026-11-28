@@ -2,6 +2,7 @@
 // Uncomment if you want to load env vars here, usually done in your main entry file
 import dotenv from 'dotenv';
 import transporter from '../config/mail.config.js';
+import { logger } from './logger.js';
 dotenv.config();
 
 export const sendEmail = async ({ email, subject, message, html }) => {
@@ -14,13 +15,13 @@ export const sendEmail = async ({ email, subject, message, html }) => {
     html: html || undefined,
   };
 
-  console.log(`[EMAIL] Sending email to ${email} with subject "${subject}"...`);
+  logger.info(`[EMAIL] Sending email to ${email} with subject "${subject}"...`);
 
   try {
     const info = await transporter.sendMail(mailOptions);
-    console.log(`[EMAIL] Email sent: ${info.messageId}`);
+    logger.info(`[EMAIL] Email sent: ${info.messageId}`);
   } catch (error) {
-    console.error('[EMAIL] Error sending email:', error);
+    logger.error('[EMAIL] Error sending email:', error);
     throw error;
   }
 };
@@ -34,9 +35,9 @@ export const sendVerificationEmail = async (email, verificationToken) => {
     <p>This link will expire in 24 hours.</p>
   `;
 
-  console.log(`[EMAIL] Preparing verification email for ${email}`);
+  logger.info(`[EMAIL] Preparing verification email for ${email}`);
   await sendEmail({ email, subject: 'Verify Your Email Address', html });
-  console.log('[EMAIL] Verification email sent.');
+  logger.info('[EMAIL] Verification email sent.');
 };
 
 export const sendPasswordResetEmail = async (email, resetToken) => {
@@ -49,15 +50,15 @@ export const sendPasswordResetEmail = async (email, resetToken) => {
     <p>If you didn\'t request this, please ignore this email.</p>
   `;
 
-  console.log(`[EMAIL] Preparing password reset email for ${email}`);
+  logger.info(`[EMAIL] Preparing password reset email for ${email}`);
   await sendEmail({ email, subject: 'Password Reset Request', html });
-  console.log('[EMAIL] Password reset email sent.');
+  logger.info('[EMAIL] Password reset email sent.');
 };
 
 export const sendNotification = async (recipientEmail, subject, message) => {
-  console.log(`[EMAIL] Preparing notification email for ${recipientEmail}`);
+  logger.info(`[EMAIL] Preparing notification email for ${recipientEmail}`);
   await sendEmail({ email: recipientEmail, subject, message });
-  console.log('[EMAIL] Notification email sent.');
+  logger.info('[EMAIL] Notification email sent.');
 };
 
 

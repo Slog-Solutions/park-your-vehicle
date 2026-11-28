@@ -3,12 +3,25 @@ node_modules/
 npm-debug.log
 yarn-error.log
 
-# local env files
-backend/.env
-backend/utils/firebaseAdminSDK.json
-frontend/.env.local
+# local env files (CRITICAL: Never commit or zip .env files)
+*.env
+*.env.*
 .env
 .env.local
+.env.*.local
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.local
+frontend/.env.*
+backend/utils/firebaseAdminSDK.json
+
+# Whitelist clean example files
+!*.env.example
+!backend/.env.example
+!frontend/.env.example
+!tests/.env.loadtest.example
+!deploy/frontend-build.env
 
 # build output
 frontend/dist/
@@ -23,10 +36,17 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Temp & Zip files
+# Temp & Zip files (never include zip archives with secrets)
 *.crdownload
 *.zip
+*.tar.gz
+*.tgz
 
+# Debug, scratch and local seed files (Issue 12)
+debug_bookings*.txt
+backend/debug_bookings*.txt
+scratch/
+backend/scratch/
 
 # Rendered IAM policies from deploy/aws/setup.sh (contain the AWS account id)
 deploy/aws/rendered-*.json
@@ -36,3 +56,23 @@ tests/.env.loadtest
 docs/production-readiness/evidence/prod/
 docs/production-readiness/evidence/**/*.json
 .claude/
+
+# Test artifacts & local caches
+test-results/
+frontend/test-results/
+playwright-report/
+frontend/playwright-report/
+blob-report/
+coverage/
+backend/coverage/
+frontend/coverage/
+.playwright-browsers/
+backend/.mongodb-binaries/
+backend/.mongodb-data-temp/
+tests/benchmark/node_modules/
+*.timestamp-*.mjs
+*.err
+test-out*.txt
+test_out*.txt
+backend/loadtestReport/*.json
+backend/loadtestReport/*.html

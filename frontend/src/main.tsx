@@ -44,8 +44,11 @@ console.error = function (...args) {
 
 // Initialize i18n
 import './i18n';
+import { installGlobalAuthInterceptors } from './utils/authRefresh';
 import App from './App.tsx';
 import './index.css';
+
+installGlobalAuthInterceptors();
 
 /**
  * Apply saved dark-mode preference to the document root BEFORE React renders.

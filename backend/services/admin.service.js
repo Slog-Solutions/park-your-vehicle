@@ -1,3 +1,4 @@
+import { escapeRegex } from '../utils/cryptoHelper.js';
 // backend/services/admin.service.js
 import mongoose from "mongoose";
 import crypto from "crypto";
@@ -14,6 +15,9 @@ import SystemConfig from "../models/SystemConfig.js";
 import axios from "axios";
 import { calculateCancellationBreakdown } from "./revenue.service.js";
 import { applyRefundToBooking } from "../helpers/applyRefund.helper.js";
+import { getRedisClient } from "../config/redis.js";
+import { clearCachePattern } from "../middlewares/cache.js";
+import { logger } from '../utils/logger.js';
 
 const hashSecret = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 
@@ -105,7 +109,7 @@ export const sendPushNotification = async (body) => {
 export const saveFcmToken = async (body, ip) => {
   const { fcmToken, userId, deviceInfo } = body || {};
 
-  console.log('[save-token-basic] payload:', {
+  logger.info('[save-token-basic] payload:', {
     hasFcmToken: !!fcmToken,
     userId: userId ?? null,
     deviceInfo,
@@ -145,7 +149,7 @@ export const saveFcmToken = async (body, ip) => {
 export const saveAndroidDeviceToken = async (body, ip) => {
   const { fcmToken, deviceInfo } = body || {};
 
-  console.log('[android-basic-save] payload:', {
+  logger.info('[android-basic-save] payload:', {
     hasFcmToken: !!fcmToken,
     deviceInfo,
     ip,
@@ -184,7 +188,7 @@ export const debugDeviceTokens = async (query) => {
 };
 
 export const executeSeeder = async () => {
-  console.log("Seeding started...");
+  logger.info("Seeding started...");
   await seeder();
   return { message: "Seeded Successfully" };
 };
@@ -224,6 +228,9 @@ export const getUsersPaginated = async (queryReq) => {
     city,
     region,
     search,
+    role,
+    isActive,
+    status,
     page = 1,
     limit = 20,
   } = queryReq || {};
@@ -231,9 +238,62 @@ export const getUsersPaginated = async (queryReq) => {
   page = Number(page) || 1;
   limit = Number(limit) || 20;
 
-  const query = {
-    isSuperAdmin: { $ne: true }
-  };
+  const query = {};
+
+  if (role) {
+    const roleLower = String(role).trim().toLowerCase();
+    if (roleLower === "superadmin") {
+      query.isSuperAdmin = true;
+    } else if (roleLower === "admin") {
+      query.isAdmin = true;
+      query.isSuperAdmin = { $ne: true };
+    } else if (roleLower === "captain") {
+      query.isCaptain = true;
+      query.isSuperAdmin = { $ne: true };
+    } else if (roleLower === "police") {
+      query.isPolice = true;
+      query.isSuperAdmin = { $ne: true };
+    } else if (roleLower === "seller") {
+      const sellerSpaceOwners = await ParkingSpace.distinct("owner");
+      query.$or = [{ role: "seller" }, { _id: { $in: sellerSpaceOwners } }];
+      query.isSuperAdmin = { $ne: true };
+    } else if (roleLower === "operator") {
+      query.role = "operator";
+      query.isSuperAdmin = { $ne: true };
+    } else if (roleLower === "buyer") {
+      query.role = "buyer";
+      query.isSuperAdmin = { $ne: true };
+    } else if (roleLower === "user") {
+      query.role = { $in: ["buyer", "none"] };
+      query.isSuperAdmin = { $ne: true };
+    } else {
+      query.isSuperAdmin = { $ne: true };
+    }
+  } else {
+    query.isSuperAdmin = { $ne: true };
+  }
+
+  if (status) {
+    if (status === "active") {
+      query.isActive = { $ne: false };
+    } else if (status === "disabled") {
+      query.isActive = false;
+    } else if (status === "pending_disable") {
+      query["disableRequest.status"] = "pending";
+    }
+  }
+
+  if (role) {
+    if (role === "customer_care" || role === "customer" || role === "customercare") {
+      query.role = { $in: ["customer_care", "customercare", "customer"] };
+    } else {
+      query.role = role;
+    }
+  }
+
+  if (isActive !== undefined) {
+    query.isActive = isActive === "true" || isActive === true;
+  }
 
   if (isVerified !== undefined) {
     query.isVerified = isVerified === "true";
@@ -266,7 +326,7 @@ export const getUsersPaginated = async (queryReq) => {
   }
 
   if (search) {
-    const searchRegex = new RegExp(search.trim(), "i");
+    const searchRegex = new RegExp(escapeRegex(search.trim()), "i");
 
     query.$or = [
       { name: searchRegex },
@@ -282,13 +342,35 @@ export const getUsersPaginated = async (queryReq) => {
       .select("-password")
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(limit),
+      .limit(limit)
+      .lean(),
 
     User.countDocuments(query),
   ]);
 
+  const userIds = users.map((u) => u._id);
+  const ownedSpaces = userIds.length
+    ? await ParkingSpace.find({ owner: { $in: userIds } }, "owner").lean()
+    : [];
+  const ownerIdSet = new Set(ownedSpaces.map((s) => String(s.owner)));
+
+  const enrichedUsers = users.map((u) => {
+    const isOwner = ownerIdSet.has(String(u._id));
+    const effectiveRole = (u.role === "seller" || isOwner)
+      ? "seller"
+      : (u.role && u.role !== "none")
+      ? u.role
+      : "buyer";
+
+    return {
+      ...u,
+      isSeller: isOwner || u.role === "seller",
+      role: effectiveRole,
+    };
+  });
+
   return {
-    users,
+    users: enrichedUsers,
     total,
     page,
     pages: Math.ceil(total / limit),
@@ -325,7 +407,7 @@ export const getLocationsStats = async () => {
     { $sort: { state: 1 } }
   ]);
 
-  console.log('Locations:', locations);
+  logger.info('Locations:', locations);
   return { locations };
 };
 
@@ -401,11 +483,20 @@ export const updateUser = async ({ id, body }) => {
   return { user };
 };
 
-export const setUserVerified = async ({ id, body }) => {
+export const setUserVerified = async ({ id, body, adminId }) => {
   const { isVerified, kycStatus } = body || {};
   const updateData = {};
   if (isVerified !== undefined) updateData.isVerified = isVerified;
-  if (kycStatus) updateData.kycStatus = kycStatus;
+  if (kycStatus) {
+    updateData.kycStatus = kycStatus;
+    if (kycStatus === 'approved') {
+      updateData.kycApprovedAt = new Date();
+      if (adminId) updateData.kycApprovedBy = adminId;
+    } else if (kycStatus === 'pending') {
+      updateData.kycApprovedAt = null;
+      updateData.kycApprovedBy = null;
+    }
+  }
 
   const user = await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
   if (!user) {
@@ -413,6 +504,38 @@ export const setUserVerified = async ({ id, body }) => {
     err.status = 404;
     throw err;
   }
+
+  // Clear Redis session cache so any active seller session instantly reflects the new status
+  try {
+    const redis = getRedisClient();
+    if (redis && redis.status === 'ready') {
+      await redis.del(`session:user:${id}`);
+    }
+  } catch (err) {
+    logger.warn("Failed to clear user session cache in Redis:", err);
+  }
+
+  // When KYC is approved, also approve and activate the seller's parking spaces
+  // so they don't remain stuck in "pending" status and get listed live in our parking!
+  if (kycStatus === 'approved') {
+    await ParkingSpace.updateMany(
+      { owner: id, status: { $in: ['pending', 'submitted'] } },
+      {
+        $set: {
+          status: 'submitted',
+          isOnline: true,
+          approvedAt: new Date(),
+          ...(adminId ? { approvedBy: adminId } : {}),
+        }
+      }
+    );
+    try {
+      await clearCachePattern('*parking*');
+    } catch (cacheErr) {
+      logger.warn("Failed to clear parking search cache pattern:", cacheErr);
+    }
+  }
+
   return { user };
 };
 
@@ -436,11 +559,111 @@ export const deleteUsersBulk = async (ids) => {
   return { deletedCount: result.deletedCount };
 };
 
-export const getBookingsPaginated = async () => {
-  const bookings = await Booking.find()
-    .populate("user", "name email")
-    .populate("parkingSpace", "title address location pricePerHour");
-  return { bookings };
+export const getBookingsPaginated = async (queryReq = {}) => {
+  let {
+    page = 1,
+    limit = 20,
+    status,
+    city,
+    search,
+    paginate,
+  } = queryReq;
+
+  // If paginate is explicitly "false", return all bookings without pagination
+  if (paginate === "false") {
+    const bookings = await Booking.find()
+      .populate("user", "name email phone")
+      .populate("parkingSpace", "title address location pricePerHour photos images parkingId")
+      .sort({ createdAt: -1 })
+      .lean();
+    return {
+      bookings,
+      total: bookings.length,
+      page: 1,
+      pages: 1,
+    };
+  }
+
+  page = Math.max(1, Number(page) || 1);
+  limit = Math.max(1, Math.min(100, Number(limit) || 20));
+
+  const query = {};
+
+  if (status && status !== "all") {
+    query.status = status;
+  }
+
+  if (city && city !== "all") {
+    const matchingSpaces = await ParkingSpace.find({
+      "address.city": { $regex: escapeRegex(city.trim()), $options: "i" },
+    }).select("_id");
+    query.parkingSpace = { $in: matchingSpaces.map((s) => s._id) };
+  }
+
+  if (search && search.trim()) {
+    const searchRegex = new RegExp(escapeRegex(search.trim()), "i");
+
+    const [matchingUsers, matchingSpaces] = await Promise.all([
+      User.find({
+        $or: [
+          { name: searchRegex },
+          { email: searchRegex },
+          { phone: searchRegex },
+        ],
+      }).select("_id"),
+      ParkingSpace.find({
+        $or: [
+          { title: searchRegex },
+          { "address.city": searchRegex },
+        ],
+      }).select("_id"),
+    ]);
+
+    const userIds = matchingUsers.map((u) => u._id);
+    let spaceIds = matchingSpaces.map((s) => s._id);
+
+    if (query.parkingSpace && query.parkingSpace.$in) {
+      spaceIds = spaceIds.filter((id) =>
+        query.parkingSpace.$in.some((cid) => String(cid) === String(id))
+      );
+    }
+
+    const orConditions = [
+      { customerName: searchRegex },
+      { vehicleNumber: searchRegex },
+      { contactNumber: searchRegex },
+      { passCode: searchRegex },
+    ];
+
+    if (userIds.length > 0) {
+      orConditions.push({ user: { $in: userIds } });
+    }
+    if (spaceIds.length > 0) {
+      orConditions.push({ parkingSpace: { $in: spaceIds } });
+    }
+
+    query.$or = orConditions;
+  }
+
+  const skip = (page - 1) * limit;
+
+  const [bookings, total] = await Promise.all([
+    Booking.find(query)
+      .populate("user", "name email phone")
+      .populate("parkingSpace", "title address location pricePerHour photos images parkingId")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Booking.countDocuments(query),
+  ]);
+
+  return {
+    bookings,
+    total,
+    page,
+    pages: Math.ceil(total / limit) || 1,
+  };
 };
 
 export const updateBooking = async ({ id, body }) => {
@@ -486,8 +709,8 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
     err.status = 404;
     throw err;
   }
-  if (booking.paymentStatus === "refunded") {
-    const err = new Error("Booking is already refunded");
+  if (booking.paymentStatus === "refunded" && booking.refund?.status === "processed") {
+    const err = new Error("Booking is already refunded and processed at the gateway");
     err.status = 400;
     throw err;
   }
@@ -502,6 +725,7 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
 
   let razorpayRefund = null;
   let refundError = null;
+  let gatewayError = null;
   try {
     if (
       booking.paymentMethod === "razorpay" &&
@@ -520,11 +744,25 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
         }
       );
       razorpayRefund = response.data;
+    } else if (booking.paymentMethod === "razorpay" && booking.paymentStatus !== "paid") {
+      gatewayError = "Payment was not captured at gateway (booking status is pending/unpaid). No refund could be executed.";
     }
   } catch (err) {
     refundError = err?.response?.data || err.message;
-    console.error("[Admin Refund] razorpay error (refund still recorded as pending):", refundError);
+    gatewayError =
+      err?.response?.data?.error?.description ||
+      err?.response?.data?.error?.reason ||
+      err?.response?.data?.message ||
+      err.message ||
+      (typeof refundError === "object" ? JSON.stringify(refundError) : String(refundError));
+    logger.error("[Admin Refund] razorpay error:", { refundError, gatewayError });
   }
+
+  const refundStatus = razorpayRefund
+    ? (razorpayRefund.status === "processed" ? "processed" : "pending")
+    : (gatewayError
+        ? "failed"
+        : (refundAmount > 0 ? "pending" : "not_applicable"));
 
   applyRefundToBooking({
     booking,
@@ -533,16 +771,16 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
     reason: "admin_refund",
     message: adminRemark || "Administrative refund via Enterprise Console",
     razorpayRefundId: razorpayRefund?.id || null,
-    status: razorpayRefund
-      ? (razorpayRefund.status === "processed" ? "processed" : "pending")
-      : (refundAmount > 0 ? "pending" : "not_applicable"),
-    processedAt: razorpayRefund ? new Date() : null,
+    status: refundStatus,
+    gatewayError: gatewayError || null,
+    processedAt: razorpayRefund ? new Date() : (gatewayError ? new Date() : null),
     refundedBy,
     cancelBreakdown,
   });
 
   booking.status = "cancelled";
   booking.cancelledAt = booking.cancelledAt || new Date();
+  booking.cancelledBy = refundedBy || booking.cancelledBy;
   booking.cancelReason = "admin_refund";
 
   if (razorpayRefund && razorpayRefund.status === "processed") {
@@ -559,6 +797,8 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
     booking,
     refundAmount,
     refundPercent: cancelBreakdown.refundPercent,
+    refundStatus,
+    gatewayError,
     refundError,
   };
 };
@@ -583,30 +823,114 @@ export const deleteBookingsBulk = async (ids) => {
   return { deletedCount: result.deletedCount };
 };
 
-export const getParkingSpacesPaginated = async () => {
-  const spaces = await ParkingSpace.find()
-    .populate("owner", "name email")
-    .lean();
-  return { spaces };
+export const getParkingSpacesPaginated = async (queryReq = {}) => {
+  let {
+    page = 1,
+    limit = 20,
+    status,
+    state,
+    city,
+    search,
+    paginate,
+  } = queryReq;
+
+  // If paginate is explicitly "false", return all spaces without pagination
+  if (paginate === "false") {
+    const spaces = await ParkingSpace.find()
+      .populate("owner", "name email")
+      .sort({ createdAt: -1 })
+      .lean();
+    return {
+      spaces,
+      total: spaces.length,
+      page: 1,
+      pages: 1,
+    };
+  }
+
+  page = Math.max(1, Number(page) || 1);
+  limit = Math.max(1, Math.min(100, Number(limit) || 20));
+
+  const query = {};
+
+  if (status && status !== "all") {
+    query.status = status;
+  }
+
+  if (state && state !== "all") {
+    query["address.state"] = { $regex: escapeRegex(state.trim()), $options: "i" };
+  }
+
+  if (city && city !== "all") {
+    query["address.city"] = { $regex: escapeRegex(city.trim()), $options: "i" };
+  }
+
+  if (search && search.trim()) {
+    const searchRegex = new RegExp(escapeRegex(search.trim()), "i");
+
+    const matchingOwners = await User.find({
+      $or: [
+        { name: searchRegex },
+        { email: searchRegex },
+        { phone: searchRegex },
+      ],
+    }).select("_id");
+
+    const ownerIds = matchingOwners.map((u) => u._id);
+
+    const orConditions = [
+      { title: searchRegex },
+      { parkingId: searchRegex },
+      { "address.street": searchRegex },
+      { "address.city": searchRegex },
+      { "address.state": searchRegex },
+      { "address.zipCode": searchRegex },
+    ];
+
+    if (ownerIds.length > 0) {
+      orConditions.push({ owner: { $in: ownerIds } });
+    }
+
+    query.$or = orConditions;
+  }
+
+  const skip = (page - 1) * limit;
+
+  const [spaces, total] = await Promise.all([
+    ParkingSpace.find(query)
+      .populate("owner", "name email")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    ParkingSpace.countDocuments(query),
+  ]);
+
+  return {
+    spaces,
+    total,
+    page,
+    pages: Math.ceil(total / limit) || 1,
+  };
 };
 
 export const updateParkingSpace = async ({ id, body }) => {
   const updateData = body || {};
 
-  console.log("🔧 Admin updating parking:", id);
-  console.log("📦 Incoming updateData:", updateData);
+  logger.info("🔧 Admin updating parking:", id);
+  logger.info("📦 Incoming updateData:", updateData);
 
   const existingSpace = await ParkingSpace.findById(id).populate("owner");
 
   if (!existingSpace) {
-    console.log("❌ Parking not found");
+    logger.info("❌ Parking not found");
     const err = new Error("Parking space not found");
     err.status = 404;
     throw err;
   }
 
   const oldStatus = existingSpace.status;
-  console.log("📌 Old Status:", oldStatus);
+  logger.info("📌 Old Status:", oldStatus);
 
   const space = await ParkingSpace.findByIdAndUpdate(
     id,
@@ -615,14 +939,14 @@ export const updateParkingSpace = async ({ id, body }) => {
   ).populate("owner");
 
   const newStatus = space.status;
-  console.log("📌 New Status:", newStatus);
+  logger.info("📌 New Status:", newStatus);
 
   if (oldStatus !== newStatus) {
-    console.log("🚀 Status changed → triggering notification + email");
+    logger.info("🚀 Status changed → triggering notification + email");
 
     const owner = space.owner;
 
-    console.log("👤 Owner:", {
+    logger.info("👤 Owner:", {
       id: owner._id,
       email: owner.email,
       name: owner.name,
@@ -631,7 +955,7 @@ export const updateParkingSpace = async ({ id, body }) => {
     const tokensDoc = await UserToken.find({ userId: owner._id });
     const tokens = tokensDoc.map(t => t.token);
 
-    console.log("📱 Tokens found:", tokens.length);
+    logger.info("📱 Tokens found:", tokens.length);
 
     let title = "";
     let messageBody = "";
@@ -663,7 +987,7 @@ export const updateParkingSpace = async ({ id, body }) => {
 
     if (tokens.length > 0 && title) {
       try {
-        console.log("📤 Sending push notification...");
+        logger.info("📤 Sending push notification...");
         
         const response = await NotificationService.sendToMultiple(
           tokens,
@@ -676,18 +1000,18 @@ export const updateParkingSpace = async ({ id, body }) => {
           }
         );
 
-        console.log("📊 FULL Firebase Response:", JSON.stringify(response, null, 2));
+        logger.info("📊 FULL Firebase Response:", JSON.stringify(response, null, 2));
 
       } catch (err) {
-        console.error("❌ Notification failed:", err.message);
+        logger.error("❌ Notification failed:", err.message);
       }
     } else {
-      console.log("⚠️ No tokens or title missing → notification skipped");
+      logger.info("⚠️ No tokens or title missing → notification skipped");
     }
 
     if (title) {
       try {
-        console.log("📧 Sending email to:", owner.email);
+        logger.info("📧 Sending email to:", owner.email);
 
         await sendParkStatusMail({
           email: owner.email,
@@ -696,17 +1020,17 @@ export const updateParkingSpace = async ({ id, body }) => {
           status: newStatus,
         });
 
-        console.log("✅ Email sent successfully");
+        logger.info("✅ Email sent successfully");
 
       } catch (err) {
-        console.error("❌ Email failed:", err.message);
+        logger.error("❌ Email failed:", err.message);
       }
     } else {
-      console.log("⚠️ Email skipped (no title)");
+      logger.info("⚠️ Email skipped (no title)");
     }
 
   } else {
-    console.log("ℹ️ Status not changed → no notification/email");
+    logger.info("ℹ️ Status not changed → no notification/email");
   }
 
   return {
@@ -879,7 +1203,7 @@ export const requestUserDisable = async ({ id, body, user: reqUser }) => {
     throw err;
   }
 
-  console.log("user id:", id);
+  logger.info("user id:", id);
 
   const user = await User.findById(id);
 
@@ -951,7 +1275,7 @@ export const approveUserDisable = async ({ id }) => {
   user.disableRequest.status = "approved";
 
   await user.save();
-  console.log("Saved user:", {
+  logger.info("Saved user:", {
     isActive: user.isActive,
     disabledAt: user.disabledAt,
     disabledUntil: user.disabledUntil
@@ -1049,3 +1373,105 @@ export const getAdminUsers = async ({ query, user }) => {
     pages: Math.ceil(total / limit)
   };
 };
+
+export const createCustomerCareAccount = async ({ name, email, phone, password }) => {
+  if (!name || !email || !password) {
+    const error = new Error("Name, email, and password are required");
+    error.status = 400;
+    throw error;
+  }
+
+  const trimmedEmail = email.trim().toLowerCase();
+  const existingUser = await User.findOne({
+    $or: [
+      { email: trimmedEmail },
+      ...(phone ? [{ phone: phone.trim() }] : []),
+    ],
+  });
+
+  if (existingUser) {
+    const error = new Error(
+      existingUser.email === trimmedEmail
+        ? "A user with this email already exists"
+        : "A user with this phone number already exists"
+    );
+    error.status = 400;
+    throw error;
+  }
+
+  const customerCareUser = new User({
+    name: name.trim(),
+    email: trimmedEmail,
+    phone: phone ? phone.trim() : undefined,
+    password,
+    role: "customer_care",
+    isVerified: true,
+    isActive: true,
+    termsAccepted: true,
+  });
+
+  await customerCareUser.save();
+
+  const userObj = customerCareUser.toObject();
+  delete userObj.password;
+  return userObj;
+};
+
+export const updateCustomerCareAccount = async (id, { name, email, phone }) => {
+  const customerCareUser = await User.findOne({ _id: id, role: { $in: ["customer_care", "customercare", "customer"] } });
+  if (!customerCareUser) {
+    const error = new Error("Customer Care user not found");
+    error.status = 404;
+    throw error;
+  }
+
+  if (name !== undefined && name.trim()) {
+    customerCareUser.name = name.trim();
+  }
+  if (email !== undefined && email.trim().toLowerCase() !== customerCareUser.email) {
+    const trimmedEmail = email.trim().toLowerCase();
+    const existing = await User.findOne({ email: trimmedEmail, _id: { $ne: id } });
+    if (existing) {
+      const error = new Error("Email is already in use by another account");
+      error.status = 400;
+      throw error;
+    }
+    customerCareUser.email = trimmedEmail;
+  }
+  if (phone !== undefined) {
+    customerCareUser.phone = phone ? phone.trim() : null;
+  }
+
+  await customerCareUser.save();
+  const userObj = customerCareUser.toObject();
+  delete userObj.password;
+  return userObj;
+};
+
+export const toggleCustomerCareActiveStatus = async (id, isActive) => {
+  const customerCareUser = await User.findOne({ _id: id, role: { $in: ["customer_care", "customercare", "customer"] } });
+  if (!customerCareUser) {
+    const error = new Error("Customer Care user not found");
+    error.status = 404;
+    throw error;
+  }
+
+  const newStatus = typeof isActive === "boolean" ? isActive : !customerCareUser.isActive;
+  customerCareUser.isActive = newStatus;
+  if (!newStatus) {
+    customerCareUser.disabledAt = new Date();
+  } else {
+    customerCareUser.disabledAt = null;
+  }
+
+  await customerCareUser.save();
+  const userObj = customerCareUser.toObject();
+  delete userObj.password;
+  return userObj;
+};
+
+// Aliases for backwards compatibility
+export const createCustomerAccount = createCustomerCareAccount;
+export const updateCustomerAccount = updateCustomerCareAccount;
+export const toggleCustomerActiveStatus = toggleCustomerCareActiveStatus;
+

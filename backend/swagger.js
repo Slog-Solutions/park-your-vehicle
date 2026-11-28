@@ -76,6 +76,7 @@ export const swaggerOptions = {
   // ✅ IMPORTANT: These paths MUST match your backend folder structure
   apis: [
     "index.js",        // for server-level comments if needed
+    "server.js",
     "routes/*.js",     // <--- loads your route annotations
     "routes/**/*.js",
   ],

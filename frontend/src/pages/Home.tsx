@@ -40,6 +40,8 @@ import { Car, Motorbike, CarFront, Truck } from 'lucide-react';
 import LoadingScreen from './LoadingScreen';
 import { useSocket } from '../context/SocketContext';
 
+const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || '';
+
 export default function Home() {
   const { t } = useTranslation();
   const { viewport, setViewport } = useMapContext();
@@ -369,7 +371,7 @@ export default function Home() {
     return spaces.filter((s) => {
       const status = String(s?.status || '').toLowerCase();
       const online = typeof s?.isOnline !== 'undefined' ? Boolean(s.isOnline) : false;
-      return status === 'submitted' && online;
+      return (status === 'submitted' || status === 'approved' || status === 'active') && online;
     });
   };
 
@@ -887,8 +889,7 @@ export default function Home() {
             geometries: 'geojson',
             overview: 'full',
             steps: true,
-            access_token:
-              'pk.eyJ1IjoicGFya2Vhc2UxIiwiYSI6ImNtNGN1M3pmZzBkdWoya3M4OGFydjgzMzUifQ.wbsW51a7zFMq0yz0SeV6_A',
+            access_token: MAPBOX_TOKEN,
           },
         }
       );
@@ -958,8 +959,7 @@ export default function Home() {
         `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json`,
         {
           params: {
-            access_token:
-              'pk.eyJ1IjoicGFya2Vhc2UxIiwiYSI6ImNtNGN1M3pmZzBkdWoya3M4OGFydjgzMzUifQ.wbsW51a7zFMq0yz0SeV6_A',
+            access_token: MAPBOX_TOKEN,
             limit: 5,
             types: 'place,locality,neighborhood,address',
             proximity: currentLocation ? `${currentLocation.lng},${currentLocation.lat}` : undefined,
@@ -1854,7 +1854,7 @@ export default function Home() {
           <Map
             {...viewport}
             onMove={(evt) => setViewport(evt.viewState)}
-            mapboxAccessToken="pk.eyJ1IjoicGFya2Vhc2UxIiwiYSI6ImNtNGN1M3pmZzBkdWoya3M4OGFydjgzMzUifQ.wbsW51a7zFMq0yz0SeV6_A"
+            mapboxAccessToken={MAPBOX_TOKEN}
             style={{ width: '100%', height: '100%' }}
             mapStyle={isDark ? "mapbox://styles/mapbox/dark-v11" : "mapbox://styles/mapbox/light-v11"}
           >

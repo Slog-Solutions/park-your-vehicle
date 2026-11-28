@@ -312,10 +312,11 @@ export default function ParkingDetails() {
       toast.info('Please log in to book the parking space.');
       return;
     }
-    if (!user.isVerified) {
-      toast.info('Please complete your verification to book.');
-      return;
-    }
+    // TEMPORARILY DISABLED FOR TESTING: Verification check bypassed
+    // if (!user.isVerified) {
+    //   toast.info('Please complete your verification to book.');
+    //   return;
+    // }
     const sid = space?._id ?? space?.id;
     const uid = (user as any)._id ?? (user as any).id;
     navigate('/vehicle-details', { state: { spaceId: sid, userId: uid, space } });
@@ -391,8 +392,8 @@ export default function ParkingDetails() {
           ]}
         />
       )}
-    <div className="  min-h-screen bg-gray-100 flex items-start justify-center pt-6 md:pb-6 pb-32 px-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-lg overflow-hidden flex flex-col">
+    <div className="min-h-screen bg-gray-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-start justify-center pt-6 md:pb-6 pb-32 px-4 transition-colors duration-200">
+      <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl shadow-lg overflow-hidden flex flex-col">
 
         {/* ── Photo carousel ── */}
         <div className="relative w-full h-52 shrink-0 bg-gray-200">

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+import { logger } from '../utils/logger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -24,11 +25,11 @@ for (const dir of testDirs) {
       await import(`file://${filePath}`);
       totalTested++;
     } catch (err) {
-      console.error(`❌ Failed to import ${dir}/${file}:`, err.message);
+      logger.error(`❌ Failed to import ${dir}/${file}:`, err.message);
       errors++;
     }
   }
 }
 
-console.log(`\nImport test completed. Tested ${totalTested} files. Errors: ${errors}`);
+logger.info(`\nImport test completed. Tested ${totalTested} files. Errors: ${errors}`);
 if (errors > 0) process.exit(1);

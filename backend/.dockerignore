@@ -17,10 +17,21 @@ uploads/
 *.log
 logs/
 
-# Dev / test / migration scripts — NOT imported by index.js or any route, so
-# excluding them cannot break the running app. Listed explicitly rather than by
-# glob: a glob mismatch (test-*.js vs test_rating.js) previously let a script
-# containing a live DB credential ship inside the production image.
+# Debug files, scratch directory, and dev/one-off scripts (Issue 12)
+# Keep only the 7 scripts/ modules imported at runtime by config/db.js and services/admin.service.js
+debug_bookings*.txt
+*.txt
+scratch/
+scripts/*
+!scripts/seedRevenueConfig.js
+!scripts/seedSystemConfig.js
+!scripts/migrateRefundPolicy.js
+!scripts/migrateLegacySettlements.js
+!scripts/migrateWithdrawalHoldPeriod.js
+!scripts/backfillParkingId.js
+!scripts/seeder.js
+
+# Dev / test / migration scripts
 fix-pricing.js
 fix-test-parking.js
 inspect-pricing.js
@@ -31,8 +42,6 @@ test-concurrency.js
 test-flow.js
 test_rating.js
 update-slabs.js
-# NOTE: seeder.js is intentionally NOT excluded — routes/admin.js imports it
-# at runtime (POST /api/admin/seed, now protect+superAdminOnly gated).
 
 # OS / Editor
 .DS_Store
@@ -45,3 +54,10 @@ ecosystem*.cjs
 
 # Docs
 *.md
+
+# Tests, coverage & local test DB binaries/temp
+tests/
+coverage/
+.mongodb-binaries/
+.mongodb-data-temp/
+vitest.config.*

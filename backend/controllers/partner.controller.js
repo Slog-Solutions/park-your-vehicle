@@ -1,5 +1,6 @@
 // backend/controllers/partner.js
 import * as partnerService from '../services/partner.service.js';
+import { logger } from '../utils/logger.js';
 
 export const partnerHealth = async (req, res) => {
   const result = await partnerService.partnerHealth({ partner: req.partner });
@@ -15,7 +16,7 @@ export const getPartnerParkingSpaces = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[getPartnerParkingSpaces] error', error);
+    logger.error('[getPartnerParkingSpaces] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -35,7 +36,7 @@ export const getPartnerParkingSpaceById = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[getPartnerParkingSpaceById] error', error);
+    logger.error('[getPartnerParkingSpaceById] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -55,7 +56,7 @@ export const getPartnerParkingAvailability = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[getPartnerParkingAvailability] error', error);
+    logger.error('[getPartnerParkingAvailability] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -76,7 +77,7 @@ export const quotePartnerBooking = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[quotePartnerBooking] error', error);
+    logger.error('[quotePartnerBooking] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -98,7 +99,7 @@ export const createPartnerBooking = async (req, res) => {
     });
     return res.status(wrapped.statusCode).json(wrapped.body);
   } catch (error) {
-    console.error('[createPartnerBooking] error', error);
+    logger.error('[createPartnerBooking] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -117,7 +118,7 @@ export const listPartnerBookings = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[listPartnerBookings] error', error);
+    logger.error('[listPartnerBookings] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -136,7 +137,7 @@ export const getPartnerBookingById = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[getPartnerBookingById] error', error);
+    logger.error('[getPartnerBookingById] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -155,7 +156,7 @@ export const cancelPartnerBooking = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[cancelPartnerBooking] error', error);
+    logger.error('[cancelPartnerBooking] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -175,7 +176,7 @@ export const extendPartnerBooking = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[extendPartnerBooking] error', error);
+    logger.error('[extendPartnerBooking] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -194,7 +195,7 @@ export const generatePartnerCheckinOtp = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[generatePartnerCheckinOtp] error', error);
+    logger.error('[generatePartnerCheckinOtp] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -214,7 +215,7 @@ export const verifyPartnerCheckinOtp = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[verifyPartnerCheckinOtp] error', error);
+    logger.error('[verifyPartnerCheckinOtp] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -233,7 +234,7 @@ export const generatePartnerCheckoutOtp = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[generatePartnerCheckoutOtp] error', error);
+    logger.error('[generatePartnerCheckoutOtp] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -253,7 +254,7 @@ export const verifyPartnerCheckoutOtp = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[verifyPartnerCheckoutOtp] error', error);
+    logger.error('[verifyPartnerCheckoutOtp] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -275,7 +276,7 @@ export const createPartnerPaymentOrder = async (req, res) => {
     });
     return res.status(wrapped.statusCode).json(wrapped.body);
   } catch (error) {
-    console.error('[createPartnerPaymentOrder] error', error);
+    logger.error('[createPartnerPaymentOrder] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -294,7 +295,7 @@ export const verifyPartnerPayment = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[verifyPartnerPayment] error', error);
+    logger.error('[verifyPartnerPayment] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -313,7 +314,7 @@ export const getPartnerRefundByBooking = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[getPartnerRefundByBooking] error', error);
+    logger.error('[getPartnerRefundByBooking] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -332,7 +333,7 @@ export const createPartnerWebhookSubscription = async (req, res) => {
     });
     return res.status(201).json(result);
   } catch (error) {
-    console.error('[createPartnerWebhookSubscription] error', error);
+    logger.error('[createPartnerWebhookSubscription] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }
@@ -351,7 +352,7 @@ export const deletePartnerWebhookSubscription = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    console.error('[deletePartnerWebhookSubscription] error', error);
+    logger.error('[deletePartnerWebhookSubscription] error', error);
     if (error.status) {
       return res.status(error.status).json({ message: error.message });
     }

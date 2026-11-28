@@ -1,24 +1,26 @@
 import "dotenv/config";
 import { Worker } from "bullmq";
-import { connectRedis, getRedisClient } from "../config/redis.js";
+import { connectRedis, getQueueRedisClient, getRedisClient } from "../config/redis.js";
 import { processNotificationJob } from "../services/supportNotification.service.js";
+import { logger } from '../utils/logger.js';
 
 (async () => {
   await connectRedis();
 
+  const client = getQueueRedisClient?.() || getRedisClient();
   const worker = new Worker(
     "notifications",
     async (job) => {
       await processNotificationJob(job);
     },
     {
-      connection: getRedisClient(),
+      connection: client,
       concurrency: 5,
     }
   );
 
-  worker.on("completed", (job) => console.log(`✅ Job ${job.id} (${job.name}) completed`));
-  worker.on("failed", (job, err) => console.error(`❌ Job ${job?.id} failed:`, err.message));
+  worker.on("completed", (job) => logger.info(`✅ Job ${job.id} (${job.name}) completed`));
+  worker.on("failed", (job, err) => logger.error(`❌ Job ${job?.id} failed:`, err.message));
 
-  console.log("🚀 Notification worker started");
+  logger.info("🚀 Notification worker started");
 })();

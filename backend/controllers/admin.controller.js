@@ -1,3 +1,4 @@
+import { RevenueConfigInputSchema } from "../validators/revenueConfig.validator.js";
 // backend/controllers/admin.controller.js
 import * as adminService from "../services/admin.service.js";
 import RevenueConfig from "../models/RevenueConfig.js";
@@ -8,6 +9,7 @@ import ParkingSpace from "../models/ParkingSpace.js";
 import Booking from "../models/Booking.js";
 import PayoutSettlement from "../models/PayoutSettlement.js";
 import { PaymentRecord } from "../models/PaymentRecord.js";
+import { logger } from '../utils/logger.js';
 
 export const sendFirebaseNotification = async (req, res) => {
   try {
@@ -18,7 +20,7 @@ export const sendFirebaseNotification = async (req, res) => {
       response: result.response,
     });
   } catch (err) {
-    console.error("Notification error:", err);
+    logger.error("Notification error:", err);
     return res
       .status(err.status || 500)
       .json({ message: err.status === 400 || err.status === 404 ? err.message : "Failed to send notification", error: err.message });
@@ -34,7 +36,7 @@ export const saveTokenBasic = async (req, res) => {
       token: result.token,
     });
   } catch (err) {
-    console.error("[save-token-basic] error:", err);
+    logger.error("[save-token-basic] error:", err);
     return res
       .status(err.status || 500)
       .json({ success: false, message: err.status === 400 ? err.message : "Server error" });
@@ -50,7 +52,7 @@ export const saveAndroidToken = async (req, res) => {
       token: result.token,
     });
   } catch (err) {
-    console.error("[android-basic-save] error:", err);
+    logger.error("[android-basic-save] error:", err);
     return res
       .status(err.status || 500)
       .json({ success: false, message: err.status === 400 ? err.message : "Server error" });
@@ -66,7 +68,7 @@ export const getDebugTokens = async (req, res) => {
       tokens: result.tokens,
     });
   } catch (err) {
-    console.error("[debug/tokens] error:", err);
+    logger.error("[debug/tokens] error:", err);
     return res.status(500).json({ success: false, message: "Server error" });
   }
 };
@@ -76,8 +78,8 @@ export const runSeeder = async (req, res) => {
     const result = await adminService.executeSeeder();
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error seeding data:", err);
-    return res.status(500).json({ error: err.message });
+    logger.error("Error seeding data:", err);
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -86,8 +88,8 @@ export const listAllUsers = async (req, res) => {
     const result = await adminService.getAllUsers();
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error fetching users:", err);
-    return res.status(500).json({ error: err.message });
+    logger.error("Error fetching users:", err);
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -96,8 +98,8 @@ export const getSystemSettings = async (req, res) => {
     const result = await adminService.getSettings();
     return res.status(200).json({ success: true, config: result.config });
   } catch (err) {
-    console.error("Error fetching settings:", err);
-    return res.status(500).json({ error: err.message });
+    logger.error("Error fetching settings:", err);
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -110,8 +112,8 @@ export const updateSystemSettings = async (req, res) => {
       message: result.message,
     });
   } catch (err) {
-    console.error("Error updating settings:", err);
-    return res.status(500).json({ error: err.message });
+    logger.error("Error updating settings:", err);
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -120,8 +122,8 @@ export const getPaginatedUsers = async (req, res) => {
     const result = await adminService.getUsersPaginated(req.query);
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error fetching users:", err);
-    return res.status(500).json({ error: err.message });
+    logger.error("Error fetching users:", err);
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -130,8 +132,8 @@ export const getParkingLocations = async (req, res) => {
     const result = await adminService.getLocationsStats();
     return res.status(200).json(result);
   } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: err.message });
+    logger.error(err);
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -140,8 +142,8 @@ export const getDashboardStats = async (req, res) => {
     const result = await adminService.getDashboardStatistics();
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Dashboard stats error:", err);
-    return res.status(500).json({ error: err.message });
+    logger.error("Dashboard stats error:", err);
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -153,7 +155,7 @@ export const updateUserById = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error updating user:", err);
+    logger.error("Error updating user:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
@@ -163,10 +165,11 @@ export const toggleUserVerification = async (req, res) => {
     const result = await adminService.setUserVerified({
       id: req.params.id,
       body: req.body,
+      adminId: req.user?._id,
     });
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error verifying user:", err);
+    logger.error("Error verifying user:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
@@ -176,7 +179,7 @@ export const deleteUserById = async (req, res) => {
     const result = await adminService.deleteUser(req.params.id);
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error deleting user:", err);
+    logger.error("Error deleting user:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
@@ -186,18 +189,18 @@ export const bulkDeleteUsers = async (req, res) => {
     const result = await adminService.deleteUsersBulk(req.body.ids);
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error bulk deleting users:", err);
+    logger.error("Error bulk deleting users:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
 
 export const getPaginatedBookings = async (req, res) => {
   try {
-    const result = await adminService.getBookingsPaginated();
+    const result = await adminService.getBookingsPaginated(req.query);
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error fetching bookings:", err);
-    return res.status(500).json({ error: err.message });
+    logger.error("Error fetching bookings:", err);
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -209,7 +212,7 @@ export const updateBookingById = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error updating booking:", err);
+    logger.error("Error updating booking:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
@@ -236,7 +239,7 @@ export const updateBookingStatus = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error updating booking status:", err);
+    logger.error("Error updating booking status:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
@@ -246,7 +249,7 @@ export const deleteBookingById = async (req, res) => {
     const result = await adminService.deleteBooking(req.params.id);
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error deleting booking:", err);
+    logger.error("Error deleting booking:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
@@ -256,7 +259,7 @@ export const bulkDeleteBookings = async (req, res) => {
     const result = await adminService.deleteBookingsBulk(req.body.ids);
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error bulk deleting bookings:", err);
+    logger.error("Error bulk deleting bookings:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
@@ -266,7 +269,7 @@ export const searchVehicleByNumber = async (req, res) => {
     const result = await vehicleTracker.searchVehiclesByNumber({ q: req.query.q });
     return res.status(200).json({ success: true, ...result });
   } catch (err) {
-    console.error("Error searching vehicle:", err);
+    logger.error("Error searching vehicle:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
@@ -276,7 +279,7 @@ export const getParkingOccupancy = async (req, res) => {
     const result = await vehicleTracker.getParkingOccupancy(req.query);
     return res.status(200).json({ success: true, ...result });
   } catch (err) {
-    console.error("Error fetching parking occupancy:", err);
+    logger.error("Error fetching parking occupancy:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
@@ -286,18 +289,18 @@ export const getParkingSpaceOccupancy = async (req, res) => {
     const result = await vehicleTracker.getParkingSpaceOccupancy(req.params.id);
     return res.status(200).json({ success: true, ...result });
   } catch (err) {
-    console.error("Error fetching parking space occupancy:", err);
+    logger.error("Error fetching parking space occupancy:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
 
 export const getPaginatedParkingSpaces = async (req, res) => {
   try {
-    const result = await adminService.getParkingSpacesPaginated();
+    const result = await adminService.getParkingSpacesPaginated(req.query);
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error fetching parking spaces:", err);
-    return res.status(500).json({ error: err.message });
+    logger.error("Error fetching parking spaces:", err);
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -313,7 +316,7 @@ export const updateParkingSpaceById = async (req, res) => {
       space: result.space,
     });
   } catch (err) {
-    console.error("❌ Error updating parking space:", err);
+    logger.error("❌ Error updating parking space:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
@@ -326,7 +329,7 @@ export const updateParkingSpaceStatus = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error updating parking space status:", err);
+    logger.error("Error updating parking space status:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
@@ -336,7 +339,7 @@ export const deleteParkingSpaceById = async (req, res) => {
     const result = await adminService.deleteParkingSpace(req.params.id);
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error deleting parking space:", err);
+    logger.error("Error deleting parking space:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
@@ -346,7 +349,7 @@ export const bulkDeleteParkingSpaces = async (req, res) => {
     const result = await adminService.deleteParkingSpacesBulk(req.body.ids);
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Error bulk deleting parking spaces:", err);
+    logger.error("Error bulk deleting parking spaces:", err);
     return res.status(err.status || 500).json({ error: err.message });
   }
 };
@@ -356,8 +359,8 @@ export const getAdminDebugInfo = async (req, res) => {
     const result = await adminService.getDebugInfo();
     return res.status(200).json(result);
   } catch (err) {
-    console.error("Debug error:", err);
-    return res.status(500).json({ error: err.message });
+    logger.error("Debug error:", err);
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 
@@ -366,7 +369,7 @@ export const createPartnerClient = async (req, res) => {
     const result = await adminService.registerPartnerClient(req.body);
     return res.status(201).json(result);
   } catch (err) {
-    console.error("[admin partners create] error", err);
+    logger.error("[admin partners create] error", err);
     return res
       .status(err.status || 500)
       .json({ message: err.status === 400 ? err.message : "Failed to create partner", error: err.message });
@@ -378,7 +381,7 @@ export const listPartnerClients = async (req, res) => {
     const result = await adminService.getPartnerClients();
     return res.status(200).json(result);
   } catch (err) {
-    console.error("[admin partners list] error", err);
+    logger.error("[admin partners list] error", err);
     return res.status(500).json({ message: "Failed to list partners", error: err.message });
   }
 };
@@ -391,7 +394,7 @@ export const updatePartnerClient = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (err) {
-    console.error("[admin partners update] error", err);
+    logger.error("[admin partners update] error", err);
     return res
       .status(err.status || 500)
       .json({ message: err.status === 404 ? err.message : "Failed to update partner", error: err.message });
@@ -403,7 +406,7 @@ export const rotatePartnerSecret = async (req, res) => {
     const result = await adminService.rotatePartnerClientSecret(req.params.id);
     return res.status(200).json(result);
   } catch (err) {
-    console.error("[admin partners rotate] error", err);
+    logger.error("[admin partners rotate] error", err);
     return res
       .status(err.status || 500)
       .json({ message: err.status === 404 ? err.message : "Failed to rotate partner secret", error: err.message });
@@ -454,7 +457,7 @@ export const approveDisableUser = async (req, res) => {
       disabledUntil: result.disabledUntil,
     });
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     return res.status(err.status || 500).json({ message: err.status === 400 ? err.message : "Server error" });
   }
 };
@@ -469,7 +472,7 @@ export const rejectDisableUser = async (req, res) => {
       message: result.message,
     });
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     return res.status(err.status || 500).json({ message: err.status === 400 ? err.message : "Server error" });
   }
 };
@@ -486,7 +489,7 @@ export const fetchCaptains = async (req, res) => {
       captains: result.captains,
     });
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     return res.status(err.status || 500).json({
       success: false,
       message: err.message || "Server error",
@@ -508,7 +511,7 @@ export const fetchAdmins = async (req, res) => {
       pages: result.pages,
     });
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     return res.status(err.status || 500).json({ message: err.status === 403 ? err.message : "Server error" });
   }
 };
@@ -520,7 +523,7 @@ export const getRevenueConfigs = async (req, res) => {
     const configs = await RevenueConfig.find(req.query).sort({ scope: 1, createdAt: -1 }).lean();
     return res.status(200).json({ success: true, count: configs.length, configs });
   } catch (err) {
-    console.error("getRevenueConfigs error:", err);
+    logger.error("getRevenueConfigs error:", err);
     return res.status(500).json({ success: false, message: "Server error fetching revenue configs" });
   }
 };
@@ -534,17 +537,25 @@ export const resolveEffectiveRevenueConfig = async (req, res) => {
     });
     return res.status(200).json({ success: true, config });
   } catch (err) {
-    console.error("resolveEffectiveRevenueConfig error:", err);
+    logger.error("resolveEffectiveRevenueConfig error:", err);
     return res.status(500).json({ success: false, message: "Server error resolving revenue config" });
   }
 };
 
 export const upsertRevenueConfig = async (req, res) => {
   try {
-    const { scope, vendorType, vendorId, parkingSpaceId } = req.body;
-    if (!scope) {
-      return res.status(400).json({ success: false, message: "Scope is required (global, vendor_type, vendor, parking_space)" });
+    // Whitelist and schema validation with Zod to prevent mass assignment (Issue 3)
+    const parseResult = RevenueConfigInputSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid revenue configuration schema",
+        errors: parseResult.error.format(),
+      });
     }
+
+    const validated = parseResult.data;
+    const { scope, vendorType, vendorId, parkingSpaceId } = validated;
 
     let filter = { scope };
     if (scope === "global") {
@@ -552,16 +563,16 @@ export const upsertRevenueConfig = async (req, res) => {
     } else if (scope === "vendor_type") {
       if (!vendorType) return res.status(400).json({ success: false, message: "vendorType is required for vendor_type scope" });
       filter = { scope: "vendor_type", vendorType };
-    } else if (scope === "vendor") {
+    } else if (scope === "vendor" || scope === "vendor_override") {
       if (!vendorId) return res.status(400).json({ success: false, message: "vendorId is required for vendor scope" });
-      filter = { scope: "vendor", vendorId };
-    } else if (scope === "parking_space") {
+      filter = { scope, vendorId };
+    } else if (scope === "parking_space" || scope === "parking_override") {
       if (!parkingSpaceId) return res.status(400).json({ success: false, message: "parkingSpaceId is required for parking_space scope" });
-      filter = { scope: "parking_space", parkingSpaceId };
+      filter = { scope, parkingSpaceId };
     }
 
-    const updateData = { ...req.body };
-    // Clean up legacy flat field to avoid schema pollution
+    // Whitelist: strictly update only validated fields, stamping updatedBy
+    const updateData = { ...validated, updatedBy: req.user?._id };
     delete updateData.gstPercent;
 
     const updated = await RevenueConfig.findOneAndUpdate(
@@ -574,8 +585,8 @@ export const upsertRevenueConfig = async (req, res) => {
 
     return res.status(200).json({ success: true, config: updated, message: "Revenue rule saved successfully" });
   } catch (err) {
-    console.error("upsertRevenueConfig error:", err);
-    return res.status(500).json({ success: false, message: "Server error saving revenue config", error: err.message });
+    logger.error("upsertRevenueConfig error:", err);
+    return res.status(500).json({ success: false, message: "Server error saving revenue config" });
   }
 };
 
@@ -595,7 +606,7 @@ export const deleteRevenueConfig = async (req, res) => {
 
     return res.status(200).json({ success: true, message: "Revenue override rule deleted successfully" });
   } catch (err) {
-    console.error("deleteRevenueConfig error:", err);
+    logger.error("deleteRevenueConfig error:", err);
     return res.status(500).json({ success: false, message: "Server error deleting revenue config" });
   }
 };
@@ -616,7 +627,7 @@ export const previewRevenueCalculation = async (req, res) => {
     });
     return res.status(200).json({ success: true, breakdown });
   } catch (err) {
-    console.error("previewRevenueCalculation error:", err);
+    logger.error("previewRevenueCalculation error:", err);
     return res.status(500).json({ success: false, message: "Server error calculating preview", error: err.message });
   }
 };
@@ -649,7 +660,7 @@ export const getRevenueConfigTargets = async (req, res) => {
       parkings: formattedParkings,
     });
   } catch (err) {
-    console.error("getRevenueConfigTargets error:", err);
+    logger.error("getRevenueConfigTargets error:", err);
     return res.status(500).json({ success: false, message: "Server error fetching targets" });
   }
 };
@@ -745,7 +756,7 @@ export const getFinancialAnalyticsAndSettlements = async (req, res) => {
       const isToday = (dateObj.toDateString() === new Date().toDateString());
       
       if (isToday) {
-        console.log(`[DEBUG] Today Booking ${b._id}: amount=${amount}, status=${b.status}, paymentStatus=${b.paymentStatus}, paymentMethod=${b.paymentMethod}, isSuccessful=${isSuccessful}`);
+        logger.info(`[DEBUG] Today Booking ${b._id}: amount=${amount}, status=${b.status}, paymentStatus=${b.paymentStatus}, paymentMethod=${b.paymentMethod}, isSuccessful=${isSuccessful}`);
       }
 
       if (isSuccessful) {
@@ -946,7 +957,7 @@ export const getFinancialAnalyticsAndSettlements = async (req, res) => {
       sellerSettlementSection,
     });
   } catch (err) {
-    console.error("getFinancialAnalyticsAndSettlements error:", err);
+    logger.error("getFinancialAnalyticsAndSettlements error:", err);
     return res.status(500).json({ success: false, message: "Server error generating analytics" });
   }
 };
@@ -967,8 +978,71 @@ export const recordSellerSettlementPayout = async (req, res) => {
       },
     });
   } catch (err) {
-    console.error("recordSellerSettlementPayout error:", err);
+    logger.error("recordSellerSettlementPayout error:", err);
     return res.status(500).json({ success: false, message: "Server error recording payout" });
   }
 };
+
+// ================= CUSTOMER CARE ROLE MANAGEMENT =================
+export const getCustomerCareUsers = async (req, res) => {
+  try {
+    const result = await adminService.getUsersPaginated({
+      ...req.query,
+      role: "customer_care",
+    });
+    return res.status(200).json({ success: true, ...result });
+  } catch (err) {
+    console.error("getCustomerCareUsers error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+export const createCustomerCareUser = async (req, res) => {
+  try {
+    const customer = await adminService.createCustomerCareAccount(req.body);
+    return res.status(201).json({
+      success: true,
+      message: "Customer Care account created successfully",
+      customer,
+    });
+  } catch (err) {
+    console.error("createCustomerCareUser error:", err);
+    return res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+};
+
+export const updateCustomerCareUser = async (req, res) => {
+  try {
+    const customer = await adminService.updateCustomerCareAccount(req.params.id, req.body);
+    return res.status(200).json({
+      success: true,
+      message: "Customer Care account updated successfully",
+      customer,
+    });
+  } catch (err) {
+    console.error("updateCustomerCareUser error:", err);
+    return res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+};
+
+export const toggleCustomerCareStatus = async (req, res) => {
+  try {
+    const customer = await adminService.toggleCustomerCareActiveStatus(req.params.id, req.body?.isActive);
+    return res.status(200).json({
+      success: true,
+      message: `Customer Care account ${customer.isActive ? "activated" : "deactivated"} successfully`,
+      customer,
+    });
+  } catch (err) {
+    console.error("toggleCustomerCareStatus error:", err);
+    return res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+};
+
+// Backwards compatibility aliases
+export const getCustomers = getCustomerCareUsers;
+export const createCustomer = createCustomerCareUser;
+export const updateCustomer = updateCustomerCareUser;
+export const toggleCustomerStatus = toggleCustomerCareStatus;
+
 

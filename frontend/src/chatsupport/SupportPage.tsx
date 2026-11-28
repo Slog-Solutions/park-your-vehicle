@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSupport } from "./context/SupportContext";
 import TicketList from "./ticket/TicketList";
@@ -26,13 +26,113 @@ const BackIcon: React.FC = () => (
   </svg>
 );
 
+const ROTATING_LABELS = [
+  "Raise Ticket",
+  "Chat with Customer Care",
+  "File a Complaint",
+];
+
+const AnimatedSupportCTA: React.FC<{ onClick: () => void }> = ({ onClick }) => {
+  const [index, setIndex] = useState(0);
+  const [animState, setAnimState] = useState<"visible" | "exit" | "enter">("visible");
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      // 1. Begin exit: fade & slide slightly up
+      setAnimState("exit");
+
+      // 2. Change text after exit finishes
+      setTimeout(() => {
+        setIndex((prev) => (prev + 1) % ROTATING_LABELS.length);
+        setAnimState("enter");
+
+        // 3. Smoothly animate in from below
+        requestAnimationFrame(() => {
+          setTimeout(() => {
+            setAnimState("visible");
+          }, 20);
+        });
+      }, 200);
+    }, 2600);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  const getTextStyle = (): React.CSSProperties => {
+    if (animState === "exit") {
+      return {
+        opacity: 0,
+        transform: "translateY(-5px)",
+        transition: "opacity 190ms ease-in, transform 190ms ease-in",
+      };
+    }
+    if (animState === "enter") {
+      return {
+        opacity: 0,
+        transform: "translateY(5px)",
+        transition: "none",
+      };
+    }
+    return {
+      opacity: 1,
+      transform: "translateY(0)",
+      transition: "opacity 240ms ease-out, transform 240ms ease-out",
+    };
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`Support action: ${ROTATING_LABELS[index]}`}
+      className="relative flex items-center justify-center flex-shrink-0 cursor-pointer overflow-hidden select-none text-white font-bold transition-all duration-200 active:scale-[0.97] rounded-[10px] sm:rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-400/50 w-[158px] xs:w-[168px] sm:w-[184px] h-[38px] min-w-[158px] xs:min-w-[168px] sm:min-w-[184px] max-w-[158px] xs:max-w-[168px] sm:max-w-[184px]"
+      style={{
+        background: "linear-gradient(135deg, #EF4444 0%, #DC2626 100%)",
+        boxShadow: "0 4px 14px rgba(220, 38, 38, 0.35)",
+        border: "1px solid rgba(255, 255, 255, 0.25)",
+      }}
+    >
+      {/* Subtle top gloss highlight */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[45%] opacity-20 rounded-t-[9px]"
+        style={{
+          background: "linear-gradient(180deg, rgba(255,255,255,0.7) 0%, rgba(255,255,255,0) 100%)",
+        }}
+      />
+
+      {/* Rotating text with fixed dimensions to prevent layout shifts */}
+      <span
+        style={getTextStyle()}
+        className="block px-2 text-center text-[10px] xs:text-[11px] sm:text-[12px] font-bold tracking-tight whitespace-nowrap truncate w-full pointer-events-none"
+      >
+        {ROTATING_LABELS[index]}
+      </span>
+    </button>
+  );
+};
+
 const SupportPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { role } = useRole();
   const { activeTicket, openTicket, closeTicket } = useSupport();
   const [view, setView] = useState<ViewType>("list");
+
+  useEffect(() => {
+    const isSuperOrAdmin = Boolean((user as any)?.isSuperAdmin || (user as any)?.isAdmin);
+    const hasAgentRole = Boolean(
+      role === "customer_care" ||
+      role === "customercare" ||
+      (user as any)?.role === "customer_care" ||
+      (user as any)?.role === "customercare" ||
+      (!isSuperOrAdmin && (role === "customer" || (user as any)?.role === "customer"))
+    );
+    if (hasAgentRole && !isSuperOrAdmin) {
+      navigate("/ccdashboard", { replace: true });
+    }
+  }, [role, user, navigate]);
 
   const handleOpenTicket = (ticket: Ticket): void => {
     openTicket(ticket);
@@ -85,52 +185,67 @@ const SupportPage: React.FC = () => {
           style={{ bottom: -15, left: 60, width: 80, height: 80, backgroundColor: "rgba(255,255,255,0.04)" }}
         />
 
-        <div className="relative flex items-center gap-3.5 px-5 pt-14 pb-[22px]">
-          <button
-            onClick={handleBack}
-            className="flex-shrink-0 flex items-center justify-center rounded-[10px]"
-            style={{
-              width: 38,
-              height: 38,
-              backgroundColor: "rgba(255,255,255,0.15)",
-              border: "1px solid rgba(255,255,255,0.25)",
-            }}
-          >
-            <BackIcon />
-          </button>
-
-          <div className="flex-1 min-w-0">
-            <h1
-              className="text-white font-black text-[22px] leading-tight truncate"
-              style={{ letterSpacing: -0.4 }}
-            >
-              {getTitle()}
-            </h1>
-            {view === "chat" && activeTicket && (
-              <p className="text-[12px] font-medium mt-0.5" style={{ color: "rgba(255,255,255,0.60)" }}>
-                Ticket #{activeTicket._id?.slice(-6).toUpperCase()} ·{" "}
-                <span className="capitalize">{activeTicket.status}</span>
-              </p>
-            )}
-            {view === "list" && (
-              <p className="text-[12px] font-medium mt-0.5" style={{ color: "rgba(255,255,255,0.60)" }}>
-                {t("support.chatWithAiOrAgent", "Chat with AI or a live agent")}
-              </p>
-            )}
-          </div>
-
-          {/* + New button — always visible for authenticated users on list or ticket-list view */}
-          {(view === "list" || view === "ticket-list") && isAuthenticated && (
+        <div className="relative flex items-center justify-between gap-2 sm:gap-3.5 px-3.5 sm:px-5 pt-12 sm:pt-14 pb-4 sm:pb-[22px]">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-shrink">
             <button
-              onClick={() => setView("create")}
-              className="flex-shrink-0 rounded-[10px] px-3 py-2 text-[12px] font-bold text-white transition"
+              onClick={handleBack}
+              aria-label="Go back"
+              className="flex-shrink-0 flex items-center justify-center rounded-[10px] text-white hover:bg-white/20 transition active:scale-95"
               style={{
+                width: 38,
+                height: 38,
                 backgroundColor: "rgba(255,255,255,0.15)",
                 border: "1px solid rgba(255,255,255,0.25)",
               }}
             >
-              {t("support.newTicket", "+ New")}
+              <BackIcon />
             </button>
+
+            <div className="min-w-0">
+              <h1
+                className="text-white font-black text-[17px] sm:text-[22px] leading-tight truncate"
+                style={{ letterSpacing: -0.4 }}
+              >
+                {getTitle()}
+              </h1>
+              {view === "chat" && activeTicket && (
+                <p className="text-[11px] sm:text-[12px] font-medium mt-0.5 truncate" style={{ color: "rgba(255,255,255,0.60)" }}>
+                  Ticket #{activeTicket._id?.slice(-6).toUpperCase()} ·{" "}
+                  <span className="capitalize">{activeTicket.status}</span>
+                </p>
+              )}
+              {view === "list" && (
+                <p className="text-[11px] sm:text-[12px] font-medium mt-0.5 truncate hidden xs:block sm:block" style={{ color: "rgba(255,255,255,0.60)" }}>
+                  {t("support.chatWithAiOrAgent", "Chat with AI or a live agent")}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Top-Right Action Row: Start AI Chat | Animated Support CTA */}
+          {(view === "list" || view === "ticket-list") && isAuthenticated && (
+            <div className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
+              {/* Secondary button: Start AI Chat */}
+              <button
+                type="button"
+                onClick={() => setView("ai-chat")}
+                aria-label="Start AI Chat"
+                className="h-[38px] px-2.5 sm:px-3.5 rounded-[10px] sm:rounded-xl font-bold text-[11px] sm:text-[12px] text-white flex items-center justify-center gap-1.5 transition-all duration-200 active:scale-[0.97] hover:bg-white/20 hover:border-white/35 focus:outline-none focus:ring-2 focus:ring-white/30 flex-shrink-0 cursor-pointer shadow-sm"
+                style={{
+                  backgroundColor: "rgba(255, 255, 255, 0.12)",
+                  border: "1px solid rgba(255, 255, 255, 0.22)",
+                  backdropFilter: "blur(8px)",
+                }}
+              >
+                <span className="text-[12px] sm:text-[13px] leading-none" role="img" aria-label="AI">
+                  🤖
+                </span>
+                <span className="whitespace-nowrap">Start AI Chat</span>
+              </button>
+
+              {/* Primary button: Animated Rotating CTA */}
+              <AnimatedSupportCTA onClick={() => setView("create")} />
+            </div>
           )}
         </div>
       </div>
@@ -181,7 +296,7 @@ const SupportPage: React.FC = () => {
               />
             )}
             {view === "chat" && activeTicket && <ChatWindow ticket={activeTicket} />}
-            {view === "ai-chat" && <AiChatWindow />}
+            {view === "ai-chat" && <AiChatWindow onOpenTicket={handleOpenTicket} />}
           </div>
         )}
       </div>

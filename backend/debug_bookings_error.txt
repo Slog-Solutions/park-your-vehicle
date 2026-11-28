@@ -1,1 +1,0 @@
-Error: querySrv ENOTFOUND _mongodb._tcp.cluster0.a8fky.mongodb.net

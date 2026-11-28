@@ -3,13 +3,14 @@ import dotenv from "dotenv";
 import User from "../models/User.js";
 import ParkingSpace from "../models/ParkingSpace.js";
 import { faker } from "@faker-js/faker";
+import { logger } from '../utils/logger.js';
 
 dotenv.config();
 
 const runSingleSeeder = async () => {
   try {
     await mongoose.connect(process.env.MONGODB_URI || process.env.MONGO_URI);
-    console.log("Connected to MongoDB");
+    logger.info("Connected to MongoDB");
 
     // Create a dummy seller
     const seller = new User({
@@ -20,7 +21,7 @@ const runSingleSeeder = async () => {
       phone: "99" + faker.string.numeric(8)
     });
     await seller.save();
-    console.log("✅ Seeded 1 test seller.");
+    logger.info("✅ Seeded 1 test seller.");
 
     // Create a dummy parking space at 28.7041, 77.1025
     const space = new ParkingSpace({
@@ -57,11 +58,11 @@ const runSingleSeeder = async () => {
       parkingType: "private",
     });
     await space.save();
-    console.log(`✅ Seeded 1 test parking space: ${space._id}`);
+    logger.info(`✅ Seeded 1 test parking space: ${space._id}`);
 
     process.exit(0);
   } catch (err) {
-    console.error("Error seeding single space:", err);
+    logger.error("Error seeding single space:", err);
     process.exit(1);
   }
 };

@@ -1,5 +1,6 @@
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
+import { logger } from '../utils/logger.js';
 
 const RAZORPAY_KEY_ID =
   process.env.RAZORPAY_KEY_ID;
@@ -94,7 +95,7 @@ export async function generateKwikBbpsQr(
       },
     };
   } catch (error) {
-    console.error(
+    logger.error(
       '[generateKwikBbpsQr] error',
       error
     );

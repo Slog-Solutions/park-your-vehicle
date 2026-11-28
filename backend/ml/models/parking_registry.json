@@ -1,0 +1,587 @@
+[
+  {
+    "parking_id": "PYV-42NY7J",
+    "mongo_id": "6a884bcdb7e2c97eae470a43",
+    "parking_name": "S1 Atul",
+    "aliases": [
+      "pyv-42ny7j",
+      "s1 atul"
+    ],
+    "data_rows": 37,
+    "trained_at": "2026-11-27T12:33:02.863520+00:00"
+  },
+  {
+    "parking_id": "PYV-42X8S2",
+    "mongo_id": "6a1d247f15cc07093c3cec2b",
+    "parking_name": "(Test) Maha laxmi parking",
+    "aliases": [
+      "pyv-42x8s2",
+      "(test) maha laxmi parking"
+    ],
+    "data_rows": 47,
+    "trained_at": "2026-11-27T12:33:03.503979+00:00"
+  },
+  {
+    "parking_id": "PYV-4NKG3A",
+    "mongo_id": "6a59d85eadf01b71d3c64c95",
+    "parking_name": "Rishikesh T4",
+    "aliases": [
+      "pyv-4nkg3a",
+      "rishikesh t4"
+    ],
+    "data_rows": 1,
+    "trained_at": "2026-11-27T12:33:03.920531+00:00"
+  },
+  {
+    "parking_id": "PYV-56B8QD",
+    "mongo_id": "6a8ecea9be85a0cab6335553",
+    "parking_name": "S2-Sumit",
+    "aliases": [
+      "pyv-56b8qd",
+      "s2-sumit"
+    ],
+    "data_rows": 19,
+    "trained_at": "2026-11-27T12:33:04.046982+00:00"
+  },
+  {
+    "parking_id": "PYV-5QT69P",
+    "mongo_id": "6a6711c21743800dfdfe97e3",
+    "parking_name": "Fastag parking",
+    "aliases": [
+      "pyv-5qt69p",
+      "fastag parking"
+    ],
+    "data_rows": 18,
+    "trained_at": "2026-11-27T12:33:04.128259+00:00"
+  },
+  {
+    "parking_id": "PYV-73XB22",
+    "mongo_id": "6a884eb9b7e2c97eae470b21",
+    "parking_name": "S4 Krishn",
+    "aliases": [
+      "pyv-73xb22",
+      "s4 krishn"
+    ],
+    "data_rows": 14,
+    "trained_at": "2026-11-27T12:33:04.195215+00:00"
+  },
+  {
+    "parking_id": "PYV-7VXA75",
+    "mongo_id": "6a68ebb222f9d78832deea8a",
+    "parking_name": "Mussoorie T2",
+    "aliases": [
+      "pyv-7vxa75",
+      "mussoorie t2"
+    ],
+    "data_rows": 5,
+    "trained_at": "2026-11-27T12:33:04.307862+00:00"
+  },
+  {
+    "parking_id": "PYV-82XZT3",
+    "mongo_id": "6a3e59370f57cd47bc50669e",
+    "parking_name": "Parking Type Test",
+    "aliases": [
+      "pyv-82xzt3",
+      "parking type test"
+    ],
+    "data_rows": 21,
+    "trained_at": "2026-11-27T12:33:04.664800+00:00"
+  },
+  {
+    "parking_id": "PYV-873U5Y",
+    "mongo_id": "6a5dbf15adf01b71d3c8f6cb",
+    "parking_name": "dehradun t 1",
+    "aliases": [
+      "pyv-873u5y",
+      "dehradun t 1"
+    ],
+    "data_rows": 11,
+    "trained_at": "2026-11-27T12:33:05.653695+00:00"
+  },
+  {
+    "parking_id": "PYV-8EX93W",
+    "mongo_id": "69df5f0e734d246dd672dcfd",
+    "parking_name": "Your Parking",
+    "aliases": [
+      "pyv-8ex93w",
+      "your parking"
+    ],
+    "data_rows": 17,
+    "trained_at": "2026-11-27T12:33:05.967556+00:00"
+  },
+  {
+    "parking_id": "PYV-9L3CLS",
+    "mongo_id": "6af313ce931f4415fdb0e503",
+    "parking_name": "Clock Tower Secure Parking",
+    "aliases": [
+      "pyv-9l3cls",
+      "clock tower secure parking"
+    ],
+    "data_rows": 1,
+    "trained_at": "2026-11-27T12:33:06.852576+00:00"
+  },
+  {
+    "parking_id": "PYV-ABPSW2",
+    "mongo_id": "6a3e2a1ca5ee1c2ebe354df9",
+    "parking_name": "Pink Parking (Test)",
+    "aliases": [
+      "pyv-abpsw2",
+      "pink parking (test)"
+    ],
+    "data_rows": 2,
+    "trained_at": "2026-11-27T12:33:06.920836+00:00"
+  },
+  {
+    "parking_id": "PYV-AH4DFC",
+    "mongo_id": "6a036216696fbc71d1c1f727",
+    "parking_name": "Graphic Era Deemed to be University",
+    "aliases": [
+      "pyv-ah4dfc",
+      "graphic era deemed to be university"
+    ],
+    "data_rows": 1,
+    "trained_at": "2026-11-27T12:33:06.988032+00:00"
+  },
+  {
+    "parking_id": "PYV-APG9YB",
+    "mongo_id": "69df7b342d001553d9bb878a",
+    "parking_name": "Shri Tepkeshver Mahadev Mandir (Tapkeshwar Parking)",
+    "aliases": [
+      "pyv-apg9yb",
+      "shri tepkeshver mahadev mandir (tapkeshwar parking)",
+      "tapkeshwar",
+      "tapkeshwar parking",
+      "tapkeshwar mandir",
+      "tepkeshver",
+      "shri tepkeshver",
+      "shri tepkeshver mahadev mandir"
+    ],
+    "data_rows": 118257,
+    "trained_at": "2026-11-27T12:33:10.205696+00:00"
+  },
+  {
+    "parking_id": "PYV-AVQMTW",
+    "mongo_id": "6a68ec8c22f9d78832deeb5d",
+    "parking_name": "Mussoorie T3",
+    "aliases": [
+      "pyv-avqmtw",
+      "mussoorie t3"
+    ],
+    "data_rows": 1,
+    "trained_at": "2026-11-27T12:33:10.374192+00:00"
+  },
+  {
+    "parking_id": "PYV-BGMSHF",
+    "mongo_id": "6a60a24482027767a03d09f9",
+    "parking_name": "TestParking",
+    "aliases": [
+      "pyv-bgmshf",
+      "testparking"
+    ],
+    "data_rows": 34,
+    "trained_at": "2026-11-27T12:33:10.870243+00:00"
+  },
+  {
+    "parking_id": "PYV-BGY375",
+    "mongo_id": "6a68ee5622f9d78832def21e",
+    "parking_name": "Mussoorie t6",
+    "aliases": [
+      "pyv-bgy375",
+      "mussoorie t6"
+    ],
+    "data_rows": 12,
+    "trained_at": "2026-11-27T12:33:11.047369+00:00"
+  },
+  {
+    "parking_id": "PYV-C4TSY2",
+    "mongo_id": "69d390403c6987b102ab9a3e",
+    "parking_name": "shankar parking (Test)",
+    "aliases": [
+      "pyv-c4tsy2",
+      "shankar parking (test)"
+    ],
+    "data_rows": 30,
+    "trained_at": "2026-11-27T12:33:11.164337+00:00"
+  },
+  {
+    "parking_id": "PYV-CENFYZ",
+    "mongo_id": "6a5dc9c2adf01b71d3c91549",
+    "parking_name": "Dehradun T11",
+    "aliases": [
+      "pyv-cenfyz",
+      "dehradun t11"
+    ],
+    "data_rows": 2,
+    "trained_at": "2026-11-27T12:33:11.235039+00:00"
+  },
+  {
+    "parking_id": "PYV-CFPE9R",
+    "mongo_id": "69d38b083c6987b102ab9826",
+    "parking_name": "Banjarawala Parking (Test)",
+    "aliases": [
+      "pyv-cfpe9r",
+      "banjarawala parking (test)"
+    ],
+    "data_rows": 14,
+    "trained_at": "2026-11-27T12:33:11.330516+00:00"
+  },
+  {
+    "parking_id": "PYV-D3NP49",
+    "mongo_id": "6a2954ba720eea2b2aca3fa5",
+    "parking_name": "Nirmal Guest House Parking",
+    "aliases": [
+      "pyv-d3np49",
+      "nirmal guest house parking"
+    ],
+    "data_rows": 1,
+    "trained_at": "2026-11-27T12:33:11.396302+00:00"
+  },
+  {
+    "parking_id": "PYV-DWP9AG",
+    "mongo_id": "6a5e17c9369c3a2fb6cb4c11",
+    "parking_name": "test 123",
+    "aliases": [
+      "pyv-dwp9ag",
+      "test 123"
+    ],
+    "data_rows": 19,
+    "trained_at": "2026-11-27T12:33:11.475763+00:00"
+  },
+  {
+    "parking_id": "PYV-EQFC3U",
+    "mongo_id": "6a59dd77adf01b71d3c6581b",
+    "parking_name": "Nainital T9",
+    "aliases": [
+      "pyv-eqfc3u",
+      "nainital t9"
+    ],
+    "data_rows": 1,
+    "trained_at": "2026-11-27T12:33:11.541967+00:00"
+  },
+  {
+    "parking_id": "PYV-G9HVFB",
+    "mongo_id": "69dce83928314e46b960593f",
+    "parking_name": "Easy Parking",
+    "aliases": [
+      "pyv-g9hvfb",
+      "easy parking"
+    ],
+    "data_rows": 13,
+    "trained_at": "2026-11-27T12:33:11.611251+00:00"
+  },
+  {
+    "parking_id": "PYV-H5K3VQ",
+    "mongo_id": "69d38c503c6987b102ab9843",
+    "parking_name": "(Test) Clement Town Parking",
+    "aliases": [
+      "pyv-h5k3vq",
+      "(test) clement town parking"
+    ],
+    "data_rows": 4,
+    "trained_at": "2026-11-27T12:33:11.678564+00:00"
+  },
+  {
+    "parking_id": "PYV-HEXVCE",
+    "mongo_id": "6a5dc008adf01b71d3c8f778",
+    "parking_name": "dehradun t 4",
+    "aliases": [
+      "pyv-hexvce",
+      "dehradun t 4"
+    ],
+    "data_rows": 1,
+    "trained_at": "2026-11-27T12:33:11.745992+00:00"
+  },
+  {
+    "parking_id": "PYV-HJHZPU",
+    "mongo_id": "6a8ed2abbe85a0cab6337244",
+    "parking_name": "S1-Atul",
+    "aliases": [
+      "pyv-hjhzpu",
+      "s1-atul"
+    ],
+    "data_rows": 12,
+    "trained_at": "2026-11-27T12:33:11.872568+00:00"
+  },
+  {
+    "parking_id": "PYV-HRJ3UY",
+    "mongo_id": "6a5e036badf01b71d3c99205",
+    "parking_name": "Slog Parking",
+    "aliases": [
+      "pyv-hrj3uy",
+      "slog parking"
+    ],
+    "data_rows": 4,
+    "trained_at": "2026-11-27T12:33:11.955122+00:00"
+  },
+  {
+    "parking_id": "PYV-HTLY88",
+    "mongo_id": "6a5dc07cadf01b71d3c8f7f8",
+    "parking_name": "dehradun t 5",
+    "aliases": [
+      "pyv-htly88",
+      "dehradun t 5"
+    ],
+    "data_rows": 2,
+    "trained_at": "2026-11-27T12:33:12.508078+00:00"
+  },
+  {
+    "parking_id": "PYV-J4CLNR",
+    "mongo_id": "6ac878d5647b9ff0e6022e7c",
+    "parking_name": "Aakash Parking",
+    "aliases": [
+      "pyv-j4clnr",
+      "aakash parking",
+      "aakash",
+      "akash",
+      "akash parking"
+    ],
+    "data_rows": 19357,
+    "trained_at": "2026-11-27T12:33:13.571354+00:00"
+  },
+  {
+    "parking_id": "PYV-LWNKZK",
+    "mongo_id": "6a0bf1c379ca4be9e126ba74",
+    "parking_name": "Walia Paid Parking",
+    "aliases": [
+      "pyv-lwnkzk",
+      "walia paid parking",
+      "walia",
+      "walia parking",
+      "walia paid"
+    ],
+    "data_rows": 9544,
+    "trained_at": "2026-11-27T12:33:14.890868+00:00"
+  },
+  {
+    "parking_id": "PYV-MP9UB7",
+    "mongo_id": "69fd80fe107b45e0a09f4a11",
+    "parking_name": "parade ground parking",
+    "aliases": [
+      "pyv-mp9ub7",
+      "parade ground parking"
+    ],
+    "data_rows": 2,
+    "trained_at": "2026-11-27T12:33:15.161634+00:00"
+  },
+  {
+    "parking_id": "PYV-MR8F73",
+    "mongo_id": "6af2ccaf06936d2b708d348c",
+    "parking_name": "Grand Central Parking Dehradun",
+    "aliases": [
+      "pyv-mr8f73",
+      "grand central parking dehradun"
+    ],
+    "data_rows": 2,
+    "trained_at": "2026-11-27T12:33:15.250568+00:00"
+  },
+  {
+    "parking_id": "PYV-N6WTST",
+    "mongo_id": "69d38e443c6987b102ab9882",
+    "parking_name": "Pundir parking",
+    "aliases": [
+      "pyv-n6wtst",
+      "pundir parking"
+    ],
+    "data_rows": 3,
+    "trained_at": "2026-11-27T12:33:15.365201+00:00"
+  },
+  {
+    "parking_id": "PYV-Q3MQG2",
+    "mongo_id": "69d391e53c6987b102ab9b10",
+    "parking_name": "(Test) maha Lakshmi parking",
+    "aliases": [
+      "pyv-q3mqg2",
+      "(test) maha lakshmi parking"
+    ],
+    "data_rows": 55,
+    "trained_at": "2026-11-27T12:33:15.771904+00:00"
+  },
+  {
+    "parking_id": "PYV-Q8ABVZ",
+    "mongo_id": "6a68eb5022f9d78832deea3e",
+    "parking_name": "Mussoorie t1",
+    "aliases": [
+      "pyv-q8abvz",
+      "mussoorie t1"
+    ],
+    "data_rows": 1,
+    "trained_at": "2026-11-27T12:33:15.922661+00:00"
+  },
+  {
+    "parking_id": "PYV-QVP88C",
+    "mongo_id": "6afd7317abf29292f004e6dc",
+    "parking_name": "Kamya Parking",
+    "aliases": [
+      "pyv-qvp88c",
+      "kamya parking"
+    ],
+    "data_rows": 6,
+    "trained_at": "2026-11-27T12:33:16.029259+00:00"
+  },
+  {
+    "parking_id": "PYV-RUXPYE",
+    "mongo_id": "69d38efc3c6987b102ab9909",
+    "parking_name": "EC Road (Test)",
+    "aliases": [
+      "pyv-ruxpye",
+      "ec road (test)"
+    ],
+    "data_rows": 2,
+    "trained_at": "2026-11-27T12:33:16.161157+00:00"
+  },
+  {
+    "parking_id": "PYV-SGC5Q9",
+    "mongo_id": "6a68ed3022f9d78832def13a",
+    "parking_name": "Mussoorie T4",
+    "aliases": [
+      "pyv-sgc5q9",
+      "mussoorie t4"
+    ],
+    "data_rows": 2,
+    "trained_at": "2026-11-27T12:33:16.248945+00:00"
+  },
+  {
+    "parking_id": "PYV-SHEY6P",
+    "mongo_id": "69e216ab49be4b7ec844bc53",
+    "parking_name": "From IOS",
+    "aliases": [
+      "pyv-shey6p",
+      "from ios"
+    ],
+    "data_rows": 102,
+    "trained_at": "2026-11-27T12:33:53.758711+00:00"
+  },
+  {
+    "parking_id": "PYV-TJ94CL",
+    "mongo_id": "6a68ee0422f9d78832def1c0",
+    "parking_name": "Mussoorie T5",
+    "aliases": [
+      "pyv-tj94cl",
+      "mussoorie t5"
+    ],
+    "data_rows": 5,
+    "trained_at": "2026-11-27T12:33:54.103747+00:00"
+  },
+  {
+    "parking_id": "PYV-U4BNGK",
+    "mongo_id": "6a5dfb89adf01b71d3c980d0",
+    "parking_name": "Dehradun 25",
+    "aliases": [
+      "pyv-u4bngk",
+      "dehradun 25"
+    ],
+    "data_rows": 4,
+    "trained_at": "2026-11-27T12:33:54.322063+00:00"
+  },
+  {
+    "parking_id": "PYV-U5G4G2",
+    "mongo_id": "69d390fb3c6987b102ab9af9",
+    "parking_name": "New era parking (Test)",
+    "aliases": [
+      "pyv-u5g4g2",
+      "new era parking (test)"
+    ],
+    "data_rows": 8,
+    "trained_at": "2026-11-27T12:33:54.472992+00:00"
+  },
+  {
+    "parking_id": "PYV-UQR78U",
+    "mongo_id": "69d38e433c6987b102ab9874",
+    "parking_name": "Buddha Temple (Test)",
+    "aliases": [
+      "pyv-uqr78u",
+      "buddha temple (test)"
+    ],
+    "data_rows": 31,
+    "trained_at": "2026-11-27T12:33:54.621756+00:00"
+  },
+  {
+    "parking_id": "PYV-VFPUWR",
+    "mongo_id": "6a631f3e6021b9a77d1fac1f",
+    "parking_name": "Spacex Parking",
+    "aliases": [
+      "pyv-vfpuwr",
+      "spacex parking"
+    ],
+    "data_rows": 26,
+    "trained_at": "2026-11-27T12:33:54.914262+00:00"
+  },
+  {
+    "parking_id": "PYV-VKB7XP",
+    "mongo_id": "69d5e5013c6987b102abbb07",
+    "parking_name": "saharanpur parking (Test)",
+    "aliases": [
+      "pyv-vkb7xp",
+      "saharanpur parking (test)"
+    ],
+    "data_rows": 32,
+    "trained_at": "2026-11-27T12:33:55.110857+00:00"
+  },
+  {
+    "parking_id": "PYV-XSP8LC",
+    "mongo_id": "6a884d842e74bb98d9afe311",
+    "parking_name": "S3 Aryan",
+    "aliases": [
+      "pyv-xsp8lc",
+      "s3 aryan"
+    ],
+    "data_rows": 21,
+    "trained_at": "2026-11-27T12:33:55.520472+00:00"
+  },
+  {
+    "parking_id": "PYV-YDWLV3",
+    "mongo_id": "6a5e1370369c3a2fb6cb426f",
+    "parking_name": "Slog Parking",
+    "aliases": [
+      "pyv-ydwlv3",
+      "slog parking",
+      "slog"
+    ],
+    "data_rows": 3438,
+    "trained_at": "2026-11-27T12:33:56.231820+00:00"
+  },
+  {
+    "parking_id": "PYV-YLJ6KB",
+    "mongo_id": "6a884acc2e74bb98d9afe21a",
+    "parking_name": "S2 Sumit",
+    "aliases": [
+      "pyv-ylj6kb",
+      "s2 sumit"
+    ],
+    "data_rows": 57,
+    "trained_at": "2026-11-27T12:33:56.739396+00:00"
+  },
+  {
+    "parking_id": "PYV-Z69V46",
+    "mongo_id": "6a3f76185161970581996c32",
+    "parking_name": "bisht parking",
+    "aliases": [
+      "pyv-z69v46",
+      "bisht parking"
+    ],
+    "data_rows": 30,
+    "trained_at": "2026-11-27T12:33:56.897122+00:00"
+  },
+  {
+    "parking_id": "PYV-Z727PP",
+    "mongo_id": "6a3f751d5161970581996a4b",
+    "parking_name": "Partap parking",
+    "aliases": [
+      "pyv-z727pp",
+      "partap parking"
+    ],
+    "data_rows": 21,
+    "trained_at": "2026-11-27T12:33:57.041796+00:00"
+  },
+  {
+    "parking_id": "PYV-ZFBAKF",
+    "mongo_id": "6a8ed474be85a0cab6337d5a",
+    "parking_name": "S3-Aryan",
+    "aliases": [
+      "pyv-zfbakf",
+      "s3-aryan"
+    ],
+    "data_rows": 23,
+    "trained_at": "2026-11-27T12:33:57.126296+00:00"
+  }
+]

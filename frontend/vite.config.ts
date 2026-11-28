@@ -5,12 +5,16 @@ import { ViteImageOptimizer } from 'vite-plugin-image-optimizer';
 export default defineConfig({
   plugins: [
     react(),
-    ViteImageOptimizer({
-      jpg: { quality: 80 },
-      jpeg: { quality: 80 },
-      png: { quality: 85, compressionLevel: 8 },
-      webp: { quality: 80 },
-    }),
+    ...(process.env.SKIP_IMAGE_OPT === 'true'
+      ? []
+      : [
+          ViteImageOptimizer({
+            jpg: { quality: 80 },
+            jpeg: { quality: 80 },
+            png: { quality: 85, compressionLevel: 8 },
+            webp: { quality: 80 },
+          }),
+        ]),
   ],
   optimizeDeps: {
     exclude: ['lucide-react'],
@@ -18,7 +22,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'https://parkfinder-47kp.onrender.com',
+        target: process.env.VITE_PROXY_TARGET || process.env.VITE_BASE_URL || 'http://localhost:5000',
         changeOrigin: true,
       },
     },

@@ -21,3 +21,9 @@ Thumbs.db
 
 # Docs
 *.md
+
+# Tests, coverage & Playwright artifacts
+coverage/
+e2e/
+test-results/
+playwright-report/

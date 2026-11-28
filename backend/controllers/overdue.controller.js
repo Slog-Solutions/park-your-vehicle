@@ -16,6 +16,7 @@ import { calculateFee } from '../routes/payment.routes.js';
 import { getAvailability } from '../services/availabilityService.js';
 import { sendNotificationToUser } from '../helpers/notification.helper.js';
 import { deleteBookingChatForBooking } from '../services/bookingChat.service.js';
+import { logger } from '../utils/logger.js';
 
 async function estimateLateFee(booking) {
   const state = booking?.parkingSpace?.address?.state;
@@ -64,7 +65,7 @@ export const getOverdueBookings = async (req, res) => {
 
     return res.status(200).json({ bookings });
   } catch (error) {
-    console.error('[getOverdueBookings] error', error);
+    logger.error('[getOverdueBookings] error', error);
     return res.status(500).json({ message: 'Failed to load overdue bookings', error: error.message });
   }
 };
@@ -114,7 +115,7 @@ export const forceCheckoutBooking = async (req, res) => {
         source: 'api',
       });
     } catch (auditErr) {
-      console.warn('[forceCheckoutBooking] AuditLog failed', auditErr);
+      logger.warn('[forceCheckoutBooking] AuditLog failed', auditErr);
     }
 
     await sendNotificationToUser(
@@ -126,7 +127,7 @@ export const forceCheckoutBooking = async (req, res) => {
     try {
       await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
     } catch (chatErr) {
-      console.warn('[forceCheckoutBooking] chat cleanup failed', chatErr);
+      logger.warn('[forceCheckoutBooking] chat cleanup failed', chatErr);
     }
 
     const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
@@ -143,13 +144,13 @@ export const forceCheckoutBooking = async (req, res) => {
           availableSpots: avail ? avail.available : undefined,
         });
       } catch (availErr) {
-        console.warn('[forceCheckoutBooking] availability emit failed', availErr);
+        logger.warn('[forceCheckoutBooking] availability emit failed', availErr);
       }
     }
 
     return res.status(200).json({ message: 'Booking checked out', booking: populated });
   } catch (error) {
-    console.error('[forceCheckoutBooking] error', error);
+    logger.error('[forceCheckoutBooking] error', error);
     return res.status(500).json({ message: 'Failed to force checkout', error: error.message });
   }
 };

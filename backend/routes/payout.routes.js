@@ -1,10 +1,11 @@
 import express from 'express';
-import { protect, superAdminOnly } from '../middlewares/auth.js';
+import { protect, superAdminOnly, blockCustomerCare } from '../middlewares/auth.js';
 import {
   getVendorsSummaryReport,
   getVendorParkingSpacesSummaryReport,
   getTransactionDetailsReport,
   exportTransactionReportExcel,
+  exportVendorsBankReportCSV,
 } from '../controllers/payout.controller.js';
 import {
   previewSettlement,
@@ -24,6 +25,7 @@ import {
 } from '../controllers/payoutSettlement.controller.js';
 
 const router = express.Router();
+router.use(blockCustomerCare);
 
 // ===== Seller & Vendor Reports (Superadmin) =====
 // Level 1: Paginated vendor/seller summary list
@@ -40,6 +42,9 @@ router.get('/super-admin/reports/analytics', protect, superAdminOnly, getSuperAd
 
 // Excel export: same filters as transactions endpoint
 router.get('/super-admin/reports/transactions/export', protect, superAdminOnly, exportTransactionReportExcel);
+
+// Bank CSV export: vendor bank details and payout amount
+router.get('/super-admin/reports/vendors/export-bank-csv', protect, superAdminOnly, exportVendorsBankReportCSV);
 
 // ===== Payout Settlement (Superadmin) =====
 // Booking-level settlement. Payable amount is always read from
