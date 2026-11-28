@@ -335,25 +335,25 @@ describe('Utils Test Suite', () => {
 
   describe('logger', () => {
     it('should log info, warn, error without throwing', () => {
-      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const infoSpy = vi.spyOn(logger.pino, 'info').mockImplementation(() => {});
+      const warnSpy = vi.spyOn(logger.pino, 'warn').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(logger.pino, 'error').mockImplementation(() => {});
 
       logger.info('Info test', { detail: 1 });
       logger.warn('Warn test');
       logger.error('Error test', 'string meta');
 
-      expect(logSpy).toHaveBeenCalled();
+      expect(infoSpy).toHaveBeenCalled();
       expect(warnSpy).toHaveBeenCalled();
       expect(errorSpy).toHaveBeenCalled();
 
-      logSpy.mockRestore();
+      infoSpy.mockRestore();
       warnSpy.mockRestore();
       errorSpy.mockRestore();
     });
 
     it('should log debug messages when in development mode', () => {
-      const debugSpy = vi.spyOn(console, 'debug').mockImplementation(() => {});
+      const debugSpy = vi.spyOn(logger.pino, 'debug').mockImplementation(() => {});
       const origEnv = process.env.NODE_ENV;
 
       process.env.NODE_ENV = 'development';

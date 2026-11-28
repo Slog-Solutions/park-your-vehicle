@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import { z } from 'zod';
 
 export const validate = (schemas = {}) => (req, res, next) => {
@@ -52,7 +53,7 @@ export const validate = (schemas = {}) => (req, res, next) => {
       userId: req.user?._id || 'Unauthenticated',
       timestamp: new Date().toISOString()
     };
-    console.warn(`[VALIDATION_FAILURE] Validation failed for route ${logMetadata.method} ${logMetadata.route}:`, JSON.stringify(logMetadata), JSON.stringify(errors));
+    logger.warn(`[VALIDATION_FAILURE] Validation failed for route ${logMetadata.method} ${logMetadata.route}:`, JSON.stringify(logMetadata), JSON.stringify(errors));
 
     return res.status(400).json({
       success: false,

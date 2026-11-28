@@ -53,7 +53,7 @@
 import express from 'express';
 import { body } from 'express-validator';
  // use your auth middleware
-import { acceptTerms, appleLogin, deleteAccount, getMyOnboarding, onBoarding, requestOnboardingUpdate, sendPhoneOtpLogin, updateProfile, verifyPhoneOtpLogin } from '../controllers/auth.controller.js';
+import { acceptTerms, appleLogin, deleteAccount, getMyOnboarding, onBoarding, requestOnboardingUpdate, sendPhoneOtpLogin, updateProfile, updatePhoneNumber, verifyPhoneOtpLogin } from '../controllers/auth.controller.js';
 import { sendPhoneOtp, verifyPhoneOtp } from '../controllers/auth.controller.js';
 import {
   register,
@@ -76,6 +76,7 @@ import { protect } from '../middlewares/auth.js';
 import { upload } from '../middlewares/upload.js';
 import { saveDeviceToken } from '../services/NotificationService.js';
 import OneSignalService from '../services/OneSignalService.js';
+import { logger } from '../utils/logger.js';
 
 const router = express.Router();
 
@@ -113,12 +114,15 @@ router.get('/verify-email/:token', verifyEmail);
 router.post('/resend-verification', resendVerification);
 router.patch('/online', protect, setOnlineStatus);
 router.patch('/me', protect, updateProfile);
-router.patch('/me', protect, updateProfile);
+router.patch('/phone', protect, updatePhoneNumber);
+router.put('/phone', protect, updatePhoneNumber);
 router.post('/send-phone-otp',protect,  sendPhoneOtp);
 router.post('/verify-phone-otp', protect, verifyPhoneOtp);
-//for otp verification while direct booking
-router.post('/send-otp-login',sendPhoneOtpLogin)
-router.post('/verify-phone-otp-login', verifyPhoneOtpLogin)
+// Phone OTP login routes (supports multiple common aliases)
+router.post('/send-otp-login', sendPhoneOtpLogin);
+router.post('/send-phone-otp-login', sendPhoneOtpLogin);
+router.post('/verify-phone-otp-login', verifyPhoneOtpLogin);
+router.post('/verify-otp-login', verifyPhoneOtpLogin);
 
 router.post("/onboarding",protect,upload.fields([{ name: "aadharFront", maxCount: 1 },{ name: "aadharBack", maxCount: 1 },{ name: "picture", maxCount: 1 }]),onBoarding);
 router.get('/get-onboarding',protect,getMyOnboarding)
@@ -148,7 +152,7 @@ router.get("/test-onesignal", async (req, res) => {
     });
 
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     return res.status(500).json({ error: err.message });
   }
 });

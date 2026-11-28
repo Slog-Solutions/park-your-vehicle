@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo } from 'react';
 import { io } from 'socket.io-client';
+import { refreshAccessToken } from '../utils/authRefresh';
 
 const SocketContext = createContext<any>(null);
 export const useSocket = () => useContext(SocketContext);
@@ -24,7 +25,10 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   }, [SOCKET_URL]);
 
   useEffect(() => {
-    socket.on('connect', () => {
+    let refreshAttempted = false;
+
+    const handleConnect = () => {
+      refreshAttempted = false;
       console.log('[socket] connected', socket.id);
 
       // join user room
@@ -32,25 +36,45 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       if (userId) {
         socket.emit("join-room", userId);
       }
-    });
+    };
 
-    socket.on('connect_error', (err: any) =>
-      console.error('[socket] connect error', err)
-    );
+    const handleConnectError = async (err: any) => {
+      console.error('[socket] connect error', err);
+      const msg = String(err?.message || '');
+      if (
+        !refreshAttempted &&
+        localStorage.getItem('token') &&
+        /jwt|token|auth|unauthorized|expired/i.test(msg)
+      ) {
+        refreshAttempted = true;
+        try {
+          await refreshAccessToken();
+          socket.connect();
+        } catch {
+          // refreshAccessToken handles clearing expired session
+        }
+      }
+    };
 
-    socket.on('disconnect', (reason: any) =>
-      console.warn('[socket] disconnected', reason)
-    );
+    const handleDisconnect = (reason: any) =>
+      console.warn('[socket] disconnected', reason);
+
+    const handleBookingUpdated = (data: any) => {
+      console.log("booking-updated", data);
+    };
+
+    socket.on('connect', handleConnect);
+    socket.on('connect_error', handleConnectError);
+    socket.on('disconnect', handleDisconnect);
 
     // GLOBAL LISTENER
-    socket.on("booking-updated", (data: any) => {
-      console.log("booking-updated", data);
-    });
+    socket.on("booking-updated", handleBookingUpdated);
 
     return () => {
-      socket.off("connect");
-      socket.off("disconnect");
-      socket.off("booking-updated");
+      socket.off("connect", handleConnect);
+      socket.off("connect_error", handleConnectError);
+      socket.off("disconnect", handleDisconnect);
+      socket.off("booking-updated", handleBookingUpdated);
     };
   }, [socket]);
 

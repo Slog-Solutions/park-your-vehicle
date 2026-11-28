@@ -1,4 +1,4 @@
-// import React, { useState, useEffect } from 'react';
+// import React, { useState, useEffect, useMemo } from 'react';
 // import axios from 'axios';
 // import {
 //   Clock,
@@ -689,7 +689,8 @@
 //   );
 // }
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import {
   Clock,
@@ -712,7 +713,15 @@ import {
   Smartphone,
   Layers,
   Compass,
+  Download,
+  ChevronDown,
+  ChevronRight,
+  History,
+  Bike,
+  Truck,
 } from 'lucide-react';
+import { toast } from 'react-toastify';
+import api from '../../utils/api';
 import { Booking, Provider, ProviderStats, MonthlyEarning, PerSpaceStats, SpaceOption } from '../../types';
 import {
   BarChart,
@@ -785,7 +794,7 @@ const BarTip = ({ active, payload, label }: any) =>
   active && payload?.length ? (
     <div className="bg-gray-900 text-white text-xs px-3 py-2 rounded-lg shadow-xl border border-gray-700">
       <p className="font-semibold mb-1">{label}</p>
-      <p className="text-emerald-400">Earnings: <span className="font-bold">${Number(payload[0].value).toFixed(2)}</span></p>
+      <p className="text-emerald-400">Earnings: <span className="font-bold">₹{Number(payload[0].value).toFixed(2)}</span></p>
     </div>
   ) : null;
 
@@ -820,21 +829,21 @@ interface StatCardProps {
 }
 
 const StatCard: React.FC<StatCardProps> = ({ title, value, icon, accent, iconColor, subtext, badge }) => (
-  <div className="relative bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 flex flex-col gap-3 hover:shadow-md transition-shadow duration-200">
+  <div className="relative bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-3.5 flex flex-col justify-between hover:shadow-md transition-shadow duration-200">
     <div className="flex items-start justify-between">
-      <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${accent}`}>
+      <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${accent}`}>
         <span className={iconColor}>{icon}</span>
       </div>
       {badge && (
-        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${badge.positive ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400' : 'bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400'}`}>
+        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${badge.positive ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400' : 'bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400'}`}>
           {badge.label}
         </span>
       )}
     </div>
-    <div>
-      <p className="text-xs font-medium text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-1">{title}</p>
-      <p className="text-2xl font-bold text-gray-900 dark:text-white leading-none">{value}</p>
-      {subtext && <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{subtext}</p>}
+    <div className="mt-1.5">
+      <p className="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-0.5">{title}</p>
+      <p className="text-lg xl:text-xl font-bold text-gray-900 dark:text-white leading-tight truncate">{value}</p>
+      {subtext && <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-0.5 truncate">{subtext}</p>}
     </div>
   </div>
 );
@@ -906,19 +915,23 @@ const SectionHeader: React.FC<{ title: string; sub?: string; right?: React.React
 interface DashboardProps {
   provider: Provider;
   bookings?: Booking[];
+  onNavigate?: (page: string) => void;
 }
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 
-export function Dashboard({ provider }: DashboardProps) {
+export function Dashboard({ provider, bookings = [], onNavigate }: DashboardProps) {
+  const navigate = useNavigate();
   const [stats, setStats] = useState<ProviderStats | null>(null);
   const [spaceOptions, setSpaceOptions] = useState<SpaceOption[]>([]);
   const [selectedSpace, setSelectedSpace] = useState<PerSpaceStats | null>(null);
+  const [payoutBalance, setPayoutBalance] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [spaceLoading, setSpaceLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedSpaceId, setSelectedSpaceId] = useState<string>('all');
   const [timeframe, setTimeframe] = useState<'today' | '7d' | '30d' | 'all'>('30d');
+  const [earningsPeriod, setEarningsPeriod] = useState<'today' | 'weekly' | 'monthly'>('monthly');
 
   const API_BASE_URL = import.meta.env.VITE_BASE_URL as string;
 
@@ -928,11 +941,17 @@ export function Dashboard({ provider }: DashboardProps) {
       const params = new URLSearchParams({ timeframe: tf });
       if (spId !== 'all') params.set('spaceId', spId);
 
-      const res = await axios.get(`${API_BASE_URL}/api/dashboard/provider-stats?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const [res, payoutRes] = await Promise.all([
+        axios.get(`${API_BASE_URL}/api/dashboard/provider-stats?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        api.get('/payouts/seller/balance').catch(() => ({ data: null })),
+      ]);
       setStats(res.data);
       setSpaceOptions(res.data.spaces ?? []);
+      if (payoutRes?.data) {
+        setPayoutBalance(payoutRes.data);
+      }
 
       if (spId !== 'all') {
         const spaceRes = await axios.get(`${API_BASE_URL}/api/dashboard/provider-stats/${spId}?${params.toString()}`, {
@@ -951,12 +970,26 @@ export function Dashboard({ provider }: DashboardProps) {
     }
   };
 
+  const handleOpenPayout = () => {
+    if (onNavigate) {
+      onNavigate('pay-out');
+    }
+    navigate('/dashboard?page=pay-out', { state: { page: 'pay-out' }, replace: true });
+  };
+
   useEffect(() => {
     fetchDashboardData('30d', 'all');
   }, [API_BASE_URL]);
 
   const handleTimeframeChange = (tf: 'today' | '7d' | '30d' | 'all') => {
     setTimeframe(tf);
+    if (tf === 'today') {
+      setEarningsPeriod('today');
+    } else if (tf === '7d') {
+      setEarningsPeriod('weekly');
+    } else {
+      setEarningsPeriod('monthly');
+    }
     fetchDashboardData(tf, selectedSpaceId);
   };
 
@@ -964,6 +997,284 @@ export function Dashboard({ provider }: DashboardProps) {
     setSelectedSpaceId(spaceId);
     setSpaceLoading(true);
     await fetchDashboardData(timeframe, spaceId);
+  };
+
+  const monthlyChart = useMemo(() => {
+    const raw = selectedSpace?.monthlyEarnings ?? stats?.monthlyEarnings ?? [];
+    return formatMonthlyEarnings(raw);
+  }, [selectedSpace, stats]);
+
+  const weeklyChart = useMemo(() => {
+    const raw = selectedSpace?.weeklyEarnings ?? stats?.weeklyEarnings;
+    if (raw && raw.length > 0) {
+      return raw.map((item: any) => ({
+        name: item.name,
+        Earnings: toNumberSafe(item.total, 0),
+      }));
+    }
+    const today = new Date();
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return Array.from({ length: 7 }).map((_, idx) => {
+      const d = new Date(today);
+      d.setDate(today.getDate() - (6 - idx));
+      const entry = stats?.bookingsLast7Days?.find(
+        (i) => i.year === d.getFullYear() && i.month === d.getMonth() + 1 && i.day === d.getDate()
+      );
+      return {
+        name: `${d.getDate()} ${monthNames[d.getMonth()]}`,
+        Earnings: toNumberSafe((entry as any)?.revenue, 0),
+      };
+    });
+  }, [selectedSpace, stats]);
+
+  const todayChart = useMemo(() => {
+    const raw = selectedSpace?.todayEarnings ?? stats?.todayEarnings;
+    if (raw && raw.length > 0) {
+      return raw.map((item: any) => ({
+        name: item.name,
+        Earnings: toNumberSafe(item.total, 0),
+      }));
+    }
+    const traffic = (selectedSpace?.deepAnalytics || stats?.deepAnalytics)?.hourlyTraffic || [];
+    return Array.from({ length: 24 }).map((_, h) => {
+      const point = traffic.find((t: any) => t.hour === h);
+      return {
+        name: `${String(h).padStart(2, '0')}:00`,
+        Earnings: toNumberSafe(point?.revenue, 0),
+      };
+    });
+  }, [selectedSpace, stats]);
+
+  const activeEarningsData = useMemo(() => {
+    if (earningsPeriod === 'today') return todayChart;
+    if (earningsPeriod === 'weekly') return weeklyChart;
+    return monthlyChart;
+  }, [earningsPeriod, todayChart, weeklyChart, monthlyChart]);
+
+  const earningsTitle = earningsPeriod === 'today'
+    ? "Today's Earnings"
+    : earningsPeriod === 'weekly'
+    ? 'Weekly Earnings'
+    : 'Monthly Earnings';
+
+  const earningsSub = earningsPeriod === 'today'
+    ? 'Hourly revenue performance for today'
+    : earningsPeriod === 'weekly'
+    ? 'Daily revenue performance (past 7 days)'
+    : 'Revenue performance over time';
+
+  const handleExportCSV = async () => {
+    const headers = [
+      'Date & Time',
+      'Booking ID',
+      'Customer Name',
+      'Vehicle No.',
+      'Parking Name',
+      'Item / Description',
+      'Status',
+      'Payment Status',
+      'Payment Method',
+      'Parking Revenue ₹',
+      'Commission ₹',
+      'Vendor Earning ₹',
+    ];
+
+    const rows: string[][] = [];
+
+    // Helper to format vehicle category / description
+    const formatItemDescription = (b: any) => {
+      const rawType = String(b?.vehicleType || '').toLowerCase();
+      let formattedType = '2-Wheeler';
+      if (rawType.includes('four') || rawType.includes('4') || rawType === 'car' || rawType === 'suv' || rawType === 'sedan') {
+        formattedType = '4-Wheeler';
+      } else if (rawType.includes('heavy') || rawType === 'truck' || rawType === 'bus') {
+        formattedType = 'Heavy-Wheeler';
+      } else if (rawType.includes('two') || rawType.includes('2') || rawType === 'bike' || rawType === 'scooter' || rawType === 'motorcycle') {
+        formattedType = '2-Wheeler';
+      } else if (b?.vehicleType) {
+        formattedType = String(b.vehicleType);
+      } else if (b?.bookingType === 'walkin') {
+        formattedType = 'Walk-In Booking';
+      } else {
+        formattedType = 'Online App Booking';
+      }
+
+      if (b?.vehicleModel) {
+        return `${formattedType} (${b.vehicleModel})`;
+      }
+      return formattedType;
+    };
+
+    try {
+      // 1. Fetch vendor bookings
+      let fetchedBookings: any[] = [];
+      try {
+        if (Array.isArray(bookings) && bookings.length > 0) {
+          fetchedBookings = bookings;
+        } else {
+          const bookingsRes = await api.get('/booking/provider-bookings');
+          if (Array.isArray(bookingsRes.data?.bookings)) {
+            fetchedBookings = bookingsRes.data.bookings;
+          } else if (Array.isArray(bookingsRes.data)) {
+            fetchedBookings = bookingsRes.data;
+          }
+        }
+      } catch (fetchErr) {
+        console.warn('Failed to fetch provider-bookings for export, will use fallback summary:', fetchErr);
+      }
+
+      // Filter by space if specific space selected
+      let filteredBookings = fetchedBookings;
+      if (selectedSpaceId !== 'all') {
+        filteredBookings = filteredBookings.filter((b: any) => {
+          const spaceIdVal = b.parkingSpaceId || b.parkingSpace?._id || b.parkingSpace || b.spaceId;
+          return String(spaceIdVal) === String(selectedSpaceId);
+        });
+      }
+
+      // Filter bookings by timeframe if applicable
+      if (timeframe !== 'all' && filteredBookings.length > 0) {
+        const now = new Date();
+        const cutoff = new Date();
+        if (timeframe === 'today') {
+          cutoff.setHours(0, 0, 0, 0);
+        } else if (timeframe === '7d') {
+          cutoff.setDate(now.getDate() - 7);
+        } else if (timeframe === '30d') {
+          cutoff.setDate(now.getDate() - 30);
+        }
+        const tfFiltered = filteredBookings.filter((b: any) => {
+          const bDate = new Date(b.createdAt || b.startTime || b.date || 0);
+          return bDate >= cutoff;
+        });
+        if (tfFiltered.length > 0) {
+          filteredBookings = tfFiltered;
+        }
+      }
+
+      // Sort bookings by date descending (newest first, matching superadmin report)
+      filteredBookings.sort((a: any, b: any) => {
+        const dateA = new Date(a.createdAt || a.startTime || 0).getTime();
+        const dateB = new Date(b.createdAt || b.startTime || 0).getTime();
+        return dateB - dateA;
+      });
+
+      let totalParkingRevenue = 0;
+      let totalCommission = 0;
+      let totalVendorEarning = 0;
+
+      if (filteredBookings.length > 0) {
+        filteredBookings.forEach((b: any) => {
+          const dateTime = b?.createdAt
+            ? new Date(b.createdAt).toLocaleString('en-IN')
+            : (b?.startTime ? new Date(b.startTime).toLocaleString('en-IN') : '—');
+          const bookingId = String(b?._id || b?.bookingId || '—');
+          const customerName = b?.user?.name || b?.customerName || (b?.bookingType === 'walkin' ? 'Walk-in Customer' : 'Customer');
+          const vehicleNo = b?.vehicleNumber || b?.vehicleNo || '—';
+          const parkingName = b?.parkingSpace?.title || b?.parkingSpaceTitle || b?.parkingName || selectedSpace?.title || 'Parking Space';
+          const itemDescription = formatItemDescription(b);
+          const status = String(b?.status || 'accepted');
+          const paymentStatus = String(b?.paymentStatus || 'paid');
+          const paymentMethod = String(b?.paymentMethod || (b?.bookingType === 'walkin' ? 'cash' : 'razorpay'));
+
+          const isPaid = paymentStatus.toLowerCase() === 'paid';
+          const isRefunded = paymentStatus.toLowerCase() === 'refunded';
+
+          let parkingRevenue = 0;
+          let commission = 0;
+          let vendorEarning = 0;
+
+          if (isPaid && !isRefunded) {
+            parkingRevenue = Number(
+              b?.financialBreakdown?.parkingRevenue ??
+              b?.priceAfterDiscount ??
+              b?.parkingPrice ??
+              b?.totalAmount ??
+              b?.totalPrice ??
+              0
+            );
+            commission = Number(
+              b?.financialBreakdown?.platformCommission ?? (parkingRevenue * 0.1)
+            );
+            vendorEarning = Number(
+              b?.financialBreakdown?.vendorNetEarning ??
+              Math.max(0, parkingRevenue - commission)
+            );
+          }
+
+          totalParkingRevenue += parkingRevenue;
+          totalCommission += commission;
+          totalVendorEarning += vendorEarning;
+
+          rows.push([
+            dateTime,
+            bookingId,
+            customerName,
+            vehicleNo,
+            parkingName,
+            itemDescription,
+            status,
+            paymentStatus,
+            paymentMethod,
+            parkingRevenue.toFixed(2),
+            commission.toFixed(2),
+            vendorEarning.toFixed(2),
+          ]);
+        });
+
+        // Totals row at the bottom
+        rows.push([
+          'TOTALS',
+          '—',
+          '—',
+          '—',
+          '—',
+          `${filteredBookings.length} Bookings`,
+          '—',
+          '—',
+          '—',
+          totalParkingRevenue.toFixed(2),
+          totalCommission.toFixed(2),
+          totalVendorEarning.toFixed(2),
+        ]);
+      } else {
+        const fallbackRev = selectedSpace ? Number(selectedSpace.revenue || 0) : Number(stats?.totalEarnings || 0);
+        rows.push([
+          new Date().toLocaleString('en-IN'),
+          '—',
+          'Summary Record',
+          '—',
+          selectedSpace ? selectedSpace.title : 'All Spaces',
+          'Dashboard Statistics',
+          'ACTIVE',
+          'PAID',
+          'ONLINE',
+          fallbackRev.toFixed(2),
+          '0.00',
+          fallbackRev.toFixed(2),
+        ]);
+      }
+
+      // Prepend UTF-8 BOM (\uFEFF) so Excel opens UTF-8 symbols like ₹ cleanly
+      const csvContent = '\uFEFF' + [
+        headers.join(','),
+        ...rows.map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')),
+      ].join('\n');
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `owner_payout_analytics_${timeframe}_${new Date().toISOString().split('T')[0]}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      toast.success('Payout & revenue report exported to CSV!');
+    } catch (err: any) {
+      console.error('Failed to export CSV:', err);
+      toast.error('Failed to export report');
+    }
   };
 
   // ── Loading ────────────────────────────────────────────────────────────────
@@ -1008,7 +1319,6 @@ export function Dashboard({ provider }: DashboardProps) {
   // ── Derived data ───────────────────────────────────────────────────────────
 
   const topSpaces = stats.topSpaces ?? [];
-  const monthlyChart = formatMonthlyEarnings(stats.monthlyEarnings ?? []);
   const spacePie = formatSpaceStats(stats.spaceStats);
   const bookingPie = [
     { name: 'Completed', value: stats.bookingStats.completed, color: '#10b981' },
@@ -1051,6 +1361,26 @@ export function Dashboard({ provider }: DashboardProps) {
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
+  const onlineBookings = stats.deepAnalytics?.channels?.online?.bookings ?? 0;
+  const onlineRevenue = stats.deepAnalytics?.channels?.online?.revenue ?? 0;
+  const onlineShare = stats.deepAnalytics?.channels?.online?.bookingShare ?? 0;
+
+  const walkInBookings = stats.deepAnalytics?.channels?.walkIn?.bookings ?? 0;
+  const walkInRevenue = stats.deepAnalytics?.channels?.walkIn?.revenue ?? 0;
+  const walkInShare = stats.deepAnalytics?.channels?.walkIn?.bookingShare ?? 0;
+
+  const twoWheelerBookings = stats.deepAnalytics?.vehicles?.twoWheeler?.bookings ?? 0;
+  const twoWheelerRevenue = stats.deepAnalytics?.vehicles?.twoWheeler?.revenue ?? 0;
+  const twoWheelerShare = stats.deepAnalytics?.vehicles?.twoWheeler?.share ?? 0;
+
+  const fourWheelerBookings = stats.deepAnalytics?.vehicles?.fourWheeler?.bookings ?? 0;
+  const fourWheelerRevenue = stats.deepAnalytics?.vehicles?.fourWheeler?.revenue ?? 0;
+  const fourWheelerShare = stats.deepAnalytics?.vehicles?.fourWheeler?.share ?? 0;
+
+  const heavyWheelerBookings = stats.deepAnalytics?.vehicles?.heavyWheeler?.bookings ?? 0;
+  const heavyWheelerRevenue = stats.deepAnalytics?.vehicles?.heavyWheeler?.revenue ?? 0;
+  const heavyWheelerShare = stats.deepAnalytics?.vehicles?.heavyWheeler?.share ?? 0;
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 p-4 sm:p-6 lg:p-8 space-y-7">
 
@@ -1062,12 +1392,6 @@ export function Dashboard({ provider }: DashboardProps) {
             {provider?.name ? `Welcome back, ${provider.name}` : 'Overview'}
           </h1>
           <p className="text-sm text-gray-400 dark:text-gray-500 mt-0.5">Your parking business at a glance</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl px-5 py-3 text-right shadow-sm">
-            <p className="text-[10px] uppercase tracking-widest text-gray-400 mb-0.5">Total Balance</p>
-            <p className="text-xl font-bold text-gray-900 dark:text-white">₹{stats.totalEarnings.toFixed(2)}</p>
-          </div>
         </div>
       </div>
 
@@ -1099,44 +1423,53 @@ export function Dashboard({ provider }: DashboardProps) {
           })}
         </div>
 
-        {/* Space selector chips */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
-          {[{ id: 'all', label: 'All Spaces' }, ...spaceOptions.map((s) => ({ id: s.parkingSpaceId, label: s.title }))].map(
-            (chip) => {
-              const active = selectedSpaceId === chip.id;
-              return (
-                <button
-                  key={chip.id}
-                  onClick={() => handleSpaceSelection(chip.id)}
-                  disabled={spaceLoading && !active}
-                  className={`px-3.5 py-1 rounded-xl text-xs font-semibold whitespace-nowrap border transition-all duration-150 ${
-                    active
-                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                      : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-indigo-400'
-                  } ${spaceLoading && !active ? 'opacity-60 cursor-not-allowed' : ''}`}
-                >
-                  {chip.label}
-                </button>
-              );
-            }
-          )}
+        {/* Space dropdown selector & Export CSV */}
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="relative min-w-[200px]">
+            <select
+              value={selectedSpaceId}
+              onChange={(e) => handleSpaceSelection(e.target.value)}
+              disabled={spaceLoading}
+              className="w-full appearance-none text-xs font-bold pl-3.5 pr-8 py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-100 hover:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer shadow-sm transition-all"
+            >
+              <option value="all">All Spaces ({spaceOptions.length})</option>
+              {spaceOptions.map((s) => (
+                <option key={s.parkingSpaceId} value={s.parkingSpaceId}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              size={14}
+              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400"
+            />
+          </div>
+
+          <button
+            onClick={handleExportCSV}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-sm shadow-emerald-500/20 transition-all cursor-pointer whitespace-nowrap"
+            title="Export CSV Report"
+          >
+            <Download size={14} />
+            Export CSV
+          </button>
         </div>
       </div>
 
-      {/* ── Primary KPI row ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* ── Operational KPI Row (Line 1: 6 cards) ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <StatCard
           title="Earnings"
           value={`₹${view.earnings.toFixed(2)}`}
-          icon={<IndianRupee size={18} />}
+          icon={<IndianRupee size={15} />}
           accent="bg-emerald-50 dark:bg-emerald-900/20"
           iconColor="text-emerald-600 dark:text-emerald-400"
-          subtext={selectedSpace ? selectedSpace.title : 'All spaces combined'}
+          subtext={selectedSpace ? selectedSpace.title : (timeframe === 'all' ? 'All spaces combined' : `${timeframe === 'today' ? 'Today' : timeframe === '7d' ? 'Last 7 days' : 'Last 30 days'} · All spaces`)}
         />
         <StatCard
           title="Total Bookings"
           value={view.totalBookings}
-          icon={<Calendar size={18} />}
+          icon={<Calendar size={15} />}
           accent="bg-indigo-50 dark:bg-indigo-900/20"
           iconColor="text-indigo-600 dark:text-indigo-400"
           subtext={`${view.completed} completed`}
@@ -1144,67 +1477,283 @@ export function Dashboard({ provider }: DashboardProps) {
         <StatCard
           title="Completed"
           value={view.completed}
-          icon={<CheckCircle size={18} />}
+          icon={<CheckCircle size={15} />}
           accent="bg-green-50 dark:bg-green-900/20"
           iconColor="text-green-600 dark:text-green-400"
         />
         <StatCard
           title="Pending"
           value={view.pending}
-          icon={<Clock size={18} />}
+          icon={<Clock size={15} />}
           accent="bg-amber-50 dark:bg-amber-900/20"
           iconColor="text-amber-600 dark:text-amber-400"
         />
-      </div>
-
-      {/* ── Secondary KPI row ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           title="Active Now"
           value={view.active}
-          icon={<Activity size={18} />}
+          icon={<Activity size={15} />}
           accent="bg-sky-50 dark:bg-sky-900/20"
           iconColor="text-sky-600 dark:text-sky-400"
         />
         <StatCard
           title="Overdue"
           value={view.overdue}
-          icon={<XCircle size={18} />}
+          icon={<XCircle size={15} />}
           accent="bg-red-50 dark:bg-red-900/20"
           iconColor="text-red-600 dark:text-red-400"
         />
-        <StatCard
-          title="Cancellation Rate"
-          value={`${view.cancellationRate.toFixed(1)}%`}
-          icon={<Percent size={18} />}
-          accent="bg-orange-50 dark:bg-orange-900/20"
-          iconColor="text-orange-600 dark:text-orange-400"
-        />
-        <StatCard
-          title="Avg Session"
-          value={`${view.avgSession.toFixed(0)} min`}
-          icon={<Clock size={18} />}
-          accent="bg-violet-50 dark:bg-violet-900/20"
-          iconColor="text-violet-600 dark:text-violet-400"
-        />
       </div>
 
-      {/* ── Charts row 1: Monthly earnings + Revenue card + Top spaces ── */}
-      <div className="grid grid-cols-1 xl:grid-cols-8 gap-5">
+      {/* ── Channel & Vehicle Demand KPI Row (Line 2: 5 cards) ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        {/* Online Pre-Booking */}
+        <div className="relative bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-3.5 flex flex-col justify-between hover:shadow-md transition-shadow duration-200">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-sky-700 dark:text-sky-300">Online Pre-Booking</span>
+            <div className="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-900/30 flex items-center justify-center text-sky-500">
+              <Smartphone size={14} />
+            </div>
+          </div>
+          <div className="my-1.5">
+            <p className="text-lg xl:text-xl font-bold text-gray-900 dark:text-white leading-none">
+              {onlineBookings} <span className="text-[10px] font-normal text-gray-400">bookings</span>
+            </p>
+            <p className="text-xs font-bold text-sky-600 dark:text-sky-400 mt-0.5">
+              ₹{onlineRevenue.toFixed(2)}
+            </p>
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] text-gray-400 mb-1">
+              <span>Booking Share</span>
+              <span className="font-bold text-gray-700 dark:text-gray-300">{onlineShare}%</span>
+            </div>
+            <div className="h-1 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
+              <div className="h-full bg-sky-500 rounded-full transition-all duration-300" style={{ width: `${Math.min(100, onlineShare)}%` }} />
+            </div>
+          </div>
+        </div>
 
-        {/* Monthly bar chart */}
-        <div className="xl:col-span-5 bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
+        {/* Walk-In Onsite */}
+        <div className="relative bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-3.5 flex flex-col justify-between hover:shadow-md transition-shadow duration-200">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-purple-700 dark:text-purple-300">Walk-In Onsite</span>
+            <div className="w-7 h-7 rounded-lg bg-purple-50 dark:bg-purple-900/30 flex items-center justify-center text-purple-500">
+              <Car size={14} />
+            </div>
+          </div>
+          <div className="my-1.5">
+            <p className="text-lg xl:text-xl font-bold text-gray-900 dark:text-white leading-none">
+              {walkInBookings} <span className="text-[10px] font-normal text-gray-400">bookings</span>
+            </p>
+            <p className="text-xs font-bold text-purple-600 dark:text-purple-400 mt-0.5">
+              ₹{walkInRevenue.toFixed(2)}
+            </p>
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] text-gray-400 mb-1">
+              <span>Booking Share</span>
+              <span className="font-bold text-gray-700 dark:text-gray-300">{walkInShare}%</span>
+            </div>
+            <div className="h-1 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
+              <div className="h-full bg-purple-500 rounded-full transition-all duration-300" style={{ width: `${Math.min(100, walkInShare)}%` }} />
+            </div>
+          </div>
+        </div>
+
+        {/* 2-Wheeler */}
+        <div className="relative bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-3.5 flex flex-col justify-between hover:shadow-md transition-shadow duration-200">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-sky-700 dark:text-sky-300 uppercase tracking-wider">2-Wheeler</span>
+            <div className="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-900/30 flex items-center justify-center text-sky-500">
+              <Bike size={14} />
+            </div>
+          </div>
+          <div className="my-1.5">
+            <p className="text-lg xl:text-xl font-bold text-gray-900 dark:text-white leading-none">
+              {twoWheelerBookings} <span className="text-[10px] font-normal text-gray-400">bookings</span>
+            </p>
+            <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+              ₹{twoWheelerRevenue.toFixed(0)}
+            </p>
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] text-gray-400 mb-1">
+              <span>Booking Share</span>
+              <span className="font-bold text-gray-700 dark:text-gray-300">{twoWheelerShare}% share</span>
+            </div>
+            <div className="h-1 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
+              <div className="h-full bg-sky-500 rounded-full transition-all duration-300" style={{ width: `${Math.min(100, twoWheelerShare)}%` }} />
+            </div>
+          </div>
+        </div>
+
+        {/* 4-Wheeler */}
+        <div className="relative bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-3.5 flex flex-col justify-between hover:shadow-md transition-shadow duration-200">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider">4-Wheeler</span>
+            <div className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center text-emerald-500">
+              <Car size={14} />
+            </div>
+          </div>
+          <div className="my-1.5">
+            <p className="text-lg xl:text-xl font-bold text-gray-900 dark:text-white leading-none">
+              {fourWheelerBookings} <span className="text-[10px] font-normal text-gray-400">bookings</span>
+            </p>
+            <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+              ₹{fourWheelerRevenue.toFixed(0)}
+            </p>
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] text-gray-400 mb-1">
+              <span>Booking Share</span>
+              <span className="font-bold text-gray-700 dark:text-gray-300">{fourWheelerShare}% share</span>
+            </div>
+            <div className="h-1 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
+              <div className="h-full bg-emerald-500 rounded-full transition-all duration-300" style={{ width: `${Math.min(100, fourWheelerShare)}%` }} />
+            </div>
+          </div>
+        </div>
+
+        {/* Heavy Vehicle */}
+        <div className="relative bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-3.5 flex flex-col justify-between hover:shadow-md transition-shadow duration-200">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300 uppercase tracking-wider">Heavy Vehicle</span>
+            <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center text-amber-500">
+              <Truck size={14} />
+            </div>
+          </div>
+          <div className="my-1.5">
+            <p className="text-lg xl:text-xl font-bold text-gray-900 dark:text-white leading-none">
+              {heavyWheelerBookings} <span className="text-[10px] font-normal text-gray-400">bookings</span>
+            </p>
+            <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+              ₹{heavyWheelerRevenue.toFixed(0)}
+            </p>
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] text-gray-400 mb-1">
+              <span>Booking Share</span>
+              <span className="font-bold text-gray-700 dark:text-gray-300">{heavyWheelerShare}% share</span>
+            </div>
+            <div className="h-1 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
+              <div className="h-full bg-amber-500 rounded-full transition-all duration-300" style={{ width: `${Math.min(100, heavyWheelerShare)}%` }} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Charts row 1: Payout History + Monthly earnings + Optional per-space details ── */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+
+        {/* Payout History (Settlement Records) - Left side of the Monthly Earnings graph */}
+        <div className="xl:col-span-4 bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 block">
+                  Settlement Records
+                </span>
+                <h3 className="text-base font-black text-gray-900 dark:text-white">
+                  Payout History
+                </h3>
+              </div>
+              <div className="w-8 h-8 rounded-xl bg-gray-50 dark:bg-gray-750 flex items-center justify-center text-gray-400 dark:text-gray-500">
+                <History size={16} />
+              </div>
+            </div>
+
+            {(!payoutBalance?.recentSettlements || payoutBalance.recentSettlements.length === 0) ? (
+              <div className="text-center py-12 px-4 text-xs text-gray-400 dark:text-gray-500">
+                No completed settlement batches yet. Payouts are generated every {payoutBalance?.scheduleDays || 7} days.
+              </div>
+            ) : (
+              <div className="divide-y divide-gray-100 dark:divide-gray-700/60">
+                {payoutBalance.recentSettlements.slice(0, 3).map((s: any) => (
+                  <div key={s.batchId} className="flex items-center justify-between py-3 first:pt-0 last:pb-2">
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        {s.status === 'paid' ? (
+                          <CheckCircle size={14} className="text-emerald-500 flex-shrink-0" />
+                        ) : s.status === 'cancelled' ? (
+                          <XCircle size={14} className="text-rose-500 flex-shrink-0" />
+                        ) : (
+                          <Clock size={14} className="text-amber-500 flex-shrink-0" />
+                        )}
+                        <span className="text-sm font-bold text-gray-900 dark:text-white">
+                          ₹{Number(s.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                        {s.status === 'cancelled' && (
+                          <span className="text-[10px] font-bold uppercase text-rose-500 bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded">
+                            Cancelled
+                          </span>
+                        )}
+                        {s.status === 'processing' && (
+                          <span className="text-[10px] font-bold uppercase text-amber-500 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded">
+                            Processing
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
+                        {s.date ? new Date(s.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+                        {' · '}{s.bookingCount} booking{s.bookingCount === 1 ? '' : 's'}
+                      </div>
+                    </div>
+                    <span className="text-[10px] text-gray-400 dark:text-gray-500 font-mono truncate max-w-[90px]" title={s.batchId}>
+                      {s.batchId}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* More option at the end of the feature */}
+          <div className="pt-3 border-t border-gray-100 dark:border-gray-700/60 mt-3">
+            <button
+              onClick={handleOpenPayout}
+              className="w-full py-2 px-3 rounded-xl bg-gray-50 hover:bg-emerald-50 dark:bg-gray-750 dark:hover:bg-emerald-950/30 text-gray-700 hover:text-emerald-700 dark:text-gray-300 dark:hover:text-emerald-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-gray-100 dark:border-gray-700"
+            >
+              <span>More</span>
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
+
+        {/* Earnings bar chart */}
+        <div className={`${selectedSpace ? 'xl:col-span-5' : 'xl:col-span-8'} bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm`}>
           <SectionHeader
-            title="Monthly Earnings"
-            sub="Revenue performance over time"
+            title={earningsTitle}
+            sub={earningsSub}
             right={
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-2.5 py-1 rounded-full">
-                <TrendingUp size={13} /> Revenue
-              </span>
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <select
+                    value={earningsPeriod}
+                    onChange={(e) => {
+                      const period = e.target.value as 'today' | 'weekly' | 'monthly';
+                      setEarningsPeriod(period);
+                      const nextTf = period === 'today' ? 'today' : (period === 'weekly' ? '7d' : '30d');
+                      if (timeframe !== nextTf) {
+                        setTimeframe(nextTf);
+                        fetchDashboardData(nextTf, selectedSpaceId);
+                      }
+                    }}
+                    className="text-xs font-bold pl-3 pr-7 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-750 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer shadow-sm appearance-none transition-all"
+                  >
+                    <option value="today">Today</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                  </select>
+                  <ChevronDown size={13} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                </div>
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-2.5 py-1 rounded-full">
+                  <TrendingUp size={13} /> Revenue
+                </span>
+              </div>
             }
           />
           <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={monthlyChart} margin={{ top: 10, right: 16, left: -10, bottom: 0 }} barSize={28}>
+            <BarChart data={activeEarningsData} margin={{ top: 10, right: 16, left: -10, bottom: 0 }} barSize={earningsPeriod === 'today' ? 14 : 28}>
               <defs>
                 <linearGradient id="eg" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#10b981" stopOpacity={0.9} />
@@ -1212,7 +1761,13 @@ export function Dashboard({ provider }: DashboardProps) {
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} strokeOpacity={0.5} />
-              <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 11 }} />
+              <XAxis
+                dataKey="name"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fill: '#9ca3af', fontSize: 11 }}
+                interval={earningsPeriod === 'today' ? 2 : 0}
+              />
               <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 11 }} tickFormatter={(v) => `₹${v}`} />
               <Tooltip content={<BarTip />} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
               <Bar dataKey="Earnings" fill="url(#eg)" radius={[8, 8, 0, 0]} />
@@ -1220,387 +1775,31 @@ export function Dashboard({ provider }: DashboardProps) {
           </ResponsiveContainer>
         </div>
 
-        {/* Right column: Revenue snapshot + Top spaces */}
-        <div className="xl:col-span-3 flex flex-col gap-5">
-
-          {/* Revenue snapshot — only show for "Total" (all-spaces) view */}
-          {selectedSpaceId === 'all' && (
-            <div className="bg-gray-950 dark:bg-gray-900 text-white rounded-2xl p-5 border border-gray-800 shadow-sm">
-              <p className="text-[10px] uppercase tracking-widest text-gray-500 mb-3">Revenue Snapshot</p>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-2xl font-bold">₹{stats.revenueThisMonth.toFixed(2)}</p>
-                  <p className="text-xs text-gray-500 mt-1">vs ₹{stats.revenueLastMonth.toFixed(2)} last month</p>
-                </div>
-                <span className={`flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full ${revPositive ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
-                  {revPositive ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
-                  {revLabel}
-                </span>
-              </div>
-              <p className="text-xs text-gray-500 mt-4 leading-5">Month-over-month revenue momentum across all your spaces.</p>
+        {/* Per-space detail card (when specific space selected) */}
+        {selectedSpace && (
+          <div className="xl:col-span-3 bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm flex-1">
+            <SectionHeader
+              title={selectedSpace.title}
+              sub={toStringSafe(selectedSpace.address) || 'No address'}
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <MiniKpi label="Revenue" value={`₹${toNumberSafe(selectedSpace.revenue).toFixed(2)}`} />
+              <MiniKpi label="Bookings" value={selectedSpace.bookings} />
+              <MiniKpi label="Completed" value={selectedSpace.completedBookings ?? 0} />
+              <MiniKpi label="Pending" value={selectedSpace.pendingRequests ?? 0} />
+              <MiniKpi label="Active" value={selectedSpace.active} />
+              <MiniKpi label="Overdue" value={selectedSpace.overdue} />
+              <MiniKpi label="Cancellation" value={`${toNumberSafe(selectedSpace.cancellationRate).toFixed(1)}%`} />
+              <MiniKpi label="Avg Session" value={`${toNumberSafe(selectedSpace.avgSessionMinutes).toFixed(0)} min`} />
+              <MiniKpi label="Utilization (30d)" value={`${toNumberSafe(selectedSpace.utilization).toFixed(1)}%`} span />
             </div>
-          )}
-
-          {/* Per-space detail card */}
-          {selectedSpace && (
-            <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm flex-1">
-              <SectionHeader
-                title={selectedSpace.title}
-                sub={toStringSafe(selectedSpace.address) || 'No address'}
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <MiniKpi label="Revenue" value={`$${toNumberSafe(selectedSpace.revenue).toFixed(2)}`} />
-                <MiniKpi label="Bookings" value={selectedSpace.bookings} />
-                <MiniKpi label="Completed" value={selectedSpace.completedBookings ?? 0} />
-                <MiniKpi label="Pending" value={selectedSpace.pendingRequests ?? 0} />
-                <MiniKpi label="Active" value={selectedSpace.active} />
-                <MiniKpi label="Overdue" value={selectedSpace.overdue} />
-                <MiniKpi label="Cancellation" value={`${toNumberSafe(selectedSpace.cancellationRate).toFixed(1)}%`} />
-                <MiniKpi label="Avg Session" value={`${toNumberSafe(selectedSpace.avgSessionMinutes).toFixed(0)} min`} />
-                <MiniKpi label="Utilization (30d)" value={`${toNumberSafe(selectedSpace.utilization).toFixed(1)}%`} span />
-              </div>
-            </div>
-          )}
-
-          {/* Top spaces list (only when "all" selected) */}
-          {selectedSpaceId === 'all' && (
-            <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm flex-1">
-              <SectionHeader
-                title="Top Spaces"
-                sub="By revenue"
-                right={<Sparkles size={16} className="text-amber-400" />}
-              />
-              <div className="space-y-3">
-                {topSpaces.length === 0 ? (
-                  <p className="text-sm text-gray-400 text-center py-4">No spaces available yet.</p>
-                ) : (
-                  topSpaces.slice(0, 5).map((space, idx) => (
-                    <div key={space.parkingSpaceId} className="flex items-center gap-3 py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
-                      <span className="w-5 h-5 flex-shrink-0 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold flex items-center justify-center">
-                        {idx + 1}
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">{toStringSafe(space.title)}</p>
-                        <p className="text-xs text-gray-400 truncate">{toStringSafe(space.address)}</p>
-                      </div>
-                      <div className="text-right flex-shrink-0">
-                        <p className="text-sm font-semibold text-gray-900 dark:text-white">₹{toNumberSafe(space.revenue).toFixed(2)}</p>
-                        <p className="text-[10px] text-gray-400">{space.bookings} bookings</p>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
-      {/* ── Charts row 2: Trend line + Utilization + Pie charts ── */}
-      <div className="grid grid-cols-1 xl:grid-cols-8 gap-5">
 
-        {/* Bookings trend */}
-        <div className="xl:col-span-5 bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
-          <SectionHeader
-            title="Bookings — Last 7 Days"
-            sub="Daily booking momentum"
-            right={
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 bg-gray-50 dark:bg-gray-700 px-2.5 py-1 rounded-full">
-                <Activity size={12} /> {view.totalBookings} total
-              </span>
-            }
-          />
-          <ResponsiveContainer width="100%" height={240}>
-            <LineChart data={trendData} margin={{ top: 10, right: 16, left: -10, bottom: 0 }}>
-              <defs>
-                <linearGradient id="lg" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.15} />
-                  <stop offset="100%" stopColor="#3b82f6" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} strokeOpacity={0.45} />
-              <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 11 }} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 11 }} allowDecimals={false} />
-              <Tooltip content={<LineTip />} />
-              <Line type="monotone" dataKey="count" stroke="#3b82f6" strokeWidth={2.5}
-                dot={{ r: 3.5, fill: '#3b82f6', strokeWidth: 0 }}
-                activeDot={{ r: 5.5, fill: '#3b82f6', strokeWidth: 0 }} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
 
-        {/* Right column: Utilization + Pie charts */}
-        <div className="xl:col-span-3 flex flex-col gap-5">
 
-          {/* Utilization progress bars */}
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
-            <SectionHeader
-              title="Utilization & Cancellation"
-              sub="Past 30 days"
-              right={<ShieldCheck size={16} className="text-emerald-500" />}
-            />
-            <div className="flex flex-col gap-4">
-              <ProgressBar label="Utilization" value={view.utilization} color="bg-emerald-500" />
-              <ProgressBar label="Cancellation Rate" value={view.cancellationRate} color="bg-orange-400" />
-            </div>
-          </div>
-
-          {/* Space status pie */}
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
-            <SectionHeader title="Space Status" />
-            {spacePie.length === 0 ? (
-              <p className="text-sm text-gray-400 text-center py-4">No space data available.</p>
-            ) : (
-              <>
-                <ResponsiveContainer width="100%" height={160}>
-                  <PieChart>
-                    <Pie data={spacePie} dataKey="value" nameKey="name" cx="50%" cy="50%"
-                      innerRadius={50} outerRadius={75} paddingAngle={3} label={false} labelLine={false}>
-                      {spacePie.map((entry, i) => (
-                        <Cell key={`sp-${i}`} fill={entry.color} stroke="transparent" />
-                      ))}
-                    </Pie>
-                    <Tooltip content={<PieTip />} />
-                  </PieChart>
-                </ResponsiveContainer>
-                <PieLegend data={spacePie} />
-              </>
-            )}
-          </div>
-
-          {/* Booking status pie */}
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
-            <SectionHeader title="Booking Status" />
-            {bookingPie.length === 0 ? (
-              <p className="text-sm text-gray-400 text-center py-4">No booking data available.</p>
-            ) : (
-              <>
-                <ResponsiveContainer width="100%" height={160}>
-                  <PieChart>
-                    <Pie data={bookingPie} dataKey="value" nameKey="name" cx="50%" cy="50%"
-                      innerRadius={50} outerRadius={75} paddingAngle={3} label={false} labelLine={false}>
-                      {bookingPie.map((entry, i) => (
-                        <Cell key={`bp-${i}`} fill={entry.color} stroke="transparent" />
-                      ))}
-                    </Pie>
-                    <Tooltip content={<PieTip />} />
-                  </PieChart>
-                </ResponsiveContainer>
-                <PieLegend data={bookingPie} />
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* ── Deep Analytics & Channel Intelligence Suite ── */}
-      {stats.deepAnalytics && (
-        <div className="space-y-6 pt-2">
-          <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-indigo-500 mb-0.5">Deep Analytics & Intelligence</p>
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Channel & Traffic Deep-Dive</h2>
-            </div>
-            <span className="text-xs text-gray-400 font-medium bg-gray-100 dark:bg-gray-800 px-3 py-1 rounded-full">
-              Period: {timeframe === 'today' ? 'Today' : timeframe === '7d' ? 'Last 7 Days' : timeframe === '30d' ? 'Last 30 Days' : 'All Time'}
-            </span>
-          </div>
-
-          {/* 1. Live Slots & Quota Allocation Card */}
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
-            <SectionHeader
-              title="Real-Time Capacity & Quota Allocation"
-              sub="Live inventory balance across your hosted spaces"
-              right={<ShieldCheck size={18} className="text-emerald-500" />}
-            />
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-gray-900/60 border border-slate-100 dark:border-gray-800">
-                <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Total Capacity</p>
-                <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
-                  {stats.deepAnalytics.liveCapacitySummary.totalCapacity}
-                </p>
-                <span className="text-[10px] text-slate-400">hosted spots</span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40">
-                <p className="text-[10px] uppercase font-bold tracking-wider text-emerald-600 dark:text-emerald-400">Online Available</p>
-                <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
-                  {stats.deepAnalytics.liveCapacitySummary.onlineAvailable}
-                </p>
-                <span className="text-[10px] text-emerald-500/80">for pre-booking</span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/40">
-                <p className="text-[10px] uppercase font-bold tracking-wider text-indigo-600 dark:text-indigo-400">Walk-In Quota</p>
-                <p className="text-xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
-                  {stats.deepAnalytics.liveCapacitySummary.walkInReserved}
-                </p>
-                <span className="text-[10px] text-indigo-500/80">reserved for drive-in</span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/40">
-                <p className="text-[10px] uppercase font-bold tracking-wider text-amber-600 dark:text-amber-400">Currently Parked</p>
-                <p className="text-xl font-black text-amber-600 dark:text-amber-400 mt-1">
-                  {stats.deepAnalytics.liveCapacitySummary.currentlyOccupied}
-                </p>
-                <span className="text-[10px] text-amber-500/80">active vehicles</span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-sky-50 dark:bg-sky-950/20 border border-sky-100 dark:border-sky-900/40">
-                <p className="text-[10px] uppercase font-bold tracking-wider text-sky-600 dark:text-sky-400">Live Occupancy</p>
-                <p className="text-xl font-black text-sky-600 dark:text-sky-400 mt-1">
-                  {stats.deepAnalytics.liveCapacitySummary.occupancyRate.toFixed(1)}%
-                </p>
-                <span className="text-[10px] text-sky-500/80">utilization</span>
-              </div>
-            </div>
-          </div>
-
-          {/* 2. Channel Breakdown + Vehicle Breakdown */}
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-            
-            {/* Channel Performance (Online Pre-booking vs Walk-in) */}
-            <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm space-y-4">
-              <SectionHeader
-                title="Channel Performance"
-                sub="Online Pre-bookings vs. Walk-In Drive-ins"
-                right={<Compass size={18} className="text-indigo-500" />}
-              />
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-4 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-100 dark:border-sky-900/50">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold text-sky-700 dark:text-sky-300">Online Pre-Booking</span>
-                    <Smartphone size={15} className="text-sky-500" />
-                  </div>
-                  <p className="text-2xl font-black text-slate-900 dark:text-white">
-                    {stats.deepAnalytics.channels.online.bookings}
-                    <span className="text-xs text-gray-400 font-normal ml-1">bookings</span>
-                  </p>
-                  <p className="text-sm font-bold text-sky-600 dark:text-sky-400 mt-1">
-                    ₹{stats.deepAnalytics.channels.online.revenue.toFixed(2)}
-                  </p>
-                  <div className="mt-3">
-                    <div className="flex justify-between text-[11px] text-gray-500 mb-1">
-                      <span>Booking Share</span>
-                      <span className="font-bold">{stats.deepAnalytics.channels.online.bookingShare}%</span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
-                      <div className="h-full bg-sky-500 rounded-full" style={{ width: `${stats.deepAnalytics.channels.online.bookingShare}%` }} />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/50">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold text-purple-700 dark:text-purple-300">Walk-In Onsite</span>
-                    <Car size={15} className="text-purple-500" />
-                  </div>
-                  <p className="text-2xl font-black text-slate-900 dark:text-white">
-                    {stats.deepAnalytics.channels.walkIn.bookings}
-                    <span className="text-xs text-gray-400 font-normal ml-1">bookings</span>
-                  </p>
-                  <p className="text-sm font-bold text-purple-600 dark:text-purple-400 mt-1">
-                    ₹{stats.deepAnalytics.channels.walkIn.revenue.toFixed(2)}
-                  </p>
-                  <div className="mt-3">
-                    <div className="flex justify-between text-[11px] text-gray-500 mb-1">
-                      <span>Booking Share</span>
-                      <span className="font-bold">{stats.deepAnalytics.channels.walkIn.bookingShare}%</span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
-                      <div className="h-full bg-purple-500 rounded-full" style={{ width: `${stats.deepAnalytics.channels.walkIn.bookingShare}%` }} />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Vehicle Category Breakdown */}
-            <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm space-y-4">
-              <SectionHeader
-                title="Vehicle Distribution"
-                sub="Booking demand across vehicle categories"
-                right={<Layers size={18} className="text-amber-500" />}
-              />
-
-              <div className="grid grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-800 text-center">
-                  <p className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase">2-Wheeler</p>
-                  <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
-                    {stats.deepAnalytics.vehicles.twoWheeler.bookings}
-                  </p>
-                  <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                    ₹{stats.deepAnalytics.vehicles.twoWheeler.revenue.toFixed(0)}
-                  </p>
-                  <span className="text-[10px] text-gray-400 block mt-1">{stats.deepAnalytics.vehicles.twoWheeler.share}% share</span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-800 text-center">
-                  <p className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase">4-Wheeler</p>
-                  <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
-                    {stats.deepAnalytics.vehicles.fourWheeler.bookings}
-                  </p>
-                  <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                    ₹{stats.deepAnalytics.vehicles.fourWheeler.revenue.toFixed(0)}
-                  </p>
-                  <span className="text-[10px] text-gray-400 block mt-1">{stats.deepAnalytics.vehicles.fourWheeler.share}% share</span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-800 text-center">
-                  <p className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase">Heavy Vehicle</p>
-                  <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
-                    {stats.deepAnalytics.vehicles.heavyWheeler.bookings}
-                  </p>
-                  <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                    ₹{stats.deepAnalytics.vehicles.heavyWheeler.revenue.toFixed(0)}
-                  </p>
-                  <span className="text-[10px] text-gray-400 block mt-1">{stats.deepAnalytics.vehicles.heavyWheeler.share}% share</span>
-                </div>
-              </div>
-
-              {/* Customer Insights Mini Banner */}
-              <div className="p-3 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100/60 dark:border-indigo-900/40 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-300">
-                  <Users size={16} className="text-indigo-500" />
-                  <span>Unique Customers: <strong className="font-bold">{stats.deepAnalytics.customerInsights.uniqueCustomers}</strong></span>
-                </div>
-                <div className="text-indigo-600 dark:text-indigo-400 font-semibold">
-                  Repeat Customer Rate: <strong className="font-bold">{stats.deepAnalytics.customerInsights.repeatCustomerRate}%</strong>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* 3. 24-Hour Traffic Heatmap */}
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
-            <SectionHeader
-              title="24-Hour Traffic & Demand Pattern"
-              sub="Distribution of driver arrivals throughout the day"
-              right={
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 px-2.5 py-1 rounded-full">
-                  <Clock size={13} /> Peak Hour Analysis
-                </span>
-              }
-            />
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={stats.deepAnalytics.hourlyTraffic} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} strokeOpacity={0.4} />
-                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 10 }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 10 }} allowDecimals={false} />
-                <Tooltip
-                  content={({ active, payload, label }: any) => {
-                    if (!active || !payload?.length) return null;
-                    return (
-                      <div className="bg-gray-900 text-white text-xs px-3 py-2 rounded-lg shadow-xl border border-gray-700">
-                        <p className="font-semibold mb-1">Time: {label}</p>
-                        <p className="text-sky-400">Bookings: <span className="font-bold">{payload[0].value}</span></p>
-                      </div>
-                    );
-                  }}
-                />
-                <Bar dataKey="count" fill="#6366f1" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

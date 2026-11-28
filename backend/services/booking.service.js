@@ -33,6 +33,7 @@ const bookingTimers = new Map();
 import { calculatePrice } from '../helpers/pricing.helper.js';
 import { calculateCancellationBreakdown } from './revenue.service.js';
 import { applyRefundToBooking } from '../helpers/applyRefund.helper.js';
+import { logger } from '../utils/logger.js';
 
 function createServiceRes() {
   let statusCode = 200;
@@ -62,25 +63,25 @@ export const holdSlot = async (req) => {
   try {
     const { parkingSpaceId, vehicleType, startTime, endTime, slotId } = req.body;
 
-    console.log(`[holdSlot] ▶ INCOMING body:`, JSON.stringify({ parkingSpaceId, vehicleType, startTime, endTime }));
+    logger.info(`[holdSlot] ▶ INCOMING body:`, JSON.stringify({ parkingSpaceId, vehicleType, startTime, endTime }));
 
     if (!parkingSpaceId || !vehicleType || !startTime || !endTime) {
       const missing = { parkingSpaceId: !!parkingSpaceId, vehicleType: !!vehicleType, startTime: !!startTime, endTime: !!endTime };
-      console.log(`[holdSlot] ✖ Missing fields:`, missing);
+      logger.info(`[holdSlot] ✖ Missing fields:`, missing);
       return res.status(400).json({ message: 'Missing required fields', missing });
     }
 
     const parsedStart = new Date(startTime);
     const parsedEnd = new Date(endTime);
 
-    console.log(`[holdSlot] ▷ parsedStart=${parsedStart.toISOString()} parsedEnd=${parsedEnd.toISOString()} valid=${!isNaN(parsedStart)} endAfterStart=${parsedEnd > parsedStart}`);
+    logger.info(`[holdSlot] ▷ parsedStart=${parsedStart.toISOString()} parsedEnd=${parsedEnd.toISOString()} valid=${!isNaN(parsedStart)} endAfterStart=${parsedEnd > parsedStart}`);
 
     if (isNaN(parsedStart) || isNaN(parsedEnd) || parsedEnd <= parsedStart) {
       return res.status(400).json({ message: 'Invalid times', startTime, endTime });
     }
 
     const lockKey = `lock:parking:${parkingSpaceId}:${vehicleType}`;
-    console.log(`[holdSlot] 🔐 acquiring lock: ${lockKey}`);
+    logger.info(`[holdSlot] 🔐 acquiring lock: ${lockKey}`);
 
     const reservation = await withLock(lockKey, 5000, async () => {
       const parking = await ParkingSpace.findById(parkingSpaceId);
@@ -98,7 +99,7 @@ export const holdSlot = async (req) => {
         end: searchEnd,
       });
 
-      console.log(`[holdSlot] 🅿 parking="${parking.title}" vehicleType=${vehicleType} capacity=${avail.capacity} occupied=${avail.occupied} reserved=${avail.reserved} available=${avail.available}`);
+      logger.info(`[holdSlot] 🅿 parking="${parking.title}" vehicleType=${vehicleType} capacity=${avail.capacity} occupied=${avail.occupied} reserved=${avail.reserved} available=${avail.available}`);
 
       if (avail.available <= 0) {
         throw new Error("No slots available for the selected time interval");
@@ -127,7 +128,7 @@ export const holdSlot = async (req) => {
         ...(slot ? { slot: toBookingSlot(slot) } : {}),
       });
 
-      console.log(`[holdSlot] ✅ Reservation created: ${resv._id} expires=${resv.expiresAt.toISOString()}`);
+      logger.info(`[holdSlot] ✅ Reservation created: ${resv._id} expires=${resv.expiresAt.toISOString()}`);
       return resv;
     });
 
@@ -146,14 +147,14 @@ export const holdSlot = async (req) => {
       return res.status(err.status).json({ success: false, message: err.message, code: err.code });
     }
     if (err.message === "No slots available for the selected time interval" || err.message === "Parking space not found") {
-      console.log(`[holdSlot] ✖ 400:`, err.message);
+      logger.info(`[holdSlot] ✖ 400:`, err.message);
       return res.status(400).json({ success: false, message: err.message });
     }
     if (err.message && err.message.includes("Server busy")) {
-      console.log(`[holdSlot] ✖ 409: Server busy (Lock timeout)`);
+      logger.info(`[holdSlot] ✖ 409: Server busy (Lock timeout)`);
       return res.status(409).json({ success: false, message: 'Server busy, please try again' });
     }
-    console.error('[holdSlot] 💥 unexpected error:', err);
+    logger.error('[holdSlot] 💥 unexpected error:', err);
     return res.status(500).json({ success: false, message: 'Server error' });
   }
 };
@@ -178,7 +179,7 @@ export const releaseSlot = async (req) => {
 
     return res.status(200).json({ success: true });
   } catch (err) {
-    console.error('[releaseSlot] error', err);
+    logger.error('[releaseSlot] error', err);
     return res.status(500).json({ success: false, message: 'Server error' });
   }
 };
@@ -504,7 +505,7 @@ if (durationType === "pass") {
       });
       await bs.save({ session });
     } catch (errBs) {
-      console.warn('[createBooking] failed to create BookedSlot', errBs);
+      logger.warn('[createBooking] failed to create BookedSlot', errBs);
     }
 
     // ✅ Commit transaction immediately so database locks are released in milliseconds
@@ -540,7 +541,7 @@ if (durationType === "pass") {
         "Booking Created",
         "Your parking is booked. Pay now to avoid cancellation."
       ).catch((notifErr) => {
-        console.error('[createBooking] Background notification error:', notifErr?.message || notifErr);
+        logger.error('[createBooking] Background notification error:', notifErr?.message || notifErr);
       });
     });
 
@@ -561,7 +562,7 @@ if (durationType === "pass") {
             }
           }
         } catch (emitErr) {
-          console.warn('[createBooking] emit error', emitErr);
+          logger.warn('[createBooking] emit error', emitErr);
         }
       });
     }
@@ -589,10 +590,10 @@ if (durationType === "pass") {
       return res.status(400).json({ message: error.message });
     }
     if (error.message && error.message.includes('Server busy')) {
-      console.log(`[createBooking] ✖ 409: Server busy (Lock timeout)`);
+      logger.info(`[createBooking] ✖ 409: Server busy (Lock timeout)`);
       return res.status(409).json({ message: 'Server busy, please try again' });
     }
-    console.error('createBooking error', error);
+    logger.error('createBooking error', error);
     return res.status(500).json({ message: 'Failed to create booking', error: error.message });
   }
 };
@@ -898,7 +899,7 @@ if (!isPayOut) {
         // }
       } catch (smsErr) {
         smsDelivery = { status: 'failed', error: smsErr.message };
-        console.warn('[createSellerWalkInBooking] OTP SMS failed', smsErr.message);
+        logger.warn('[createSellerWalkInBooking] OTP SMS failed', smsErr.message);
       }
     }
 
@@ -914,7 +915,7 @@ if (!isPayOut) {
         await bs.save({ session });
       }
     } catch (errBs) {
-      console.warn('[createSellerWalkInBooking] failed to create BookedSlot', errBs);
+      logger.warn('[createSellerWalkInBooking] failed to create BookedSlot', errBs);
     }
 
     // ✅ Commit transaction before emitting events
@@ -941,7 +942,7 @@ if (!isPayOut) {
   }
       }
     } catch (emitErr) {
-      console.warn('[createSellerWalkInBooking] emit error', emitErr);
+      logger.warn('[createSellerWalkInBooking] emit error', emitErr);
     }
 
     const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email phone');
@@ -974,7 +975,7 @@ if (!isPayOut) {
     if (error.status && typeof error.code === 'string' && error.code.startsWith('SLOT_')) {
       return res.status(error.status).json({ message: error.message, code: error.code });
     }
-    console.error('createSellerWalkInBooking error', error);
+    logger.error('createSellerWalkInBooking error', error);
     return res.status(500).json({ message: 'Failed to create walk-in booking', error: error.message });
   }
 };
@@ -1043,7 +1044,7 @@ if (!otp) {
         global.io.emit('booking-updated', { booking: populated });
       }
     } catch (emitErr) {
-      console.warn('[sendSellerCheckinOtp] emit error', emitErr);
+      logger.warn('[sendSellerCheckinOtp] emit error', emitErr);
     }
 
     return res.status(200).json({
@@ -1053,7 +1054,7 @@ if (!otp) {
       smsDelivery,
     });
   } catch (err) {
-    console.error('sendSellerCheckinOtp error', err);
+    logger.error('sendSellerCheckinOtp error', err);
     return res.status(500).json({ message: 'Failed to send check-in OTP', error: err.message });
   }
 };
@@ -1124,7 +1125,7 @@ if (!otp) {
         global.io.emit('booking-updated', { booking: populated });
       }
     } catch (emitErr) {
-      console.warn('[sendSellerCheckoutOtp] emit error', emitErr);
+      logger.warn('[sendSellerCheckoutOtp] emit error', emitErr);
     }
 
     return res.status(200).json({
@@ -1134,7 +1135,7 @@ if (!otp) {
       smsDelivery,
     });
   } catch (err) {
-    console.error('sendSellerCheckoutOtp error', err);
+    logger.error('sendSellerCheckoutOtp error', err);
     return res.status(500).json({ message: 'Failed to send checkout OTP', error: err.message });
   }
 };
@@ -1189,7 +1190,7 @@ export const getSellerCheckoutReadiness = async (req) => {
       reason: null,
     });
   } catch (err) {
-    console.error('getSellerCheckoutReadiness error', err);
+    logger.error('getSellerCheckoutReadiness error', err);
     return res.status(500).json({ message: 'Failed to check checkout readiness', error: err.message });
   }
 };
@@ -1286,7 +1287,7 @@ export const getMyBookings = async (req) => {
       }
     });
   } catch (err) {
-    console.error('getMyBookings error', err);
+    logger.error('getMyBookings error', err);
     return res.status(500).json({ message: 'Failed to get bookings', error: err.message });
   }
 };
@@ -1315,7 +1316,7 @@ const autoCancelUnpaidBookings = async () => {
 
       await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
 
-      console.log(`Auto cancelled unpaid booking ${booking._id}`);
+      logger.info(`Auto cancelled unpaid booking ${booking._id}`);
 
       // 🔓 notify all clients
       try {
@@ -1342,12 +1343,12 @@ const autoCancelUnpaidBookings = async () => {
           });
         }
       } catch (err) {
-        console.warn("Socket emit error", err);
+        logger.warn("Socket emit error", err);
       }
     }
 
   } catch (err) {
-    console.error("autoCancelUnpaidBookings error:", err);
+    logger.error("autoCancelUnpaidBookings error:", err);
   }
 };
 
@@ -1623,7 +1624,7 @@ const text =
         : {}),
     });
   } catch (err) {
-    console.error('getProviderBookings error', err);
+    logger.error('getProviderBookings error', err);
     return res.status(500).json({ message: 'Failed to fetch provider bookings', error: err.message });
   }
 };
@@ -1678,9 +1679,9 @@ export const updateBookingStatus = async (req) => {
       if (booking.parkingSpace) {
         try {
           //  await releaseParkingSpot(booking.parkingSpace, booking);
-          console.log('release logic will come here');
+          logger.info('release logic will come here');
         } catch (e) {
-          console.warn('release failed on manual complete', e);
+          logger.warn('release failed on manual complete', e);
         }
       }
     }
@@ -1688,8 +1689,27 @@ export const updateBookingStatus = async (req) => {
     if (status === 'cancelled') {
       booking.cancelledAt = new Date();
       booking.cancelledBy = req.user._id;
-      if (cancelReason) {
+
+      const validCancelReasons = [
+        'user_cancellation',
+        'seller_cancellation',
+        'admin_cancellation',
+        'admin_refund',
+        'no_show',
+        'no_checkout',
+        'payment_expired',
+        'slot_expired_before_payment',
+        'system'
+      ];
+      if (cancelReason && validCancelReasons.includes(cancelReason)) {
         booking.cancelReason = cancelReason;
+      } else {
+        booking.cancelReason = req.user?.isSuperAdmin ? 'admin_cancellation' : 'seller_cancellation';
+      }
+
+      const noteText = req.body.cancellationNote || cancelReason;
+      if (noteText) {
+        booking.cancellationNote = String(noteText).trim();
       }
 
       // 🔁 free parking slot
@@ -1715,10 +1735,10 @@ export const updateBookingStatus = async (req) => {
               ],
             }
           );
-          console.log('[updateBookingStatus] slot freed successfully');
+          logger.info('[updateBookingStatus] slot freed successfully');
         }
       } catch (err) {
-        console.warn("Slot update warning on cancellation:", err);
+        logger.warn("Slot update warning on cancellation:", err);
       }
 
       // 💸 Refund the customer. This branch previously did nothing at all —
@@ -1731,54 +1751,58 @@ export const updateBookingStatus = async (req) => {
         const cancelledByRole = req.user?.isSuperAdmin ? 'admin' : 'seller';
         const refundReason = cancelledByRole === 'admin' ? 'admin_cancellation' : 'seller_cancellation';
 
-        const cancelBreakdown = await calculateCancellationBreakdown({
-          booking,
-          cancelledByRole,
-          cancellationTime: new Date(),
-          cancelReason: refundReason,
-        });
-        const refundAmount = cancelBreakdown.refundAmount;
-
-        let razorpayRefund = null;
-        let refundError = null;
         try {
-          if (refundAmount > 0) {
-            const response = await axios.post(
-              `https://api.razorpay.com/v1/payments/${booking.paymentId}/refund`,
-              { amount: Math.round(refundAmount * 100), speed: "optimum" },
-              {
-                auth: {
-                  username: process.env.RAZORPAY_KEY_ID,
-                  password: process.env.RAZORPAY_KEY_SECRET,
-                },
-              }
-            );
-            razorpayRefund = response.data;
+          const cancelBreakdown = await calculateCancellationBreakdown({
+            booking,
+            cancelledByRole,
+            cancellationTime: new Date(),
+            cancelReason: refundReason,
+          });
+          const refundAmount = cancelBreakdown.refundAmount;
+
+          let razorpayRefund = null;
+          let refundError = null;
+          try {
+            if (refundAmount > 0) {
+              const response = await axios.post(
+                `https://api.razorpay.com/v1/payments/${booking.paymentId}/refund`,
+                { amount: Math.round(refundAmount * 100), speed: "optimum" },
+                {
+                  auth: {
+                    username: process.env.RAZORPAY_KEY_ID,
+                    password: process.env.RAZORPAY_KEY_SECRET,
+                  },
+                }
+              );
+              razorpayRefund = response.data;
+            }
+          } catch (err) {
+            refundError = err?.response?.data || err.message;
+            logger.error("❌ REFUND ERROR (seller cancel, cancel still proceeds, refund marked pending):", refundError);
           }
-        } catch (err) {
-          refundError = err?.response?.data || err.message;
-          console.error("❌ REFUND ERROR (seller cancel, cancel still proceeds, refund marked pending):", refundError);
-        }
 
-        applyRefundToBooking({
-          booking,
-          refundAmount,
-          refundPercent: cancelBreakdown.refundPercent,
-          reason: refundReason,
-          message: refundError
-            ? "Booking cancelled by the parking provider. Your refund is being processed and will reflect within 2-3 working days."
-            : null,
-          razorpayRefundId: razorpayRefund?.id || null,
-          status: razorpayRefund
-            ? (razorpayRefund.status === "processed" ? "processed" : "pending")
-            : (refundAmount > 0 ? "pending" : "not_applicable"),
-          processedAt: razorpayRefund ? new Date() : null,
-          refundedBy: req.user._id,
-          cancelBreakdown,
-        });
+          applyRefundToBooking({
+            booking,
+            refundAmount,
+            refundPercent: cancelBreakdown.refundPercent,
+            reason: refundReason,
+            message: refundError
+              ? "Booking cancelled by the parking provider. Your refund is being processed and will reflect within 2-3 working days."
+              : (booking.cancellationNote || null),
+            razorpayRefundId: razorpayRefund?.id || null,
+            status: razorpayRefund
+              ? (razorpayRefund.status === "processed" ? "processed" : "pending")
+              : (refundAmount > 0 ? "pending" : "not_applicable"),
+            processedAt: razorpayRefund ? new Date() : null,
+            refundedBy: req.user._id,
+            cancelBreakdown,
+          });
 
-        if (razorpayRefund && razorpayRefund.status === "processed") {
-          booking.paymentStatus = "refunded";
+          if (razorpayRefund && razorpayRefund.status === "processed") {
+            booking.paymentStatus = "refunded";
+          }
+        } catch (rfErr) {
+          logger.error('[updateBookingStatus] calculateCancellationBreakdown error:', rfErr);
         }
       }
     }
@@ -1796,11 +1820,15 @@ export const updateBookingStatus = async (req) => {
         source: 'api'
       });
     } catch (auditErr) {
-      console.warn("Failed to create AuditLog", auditErr);
+      logger.warn("Failed to create AuditLog", auditErr);
     }
 
     if (['completed', 'cancelled'].includes(status)) {
-      await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
+      try {
+        await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
+      } catch (chatErr) {
+        logger.warn('[updateBookingStatus] deleteBookingChat error', chatErr);
+      }
     }
 
     // Emit via Socket.IO if needed
@@ -1819,7 +1847,7 @@ export const updateBookingStatus = async (req) => {
   }
     }
     } catch (emitErr) {
-      console.warn('[updateBookingStatus] emit error', emitErr);
+      logger.warn('[updateBookingStatus] emit error', emitErr);
     }
 
     // ✅ Send FCM Notification
@@ -1839,13 +1867,13 @@ export const updateBookingStatus = async (req) => {
             await NotificationService.sendToMultiple(tokens, title, body);
           }
 
-          console.log(`[FCM] Sent '${status}' notification to user ${userId}`);
+          logger.info(`[FCM] Sent '${status}' notification to user ${userId}`);
         } else {
-          console.warn(`[FCM] No tokens found for user ${userId}`);
+          logger.warn(`[FCM] No tokens found for user ${userId}`);
         }
       }
     } catch (notifErr) {
-      console.error('[updateBookingStatus] Notification error', notifErr);
+      logger.error('[updateBookingStatus] Notification error', notifErr);
     }
 
     const freshBooking = await Booking.findById(booking._id)
@@ -1853,14 +1881,15 @@ export const updateBookingStatus = async (req) => {
       .populate('user', 'name email');
 
     return res.status(200).json({
+      success: true,
       message: 'Booking status updated successfully',
       booking: freshBooking,
     });
   } catch (error) {
-    console.error('updateBookingStatus error', error);
-    res
+    logger.error('updateBookingStatus error', error);
+    return res
       .status(500)
-      .json({ message: 'Failed to update booking status', error: error.message });
+      .json({ success: false, message: 'Failed to update booking status', error: error.message });
   }
 };
 
@@ -1902,7 +1931,7 @@ export const getBookingById = async (req) => {
 
     return res.json(bookingData);
   } catch (err) {
-    console.error('getBookingById error', err);
+    logger.error('getBookingById error', err);
     return res.status(500).json({ message: 'Failed to get booking', error: err.message });
   }
 };
@@ -2005,7 +2034,7 @@ export const deleteById = async (req) => {
       }
     } catch (err) {
       refundError = err?.response?.data || err.message;
-      console.error("❌ REFUND ERROR (cancel still proceeds, refund marked pending):", refundError);
+      logger.error("❌ REFUND ERROR (cancel still proceeds, refund marked pending):", refundError);
     }
 
     // ✅ Cancel the booking REGARDLESS of refund outcome.
@@ -2062,7 +2091,7 @@ export const deleteById = async (req) => {
         );
       }
     } catch (err) {
-      console.warn("Slot update warning:", err);
+      logger.warn("Slot update warning:", err);
     }
 
     await booking.save();
@@ -2082,7 +2111,7 @@ export const deleteById = async (req) => {
         }
       }
     } catch (err) {
-      console.error("Notification error:", err);
+      logger.error("Notification error:", err);
     }
 
     return res.status(200).json({
@@ -2095,7 +2124,7 @@ export const deleteById = async (req) => {
     });
 
   } catch (err) {
-    console.error("deleteById error:", err);
+    logger.error("deleteById error:", err);
 
     return res.status(500).json({
       success: false,
@@ -2122,7 +2151,7 @@ export const generateOTP = async (req) => {
 
     const expiresAt = null;
     const targetPhone = await resolveBookingOtpPhone(booking);
-    console.log("[generateOTP] phone resolved", {
+    logger.info("[generateOTP] phone resolved", {
       bookingId: booking._id.toString(),
       status: booking.status,
       paymentStatus: booking.paymentStatus,
@@ -2151,7 +2180,7 @@ export const generateOTP = async (req) => {
       //   to: targetPhone,
       //   otp,
       // });
-      // console.log("[generateOTP] checkout otp sms result", {
+      // logger.info("[generateOTP] checkout otp sms result", {
       //   bookingId: booking._id.toString(),
       //   sent: Boolean(smsDelivery),
       // });
@@ -2165,7 +2194,7 @@ export const generateOTP = async (req) => {
           global.io.emit('booking-updated', { booking: populated });
         }
       } catch (e) {
-        console.warn('generateOTP emit', e);
+        logger.warn('generateOTP emit', e);
       }
 
       return res.status(200).json({
@@ -2195,7 +2224,7 @@ export const generateOTP = async (req) => {
       //   to: targetPhone,
       //   otp,
       // });
-      // console.log("[generateOTP] checkin otp sms result", {
+      // logger.info("[generateOTP] checkin otp sms result", {
       //   bookingId: booking._id.toString(),
       //   sent: Boolean(smsDelivery),
       // });
@@ -2209,7 +2238,7 @@ export const generateOTP = async (req) => {
           global.io.emit('booking-updated', { booking: populated });
         }
       } catch (e) {
-        console.warn('generateOTP emit', e);
+        logger.warn('generateOTP emit', e);
       }
 
       return res.status(200).json({
@@ -2221,7 +2250,7 @@ export const generateOTP = async (req) => {
     }
 
   } catch (err) {
-    console.error('generateOTP error', err);
+    logger.error('generateOTP error', err);
     return res.status(500).json({
       message: 'Failed to generate OTP',
       error: err.message
@@ -2333,7 +2362,7 @@ booking.otpLocked = false;
           clearTimeout(bookingTimers.get(booking._id.toString()));
           bookingTimers.delete(booking._id.toString());
         }
-        // const t = setTimeout(() => cleanupOverdueBookings().catch(console.error), msUntilEnd);
+        // const t = setTimeout(() => cleanupOverdueBookings().catch(logger.error), msUntilEnd);
         // bookingTimers.set(booking._id.toString(), t);
       } else {
         booking.status = 'overdue';
@@ -2353,7 +2382,7 @@ booking.otpLocked = false;
   }
         }
       } catch (emitErr) {
-        console.warn('[verifyOTP] emit error', emitErr);
+        logger.warn('[verifyOTP] emit error', emitErr);
       }
 
       const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
@@ -2391,7 +2420,7 @@ booking.otpLocked = false;
           global.io.emit('booking-updated', { booking: populated });
         }
       } catch (emitErr) {
-        console.warn('[verifyOTP-complete] emit error', emitErr);
+        logger.warn('[verifyOTP-complete] emit error', emitErr);
       }
 
       const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
@@ -2400,7 +2429,7 @@ booking.otpLocked = false;
 
     return res.status(400).json({ message: 'Booking must be accepted, confirmed or active to verify OTP' });
   } catch (err) {
-    console.error('verifyOTP error:', err);
+    logger.error('verifyOTP error:', err);
     return res.status(500).json({ message: 'Failed to verify OTP', error: err.message });
   }
 };
@@ -2485,7 +2514,7 @@ booking.secondOtpLocked = false;
         bookingTimers.delete(booking._id.toString());
       }
     } catch (e) {
-      console.warn('Failed to clear booking timer after completion', e);
+      logger.warn('Failed to clear booking timer after completion', e);
     }
 
     // if (booking.parkingSpace) await releaseParkingSpot(booking.parkingSpace, booking);
@@ -2497,13 +2526,13 @@ booking.secondOtpLocked = false;
         if (booking.user) global.io.to(booking.user.toString()).emit('booking-completed', { bookingId: booking._id.toString() });
       }
     } catch (emitErr) {
-      console.warn('verifySecondOtp emit/release error', emitErr);
+      logger.warn('verifySecondOtp emit/release error', emitErr);
     }
 
     const populated = await Booking.findById(booking._id).populate('parkingSpace').populate('user', 'name email');
     return res.status(200).json({ message: 'Second OTP verified and booking completed', booking: populated });
   } catch (err) {
-    console.error('verifySecondOtp error:', err);
+    logger.error('verifySecondOtp error:', err);
     return res.status(500).json({ message: 'Failed to verify second OTP', error: err.message });
   }
 };
@@ -2557,7 +2586,7 @@ export const extendBooking = async (req) => {
           global.io.emit('booking-updated', { booking: populated });
         }
       } catch (emitErr) {
-        console.warn('[extendBooking] emit error', emitErr);
+        logger.warn('[extendBooking] emit error', emitErr);
       }
     });
 
@@ -2566,7 +2595,7 @@ export const extendBooking = async (req) => {
   } catch (error) {
     if (error.message === 'Booking not found') return res.status(404).json({ message: error.message });
     if (error.message === 'No slots available to extend for the requested time') return res.status(400).json({ message: error.message });
-    console.error('extendBooking error', error);
+    logger.error('extendBooking error', error);
     return res.status(500).json({ message: 'Server error', error: error.message });
   }
 };

@@ -70,6 +70,25 @@ function Dash() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [ticketCount, setTicketCount] = useState(0);
   const [buyerChatCount, setBuyerChatCount] = useState(0);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('vendor_sidebar_open') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    const handleToggle = () => {
+      setIsSidebarOpen((prev) => {
+        const next = !prev;
+        try { localStorage.setItem('vendor_sidebar_open', String(next)); } catch {}
+        return next;
+      });
+    };
+    window.addEventListener('toggle_vendor_sidebar', handleToggle);
+    return () => window.removeEventListener('toggle_vendor_sidebar', handleToggle);
+  }, []);
   const [darkMode, setDarkMode] = useState(() => {
     try { return JSON.parse(localStorage.getItem('darkMode') || 'false'); }
     catch { return false; }
@@ -192,21 +211,27 @@ function Dash() {
   }
 
   return (
-    <div className="flex min-h-screen w-full bg-gray-50 dark:bg-gray-900">
-      <Sidebar
-        currentPage={currentPage}
-        onNavigate={handleNavigate}
-        darkMode={darkMode}
-        onToggleDarkMode={handleToggleDarkMode}
-        className="hidden md:flex"
-        ticketCount={buyerChatCount}
-        canAccess={canAccess}
-        isOperator={operator}
-        workingFor={(provider as any)?.seller?.name}
-        onLogout={() => { localStorage.removeItem('token'); navigate('/login'); }}
-      />
+    <div className="flex min-h-screen w-full bg-gray-50 dark:bg-gray-900 relative">
+      {isSidebarOpen && (
+        <Sidebar
+          currentPage={currentPage}
+          onNavigate={handleNavigate}
+          darkMode={darkMode}
+          onToggleDarkMode={handleToggleDarkMode}
+          className="hidden md:flex transition-all duration-200"
+          ticketCount={buyerChatCount}
+          canAccess={canAccess}
+          isOperator={operator}
+          workingFor={(provider as any)?.seller?.name}
+          onLogout={() => { localStorage.removeItem('token'); navigate('/login'); }}
+          onToggleCollapse={() => {
+            setIsSidebarOpen(false);
+            try { localStorage.setItem('vendor_sidebar_open', 'false'); } catch {}
+          }}
+        />
+      )}
 
-      <main className="flex-1 overflow-y-auto pb-28 md:pb-0 bg-transparent">
+      <main className="flex-1 overflow-y-auto pb-28 md:pb-0 bg-transparent relative">
         {/* Mobile top bar */}
         <div className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 py-3 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
           <span className="text-base font-bold text-gray-900 dark:text-white">ParkYourVehicles</span>
@@ -226,7 +251,7 @@ function Dash() {
         )}
 
         {currentPage === 'dashboard' && provider && (
-          <Dashboard provider={provider} bookings={bookings} />
+          <Dashboard provider={provider} bookings={bookings} onNavigate={handleNavigate} />
         )}
 
         {currentPage === 'register' && (
@@ -302,7 +327,9 @@ function Dash() {
         )}
 
         {currentPage === 'pay-out' && (
-          <SellerPayoutPanel />
+          <div className="p-6 max-w-7xl mx-auto">
+            <SellerPayoutPanel />
+          </div>
         )}
 
         {currentPage === 'ProviderDash' && <ProviderDashboard />}

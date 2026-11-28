@@ -23,7 +23,14 @@ export default function TermsAndConditions() {
   const [dbTerms, setDbTerms] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  const targetType = role === 'seller' ? 'seller' : 'buyer';
+  const isAgent =
+    role === 'customer_care' ||
+    role === 'customercare' ||
+    role === 'customer' ||
+    user?.role === 'customer_care' ||
+    user?.role === 'customercare' ||
+    user?.role === 'customer';
+  const targetType = isAgent ? 'customer_care' : role === 'seller' ? 'seller' : 'buyer';
 
   useEffect(() => {
     const fetchLatestTerms = async () => {
@@ -68,7 +75,7 @@ export default function TermsAndConditions() {
       await api.post('/auth/accepet-term');
       await refreshUser(); // sync termsAccepted=true into context before navigating
       toast.success(t('terms.acceptedSuccess'));
-      navigate('/', { replace: true });
+      navigate(isAgent ? '/ccdashboard' : '/', { replace: true });
     } catch (err: any) {
       toast.error(err?.response?.data?.message || t('common.somethingWentWrong'));
     } finally {
@@ -81,7 +88,7 @@ export default function TermsAndConditions() {
     try {
       await api.post('/auth/accepet-term');
       await refreshUser();
-      navigate('/', { replace: true });
+      navigate(isAgent ? '/ccdashboard' : '/', { replace: true });
     } catch (err) {
       toast.error(t('common.somethingWentWrong'));
     } finally {
@@ -90,7 +97,7 @@ export default function TermsAndConditions() {
   };
 
   return (
-    <div className="h-screen flex flex-col bg-[#F2F4F8] overflow-hidden">
+    <div className="h-screen flex flex-col bg-[#F2F4F8] dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden transition-colors duration-200">
       <SEO
         title="Terms & Conditions – ParkYourVehicles"
         description="Read ParkYourVehicles terms and conditions. Learn about your rights, obligations and our policies when using our parking platform."
@@ -133,23 +140,23 @@ export default function TermsAndConditions() {
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20">
             <div className="w-8 h-8 border-2 border-slate-400 border-t-transparent rounded-full animate-spin" />
-            <p className="text-xs text-gray-500 font-medium mt-3">{t('terms.loadingTerms')}</p>
+            <p className="text-xs text-gray-500 dark:text-slate-400 font-medium mt-3">{t('terms.loadingTerms')}</p>
           </div>
         ) : dbTerms ? (
-          <div className="bg-white border border-[#F0F0F5] rounded-2xl p-6 shadow-sm">
+          <div className="bg-white dark:bg-slate-900 border border-[#F0F0F5] dark:border-slate-800 rounded-2xl p-6 shadow-sm">
             <div
-              className="prose prose-sm max-w-none text-slate-700 leading-relaxed text-sm space-y-4"
+              className="prose prose-sm dark:prose-invert max-w-none text-slate-700 dark:text-slate-200 leading-relaxed text-sm space-y-4"
               dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(dbTerms.content) }}
             />
           </div>
         ) : (
           /* EMPTY STATE */
-          <div className="flex flex-col items-center justify-center p-8 text-center bg-white border border-gray-200 rounded-2xl shadow-sm my-6">
-            <div className="p-4 bg-gray-50 rounded-full text-gray-400 mb-4">
+          <div className="flex flex-col items-center justify-center p-8 text-center bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl shadow-sm my-6">
+            <div className="p-4 bg-gray-50 dark:bg-slate-800 rounded-full text-gray-400 dark:text-slate-300 mb-4">
               <FileText size={32} />
             </div>
-            <h3 className="text-base font-bold text-gray-800">{t('terms.noTerms')}</h3>
-            <p className="text-xs text-gray-500 max-w-xs mt-1 leading-relaxed">
+            <h3 className="text-base font-bold text-gray-800 dark:text-white">{t('terms.noTerms')}</h3>
+            <p className="text-xs text-gray-500 dark:text-slate-400 max-w-xs mt-1 leading-relaxed">
               {t('terms.noTermsDesc')}
             </p>
             {!alreadyAccepted && (
@@ -211,7 +218,7 @@ function BottomBar({ agreed, enabled, isLoading, onToggle, onProceed }: BottomBa
   const canProceed = agreed && enabled && !isLoading;
 
   return (
-    <div className="bg-white border-t border-[#F0F0F5] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] px-5 pt-4 pb-6 flex-shrink-0 font-sans">
+    <div className="bg-white dark:bg-slate-900 border-t border-[#F0F0F5] dark:border-slate-800 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_16px_rgba(0,0,0,0.4)] px-5 pt-4 pb-6 flex-shrink-0 font-sans">
       {/* Checkbox row */}
       <button
         type="button"
@@ -223,7 +230,7 @@ function BottomBar({ agreed, enabled, isLoading, onToggle, onProceed }: BottomBa
       >
         <div
           className={`w-[22px] h-[22px] rounded-[6px] border-[1.5px] flex items-center justify-center flex-shrink-0 transition-colors duration-200 ${
-            agreed ? 'bg-[#DC2626] border-[#DC2626]' : 'bg-white border-[#D1D5DB]'
+            agreed ? 'bg-[#DC2626] border-[#DC2626]' : 'bg-white dark:bg-slate-800 border-[#D1D5DB] dark:border-slate-600'
           }`}
         >
           {agreed && (
@@ -240,7 +247,7 @@ function BottomBar({ agreed, enabled, isLoading, onToggle, onProceed }: BottomBa
         </div>
         <span
           className={`text-[13px] font-medium leading-relaxed ${
-            enabled ? 'text-[#374151]' : 'text-[#9CA3AF]'
+            enabled ? 'text-[#374151] dark:text-slate-200' : 'text-[#9CA3AF] dark:text-slate-400'
           }`}
         >
           {t('terms.checkboxText')}
@@ -250,8 +257,8 @@ function BottomBar({ agreed, enabled, isLoading, onToggle, onProceed }: BottomBa
       {/* Scroll-to-bottom hint */}
       {!enabled && (
         <div className="flex items-center gap-1.5 mt-2.5">
-          <ChevronDown size={12} className="text-[#B0B7C3]" />
-          <span className="text-[11px] text-[#B0B7C3] font-medium">
+          <ChevronDown size={12} className="text-[#B0B7C3] dark:text-slate-400" />
+          <span className="text-[11px] text-[#B0B7C3] dark:text-slate-400 font-medium">
             {t('terms.scrollToEnable')}
           </span>
         </div>

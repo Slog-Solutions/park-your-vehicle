@@ -1,10 +1,11 @@
+import { logger } from './logger.js';
 import admin from "firebase-admin";
 
 // FIREBASE_PRIVATE_KEY is stored in SSM with literal two-character \n sequences.
 // Whether the env parser already expanded them or not, this replace lands on a
 // real PEM either way (if they were expanded, it's a harmless no-op).
 if (!process.env.FIREBASE_PRIVATE_KEY) {
-  console.warn(
+  logger.warn(
     "[firebase] FIREBASE_PRIVATE_KEY is not set — Firebase Admin cannot initialise. " +
     "Check /parkfinder/prod/firebase-key in SSM Parameter Store."
   );
@@ -34,10 +35,10 @@ if (!admin.apps.length) {
         credential: admin.credential.cert(serviceAccount),
       });
     } catch (e) {
-      console.warn("[firebase] Failed to initialize Firebase Admin:", e.message);
+      logger.warn("[firebase] Failed to initialize Firebase Admin:", e.message);
     }
   } else {
-    console.warn("[firebase] Firebase credentials not configured — skipping admin.initializeApp");
+    logger.warn("[firebase] Firebase credentials not configured — skipping admin.initializeApp");
   }
 } else {
   firebaseApp = admin.app();

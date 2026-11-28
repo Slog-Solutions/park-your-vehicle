@@ -1,4 +1,4 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import GuestLoginPlaceholder from './GuestLoginPlaceholder';
 
@@ -14,6 +14,7 @@ export default function ProtectedRoute({
   guestPlaceholder = false,
 }: ProtectedRouteProps) {
   const { isAuthenticated, loading, user }:any = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -29,6 +30,16 @@ export default function ProtectedRoute({
 
   if (requiresAdmin && !user?.isAdmin) {
     return <Navigate to="/unauthorized" />;
+  }
+
+  // Customer Care agents are restricted to support operations only (allow viewing terms and profile)
+  const isCustomerCare =
+    user?.role === 'customer_care' ||
+    user?.role === 'customercare' ||
+    user?.role === 'customer';
+  const allowedCustomerCarePaths = ['/ccdashboard', '/terms', '/profile', '/edit-profile'];
+  if (isCustomerCare && !user?.isAdmin && !user?.isSuperAdmin && !allowedCustomerCarePaths.includes(location.pathname)) {
+    return <Navigate to="/ccdashboard" replace />;
   }
 
   return <>{children}</>;

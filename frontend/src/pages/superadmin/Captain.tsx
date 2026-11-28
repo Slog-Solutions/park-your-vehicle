@@ -583,21 +583,44 @@ export default function Captains() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                   <div className="p-4 rounded-2xl border border-gray-200">
                     <span className="text-gray-500">Account Status</span>
-                    <div className="text-sm font-bold text-gray-900 mt-1">
-                      {selectedCaptain.isActive !== false
+                    <div
+                      className={`text-sm font-bold mt-1 ${
+                        selectedCaptain.isActive === false
+                          ? "text-rose-600"
+                          : selectedCaptain.kycStatus === "approved" ||
+                            selectedCaptain.isVerified
+                          ? "text-gray-900"
+                          : "text-amber-600"
+                      }`}
+                    >
+                      {selectedCaptain.isActive === false
+                        ? "Disabled"
+                        : selectedCaptain.kycStatus === "approved" ||
+                          selectedCaptain.isVerified
                         ? "Active & Enabled"
-                        : "Disabled"}
+                        : "Pending Verification"}
                     </div>
                   </div>
                   <div className="p-4 rounded-2xl border border-gray-200">
                     <span className="text-gray-500">Commission Tier</span>
-                    <div className="text-sm font-bold text-purple-600 mt-1">
-                      Standard Platform Split (18% GST)
+                    <div
+                      className={`text-sm font-bold mt-1 ${
+                        selectedCaptain.kycStatus === "approved" ||
+                        selectedCaptain.isVerified
+                          ? "text-purple-600"
+                          : "text-amber-600"
+                      }`}
+                    >
+                      {selectedCaptain.kycStatus === "approved" ||
+                      selectedCaptain.isVerified
+                        ? "Standard Platform Split (18% GST)"
+                        : "On Hold (Awaiting Verification)"}
                     </div>
                   </div>
                 </div>
               </div>
             )}
+
           </div>
         )}
       </DetailDrawer>

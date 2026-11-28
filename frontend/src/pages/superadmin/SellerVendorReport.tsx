@@ -1,6 +1,6 @@
 // frontend/src/pages/superadmin/SellerVendorReport.tsx
-import React, { useState, useCallback, useMemo } from 'react';
-import { Building, CircleDollarSign, ChartNoAxesCombined, HandCoins, HeartHandshake, RotateCwFadingClock, Undo2, ChartArea, Calendar, X } from 'lucide-react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { Building, CircleDollarSign, ChartNoAxesCombined, HandCoins, HeartHandshake, RotateCwFadingClock, Undo2, ChartArea, Calendar, X, Clock, Timer, Hourglass, ShieldAlert, AlertCircle, RefreshCw, ChevronDown, Wallet, Search, Users, CheckCircle2, Download } from 'lucide-react';
 import { FaArrowLeft, FaDownload, FaBan } from 'react-icons/fa';
 import api from '../../utils/api';
 import PageHeader from '../../components/superadmin/common/PageHeader';
@@ -44,6 +44,17 @@ interface Vendor {
   // this is what's ACTUALLY still owed via a payout run right now.
   totalUnsettledBalance: number;
   payoutScheduleDays: number;
+  bankDetails?: {
+    accountNumber?: string;
+    ifscCode?: string;
+    accountHolderName?: string;
+    bankName?: string;
+    upiId?: string;
+  };
+  accountNumber?: string;
+  ifscCode?: string;
+  firstBookingDate?: string;
+  lastBookingDate?: string;
 }
 
 interface ParkingSpace {
@@ -124,14 +135,103 @@ interface PayoutPreviewRow {
   refundedWithinWindow: number;
 }
 
+interface CooldownInfo {
+  holdHours: number;
+  onHoldCount: number;
+  onHoldAmount: number;
+  earliestUnlockAt: string | null;
+  latestUnlockAt: string | null;
+  isCooldownActive: boolean;
+  vendorScheduleDays?: number | null;
+}
+
 interface PayoutPreview {
   cutoff: string;
+  rangeStart?: string | null;
   windowLabel: string;
   rows: PayoutPreviewRow[];
   grandTotal: number;
   vendorCount: number;
   totalBookings: number;
+  serverTime?: string;
+  holdHours?: number;
+  cooldown?: CooldownInfo;
+  outsideWindow?: {
+    count: number;
+    amount: number;
+  };
+  activePaid?: {
+    count: number;
+    amount: number;
+  };
 }
+
+/** Live countdown timer that computes remaining time until internal settlement hold expires */
+const CountdownDisplay: React.FC<{
+  targetTime: string;
+  serverTime?: string;
+  onExpire?: () => void;
+}> = ({ targetTime, serverTime, onExpire }) => {
+  const [timeLeft, setTimeLeft] = useState<{
+    days: number;
+    hours: number;
+    minutes: number;
+    seconds: number;
+    totalMs: number;
+  }>({ days: 0, hours: 0, minutes: 0, seconds: 0, totalMs: 1 });
+
+  const clientServerOffset = useMemo(() => {
+    if (!serverTime) return 0;
+    const diff = new Date(serverTime).getTime() - Date.now();
+    return Math.abs(diff) > 2000 ? diff : 0;
+  }, [serverTime]);
+
+  useEffect(() => {
+    const calc = () => {
+      const now = Date.now() + clientServerOffset;
+      const target = new Date(targetTime).getTime();
+      const diff = target - now;
+      if (diff <= 0) {
+        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, totalMs: 0 });
+        return;
+      }
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+      setTimeLeft({ days, hours, minutes, seconds, totalMs: diff });
+    };
+
+    calc();
+    const interval = setInterval(calc, 1000);
+    return () => clearInterval(interval);
+  }, [targetTime, clientServerOffset]);
+
+  if (timeLeft.totalMs <= 0) {
+    return (
+      <span className="inline-flex items-center gap-1 text-emerald-600 font-bold">
+        <span>Cooldown Complete</span>
+        {onExpire && (
+          <button
+            type="button"
+            onClick={onExpire}
+            className="text-[10px] underline ml-1 text-emerald-700 hover:text-emerald-900"
+          >
+            (Refresh)
+          </button>
+        )}
+      </span>
+    );
+  }
+
+  const parts: string[] = [];
+  if (timeLeft.days > 0) parts.push(`${timeLeft.days}d`);
+  parts.push(`${String(timeLeft.hours).padStart(2, '0')}h`);
+  parts.push(`${String(timeLeft.minutes).padStart(2, '0')}m`);
+  parts.push(`${String(timeLeft.seconds).padStart(2, '0')}s`);
+
+  return <span className="font-mono">{parts.join(' ')}</span>;
+};
 
 interface SettlementBatch {
   _id: string;
@@ -156,6 +256,8 @@ const SellerVendorReport: React.FC = () => {
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [exportingBank, setExportingBank] = useState(false);
+  const [showKpis, setShowKpis] = useState(false);
 
   // ── Payout Settlement (booking-level, replaces the old period-based
   //    weekly payout flow for day-to-day use) ──
@@ -177,7 +279,110 @@ const SellerVendorReport: React.FC = () => {
   // Before this, confirming a batch made it vanish from the only place
   // that had a Download button.
   const [settlementHistory, setSettlementHistory] = useState<SettlementBatch[]>([]);
-  const [settlementHistoryOpen, setSettlementHistoryOpen] = useState(false);
+  const [settlementHistoryOpen, setSettlementHistoryOpen] = useState(true);
+  const [settlementSearch, setSettlementSearch] = useState('');
+  const [settlementVendorScope, setSettlementVendorScope] = useState('');
+  const [settlementStartDate, setSettlementStartDate] = useState('');
+  const [settlementEndDate, setSettlementEndDate] = useState('');
+
+  const formatSettlementDate = (dateStr: string | Date) => {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return '-';
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = d.toLocaleDateString('en-US', { month: 'short' });
+    const year = d.getFullYear();
+    return `${day} ${month} ${year}`;
+  };
+
+  const settlementVendorOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    settlementHistory.forEach((b) => {
+      if (b.seller?.name) {
+        map.set(b.seller.name, b.seller.name);
+      }
+    });
+    vendors.forEach((v) => {
+      if (v.vendorName) {
+        map.set(v.vendorName, v.vendorName);
+      }
+    });
+    return Array.from(map.values()).sort();
+  }, [settlementHistory, vendors]);
+
+  const filteredSettlementHistory = useMemo(() => {
+    return settlementHistory.filter((b) => {
+      // 1. Search text (vendor name or batchId)
+      if (settlementSearch.trim()) {
+        const query = settlementSearch.toLowerCase().trim();
+        const vendorName = (b.seller?.name || 'Unknown Vendor').toLowerCase();
+        const batchId = (b.batchId || '').toLowerCase();
+        if (!vendorName.includes(query) && !batchId.includes(query)) {
+          return false;
+        }
+      }
+
+      // 2. Vendor / Seller Scope
+      if (settlementVendorScope) {
+        const vendorName = b.seller?.name || 'Unknown Vendor';
+        if (vendorName !== settlementVendorScope) {
+          return false;
+        }
+      }
+
+      // 3. Start Date
+      if (settlementStartDate) {
+        const batchDate = new Date(b.createdAt);
+        const start = new Date(settlementStartDate + 'T00:00:00');
+        if (batchDate < start) return false;
+      }
+
+      // 4. End Date
+      if (settlementEndDate) {
+        const batchDate = new Date(b.createdAt);
+        const end = new Date(settlementEndDate + 'T23:59:59.999');
+        if (batchDate > end) return false;
+      }
+
+      return true;
+    });
+  }, [settlementHistory, settlementSearch, settlementVendorScope, settlementStartDate, settlementEndDate]);
+
+  const hasSettlementFilters = Boolean(settlementSearch || settlementVendorScope || settlementStartDate || settlementEndDate);
+  const clearSettlementFilters = () => {
+    setSettlementSearch('');
+    setSettlementVendorScope('');
+    setSettlementStartDate('');
+    setSettlementEndDate('');
+  };
+
+  // Downloads all filtered settlement records at once into a single CSV
+  const downloadAllFilteredSettlements = () => {
+    if (filteredSettlementHistory.length === 0) {
+      alert('No settlement records to download matching the current filter.');
+      return;
+    }
+    const headers = ['Vendor Name', 'Email', 'Amount (INR)', 'Bookings Settled', 'Status', 'Settlement Date', 'Batch ID'];
+    const csvRows = filteredSettlementHistory.map((b) => [
+      `"${(b.seller?.name || 'Unknown Vendor').replace(/"/g, '""')}"`,
+      `"${(b.seller?.email || '').replace(/"/g, '""')}"`,
+      Number(b.amount || 0).toFixed(2),
+      b.bookingCount || 0,
+      `"${(b.status || '').toUpperCase()}"`,
+      `"${formatSettlementDate(b.createdAt)}"`,
+      `"${b.batchId || ''}"`
+    ]);
+    const csvContent = '\uFEFF' + [headers.join(','), ...csvRows.map((r) => r.join(','))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const dateTag = (settlementStartDate || settlementEndDate) ? `${settlementStartDate || 'start'}_to_${settlementEndDate || 'end'}` : 'all';
+    link.setAttribute('download', `settlement-history-${dateTag}-${Date.now()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    link.parentNode?.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  };
 
   const [filters, setFilters] = useState<FilterState>({
     search: '',
@@ -253,11 +458,11 @@ const SellerVendorReport: React.FC = () => {
 
   const renderFilterToolbar = (searchPlaceholder: string, extraActions?: React.ReactNode) => {
     return (
-      <div className="bg-white rounded-2xl border border-gray-200/90 p-3.5 shadow-2xs space-y-3">
-        {/* Row 1: Search bar + Quick Date Presets + Actions */}
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+      <div className="p-4 border-b border-gray-200/80 space-y-3.5">
+        {/* Row 1: Search bar + Action Buttons */}
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
           {/* Search Bar */}
-          <div className="relative flex-1 max-w-md">
+          <div className="relative flex-1 min-w-[260px] max-w-lg">
             <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -268,7 +473,7 @@ const SellerVendorReport: React.FC = () => {
               value={filters.search}
               onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value, page: 1 }))}
               placeholder={searchPlaceholder}
-              className="w-full text-xs pl-9 pr-8 py-2 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 placeholder-gray-400 font-medium focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition-all"
+              className="w-full text-xs pl-9 pr-8 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 placeholder-gray-400 font-medium focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition-all"
             />
             {filters.search && (
               <button
@@ -282,31 +487,8 @@ const SellerVendorReport: React.FC = () => {
             )}
           </div>
 
-          {/* Quick Date Presets */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] font-semibold text-gray-400 mr-1 flex items-center gap-1">
-              <Calendar className="w-3 h-3" /> Quick:
-            </span>
-            {[
-              { id: 'today', label: 'Today' },
-              { id: 'yesterday', label: 'Yesterday' },
-              { id: '7days', label: 'Last 7 Days' },
-              { id: 'month', label: 'This Month' },
-              { id: 'all', label: 'All Time' },
-            ].map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setDatePreset(p.id as any)}
-                className="px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 hover:border-purple-300 hover:bg-purple-50/50 text-gray-600 hover:text-purple-700 transition-colors"
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
           {/* Refresh & Extra actions */}
-          <div className="flex items-center gap-2 justify-end flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-2 justify-end flex-wrap sm:flex-nowrap shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -319,43 +501,80 @@ const SellerVendorReport: React.FC = () => {
               title="Refresh Data"
             >
               <RotateCwFadingClock className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-purple-600' : ''}`} />
-              <span className="hidden sm:inline">Refresh</span>
+              <span>Refresh</span>
             </button>
             {extraActions}
           </div>
         </div>
 
-        {/* Row 2: Comprehensive filters */}
-        <div className="flex items-center gap-2.5 flex-wrap pt-2.5 border-t border-gray-100 text-xs">
+        {/* Row 2: Quick Date Presets & Reset Button */}
+        <div className="flex items-center justify-between gap-3 flex-wrap pt-3 border-t border-gray-100">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[11px] font-bold text-gray-400 mr-1 flex items-center gap-1 uppercase tracking-wider">
+              <Calendar className="w-3.5 h-3.5 text-purple-600" /> Quick:
+            </span>
+            {[
+              { id: 'today', label: 'Today' },
+              { id: 'yesterday', label: 'Yesterday' },
+              { id: '7days', label: 'Last 7 Days' },
+              { id: 'month', label: 'This Month' },
+              { id: 'all', label: 'All Time' },
+            ].map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setDatePreset(p.id as any)}
+                className="px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 hover:border-purple-300 hover:bg-purple-50/60 text-gray-600 hover:text-purple-700 transition-colors"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors"
+              title="Reset all active filters"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Reset Filters</span>
+            </button>
+          )}
+        </div>
+
+        {/* Row 3: Comprehensive filters in a structured 5-column grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 pt-3 border-t border-gray-100">
           {/* From Date */}
-          <div className="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-200">
-            <label className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">From:</label>
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-gray-600 block">From Date</label>
             <input
               type="date"
               value={filters.dateFrom}
               onChange={(e) => setFilters((prev) => ({ ...prev, dateFrom: e.target.value, page: 1 }))}
-              className="bg-transparent text-xs text-gray-800 font-medium focus:outline-none"
+              className="w-full text-xs px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 font-medium focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition-all"
             />
           </div>
 
           {/* To Date */}
-          <div className="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-200">
-            <label className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">To:</label>
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-gray-600 block">To Date</label>
             <input
               type="date"
               value={filters.dateTo}
               onChange={(e) => setFilters((prev) => ({ ...prev, dateTo: e.target.value, page: 1 }))}
-              className="bg-transparent text-xs text-gray-800 font-medium focus:outline-none"
+              className="w-full text-xs px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 font-medium focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition-all"
             />
           </div>
 
           {/* Booking Status Filter */}
-          <div className="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-200">
-            <label className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">Booking Status:</label>
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-gray-600 block">Booking Status</label>
             <select
               value={filters.status}
               onChange={(e) => setFilters((prev) => ({ ...prev, status: e.target.value, page: 1 }))}
-              className="bg-transparent text-xs text-gray-800 font-medium focus:outline-none cursor-pointer"
+              className="w-full text-xs px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 font-medium focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition-all cursor-pointer"
             >
               <option value="">All Statuses</option>
               <option value="completed">Completed</option>
@@ -366,12 +585,12 @@ const SellerVendorReport: React.FC = () => {
           </div>
 
           {/* Payment Status Filter */}
-          <div className="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-200">
-            <label className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">Payment Status:</label>
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-gray-600 block">Payment Status</label>
             <select
               value={filters.paymentStatus}
               onChange={(e) => setFilters((prev) => ({ ...prev, paymentStatus: e.target.value, page: 1 }))}
-              className="bg-transparent text-xs text-gray-800 font-medium focus:outline-none cursor-pointer"
+              className="w-full text-xs px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 font-medium focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition-all cursor-pointer"
             >
               <option value="">All Payments</option>
               <option value="paid">Paid</option>
@@ -382,12 +601,12 @@ const SellerVendorReport: React.FC = () => {
           </div>
 
           {/* Booking Type Filter */}
-          <div className="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-200">
-            <label className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">Type:</label>
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-gray-600 block">Booking Type</label>
             <select
               value={filters.bookingType}
               onChange={(e) => setFilters((prev) => ({ ...prev, bookingType: e.target.value, page: 1 }))}
-              className="bg-transparent text-xs text-gray-800 font-medium focus:outline-none cursor-pointer"
+              className="w-full text-xs px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 font-medium focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition-all cursor-pointer"
             >
               <option value="">All Types</option>
               <option value="buyer">Online (Buyer App)</option>
@@ -395,19 +614,6 @@ const SellerVendorReport: React.FC = () => {
               <option value="pass">Monthly Pass</option>
             </select>
           </div>
-
-          {/* Reset Filters button */}
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors ml-auto"
-              title="Reset all active filters"
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>Reset Filters</span>
-            </button>
-          )}
         </div>
       </div>
     );
@@ -475,10 +681,12 @@ const SellerVendorReport: React.FC = () => {
   const fetchTransactions = useCallback(async (vendorId?: string, parkingSpaceId?: string) => {
     setLoading(true);
     try {
+      const cleanVendorId = vendorId && vendorId !== 'undefined' && vendorId !== 'null' ? vendorId : undefined;
+      const cleanParkingSpaceId = parkingSpaceId && parkingSpaceId !== 'undefined' && parkingSpaceId !== 'null' ? parkingSpaceId : undefined;
       const { data } = await api.get('/payouts/super-admin/reports/transactions', {
         params: {
-          vendorId,
-          parkingSpaceId,
+          vendorId: cleanVendorId,
+          parkingSpaceId: cleanParkingSpaceId,
           search: filters.search,
           dateFrom: filters.dateFrom,
           dateTo: filters.dateTo,
@@ -507,23 +715,26 @@ const SellerVendorReport: React.FC = () => {
     if (drillLevel === 'vendors') {
       fetchVendors();
     } else if (drillLevel === 'parkingSpaces' && selectedVendor) {
-      fetchParkingSpaces(selectedVendor.vendorId);
+      const vId = selectedVendor.vendorId || (selectedVendor as any)._id || (selectedVendor as any).id;
+      fetchParkingSpaces(vId);
     } else if (drillLevel === 'transactions') {
-      fetchTransactions(selectedVendor?.vendorId, selectedParking?.parkingSpaceId);
+      const pId = selectedParking?.parkingSpaceId || (selectedParking as any)?._id || (selectedParking as any)?.id;
+      const vId = selectedVendor?.vendorId || (selectedVendor as any)?._id || (selectedVendor as any)?.id;
+      fetchTransactions(vId, pId);
     }
   }, [drillLevel, selectedVendor, selectedParking, filters, fetchVendors, fetchParkingSpaces, fetchTransactions]);
 
   // Handle vendor row click - drill into parking spaces
   const handleVendorClick = (vendor: Vendor) => {
     setSelectedVendor(vendor);
-    setFilters((prev) => ({ ...prev, page: 1 }));
+    setFilters((prev) => ({ ...prev, search: '', page: 1 }));
     setDrillLevel('parkingSpaces');
   };
 
   // Handle parking space row click - drill into transactions
   const handleParkingClick = (parking: ParkingSpace) => {
     setSelectedParking(parking);
-    setFilters((prev) => ({ ...prev, page: 1 }));
+    setFilters((prev) => ({ ...prev, search: '', page: 1 }));
     setDrillLevel('transactions');
   };
 
@@ -536,17 +747,19 @@ const SellerVendorReport: React.FC = () => {
       setSelectedVendor(null);
       setDrillLevel('vendors');
     }
-    setFilters((prev) => ({ ...prev, page: 1 }));
+    setFilters((prev) => ({ ...prev, search: '', page: 1 }));
   };
 
   // Handle export
   const handleExport = async () => {
     setExporting(true);
     try {
+      const pId = selectedParking?.parkingSpaceId || (selectedParking as any)?._id || (selectedParking as any)?.id;
+      const vId = selectedVendor?.vendorId || (selectedVendor as any)?._id || (selectedVendor as any)?.id;
       const response = await api.get('/payouts/super-admin/reports/transactions/export', {
         params: {
-          vendorId: selectedVendor?.vendorId,
-          parkingSpaceId: selectedParking?.parkingSpaceId,
+          vendorId: vId && vId !== 'undefined' && vId !== 'null' ? vId : undefined,
+          parkingSpaceId: pId && pId !== 'undefined' && pId !== 'null' ? pId : undefined,
           search: filters.search,
           dateFrom: filters.dateFrom,
           dateTo: filters.dateTo,
@@ -572,6 +785,95 @@ const SellerVendorReport: React.FC = () => {
       alert('Failed to export report');
     } finally {
       setExporting(false);
+    }
+  };
+
+  // Handle Export Bank CSV (vendor name, account number, ifsccode, phone number, number of parking, payout amount)
+  const handleExportBankCSV = async () => {
+    setExportingBank(true);
+    try {
+      const response = await api.get('/payouts/super-admin/reports/vendors/export-bank-csv', {
+        params: {
+          search: filters.search,
+          dateFrom: filters.dateFrom,
+          dateTo: filters.dateTo,
+          status: filters.status,
+          paymentStatus: filters.paymentStatus,
+          bookingType: filters.bookingType,
+          vendorIds: selectedVendorIds.length > 0 ? selectedVendorIds.join(',') : undefined,
+        },
+        responseType: 'blob',
+      });
+
+      const timePeriodTag = filters.dateFrom && filters.dateTo
+        ? `${filters.dateFrom}_to_${filters.dateTo}`
+        : 'all-time';
+
+      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'text/csv;charset=utf-8;' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `vendor-bank-details-${timePeriodTag}-${Date.now()}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode?.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Export bank CSV failed via API, attempting client fallback:', error);
+      try {
+        const targetVendors = selectedVendorIds.length > 0
+          ? vendors.filter((v) => selectedVendorIds.includes(v.vendorId))
+          : vendors;
+
+        const formatDateStr = (d?: string) => {
+          if (!d) return '';
+          const dt = new Date(d);
+          return isNaN(dt.getTime()) ? String(d) : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        };
+
+        const headers = ['Vendor Name', 'Account Number', 'IFSC Code', 'Phone Number', 'Payout Amount', 'Time Period'];
+        const csvRows = targetVendors.map((v) => {
+          let timePeriod = 'All Time';
+          if (filters.dateFrom && filters.dateTo) {
+            timePeriod = `${formatDateStr(filters.dateFrom)} to ${formatDateStr(filters.dateTo)}`;
+          } else if (filters.dateFrom) {
+            timePeriod = `${formatDateStr(filters.dateFrom)} to Present`;
+          } else if (filters.dateTo) {
+            timePeriod = `Up to ${formatDateStr(filters.dateTo)}`;
+          } else if (v.firstBookingDate && v.lastBookingDate) {
+            timePeriod = `${formatDateStr(v.firstBookingDate)} to ${formatDateStr(v.lastBookingDate)}`;
+          } else {
+            const schedule = v.payoutScheduleDays ? `Last ${v.payoutScheduleDays} Days` : 'All Time';
+            timePeriod = `${schedule} (as of ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})`;
+          }
+
+          return [
+            `"${(v.vendorName || 'Unknown Vendor').replace(/"/g, '""')}"`,
+            `"${String(v.bankDetails?.accountNumber || v.accountNumber || '').replace(/"/g, '""')}"`,
+            `"${String(v.bankDetails?.ifscCode || v.ifscCode || '').replace(/"/g, '""')}"`,
+            `"${String(v.vendorPhone || '').replace(/"/g, '""')}"`,
+            (v.totalUnsettledBalance > 0 ? v.totalUnsettledBalance : (v.totalVendorNetEarning || 0)).toFixed(2),
+            `"${timePeriod.replace(/"/g, '""')}"`,
+          ];
+        });
+
+        const csvContent = '\uFEFF' + [headers.join(','), ...csvRows.map((r) => r.join(','))].join('\r\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        const timePeriodTag = filters.dateFrom && filters.dateTo
+          ? `${filters.dateFrom}_to_${filters.dateTo}`
+          : 'all-time';
+        link.setAttribute('download', `vendor-bank-details-${timePeriodTag}-${Date.now()}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        link.parentNode?.removeChild(link);
+        window.URL.revokeObjectURL(url);
+      } catch (fallbackErr) {
+        alert('Failed to export bank CSV');
+      }
+    } finally {
+      setExportingBank(false);
     }
   };
 
@@ -831,64 +1133,90 @@ const SellerVendorReport: React.FC = () => {
 
     return (
       <div className="space-y-2">
-        <KPIGrid cols={8}>
-          <StatsCard
-            title="Gross User Paid"
-            value={formatCurrency(grandTotals.totalCustomerPaid)}
-            subValue={`${grandTotals.paidBookingCount ?? grandTotals.bookingCount ?? 0} paid booking(s)`}
-            icon={<CircleDollarSign className="w-4 h-4" />}
-            color="emerald"
-          />
-          <StatsCard
-            title="Cancelled Bookings"
-            value={grandTotals.cancelledCount || 0}
-            subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
-            icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
-            color="red"
-          />
-          <StatsCard
-            title="Total Refunded"
-            value={formatCurrency(grandTotals.totalRefundAmount || 0)}
-            subValue="Returned back to buyers"
-            icon={<Undo2 className="w-4 h-4" />}
-            color="red"
-          />
-          <StatsCard
-            title="Net Retained Revenue"
-            value={formatCurrency(grandTotals.totalNetCustomerPaid ?? ((grandTotals.totalCustomerPaid || 0) - (grandTotals.totalRefundAmount || 0)))}
-            subValue="Gross Paid − Refunded"
-            icon={<CircleDollarSign className="w-4 h-4 text-emerald-600" />}
-            color="emerald"
-          />
-          <StatsCard
-            title="Platform Commission"
-            value={formatCurrency(grandTotals.totalCommission)}
-            subValue="Base commission fee"
-            icon={<ChartNoAxesCombined className="w-4 h-4" />}
-            color="blue"
-          />
-          <StatsCard
-            title="Our Revenue"
-            value={formatCurrency(grandTotals.totalPlatformEarning)}
-            subValue="Commission + fees + GST, net refunds"
-            icon={<HandCoins className="w-4 h-4" />}
-            color="blue"
-          />
-          <StatsCard
-            title="Vendor Net Earning"
-            value={formatCurrency(grandTotals.totalVendorNetEarning)}
-            subValue="Total earned (settled + unsettled)"
-            icon={<HeartHandshake className="w-4 h-4" />}
-            color="indigo"
-          />
-          <StatsCard
-            title="Unsettled Balance"
-            value={formatCurrency(grandTotals.totalUnsettledBalance)}
-            subValue="Payable now via Payout Settlement"
-            icon={<RotateCwFadingClock className="w-4 h-4" />}
-            color="amber"
-          />
-        </KPIGrid>
+        {/* Collapsible Dropdown for KPI Cards */}
+        <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => setShowKpis((prev) => !prev)}
+            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-gray-50/80 transition-colors cursor-pointer group"
+          >
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="flex items-center justify-center w-7 h-7 rounded-xl bg-purple-50 text-purple-600 group-hover:bg-purple-100 transition-colors">
+                <ChartArea className="w-4 h-4" />
+              </span>
+              <span className="text-sm font-bold text-gray-900 group-hover:text-purple-700 transition-colors">
+                Seller & Vendor Reports
+              </span>
+              {!showKpis && (
+                <span className="text-[11px] text-gray-400 font-medium hidden md:inline">
+                  Gross: {formatCurrency(grandTotals.totalCustomerPaid)} • Revenue: {formatCurrency(grandTotals.totalPlatformEarning)} • Unsettled: {formatCurrency(grandTotals.totalUnsettledBalance)}
+                </span>
+              )}
+            </div>
+            <div
+              aria-label={showKpis ? 'Collapse KPIs' : 'Expand KPIs'}
+              className="flex items-center justify-center text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 p-1.5 rounded-xl transition-all shrink-0"
+            >
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
+            </div>
+          </button>
+
+          {showKpis && (
+            <div className="p-4 pt-1 border-t border-gray-100 bg-gray-50/30">
+              <KPIGrid cols={7}>
+                <StatsCard
+                  title="Gross User Paid"
+                  value={formatCurrency(grandTotals.totalCustomerPaid)}
+                  subValue={`${grandTotals.paidBookingCount ?? grandTotals.bookingCount ?? 0} paid booking(s)`}
+                  icon={<CircleDollarSign className="w-4 h-4" />}
+                  color="emerald"
+                />
+                <StatsCard
+                  title="Cancelled Bookings"
+                  value={grandTotals.cancelledCount || 0}
+                  subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
+                  icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Total Refunded"
+                  value={formatCurrency(grandTotals.totalRefundAmount || 0)}
+                  subValue="Returned back to buyers"
+                  icon={<Undo2 className="w-4 h-4" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Platform Commission"
+                  value={formatCurrency(grandTotals.totalCommission)}
+                  subValue="Base commission fee"
+                  icon={<ChartNoAxesCombined className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Our Revenue"
+                  value={formatCurrency(grandTotals.totalPlatformEarning)}
+                  subValue="Commission + fees + GST, net refunds"
+                  icon={<HandCoins className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Vendor Net Earning"
+                  value={formatCurrency(grandTotals.totalVendorNetEarning)}
+                  subValue="Total earned (settled + unsettled)"
+                  icon={<HeartHandshake className="w-4 h-4" />}
+                  color="indigo"
+                />
+                <StatsCard
+                  title="Unsettled Balance"
+                  value={formatCurrency(grandTotals.totalUnsettledBalance)}
+                  subValue="Payable now via Payout Settlement"
+                  icon={<RotateCwFadingClock className="w-4 h-4" />}
+                  color="amber"
+                />
+              </KPIGrid>
+            </div>
+          )}
+        </div>
 
         {processingBatches.length > 0 && (
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
@@ -934,118 +1262,315 @@ const SellerVendorReport: React.FC = () => {
         )}
 
         {settlementHistory.length > 0 && (
-          <div className="bg-white border border-gray-200 rounded-xl p-4">
-            <button
-              onClick={() => setSettlementHistoryOpen((o) => !o)}
-              className="flex items-center justify-between w-full text-sm font-bold text-gray-700"
-            >
-              <span>📜 Settlement History — {settlementHistory.length} batch{settlementHistory.length === 1 ? '' : 'es'}</span>
-              <span className="text-xs text-gray-400 font-normal">{settlementHistoryOpen ? 'Hide' : 'Show'}</span>
-            </button>
+          <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs p-5 sm:p-6 space-y-4">
+            {/* Top Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-[#0B624A] text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <Wallet className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900 tracking-tight">Settlement History</h3>
+                  <p className="text-xs text-gray-500 font-medium mt-0.5">View and download all your settlement batches</p>
+                </div>
+              </div>
+
+              {/* Collapse/Expand Toggle */}
+              <button
+                type="button"
+                onClick={() => setSettlementHistoryOpen((prev) => !prev)}
+                className="p-2 text-gray-400 hover:text-gray-600 rounded-xl hover:bg-gray-100 transition-colors cursor-pointer"
+                title={settlementHistoryOpen ? 'Collapse Settlement History' : 'Expand Settlement History'}
+              >
+                <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${settlementHistoryOpen ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+
             {settlementHistoryOpen && (
-              <div className="space-y-1.5 mt-3">
-                {settlementHistory.map((b) => (
-                  <div key={b._id} className="flex items-center justify-between text-xs bg-gray-50 rounded-lg px-3 py-2 border border-gray-100">
-                    <div>
-                      <span className="font-semibold text-gray-800">{b.seller?.name || 'Unknown Vendor'}</span>
-                      {' — '}₹{b.amount.toFixed(2)} · {b.bookingCount} booking(s)
-                      <span
-                        className={`ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
-                          b.status === 'paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-500'
-                        }`}
-                      >
-                        {b.status}
-                      </span>
-                      <span className="text-gray-400 ml-2">
-                        {new Date(b.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
-                        {' · '}batch: {b.batchId}
-                      </span>
-                    </div>
-                    {/* Permanent — unlike the Pending Confirmation panel above,
-                        this Download button never disappears once confirmed.
-                        exportSettlementBatchExcel doesn't care about status,
-                        so this always works for any batch in this list. */}
+              <>
+                {/* Search Bar */}
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400">
+                    <Search className="w-4 h-4" />
+                  </span>
+                  <input
+                    type="text"
+                    value={settlementSearch}
+                    onChange={(e) => setSettlementSearch(e.target.value)}
+                    placeholder="Search by vendor name or batch ID..."
+                    className="w-full text-xs pl-10 pr-8 py-2.5 bg-white border border-gray-200 rounded-xl text-gray-800 placeholder-gray-400 font-medium focus:outline-hidden focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all shadow-2xs"
+                  />
+                  {settlementSearch && (
                     <button
-                      onClick={() => downloadSettlementExcel(b.batchId)}
-                      className="px-2.5 py-1 rounded border border-gray-300 text-gray-600 hover:bg-gray-100 bg-white"
+                      type="button"
+                      onClick={() => setSettlementSearch('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-gray-400 hover:text-gray-600 rounded-full cursor-pointer"
+                      title="Clear search"
                     >
-                      Download
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* 3 Filters Row matching user photo */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {/* 1. Buyer / Customer Scope (Vendor / Seller Scope for page functionality) */}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
+                      <Users className="w-3.5 h-3.5 text-red-600" />
+                      <span>Vendor / Seller Scope</span>
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={settlementVendorScope}
+                        onChange={(e) => setSettlementVendorScope(e.target.value)}
+                        className="w-full text-xs px-3 py-2 bg-white border border-gray-200 rounded-xl text-gray-800 font-medium focus:outline-hidden focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all appearance-none cursor-pointer pr-8 shadow-2xs"
+                      >
+                        <option value="">All Vendors...</option>
+                        {settlementVendorOptions.map((vName) => (
+                          <option key={vName} value={vName}>
+                            {vName}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {/* 2. Start Date */}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5 text-red-600" />
+                      <span>Start Date</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={settlementStartDate}
+                      onChange={(e) => setSettlementStartDate(e.target.value)}
+                      className="w-full text-xs px-3 py-2 bg-white border border-gray-200 rounded-xl text-gray-800 font-medium focus:outline-hidden focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all shadow-2xs"
+                    />
+                  </div>
+
+                  {/* 3. End Date */}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5 text-red-600" />
+                      <span>End Date</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={settlementEndDate}
+                      onChange={(e) => setSettlementEndDate(e.target.value)}
+                      className="w-full text-xs px-3 py-2 bg-white border border-gray-200 rounded-xl text-gray-800 font-medium focus:outline-hidden focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all shadow-2xs"
+                    />
+                  </div>
+                </div>
+
+                {/* Filter Summary & Bulk Download Action Row */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
+                  <div className="text-xs text-gray-500 font-medium">
+                    Showing <strong className="text-gray-800">{filteredSettlementHistory.length}</strong> of{' '}
+                    <strong className="text-gray-800">{settlementHistory.length}</strong> settlement batches
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {hasSettlementFilters && (
+                      <button
+                        type="button"
+                        onClick={clearSettlementFilters}
+                        className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors cursor-pointer"
+                        title="Reset settlement filters"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>Reset Filters</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={downloadAllFilteredSettlements}
+                      disabled={filteredSettlementHistory.length === 0}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      title="Download filtered settlement records"
+                    >
+                      <Download className="w-3.5 h-3.5 shrink-0" />
+                      <span>Download Filtered Records ({filteredSettlementHistory.length})</span>
                     </button>
                   </div>
-                ))}
-              </div>
+                </div>
+
+                {/* Table */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[700px]">
+                    <thead>
+                      <tr className="bg-gray-100/75 text-gray-800 font-bold text-xs">
+                        <th className="py-2.5 px-4 rounded-l-xl font-bold">Vendor</th>
+                        <th className="py-2.5 px-4 font-bold">Amount</th>
+                        <th className="py-2.5 px-4 text-center font-bold">Status</th>
+                        <th className="py-2.5 px-4 font-bold">Settlement Date</th>
+                        <th className="py-2.5 px-4 rounded-r-xl font-bold">Batch ID</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 text-xs sm:text-sm">
+                      {filteredSettlementHistory.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-8 text-center text-gray-400 text-xs">
+                            No settlement batches match your search or filter.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredSettlementHistory.map((b) => (
+                          <tr key={b._id} className="hover:bg-gray-50/70 transition-colors">
+                            {/* Vendor */}
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-3">
+                                <div
+                                  className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                                    b.status === 'cancelled'
+                                      ? 'bg-orange-100 text-orange-800'
+                                      : 'bg-emerald-100 text-emerald-800'
+                                  }`}
+                                >
+                                  {(b.seller?.name || 'U').charAt(0).toUpperCase()}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="font-bold text-gray-900 truncate">
+                                    {b.seller?.name || 'Unknown Vendor'}
+                                  </div>
+                                  <div className="text-[11px] text-gray-500 font-medium flex items-center gap-1 mt-0.5">
+                                    <Users className="w-3 h-3 text-gray-400 shrink-0" />
+                                    <span>₹{b.amount.toFixed(2)} • {b.bookingCount} booking(s)</span>
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* Amount */}
+                            <td className="py-3 px-4 font-bold text-emerald-700 text-sm sm:text-base whitespace-nowrap">
+                              ₹{b.amount.toFixed(2)}
+                            </td>
+
+                            {/* Status */}
+                            <td className="py-3 px-4 text-center whitespace-nowrap">
+                              {b.status === 'paid' ? (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60 shadow-2xs">
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 fill-emerald-100" />
+                                  <span>PAID</span>
+                                </span>
+                              ) : b.status === 'cancelled' ? (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-orange-50 text-orange-700 border border-orange-200/60 shadow-2xs">
+                                  <Clock className="w-3.5 h-3.5 text-orange-600" />
+                                  <span>CANCELLED</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-gray-100 text-gray-700 border border-gray-200 shadow-2xs">
+                                  <span>{String(b.status).toUpperCase()}</span>
+                                </span>
+                              )}
+                            </td>
+
+                            {/* Settlement Date */}
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <div className="flex items-center gap-1.5 text-xs text-gray-700 font-medium">
+                                <Calendar className="w-3.5 h-3.5 text-gray-500 shrink-0" />
+                                <span>{formatSettlementDate(b.createdAt)}</span>
+                              </div>
+                            </td>
+
+                            {/* Batch ID */}
+                            <td className="py-3 px-4 font-mono text-xs text-gray-500 whitespace-nowrap select-all">
+                              {b.batchId}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         )}
 
-        {renderFilterToolbar(
-          "Search vendors by name, email, or phone...",
-          <div className="flex items-center gap-2">
-            <button
-              disabled={selectedVendorIds.length === 0}
-              onClick={() => openPayoutModal('selected')}
-              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 text-white text-xs font-semibold transition-colors whitespace-nowrap"
-            >
-               Payout Selected ({selectedVendorIds.length})
-            </button>
-            <button
-              onClick={() => openPayoutModal('all')}
-              className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold transition-colors whitespace-nowrap"
-            >
-               Payout All Vendors
-            </button>
-            <button
-              onClick={handleExport}
-              disabled={exporting}
-              className="px-3 py-2 bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5"
-            >
-              <FaDownload className="text-xs" />
-              <span>{exporting ? 'Exporting...' : 'Export'}</span>
-            </button>
-          </div>
-        )}
+        {/* Merged Filter Toolbar & Data Table Box */}
+        <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden">
+          {renderFilterToolbar(
+            "Search vendors by name, email, or phone...",
+            <div className="flex items-center gap-2">
+              <button
+                disabled={selectedVendorIds.length === 0}
+                onClick={() => openPayoutModal('selected')}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+              >
+                 Payout Selected ({selectedVendorIds.length})
+              </button>
+              <button
+                onClick={() => openPayoutModal('all')}
+                className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+              >
+                 Payout All Vendors
+              </button>
+              <button
+                onClick={handleExport}
+                disabled={exporting}
+                className="px-3 py-2 bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5"
+              >
+                <FaDownload className="text-xs" />
+                <span>{exporting ? 'Exporting...' : 'Export'}</span>
+              </button>
+              <button
+                onClick={handleExportBankCSV}
+                disabled={exportingBank}
+                className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
+                title="Download vendor bank details CSV for payout processing"
+              >
+                <FaDownload className="text-xs" />
+                <span>{exportingBank ? 'Exporting Bank...' : 'Export Bank CSV'}</span>
+              </button>
+            </div>
+          )}
 
-        <DataTable
-          columns={columns}
-          data={vendors}
-          isLoading={loading}
-          currentPage={filters.page}
-          totalPages={totalPages}
-          totalCount={totalCount}
-          pageSize={filters.limit}
-          onPageChange={(page) => setFilters((prev) => ({ ...prev, page }))}
-          onPageSizeChange={(limit) => setFilters((prev) => ({ ...prev, limit, page: 1 }))}
-          onRowClick={handleVendorClick}
-          selectedIds={selectedVendorIds}
-          onSelectionChange={setSelectedVendorIds}
-          idAccessor={(item: Vendor) => item.vendorId}
-          sortField={filters.sortField}
-          sortOrder={filters.sortOrder}
-          onSortChange={(field, order) => setFilters((prev) => ({ ...prev, sortField: field || 'totalCustomerPaid', sortOrder: order, page: 1 }))}
-          footerLabel={`Grand Total — all ${totalCount} filtered vendor${totalCount === 1 ? '' : 's'}`}
-          footerCell={(col) => {
-            switch (col.header) {
-              case 'Total Collected ₹':
-                return `₹${(grandTotals.totalCustomerPaid || 0).toFixed(2)}`;
-              case 'Net Collected ₹':
-                return `₹${(grandTotals.totalNetCustomerPaid || 0).toFixed(2)}`;
-              case 'Commission ₹':
-                return `₹${(grandTotals.totalCommission || 0).toFixed(2)}`;
-              case 'Refunded ₹':
-                return (grandTotals.totalRefundAmount || 0) > 0
-                  ? <span className="text-rose-600">−₹{grandTotals.totalRefundAmount!.toFixed(2)}</span>
-                  : '-';
-              case 'Platform Earning ₹':
-                return <span className="text-blue-700">₹{(grandTotals.totalPlatformEarning || 0).toFixed(2)}</span>;
-              case 'Vendor Earning ₹':
-                return `₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`;
-              case 'Unsettled ₹':
-                return <span className="text-amber-700 font-bold">₹{(grandTotals.totalUnsettledBalance || 0).toFixed(2)}</span>;
-              default:
-                return null;
-            }
-          }}
-        />
+          <DataTable
+            borderless
+            columns={columns}
+            data={vendors}
+            isLoading={loading}
+            currentPage={filters.page}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            pageSize={filters.limit}
+            onPageChange={(page) => setFilters((prev) => ({ ...prev, page }))}
+            onPageSizeChange={(limit) => setFilters((prev) => ({ ...prev, limit, page: 1 }))}
+            onRowClick={handleVendorClick}
+            selectedIds={selectedVendorIds}
+            onSelectionChange={setSelectedVendorIds}
+            idAccessor={(item: Vendor) => item.vendorId}
+            sortField={filters.sortField}
+            sortOrder={filters.sortOrder}
+            onSortChange={(field, order) => setFilters((prev) => ({ ...prev, sortField: field || 'totalCustomerPaid', sortOrder: order, page: 1 }))}
+            footerLabel={`Grand Total — all ${totalCount} filtered vendor${totalCount === 1 ? '' : 's'}`}
+            footerCell={(col) => {
+              switch (col.header) {
+                case 'Total Collected ₹':
+                  return `₹${(grandTotals.totalCustomerPaid || 0).toFixed(2)}`;
+                case 'Net Collected ₹':
+                  return `₹${(grandTotals.totalNetCustomerPaid || 0).toFixed(2)}`;
+                case 'Commission ₹':
+                  return `₹${(grandTotals.totalCommission || 0).toFixed(2)}`;
+                case 'Refunded ₹':
+                  return (grandTotals.totalRefundAmount || 0) > 0
+                    ? <span className="text-rose-600">−₹{grandTotals.totalRefundAmount!.toFixed(2)}</span>
+                    : '-';
+                case 'Platform Earning ₹':
+                  return <span className="text-blue-700">₹{(grandTotals.totalPlatformEarning || 0).toFixed(2)}</span>;
+                case 'Vendor Earning ₹':
+                  return `₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`;
+                case 'Unsettled ₹':
+                  return <span className="text-amber-700 font-bold">₹{(grandTotals.totalUnsettledBalance || 0).toFixed(2)}</span>;
+                default:
+                  return null;
+              }
+            }}
+          />
+        </div>
 
         {payoutModal.open && (
           <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
@@ -1087,12 +1612,130 @@ const SellerVendorReport: React.FC = () => {
                 </p>
               </div>
 
+              {/* Internal Cooldown Timer Card & Policy Status */}
+              {payoutPreview && (
+                <div className="space-y-2">
+                  {payoutPreview.cooldown?.isCooldownActive ? (
+                    <div className="bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl p-4 shadow-xs">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <div className="p-2 bg-amber-500 text-white rounded-xl shadow-xs mt-0.5 animate-pulse shrink-0">
+                            <Clock className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-black uppercase tracking-wider text-amber-900">
+                                Internal Cooldown Timer Active
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200 text-amber-900 border border-amber-300">
+                                {payoutPreview.cooldown.holdHours}h Settlement Hold
+                              </span>
+                            </div>
+                            <p className="text-xs text-amber-800 font-medium mt-1">
+                              <strong>{payoutPreview.cooldown.onHoldCount} booking{payoutPreview.cooldown.onHoldCount > 1 ? 's' : ''}</strong> (₹{payoutPreview.cooldown.onHoldAmount.toFixed(2)}) currently cooling down under the platform settlement hold period.
+                            </p>
+                          </div>
+                        </div>
+
+                        {payoutPreview.cooldown.earliestUnlockAt && (
+                          <div className="text-right bg-white/90 border border-amber-200 rounded-xl px-3 py-1.5 shadow-2xs shrink-0">
+                            <span className="text-[10px] font-bold uppercase text-amber-600 block">
+                              Time Remaining
+                            </span>
+                            <div className="text-sm font-black font-mono text-amber-900 tracking-tight">
+                              <CountdownDisplay
+                                targetTime={payoutPreview.cooldown.earliestUnlockAt}
+                                serverTime={payoutPreview.serverTime}
+                                onExpire={fetchPayoutPreview}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {payoutPreview.cooldown.earliestUnlockAt && (
+                        <div className="mt-2.5 pt-2 border-t border-amber-200/80 flex items-center justify-between text-[11px] text-amber-700 flex-wrap gap-1">
+                          <span>
+                            Next unlock: <strong>{new Date(payoutPreview.cooldown.earliestUnlockAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</strong>
+                          </span>
+                          <span className="text-amber-600 italic text-[10px]">
+                            Auto-eligible once timer reaches zero
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 flex items-center justify-between text-xs text-slate-600">
+                      <div className="flex items-center gap-2">
+                        <span className="text-slate-500 font-bold">⏱️ Cooldown Policy:</span>
+                        <span>
+                          {(payoutPreview.holdHours || payoutPreview.cooldown?.holdHours || 0) > 0
+                            ? `${payoutPreview.holdHours || payoutPreview.cooldown?.holdHours}h Settlement Hold Period (0 bookings currently cooling down)`
+                            : '0h (Instant Settlement — No Cooldown)'}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-400 font-mono">
+                        Cutoff: {new Date(payoutPreview.cutoff).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 min-h-[100px]">
                 {payoutPreviewLoading ? (
                   <div className="text-sm text-gray-400 text-center py-4">Loading preview…</div>
                 ) : payoutPreview ? (
                   payoutPreview.vendorCount === 0 ? (
-                    <div className="text-sm text-gray-500 text-center py-4">No eligible unsettled bookings in this window.</div>
+                    <div className="py-3 text-center space-y-2.5">
+                      <div className="text-sm font-semibold text-gray-700">
+                        No eligible unsettled bookings in this window.
+                      </div>
+
+                      {payoutPreview.cooldown?.isCooldownActive ? (
+                        <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 max-w-md mx-auto text-left space-y-1">
+                          <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                            <span>Earnings are Cooling Down:</span>
+                          </div>
+                          <p className="text-amber-700">
+                            <strong>{payoutPreview.cooldown.onHoldCount} booking(s)</strong> totaling <strong>₹{payoutPreview.cooldown.onHoldAmount.toFixed(2)}</strong> are waiting for the {payoutPreview.cooldown.holdHours}h settlement hold cooldown to finish.
+                          </p>
+                          {payoutPreview.cooldown.earliestUnlockAt && (
+                            <p className="text-[11px] text-amber-600 font-mono pt-1">
+                              Cooldown Timer: <CountdownDisplay targetTime={payoutPreview.cooldown.earliestUnlockAt} serverTime={payoutPreview.serverTime} onExpire={fetchPayoutPreview} />
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-gray-500">
+                          All completed bookings for this selection have either already been settled or no bookings match the selected date window.
+                        </p>
+                      )}
+
+                      {/* Shortcut if older bookings exist outside current window */}
+                      {(payoutPreview.outsideWindow?.count || 0) > 0 && payoutWindow !== 'all' && (
+                        <div className="text-xs text-purple-700 bg-purple-50 border border-purple-200 rounded-xl p-2.5 flex items-center justify-between text-left">
+                          <span>
+                            <strong>{payoutPreview.outsideWindow?.count}</strong> older booking(s) (₹{payoutPreview.outsideWindow?.amount.toFixed(2)}) exist outside the "{payoutWindow}" window.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPayoutWindow('all')}
+                            className="font-bold underline hover:text-purple-900 ml-2 whitespace-nowrap text-xs cursor-pointer"
+                          >
+                            Include All
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Notice if in-progress / active bookings exist */}
+                      {(payoutPreview.activePaid?.count || 0) > 0 && (
+                        <div className="text-[11px] text-blue-700 bg-blue-50 border border-blue-200 rounded-xl p-2.5 text-left">
+                          ℹ️ <strong>{payoutPreview.activePaid?.count}</strong> active/in-progress paid booking(s) (₹{payoutPreview.activePaid?.amount.toFixed(2)}) will enter the {payoutPreview.cooldown?.holdHours || 0}h cooldown timer upon vehicle checkout.
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <div className="space-y-2">
                       <div className="flex justify-between text-sm">
@@ -1107,8 +1750,13 @@ const SellerVendorReport: React.FC = () => {
                         <span className="font-bold text-gray-800">Total Payout</span>
                         <span className="font-bold text-emerald-700">₹{payoutPreview.grandTotal.toFixed(2)}</span>
                       </div>
-                      <div className="text-[11px] text-gray-400 pt-1">
-                        Cutoff: {new Date(payoutPreview.cutoff).toLocaleString('en-IN')} (IST)
+                      <div className="text-[11px] text-gray-400 pt-1 flex justify-between items-center">
+                        <span>Cutoff: {new Date(payoutPreview.cutoff).toLocaleString('en-IN')} (IST)</span>
+                        {payoutPreview.cooldown?.isCooldownActive && (
+                          <span className="text-amber-600 font-semibold">
+                            (+₹{payoutPreview.cooldown.onHoldAmount.toFixed(2)} cooling down)
+                          </span>
+                        )}
                       </div>
                       {payoutPreview.vendorCount > 1 && (
                         <div className="max-h-32 overflow-y-auto mt-2 border-t border-gray-200 pt-2 space-y-1">
@@ -1151,7 +1799,24 @@ const SellerVendorReport: React.FC = () => {
   // Render parking spaces (Level 2)
   const renderParkingSpaces = () => {
     const columns = [
-      { header: 'Parking Space', accessorKey: 'parkingTitle', sortable: true, align: 'left' as const },
+      {
+        header: 'Parking Space',
+        accessorKey: 'parkingTitle',
+        sortable: true,
+        align: 'left' as const,
+        cell: (item: ParkingSpace) => (
+          <span
+            onClick={(e) => {
+              e.stopPropagation();
+              handleParkingClick(item);
+            }}
+            className="font-semibold text-purple-700 hover:text-purple-900 hover:underline cursor-pointer"
+            title="View transactions for this parking space"
+          >
+            {item.parkingTitle}
+          </span>
+        )
+      },
       {
         header: 'Address',
         accessorKey: 'address',
@@ -1170,8 +1835,15 @@ const SellerVendorReport: React.FC = () => {
         align: 'center' as const,
         width: 110,
         cell: (item: ParkingSpace) => (
-          <div>
-            <div className="font-semibold text-gray-800">{item.bookingCount}</div>
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              handleParkingClick(item);
+            }}
+            className="cursor-pointer group"
+            title="View transactions for this parking space"
+          >
+            <div className="font-bold text-purple-700 group-hover:underline">{item.bookingCount}</div>
             {(item.cancelledCount || 0) > 0 && (
               <div className="text-[10px] text-rose-500 font-medium">({item.cancelledCount} cancelled)</div>
             )}
@@ -1243,103 +1915,133 @@ const SellerVendorReport: React.FC = () => {
           <h3 className="text-lg font-semibold text-gray-900">{selectedVendor?.vendorName}</h3>
         </div>
 
-        <KPIGrid cols={8}>
-          <StatsCard
-            title="Gross User Paid"
-            value={formatCurrency(grandTotals.totalCustomerPaid)}
-            subValue={`${grandTotals.paidBookingCount ?? grandTotals.bookingCount ?? 0} paid booking(s)`}
-            icon={<CircleDollarSign className="w-4 h-4" />}
-            color="emerald"
-          />
-          <StatsCard
-            title="Cancelled Bookings"
-            value={grandTotals.cancelledCount || 0}
-            subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
-            icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
-            color="red"
-          />
-          <StatsCard
-            title="Total Refunded"
-            value={formatCurrency(grandTotals.totalRefundAmount || 0)}
-            subValue="Returned back to buyers"
-            icon={<Undo2 className="w-4 h-4" />}
-            color="red"
-          />
-          <StatsCard
-            title="Net Retained Revenue"
-            value={formatCurrency(grandTotals.totalNetCustomerPaid ?? ((grandTotals.totalCustomerPaid || 0) - (grandTotals.totalRefundAmount || 0)))}
-            subValue="Gross Paid − Refunded"
-            icon={<CircleDollarSign className="w-4 h-4 text-emerald-600" />}
-            color="emerald"
-          />
-          <StatsCard
-            title="Platform Commission"
-            value={formatCurrency(grandTotals.totalCommission)}
-            subValue="Base commission fee"
-            icon={<ChartNoAxesCombined className="w-4 h-4" />}
-            color="blue"
-          />
-          <StatsCard
-            title="Our Revenue"
-            value={formatCurrency(grandTotals.totalPlatformEarning)}
-            subValue="Commission + fees + GST, net refunds"
-            icon={<HandCoins className="w-4 h-4" />}
-            color="blue"
-          />
-          <StatsCard
-            title="Vendor Net Earning"
-            value={formatCurrency(grandTotals.totalVendorNetEarning)}
-            subValue="Space net earning"
-            icon={<HeartHandshake className="w-4 h-4" />}
-            color="indigo"
-          />
-          <StatsCard
-            title="Total Spaces"
-            value={grandTotals.parkingCount ?? parkingSpaces.length}
-            subValue={`for ${selectedVendor?.vendorName || 'selected vendor'}`}
-            icon={<Building className="w-4 h-4" />}
-            color="purple"
-          />
-        </KPIGrid>
+        {/* Collapsible Dropdown for KPI Cards */}
+        <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => setShowKpis((prev) => !prev)}
+            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-gray-50/80 transition-colors cursor-pointer group"
+          >
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="flex items-center justify-center w-7 h-7 rounded-xl bg-purple-50 text-purple-600 group-hover:bg-purple-100 transition-colors">
+                <ChartArea className="w-4 h-4" />
+              </span>
+              <span className="text-sm font-bold text-gray-900 group-hover:text-purple-700 transition-colors">
+                Seller & Vendor Reports — {selectedVendor?.vendorName}
+              </span>
+              {!showKpis && (
+                <span className="text-[11px] text-gray-400 font-medium hidden md:inline">
+                  Gross: {formatCurrency(grandTotals.totalCustomerPaid)} • Revenue: {formatCurrency(grandTotals.totalPlatformEarning)} • Spaces: {grandTotals.parkingCount ?? parkingSpaces.length}
+                </span>
+              )}
+            </div>
+            <div
+              aria-label={showKpis ? 'Collapse KPIs' : 'Expand KPIs'}
+              className="flex items-center justify-center text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 p-1.5 rounded-xl transition-all shrink-0"
+            >
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
+            </div>
+          </button>
 
-        {renderFilterToolbar("Search parking space by title, street...")}
+          {showKpis && (
+            <div className="p-4 pt-1 border-t border-gray-100 bg-gray-50/30">
+              <KPIGrid cols={7}>
+                <StatsCard
+                  title="Gross User Paid"
+                  value={formatCurrency(grandTotals.totalCustomerPaid)}
+                  subValue={`${grandTotals.paidBookingCount ?? grandTotals.bookingCount ?? 0} paid booking(s)`}
+                  icon={<CircleDollarSign className="w-4 h-4" />}
+                  color="emerald"
+                />
+                <StatsCard
+                  title="Cancelled Bookings"
+                  value={grandTotals.cancelledCount || 0}
+                  subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
+                  icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Total Refunded"
+                  value={formatCurrency(grandTotals.totalRefundAmount || 0)}
+                  subValue="Returned back to buyers"
+                  icon={<Undo2 className="w-4 h-4" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Platform Commission"
+                  value={formatCurrency(grandTotals.totalCommission)}
+                  subValue="Base commission fee"
+                  icon={<ChartNoAxesCombined className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Our Revenue"
+                  value={formatCurrency(grandTotals.totalPlatformEarning)}
+                  subValue="Commission + fees + GST, net refunds"
+                  icon={<HandCoins className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Vendor Net Earning"
+                  value={formatCurrency(grandTotals.totalVendorNetEarning)}
+                  subValue="Space net earning"
+                  icon={<HeartHandshake className="w-4 h-4" />}
+                  color="indigo"
+                />
+                <StatsCard
+                  title="Total Spaces"
+                  value={grandTotals.parkingCount ?? parkingSpaces.length}
+                  subValue={`for ${selectedVendor?.vendorName || 'selected vendor'}`}
+                  icon={<Building className="w-4 h-4" />}
+                  color="purple"
+                />
+              </KPIGrid>
+            </div>
+          )}
+        </div>
 
-        <DataTable
-          columns={columns}
-          data={parkingSpaces}
-          isLoading={loading}
-          currentPage={filters.page}
-          totalPages={totalPages}
-          totalCount={totalCount}
-          pageSize={filters.limit}
-          onPageChange={(page) => setFilters((prev) => ({ ...prev, page }))}
-          onPageSizeChange={(limit) => setFilters((prev) => ({ ...prev, limit, page: 1 }))}
-          onRowClick={handleParkingClick}
-          sortField={filters.sortField}
-          sortOrder={filters.sortOrder}
-          onSortChange={(field, order) => setFilters((prev) => ({ ...prev, sortField: field || 'totalCustomerPaid', sortOrder: order, page: 1 }))}
-          footerLabel={`Grand Total — all ${totalCount} filtered space${totalCount === 1 ? '' : 's'}`}
-          footerCell={(col) => {
-            switch (col.header) {
-              case 'Total Collected ₹':
-                return `₹${(grandTotals.totalCustomerPaid || 0).toFixed(2)}`;
-              case 'Net Collected ₹':
-                return `₹${(grandTotals.totalNetCustomerPaid || 0).toFixed(2)}`;
-              case 'Commission ₹':
-                return `₹${(grandTotals.totalCommission || 0).toFixed(2)}`;
-              case 'Refunded ₹':
-                return (grandTotals.totalRefundAmount || 0) > 0
-                  ? <span className="text-rose-600">−₹{grandTotals.totalRefundAmount!.toFixed(2)}</span>
-                  : '-';
-              case 'Platform Earning ₹':
-                return <span className="text-blue-700">₹{(grandTotals.totalPlatformEarning || 0).toFixed(2)}</span>;
-              case 'Vendor Earning ₹':
-                return `₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`;
-              default:
-                return null;
-            }
-          }}
-        />
+        {/* Merged Filter Toolbar & Data Table Box */}
+        <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden">
+          {renderFilterToolbar("Search parking space by title, street...")}
+
+          <DataTable
+            borderless
+            columns={columns}
+            data={parkingSpaces}
+            isLoading={loading}
+            currentPage={filters.page}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            pageSize={filters.limit}
+            onPageChange={(page) => setFilters((prev) => ({ ...prev, page }))}
+            onPageSizeChange={(limit) => setFilters((prev) => ({ ...prev, limit, page: 1 }))}
+            onRowClick={handleParkingClick}
+            sortField={filters.sortField}
+            sortOrder={filters.sortOrder}
+            onSortChange={(field, order) => setFilters((prev) => ({ ...prev, sortField: field || 'totalCustomerPaid', sortOrder: order, page: 1 }))}
+            footerLabel={`Grand Total — all ${totalCount} filtered space${totalCount === 1 ? '' : 's'}`}
+            footerCell={(col) => {
+              switch (col.header) {
+                case 'Total Collected ₹':
+                  return `₹${(grandTotals.totalCustomerPaid || 0).toFixed(2)}`;
+                case 'Net Collected ₹':
+                  return `₹${(grandTotals.totalNetCustomerPaid || 0).toFixed(2)}`;
+                case 'Commission ₹':
+                  return `₹${(grandTotals.totalCommission || 0).toFixed(2)}`;
+                case 'Refunded ₹':
+                  return (grandTotals.totalRefundAmount || 0) > 0
+                    ? <span className="text-rose-600">−₹{grandTotals.totalRefundAmount!.toFixed(2)}</span>
+                    : '-';
+                case 'Platform Earning ₹':
+                  return <span className="text-blue-700">₹{(grandTotals.totalPlatformEarning || 0).toFixed(2)}</span>;
+                case 'Vendor Earning ₹':
+                  return `₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`;
+                default:
+                  return null;
+              }
+            }}
+          />
+        </div>
       </div>
     );
   };
@@ -1628,204 +2330,166 @@ const SellerVendorReport: React.FC = () => {
           </div>
         </div>
 
-        <div>
-          <KPIGrid cols={8}>
-            <StatsCard
-              title="Gross User Paid"
-              value={formatCurrency(grandTotals.totalCustomerPaid)}
-              subValue="Excludes unpaid / cancelled"
-              icon={<CircleDollarSign className="w-4 h-4" />}
-              color="emerald"
-            />
-            <StatsCard
-              title="Cancelled Bookings"
-              value={grandTotals.cancelledCount || 0}
-              subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
-              icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
-              color="red"
-            />
-            <StatsCard
-              title="Total Refunded"
-              value={formatCurrency(grandTotals.totalRefund ?? grandTotals.totalRefundAmount ?? 0)}
-              subValue="Returned back to buyers"
-              icon={<Undo2 className="w-4 h-4" />}
-              color="red"
-            />
-            <StatsCard
-              title="Net Retained Revenue"
-              value={formatCurrency(grandTotals.totalNetCustomerPaid ?? ((grandTotals.totalCustomerPaid || 0) - (grandTotals.totalRefund ?? grandTotals.totalRefundAmount ?? 0)))}
-              subValue="Gross Paid − Refunded"
-              icon={<CircleDollarSign className="w-4 h-4 text-emerald-600" />}
-              color="emerald"
-            />
-            <StatsCard
-              title="Platform Commission"
-              value={formatCurrency(grandTotals.totalCommission)}
-              subValue="Commission on completed stays"
-              icon={<ChartNoAxesCombined className="w-4 h-4" />}
-              color="blue"
-            />
-            <StatsCard
-              title="Our Revenue"
-              value={formatCurrency(grandTotals.totalPlatformEarning)}
-              subValue="Commission + fees + GST, net refunds"
-              icon={<HandCoins className="w-4 h-4" />}
-              color="blue"
-            />
-            <StatsCard
-              title="Vendor Net Earning"
-              value={formatCurrency(grandTotals.totalVendorNetEarning)}
-              subValue="Net payable to vendor"
-              icon={<HeartHandshake className="w-4 h-4" />}
-              color="indigo"
-            />
-            <StatsCard
-              title="Base Parking Price"
-              value={formatCurrency(grandTotals.totalParkingRevenue || 0)}
-              subValue="Rate × booked hours"
-              icon={<Building className="w-4 h-4" />}
-              color="amber"
-            />
-          </KPIGrid>
-
-          <div className="mt-4 p-4 bg-gray-50 rounded-xl border border-gray-200">
-            <div className="text-sm font-semibold text-gray-700 mb-3">📊 Detailed Financial Breakdown (All Rows)</div>
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 text-sm">
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Gross Paid (Collected)</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalCustomerPaid || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Cancelled Bookings</div>
-                <div className="font-bold text-rose-600">
-                  {grandTotals.cancelledCount || 0} ({formatCurrency(grandTotals.totalCancelledAmount || 0)})
-                </div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Parking Price</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalParkingRevenue || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Commission</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalCommission || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Convenience Fee</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalConvenienceFee || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Handling Fee</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalHandlingFee || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Total GST</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalGST || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Total Discount</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalDiscount || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Total Refund</div>
-                <div className="font-bold text-rose-600">−{formatCurrency(grandTotals.totalRefund ?? grandTotals.totalRefundAmount ?? 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200">
-                <div className="text-gray-600 text-xs font-medium">Net Retained (Paid − Refund)</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalNetCustomerPaid || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200 col-span-2 md:col-span-2">
-                <div className="text-gray-600 text-xs font-medium">To Platform (Our Revenue, net refunds)</div>
-                <div className="font-bold text-blue-700">{formatCurrency(grandTotals.totalPlatformEarning || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200 col-span-2 md:col-span-2">
-                <div className="text-gray-600 text-xs font-medium">To Vendor (Net Earning)</div>
-                <div className="font-bold text-gray-900">{formatCurrency(grandTotals.totalVendorNetEarning || 0)}</div>
-              </div>
-              <div className="bg-white p-3 rounded-lg border border-gray-200 col-span-2 md:col-span-2">
-                <div className="text-gray-600 text-xs font-medium">Transactions Count</div>
-                <div className="font-bold text-gray-900">{totalCount || 0}</div>
-              </div>
+        {/* Collapsible Dropdown for KPI Cards */}
+        <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => setShowKpis((prev) => !prev)}
+            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-gray-50/80 transition-colors cursor-pointer group"
+          >
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="flex items-center justify-center w-7 h-7 rounded-xl bg-purple-50 text-purple-600 group-hover:bg-purple-100 transition-colors">
+                <ChartArea className="w-4 h-4" />
+              </span>
+              <span className="text-sm font-bold text-gray-900 group-hover:text-purple-700 transition-colors">
+                Seller & Vendor Reports — Transactions
+              </span>
+              {!showKpis && (
+                <span className="text-[11px] text-gray-400 font-medium hidden md:inline">
+                  Gross: {formatCurrency(grandTotals.totalCustomerPaid)} • Revenue: {formatCurrency(grandTotals.totalPlatformEarning)} • Vendor: {formatCurrency(grandTotals.totalVendorNetEarning)}
+                </span>
+              )}
             </div>
-          </div>
+            <div
+              aria-label={showKpis ? 'Collapse KPIs' : 'Expand KPIs'}
+              className="flex items-center justify-center text-purple-700 bg-purple-50 group-hover:bg-purple-100 border border-purple-200/60 p-1.5 rounded-xl transition-all shrink-0"
+            >
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showKpis ? 'rotate-180' : ''}`} />
+            </div>
+          </button>
+
+          {showKpis && (
+            <div className="p-4 pt-1 border-t border-gray-100 bg-gray-50/30">
+              <KPIGrid cols={7}>
+                <StatsCard
+                  title="Gross User Paid"
+                  value={formatCurrency(grandTotals.totalCustomerPaid)}
+                  subValue="Excludes unpaid / cancelled"
+                  icon={<CircleDollarSign className="w-4 h-4" />}
+                  color="emerald"
+                />
+                <StatsCard
+                  title="Cancelled Bookings"
+                  value={grandTotals.cancelledCount || 0}
+                  subValue={`${formatCurrency(grandTotals.totalCancelledAmount || 0)} uncollected`}
+                  icon={<FaBan className="w-3.5 h-3.5 text-rose-500" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Total Refunded"
+                  value={formatCurrency(grandTotals.totalRefund ?? grandTotals.totalRefundAmount ?? 0)}
+                  subValue="Returned back to buyers"
+                  icon={<Undo2 className="w-4 h-4" />}
+                  color="red"
+                />
+                <StatsCard
+                  title="Platform Commission"
+                  value={formatCurrency(grandTotals.totalCommission)}
+                  subValue="Commission on completed stays"
+                  icon={<ChartNoAxesCombined className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Our Revenue"
+                  value={formatCurrency(grandTotals.totalPlatformEarning)}
+                  subValue="Commission + fees + GST, net refunds"
+                  icon={<HandCoins className="w-4 h-4" />}
+                  color="blue"
+                />
+                <StatsCard
+                  title="Vendor Net Earning"
+                  value={formatCurrency(grandTotals.totalVendorNetEarning)}
+                  subValue="Net payable to vendor"
+                  icon={<HeartHandshake className="w-4 h-4" />}
+                  color="indigo"
+                />
+                <StatsCard
+                  title="Base Parking Price"
+                  value={formatCurrency(grandTotals.totalParkingRevenue || 0)}
+                  subValue="Rate × booked hours"
+                  icon={<Building className="w-4 h-4" />}
+                  color="amber"
+                />
+              </KPIGrid>
+            </div>
+          )}
         </div>
 
-        {renderFilterToolbar(
-          "Search by customer, vehicle, or booking ID...",
-          <button
-            onClick={handleExport}
-            disabled={exporting}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-purple-600 text-white rounded-xl hover:bg-purple-700 disabled:opacity-50 text-xs font-semibold whitespace-nowrap shadow-2xs"
-          >
-            <FaDownload className="text-xs" />
-            <span>{exporting ? 'Exporting...' : 'Export Excel'}</span>
-          </button>
-        )}
+        {/* Merged Filter Toolbar & Data Table Box */}
+        <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden">
+          {renderFilterToolbar(
+            "Search by customer, vehicle, or booking ID...",
+            <button
+              onClick={handleExport}
+              disabled={exporting}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-purple-600 text-white rounded-xl hover:bg-purple-700 disabled:opacity-50 text-xs font-semibold whitespace-nowrap shadow-2xs"
+            >
+              <FaDownload className="text-xs" />
+              <span>{exporting ? 'Exporting...' : 'Export Excel'}</span>
+            </button>
+          )}
 
-        <DataTable
-          columns={columns}
-          data={transactions}
-          isLoading={loading}
-          currentPage={filters.page}
-          totalPages={totalPages}
-          totalCount={totalCount}
-          pageSize={filters.limit}
-          onPageChange={(page) => setFilters((prev) => ({ ...prev, page }))}
-          onPageSizeChange={(limit) => setFilters((prev) => ({ ...prev, limit, page: 1 }))}
-          sortField={filters.sortField}
-          sortOrder={filters.sortOrder}
-          onSortChange={(field, order) => setFilters((prev) => ({ ...prev, sortField: field || 'createdAt', sortOrder: order, page: 1 }))}
-          footerLabel={`Grand Total — all ${totalCount} filtered record${totalCount === 1 ? '' : 's'} (not just this page)`}
-          footerCell={(col) => {
-            // Matched by header text, not accessorKey — two hidden GST
-            // sub-columns ("GST on Platform ₹" / "GST on Commission ₹")
-            // share the accessorKey 'gstOnPlatformFees'/'gstOnCommission'
-            // with other columns, so accessorKey alone can't disambiguate.
-            switch (col.header) {
-              case 'Total Paid ₹':
-                return `₹${(grandTotals.totalCustomerPaid || 0).toFixed(2)}`;
-              case 'Net Collected ₹':
-                return `₹${(grandTotals.totalNetCustomerPaid || 0).toFixed(2)}`;
-              case 'Parking Price ₹':
-                return `₹${(grandTotals.totalParkingRevenue || 0).toFixed(2)}`;
-              case 'Commission ₹':
-                return `₹${(grandTotals.totalCommission || 0).toFixed(2)}`;
-              case 'Convenience Fee ₹':
-                return `₹${(grandTotals.totalConvenienceFee || 0).toFixed(2)}`;
-              case 'Handling Fee ₹':
-                return `₹${(grandTotals.totalHandlingFee || 0).toFixed(2)}`;
-              case 'GST (Total) ₹':
-                return `₹${(grandTotals.totalGST || 0).toFixed(2)}`;
-              case 'Discount ₹':
-                return `₹${(grandTotals.totalDiscount || 0).toFixed(2)}`;
-              case 'Refund ₹':
-                return (grandTotals.totalRefund || 0) > 0
-                  ? <span className="text-rose-600">−₹{grandTotals.totalRefund!.toFixed(2)}</span>
-                  : '-';
-              case 'Platform Earning ₹':
-                return <span className="text-blue-700">₹{(grandTotals.totalPlatformEarning || 0).toFixed(2)}</span>;
-              case 'Vendor Earning ₹':
-                return `₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`;
-              // GST-on-platform/parking/commission split and per-booking
-              // text columns (Customer, Vehicle, Status, ...) have no
-              // meaningful single total — left blank rather than showing
-              // a misleading ₹0.
-              default:
-                return null;
-            }
-          }}
-        />
+          <DataTable
+            borderless
+            columns={columns}
+            data={transactions}
+            isLoading={loading}
+            currentPage={filters.page}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            pageSize={filters.limit}
+            onPageChange={(page) => setFilters((prev) => ({ ...prev, page }))}
+            onPageSizeChange={(limit) => setFilters((prev) => ({ ...prev, limit, page: 1 }))}
+            sortField={filters.sortField}
+            sortOrder={filters.sortOrder}
+            onSortChange={(field, order) => setFilters((prev) => ({ ...prev, sortField: field || 'createdAt', sortOrder: order, page: 1 }))}
+            footerLabel={`Grand Total — all ${totalCount} filtered record${totalCount === 1 ? '' : 's'} (not just this page)`}
+            footerCell={(col) => {
+              // Matched by header text, not accessorKey — two hidden GST
+              // sub-columns ("GST on Platform ₹" / "GST on Commission ₹")
+              // share the accessorKey 'gstOnPlatformFees'/'gstOnCommission'
+              // with other columns, so accessorKey alone can't disambiguate.
+              switch (col.header) {
+                case 'Total Paid ₹':
+                  return `₹${(grandTotals.totalCustomerPaid || 0).toFixed(2)}`;
+                case 'Net Collected ₹':
+                  return `₹${(grandTotals.totalNetCustomerPaid || 0).toFixed(2)}`;
+                case 'Parking Price ₹':
+                  return `₹${(grandTotals.totalParkingRevenue || 0).toFixed(2)}`;
+                case 'Commission ₹':
+                  return `₹${(grandTotals.totalCommission || 0).toFixed(2)}`;
+                case 'Convenience Fee ₹':
+                  return `₹${(grandTotals.totalConvenienceFee || 0).toFixed(2)}`;
+                case 'Handling Fee ₹':
+                  return `₹${(grandTotals.totalHandlingFee || 0).toFixed(2)}`;
+                case 'GST (Total) ₹':
+                  return `₹${(grandTotals.totalGST || 0).toFixed(2)}`;
+                case 'Discount ₹':
+                  return `₹${(grandTotals.totalDiscount || 0).toFixed(2)}`;
+                case 'Refund ₹':
+                  return (grandTotals.totalRefund || 0) > 0
+                    ? <span className="text-rose-600">−₹{grandTotals.totalRefund!.toFixed(2)}</span>
+                    : '-';
+                case 'Platform Earning ₹':
+                  return <span className="text-blue-700">₹{(grandTotals.totalPlatformEarning || 0).toFixed(2)}</span>;
+                case 'Vendor Earning ₹':
+                  return `₹${(grandTotals.totalVendorNetEarning || 0).toFixed(2)}`;
+                // GST-on-platform/parking/commission split and per-booking
+                // text columns (Customer, Vehicle, Status, ...) have no
+                // meaningful single total — left blank rather than showing
+                // a misleading ₹0.
+                default:
+                  return null;
+              }
+            }}
+          />
+        </div>
       </div>
     );
   };
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Seller & Vendor Reports"
-        subtitle="View detailed transaction breakdowns and financial summaries for each vendor"
-        icon={<ChartArea className="w-6 h-6" />}
-      />
-
       {drillLevel === 'vendors' && renderVendors()}
       {drillLevel === 'parkingSpaces' && renderParkingSpaces()}
       {drillLevel === 'transactions' && renderTransactions()}

@@ -392,8 +392,8 @@ export default function ParkingDetails() {
           ]}
         />
       )}
-    <div className="  min-h-screen bg-gray-100 flex items-start justify-center pt-6 md:pb-6 pb-32 px-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-lg overflow-hidden flex flex-col">
+    <div className="min-h-screen bg-gray-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-start justify-center pt-6 md:pb-6 pb-32 px-4 transition-colors duration-200">
+      <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl shadow-lg overflow-hidden flex flex-col">
 
         {/* ── Photo carousel ── */}
         <div className="relative w-full h-52 shrink-0 bg-gray-200">

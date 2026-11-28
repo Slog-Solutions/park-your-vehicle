@@ -7,6 +7,7 @@ import razorpay from '../config/razorpay.js';
 import { isRefundEligible } from '../helpers/refundPolicy.helper.js';
 import { LATE_PAYMENT_REFUND_MESSAGE } from '../services/refund.service.js';
 import { applyRefundToBooking } from '../helpers/applyRefund.helper.js';
+import { logger } from '../utils/logger.js';
 
 let isReconcileRunning = false;
 let lastKnownRunSummary = null;
@@ -157,7 +158,7 @@ const emitBookingUpdate = async (bookingId) => {
       global.io.to(`provider-${populated.providerId}`).emit('provider-bookings', { booking: populated, type: 'updated' });
     }
   } catch (e) {
-    console.warn('[Reconciler] emit failed:', e.message);
+    logger.warn('[Reconciler] emit failed:', e.message);
   }
 };
 
@@ -197,7 +198,7 @@ const rescueBooking = async (booking, type, capturedPayment, context = {}) => {
     await booking.save();
   }
 
-  console.log(`[Reconciler] ✅ Rescued orphan payment ${capturedPayment.id} -> booking ${booking._id} marked paid`);
+  logger.info(`[Reconciler] ✅ Rescued orphan payment ${capturedPayment.id} -> booking ${booking._id} marked paid`);
   if (context?.stats) context.stats.rescued += 1;
 
   const recipient = await resolveRecipientSnapshot(booking, capturedPayment);
@@ -215,7 +216,6 @@ const rescueBooking = async (booking, type, capturedPayment, context = {}) => {
     amount: capturedPayment.amount ? capturedPayment.amount / 100 : booking.totalPrice || 0,
     ...recipient,
   });
-
   await emitBookingUpdate(booking._id);
 };
 
@@ -236,7 +236,7 @@ const refundOrphan = async (booking, capturedPayment, reasonBookingId, context =
     // here would pay the customer more than the cancellation policy allows.
     // These pending refunds are followed up via the admin refund panel instead.
     if (booking?.refund && (booking.refund.razorpayRefundId || ['pending', 'processed'].includes(booking.refund.status))) {
-      console.log(`[Reconciler] skip orphan refund for ${capturedPayment.id} — refund already initiated on booking ${booking._id}`);
+      logger.info(`[Reconciler] skip orphan refund for ${capturedPayment.id} — refund already initiated on booking ${booking._id}`);
       if (context?.stats) context.stats.skipped += 1;
       const recipient = await resolveRecipientSnapshot(booking, capturedPayment);
       await recordReconcilerEvent(context, {
@@ -254,7 +254,7 @@ const refundOrphan = async (booking, capturedPayment, reasonBookingId, context =
     }
 
     if (booking && !isRefundEligible(booking)) {
-      console.log(`[Reconciler] skip orphan refund for ${capturedPayment.id} — booking is marked as non-refundable (cancelReason: ${booking.cancelReason})`);
+      logger.info(`[Reconciler] skip orphan refund for ${capturedPayment.id} — booking is marked as non-refundable (cancelReason: ${booking.cancelReason})`);
       if (context?.stats) context.stats.skipped += 1;
       const recipient = await resolveRecipientSnapshot(booking, capturedPayment);
       await recordReconcilerEvent(context, {
@@ -281,7 +281,7 @@ const refundOrphan = async (booking, capturedPayment, reasonBookingId, context =
     const alreadyRefundedPaise = capturedPayment.amount_refunded || 0;
     const remainingPaise = capturedPayment.amount - alreadyRefundedPaise;
     if (remainingPaise <= 0) {
-      console.log(`[Reconciler] skip orphan refund for ${capturedPayment.id} — already fully refunded on Razorpay's side (amount_refunded=${alreadyRefundedPaise})`);
+      logger.info(`[Reconciler] skip orphan refund for ${capturedPayment.id} — already fully refunded on Razorpay's side (amount_refunded=${alreadyRefundedPaise})`);
       if (booking && booking.paymentStatus !== 'refunded') {
         // Persist the refund data even though it was already refunded on Razorpay's side
         // so the frontend — and every superadmin report — displays the correct
@@ -357,12 +357,12 @@ const refundOrphan = async (booking, capturedPayment, reasonBookingId, context =
       amount: refundAmountInr,
       reason: `Auto-refunded ₹${refundAmountInr.toFixed(2)} for captured payment ${capturedPayment.id} because ${cancelDetail}.`,
     });
-    console.log(`[Reconciler] ↩ Refunded orphan payment ${capturedPayment.id} (booking cancelled/gone): ${refund.id}`);
+    logger.info(`[Reconciler] ↩ Refunded orphan payment ${capturedPayment.id} (booking cancelled/gone): ${refund.id}`);
   } catch (refundErr) {
     // Razorpay rejects a refund that would exceed the captured amount, so this
     // also safely no-ops if a partial/prior refund already covers the payment.
     const errMsg = formatRazorpayError(refundErr);
-    console.error(`[Reconciler] Failed to refund ${capturedPayment.id}:`, errMsg);
+    logger.error(`[Reconciler] Failed to refund ${capturedPayment.id}:`, errMsg);
     if (context?.stats) context.stats.failed += 1;
     const recipient = await resolveRecipientSnapshot(booking, capturedPayment);
     await recordReconcilerEvent(context, {
@@ -386,7 +386,7 @@ const findCapturedPayment = async (orderId) => {
     return { capturedPayment: items.find((p) => p.status === 'captured') || null, error: null };
   } catch (e) {
     const errMsg = formatRazorpayError(e);
-    console.warn(`[Reconciler] fetchPayments failed for ${orderId}:`, errMsg);
+    logger.warn(`[Reconciler] fetchPayments failed for ${orderId}:`, errMsg);
     return { capturedPayment: null, error: errMsg };
   }
 };
@@ -420,7 +420,7 @@ const findCapturedQrPayment = async (qrCodeId) => {
       return { capturedPayment: null, error: null };
     } catch (e) {
       const errMsg = formatRazorpayError(e);
-      console.warn(`[Reconciler] paymentLink.fetch failed for ${qrCodeId}:`, errMsg);
+      logger.warn(`[Reconciler] paymentLink.fetch failed for ${qrCodeId}:`, errMsg);
       return { capturedPayment: null, error: errMsg };
     }
   }
@@ -431,7 +431,7 @@ const findCapturedQrPayment = async (qrCodeId) => {
     return { capturedPayment: items.find((p) => p.status === 'captured') || null, error: null };
   } catch (e) {
     const errMsg = formatRazorpayError(e);
-    console.warn(`[Reconciler] qrCode.fetchAllPayments failed for ${qrCodeId}:`, errMsg);
+    logger.warn(`[Reconciler] qrCode.fetchAllPayments failed for ${qrCodeId}:`, errMsg);
     return { capturedPayment: null, error: errMsg };
   }
 };
@@ -504,7 +504,7 @@ const reconcileOrderPayments = async (cutoff, staleCutoff, context = {}) => {
       }
     } catch (err) {
       const errMsg = formatRazorpayError(err);
-      console.error(`[Reconciler] order record error ${record._id}:`, errMsg);
+      logger.error(`[Reconciler] order record error ${record._id}:`, errMsg);
       if (context?.stats) context.stats.failed += 1;
       await recordReconcilerEvent(context, {
         flow: 'order',
@@ -597,7 +597,7 @@ export const reconcileQrPayments = async (cutoff = new Date(), context = {}) => 
       }
     } catch (err) {
       const errMsg = formatRazorpayError(err);
-      console.error(`[Reconciler] QR booking error ${booking._id}:`, errMsg);
+      logger.error(`[Reconciler] QR booking error ${booking._id}:`, errMsg);
       if (context?.stats) context.stats.failed += 1;
       const recipient = await resolveRecipientSnapshot(booking);
       await recordReconcilerEvent(context, {
@@ -634,7 +634,7 @@ export const reconcileOnce = async ({ trigger = 'cron', triggeredBy = null } = {
         startedAt,
       });
     } catch (err) {
-      console.warn('[Reconciler] could not create run record:', err.message);
+      logger.warn('[Reconciler] could not create run record:', err.message);
     }
 
     const context = { runId: runDoc?._id || null, trigger, stats };
@@ -725,7 +725,7 @@ export const startOrphanPaymentWorker = () => {
     try {
       await reconcileOnce({ trigger: 'cron' });
     } catch (err) {
-      console.error('[Reconciler] job execution error:', formatRazorpayError(err));
+      logger.error('[Reconciler] job execution error:', formatRazorpayError(err));
     }
   });
 };

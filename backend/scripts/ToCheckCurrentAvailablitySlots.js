@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { logger } from '../utils/logger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,9 +17,9 @@ async function verify() {
     if (!process.env.MONGODB_URI) {
       throw new Error("MONGODB_URI is not set in environment.");
     }
-    console.log("Connecting to MongoDB...");
+    logger.info("Connecting to MongoDB...");
     await mongoose.connect(process.env.MONGODB_URI);
-    console.log("Connected to MongoDB.");
+    logger.info("Connected to MongoDB.");
 
     // Import models dynamically to avoid order issues or schema compile issues
     const User = (await import('../models/User.js')).default;
@@ -29,26 +30,26 @@ async function verify() {
 
     // Fetch system config
     const systemConfig = await SystemConfig.findOne();
-    console.log(`System Config:`, JSON.stringify(systemConfig) || "Using defaults (10% reserve, min 1 slot)");
+    logger.info(`System Config:`, JSON.stringify(systemConfig) || "Using defaults (10% reserve, min 1 slot)");
 
     // Fetch the target ParkingSpace
     const parkingSpace = await ParkingSpace.findById(PARKING_SPACE_ID);
     if (!parkingSpace) {
-      console.log(`❌ Parking Space with ID ${PARKING_SPACE_ID} not found.`);
+      logger.info(`❌ Parking Space with ID ${PARKING_SPACE_ID} not found.`);
       return;
     }
 
-    console.log(`\n================ PARKING SPACE INFO ================`);
-    console.log(`ID:                     ${parkingSpace._id}`);
-    console.log(`Title:                  ${parkingSpace.title}`);
-    console.log(`Total Spots:            ${parkingSpace.totalSpots}`);
-    console.log(`Vehicle Spots:          `, JSON.stringify(parkingSpace.vehicleSpots));
-    console.log(`Walkin Reserve %:       ${parkingSpace.walkInReservePercent !== undefined ? parkingSpace.walkInReservePercent : "Default"}`);
-    console.log(`====================================================\n`);
+    logger.info(`\n================ PARKING SPACE INFO ================`);
+    logger.info(`ID:                     ${parkingSpace._id}`);
+    logger.info(`Title:                  ${parkingSpace.title}`);
+    logger.info(`Total Spots:            ${parkingSpace.totalSpots}`);
+    logger.info(`Vehicle Spots:          `, JSON.stringify(parkingSpace.vehicleSpots));
+    logger.info(`Walkin Reserve %:       ${parkingSpace.walkInReservePercent !== undefined ? parkingSpace.walkInReservePercent : "Default"}`);
+    logger.info(`====================================================\n`);
 
     const now = new Date();
-    console.log(`Current Time (UTC):   ${now.toISOString()}`);
-    console.log(`Current Time (Local): ${now.toLocaleString()}`);
+    logger.info(`Current Time (UTC):   ${now.toISOString()}`);
+    logger.info(`Current Time (Local): ${now.toLocaleString()}`);
 
     // Occupied query from availabilityService.js
     const occupiedQuery = {
@@ -74,7 +75,7 @@ async function verify() {
       endTime: { $gt: now },
     }).populate('user');
 
-    console.log(`Found ${occupiedBookings.length} occupied bookings and ${heldReservations.length} held reservations.\n`);
+    logger.info(`Found ${occupiedBookings.length} occupied bookings and ${heldReservations.length} held reservations.\n`);
 
     // Let's group and detail them by vehicleType
     const VEHICLE_TYPES = ['twoWheeler', 'fourWheeler', 'heavyWheeler'];
@@ -106,21 +107,21 @@ async function verify() {
       const reserved = calculateReserve(capacity);
       const available = Math.max(0, capacity - occupied - reserved);
 
-      console.log(`\n================ ${vt.toUpperCase()} SUMMARY ================`);
-      console.log(`Capacity (Total):      ${capacity}`);
-      console.log(`Occupied (Booked/Held): ${occupied}`);
-      console.log(`Reserved (Walk-In):    ${reserved}`);
-      console.log(`Available (UI Display): ${available}`);
-      console.log(`UI Display Format:      ${available} / ${capacity}`);
-      console.log(`====================================================`);
+      logger.info(`\n================ ${vt.toUpperCase()} SUMMARY ================`);
+      logger.info(`Capacity (Total):      ${capacity}`);
+      logger.info(`Occupied (Booked/Held): ${occupied}`);
+      logger.info(`Reserved (Walk-In):    ${reserved}`);
+      logger.info(`Available (UI Display): ${available}`);
+      logger.info(`UI Display Format:      ${available} / ${capacity}`);
+      logger.info(`====================================================`);
       
       if (vtBookings.length === 0 && vtReservations.length === 0) {
-        console.log("No occupied slots.");
+        logger.info("No occupied slots.");
         continue;
       }
 
       if (vtBookings.length > 0) {
-        console.log(`\n  Bookings (${vtBookings.length}):`);
+        logger.info(`\n  Bookings (${vtBookings.length}):`);
         vtBookings.forEach((b, idx) => {
           const userName = b.customerName || (b.user ? `${b.user.name || b.user.firstName || ''} ${b.user.lastName || ''}`.trim() : 'Unknown');
           const userPhone = b.contactNumber || (b.user ? b.user.phone || b.user.phoneNumber || '' : 'N/A');
@@ -132,57 +133,57 @@ async function verify() {
             overdueText = `⚠️ OVERDUE by ${overHrs} hours`;
           }
 
-          console.log(`    ${idx + 1}. [BookingId: ${b._id}]`);
-          console.log(`       User: ${userName} (Phone: ${userPhone})`);
-          console.log(`       Vehicle: ${b.vehicleNumber || 'N/A'} (${b.vehicleModel || 'N/A'})`);
-          console.log(`       Slot Timing: ${b.startTime.toLocaleString()} -> ${b.endTime ? b.endTime.toLocaleString() : 'N/A'}`);
-          console.log(`       Status: ${b.status} | Payment: ${b.paymentStatus} (${b.paymentMethod || 'N/A'}) | Type: ${b.bookingType || 'buyer'}`);
-          if (overdueText) console.log(`       ${overdueText}`);
+          logger.info(`    ${idx + 1}. [BookingId: ${b._id}]`);
+          logger.info(`       User: ${userName} (Phone: ${userPhone})`);
+          logger.info(`       Vehicle: ${b.vehicleNumber || 'N/A'} (${b.vehicleModel || 'N/A'})`);
+          logger.info(`       Slot Timing: ${b.startTime.toLocaleString()} -> ${b.endTime ? b.endTime.toLocaleString() : 'N/A'}`);
+          logger.info(`       Status: ${b.status} | Payment: ${b.paymentStatus} (${b.paymentMethod || 'N/A'}) | Type: ${b.bookingType || 'buyer'}`);
+          if (overdueText) logger.info(`       ${overdueText}`);
         });
       }
 
       if (vtReservations.length > 0) {
-        console.log(`\n  Held Reservations (${vtReservations.length}):`);
+        logger.info(`\n  Held Reservations (${vtReservations.length}):`);
         vtReservations.forEach((r, idx) => {
           const userName = r.user ? `${r.user.name || r.user.firstName || ''} ${r.user.lastName || ''}`.trim() : 'Unknown';
-          console.log(`    ${idx + 1}. [ReservationId: ${r._id}]`);
-          console.log(`       User: ${userName}`);
-          console.log(`       Slot Timing: ${r.startTime.toLocaleString()} -> ${r.endTime.toLocaleString()}`);
-          console.log(`       Expires At: ${r.expiresAt.toLocaleString()} | Status: ${r.status}`);
+          logger.info(`    ${idx + 1}. [ReservationId: ${r._id}]`);
+          logger.info(`       User: ${userName}`);
+          logger.info(`       Slot Timing: ${r.startTime.toLocaleString()} -> ${r.endTime.toLocaleString()}`);
+          logger.info(`       Expires At: ${r.expiresAt.toLocaleString()} | Status: ${r.status}`);
         });
       }
     }
 
-    console.log(`\n=================== ALL OVERDUE BOOKINGS ON THIS PARKING SPACE ===================`);
+    logger.info(`\n=================== ALL OVERDUE BOOKINGS ON THIS PARKING SPACE ===================`);
     const allOverdue = await Booking.find({
       parkingSpace: parkingSpace._id,
       status: 'overdue'
     }).populate('user');
 
     if (allOverdue.length === 0) {
-      console.log("No overdue bookings found at all for this parking space.");
+      logger.info("No overdue bookings found at all for this parking space.");
     } else {
-      console.log(`Total Overdue Bookings: ${allOverdue.length}`);
+      logger.info(`Total Overdue Bookings: ${allOverdue.length}`);
       allOverdue.forEach((b, idx) => {
         const userName = b.customerName || (b.user ? `${b.user.name || b.user.firstName || ''} ${b.user.lastName || ''}`.trim() : 'Unknown');
         const userPhone = b.contactNumber || (b.user ? b.user.phone || b.user.phoneNumber || '' : 'N/A');
         const overMillis = now - new Date(b.endTime || b.sessionEndAt || b.createdAt);
         const overHrs = (overMillis / (1000 * 60 * 60)).toFixed(2);
         
-        console.log(`  ${idx + 1}. [${b.vehicleType}] Booking: ${b._id}`);
-        console.log(`     User: ${userName} (${userPhone})`);
-        console.log(`     Vehicle: ${b.vehicleNumber || 'N/A'}`);
-        console.log(`     Timing: ${b.startTime.toLocaleString()} -> ${b.endTime ? b.endTime.toLocaleString() : 'N/A'}`);
-        console.log(`     Overdue by: ${overHrs} hours`);
+        logger.info(`  ${idx + 1}. [${b.vehicleType}] Booking: ${b._id}`);
+        logger.info(`     User: ${userName} (${userPhone})`);
+        logger.info(`     Vehicle: ${b.vehicleNumber || 'N/A'}`);
+        logger.info(`     Timing: ${b.startTime.toLocaleString()} -> ${b.endTime ? b.endTime.toLocaleString() : 'N/A'}`);
+        logger.info(`     Overdue by: ${overHrs} hours`);
       });
     }
-    console.log(`=================================================================================\n`);
+    logger.info(`=================================================================================\n`);
 
   } catch (err) {
-    console.error("Verification Error:", err);
+    logger.error("Verification Error:", err);
   } finally {
     await mongoose.connection.close();
-    console.log("Disconnected from MongoDB.");
+    logger.info("Disconnected from MongoDB.");
     process.exit(0);
   }
 }

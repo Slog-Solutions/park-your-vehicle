@@ -71,7 +71,11 @@ export async function getParkingSpaces({ query: queryParams, protocol, host }) {
   const limitNumber = parseInt(limit, 10) || 10;
   
   let vehicleType = queryParams?.vehicleType;
-  const query = { isDeleted: { $ne: true }, isOnline: true, status: 'submitted' };
+  if (vehicleType === 'car') vehicleType = 'fourWheeler';
+  if (vehicleType === 'bike') vehicleType = 'twoWheeler';
+  if (vehicleType === 'heavy' || vehicleType === 'truck' || vehicleType === 'heavyVehicle') vehicleType = 'heavyWheeler';
+  if (vehicleType === 'all' || vehicleType === 'any') vehicleType = null;
+  const query = { isDeleted: { $ne: true }, isOnline: true, status: { $in: ['submitted', 'approved', 'active'] } };
 
   if (amenities) {
     const amenitiesArray = amenities.split(',').map(a => a.trim().toLowerCase());
@@ -306,16 +310,31 @@ export async function getParkingSpaces({ query: queryParams, protocol, host }) {
   );
 
   let finalResults = results;
+  if (vehicleType) {
+    finalResults = finalResults.filter((p) => {
+      const spots = p.vehicleSpots;
+      if (spots && (Number(spots.twoWheeler || 0) > 0 || Number(spots.fourWheeler || 0) > 0 || Number(spots.heavyWheeler || 0) > 0)) {
+        return Number(spots[vehicleType] || 0) > 0;
+      }
+      const hourly = p.pricing?.hourly?.[vehicleType];
+      const day = p.pricing?.day?.[vehicleType];
+      const hasHourly = hourly && (typeof hourly === 'number' ? hourly > 0 : (Array.isArray(hourly.slabs) && hourly.slabs.length > 0));
+      const hasDay = Number(day || 0) > 0;
+      if (hasHourly || hasDay) return true;
+      return vehicleType === 'fourWheeler';
+    });
+  }
+
   if (parsedStart && parsedEnd && onlyAvailable === 'true') {
     finalResults = results.filter(r => r.availableSpots > 0);
   }
 
   return {
     data: finalResults,
-    total,
+    total: vehicleType ? finalResults.length : total,
     page: pageNumber,
     limit: limitNumber,
-    totalPages
+    totalPages: vehicleType ? Math.ceil(finalResults.length / limitNumber) : totalPages
   };
 }
 

@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import * as operatorService from '../services/operator.service.js';
 
 const run = (fn, { status = 200, noStore = false } = {}) => async (req, res) => {
@@ -13,7 +14,7 @@ const run = (fn, { status = 200, noStore = false } = {}) => async (req, res) => 
         ...(error.code && { code: error.code }),
       });
     }
-    console.error('[operator] error:', error.message); // never log request bodies (passwords)
+    logger.error('[operator] error:', error.message); // never log request bodies (passwords)
     return res.status(500).json({ success: false, message: 'Server error' });
   }
 };

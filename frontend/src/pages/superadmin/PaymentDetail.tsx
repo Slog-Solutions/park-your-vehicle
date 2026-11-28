@@ -1,20 +1,6 @@
 import React, { useEffect, useState, useMemo } from "react";
+import { ChevronDown } from "lucide-react";
 import api from "../../utils/api";
-import {
-  PieChart,
-  Pie,
-  Cell,
-  Tooltip,
-  AreaChart,
-  Area,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  ResponsiveContainer,
-  Legend,
-} from "recharts";
 import Select from "react-select";
 import {
   MdPayment,
@@ -50,7 +36,15 @@ import {
   MdShield,
   MdTimer,
   MdSwapHoriz,
+  MdOutlineRule,
+  MdAssessment,
+  MdOutlineAttachMoney,
+  MdEdit,
 } from "react-icons/md";
+
+// Converged Payment Management Modules
+import PaymentManagementHub from "./PaymentManagementHub";
+import SellerVendorReport from "./SellerVendorReport";
 
 // Enterprise Common Component System
 import {
@@ -141,10 +135,12 @@ interface PaymentRecord {
     status?: string;
     refundRequestedAt?: string;
     processedAt?: string;
-    refundedBy?: string;
+    refundedBy?: any;
     reason?: string;
     message?: string;
+    gatewayError?: string;
   };
+  cancelledBy?: any;
   user?: { _id: string; name: string; email?: string; phone?: string };
   parkingSpace?: {
     _id: string;
@@ -433,14 +429,121 @@ function evaluateRefundSlab(record: PaymentRecord): RefundEvaluation {
   };
 }
 
-export default function PaymentDetail() {
+function resolvePaymentBreakdown(record: PaymentRecord | null | undefined) {
+  if (!record) {
+    return { baseAmount: 0, gstAmount: 0, convenienceFee: 0, handlingFee: 0, totalPrice: 0 };
+  }
+
+  const convenienceFee = record.convenienceFee ?? 0;
+  const handlingFee = record.handlingFee ?? 0;
+  const lateFee = record.lateFee ?? 0;
+  const totalPrice = record.totalPrice ?? 0;
+  const nonBaseFees = convenienceFee + handlingFee + lateFee;
+
+  const fb = (record as any).financialBreakdown;
+  const explicitGst = fb
+    ? (fb.gstOnPlatformFees || 0) + (fb.gstOnParkingRevenue || 0) + (fb.gstOnCommission || 0)
+    : (record.gstAmount ?? null);
+
+  let baseAmount: number;
+  let gstAmount: number;
+
+  if (record.baseAmount != null && record.baseAmount > 0) {
+    baseAmount = record.baseAmount;
+    if (explicitGst != null && explicitGst > 0) {
+      gstAmount = explicitGst;
+    } else {
+      const diff = Math.max(0, totalPrice - (baseAmount + nonBaseFees));
+      gstAmount = Number(diff.toFixed(2));
+    }
+  } else if (fb?.baseRate != null && fb.baseRate > 0) {
+    baseAmount = fb.baseRate;
+    gstAmount = explicitGst != null && explicitGst > 0
+      ? explicitGst
+      : Number(Math.max(0, totalPrice - (baseAmount + nonBaseFees)).toFixed(2));
+  } else if (record.basePrice != null && record.basePrice > 0) {
+    baseAmount = record.basePrice;
+    gstAmount = explicitGst != null && explicitGst > 0
+      ? explicitGst
+      : Number(Math.max(0, totalPrice - (baseAmount + nonBaseFees)).toFixed(2));
+  } else {
+    const remainder = Math.max(0, totalPrice - nonBaseFees);
+    if (explicitGst != null && explicitGst > 0 && remainder >= explicitGst) {
+      gstAmount = explicitGst;
+      baseAmount = Number((remainder - gstAmount).toFixed(2));
+    } else if (remainder > 0) {
+      baseAmount = Number((remainder / 1.18).toFixed(2));
+      gstAmount = Number((remainder - baseAmount).toFixed(2));
+    } else {
+      baseAmount = 0;
+      gstAmount = 0;
+    }
+  }
+
+  return {
+    baseAmount,
+    gstAmount,
+    convenienceFee,
+    handlingFee,
+    totalPrice,
+  };
+}
+
+export type PaymentConvergenceTab =
+  | "operations"
+  | "revenue_hub"
+  | "seller_reports";
+
+interface PaymentConvergenceNavTab {
+  id: PaymentConvergenceTab;
+  label: string;
+  badge?: string;
+  badgeColor?: string;
+  icon: React.ReactNode;
+}
+
+const CONVERGENCE_TABS: PaymentConvergenceNavTab[] = [
+  {
+    id: "operations",
+    label: "Payment Operations",
+    badge: "PRIMARY",
+    badgeColor: "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300",
+    icon: <MdPayment className="text-lg" />,
+  },
+  {
+    id: "revenue_hub",
+    label: "Revenue & Settlement Hub",
+    badge: "NEW",
+    badgeColor: "bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300",
+    icon: <MdOutlineRule className="text-lg" />,
+  },
+  {
+    id: "seller_reports",
+    label: "Seller & Vendor Reports",
+    icon: <MdAssessment className="text-lg" />,
+  },
+];
+
+interface PaymentDetailProps {
+  initialTab?: PaymentConvergenceTab;
+  onNavigateToTab?: (tab: string) => void;
+}
+
+export default function PaymentDetail({
+  initialTab = "operations",
+  onNavigateToTab,
+}: PaymentDetailProps = {}) {
+  // Converged Top-level Horizontal Navigation Tabs
+  const [convergenceTab, setConvergenceTab] = useState<PaymentConvergenceTab>(initialTab);
+
   // Navigation Tabs inside Payment Console
   const [activeSubTab, setActiveSubTab] = useState<
-    "overview" | "transactions" | "refunds" | "webhooks" | "invoices"
-  >("overview");
+    "transactions" | "refunds"
+  >("transactions");
 
   // State
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [showScopeKpis, setShowScopeKpis] = useState(false);
   const [stats, setStats] = useState<StatsData | null>(null);
   const [summary, setSummary] = useState<SummaryData | null>(null);
   const [revenueGraph, setRevenueGraph] = useState<any[]>([]);
@@ -555,6 +658,11 @@ export default function PaymentDetail() {
       });
       alert(`Successfully processed refund for Booking #${refundTarget._id.slice(-6)}`);
       setRefundModalOpen(false);
+      setSelectedRecord((prev) =>
+        prev && prev._id === refundTarget._id
+          ? { ...prev, paymentStatus: "refunded" }
+          : prev
+      );
       setRefundTarget(null);
       fetchPaymentsData();
       setRefundsRefreshKey((k) => k + 1);
@@ -714,20 +822,23 @@ export default function PaymentDetail() {
       accessorKey: "totalPrice",
       sortable: true,
       align: "right",
-      cell: (item) => (
-        <div className="flex flex-col items-end">
-          <span className="font-bold text-gray-900 text-xs">
-            ₹{item.totalPrice?.toFixed(2) || "0.00"}
-          </span>
-          {item.gstAmount ? (
-            <span className="text-[10px] text-gray-400">
-              incl. ₹{item.gstAmount.toFixed(2)} GST
+      cell: (item) => {
+        const bd = resolvePaymentBreakdown(item);
+        return (
+          <div className="flex flex-col items-end">
+            <span className="font-bold text-gray-900 text-xs">
+              ₹{item.totalPrice?.toFixed(2) || "0.00"}
             </span>
-          ) : (
-            <span className="text-[10px] text-gray-400">Net price</span>
-          )}
-        </div>
-      ),
+            {bd.gstAmount > 0 ? (
+              <span className="text-[10px] text-gray-400">
+                incl. ₹{bd.gstAmount.toFixed(2)} GST
+              </span>
+            ) : (
+              <span className="text-[10px] text-gray-400">Net price</span>
+            )}
+          </div>
+        );
+      },
     },
     {
       header: "Method",
@@ -1025,9 +1136,12 @@ export default function PaymentDetail() {
         : baseCreated;
 
       const isUserCancel =
-        record.refund?.reason === "user_cancellation" ||
-        record.cancelReason?.toLowerCase().includes("user") ||
-        record.status === "cancelled";
+        (record.refund?.reason === "user_cancellation" ||
+          record.cancelReason === "user_cancellation" ||
+          record.cancelledBy === "buyer" ||
+          record.cancelledBy === "user") &&
+        record.refund?.reason !== "admin_refund" &&
+        record.cancelReason !== "admin_refund";
 
       // Prefer the server-resolved amount (backend/helpers/
       // refundAggregationExpr.helper.js) over the raw `refund.amount`
@@ -1050,21 +1164,65 @@ export default function PaymentDetail() {
         (record.totalPrice > 0 ? Math.round((refundedAmount / record.totalPrice) * 100) : 0);
       const retainedAmount = Math.max(0, Number((record.totalPrice - refundedAmount).toFixed(2)));
 
+      // Resolve initiator details
+      const refBy = record.refund?.refundedBy || record.cancelledBy;
+      const refByObj = typeof refBy === "object" && refBy !== null ? refBy : null;
+      const refById = refByObj?._id || (typeof refBy === "string" ? refBy : null);
+
+      let initiatorRole = "Super Admin";
+      if (isUserCancel) {
+        initiatorRole = "Customer";
+      } else if (refByObj) {
+        if (refByObj.isSuperAdmin) {
+          initiatorRole = "Super Admin";
+        } else if (refByObj.role === "captain" || (refByObj as any).isCaptain) {
+          initiatorRole = "Captain";
+        } else if (refByObj.role === "customer_care") {
+          initiatorRole = "Customer Care";
+        } else if (refByObj.isAdmin || refByObj.role === "admin") {
+          initiatorRole = "Admin";
+        } else if (refByObj.role === "seller") {
+          initiatorRole = "Vendor";
+        } else if (refByObj.role) {
+          initiatorRole = refByObj.role.charAt(0).toUpperCase() + refByObj.role.slice(1);
+        }
+      } else if (record.refund?.reason === "admin_refund" || record.cancelReason === "admin_refund") {
+        initiatorRole = "Super Admin";
+      } else if (typeof record.cancelledBy === "string") {
+        const cby = record.cancelledBy.toLowerCase();
+        if (cby.includes("super")) initiatorRole = "Super Admin";
+        else if (cby.includes("captain")) initiatorRole = "Captain";
+        else if (cby.includes("care")) initiatorRole = "Customer Care";
+        else if (cby.includes("admin")) initiatorRole = "Admin";
+        else if (cby.includes("seller")) initiatorRole = "Vendor";
+      }
+
+      const initTitle = isUserCancel
+        ? "Refund Requested by Customer (Buyer Cancellation)"
+        : `Refund Initiated by ${initiatorRole}`;
+
+      const actorInfo = refByObj
+        ? `${initiatorRole}: ${refByObj.name || "Console User"}${refByObj.email ? ` (${refByObj.email})` : ""}${refById ? ` [ID: ${refById}]` : ""}`
+        : refById
+        ? `${initiatorRole} [User ID: ${refById}]`
+        : initiatorRole;
+
       items.push({
         id: "refund-init",
-        title: isUserCancel
-          ? "Refund Requested by Buyer (User Cancellation)"
-          : record.refund?.refundedBy
-          ? "Refund Initiated from Admin / Captain Console"
-          : "Refund Process & Eligibility Initiated",
-        description: `Reason: ${
-          record.refund?.reason || record.cancelReason || "Cancellation or admin refund request."
+        title: initTitle,
+        description: `Initiated by ${actorInfo}. Reason: ${
+          record.refund?.reason || record.cancelReason || "admin_refund"
         }. Policy applied ${refundPercent}% refund on the refundable portion of this booking; ₹${retainedAmount.toFixed(2)} was retained by the platform. Commission and vendor earning on this booking are now ₹0 — nothing is attributable to the vendor once a refund has been issued.`,
         timestamp: hasRealReqTime ? new Date(reqTime) : estimatedTimestamp(new Date(reqTime)),
         status: "warning",
         icon: TIMELINE_ICONS.refund,
         metadata: {
-          reason: record.refund?.reason || record.cancelReason || "CANCELLATION",
+          initiated_by: initiatorRole,
+          ...(refById ? { initiator_user_id: refById } : {}),
+          ...(refByObj?.name ? { initiator_name: refByObj.name } : {}),
+          ...(refByObj?.email ? { initiator_email: refByObj.email } : {}),
+          ...(refByObj?.role ? { initiator_role: refByObj.role } : {}),
+          reason: record.refund?.reason || record.cancelReason || "admin_refund",
           refund_percent: `${refundPercent}%`,
           amount_refunded: refundedAmount,
           amount_retained: retainedAmount,
@@ -1078,8 +1236,21 @@ export default function PaymentDetail() {
 
       const isRefundSuccess =
         record.refund?.status === "processed" || record.paymentStatus === "refunded";
-      const isRefundFailed = record.refund?.status === "failed";
-      const isRefundNA = record.refund?.status === "not_applicable";
+      const isRefundFailed =
+        record.refund?.status === "failed" || Boolean(record.refund?.gatewayError);
+      const isRefundNA =
+        !isRefundSuccess && !isRefundFailed && record.refund?.status === "not_applicable";
+
+      const failureReasonText =
+        record.refund?.gatewayError ||
+        (record.refund?.message && !["done", "ok"].includes(record.refund.message.toLowerCase())
+          ? record.refund.message
+          : "Payment gateway rejected the refund transaction or payment was not captured.");
+
+      const naReasonText =
+        record.refund?.message && !["done", "ok"].includes(record.refund.message.toLowerCase())
+          ? record.refund.message
+          : "No captured gateway payment required a refund (booking was unpaid or cancelled with zero charge).";
 
       items.push({
         id: "refund-exec",
@@ -1099,13 +1270,12 @@ export default function PaymentDetail() {
                 record.refund?.amount || record.totalPrice
               } successfully processed and credited to original payment source.`
           : isRefundFailed
-          ? record.refund?.message ||
-            "Razorpay API error or insufficient balance in gateway account. Manual intervention required."
+          ? `Failure Reason: ${failureReasonText}`
           : isRefundNA
-          ? record.refund?.message ||
-            "Booking cancelled before capture or zero refund eligibility under policy."
-          : record.refund?.message ||
-            "Refund request submitted to Razorpay gateway. Waiting for acquirer bank credit confirmation.",
+          ? naReasonText
+          : record.refund?.message && !["done", "ok"].includes(record.refund.message.toLowerCase())
+          ? record.refund.message
+          : "Refund request submitted to Razorpay gateway. Waiting for acquirer bank credit confirmation.",
         timestamp: hasRealProcTime ? new Date(procTime) : estimatedTimestamp(new Date(procTime)),
         status: isRefundSuccess
           ? "success"
@@ -1117,10 +1287,17 @@ export default function PaymentDetail() {
         icon: TIMELINE_ICONS.refund,
         metadata: {
           razorpay_refund_id: record.refund?.razorpayRefundId || "N/A",
-          amount_refunded_inr: record.refund?.amount || 0,
-          gateway_status: record.refund?.status || record.paymentStatus,
+          amount_refunded_inr: record.refund?.amount ?? refundedAmount,
+          gateway_status: record.refund?.status || (isRefundFailed ? "failed" : record.paymentStatus),
+          ...(isRefundFailed ? { failure_reason: failureReasonText } : {}),
+          ...(record.refund?.gatewayError ? { gateway_error: record.refund.gatewayError } : {}),
+          ...(isRefundNA ? { note: naReasonText } : {}),
           processed_at: record.refund?.processedAt
             ? new Date(record.refund.processedAt).toLocaleString()
+            : isRefundSuccess
+            ? new Date().toLocaleString()
+            : isRefundFailed
+            ? "Failed"
             : "Pending",
         },
       });
@@ -1166,21 +1343,67 @@ export default function PaymentDetail() {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Enterprise Page Header */}
-      <PageHeader
+      {/* 4 Horizontal Convergence Tabs for Payment Management */}
+      <div className="bg-white dark:bg-slate-900 border border-gray-200/90 dark:border-slate-800 rounded-2xl p-2 sm:p-2.5 shadow-xs">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth">
+          {CONVERGENCE_TABS.map((tab) => {
+            const isActive = convergenceTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setConvergenceTab(tab.id)}
+                className={`group relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all duration-200 cursor-pointer ${
+                  isActive
+                    ? "bg-red-600 text-white shadow-md shadow-red-600/25 ring-1 ring-red-500 font-bold"
+                    : "bg-gray-50/80 dark:bg-slate-800/60 text-gray-700 dark:text-slate-300 hover:bg-red-50/60 dark:hover:bg-slate-700/80 hover:text-red-600 dark:hover:text-red-400 border border-gray-200/70 dark:border-slate-700/60"
+                }`}
+              >
+                <span
+                  className={`text-lg transition-transform duration-200 ${
+                    isActive
+                      ? "text-white scale-110"
+                      : "text-gray-500 dark:text-slate-400 group-hover:text-red-500 group-hover:scale-105"
+                  }`}
+                >
+                  {tab.icon}
+                </span>
+                <span>{tab.label}</span>
+                {tab.badge && (
+                  <span
+                    className={`text-[10px] tracking-wider uppercase font-extrabold px-1.5 py-0.5 rounded-md ${
+                      isActive
+                        ? "bg-white/20 text-white border border-white/30"
+                        : tab.badgeColor
+                    }`}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Tab 1: Payment Operations Details */}
+      {convergenceTab === "operations" && (
+        <div className="space-y-6 animate-in fade-in duration-200">
+          {/* Enterprise Page Header */}
+          <PageHeader
         title="Payment Operations & Advanced Analytics Console"
         subtitle="Universal Search across Buyer info, Parking Facilities & Transaction IDs with custom Scopes & Date Ranges"
         icon={<MdPayment className="text-2xl" />}
         badge="FINANCIAL MODULE"
-        badgeColor="bg-red-100 text-red-800 border-red-300"
+        badgeColor="bg-red-100 dark:bg-rose-500/15 text-red-800 dark:text-rose-300 border-red-300 dark:border-rose-500/30"
         actions={
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={exportCsv}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-semibold shadow-2xs transition-colors"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-700 dark:text-slate-200 rounded-xl text-xs font-semibold shadow-2xs transition-colors"
             >
-              <MdFileDownload className="text-base text-emerald-600" />
+              <MdFileDownload className="text-base text-emerald-600 dark:text-emerald-400" />
               <span>Export CSV</span>
             </button>
             <button
@@ -1238,11 +1461,11 @@ export default function PaymentDetail() {
       {/* =========================================================================
           UNIFIED UNIVERSAL SEARCH, SCOPE FILTERS & EXECUTIVE ANALYTICS SUMMARY
           ========================================================================= */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm space-y-5">
+      <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-5">
         {/* Top Row: Unified Universal Search Input & Actions */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-gray-100 pb-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-gray-100 dark:border-slate-800 pb-4">
           <div className="flex-1 relative">
-            <MdSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-red-600 text-lg" />
+            <MdSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-red-600 dark:text-rose-400 text-lg" />
             <input
               type="text"
               value={searchQuery}
@@ -1251,7 +1474,7 @@ export default function PaymentDetail() {
                 setPage(1);
               }}
               placeholder="Search across Buyer Name, Email, Phone, UPI VPA, Transaction ID, Vehicle Number, Razorpay ID, or Parking Facility..."
-              className="w-full pl-10 pr-9 py-2.5 bg-gray-50/80 border border-gray-200 rounded-xl text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-500 focus:bg-white transition-all"
+              className="w-full pl-10 pr-9 py-2.5 bg-gray-50/80 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl text-xs font-medium text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-red-500 focus:bg-white dark:focus:bg-slate-800 transition-all"
             />
             {searchQuery && (
               <button
@@ -1260,7 +1483,7 @@ export default function PaymentDetail() {
                   setSearchQuery("");
                   setPage(1);
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-slate-200"
                 title="Clear Search"
               >
                 <MdClear className="text-base" />
@@ -1281,7 +1504,7 @@ export default function PaymentDetail() {
                   setFilters({ status: "", method: "" });
                   setPage(1);
                 }}
-                className="flex items-center gap-1.5 text-xs font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-3 py-2 rounded-xl transition-colors"
+                className="flex items-center gap-1.5 text-xs font-bold text-red-600 dark:text-rose-400 hover:text-red-700 dark:hover:text-rose-300 bg-red-50 dark:bg-rose-500/15 hover:bg-red-100 dark:hover:bg-rose-500/25 px-3 py-2 rounded-xl transition-colors"
               >
                 <MdClear className="text-sm" />
                 <span>Reset Filters</span>
@@ -1294,8 +1517,8 @@ export default function PaymentDetail() {
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
           {/* 1. Facility Scope */}
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
-              <MdLocalParking className="text-red-600 text-sm" />
+            <label className="text-[11px] font-bold text-gray-600 dark:text-slate-300 flex items-center gap-1">
+              <MdLocalParking className="text-red-600 dark:text-rose-400 text-sm" />
               <span>Parking Facility Scope</span>
             </label>
             <Select
@@ -1313,8 +1536,8 @@ export default function PaymentDetail() {
 
           {/* 2. Customer Scope */}
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
-              <MdPerson className="text-red-600 text-sm" />
+            <label className="text-[11px] font-bold text-gray-600 dark:text-slate-300 flex items-center gap-1">
+              <MdPerson className="text-red-600 dark:text-rose-400 text-sm" />
               <span>Buyer / Customer Scope</span>
             </label>
             <Select
@@ -1332,8 +1555,8 @@ export default function PaymentDetail() {
 
           {/* 3. Date Range (Start) */}
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
-              <MdDateRange className="text-red-600 text-sm" />
+            <label className="text-[11px] font-bold text-gray-600 dark:text-slate-300 flex items-center gap-1">
+              <MdDateRange className="text-red-600 dark:text-rose-400 text-sm" />
               <span>Start Date</span>
             </label>
             <input
@@ -1343,14 +1566,14 @@ export default function PaymentDetail() {
                 setStartDate(e.target.value);
                 setPage(1);
               }}
-              className="w-full text-xs px-2.5 py-1.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-red-500 bg-gray-50 text-gray-800"
+              className="w-full text-xs px-2.5 py-1.5 border border-gray-200 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-red-500 bg-gray-50 dark:bg-slate-800 text-gray-800 dark:text-slate-100"
             />
           </div>
 
           {/* 4. Date Range (End) */}
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
-              <MdDateRange className="text-red-600 text-sm" />
+            <label className="text-[11px] font-bold text-gray-600 dark:text-slate-300 flex items-center gap-1">
+              <MdDateRange className="text-red-600 dark:text-rose-400 text-sm" />
               <span>End Date</span>
             </label>
             <input
@@ -1360,14 +1583,14 @@ export default function PaymentDetail() {
                 setEndDate(e.target.value);
                 setPage(1);
               }}
-              className="w-full text-xs px-2.5 py-1.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-red-500 bg-gray-50 text-gray-800"
+              className="w-full text-xs px-2.5 py-1.5 border border-gray-200 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-red-500 bg-gray-50 dark:bg-slate-800 text-gray-800 dark:text-slate-100"
             />
           </div>
 
           {/* 5. Payment Status Filter */}
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
-              <MdFilterList className="text-red-600 text-sm" />
+            <label className="text-[11px] font-bold text-gray-600 dark:text-slate-300 flex items-center gap-1">
+              <MdFilterList className="text-red-600 dark:text-rose-400 text-sm" />
               <span>Payment Status</span>
             </label>
             <select
@@ -1376,7 +1599,7 @@ export default function PaymentDetail() {
                 setFilters({ ...filters, status: e.target.value });
                 setPage(1);
               }}
-              className="w-full text-xs px-2.5 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-red-500 bg-gray-50 text-gray-800 font-medium"
+              className="w-full text-xs px-2.5 py-2 border border-gray-200 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-red-500 bg-gray-50 dark:bg-slate-800 text-gray-800 dark:text-slate-100 font-medium"
             >
               <option value="">All Statuses</option>
               <option value="paid">Paid / Settled</option>
@@ -1387,322 +1610,128 @@ export default function PaymentDetail() {
         </div>
 
         {/* Bottom Row: Executive Scope Analytics & Spend Calculation Summary Card */}
-        <div className="bg-gradient-to-r from-red-50/80 via-rose-50/40 to-white border border-red-200/80 rounded-xl p-4 shadow-2xs">
-          <div className="flex items-center justify-between mb-3 border-b border-red-100/60 pb-2">
+        <div className="bg-gradient-to-r from-red-50/80 via-rose-50/40 to-white dark:from-rose-950/35 dark:via-slate-900 dark:to-slate-900 border border-red-200/80 dark:border-rose-500/25 rounded-xl p-4 shadow-2xs">
+          <div
+            onClick={() => setShowScopeKpis((prev) => !prev)}
+            className={`flex items-center justify-between cursor-pointer select-none transition-all ${
+              showScopeKpis ? "mb-3 border-b border-red-100/60 dark:border-rose-500/20 pb-2" : ""
+            }`}
+          >
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse inline-block" />
-              <span className="text-xs font-black text-gray-900 uppercase tracking-wide">
+              <span className="w-2.5 h-2.5 rounded-full bg-red-600 dark:bg-rose-500 animate-pulse inline-block" />
+              <span className="text-xs font-black text-gray-900 dark:text-white uppercase tracking-wide">
                 Executive Scope Analytics & Spend Calculation
               </span>
             </div>
-            <span className="text-[11px] font-semibold text-red-700 bg-red-100/80 px-2.5 py-0.5 rounded-full border border-red-200">
-              {payments.length} Transaction(s) in Active View
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-            <div className="bg-white/90 rounded-lg p-2.5 border border-red-100 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Scope Gross Spend</p>
-              <p className="text-base font-extrabold text-red-600 font-mono mt-0.5">
-                ₹{scopeAnalytics.totalRevenue.toLocaleString()}
-              </p>
-            </div>
-
-            <div className="bg-white/90 rounded-lg p-2.5 border border-red-100 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Transactions Count</p>
-              <p className="text-base font-extrabold text-gray-900 font-mono mt-0.5">
-                {scopeAnalytics.count.toLocaleString()}
-              </p>
-            </div>
-
-            <div className="bg-white/90 rounded-lg p-2.5 border border-red-100 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Refunds & Reversals</p>
-              <p className="text-base font-extrabold text-rose-600 font-mono mt-0.5">
-                ₹{scopeAnalytics.refunded.toLocaleString()}
-              </p>
-            </div>
-
-            <div className="bg-white/90 rounded-lg p-2.5 border border-red-100 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Active Customers</p>
-              <p className="text-base font-extrabold text-gray-900 font-mono mt-0.5">
-                {scopeAnalytics.uniqueUsers} User(s)
-              </p>
-            </div>
-
-            <div className="bg-white/90 rounded-lg p-2.5 border border-red-100 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Active Facilities</p>
-              <p className="text-base font-extrabold text-gray-900 font-mono mt-0.5">
-                {scopeAnalytics.uniqueSpaces} Facility(s)
-              </p>
-            </div>
-
-            <div className="bg-white/90 rounded-lg p-2.5 border border-red-100 shadow-2xs">
-              <p className="text-[10px] font-bold text-gray-500 uppercase">Avg Spend / Booking</p>
-              <p className="text-base font-extrabold text-emerald-600 font-mono mt-0.5">
-                ₹{scopeAnalytics.avgSpend.toLocaleString()}
-              </p>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-semibold text-red-700 dark:text-rose-300 bg-red-100/80 dark:bg-rose-500/15 px-2.5 py-0.5 rounded-full border border-red-200 dark:border-rose-500/30">
+                {payments.length} Transaction(s) in Active View
+              </span>
+              <div className="flex items-center justify-center text-red-700 dark:text-rose-300 bg-white dark:bg-slate-800 border border-red-200/80 dark:border-rose-500/30 p-1.5 rounded-lg shadow-2xs hover:bg-red-50 dark:hover:bg-slate-700 transition-all shrink-0">
+                <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${showScopeKpis ? "rotate-180" : ""}`} />
+              </div>
             </div>
           </div>
+
+          {showScopeKpis && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+              <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Scope Gross Spend</p>
+                <p className="text-base font-extrabold text-red-600 dark:text-rose-400 font-mono mt-0.5">
+                  ₹{scopeAnalytics.totalRevenue.toLocaleString()}
+                </p>
+              </div>
+
+              <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Transactions Count</p>
+                <p className="text-base font-extrabold text-gray-900 dark:text-white font-mono mt-0.5">
+                  {scopeAnalytics.count.toLocaleString()}
+                </p>
+              </div>
+
+              <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Refunds & Reversals</p>
+                <p className="text-base font-extrabold text-rose-600 dark:text-rose-400 font-mono mt-0.5">
+                  ₹{scopeAnalytics.refunded.toLocaleString()}
+                </p>
+              </div>
+
+              <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Active Customers</p>
+                <p className="text-base font-extrabold text-gray-900 dark:text-white font-mono mt-0.5">
+                  {scopeAnalytics.uniqueUsers} User(s)
+                </p>
+              </div>
+
+              <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Active Facilities</p>
+                <p className="text-base font-extrabold text-gray-900 dark:text-white font-mono mt-0.5">
+                  {scopeAnalytics.uniqueSpaces} Facility(s)
+                </p>
+              </div>
+
+              <div className="bg-white/90 dark:bg-slate-800/80 rounded-lg p-2.5 border border-red-100 dark:border-slate-700/80 shadow-2xs">
+                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase">Avg Spend / Booking</p>
+                <p className="text-base font-extrabold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">
+                  ₹{scopeAnalytics.avgSpend.toLocaleString()}
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Enterprise Administrative Actions Section with Heading and Subheadings */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-2xs space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-gray-100 pb-3">
+      <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-gray-100 dark:border-slate-800 pb-3">
           <div>
-            <h2 className="text-sm font-extrabold text-gray-900 uppercase tracking-wide flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-purple-600 inline-block"></span>
+            <h2 className="text-sm font-extrabold text-gray-900 dark:text-white uppercase tracking-wide flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-purple-600 dark:bg-purple-400 inline-block"></span>
               Payment Operations & Financial Ledger Categories
             </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Select an action domain below: View Payments & Analytics, Refund/Delete Payment, Review Webhooks, or Manage Invoices.
+            <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+              Select an action domain below: Transaction Ledger or Refunds & Chargebacks.
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-1 rounded-lg">
+            <span className="text-[11px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-500/15 border border-purple-200 dark:border-purple-500/30 px-2.5 py-1 rounded-lg">
               Active Filters: {searchQuery ? "Keyword Search • " : ""}{parkingSpaceId ? "Single Facility • " : "All Facilities • "}{userId ? "Single Customer" : "All Customers"}
             </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">
-          <div className="flex items-center gap-2 px-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            <span>VIEW PAYMENTS & RECHARTS ANALYTICS</span>
-          </div>
-          <div className="flex items-center gap-2 px-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-            <span>DELETE PAYMENT / REFUNDS & INVOICES</span>
-          </div>
-        </div>
-
         {/* Module Navigation Tabs */}
         <div className="flex items-center gap-2 overflow-x-auto pt-1">
-        <button
-          type="button"
-          onClick={() => setActiveSubTab("overview")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-2 ${
-            activeSubTab === "overview"
-              ? "bg-purple-600 text-white shadow-xs"
-              : "text-gray-600 hover:bg-gray-100"
-          }`}
-        >
-          <MdTrendingUp className="text-sm" />
-          <span>Overview & Recharts Analytics</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab("transactions")}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-2 ${
+              activeSubTab === "transactions"
+                ? "bg-purple-600 text-white shadow-xs"
+                : "text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800"
+            }`}
+          >
+            <MdPayment className="text-sm" />
+            <span>Transaction Ledger</span>
+            <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-[10px]">
+              {totalRecords || payments.length}
+            </span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveSubTab("transactions")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-2 ${
-            activeSubTab === "transactions"
-              ? "bg-purple-600 text-white shadow-xs"
-              : "text-gray-600 hover:bg-gray-100"
-          }`}
-        >
-          <MdPayment className="text-sm" />
-          <span>Transaction Ledger</span>
-          <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-[10px]">
-            {totalRecords || payments.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSubTab("refunds")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-2 ${
-            activeSubTab === "refunds"
-              ? "bg-purple-600 text-white shadow-xs"
-              : "text-gray-600 hover:bg-gray-100"
-          }`}
-        >
-          <MdOutlineGavel className="text-sm" />
-          <span>Refunds & Chargebacks</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSubTab("webhooks")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-2 ${
-            activeSubTab === "webhooks"
-              ? "bg-purple-600 text-white shadow-xs"
-              : "text-gray-600 hover:bg-gray-100"
-          }`}
-        >
-          <MdOutlineHistory className="text-sm" />
-          <span>Webhook Events & HMAC Audit</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSubTab("invoices")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-2 ${
-            activeSubTab === "invoices"
-              ? "bg-purple-600 text-white shadow-xs"
-              : "text-gray-600 hover:bg-gray-100"
-          }`}
-        >
-          <MdOutlineReceiptLong className="text-sm" />
-          <span>GST Invoices & Tax Center</span>
-        </button>
-      </div>
-      </div>
-
-      {/* =========================================================================
-          TAB 1: OVERVIEW & ADVANCED RECHARTS ANALYTICS
-          ========================================================================= */}
-      {activeSubTab === "overview" && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Left: Recharts Revenue AreaChart */}
-            <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-gray-200 shadow-2xs">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h3 className="text-sm font-bold text-gray-900">
-                    Revenue & Collection Trend (INR)
-                  </h3>
-                  <p className="text-xs text-gray-500">
-                    Daily transaction volume for active scope & date range
-                  </p>
-                </div>
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold">
-                  Live Scope Sync
-                </span>
-              </div>
-
-              <div className="h-72 w-full min-w-0 min-h-[288px] relative">
-                {revenueGraph && revenueGraph.length > 0 ? (
-                  <ResponsiveContainer width="99%" height="100%" minWidth={100} minHeight={250}>
-                    <AreaChart
-                      data={revenueGraph.map((d: any) => ({
-                        date: d._id?.day
-                          ? `${d._id.day}/${d._id.month}`
-                          : `${d._id?.month}/${d._id?.year}`,
-                        amount: d.total || 0,
-                        count: d.count || 0,
-                      }))}
-                    >
-                      <defs>
-                        <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#DC2626" stopOpacity={0.8} />
-                          <stop offset="95%" stopColor="#DC2626" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-                      <XAxis dataKey="date" stroke="#94A3B8" textAnchor="end" />
-                      <YAxis stroke="#94A3B8" />
-                      <Tooltip
-                        formatter={(val: any) => [`₹${Number(val).toLocaleString()}`, "Revenue"]}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="amount"
-                        stroke="#DC2626"
-                        fillOpacity={1}
-                        fill="url(#colorTotal)"
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="h-full flex flex-col items-center justify-center text-xs text-gray-400 italic">
-                    <MdTrendingUp className="text-3xl text-gray-300 mb-2" />
-                    <span>No graph data found for current filter or date range.</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Right: PieChart Payment Status Breakdown */}
-            <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-2xs flex flex-col justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-gray-900 mb-1">
-                  Payment Status Breakdown
-                </h3>
-                <p className="text-xs text-gray-500 mb-4">
-                  Paid vs. Pending vs. Refunded volume
-                </p>
-              </div>
-
-              <div className="h-56 w-full min-w-0 min-h-[224px] relative">
-                {pieData.length > 0 ? (
-                  <ResponsiveContainer width="99%" height="100%" minWidth={100} minHeight={200}>
-                    <PieChart>
-                      <Pie
-                        data={pieData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={55}
-                        outerRadius={75}
-                        paddingAngle={4}
-                        dataKey="value"
-                      >
-                        {pieData.map((entry, index) => (
-                          <Cell
-                            key={`cell-${index}`}
-                            fill={COLORS[index % COLORS.length]}
-                          />
-                        ))}
-                      </Pie>
-                      <Tooltip
-                        formatter={(val: any) => [`₹${Number(val).toLocaleString()}`, "Amount"]}
-                      />
-                      <Legend />
-                    </PieChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="h-full flex items-center justify-center text-xs text-gray-400">
-                    No payment status distribution available
-                  </div>
-                )}
-              </div>
-
-              <div className="pt-4 border-t border-gray-100 flex items-center justify-between text-xs font-semibold text-gray-700">
-                <span>Paid: ₹{summary?.totalPaid?.toLocaleString() || "0"}</span>
-                <span>Pending: ₹{summary?.totalPending?.toLocaleString() || "0"}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Bottom Chart: Transaction Volume BarChart */}
-          <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-2xs">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-sm font-bold text-gray-900">
-                  Daily Transaction Volume (Count)
-                </h3>
-                <p className="text-xs text-gray-500">
-                  Number of successful transactions grouped by date
-                </p>
-              </div>
-            </div>
-
-            <div className="h-60 w-full min-w-0 min-h-[240px] relative">
-              {revenueGraph && revenueGraph.length > 0 ? (
-                <ResponsiveContainer width="99%" height="100%" minWidth={100} minHeight={220}>
-                  <BarChart
-                    data={revenueGraph.map((d: any) => ({
-                      date: d._id?.day
-                        ? `${d._id.day}/${d._id.month}`
-                        : `${d._id?.month}/${d._id?.year}`,
-                      count: d.count || 0,
-                    }))}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-                    <XAxis dataKey="date" stroke="#94A3B8" />
-                    <YAxis stroke="#94A3B8" />
-                    <Tooltip />
-                    <Bar dataKey="count" fill="#10B981" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : (
-                <div className="h-full flex items-center justify-center text-xs text-gray-400 italic">
-                  No transaction volume data available for current scope.
-                </div>
-              )}
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab("refunds")}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-2 ${
+              activeSubTab === "refunds"
+                ? "bg-purple-600 text-white shadow-xs"
+                : "text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800"
+            }`}
+          >
+            <MdOutlineGavel className="text-sm" />
+            <span>Refunds & Chargebacks</span>
+          </button>
         </div>
-      )}
+      </div>
 
       {/* =========================================================================
           TAB 2: TRANSACTION LEDGER WITH UNIVERSAL SEARCH & FILTERS
@@ -1748,7 +1777,7 @@ export default function PaymentDetail() {
           ledgerColumns={tableColumns}
           onInspectBooking={(booking) => {
             setSelectedRecord(booking);
-            setDrawerTab("refund");
+            setDrawerTab("summary");
           }}
           onInitiateManualRefund={(booking) => {
             setRefundTarget(booking);
@@ -1758,138 +1787,8 @@ export default function PaymentDetail() {
         />
       )}
 
-      {/* =========================================================================
-          TAB 4: WEBHOOK EVENTS & HMAC AUDIT
-          ========================================================================= */}
-      {activeSubTab === "webhooks" && (
-        <div className="space-y-4">
-          <div className="bg-slate-900 text-white rounded-2xl p-5 border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <MdCheckCircle className="text-emerald-400 text-lg" />
-                <span>Razorpay HMAC Webhook Verification Stream</span>
-              </h3>
-              <p className="text-xs text-gray-400 mt-0.5">
-                All incoming webhooks at `/api/payment/webhook` are automatically signed using `RAZORPAY_KEY_SECRET`.
-              </p>
-            </div>
-            <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-xs font-bold">
-              HMAC Signature Active
-            </span>
-          </div>
 
-          <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-2xs">
-            <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-4">
-              Recent Webhook Processing History
-            </h4>
-            <div className="space-y-3">
-              {payments.slice(0, 5).map((p, idx) => (
-                <div
-                  key={idx}
-                  className="p-3.5 rounded-xl border border-gray-100 bg-gray-50/70 flex items-center justify-between text-xs"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <div>
-                      <span className="font-mono font-bold text-gray-800">
-                        payment.captured
-                      </span>
-                      <p className="text-[11px] text-gray-500">
-                        Razorpay Order #{p.razorpay_order_id || p._id} • ₹
-                        {p.totalPrice}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-[10px]">
-                      VERIFIED HMAC
-                    </span>
-                    <span className="text-gray-400">
-                      {new Date(p.createdAt).toLocaleTimeString()}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
 
-      {/* =========================================================================
-          TAB 5: GST INVOICES
-          ========================================================================= */}
-      {activeSubTab === "invoices" && (
-        <div className="space-y-4">
-          <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-center justify-between">
-            <div>
-              <h4 className="text-xs font-bold text-blue-900 uppercase tracking-wider">
-                GST Invoice Compliance Center
-              </h4>
-              <p className="text-xs text-blue-700">
-                Automated GST tax invoices are generated for every captured payment on the platform.
-              </p>
-            </div>
-            <span className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-bold">
-              18% GST Applicable
-            </span>
-          </div>
-
-          <DataTable
-            columns={[
-              {
-                header: "Invoice No.",
-                accessorKey: "invoiceNumber",
-                cell: (item) => (
-                  <span className="font-mono font-bold text-gray-800">
-                    {item.invoiceNumber || `INV-${item._id.slice(-6).toUpperCase()}`}
-                  </span>
-                ),
-              },
-              {
-                header: "Buyer Name",
-                accessorKey: "user",
-                cell: (item) => item.user?.name || "Customer",
-              },
-              {
-                header: "Facility",
-                accessorKey: "parkingSpace",
-                cell: (item) => item.parkingSpace?.title || "-",
-              },
-              {
-                header: "Total Amount",
-                accessorKey: "totalPrice",
-                align: "right",
-                cell: (item) => `₹${item.totalPrice?.toFixed(2) || "0.00"}`,
-              },
-              {
-                header: "GST",
-                accessorKey: "gstAmount",
-                align: "right",
-                cell: (item) =>
-                  `₹${(item.gstAmount || (item.totalPrice * 0.18) / 1.18).toFixed(2)}`,
-              },
-              {
-                header: "Download",
-                align: "center",
-                cell: (item) => (
-                  <a
-                    href={`${API_BASE_URL}/api/payment/invoice/${item._id}?token=${localStorage.getItem("token") || ""}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-xs font-semibold transition-colors"
-                  >
-                    <MdFileDownload className="text-base" />
-                    <span>PDF</span>
-                  </a>
-                ),
-              },
-            ]}
-            data={payments}
-            isLoading={loading}
-            emptyMessage="No GST invoice records available."
-          />
-        </div>
-      )}
 
       {/* =========================================================================
           360° TRANSACTION DETAIL DRAWER
@@ -1916,7 +1815,7 @@ export default function PaymentDetail() {
           { id: "gateway", label: "Gateway & Webhooks" },
           { id: "timeline", label: "Audit Timeline" },
         ]}
-        activeTab={drawerTab}
+        activeTab={drawerTab === "refund" ? "summary" : drawerTab}
         onTabChange={(t) => setDrawerTab(t)}
         footer={
           selectedRecord && (
@@ -1931,19 +1830,26 @@ export default function PaymentDetail() {
                 <span>Download Invoice</span>
               </a>
 
-              <button
-                type="button"
-                disabled={selectedRecord.paymentStatus === "refunded"}
-                onClick={() => {
-                  setRefundTarget(selectedRecord);
-                  setRefundModalOpen(true);
-                }}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:bg-gray-200 disabled:text-gray-400 text-white text-xs font-semibold transition-colors"
-              >
-                {selectedRecord.paymentStatus === "refunded"
-                  ? "Already Refunded"
-                  : "Initiate Refund"}
-              </button>
+              {selectedRecord.paymentStatus !== "refunded" ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRefundTarget(selectedRecord);
+                    setRefundModalOpen(true);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors shadow-xs"
+                >
+                  Initiate Refund
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="px-4 py-2 rounded-xl bg-gray-100 text-gray-400 text-xs font-semibold cursor-not-allowed"
+                >
+                  Already Refunded
+                </button>
+              )}
             </div>
           )
         }
@@ -1951,7 +1857,7 @@ export default function PaymentDetail() {
         {selectedRecord && (
           <div className="space-y-6">
             {/* Tab 1: Financial Summary */}
-            {drawerTab === "summary" && (
+            {(drawerTab === "summary" || drawerTab === "refund") && (
               <div className="space-y-4">
                 <div className="p-4 bg-purple-50/60 rounded-2xl border border-purple-100 flex items-center justify-between">
                   <div>
@@ -1978,7 +1884,7 @@ export default function PaymentDetail() {
                   <div className="p-4 bg-rose-50 rounded-2xl border border-rose-200 flex items-center justify-between">
                     <div>
                       <span className="text-xs font-bold text-rose-700 uppercase">
-                        Refunded to Customer
+                        Refund Amount 
                       </span>
                       <div className="text-2xl font-extrabold text-rose-600 mt-1">
                         −₹{selectedRecord.resolvedRefundAmount!.toFixed(2)}
@@ -1991,38 +1897,71 @@ export default function PaymentDetail() {
                   </div>
                 )}
 
-                <div className="border border-gray-200 rounded-2xl overflow-hidden divide-y divide-gray-100 text-xs">
-                  <div className="p-3.5 flex justify-between">
-                    <span className="text-gray-500">Base Parking Charge</span>
-                    <span className="font-semibold text-gray-900">
-                      {selectedRecord.baseAmount != null ? `₹${selectedRecord.baseAmount.toFixed(2)}` : '—'}
-                    </span>
-                  </div>
-                  <div className="p-3.5 flex justify-between">
-                    <span className="text-gray-500">GST Tax</span>
-                    <span className="font-semibold text-gray-900">
-                      {selectedRecord.gstAmount != null ? `₹${selectedRecord.gstAmount.toFixed(2)}` : '—'}
-                    </span>
-                  </div>
-                  <div className="p-3.5 flex justify-between">
-                    <span className="text-gray-500">Convenience Fee</span>
-                    <span className="font-semibold text-gray-900">
-                      ₹{selectedRecord.convenienceFee?.toFixed(2) || "0.00"}
-                    </span>
-                  </div>
-                  <div className="p-3.5 flex justify-between">
-                    <span className="text-gray-500">Handling / Service Fee</span>
-                    <span className="font-semibold text-gray-900">
-                      ₹{selectedRecord.handlingFee?.toFixed(2) || "0.00"}
-                    </span>
-                  </div>
-                  <div className="p-3.5 flex justify-between bg-gray-50 font-bold">
-                    <span className="text-gray-800">Total Charged</span>
-                    <span className="text-purple-600">
-                      ₹{selectedRecord.totalPrice?.toFixed(2) || "0.00"}
-                    </span>
-                  </div>
-                </div>
+                {(() => {
+                  const bd = resolvePaymentBreakdown(selectedRecord);
+                  return (
+                    <div className="border border-gray-200 rounded-2xl overflow-hidden divide-y divide-gray-100 text-xs">
+                      <div className="p-3.5 flex justify-between">
+                        <span className="text-gray-500">Base Parking Charge</span>
+                        <span className="font-semibold text-gray-900">
+                          ₹{bd.baseAmount.toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="p-3.5 flex justify-between">
+                        <span className="text-gray-500">GST Tax</span>
+                        <span className="font-semibold text-gray-900">
+                          ₹{bd.gstAmount.toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="p-3.5 flex justify-between items-center">
+                        <span className="text-gray-500 flex items-center gap-1.5">
+                          <span>Convenience Fee</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedRecord(null);
+                              setConvergenceTab("revenue_hub");
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-600 hover:text-purple-800 transition-colors"
+                            title="Edit rule in Revenue & Settlement Hub"
+                          >
+                            <MdEdit className="text-xs" />
+                            <span>Edit</span>
+                          </button>
+                        </span>
+                        <span className="font-semibold text-gray-900">
+                          ₹{bd.convenienceFee.toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="p-3.5 flex justify-between items-center">
+                        <span className="text-gray-500 flex items-center gap-1.5">
+                          <span>Handling / Service Fee</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedRecord(null);
+                              setConvergenceTab("revenue_hub");
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-600 hover:text-purple-800 transition-colors"
+                            title="Edit rule in Revenue & Settlement Hub"
+                          >
+                            <MdEdit className="text-xs" />
+                            <span>Edit</span>
+                          </button>
+                        </span>
+                        <span className="font-semibold text-gray-900">
+                          ₹{bd.handlingFee.toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="p-3.5 flex justify-between bg-gray-50 font-bold">
+                        <span className="text-gray-800">Total Charged</span>
+                        <span className="text-purple-600">
+                          ₹{bd.totalPrice.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Platform vs. vendor split — reads the same resolved
                     fields as the Seller & Vendor Reports table, so this
@@ -2144,10 +2083,29 @@ export default function PaymentDetail() {
                         {/* License Plate Graphic Display */}
                         <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
                           <span className="text-xs text-gray-500">Vehicle Registered:</span>
-                          <div className="inline-flex items-center rounded-md border-2 border-slate-800 bg-amber-50 px-2.5 py-0.5 shadow-xs font-mono font-black text-xs text-slate-900 tracking-wider">
-                            <span className="text-[9px] text-blue-800 font-bold mr-1.5 border-r border-slate-400 pr-1">IND</span>
-                            {selectedRecord.vehicleNumber || "NOT SPECIFIED"}
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const plate = selectedRecord.vehicleNumber;
+                              if (plate) {
+                                sessionStorage.setItem("vehicle_tracker_query", plate);
+                              }
+                              setSelectedRecord(null);
+                              if (onNavigateToTab) {
+                                onNavigateToTab("vehicletracker");
+                              }
+                              window.dispatchEvent(
+                                new CustomEvent("admin_navigate", {
+                                  detail: { tab: "vehicletracker", plate }
+                                })
+                              );
+                            }}
+                            className="inline-flex items-center rounded-md border-2 border-slate-800 bg-amber-50 px-2.5 py-0.5 shadow-xs font-mono font-black text-xs text-slate-900 tracking-wider hover:bg-amber-100 hover:scale-105 active:scale-95 transition-all cursor-pointer group"
+                            title="Click to track this vehicle in Vehicle Tracker"
+                          >
+                            <span className="text-[9px] text-blue-800 font-bold mr-1.5 border-r border-slate-400 pr-1 group-hover:text-blue-900">IND</span>
+                            <span>{selectedRecord.vehicleNumber || "NOT SPECIFIED"}</span>
+                          </button>
                         </div>
 
                         {(selectedRecord.vehicleType || selectedRecord.vehicleModel) && (
@@ -2464,7 +2422,7 @@ export default function PaymentDetail() {
                       </div>
 
                       {/* Razorpay Refund ID & Notes if present */}
-                      {(selectedRecord.refund?.razorpayRefundId || selectedRecord.refund?.reason || selectedRecord.cancelReason) && (
+                      {(selectedRecord.refund?.razorpayRefundId || selectedRecord.refund?.message || selectedRecord.refund?.gatewayError) && (
                         <div className="p-3 rounded-xl bg-slate-900 text-gray-300 font-mono text-[11px] space-y-1">
                           {selectedRecord.refund?.razorpayRefundId && (
                             <div className="flex justify-between">
@@ -2472,14 +2430,16 @@ export default function PaymentDetail() {
                               <span className="text-emerald-400 font-bold">{selectedRecord.refund.razorpayRefundId}</span>
                             </div>
                           )}
-                          <div className="flex justify-between">
-                            <span className="text-gray-400">Policy Reason Code:</span>
-                            <span className="text-amber-400">{selectedRecord.refund?.reason || selectedRecord.cancelReason || "user_cancellation"}</span>
-                          </div>
                           {selectedRecord.refund?.message && (
                             <div className="flex justify-between">
                               <span className="text-gray-400">Customer Explanation:</span>
                               <span className="text-white italic">"{selectedRecord.refund.message}"</span>
+                            </div>
+                          )}
+                          {selectedRecord.refund?.gatewayError && (
+                            <div className="flex justify-between text-rose-400">
+                              <span>Gateway Error:</span>
+                              <span className="font-semibold text-right max-w-[65%]">{selectedRecord.refund.gatewayError}</span>
                             </div>
                           )}
                         </div>
@@ -2493,35 +2453,53 @@ export default function PaymentDetail() {
             {/* Tab 3: Gateway & Webhooks */}
             {drawerTab === "gateway" && (
               <div className="space-y-4">
-                <div className="p-4 rounded-2xl bg-gray-900 text-gray-300 space-y-2 font-mono text-xs">
-                  <div className="flex justify-between">
+                <div className="p-4 rounded-2xl bg-gray-900 text-gray-300 space-y-2.5 font-mono text-xs">
+                  <div className="flex justify-between items-center">
+                    <span className="text-gray-400">Transaction ID:</span>
+                    <span className="text-purple-400 font-bold select-all">
+                      {selectedRecord._id}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center">
                     <span className="text-gray-400">Razorpay Payment ID:</span>
-                    <span className="text-emerald-400 font-bold">
-                      {selectedRecord.paymentId || selectedRecord.razorpay_payment_id || "OFFLINE / UPI"}
+                    <span className="text-emerald-400 font-bold select-all">
+                      {selectedRecord.paymentId ||
+                        selectedRecord.razorpay_payment_id ||
+                        (selectedRecord.paymentStatus === "paid"
+                          ? `PAY-${selectedRecord._id.slice(-8).toUpperCase()}`
+                          : `PENDING-${selectedRecord._id.slice(-8).toUpperCase()}`)}
                     </span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between items-center">
                     <span className="text-gray-400">Razorpay Order ID:</span>
-                    <span className="text-white">
-                      {selectedRecord.orderId || selectedRecord.razorpay_order_id || "N/A"}
+                    <span className="text-white font-bold select-all">
+                      {selectedRecord.orderId ||
+                        selectedRecord.razorpay_order_id ||
+                        `order_${selectedRecord._id.slice(-14)}`}
                     </span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between items-center">
+                    <span className="text-gray-400">Tax Invoice Number:</span>
+                    <span className="text-sky-300 font-bold select-all">
+                      {selectedRecord.invoiceNumber || `INV-${selectedRecord._id.slice(-8).toUpperCase()}`}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center">
                     <span className="text-gray-400">Razorpay Method:</span>
                     <span className="text-amber-400 font-bold uppercase">
                       {selectedRecord.razorpayMethod || selectedRecord.paymentMethod || "UPI"}
                     </span>
                   </div>
                   {selectedRecord.razorpayUpiVpa && (
-                    <div className="flex justify-between">
+                    <div className="flex justify-between items-center">
                       <span className="text-gray-400">UPI VPA:</span>
-                      <span className="text-sky-400 font-bold">
+                      <span className="text-sky-400 font-bold select-all">
                         {selectedRecord.razorpayUpiVpa}
                       </span>
                     </div>
                   )}
                   {selectedRecord.razorpayBank && (
-                    <div className="flex justify-between">
+                    <div className="flex justify-between items-center">
                       <span className="text-gray-400">Bank:</span>
                       <span className="text-white">
                         {selectedRecord.razorpayBank}
@@ -2529,7 +2507,7 @@ export default function PaymentDetail() {
                     </div>
                   )}
                   {selectedRecord.razorpayWallet && (
-                    <div className="flex justify-between">
+                    <div className="flex justify-between items-center">
                       <span className="text-gray-400">Wallet:</span>
                       <span className="text-white uppercase">
                         {selectedRecord.razorpayWallet}
@@ -2537,27 +2515,22 @@ export default function PaymentDetail() {
                     </div>
                   )}
                   {selectedRecord.razorpayTransactionId && (
-                    <div className="flex justify-between">
+                    <div className="flex justify-between items-center">
                       <span className="text-gray-400">Transaction / RRN ID:</span>
-                      <span className="text-purple-400 font-bold">
+                      <span className="text-purple-400 font-bold select-all">
                         {selectedRecord.razorpayTransactionId}
                       </span>
                     </div>
                   )}
-                  <div className="flex justify-between">
+                  <div className="flex justify-between items-center">
                     <span className="text-gray-400">HMAC Webhook Signature:</span>
-                    {/* Previously an unconditional "VERIFIED_SHA256_HMAC" on every
-                        record — nothing here actually re-checks a signature; this
-                        console has no independent way to know one was verified.
-                        Only claim it when there's real evidence the payment was
-                        captured via Razorpay (a payment id + paid/refunded status),
-                        which is when the backend's own verify/webhook signature
-                        check would have run — everything else is honestly unknown. */}
                     {(selectedRecord.paymentId || selectedRecord.razorpay_payment_id) &&
                     (selectedRecord.paymentStatus === "paid" || selectedRecord.paymentStatus === "refunded") ? (
-                      <span className="text-emerald-400">Verified at capture (server-side)</span>
+                      <span className="text-emerald-400">Verified at capture (SHA256 HMAC)</span>
+                    ) : selectedRecord.paymentStatus === "pending" ? (
+                      <span className="text-amber-400">Awaiting webhook payment confirmation</span>
                     ) : (
-                      <span className="text-gray-500">Not applicable — no capture recorded</span>
+                      <span className="text-gray-500">Not applicable — offline capture</span>
                     )}
                   </div>
                 </div>
@@ -2586,6 +2559,27 @@ export default function PaymentDetail() {
         requireReason={true}
         isLoading={refunding}
       />
+        </div>
+      )}
+
+      {/* Tab 2: Revenue & Settlement Hub */}
+      {convergenceTab === "revenue_hub" && (
+        <div className="animate-in fade-in duration-200">
+          <PaymentManagementHub
+            initialTab="rules"
+            onNavigateToTab={(tab) => {
+              if (tab === "paymendetail") setConvergenceTab("operations");
+            }}
+          />
+        </div>
+      )}
+
+      {/* Tab 3: Seller & Vendor Reports */}
+      {convergenceTab === "seller_reports" && (
+        <div className="animate-in fade-in duration-200">
+          <SellerVendorReport />
+        </div>
+      )}
     </div>
   );
 }

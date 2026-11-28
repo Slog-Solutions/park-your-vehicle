@@ -15,6 +15,7 @@ import {
   getPubClient,
   getSubClient,
 } from '../../config/redis.js';
+import { logger } from '../../utils/logger.js';
 
 describe('Config Test Suite', () => {
   describe('timings.js', () => {
@@ -56,7 +57,7 @@ describe('Config Test Suite', () => {
 
     it('should safely bypass connecting when REDIS_URL is not set', async () => {
       delete process.env.REDIS_URL;
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
 
       await connectRedis();
 
@@ -75,7 +76,7 @@ describe('Config Test Suite', () => {
 
     it('should handle connectRedis connection failure gracefully', async () => {
       process.env.REDIS_URL = 'redis://invalid-host:6379';
-      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const errSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
 
       await connectRedis();
 

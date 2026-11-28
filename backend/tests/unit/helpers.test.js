@@ -17,6 +17,7 @@ import { calculatePrice } from '../../helpers/pricing.helper.js';
 import { sendNotificationToUser } from '../../helpers/notification.helper.js';
 import UserToken from '../../models/UserToken.js';
 import NotificationService from '../../services/NotificationService.js';
+import { logger } from '../../utils/logger.js';
 
 describe('Helpers Test Suite', () => {
   describe('refundPolicy.helper', () => {
@@ -358,7 +359,7 @@ describe('Helpers Test Suite', () => {
       vi.spyOn(UserToken, 'find').mockImplementation(() => {
         throw new Error('Database disconnected');
       });
-      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
 
       await sendNotificationToUser({ user: { _id: 'user_err' } }, 'Title', 'Body');
 

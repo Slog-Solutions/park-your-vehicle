@@ -1,13 +1,37 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import dns from 'dns';
 import { seedRevenueConfig } from '../scripts/seedRevenueConfig.js';
 import { seedSystemConfig } from '../scripts/seedSystemConfig.js';
 import { migrateRefundPolicy } from '../scripts/migrateRefundPolicy.js';
 import { migrateLegacySettlements } from '../scripts/migrateLegacySettlements.js';
 import { migrateWithdrawalHoldPeriod } from '../scripts/migrateWithdrawalHoldPeriod.js';
 import { backfillParkingId } from '../scripts/backfillParkingId.js';
+import { logger } from '../utils/logger.js';
+import { seedDefaultTopicsIfNeeded } from '../services/aiSupport.service.js';
 
 dotenv.config();
+
+// Fix for Windows DNS resolution issues with MongoDB Atlas mongodb+srv URIs
+try {
+  dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);
+} catch {
+  // Ignored if custom DNS servers cannot be set
+}
+
+// Extend Mongoose buffering timeout so operations don't prematurely abort at 10s
+mongoose.set('bufferTimeoutMS', 30000);
+
+// Attach connection lifecycle listeners
+mongoose.connection.on('disconnected', () => {
+  logger.warn('⚠️ MongoDB connection lost. Attempting to reconnect...');
+});
+mongoose.connection.on('reconnected', () => {
+  logger.info('✅ MongoDB reconnected successfully');
+});
+mongoose.connection.on('error', (err) => {
+  logger.error(`❌ MongoDB connection error: ${err?.message || err}`);
+});
 
 const connectDB = async () => {
   try {
@@ -16,63 +40,33 @@ const connectDB = async () => {
       throw new Error("MONGODB_URI environment variable is missing.");
     }
 
-    // Pool sizing measured against the live cluster, not guessed:
-    //
-    //   cluster-wide query rate : 1.6 /sec
-    //   cluster-wide write rate : 0.01 /sec
-    //   avg command latency     : ~1.15 s (M0 throttling — see below)
-    //
-    // Required concurrency is therefore ~2 in-flight operations
-    // (1.6/sec x 1.15s). A pool of 50 PER PROCESS was ~25x oversized, and
-    // that cost is not free: this Atlas M0 cluster is shared by ~10
-    // separate databases/projects (arc_museum, hireportal, quickaccess,
-    // dbrau_ai_platform, farmflow, ParkingSupport, ... alongside this
-    // app's `test` db) and was measured at 435 of its 500 connections
-    // already in use, with only 65 left. Every process running this
-    // service (prod PM2 workers + dev + any local machine) was reserving
-    // up to 50 of those, plus holding 5 open permanently via minPoolSize.
-    // Once the cluster hits 500, new connections are REFUSED — which is
-    // what "all the endpoints are down" looks like from the outside.
-    //
-    // minPoolSize 0 + maxIdleTimeMS lets idle connections be released
-    // back to the shared cluster instead of being held hostage by an
-    // idle dev box. appName makes each process attributable in Atlas's
-    // own connection metrics, so this is measurable next time instead of
-    // guessed at.
     const conn = await mongoose.connect(mongoUri, {
       maxPoolSize: 10,
-      minPoolSize: 0,
-      maxIdleTimeMS: 30000,
-      serverSelectionTimeoutMS: 5000,
+      minPoolSize: 1, // Keep 1 warm socket alive so login queries never suffer cold-start handshake timeout
+      maxIdleTimeMS: 45000,
+      serverSelectionTimeoutMS: 30000, // 30s instead of 5s to survive transient latency / Atlas handshakes
+      connectTimeoutMS: 30000,
       socketTimeoutMS: 45000,
-      // The driver's default waitQueueTimeoutMS is 0, i.e. WAIT FOREVER for
-      // a free pool connection. That is what turns a 1.15s throttle into the
-      // observed 10s / 20s / 60s response times: once every pooled
-      // connection is busy waiting on the throttled cluster, each new
-      // request silently queues behind them with no deadline, and latency
-      // compounds instead of failing. A bounded wait makes the request fail
-      // in ~10s with a real error the caller can surface, instead of hanging
-      // a browser tab for a minute — and stops one slow endpoint from
-      // dragging every other route down with it.
-      waitQueueTimeoutMS: 10000,
+      waitQueueTimeoutMS: 15000,
       appName: `pyv-backend-${process.env.NODE_ENV || 'dev'}`,
     });
 
-    console.log(`✅ MongoDB Connected: ${conn.connection.host} (Pool Size: 10)`);
+    logger.info(`✅ MongoDB Connected: ${conn.connection.host} (Pool Size: 10)`);
 
     // Run boot seeders & idempotent migrations concurrently to avoid sequential Atlas round-trip delays
     await Promise.allSettled([
-      seedRevenueConfig().catch((e) => console.warn('⚠️ RevenueConfig seeder (non-fatal):', e.message)),
-      migrateRefundPolicy().catch((e) => console.warn('⚠️ RefundPolicy migration (non-fatal):', e.message)),
-      migrateWithdrawalHoldPeriod().catch((e) => console.warn('⚠️ Withdrawal hold period (non-fatal):', e.message)),
-      seedSystemConfig().catch((e) => console.warn('⚠️ SystemConfig seeder (non-fatal):', e.message)),
-      migrateLegacySettlements().catch((e) => console.warn('⚠️ Legacy settlement cutover (non-fatal):', e.message)),
-      backfillParkingId().catch((e) => console.warn('⚠️ ParkingId backfill (non-fatal):', e.message)),
+      seedRevenueConfig().catch((e) => logger.warn('⚠️ RevenueConfig seeder (non-fatal):', e.message)),
+      migrateRefundPolicy().catch((e) => logger.warn('⚠️ RefundPolicy migration (non-fatal):', e.message)),
+      migrateWithdrawalHoldPeriod().catch((e) => logger.warn('⚠️ Withdrawal hold period (non-fatal):', e.message)),
+      seedSystemConfig().catch((e) => logger.warn('⚠️ SystemConfig seeder (non-fatal):', e.message)),
+      migrateLegacySettlements().catch((e) => logger.warn('⚠️ Legacy settlement cutover (non-fatal):', e.message)),
+      backfillParkingId().catch((e) => logger.warn('⚠️ ParkingId backfill (non-fatal):', e.message)),
+      seedDefaultTopicsIfNeeded().catch((e) => logger.warn('⚠️ AI Support Topics seeder (non-fatal):', e.message)),
     ]);
   } catch (error) {
-    console.error(`❌ Database Connection Error: ${error.message}`);
+    logger.error(`❌ Database Connection Error: ${error.message}`);
     process.exit(1);
   }
 };
 
-export default connectDB;
+export default connectDB;

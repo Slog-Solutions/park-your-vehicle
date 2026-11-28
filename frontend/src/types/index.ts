@@ -42,6 +42,19 @@ export interface MonthlyEarning {
   total: number;
 }
 
+export interface WeeklyEarning {
+  _id: { year: number; month: number; day: number };
+  name: string;
+  dayOfWeek?: string;
+  total: number;
+}
+
+export interface TodayEarning {
+  hour: number;
+  name: string;
+  total: number;
+}
+
 export interface BookingStats {
   pending: number;
   accepted: number;
@@ -75,6 +88,7 @@ export interface BookingTrendPoint {
   month: number;
   day: number;
   count: number;
+  revenue?: number;
 }
 
 export interface PerSpaceStats {
@@ -92,6 +106,10 @@ export interface PerSpaceStats {
   completedBookings?: number;
   pendingRequests?: number;
   avgSessionMinutes?: number;
+  monthlyEarnings?: MonthlyEarning[];
+  weeklyEarnings?: WeeklyEarning[];
+  todayEarnings?: TodayEarning[];
+  deepAnalytics?: DeepAnalytics;
 }
 
 export interface ProviderStats {
@@ -99,6 +117,8 @@ export interface ProviderStats {
   totalSpaces: number;
   bookingStats: BookingStats;
   monthlyEarnings: MonthlyEarning[];
+  weeklyEarnings?: WeeklyEarning[];
+  todayEarnings?: TodayEarning[];
   spaceStats: SpaceStats;
   activeBookings: number;
   overdueCount: number;

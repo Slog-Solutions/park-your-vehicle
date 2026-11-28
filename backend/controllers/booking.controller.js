@@ -4,6 +4,7 @@
  * Keeps 100% backward compatibility for routes and status codes.
  */
 import * as bookingService from '../services/booking.service.js';
+import { logger } from '../utils/logger.js';
 
 export const holdSlot = async (req, res) => {
   try {
@@ -13,7 +14,7 @@ export const holdSlot = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] holdSlot error:', error);
+    logger.error('[Booking Controller] holdSlot error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -30,7 +31,7 @@ export const releaseSlot = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] releaseSlot error:', error);
+    logger.error('[Booking Controller] releaseSlot error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -44,14 +45,14 @@ export const createBooking = async (req, res) => {
   try {
     const result = await bookingService.createBooking(req);
     const duration = Date.now() - tStart;
-    console.log(`[Booking Controller] ⚡ createBooking completed in ${duration}ms (status ${result?.statusCode || 200})`);
+    logger.debug({ duration, statusCode: result?.statusCode || 200 }, '[Booking Controller] createBooking completed');
     if (!result) {
       return res.status(500).json({ success: false, message: 'No result returned from booking service' });
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
     const duration = Date.now() - tStart;
-    console.error(`[Booking Controller] ❌ createBooking failed after ${duration}ms:`, error);
+    logger.error(`[Booking Controller] ❌ createBooking failed after ${duration}ms:`, error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -68,7 +69,7 @@ export const createSellerWalkInBooking = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] createSellerWalkInBooking error:', error);
+    logger.error('[Booking Controller] createSellerWalkInBooking error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -85,7 +86,7 @@ export const sendSellerCheckinOtp = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] sendSellerCheckinOtp error:', error);
+    logger.error('[Booking Controller] sendSellerCheckinOtp error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -102,7 +103,7 @@ export const sendSellerCheckoutOtp = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] sendSellerCheckoutOtp error:', error);
+    logger.error('[Booking Controller] sendSellerCheckoutOtp error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -119,7 +120,7 @@ export const getSellerCheckoutReadiness = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] getSellerCheckoutReadiness error:', error);
+    logger.error('[Booking Controller] getSellerCheckoutReadiness error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -136,7 +137,7 @@ export const getMyBookings = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] getMyBookings error:', error);
+    logger.error('[Booking Controller] getMyBookings error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -153,7 +154,7 @@ export const getProviderBookings = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] getProviderBookings error:', error);
+    logger.error('[Booking Controller] getProviderBookings error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -170,7 +171,7 @@ export const updateBookingStatus = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] updateBookingStatus error:', error);
+    logger.error('[Booking Controller] updateBookingStatus error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -187,7 +188,7 @@ export const getBookingById = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] getBookingById error:', error);
+    logger.error('[Booking Controller] getBookingById error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -204,7 +205,7 @@ export const deleteById = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] deleteById error:', error);
+    logger.error('[Booking Controller] deleteById error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -221,7 +222,7 @@ export const generateOTP = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] generateOTP error:', error);
+    logger.error('[Booking Controller] generateOTP error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -238,7 +239,7 @@ export const verifyOTP = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] verifyOTP error:', error);
+    logger.error('[Booking Controller] verifyOTP error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -255,7 +256,7 @@ export const verifySecondOtp = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] verifySecondOtp error:', error);
+    logger.error('[Booking Controller] verifySecondOtp error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -272,7 +273,7 @@ export const extendBooking = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] extendBooking error:', error);
+    logger.error('[Booking Controller] extendBooking error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -289,7 +290,7 @@ export const getMyAllPasses = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] getMyAllPasses error:', error);
+    logger.error('[Booking Controller] getMyAllPasses error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -306,7 +307,7 @@ export const getMyPassDetails = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] getMyPassDetails error:', error);
+    logger.error('[Booking Controller] getMyPassDetails error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -323,7 +324,7 @@ export const getProviderPassBookings = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] getProviderPassBookings error:', error);
+    logger.error('[Booking Controller] getProviderPassBookings error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -340,7 +341,7 @@ export const getPassHistory = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] getPassHistory error:', error);
+    logger.error('[Booking Controller] getPassHistory error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -357,7 +358,7 @@ export const passCheckin = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] passCheckin error:', error);
+    logger.error('[Booking Controller] passCheckin error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',
@@ -374,7 +375,7 @@ export const passCheckOut = async (req, res) => {
     }
     return res.status(result.statusCode || 200).json(result.data);
   } catch (error) {
-    console.error('[Booking Controller] passCheckOut error:', error);
+    logger.error('[Booking Controller] passCheckOut error:', error);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || 'Server error',

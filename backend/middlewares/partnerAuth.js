@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import PartnerClient from '../models/PartnerClient.js';
+import { logger } from '../utils/logger.js';
 
 const safeHash = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
 
@@ -65,7 +66,7 @@ export const issuePartnerToken = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('[issuePartnerToken] error', error);
+    logger.error('[issuePartnerToken] error', error);
     return res.status(500).json({ message: 'Failed to issue token', error: error.message });
   }
 };
@@ -113,7 +114,7 @@ export const protectPartner = async (req, res, next) => {
 
     return next();
   } catch (error) {
-    console.error('[protectPartner] error', error);
+    logger.error('[protectPartner] error', error);
     return res.status(401).json({ message: 'Partner authorization failed' });
   }
 };

@@ -13,6 +13,7 @@
 import axios from 'axios';
 import BbpsCategory from '../models/BbpsCategory.js';
 import BbpsBiller from '../models/BbpsBiller.js';
+import { logger } from '../utils/logger.js';
 
 const KWIK_BASE = process.env.KWIK_BASE;
 const KWIK_API_KEY = process.env.KWIK_API_KEY ;
@@ -43,7 +44,7 @@ export const ALLOWED_SERVICES = [
  * Only saves the 14 allowed categories.
  */
 export async function syncServiceCategories() {
-  console.log('[BBPS Sync] Fetching service categories...');
+  logger.info('[BBPS Sync] Fetching service categories...');
 
   const { data } = await axios.post(
     `${KWIK_BASE}/Service-Category-List.php`,
@@ -76,7 +77,7 @@ export async function syncServiceCategories() {
 
   if (ops.length) await BbpsCategory.bulkWrite(ops);
 
-  console.log(`[BBPS Sync] Categories upserted: ${ops.length}`);
+  logger.info(`[BBPS Sync] Categories upserted: ${ops.length}`);
   return { synced: ops.length, categories };
 }
 
@@ -85,7 +86,7 @@ export async function syncServiceCategories() {
  * Paginated — keeps fetching until all pages exhausted.
  */
 export async function syncBillerList() {
-  console.log('[BBPS Sync] Fetching biller list for allowed services...');
+  logger.info('[BBPS Sync] Fetching biller list for allowed services...');
 
   let totalUpserted = 0;
 
@@ -149,13 +150,13 @@ export async function syncBillerList() {
         // Small delay to respect rate limits
         await sleep(300);
       } catch (err) {
-        console.error(`[BBPS Sync] Biller list error for ${service} page ${page}:`, err.message);
+        logger.error(`[BBPS Sync] Biller list error for ${service} page ${page}:`, err.message);
         hasMore = false;
       }
     }
   }
 
-  console.log(`[BBPS Sync] Billers upserted: ${totalUpserted}`);
+  logger.info(`[BBPS Sync] Billers upserted: ${totalUpserted}`);
   return { totalUpserted };
 }
 
@@ -165,7 +166,7 @@ export async function syncBillerList() {
  * @param {number} batchSize - billers per run (default 15 to stay safe)
  */
 export async function syncBillerDetails(batchSize = 15) {
-  console.log('[BBPS Sync] Fetching biller details (batch)...');
+  logger.info('[BBPS Sync] Fetching biller details (batch)...');
 
   // Only fetch details for billers that haven't been fetched yet
   const pending = await BbpsBiller.find({ details_fetched: false, is_active: true })
@@ -173,7 +174,7 @@ export async function syncBillerDetails(batchSize = 15) {
     .lean();
 
   if (!pending.length) {
-    console.log('[BBPS Sync] All biller details already fetched.');
+    logger.info('[BBPS Sync] All biller details already fetched.');
     return { fetched: 0 };
   }
 
@@ -216,11 +217,11 @@ export async function syncBillerDetails(batchSize = 15) {
 
       await sleep(400);
     } catch (err) {
-      console.error(`[BBPS Sync] Detail fetch error for opid ${biller.opid}:`, err.message);
+      logger.error(`[BBPS Sync] Detail fetch error for opid ${biller.opid}:`, err.message);
     }
   }
 
-  console.log(`[BBPS Sync] Biller details fetched: ${fetched}/${pending.length}`);
+  logger.info(`[BBPS Sync] Biller details fetched: ${fetched}/${pending.length}`);
   return { fetched, remaining: pending.length - fetched };
 }
 
@@ -265,14 +266,14 @@ export async function fetchAndCacheBillerDetails(opid) {
         { new: true }
       ).lean();
 
-      console.log(`[BBPS] On-demand details cached for opid: ${opid}`);
+      logger.info(`[BBPS] On-demand details cached for opid: ${opid}`);
       return updated;
     }
 
-    console.warn(`[BBPS] On-demand fetch failed for opid: ${opid}`, data?.message);
+    logger.warn(`[BBPS] On-demand fetch failed for opid: ${opid}`, data?.message);
     return null;
   } catch (err) {
-    console.error(`[BBPS] fetchAndCacheBillerDetails error for opid ${opid}:`, err.message);
+    logger.error(`[BBPS] fetchAndCacheBillerDetails error for opid ${opid}:`, err.message);
     return null;
   }
 }

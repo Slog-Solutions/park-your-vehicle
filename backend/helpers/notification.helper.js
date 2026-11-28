@@ -1,5 +1,6 @@
 import UserToken from '../models/UserToken.js';
 import NotificationService from '../services/NotificationService.js';
+import { logger } from '../utils/logger.js';
 
 /**
  * Helper to send FCM notifications to all unique registered device tokens for a booking's user.
@@ -43,11 +44,11 @@ export const sendNotificationToUser = async (booking, title, body) => {
       });
 
       if (deadTokens.length > 0) {
-        console.warn(`[NotificationHelper] Purging ${deadTokens.length} dead token(s) for user ${userId}`);
+        logger.warn(`[NotificationHelper] Purging ${deadTokens.length} dead token(s) for user ${userId}`);
         await UserToken.deleteMany({ token: { $in: deadTokens } }).catch(() => {});
       }
     }
   } catch (err) {
-    console.error('Notification error', err);
+    logger.error('Notification error', err);
   }
 };

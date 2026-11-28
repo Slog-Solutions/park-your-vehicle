@@ -25,6 +25,9 @@ import { protect } from '../middlewares/auth.js';
 import { captainOnly } from '../middlewares/roles.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import mongoose from 'mongoose';
+import { createDraftOnApproval } from '../services/agreement.service.js';
+import { spaceInRegion, spaceRegionClause } from '../utils/captainRegion.js';
+import { logger } from '../utils/logger.js';
 
 const router = express.Router();
 
@@ -56,9 +59,11 @@ router.get('/parkingspaces', protect, captainOnly, async (req, res) => {
       ... (rawStatus ? statusFilter : {}),
     };
 
-    // If the authenticated user is a captain and has a region, enforce region filter
-    if (req.user && req.user.isCaptain && req.user.region) {
-      query.region = req.user.region.toLowerCase();
+    // Region-bound captains see the spaces in their region: an explicit space.region, or (since nothing
+    // ever sets that) the space's address city/state. Admins are never region-restricted.
+    const regionClause = req.user.isAdmin ? null : spaceRegionClause(req.user.region);
+    if (regionClause) {
+      query.$or = regionClause.$or;
     } else if (req.query.region) {
       // optional: allow passing ?region= for admins or other callers (kept permissive)
       query.region = String(req.query.region).toLowerCase();
@@ -74,7 +79,7 @@ router.get('/parkingspaces', protect, captainOnly, async (req, res) => {
 
     return res.json({ spaces });
   } catch (err) {
-    console.error('Error fetching captain parkingspaces:', err);
+    logger.error('Error fetching captain parkingspaces:', err);
     return res.status(500).json({ message: 'Server error', error: err.message });
   }
 });
@@ -114,22 +119,14 @@ router.patch('/parkingspaces/:id/status', protect, captainOnly, async (req, res)
     // debug logging to help you trace the failure
     const ownerId = getOwnerId(space);
     const reqUserId = req.user && req.user._id ? String(req.user._id) : null;
-    console.log('[captain/status] action=', action, 'spaceId=', id, 'ownerId=', ownerId, 'reqUser=', reqUserId, 'currentStatus=', space.status);
+    logger.info('[captain/status] action=', action, 'spaceId=', id, 'ownerId=', ownerId, 'reqUser=', reqUserId, 'currentStatus=', space.status);
 
     if (!reqUserId) return res.status(401).json({ message: 'Authenticated user required' });
 
-    // NEW: Enforce region-based authorization for captains.
-    // If the requesting user is a captain and has a region set, they may only review spaces in that region.
-    if (req.user && req.user.isCaptain && req.user.region) {
-      const spaceRegion = (space.region || '').toLowerCase();
-      const userRegion = (req.user.region || '').toLowerCase();
-      if (!spaceRegion) {
-        // If a space has no region assigned, disallow captain from editing it (safer).
-        return res.status(403).json({ message: 'This parking space has no region assigned; contact admin' });
-      }
-      if (spaceRegion !== userRegion) {
-        return res.status(403).json({ message: 'You are not authorized to review spaces outside your region' });
-      }
+    // Region-bound captains may only review spaces in their region (explicit region, else address city/state).
+    // Admins are not restricted.
+    if (!req.user.isAdmin && !spaceInRegion(req.user.region, space)) {
+      return res.status(403).json({ message: 'You are not authorized to review spaces outside your region' });
     }
 
     // map to schema-safe status values: use "submitted" as canonical label now
@@ -152,16 +149,24 @@ router.patch('/parkingspaces/:id/status', protect, captainOnly, async (req, res)
 
     if (!updated) return res.status(404).json({ message: 'Parking space not found after update' });
 
+    // On approval, prepare a DRAFT agreement (standard template). The captain reviews, customises and
+    // emails it from the Agreements dashboard. Never blocks or fails the approval itself.
+    let agreement = null;
+    if (isApprove) {
+      const draft = await createDraftOnApproval({ space, createdBy: req.user._id });
+      if (draft) agreement = { _id: draft._id, number: draft.number, status: draft.status };
+    }
+
     // socket emit (optional)
     try {
       req.app.get('io')?.emit('parking-space-updated', { id: updated._id, status: updated.status });
     } catch (e) {
-      console.warn('Socket emit failed:', e);
+      logger.warn('Socket emit failed:', e);
     }
 
-    return res.json({ message: isApprove ? 'Space submitted' : 'Space rejected', space: updated });
+    return res.json({ message: isApprove ? 'Space submitted' : 'Space rejected', space: updated, agreement });
   } catch (err) {
-    console.error('Captain route error (parkingspace status):', err);
+    logger.error('Captain route error (parkingspace status):', err);
     return res.status(500).json({ message: 'Server error', error: err.message });
   }
 });

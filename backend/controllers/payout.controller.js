@@ -1,6 +1,7 @@
 // backend/controllers/payout.controller.js
 import * as payoutService from '../services/payout.service.js';
 import ExcelJS from 'exceljs';
+import { logger } from '../utils/logger.js';
 
 
 /**
@@ -31,7 +32,7 @@ export const getVendorsSummaryReport = async (req, res) => {
       grandTotals: result.grandTotals,
     });
   } catch (error) {
-    console.error('getVendorsSummaryReport error:', error);
+    logger.error('getVendorsSummaryReport error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch vendors summary',
@@ -69,13 +70,18 @@ export const getVendorParkingSpacesSummaryReport = async (req, res) => {
       grandTotals: result.grandTotals,
     });
   } catch (error) {
-    console.error('getVendorParkingSpacesSummaryReport error:', error);
+    logger.error('getVendorParkingSpacesSummaryReport error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch parking spaces summary',
       error: error.message,
     });
   }
+};
+
+const cleanParam = (val) => {
+  if (!val || val === 'undefined' || val === 'null' || val === '') return null;
+  return String(val).trim();
 };
 
 /**
@@ -85,13 +91,13 @@ export const getVendorParkingSpacesSummaryReport = async (req, res) => {
 export const getTransactionDetailsReport = async (req, res) => {
   try {
     const result = await payoutService.getTransactionDetailsReport({
-      vendorId: req.query.vendorId || null,
-      parkingSpaceId: req.query.parkingSpaceId || null,
-      dateFrom: req.query.dateFrom,
-      dateTo: req.query.dateTo,
-      status: req.query.status || null,
-      paymentStatus: req.query.paymentStatus || null,
-      bookingType: req.query.bookingType || null,
+      vendorId: cleanParam(req.query.vendorId),
+      parkingSpaceId: cleanParam(req.query.parkingSpaceId),
+      dateFrom: cleanParam(req.query.dateFrom),
+      dateTo: cleanParam(req.query.dateTo),
+      status: cleanParam(req.query.status),
+      paymentStatus: cleanParam(req.query.paymentStatus),
+      bookingType: cleanParam(req.query.bookingType),
       search: req.query.search || '',
       page: req.query.page || 1,
       limit: req.query.limit || 25,
@@ -109,7 +115,7 @@ export const getTransactionDetailsReport = async (req, res) => {
       grandTotals: result.grandTotals,
     });
   } catch (error) {
-    console.error('getTransactionDetailsReport error:', error);
+    logger.error('getTransactionDetailsReport error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch transactions',
@@ -125,13 +131,13 @@ export const getTransactionDetailsReport = async (req, res) => {
 export const exportTransactionReportExcel = async (req, res) => {
   try {
     const result = await payoutService.getTransactionDetailsReport({
-      vendorId: req.query.vendorId || null,
-      parkingSpaceId: req.query.parkingSpaceId || null,
-      dateFrom: req.query.dateFrom,
-      dateTo: req.query.dateTo,
-      status: req.query.status || null,
-      paymentStatus: req.query.paymentStatus || null,
-      bookingType: req.query.bookingType || null,
+      vendorId: cleanParam(req.query.vendorId),
+      parkingSpaceId: cleanParam(req.query.parkingSpaceId),
+      dateFrom: cleanParam(req.query.dateFrom),
+      dateTo: cleanParam(req.query.dateTo),
+      status: cleanParam(req.query.status),
+      paymentStatus: cleanParam(req.query.paymentStatus),
+      bookingType: cleanParam(req.query.bookingType),
       search: req.query.search || '',
       page: 1,
       limit: 25,
@@ -217,10 +223,116 @@ export const exportTransactionReportExcel = async (req, res) => {
     const buffer = await workbook.xlsx.writeBuffer();
     res.end(Buffer.from(buffer));
   } catch (error) {
-    console.error('exportTransactionReportExcel error:', error);
+    logger.error('exportTransactionReportExcel error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to generate Excel report',
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * GET /payout/super-admin/reports/vendors/export-bank-csv
+ * Export vendor bank details to CSV for Super Admin payout processing
+ * Columns: Vendor Name, Account Number, IFSC Code, Phone Number, Number of Parking, Payout Amount
+ */
+export const exportVendorsBankReportCSV = async (req, res) => {
+  try {
+    const result = await payoutService.getVendorsSummaryReport({
+      search: req.query.search || '',
+      dateFrom: cleanParam(req.query.dateFrom),
+      dateTo: cleanParam(req.query.dateTo),
+      status: cleanParam(req.query.status),
+      paymentStatus: cleanParam(req.query.paymentStatus),
+      bookingType: cleanParam(req.query.bookingType),
+      page: 1,
+      limit: 10000,
+      sortField: req.query.sortField || 'totalUnsettledBalance',
+      sortOrder: req.query.sortOrder || 'desc',
+    });
+
+    let vendors = result.rows || [];
+
+    // If specific vendor IDs were selected, filter to those
+    if (req.query.vendorIds) {
+      const selectedIds = new Set(
+        String(req.query.vendorIds)
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean)
+      );
+      if (selectedIds.size > 0) {
+        vendors = vendors.filter((v) => selectedIds.has(String(v.vendorId || v._id)));
+      }
+    }
+
+    const headers = [
+      'Vendor Name',
+      'Account Number',
+      'IFSC Code',
+      'Phone Number',
+      'Payout Amount',
+      'Time Period',
+    ];
+
+    const formatDateStr = (d) => {
+      if (!d) return '';
+      const dt = new Date(d);
+      return Number.isNaN(dt.getTime())
+        ? String(d)
+        : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    };
+
+    const csvRows = vendors.map((v) => {
+      const name = v.vendorName || 'Unknown Vendor';
+      const acc = v.bankDetails?.accountNumber || v.accountNumber || '';
+      const ifsc = v.bankDetails?.ifscCode || v.ifscCode || '';
+      const phone = v.vendorPhone || '';
+      const payoutAmount = (
+        v.totalUnsettledBalance > 0
+          ? v.totalUnsettledBalance
+          : (v.totalVendorNetEarning || 0)
+      ).toFixed(2);
+
+      let timePeriod = 'All Time';
+      if (req.query.dateFrom && req.query.dateTo) {
+        timePeriod = `${formatDateStr(req.query.dateFrom)} to ${formatDateStr(req.query.dateTo)}`;
+      } else if (req.query.dateFrom) {
+        timePeriod = `${formatDateStr(req.query.dateFrom)} to Present`;
+      } else if (req.query.dateTo) {
+        timePeriod = `Up to ${formatDateStr(req.query.dateTo)}`;
+      } else if (v.firstBookingDate && v.lastBookingDate) {
+        timePeriod = `${formatDateStr(v.firstBookingDate)} to ${formatDateStr(v.lastBookingDate)}`;
+      } else {
+        const schedule = v.payoutScheduleDays ? `Last ${v.payoutScheduleDays} Days` : 'All Time';
+        timePeriod = `${schedule} (as of ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})`;
+      }
+
+      return [
+        `"${name.replace(/"/g, '""')}"`,
+        `"${String(acc).replace(/"/g, '""')}"`,
+        `"${String(ifsc).replace(/"/g, '""')}"`,
+        `"${String(phone).replace(/"/g, '""')}"`,
+        payoutAmount,
+        `"${timePeriod.replace(/"/g, '""')}"`,
+      ].join(',');
+    });
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...csvRows].join('\r\n');
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="vendor-bank-details-${Date.now()}.csv"`
+    );
+
+    return res.status(200).send(csvContent);
+  } catch (error) {
+    logger.error('exportVendorsBankReportCSV error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to generate bank CSV export',
       error: error.message,
     });
   }

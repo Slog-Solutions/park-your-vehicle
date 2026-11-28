@@ -1,21 +1,22 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import { logger } from '../utils/logger.js';
 
 dotenv.config();
 
 // Connect to DB directly for migration
 mongoose.connect(process.env.MONGODB_URI)
-  .then(() => console.log('Connected to MongoDB for migration'))
-  .catch(err => console.error('MongoDB connection error:', err));
+  .then(() => logger.info('Connected to MongoDB for migration'))
+  .catch(err => logger.error('MongoDB connection error:', err));
 
 const migrateParkings = async () => {
   try {
     const ParkingSpace = (await import('../models/ParkingSpace.js')).default;
     
-    console.log("== Starting Parking Space Migration ==");
+    logger.info("== Starting Parking Space Migration ==");
     const parkings = await ParkingSpace.find({});
     
-    console.log(`Found ${parkings.length} parking spaces to check.`);
+    logger.info(`Found ${parkings.length} parking spaces to check.`);
     
     let updatedCount = 0;
     
@@ -71,13 +72,13 @@ const migrateParkings = async () => {
       if (needsUpdate) {
         await parking.save();
         updatedCount++;
-        console.log(`Updated parking: ${parking.title} (${parking._id})`);
+        logger.info(`Updated parking: ${parking.title} (${parking._id})`);
       }
     }
     
-    console.log(`\nMigration complete! Updated ${updatedCount} old parking spaces.`);
+    logger.info(`\nMigration complete! Updated ${updatedCount} old parking spaces.`);
   } catch (err) {
-    console.error("Migration Error:", err);
+    logger.error("Migration Error:", err);
   } finally {
     mongoose.connection.close();
     process.exit(0);

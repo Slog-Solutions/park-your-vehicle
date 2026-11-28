@@ -164,3 +164,93 @@ describe('DELETE /api/booking/:bookingId', () => {
   });
 });
 
+// ─── VEHICLE ROUTES ───────────────────────────────────────────────────────────
+
+describe('Vehicle Routes (/api/booking/add-vehicle & /api/booking/data/vehicles)', () => {
+  it('should return 401 for add-vehicle if unauthenticated', async () => {
+    const res = await request(app).post('/api/booking/add-vehicle').send({
+      make: 'Maruti',
+      model: 'Swift',
+      vehicleType: 'fourWheeler',
+      licensePlate: 'DL01AB1234',
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('should return 400 if required fields are missing', async () => {
+    const buyer = await createBuyer();
+    const token = generateAccessToken(buyer);
+
+    const res = await request(app)
+      .post('/api/booking/add-vehicle')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ make: 'Maruti' });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('should successfully add a vehicle and retrieve it via /api/booking/data/vehicles', async () => {
+    const buyer = await createBuyer();
+    const token = generateAccessToken(buyer);
+
+    // 1. Add vehicle
+    const addRes = await request(app)
+      .post('/api/booking/add-vehicle')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        make: 'Hyundai',
+        model: 'Creta',
+        vehicleType: 'fourWheeler',
+        licensePlate: 'MH 12 AB 9999',
+        year: 2023,
+      });
+
+    expect(addRes.status).toBe(200);
+    expect(addRes.body.message).toMatch(/Vehicle added successfully/i);
+    expect(addRes.body.vehicles).toBeInstanceOf(Array);
+    expect(addRes.body.vehicles.length).toBeGreaterThanOrEqual(1);
+
+    // 2. Fetch vehicles
+    const getRes = await request(app)
+      .get('/api/booking/data/vehicles')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(getRes.status).toBe(200);
+    expect(getRes.body).toBeInstanceOf(Array);
+    const added = getRes.body.find((v) => v.licensePlate === 'MH12AB9999');
+    expect(added).toBeDefined();
+    expect(added.make).toBe('Hyundai');
+    expect(added.model).toBe('Creta');
+    expect(added.vehicleType).toBe('fourWheeler');
+
+    // 3. Prevent duplicate vehicle plate
+    const dupRes = await request(app)
+      .post('/api/booking/add-vehicle')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        make: 'Hyundai',
+        model: 'Creta New',
+        vehicleType: 'fourWheeler',
+        licensePlate: 'mh12ab9999',
+      });
+    expect(dupRes.status).toBe(400);
+    expect(dupRes.body.message).toMatch(/already exists/i);
+
+    // 4. Delete vehicle
+    const delRes = await request(app)
+      .delete(`/api/booking/data/vehicles/${added._id}`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(delRes.status).toBe(200);
+
+    // 5. Verify deletion
+    const getAfterDel = await request(app)
+      .get('/api/booking/data/vehicles')
+      .set('Authorization', `Bearer ${token}`);
+
+    const foundAfterDel = getAfterDel.body.find((v) => v._id.toString() === added._id.toString());
+    expect(foundAfterDel).toBeUndefined();
+  });
+});
+
+

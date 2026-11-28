@@ -9,6 +9,7 @@ import {
   OPERATOR_PERMISSIONS,
 } from '../constants/operatorPermissions.js';
 import { toOperatorDTO } from '../utils/operatorDto.js';
+import { logger } from '../utils/logger.js';
 
 const fail = (status, message, code) => {
   const e = new Error(message);
@@ -43,7 +44,7 @@ const audit = (sellerId, operatorId, action, previousState, newState, ip) =>
     performedBy: sellerId,
     source: 'api',
     ip: ip || null,
-  }).catch((err) => console.warn('[operator] audit failed:', err.message));
+  }).catch((err) => logger.warn('[operator] audit failed:', err.message));
 
 const findOwned = async (sellerId, id) => {
   const op = await User.findOne({

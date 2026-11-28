@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Smartphone,
   CheckCircle2,
@@ -34,6 +35,7 @@ interface AppShowcaseCarouselProps {
 }
 
 export default function AppShowcaseCarousel({ onOpenDownloadModal }: AppShowcaseCarouselProps) {
+  const { t } = useTranslation();
   // 0 = Buyer / Driver App, 1 = Seller / Partner App
   const [activeTab, setActiveTab] = useState<0 | 1>(0);
   const [isAutoPlaying, setIsAutoPlaying] = useState(true);
@@ -98,13 +100,10 @@ export default function AppShowcaseCarousel({ onOpenDownloadModal }: AppShowcase
             {/* Display Heading */}
             <div className="flex flex-col gap-4">
               <h2 className="text-3xl sm:text-5xl lg:text-[54px] font-black tracking-tight leading-[1.08] text-white">
-                Manage Your <br className="hidden sm:inline" />
-                <span className={`transition-colors duration-500 ${activeTab === 0 ? 'text-[#FF4D6D]' : 'text-[#2DD4BF]'}`}>
-                  Parking Easily
-                </span>
+                {t('publicHome.appShowcaseTitle', 'Manage Your Parking Easily')}
               </h2>
               <p className="text-[16px] sm:text-[18px] font-medium text-slate-300 leading-relaxed max-w-[580px]">
-                Track bookings, earnings &amp; slot availability — all from your pocket. Designed seamlessly for drivers finding parking and hosts managing spaces.
+                {t('publicHome.appShowcaseSubtitle', 'Track bookings, earnings & slot availability — all from your pocket. Designed seamlessly for drivers finding parking and hosts managing spaces.')}
               </p>
             </div>
 
@@ -126,7 +125,7 @@ export default function AppShowcaseCarousel({ onOpenDownloadModal }: AppShowcase
                       activeTab === 0 ? 'text-[#FF4D6D]' : 'text-slate-500'
                     }`}
                   />
-                  <span>Buyer Driver App</span>
+                  <span>{t('publicHome.appTabBuyer', 'Buyer Driver App')}</span>
                 </button>
 
                 {/* Tab: Seller Partner App */}
@@ -144,7 +143,7 @@ export default function AppShowcaseCarousel({ onOpenDownloadModal }: AppShowcase
                       activeTab === 1 ? 'text-[#2DD4BF]' : 'text-slate-500'
                     }`}
                   />
-                  <span>Seller Partner App</span>
+                  <span>{t('publicHome.appTabSeller', 'Seller Partner App')}</span>
                 </button>
               </div>
 
@@ -152,15 +151,15 @@ export default function AppShowcaseCarousel({ onOpenDownloadModal }: AppShowcase
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <div className="px-4 py-2 rounded-xl bg-white/[0.04] border border-white/[0.08] text-[13px] font-bold text-slate-300 flex items-center gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Live Slot Updates</span>
+                  <span>{t('publicHome.chipLiveSlots', 'Live Slot Updates')}</span>
                 </div>
                 <div className="px-4 py-2 rounded-xl bg-white/[0.04] border border-white/[0.08] text-[13px] font-bold text-slate-300 flex items-center gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Walk-in Check-in</span>
+                  <span>{t('publicHome.chipWalkIn', 'Walk-in Check-in')}</span>
                 </div>
                 <div className="px-4 py-2 rounded-xl bg-white/[0.04] border border-white/[0.08] text-[13px] font-bold text-slate-300 flex items-center gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Instant UPI Gate Pass</span>
+                  <span>{t('publicHome.chipGatePass', 'Instant UPI Gate Pass')}</span>
                 </div>
               </div>
             </div>
@@ -194,7 +193,7 @@ export default function AppShowcaseCarousel({ onOpenDownloadModal }: AppShowcase
                 </svg>
                 <div className="flex flex-col text-left leading-none">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-slate-300">
-                    GET IT ON
+                    {t('publicHome.getItOn', 'GET IT ON')}
                   </span>
                   <span className="text-[17px] font-black text-white tracking-tight mt-0.5">
                     Google Play
@@ -214,7 +213,7 @@ export default function AppShowcaseCarousel({ onOpenDownloadModal }: AppShowcase
                 </svg>
                 <div className="flex flex-col text-left leading-none">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-slate-300">
-                    DOWNLOAD ON
+                    {t('publicHome.downloadOn', 'DOWNLOAD ON')}
                   </span>
                   <span className="text-[17px] font-black text-white tracking-tight mt-0.5">
                     App Store

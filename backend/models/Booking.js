@@ -20,6 +20,7 @@ const refundSchema = new mongoose.Schema({
   refundedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'ParkFinderSecondUser', default: null }, // optional actor who processed refund
   reason: { type: String, default: null },   // internal reason code (e.g. slot_expired_before_payment, user_cancellation)
   message: { type: String, default: null },  // customer-facing explanation shown in the app
+  gatewayError: { type: String, default: null }, // actual gateway error message/code if failed
 }, { _id: false });
 
 const financialBreakdownSchema = new mongoose.Schema({
@@ -181,7 +182,7 @@ chargesApplied: { type: Boolean, default: false },
     // before this enum existed / a since-removed code path) — any .save()
     // on those bookings was failing Mongoose validation, e.g. invoice
     // regeneration at routes/payment.js's invoice endpoint.
-    enum:['razorpay','cash','fastag'],
+    enum:['razorpay','cashfree','cash','fastag'],
     default:null
   },
   bookingType:{
@@ -221,6 +222,16 @@ chargesApplied: { type: Boolean, default: false },
   },
   razorpayTransactionId: {
     type: String, // Razorpay acquirer_data.rrn or acquirer_data.transaction_id
+    default: null,
+    index: true,
+  },
+  cashfreeOrderId: {
+    type: String,
+    default: null,
+    index: true,
+  },
+  cashfreePaymentId: {
+    type: String,
     default: null,
     index: true,
   },
@@ -346,6 +357,7 @@ checkoutReminderSent: {
       'user_cancellation',
       'seller_cancellation',
       'admin_cancellation',
+      'admin_refund',
       'no_show',
       'no_checkout',
       'payment_expired',
@@ -353,6 +365,10 @@ checkoutReminderSent: {
       'system',
       null
     ],
+    default: null,
+  },
+  cancellationNote: {
+    type: String,
     default: null,
   },
   completionReason: {

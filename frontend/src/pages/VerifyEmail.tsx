@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import axios from 'axios';
+import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import PhoneVerifyModal from '../components/PhoneVerifyModal';
 
@@ -11,18 +11,17 @@ export default function VerifyEmail() {
   const [phoneToVerify, setPhoneToVerify] = useState<string | null>(null);
   const { token } = useParams();
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { applySession } = useAuth();
 
   useEffect(() => {
     const verifyEmail = async () => {
       try {
-        const response = await axios.get(`/api/auth/verify-email/${token}`);
+        const response = await api.get(`/auth/verify-email/${token}`);
         toast.success('Email verified successfully');
 
         // Auto-login the user if backend returned a token (keeps previous behavior)
         if (response.data.token) {
-          // response.data.user is passed to login in your original code; keep that.
-          login(response.data.token, response.data.user);
+          await applySession(response.data.token, response.data.user);
 
           // If backend returned user object, check phoneVerified flag
           const user = response.data.user;
@@ -60,7 +59,7 @@ export default function VerifyEmail() {
 
     verifyEmail();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, navigate, login]);
+  }, [token, navigate, applySession]);
 
   // Called when PhoneVerifyModal reports success
   const handleVerified = () => {
@@ -80,11 +79,11 @@ export default function VerifyEmail() {
 
   if (verifying) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+      <div className="min-h-screen bg-gray-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col justify-center py-12 sm:px-6 lg:px-8 transition-colors duration-200">
         <div className="sm:mx-auto sm:w-full sm:max-w-md">
           <div className="text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-            <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
+            <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900 dark:text-white">
               Verifying your email...
             </h2>
           </div>

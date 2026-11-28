@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import { logger } from '../utils/logger.js';
 dotenv.config();
 
 mongoose.connect(process.env.MONGODB_URI)
-  .then(() => console.log('Connected to MongoDB'))
-  .catch(err => { console.error('DB error:', err); process.exit(1); });
+  .then(() => logger.info('Connected to MongoDB'))
+  .catch(err => { logger.error('DB error:', err); process.exit(1); });
 
 const NEW_SLABS = [
   { fromHour: 0, toHour: 2, price: 30, type: 'fixed' },
@@ -45,14 +46,14 @@ const update = async () => {
       space.pricing = pricing;
       space.markModified('pricing');
       await space.save();
-      console.log(`Updated slabs for: "${space.title}" (${space._id})`);
+      logger.info(`Updated slabs for: "${space.title}" (${space._id})`);
       updated++;
     }
   }
 
-  console.log(`\nDone — updated ${updated} parking(s)`);
+  logger.info(`\nDone — updated ${updated} parking(s)`);
   await mongoose.connection.close();
   process.exit(0);
 };
 
-update().catch(err => { console.error(err); process.exit(1); });
+update().catch(err => { logger.error(err); process.exit(1); });
