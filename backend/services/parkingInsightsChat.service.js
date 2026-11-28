@@ -40,8 +40,8 @@ const ANALYTICS_KEYWORDS = [
   'checkin', 'checkins', 'check-in', 'check-ins', 'check in',
   'weekday', 'weekdays', 'weekend', 'weekends', 'off peak', 'off-peak',
   'quiet hour', 'best time', 'average stay', 'ml model', 'retrain',
-  'compare all', 'which parking', 'sabhi parking', 'list parking', 'parking stats',
-  'cancellation rate', 'cancellation stats', 'cancellation percentage', 'how many cancel', 'cancellations', 'get cancelled', 'bookings cancelled', 'bookings get cancelled',
+  'compare all', 'comparison of all', 'compare popular', 'which parking', 'sabhi parking', 'list parking', 'parking stats',
+  'cancellation rate', 'cancellation stats', 'cancellation percentage', 'how many cancel', 'cancellations', 'get cancelled', 'bookings cancelled', 'bookings get cancelled', 'often do people cancel', 'bookings cancel',
 ];
 
 const SUPPORT_GUARD_KEYWORDS = [
@@ -103,8 +103,13 @@ function normalizeUserQuery(message) {
     .replace(/\bparkng\b/gi, 'parking')
     .replace(/\bavailb(?:le|ility)\b/gi, 'available')
     .replace(/\boccup(?:id|ied)\b/gi, 'occupied')
-    .replace(/\bwekends?\b/gi, 'weekend')
-    .replace(/\bwekdays?\b/gi, 'weekday')
+    .replace(/\b(?:wekends?|wknd)\b/gi, 'weekend')
+    .replace(/\b(?:wekdays?|wkdy)\b/gi, 'weekday')
+    .replace(/\boffpk\b/gi, 'off peak')
+    .replace(/\bcancell?tn\b/gi, 'cancellation')
+    .replace(/\bhrs\b/gi, 'hours')
+    .replace(/\bgaadi\b/gi, 'vehicles')
+    .replace(/\bjyada\b/gi, 'zyada')
     .replace(/\bwhts?\b/gi, 'whats');
 }
 
@@ -117,8 +122,8 @@ export function isParkingInsightsQuery(message, hasActiveParkingContext = false)
   if (!message) return false;
   const lower = normalizeUserQuery(message).toLowerCase();
 
-  // Explicit personal booking/account support intents must always go to support AI
-  if (/\b(my booking|cancel my|how (can|do) i book|before check.?in)\b/.test(lower)) {
+  // Explicit personal booking/account/seller support intents must always go to support AI
+  if (/\b(my booking|cancel my|how (can|do) i (book|add|list|register)|before check.?in)\b/.test(lower)) {
     return false;
   }
 
@@ -296,8 +301,8 @@ async function buildTodayCheckinsAnswer(parkingId, message) {
 function isParkedVehicleTypeOrIdentityQuery(message) {
   const lower = message.toLowerCase();
   return (
-    /\b(which|whose|what|who)\b.*\b(vehicle|vehicles|car|cars|bike|bikes|scooter|scooters|2w|4w|owner|number|plate|model)\b.*\b(parked|inside|rn|right now|currently|now)\b/.test(lower) ||
-    /\b(whose vehicle|which vehicle|which car|which bike|vehicle number|number plate|license plate|who parked)\b/.test(lower) ||
+    /\b(which|whose|what|who)\b.*\b(vehicle|vehicles|car|cars|bike|bikes|scooter|scooters|2w|4w|owner|user|number|plate|model)\b.*\b(parked|inside|rn|right now|currently|now)\b/.test(lower) ||
+    /\b(whose vehicle|which vehicle|which car|which bike|which user parked|vehicle number|number plate|plate number|license plate|who parked|identify the (?:bike|car|vehicle|scooter))\b/.test(lower) ||
     /\b(owner of|owner name|vehicle owner|who owns)\b.*\b(vehicle|car|bike|scooter|2w|4w|parked)\b/.test(lower)
   );
 }
@@ -352,7 +357,7 @@ async function buildParkedVehiclesPrivacyAnswer(parkingId) {
 function isLiveCurrentQuery(message, intent) {
   const lower = message.toLowerCase();
   const hasFutureOrAggregateQualifier =
-    /\b(monday|mon|tuesday|tue|wednesday|wed|thursday|thu|friday|fri|saturday|sat|sunday|sun|tomorrow|kal|weekend|weekday|weekdays|weekends|peak|rush|average|avg|typical|usually|morning|afternoon|evening|night|distribution|percentage|percent|mix|ratio|split|breakdown|compare|vs|more|zyada|overview|summary|stats|about|info|details?)\b/.test(lower) ||
+    /\b(monday|mon|tuesday|tue|wednesday|wed|thursday|thu|friday|fri|saturday|sat|sunday|sun|tomorrow|kal|weekend|weekday|weekdays|weekends|peak|rush|average|avg|typical|usually|morning|afternoon|evening|night|distribution|percentage|percent|mix|ratio|split|breakdown|share|visit|aate|compare|vs|more|zyada|overview|summary|stats|about|info|details?)\b/.test(lower) ||
     /\b(1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(am|pm)\b/.test(lower) ||
     /\b([01]?\d|2[0-3]):[0-5]\d\b/.test(lower);
 
@@ -364,7 +369,7 @@ function isLiveCurrentQuery(message, intent) {
 
   if (intent === 'general_stats') {
     return (
-      /\b(vehicles?|slots?|spots?|spaces?|right now|rn|currently|abhi)\b/.test(lower) ||
+      /\b(vehicles?|slots?|spots?|spaces?|right now|rn|currently|abhi|live|status)\b/.test(lower) ||
       TWO_WHEELER_RE.test(lower) ||
       FOUR_WHEELER_RE.test(lower) ||
       HEAVY_WHEELER_RE.test(lower)
