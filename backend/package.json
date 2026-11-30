@@ -28,7 +28,7 @@
     "axios": "^1.21.0",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^2.4.3",
-    "bullmq": "^5.76.6",
+    "bullmq": "^6.7.10",
     "cashfree-pg": "^6.0.6",
     "cloudinary": "^2.11.0",
     "cookie-parser": "^1.4.7",
