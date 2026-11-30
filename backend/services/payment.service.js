@@ -4,7 +4,7 @@ import razorpay from '../config/razorpay.js';
 import cashfree from '../config/cashfree.js';
 import { getAvailability } from './availabilityService.js';
 import { logger } from '../utils/logger.js';
-import { LATE_PAYMENT_REFUND_MESSAGE, refundExpiredCapture } from './refund.service.js';
+import { LATE_PAYMENT_REFUND_MESSAGE, refundExpiredCapture, processCashfreeRefund } from './refund.service.js';
 import { timingSafeMatch } from '../utils/cryptoHelper.js';
 
 // Re-export refund helpers from refund.service.js for 100% backward compatibility
@@ -118,20 +118,33 @@ export const createCashfreeOrder = async ({
   notifyUrl,
   notes = {},
 }) => {
+  const sanitizedCustomerId =
+    String(customer?.id || customer?._id || `cust_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '') ||
+    `cust_${Date.now()}`;
+  const digitsOnlyPhone = String(customer?.phone || '').replace(/\D/g, '');
+  const normalizedPhone =
+    digitsOnlyPhone.length >= 10 ? digitsOnlyPhone.slice(-10) : '9999999999';
+
+  const orderMeta = {};
+  if (returnUrl && typeof returnUrl === 'string') {
+    orderMeta.return_url = returnUrl;
+  }
+  // Cashfree requires notify_url to be HTTPS (non-HTTPS localhost URLs fail validation).
+  if (notifyUrl && typeof notifyUrl === 'string' && /^https:\/\//i.test(notifyUrl)) {
+    orderMeta.notify_url = notifyUrl;
+  }
+
   const request = {
     order_id: orderId,
     order_amount: Number(Number(amountRupees).toFixed(2)),
     order_currency: currency,
     customer_details: {
-      customer_id: String(customer?.id || customer?._id || `cust_${Date.now()}`),
+      customer_id: sanitizedCustomerId,
       customer_email: customer?.email || 'customer@example.com',
-      customer_phone: customer?.phone || '9999999999',
+      customer_phone: normalizedPhone,
       customer_name: customer?.name || 'Valued Customer',
     },
-    order_meta: {
-      return_url: returnUrl,
-      notify_url: notifyUrl,
-    },
+    ...(Object.keys(orderMeta).length > 0 ? { order_meta: orderMeta } : {}),
     order_note: notes?.note || `Parking booking ${notes?.bookingId || orderId}`,
     order_tags: notes,
   };
@@ -175,13 +188,7 @@ export const verifyCashfreeWebhookSignature = ({ signature, rawBody, timestamp }
  * Creates a Cashfree refund.
  */
 export const createCashfreeRefund = async ({ orderId, refundAmount, refundId, refundNote = 'Cancellation' }) => {
-  const request = {
-    refund_amount: Number(Number(refundAmount).toFixed(2)),
-    refund_id: refundId,
-    refund_note: refundNote,
-  };
-  const response = await cashfree.PGOrderCreateRefund(orderId, request);
-  return response?.data || response;
+  return processCashfreeRefund({ orderId, refundAmount, refundId, refundNote });
 };
 
 export default {

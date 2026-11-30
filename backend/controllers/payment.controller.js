@@ -1097,26 +1097,38 @@ await sendNotificationToUser(
 
 export const initiateCashfreePayment = async (req, res) => {
   try {
-    const { bookingId, amount, isPaise, extend, fine } = req.body;
+    const { bookingId, amount, isPaise, extend, fine, isFailover } = req.body;
 
     if (!bookingId) return res.status(400).json({ success: false, message: 'bookingId required' });
 
-    // ─── Reverse failover check ───────────────────────────────────────────────
-    // If this request comes in while Razorpay has recovered, let the client know
-    // so it can switch back to Razorpay for a smoother experience.
-    const preferredGateway = gatewayHealthService.getPreferredGateway('razorpay');
-    if (preferredGateway === 'razorpay') {
-      const rzpStatus = gatewayHealthService.getStatus('razorpay');
-      if (rzpStatus?.status === 'HEALTHY') {
-        logger.info(`[initiateCashfreePayment] Razorpay has recovered – advising client to switch back`);
-        return res.status(200).json({
-          success: true,
-          gatewayRedirect: 'razorpay',
-          message: 'Razorpay is now available. Please complete payment via Razorpay.',
-        });
+    const cashfreeMode =
+      (process.env.CASHFREE_ENV || 'SANDBOX').toUpperCase() === 'PRODUCTION' ? 'production' : 'sandbox';
+
+    // Reverse failover check applies ONLY when a client reached Cashfree via Razorpay failover.
+    // Explicit user selection of Cashfree proceeds directly unless Cashfree itself is DOWN.
+    if (isFailover === true || isFailover === 'true') {
+      const preferredGateway = gatewayHealthService.getPreferredGateway('razorpay');
+      if (preferredGateway === 'razorpay') {
+        const rzpStatus = gatewayHealthService.getStatus('razorpay');
+        if (rzpStatus?.status === 'HEALTHY') {
+          logger.info(`[initiateCashfreePayment] Razorpay has recovered – advising client to switch back`);
+          return res.status(200).json({
+            success: true,
+            gatewayRedirect: 'razorpay',
+            message: 'Razorpay is now available. Please complete payment via Razorpay.',
+          });
+        }
       }
+    } else if (gatewayHealthService.getPreferredGateway('cashfree') !== 'cashfree') {
+      logger.warn(
+        `[initiateCashfreePayment] Cashfree is ${gatewayHealthService.getStatus('cashfree')?.status} – redirecting client to Razorpay`
+      );
+      return res.status(200).json({
+        success: true,
+        gatewayRedirect: 'razorpay',
+        message: 'Cashfree is temporarily unavailable. Please complete payment via Razorpay.',
+      });
     }
-    // ─────────────────────────────────────────────────────────────────────────
 
     const booking = await Booking.findById(bookingId);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -1150,12 +1162,20 @@ export const initiateCashfreePayment = async (req, res) => {
     const type = fine ? 'fine' : (extend ? 'extension' : 'booking');
     const idempotencyKey = `cf_${bookingId}_${amountPaise}_${type}`;
     const existingRecord = await PaymentRecord.findOne({ idempotencyKey, status: 'created' });
+    const recordAgeMs = existingRecord?.createdAt
+      ? Date.now() - new Date(existingRecord.createdAt).getTime()
+      : Infinity;
+    const isFreshSameMode =
+      Boolean(existingRecord?.metadata?.paymentSessionId) &&
+      recordAgeMs < 15 * 60 * 1000 &&
+      (existingRecord.metadata?.cashfreeMode || cashfreeMode) === cashfreeMode;
 
-    if (existingRecord && existingRecord.metadata?.paymentSessionId) {
+    if (isFreshSameMode) {
       return res.status(200).json({
         success: true,
         orderId: existingRecord.cashfreeOrderId,
         paymentSessionId: existingRecord.metadata.paymentSessionId,
+        cashfreeMode,
         amount: existingRecord.amount / 100,
         currency: existingRecord.currency || 'INR',
         bookingId,
@@ -1184,7 +1204,9 @@ export const initiateCashfreePayment = async (req, res) => {
     const orderId = `cf_${shortBooking}_${shortTs}`;
 
     const customerUser = req.user || {};
-    const frontendBase = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const requestOrigin = req.headers?.origin && /^https?:\/\//i.test(req.headers.origin) ? req.headers.origin : null;
+    const frontendBase =
+      (cashfreeMode === 'sandbox' && requestOrigin) || process.env.FRONTEND_URL || 'http://localhost:5173';
     const backendBase = process.env.BACKEND_URL || 'http://localhost:5000';
 
     const orderData = await createCashfreeOrder({
@@ -1207,35 +1229,52 @@ export const initiateCashfreePayment = async (req, res) => {
 
     gatewayHealthService.recordSuccess('cashfree');
     const paymentSessionId = orderData.payment_session_id;
+    if (!paymentSessionId) {
+      throw new Error('Cashfree did not return a payment_session_id');
+    }
 
-    await PaymentRecord.create({
-      bookingId,
-      gateway: 'cashfree',
-      cashfreeOrderId: orderId,
-      amount: amountPaise,
-      currency: 'INR',
-      type,
-      idempotencyKey,
-      metadata: {
+    if (existingRecord) {
+      existingRecord.cashfreeOrderId = orderId;
+      existingRecord.metadata = {
         paymentSessionId,
         cfOrderId: orderData.cf_order_id,
-      },
-    });
+        cashfreeMode,
+      };
+      await existingRecord.save();
+    } else {
+      await PaymentRecord.create({
+        bookingId,
+        gateway: 'cashfree',
+        cashfreeOrderId: orderId,
+        amount: amountPaise,
+        currency: 'INR',
+        type,
+        idempotencyKey,
+        metadata: {
+          paymentSessionId,
+          cfOrderId: orderData.cf_order_id,
+          cashfreeMode,
+        },
+      });
+    }
 
     return res.status(200).json({
       success: true,
       orderId,
       paymentSessionId,
+      cashfreeMode,
       amount: amountRupees,
       currency: 'INR',
       bookingId,
     });
   } catch (err) {
-    logger.error('[initiate-cashfree-payment] error', err);
+    logger.error('[initiate-cashfree-payment] error', err?.response?.data || err);
     if (gatewayHealthService.isServerErrorOrTimeout(err)) {
       gatewayHealthService.recordFailure('cashfree', err);
     }
-    return res.status(500).json({ success: false, message: 'Failed to create Cashfree order' });
+    const statusCode = err?.response?.status >= 400 && err?.response?.status < 500 ? 400 : 500;
+    const cfMsg = err?.response?.data?.message || err?.message;
+    return res.status(statusCode).json({ success: false, message: cfMsg || 'Failed to create Cashfree order' });
   }
 };
 
@@ -1312,6 +1351,9 @@ export const verifyCashfreePayment = async (req, res) => {
       !(extend === true || extend === 'true' || extend === 1);
 
     if (isInitialPayment && (booking.status === 'cancelled' || booking.paymentStatus === 'refunded')) {
+      if (booking.paymentStatus !== 'refunded') {
+        await refundExpiredCapture({ booking, paymentId: cfPaymentId, amountPaise: paidPaise, record });
+      }
       return res.status(200).json({
         success: false,
         refunded: true,

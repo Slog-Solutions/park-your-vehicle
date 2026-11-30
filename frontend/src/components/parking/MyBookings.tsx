@@ -30,7 +30,7 @@ import BookingChatModal from "../../bookingchat/components/BookingChatModal";
 import { fetchBookingChatUnreadSummary } from "../../bookingchat/services/api";
 import { getBookingChatSocket, onBookingChatUnread } from "../../bookingchat/services/socket";
 import { useTranslation } from "react-i18next";
-import { openCashfreeCheckout } from "../../utils/cashfree";
+import { classifyCashfreeCheckoutResult, openCashfreeCheckout } from "../../utils/cashfree";
 
 type Refund = {
   percent?: number;
@@ -204,6 +204,7 @@ const MyBookings: React.FC = () => {
   const socketRef = useRef<any>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null); // booking id being cancelled (disables its button)
   const cancellingRef = useRef<string | null>(null); // synchronous double-submit guard
+  const verifiedCashfreeOrderRef = useRef<string | null>(null);
   const [activeTab, setActiveTab] = useState("all");
   const [expiredBookings, setExpiredBookings] = useState<Record<string, boolean>>({});
 
@@ -642,18 +643,101 @@ const MyBookings: React.FC = () => {
     setQrModalData({ open: false, bookingId: "", data: null });
   };
 
+  const applyPaidBookingUpdate = useCallback((bookingId: string, payload: any) => {
+    const updatedBooking = payload?.booking;
+    setBookings((prev) =>
+      prev.map((b) =>
+        b._id === bookingId
+          ? updatedBooking
+            ? {
+                ...b,
+                ...updatedBooking,
+                parkingSpace:
+                  typeof updatedBooking.parkingSpace === "object" && updatedBooking.parkingSpace
+                    ? updatedBooking.parkingSpace
+                    : b.parkingSpace,
+                user:
+                  typeof updatedBooking.user === "object" && updatedBooking.user
+                    ? updatedBooking.user
+                    : b.user,
+                paymentStatus: "paid",
+                status: updatedBooking.status || "accepted",
+              }
+            : { ...b, paymentStatus: "paid", status: "accepted" }
+          : b
+      )
+    );
+    fetchBookings();
+
+    const otpObj = payload?.otp;
+    if (otpObj?.otp) {
+      setGeneratedOtps((prev) => ({
+        ...prev,
+        [bookingId]: { otp: otpObj.otp, expiresAt: otpObj.expiresAt },
+      }));
+    }
+  }, [fetchBookings]);
+
+  const verifyAndFinalizeCashfreePayment = useCallback(async (bookingId: string, orderId: string) => {
+    const token = localStorage.getItem("token");
+    try {
+      const { data: verifyResp } = await axios.post<any>(
+        `${API_BASE}/api/payment/cashfree-verify`,
+        {
+          bookingId,
+          orderId,
+          extend: false,
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      try { sessionStorage.removeItem("pending_cf_payment"); } catch { /* ignore storage errors */ }
+
+      if (verifyResp?.success) {
+        alert("Payment successful via Cashfree!");
+        closePayMethodModal();
+        applyPaidBookingUpdate(bookingId, verifyResp);
+      } else {
+        alert(verifyResp?.message || "Payment is still being confirmed. Please check back in a moment.");
+        fetchBookings();
+      }
+    } catch (verifyErr: any) {
+      try { sessionStorage.removeItem("pending_cf_payment"); } catch { /* ignore storage errors */ }
+      if (verifyErr?.response?.status === 400) {
+        alert(verifyErr?.response?.data?.message || "Cashfree payment was not completed. Please try again.");
+      } else {
+        console.warn("Cashfree verification sync error (webhook will confirm):", verifyErr);
+        alert("Payment submitted! Confirming your booking with Cashfree — it will update shortly.");
+      }
+      fetchBookings();
+    }
+  }, [applyPaidBookingUpdate, fetchBookings]);
+
   // ── Existing Razorpay UPI/Card flow (unchanged) ──
-  const handlePayViaRazorpay = async (bookingId: string, amountInRupees: number) => {
+  const handlePayViaRazorpay = async (
+    bookingId: string,
+    amountInRupees: number,
+    opts?: { isFailover?: boolean }
+  ): Promise<void> => {
     closePayMethodModal();
     try {
-      await loadRazorpayScript();
       const amountInPaise = Math.round(Number(amountInRupees) * 100);
 
-      const { data: paymentData } = await axios.post(
+      const { data: paymentData } = await axios.post<any>(
         `${API_BASE}/api/payment/initiate-payment`,
-        { bookingId, amount: amountInPaise, isPaise: true },
+        { bookingId, amount: amountInPaise, isPaise: true, isFailover: Boolean(opts?.isFailover) },
         { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }
       );
+
+      if (paymentData?.gatewayRedirect === "cashfree") {
+        if (!opts?.isFailover) {
+          if (paymentData?.message) alert(paymentData.message);
+          return handlePayViaCashfree(bookingId, amountInRupees, { isFailover: true });
+        }
+        throw new Error(paymentData?.message || "Payment gateways are temporarily unavailable");
+      }
+
+      await loadRazorpayScript();
 
       const options = {
         key: RZP_KEY,
@@ -677,35 +761,7 @@ const MyBookings: React.FC = () => {
 
             alert("Payment successful!");
             closePayMethodModal();
-            const updatedBooking = verifyResp?.data?.booking;
-            setBookings((prev) =>
-              prev.map((b) =>
-                b._id === bookingId
-                  ? updatedBooking
-                    ? {
-                      ...b,
-                      ...updatedBooking,
-                      parkingSpace:
-                        typeof updatedBooking.parkingSpace === "object" && updatedBooking.parkingSpace
-                          ? updatedBooking.parkingSpace
-                          : b.parkingSpace,
-                      user:
-                        typeof updatedBooking.user === "object" && updatedBooking.user
-                          ? updatedBooking.user
-                          : b.user,
-                      paymentStatus: "paid",
-                      status: updatedBooking.status || "accepted",
-                    }
-                    : { ...b, paymentStatus: "paid", status: "accepted" }
-                  : b
-              )
-            );
-            fetchBookings();
-
-            const otpObj = verifyResp?.data?.otp;
-            if (otpObj?.otp) {
-              setGeneratedOtps((prev) => ({ ...prev, [bookingId]: { otp: otpObj.otp, expiresAt: otpObj.expiresAt } }));
-            }
+            applyPaidBookingUpdate(bookingId, verifyResp?.data);
           } catch (e) {
             // The Razorpay handler only fires on a SUCCESSFUL payment, so the
             // money is already captured. A failure here is only the verify call
@@ -742,78 +798,91 @@ const MyBookings: React.FC = () => {
   };
 
   // ── Cashfree SDK flow ──
-  const handlePayViaCashfree = async (bookingId: string, amountInRupees: number) => {
+  const handlePayViaCashfree = async (
+    bookingId: string,
+    amountInRupees: number,
+    opts?: { isFailover?: boolean }
+  ): Promise<void> => {
     closePayMethodModal();
     try {
       const amountInPaise = Math.round(Number(amountInRupees) * 100);
       const token = localStorage.getItem("token");
 
-      const { data: initData } = await axios.post(
+      const { data: initData } = await axios.post<any>(
         `${API_BASE}/api/payment/cashfree-initiate`,
-        { bookingId, amount: amountInPaise, isPaise: true },
+        { bookingId, amount: amountInPaise, isPaise: true, isFailover: Boolean(opts?.isFailover) },
         { headers: { Authorization: `Bearer ${token}` } }
       );
+
+      if (initData?.gatewayRedirect === "razorpay") {
+        if (!opts?.isFailover) {
+          if (initData?.message) alert(initData.message);
+          return handlePayViaRazorpay(bookingId, amountInRupees, { isFailover: true });
+        }
+        throw new Error(initData?.message || "Payment gateways are temporarily unavailable");
+      }
 
       if (!initData.success || !initData.paymentSessionId) {
         throw new Error(initData.message || "Failed to initiate Cashfree payment");
       }
 
-      await openCashfreeCheckout(initData.paymentSessionId);
-
-      // Verify payment with backend once modal finishes
       try {
-        const { data: verifyResp } = await axios.post(
-          `${API_BASE}/api/payment/cashfree-verify`,
-          {
-            bookingId,
-            orderId: initData.orderId,
-            extend: false,
-          },
-          { headers: { Authorization: `Bearer ${token}` } }
+        sessionStorage.setItem(
+          "pending_cf_payment",
+          JSON.stringify({ bookingId, orderId: initData.orderId })
         );
+      } catch { /* ignore storage errors */ }
 
-        if (verifyResp?.success) {
-          alert("Payment successful via Cashfree!");
-          closePayMethodModal();
-          const updatedBooking = verifyResp?.booking;
-          setBookings((prev) =>
-            prev.map((b) =>
-              b._id === bookingId
-                ? updatedBooking
-                  ? {
-                      ...b,
-                      ...updatedBooking,
-                      parkingSpace:
-                        typeof updatedBooking.parkingSpace === "object" && updatedBooking.parkingSpace
-                          ? updatedBooking.parkingSpace
-                          : b.parkingSpace,
-                      user:
-                        typeof updatedBooking.user === "object" && updatedBooking.user
-                          ? updatedBooking.user
-                          : b.user,
-                      paymentStatus: "paid",
-                      status: updatedBooking.status || "accepted",
-                    }
-                  : { ...b, paymentStatus: "paid", status: "accepted" }
-                : b
-            )
-          );
-          fetchBookings();
+      const cfResult = await openCashfreeCheckout(initData.paymentSessionId, initData.cashfreeMode);
+      const outcome = classifyCashfreeCheckoutResult(cfResult);
 
-          const otpObj = verifyResp?.otp;
-          if (otpObj?.otp) {
-            setGeneratedOtps((prev) => ({ ...prev, [bookingId]: { otp: otpObj.otp, expiresAt: otpObj.expiresAt } }));
-          }
-        }
-      } catch (verifyErr) {
-        console.warn("Cashfree verification sync error (webhook will confirm):", verifyErr);
-        fetchBookings();
+      if (outcome.status === "redirect") {
+        return;
       }
+
+      if (outcome.status === "cancelled") {
+        try { sessionStorage.removeItem("pending_cf_payment"); } catch { /* ignore */ }
+        return;
+      }
+
+      if (outcome.status === "error") {
+        try { sessionStorage.removeItem("pending_cf_payment"); } catch { /* ignore */ }
+        throw new Error(outcome.message);
+      }
+
+      // Verify payment with backend once modal finishes with paymentDetails
+      await verifyAndFinalizeCashfreePayment(bookingId, initData.orderId);
     } catch (err: any) {
       console.error("handlePayViaCashfree error:", err);
       alert(err?.response?.data?.message || err.message || "Failed to start Cashfree payment");
     }
   };
+
+  // Recover and verify if Cashfree redirected back to /bookings?cf_order_id=...
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const cfOrderId = params.get("cf_order_id");
+    if (!cfOrderId || verifiedCashfreeOrderRef.current === cfOrderId) return;
+
+    let pendingBookingId: string | undefined;
+    try {
+      const rawPending = sessionStorage.getItem("pending_cf_payment");
+      if (rawPending) {
+        const parsed = JSON.parse(rawPending);
+        if (parsed?.orderId === cfOrderId && parsed?.bookingId) {
+          pendingBookingId = parsed.bookingId;
+        }
+      }
+    } catch { /* ignore storage parse errors */ }
+
+    const matchedBooking = bookings.find((b: any) => b?.cashfreeOrderId === cfOrderId);
+    const resolvedBookingId = pendingBookingId || matchedBooking?._id;
+    if (!resolvedBookingId) return;
+
+    verifiedCashfreeOrderRef.current = cfOrderId;
+    window.history.replaceState({}, "", `${window.location.pathname}${window.location.hash || ""}`);
+    verifyAndFinalizeCashfreePayment(resolvedBookingId, cfOrderId);
+  }, [bookings, verifyAndFinalizeCashfreePayment]);
 
   // ── Original handlePayNow now just opens the method chooser ──
   const handlePayNow = (booking: Booking) => {
