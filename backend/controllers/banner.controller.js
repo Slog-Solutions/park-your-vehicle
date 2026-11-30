@@ -2,13 +2,16 @@ import { Banner } from "../models/banner.model.js";
 import cloudinary from "../config/cloudinary.js";
 import streamifier from "streamifier";
 import { getRedisClient } from "../config/redis.js";
+import { logger } from '../utils/logger.js';
 
 const clearBannerCache = async () => {
   const redis = getRedisClient();
-  if (redis) {
+  if (redis && redis.status === 'ready') {
     try {
-      await redis.del('cache:/api/banner');
-      await redis.del('cache:/api/banner/');
+      await Promise.race([
+        Promise.all([redis.del('cache:/api/banner'), redis.del('cache:/api/banner/')]),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 500)),
+      ]);
     } catch (err) {}
   }
 };
@@ -67,7 +70,7 @@ export const createBanner = async (req, res) => {
       data: banner,
     });
   } catch (err) {
-    console.error("Banner error:", err);
+    logger.error("Banner error:", err);
     return res.status(500).json({
       success: false,
       message: "Failed to create banner",
@@ -79,14 +82,15 @@ export const createBanner = async (req, res) => {
 export const getBanners = async (req, res) => {
   try {
     const banners = await Banner.find({ isActive: true })
-      .sort({ order: 1, createdAt: -1 });
+      .sort({ order: 1, createdAt: -1 })
+      .lean();
 
     return res.status(200).json({
       success: true,
       data: banners,
     });
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     return res.status(500).json({
       success: false,
       message: "Failed to fetch banners",
@@ -100,14 +104,15 @@ export const getBanners = async (req, res) => {
 export const getAdminBanners = async (req, res) => {
   try {
     const banners = await Banner.find()
-      .sort({ order: 1, createdAt: -1 });
+      .sort({ order: 1, createdAt: -1 })
+      .lean();
 
     return res.status(200).json({
       success: true,
       data: banners,
     });
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     return res.status(500).json({
       success: false,
       message: "Failed to fetch admin banners",
@@ -239,7 +244,7 @@ export const updateBanner = async (req, res) => {
       data: banner,
     });
   } catch (err) {
-    console.error("Update Banner error:", err);
+    logger.error("Update Banner error:", err);
     return res.status(500).json({
       success: false,
       message: "Failed to update banner",

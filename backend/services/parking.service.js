@@ -8,7 +8,7 @@
 import mongoose from 'mongoose';
 import ParkingSpace from '../models/ParkingSpace.js';
 import BookedSlot from '../models/BookedSlot.js';
-import SystemConfig from '../models/SystemConfig.js';
+import SystemConfig, { getSystemConfigCached } from '../models/SystemConfig.js';
 import { getAvailability, getAvailabilityForSpaces, VEHICLE_TYPES } from './availabilityService.js';
 import * as parkingMediaService from './parkingMedia.service.js';
 import * as parkingCacheService from './parkingCache.service.js';
@@ -877,14 +877,14 @@ export async function deleteParkingSpace({ id, user }) {
  * Get a Single Parking Space by ID.
  */
 export async function getParkingSpaceById({ id, query, protocol, host }) {
-  const parkingSpace = await ParkingSpace.findById(id).populate('owner', 'name');
+  const parkingSpace = await ParkingSpace.findById(id).populate('owner', 'name').lean();
   if (!parkingSpace || parkingSpace.isDeleted) {
     const e = new Error('Parking space not found');
     e.status = 404;
     throw e;
   }
 
-  const obj = parkingSpace.toObject();
+  const obj = { ...parkingSpace };
 
   const checkDate = query?.date || query?.startTime || new Date();
   const appliedPricing = getApplicablePricing(parkingSpace, checkDate);
@@ -895,10 +895,11 @@ export async function getParkingSpaceById({ id, query, protocol, host }) {
   if (Array.isArray(obj.photos)) {
     const now = new Date();
     if (obj.registrationType === 'duration' && obj.endDateTime && new Date(obj.endDateTime) < now) {
-      await ParkingSpace.findByIdAndUpdate(obj._id, {
+      // Non-blocking background update so GET response returns immediately
+      ParkingSpace.findByIdAndUpdate(obj._id, {
         isOnline: false,
         isExpired: true
-      });
+      }).catch(() => {});
 
       obj.isOnline = false;
       obj.isExpired = true;
@@ -907,25 +908,7 @@ export async function getParkingSpaceById({ id, query, protocol, host }) {
     obj.photos = parkingMediaService.normalizePhotoUrls(obj.photos, protocol, host);
   }
 
-  // Was: 4 separate getAvailability() calls (1 total + 1 per vehicle type),
-  // each running its own pair of Booking/Reservation countDocuments — 8
-  // queries just for availability, on top of the findById/populate/config
-  // fetch (11 total per request). Measured (docs/performance/API_PERFORMANCE_REPORT.md
-  // §21): that count stays flat across concurrency levels while pool checkout
-  // wait does not — 11 sequential round-trips per request is what exhausts
-  // the connection pool under load (250ms at c=1 -> 100% timeouts at c=50),
-  // not any single slow query (all sub-100ms in isolation) and not query
-  // count growing with load. getAvailabilityForSpaces() already exists and is
-  // already proven correct for exactly this computation (parkingSearch.service.js
-  // has used it since the earlier N+1 fix) — it batches the same booked/held
-  // counts into 2 aggregate queries regardless of how many spaces or vehicle
-  // types are asked for. Passing a single-element array reuses it here.
-  // Every value below is computed by the identical capacity/occupied/reserved
-  // math (getCapacity + resolveReserve + the same occupiedMatch filter) as
-  // the calls this replaces — see availabilityService.js. Response shape is
-  // unchanged: obj.availableSpots and obj.availableVehicleSpots are set
-  // exactly as before, just sourced from one batched call instead of four.
-  const config = await SystemConfig.findOne();
+  const config = await getSystemConfigCached();
   const availabilityMap = await getAvailabilityForSpaces([parkingSpace], { config });
   const avail = availabilityMap.get(parkingSpace._id.toString());
   obj.availableSpots = avail ? avail.available : 0;
@@ -947,12 +930,16 @@ export async function getParkingSpaceById({ id, query, protocol, host }) {
  * Get Parking Spaces owned by the authenticated user.
  */
 export async function getMyParkingSpaces({ user, query, protocol, host }) {
-  const { startTime, endTime, startDate, endDate, vehicleType } = query;
+  let { startTime, endTime, startDate, endDate, vehicleType } = query;
+  if (vehicleType === 'car') vehicleType = 'fourWheeler';
+  if (vehicleType === 'bike') vehicleType = 'twoWheeler';
+  if (vehicleType === 'heavy' || vehicleType === 'truck' || vehicleType === 'heavyVehicle') vehicleType = 'heavyWheeler';
+  if (vehicleType === 'all' || vehicleType === 'any') vehicleType = null;
 
   const parkingSpaces = await ParkingSpace.find({
     owner: user._id,
     isDeleted: { $ne: true }
-  }).sort('-createdAt');
+  }).sort('-createdAt').lean();
 
   let parsedStart = null;
   let parsedEnd = null;
@@ -980,7 +967,7 @@ export async function getMyParkingSpaces({ user, query, protocol, host }) {
     }
   }
 
-  const sysConfig = await SystemConfig.findOne();
+  const sysConfig = await getSystemConfigCached();
   const defaultPercent = (sysConfig && typeof sysConfig.walkInReservePercent === 'number')
     ? sysConfig.walkInReservePercent
     : 10;
@@ -995,7 +982,7 @@ export async function getMyParkingSpaces({ user, query, protocol, host }) {
 
   let normalized = await Promise.all(
     parkingSpaces.map(async (ps) => {
-      const obj = ps.toObject();
+      const obj = ps.toObject ? ps.toObject() : { ...ps };
       const spaceId = ps._id.toString();
       const avail = availMap.get(spaceId);
 

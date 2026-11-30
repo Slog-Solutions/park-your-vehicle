@@ -2,6 +2,8 @@
 // Parking layout designer + slot control panel endpoints.
 import * as layoutService from '../services/layout.service.js';
 import * as slotService from '../services/slot.service.js';
+import { clearCachePattern } from '../middlewares/cache.js';
+import { logger } from '../utils/logger.js';
 
 const run = (fn, status = 200) => async (req, res) => {
   try {
@@ -16,7 +18,7 @@ const run = (fn, status = 200) => async (req, res) => {
         ...(error.details && { details: error.details }),
       });
     }
-    console.error('[layout] error:', error);
+    logger.error('[layout] error:', error);
     return res.status(500).json({ success: false, message: 'Server error' });
   }
 };
@@ -28,15 +30,21 @@ export const getDraft = run((req) => layoutService.getDraft({ spaceId: req.param
 export const saveDraft = run((req) =>
   layoutService.saveDraft({ spaceId: req.params.id, user: req.user, levels: req.body?.levels }));
 export const previewPublish = run((req) => layoutService.previewPublish({ spaceId: req.params.id, user: req.user }));
-export const publish = run((req) =>
-  layoutService.publishLayout({
+export const publish = run(async (req) => {
+  const result = await layoutService.publishLayout({
     spaceId: req.params.id,
     user: req.user,
     slotMode: req.body?.slotMode,
     confirmCapacityChange: req.body?.confirmCapacityChange === true,
-  }));
-export const setSlotMode = run((req) =>
-  layoutService.setSlotMode({ spaceId: req.params.id, user: req.user, slotMode: req.body?.slotMode }));
+  });
+  await clearCachePattern(`*${req.params.id}*`);
+  return result;
+});
+export const setSlotMode = run(async (req) => {
+  const result = await layoutService.setSlotMode({ spaceId: req.params.id, user: req.user, slotMode: req.body?.slotMode });
+  await clearCachePattern(`*${req.params.id}*`);
+  return result;
+});
 
 // ── Public (buyers) ──
 export const getPublished = run((req) => layoutService.getPublished({ spaceId: req.params.id }));

@@ -5,6 +5,7 @@ import Booking from '../models/Booking.js';
 import DeletedUser from '../models/deletedUser.js';
 import { uploadBuffer } from '../utils/uploadToCloudinary.js';
 import { sendAgreementMail } from '../config/mail.config.js';
+import { invalidateUserSession } from '../middlewares/auth.js';
 
 /**
  * Toggle boolean online status for logged-in user
@@ -30,13 +31,32 @@ export const setOnlineStatus = async ({ user, online }) => {
  */
 export const getMe = async ({ userId }) => {
   const user = await User.findById(userId).select('-password');
-  const restored = user.checkAndRestoreStatus();
+  if (!user) {
+    const error = new Error('User not found');
+    error.status = 404;
+    throw error;
+  }
+  const restored = user.checkAndRestoreStatus ? user.checkAndRestoreStatus() : false;
   if (restored) await user.save();
   return user;
 };
 
 /**
- * Update authenticated user profile, KYC, address, and Aadhar
+ * Normalize and clean 10-digit Indian mobile number
+ */
+export const normalizePhoneNumber = (rawPhone) => {
+  if (!rawPhone || typeof rawPhone !== 'string') return null;
+  let cleaned = rawPhone.trim().replace(/[\s\-()]/g, '');
+  if (cleaned.startsWith('+91')) {
+    cleaned = cleaned.slice(3);
+  } else if (cleaned.startsWith('0') && cleaned.length === 11) {
+    cleaned = cleaned.slice(1);
+  }
+  return cleaned;
+};
+
+/**
+ * Update authenticated user profile, KYC, address, Aadhar, and Phone
  */
 export const updateProfile = async ({ userId, body }) => {
   if (!userId) {
@@ -52,13 +72,57 @@ export const updateProfile = async ({ userId, body }) => {
     throw error;
   }
 
-  const { name, fullName, bio, kycData, userAddress, adharNumber, kycMethod } = body;
+  const { name, fullName, bio, kycData, userAddress, adharNumber, kycMethod, phone } = body;
 
   // allow alias 'fullName' from frontend
   if (typeof fullName === 'string' && !name) {
     user.name = fullName.trim();
   } else if (typeof name === 'string') {
     user.name = name.trim();
+  }
+
+  // Phone number management (Add / Edit)
+  if (phone !== undefined) {
+    if (phone === null || phone === '') {
+      user.phone = null;
+      user.phoneVerified = false;
+      if (user.kycData) user.kycData.phoneNumber = null;
+    } else {
+      if (typeof phone !== 'string') {
+        const error = new Error('Phone number must be a string');
+        error.status = 400;
+        error.success = false;
+        throw error;
+      }
+      const cleaned = normalizePhoneNumber(phone);
+      if (!cleaned || !/^[6-9]\d{9}$/.test(cleaned)) {
+        const error = new Error('Please enter a valid 10-digit mobile number starting with 6, 7, 8, or 9');
+        error.status = 400;
+        error.success = false;
+        throw error;
+      }
+
+      // Safe uniqueness check - ensure phone is not already in use by another user
+      const duplicate = await User.findOne({
+        _id: { $ne: user._id },
+        $or: [{ phone: cleaned }, { phone: `+91${cleaned}` }],
+      });
+
+      if (duplicate) {
+        const error = new Error('This phone number is already registered to another account');
+        error.status = 409;
+        error.success = false;
+        throw error;
+      }
+
+      if (user.phone !== cleaned && user.phone !== `+91${cleaned}`) {
+        user.phone = cleaned;
+        user.phoneVerified = false; // Entered number; not automatically verified
+      }
+      if (user.kycData) {
+        user.kycData.phoneNumber = cleaned;
+      }
+    }
   }
 
   // Aadhar handling
@@ -155,6 +219,7 @@ export const updateProfile = async ({ userId, body }) => {
   }
 
   const updated = await user.save();
+  await invalidateUserSession(userId);
 
   const out = updated.toObject ? updated.toObject() : updated;
   if (out.password) delete out.password;
@@ -390,6 +455,7 @@ export const acceptTerms = async ({ userId }) => {
   user.termsAccepted = true;
   user.termsAcceptedAt = new Date();
   await user.save();
+  await invalidateUserSession(userId);
 
   return {
     message: 'Terms accepted successfully',
@@ -593,3 +659,68 @@ export const deleteAccount = async ({ userId }) => {
     message: 'Account deleted successfully',
   };
 };
+
+/**
+ * Dedicated phone number update with normalization, duplicate check, and unverified state
+ */
+export const updatePhoneNumber = async ({ userId, phone }) => {
+  if (!userId) {
+    const error = new Error('Not authenticated');
+    error.status = 401;
+    throw error;
+  }
+
+  const user = await User.findById(userId);
+  if (!user) {
+    const error = new Error('User not found');
+    error.status = 404;
+    throw error;
+  }
+
+  if (!phone || typeof phone !== 'string' || !phone.trim()) {
+    const error = new Error('Phone number is required');
+    error.status = 400;
+    error.success = false;
+    throw error;
+  }
+
+  const cleaned = normalizePhoneNumber(phone);
+  if (!cleaned || !/^[6-9]\d{9}$/.test(cleaned)) {
+    const error = new Error('Please enter a valid 10-digit mobile number starting with 6, 7, 8, or 9');
+    error.status = 400;
+    error.success = false;
+    throw error;
+  }
+
+  // Enforce uniqueness safely across all customer accounts
+  const duplicate = await User.findOne({
+    _id: { $ne: user._id },
+    $or: [{ phone: cleaned }, { phone: `+91${cleaned}` }],
+  });
+
+  if (duplicate) {
+    const error = new Error('This phone number is already registered to another account');
+    error.status = 409;
+    error.success = false;
+    throw error;
+  }
+
+  // Update phone and keep as unverified entered number
+  user.phone = cleaned;
+  user.phoneVerified = false;
+  if (user.kycData) {
+    user.kycData.phoneNumber = cleaned;
+  }
+
+  const updated = await user.save();
+  await invalidateUserSession(userId);
+  const out = updated.toObject ? updated.toObject() : updated;
+  if (out.password) delete out.password;
+
+  return {
+    success: true,
+    message: 'Phone number updated successfully',
+    user: out,
+  };
+};
+

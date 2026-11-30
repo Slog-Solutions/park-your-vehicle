@@ -7,9 +7,10 @@
 # to exist on this box. No repo-root .env is used. This script does not
 # create secrets, it just builds and runs.
 #
-# HTTPS: nginx runs plain HTTP only, by choice — no cert, no certbot, so
-# there's nothing here to block the stack from coming up clean. Add TLS
-# manually later, whenever ready — see deploy/nginx/BOOTSTRAP.md.
+# HTTPS: nginx auto-picks https.conf when the cert exists on the host
+# (/etc/letsencrypt), else http-only.conf — so a deploy never fails on a
+# missing cert. Issue/renew the cert with ./ssl-cert.sh (webroot, cron 12h);
+# see deploy/nginx/BOOTSTRAP.md.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -21,6 +22,14 @@ exec 200>"$LOCKFILE"
 if ! flock -n 200; then
   echo "⏳ Another deploy is already running — waiting for it to finish..."
   flock 200
+fi
+
+# Tag Sentry releases with a project-prefixed git SHA unless already set
+if [ -z "${SENTRY_RELEASE:-}" ]; then
+  GIT_SHA="$(git rev-parse --short=12 HEAD 2>/dev/null || true)"
+  if [ -n "$GIT_SHA" ]; then
+    export SENTRY_RELEASE="park-your-vehicle-backend@${GIT_SHA}"
+  fi
 fi
 
 COMPOSE="docker compose --env-file deploy/frontend-build.env -f docker-compose.prod.yml"
@@ -50,8 +59,17 @@ fi
 echo "🩺 Health check — nginx..."
 if curl -fsS http://localhost/health-nginx >/dev/null 2>&1; then
   echo "   ✅ nginx OK"
-  echo "✅ Deploy complete"
 else
   echo "   ❌ nginx did not come up — check: docker logs parkfinder_nginx_prod"
   exit 1
 fi
+
+# Informational only — never fails the deploy.
+if docker exec parkfinder_nginx_prod grep -q 'listen 443' /etc/nginx/conf.d/app.conf 2>/dev/null; then
+  echo "🔒 HTTPS active (https.conf)"
+else
+  echo "⚠️  No TLS cert yet — nginx is serving HTTP only (http-only.conf)."
+  echo "   Issue it once with: LETSENCRYPT_EMAIL=<email> bash ./ssl-cert.sh"
+fi
+
+echo "✅ Deploy complete"

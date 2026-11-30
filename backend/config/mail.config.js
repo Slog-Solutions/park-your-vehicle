@@ -1,7 +1,8 @@
 import nodemailer from'nodemailer'
 
 import dotenv from 'dotenv'
-dotenv.config()
+import { logger } from '../utils/logger.js';
+dotenv.config({ quiet: true })
 
 
 const transporter = nodemailer.createTransport({
@@ -17,9 +18,9 @@ const transporter = nodemailer.createTransport({
 
 transporter.verify((error,sucess)=>{
     if(error){
-        console.log("Smtp connection error : ", error)
+        logger.info("Smtp connection error : ", error)
     } else{
-        console.log("Smtp conected sucessfully ")
+        logger.info("Smtp conected sucessfully ")
     }
 })
 
@@ -139,9 +140,9 @@ ${pdfUrl}
       `,
     });
 
-    console.log("✅ Agreement email sent successfully");
+    logger.info("✅ Agreement email sent successfully");
   } catch (error) {
-    console.error("❌ Email sending failed:", error);
+    logger.error("❌ Email sending failed:", error);
   }
 };
 
@@ -248,10 +249,10 @@ ${message}
       `,
     });
 
-    console.log("✅ Park status email sent successfully");
+    logger.info("✅ Park status email sent successfully");
 
   } catch (error) {
-    console.error("❌ Park status email failed:", error.message);
+    logger.error("❌ Park status email failed:", error.message);
   }
 };
 
@@ -344,10 +345,10 @@ path:invoiceUrl
 
 });
 
-console.log("invoice sent");
+logger.info("invoice sent");
 
 }catch(err){
-console.error(err);
+logger.error(err);
 }
 
 };

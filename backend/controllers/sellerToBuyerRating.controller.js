@@ -1,6 +1,7 @@
 import SellerToBuyerRating from "../models/SellerToBuyerRating.js";
 import Booking from "../models/Booking.js";
 import Rating from "../models/Rating.js";
+import { logger } from '../utils/logger.js';
 
 // ✅ Seller rates Buyer
 export const rateBuyer = async (req, res) => {
@@ -88,7 +89,7 @@ export const getRatingByBookingId = async (req, res) => {
 
     const { bookingId } = req.params;
 
-    console.log("Booking Id:", bookingId);
+    logger.info("Booking Id:", bookingId);
 
     const rating = await Rating.findOne({ booking : bookingId })
       .populate("fromUser","name email") // populate only actual schema fields

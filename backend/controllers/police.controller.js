@@ -5,6 +5,7 @@ import Booking from '../models/Booking.js';
 import User from '../models/User.js';
 import { getAvailabilityForSpaces, VEHICLE_TYPES } from '../services/availabilityService.js';
 import { getCapacity } from '../services/inventoryService.js';
+import { logger } from '../utils/logger.js';
 
 /**
  * Get Police Command Dashboard Data
@@ -150,7 +151,7 @@ export const getPoliceDashboard = async (req, res) => {
 
     return res.status(200).json({ success: true, data: enrichedParkings });
   } catch (error) {
-    console.error('[getPoliceDashboard] error:', error);
+    logger.error('[getPoliceDashboard] error:', error);
     return res.status(500).json({ success: false, message: 'Failed to load police dashboard data', error: error.message });
   }
 };
@@ -195,7 +196,7 @@ export const getOfficers = async (req, res) => {
 
     return res.status(200).json({ success: true, data: formattedOfficers });
   } catch (error) {
-    console.error('[getOfficers] error:', error);
+    logger.error('[getOfficers] error:', error);
     return res.status(500).json({ success: false, message: 'Failed to fetch police officers', error: error.message });
   }
 };
@@ -239,7 +240,7 @@ export const updateLocation = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('[updateLocation] error:', error);
+    logger.error('[updateLocation] error:', error);
     return res.status(500).json({ success: false, message: 'Failed to update location', error: error.message });
   }
 };
@@ -278,7 +279,7 @@ export const updateStatus = async (req, res) => {
       status: user.policeData.status,
     });
   } catch (error) {
-    console.error('[updateStatus] error:', error);
+    logger.error('[updateStatus] error:', error);
     return res.status(500).json({ success: false, message: 'Failed to update status', error: error.message });
   }
 };

@@ -1,17 +1,21 @@
+import DOMPurify from 'dompurify';
 import { useParams, Link, Navigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import SEO from '../../components/SEO';
 import { ArticleSchema, BreadcrumbSchema, FAQSchema } from '../../components/SchemaMarkup';
 import BlogCard from '../../components/blog/BlogCard';
-import { getBlogBySlug, getRelatedBlogs } from '../../data/blogs';
+import { getBlogBySlug, getRelatedBlogs, getLocalizedBlog } from '../../data/blogs';
 
 const BASE_URL = 'https://parking.slogsolutions.com';
 
 export default function BlogDetail() {
+  const { t, i18n } = useTranslation();
   const { slug } = useParams<{ slug: string }>();
-  const blog = slug ? getBlogBySlug(slug) : undefined;
+  const rawBlog = slug ? getBlogBySlug(slug) : undefined;
 
-  if (!blog) return <Navigate to="/blogs" replace />;
+  if (!rawBlog) return <Navigate to="/blogs" replace />;
 
+  const blog = getLocalizedBlog(rawBlog, i18n.language);
   const related = getRelatedBlogs(blog.slug);
 
   return (
@@ -35,8 +39,8 @@ export default function BlogDetail() {
       />
       <BreadcrumbSchema
         items={[
-          { name: 'Home', url: `${BASE_URL}/` },
-          { name: 'Blog', url: `${BASE_URL}/blogs` },
+          { name: t('blogPage.home', 'Home'), url: `${BASE_URL}/` },
+          { name: t('blogPage.blog', 'Blog'), url: `${BASE_URL}/blogs` },
           { name: blog.title, url: `${BASE_URL}/blog/${blog.slug}` },
         ]}
       />
@@ -54,7 +58,7 @@ export default function BlogDetail() {
         <div className="absolute inset-x-0 bottom-0 px-4 pb-8 sm:px-6 lg:px-10">
           <div className="mx-auto max-w-[1220px]">
             <span className="mb-4 inline-flex rounded-full bg-[#d9342b] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-white">
-              {blog.category}
+              {t(`blogPage.categories.${blog.category}`, blog.category)}
             </span>
             <h1 className="max-w-4xl text-[clamp(1.9rem,4.8vw,4rem)] font-semibold leading-tight text-white">
               {blog.title}
@@ -66,46 +70,64 @@ export default function BlogDetail() {
         </div>
       </div>
 
-      <div className="bg-[#f5f3ee] px-4 py-10 sm:px-6 lg:px-10">
+      <div className="bg-[#f5f3ee] px-4 py-10 sm:px-6 lg:px-10 dark:bg-neutral-950">
         <div className="mx-auto max-w-[1220px]">
           <div className="grid gap-8 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)] lg:items-start">
             <aside className="space-y-5 lg:sticky lg:top-24">
-              <div className="rounded-[28px] bg-white p-6 shadow-sm ring-1 ring-black/6">
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#d9342b]">Article details</p>
-                <div className="mt-5 space-y-4 text-sm text-black/65">
+              <div className="rounded-[28px] bg-white p-6 shadow-sm ring-1 ring-black/6 dark:bg-neutral-900 dark:ring-white/10">
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#d9342b]">
+                  {t('blogPage.articleDetails', 'Article details')}
+                </p>
+                <div className="mt-5 space-y-4 text-sm text-black/65 dark:text-neutral-300">
                   <div>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/35">Published</p>
-                    <time dateTime={blog.publishDate} className="mt-1 block font-semibold text-[#171717]">
-                      {new Date(blog.publishDate).toLocaleDateString('en-IN', {
-                        day: 'numeric',
-                        month: 'long',
-                        year: 'numeric',
-                      })}
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/35 dark:text-neutral-400">
+                      {t('blogPage.published', 'Published')}
+                    </p>
+                    <time dateTime={blog.publishDate} className="mt-1 block font-semibold text-[#171717] dark:text-white">
+                      {new Date(blog.publishDate).toLocaleDateString(
+                        i18n.language === 'hi' ? 'hi-IN' : 'en-IN',
+                        {
+                          day: 'numeric',
+                          month: 'long',
+                          year: 'numeric',
+                        }
+                      )}
                     </time>
                   </div>
                   <div>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/35">Updated</p>
-                    <time dateTime={blog.updatedDate || blog.publishDate} className="mt-1 block font-semibold text-[#171717]">
-                      {new Date(blog.updatedDate || blog.publishDate).toLocaleDateString('en-IN', {
-                        day: 'numeric',
-                        month: 'long',
-                        year: 'numeric',
-                      })}
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/35 dark:text-neutral-400">
+                      {t('blogPage.updated', 'Updated')}
+                    </p>
+                    <time dateTime={blog.updatedDate || blog.publishDate} className="mt-1 block font-semibold text-[#171717] dark:text-white">
+                      {new Date(blog.updatedDate || blog.publishDate).toLocaleDateString(
+                        i18n.language === 'hi' ? 'hi-IN' : 'en-IN',
+                        {
+                          day: 'numeric',
+                          month: 'long',
+                          year: 'numeric',
+                        }
+                      )}
                     </time>
                   </div>
                   <div>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/35">Reading time</p>
-                    <p className="mt-1 font-semibold text-[#171717]">{blog.readTime}</p>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/35 dark:text-neutral-400">
+                      {t('blogPage.readingTime', 'Reading time')}
+                    </p>
+                    <p className="mt-1 font-semibold text-[#171717] dark:text-white">{blog.readTime}</p>
                   </div>
                   <div>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/35">Author</p>
-                    <p className="mt-1 font-semibold text-[#171717]">{blog.author}</p>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/35 dark:text-neutral-400">
+                      {t('blogPage.author', 'Author')}
+                    </p>
+                    <p className="mt-1 font-semibold text-[#171717] dark:text-white">{blog.author}</p>
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-[28px] bg-[#171717] p-6 text-white shadow-sm">
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#ff3232]">In this guide</p>
+              <div className="rounded-[28px] bg-[#171717] p-6 text-white shadow-sm dark:ring-1 dark:ring-white/10">
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#ff3232]">
+                  {t('blogPage.inThisGuide', 'In this guide')}
+                </p>
                 <div className="mt-5 space-y-3">
                   {blog.summaryPoints.map((point) => (
                     <div key={point} className="flex items-start gap-3 text-sm leading-6 text-white/78">
@@ -116,14 +138,16 @@ export default function BlogDetail() {
                 </div>
               </div>
 
-              <div className="rounded-[24px] border border-black/8 bg-white p-5 text-xs text-black/45">
-                <span className="font-bold uppercase tracking-[0.14em] text-black/40">Image source</span>
+              <div className="rounded-[24px] border border-black/8 bg-white p-5 text-xs text-black/45 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-400">
+                <span className="font-bold uppercase tracking-[0.14em] text-black/40 dark:text-neutral-500">
+                  {t('blogPage.imageSource', 'Image source')}
+                </span>
                 <p className="mt-2 leading-6">
                   <a
                     href={blog.imageCreditUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="font-semibold text-[#d9342b] hover:underline"
+                    className="font-semibold text-[#d9342b] hover:underline dark:text-[#ff4d4d]"
                   >
                     {blog.imageCreditLabel}
                   </a>
@@ -132,17 +156,19 @@ export default function BlogDetail() {
             </aside>
 
             <div className="min-w-0">
-              <article className="rounded-[32px] bg-white p-6 shadow-sm ring-1 ring-black/6 sm:p-8 lg:p-10">
-                <div className="mb-8 rounded-[24px] border border-[#d9342b]/12 bg-[#fff7f5] p-5">
-                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#d9342b]">Quick takeaway</p>
-                  <p className="mt-3 text-base leading-7 text-black/68">
+              <article className="rounded-[32px] bg-white p-6 shadow-sm ring-1 ring-black/6 sm:p-8 lg:p-10 dark:bg-neutral-900 dark:ring-white/10">
+                <div className="mb-8 rounded-[24px] border border-[#d9342b]/12 bg-[#fff7f5] p-5 dark:border-[#d9342b]/25 dark:bg-[#d9342b]/10">
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#d9342b]">
+                    {t('blogPage.quickTakeaway', 'Quick takeaway')}
+                  </p>
+                  <p className="mt-3 text-base leading-7 text-black/68 dark:text-neutral-200">
                     {blog.description}
                   </p>
                 </div>
 
                 <div
-                  className="prose prose-lg max-w-none prose-headings:font-semibold prose-headings:text-[#171717] prose-h2:mt-12 prose-h2:mb-4 prose-h2:text-[1.9rem] prose-h3:mt-8 prose-h3:mb-3 prose-h3:text-[1.25rem] prose-p:text-black/72 prose-p:leading-8 prose-li:text-black/72 prose-li:leading-7 prose-a:text-[#d9342b] prose-a:no-underline hover:prose-a:underline prose-strong:text-[#171717] prose-ul:my-5 prose-ul:space-y-2"
-                  dangerouslySetInnerHTML={{ __html: blog.content }}
+                  className="prose prose-lg max-w-none prose-headings:font-semibold prose-headings:text-[#171717] prose-h2:mt-12 prose-h2:mb-4 prose-h2:text-[1.9rem] prose-h3:mt-8 prose-h3:mb-3 prose-h3:text-[1.25rem] prose-p:text-black/72 prose-p:leading-8 prose-li:text-black/72 prose-li:leading-7 prose-a:text-[#d9342b] prose-a:no-underline hover:prose-a:underline prose-strong:text-[#171717] prose-ul:my-5 prose-ul:space-y-2 dark:prose-invert dark:prose-headings:text-white dark:prose-p:text-neutral-300 dark:prose-li:text-neutral-300 dark:prose-strong:text-white dark:prose-a:text-[#ff4d4d]"
+                  dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(blog.content) }}
                 />
               </article>
             </div>
@@ -150,63 +176,68 @@ export default function BlogDetail() {
 
           {blog.faqs.length > 0 && (
             <section className="mx-auto mt-14 max-w-[860px]">
-              <h2 className="mb-6 text-2xl font-bold text-[#171717]">
-                Frequently Asked Questions
+              <h2 className="mb-6 text-2xl font-bold text-[#171717] dark:text-white">
+                {t('blogPage.faqs', 'Frequently Asked Questions')}
               </h2>
               <div className="space-y-4">
                 {blog.faqs.map((faq, i) => (
                   <details
                     key={i}
-                    className="group rounded-xl border border-black/8 bg-white p-5"
+                    className="group rounded-xl border border-black/8 bg-white p-5 dark:border-white/10 dark:bg-neutral-900"
                   >
-                    <summary className="cursor-pointer list-none font-semibold text-[#171717] group-open:text-[#d9342b]">
+                    <summary className="cursor-pointer list-none font-semibold text-[#171717] group-open:text-[#d9342b] dark:text-white dark:group-open:text-[#ff4d4d]">
                       {faq.question}
                     </summary>
-                    <p className="mt-3 text-sm leading-7 text-black/65">{faq.answer}</p>
+                    <p className="mt-3 text-sm leading-7 text-black/65 dark:text-neutral-300">{faq.answer}</p>
                   </details>
                 ))}
               </div>
             </section>
           )}
 
-          <div className="mx-auto mt-14 max-w-[860px] rounded-[28px] bg-[#171717] p-8 text-white">
+          <div className="mx-auto mt-14 max-w-[860px] rounded-[28px] bg-[#171717] p-8 text-white dark:ring-1 dark:ring-white/10">
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#ff3232]">
-              Ready to park smarter?
+              {t('blogPage.readyCtaTitle', 'Ready to park smarter?')}
             </p>
             <h3 className="mt-2 text-2xl font-bold">
-              Find verified parking near you in seconds.
+              {t('blogPage.readyCtaSub', 'Find verified parking near you in seconds.')}
             </h3>
             <p className="mt-3 text-sm leading-6 text-white/60">
-              Compare rates, book instantly, and navigate directly to your spot - no cash, no
-              uncertainty.
+              {t('blogPage.readyCtaDesc', 'Compare rates, book instantly, and navigate directly to your spot - no cash, no uncertainty.')}
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link
                 to="/find"
                 className="rounded-lg bg-[#d9342b] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#b72b24]"
               >
-                Find Parking Now
+                {t('blogPage.findParkingNow', 'Find Parking Now')}
               </Link>
               <Link
                 to="/blogs"
                 className="rounded-lg border border-white/20 px-5 py-3 text-sm font-bold text-white/80 transition hover:bg-white/10"
               >
-                Back to Blog
+                {t('blogPage.backToBlog', 'Back to Blog')}
               </Link>
             </div>
           </div>
 
-          <nav className="mx-auto mt-8 flex max-w-[860px] items-center gap-2 text-xs text-black/40">
-            <Link to="/" className="hover:text-[#d9342b]">Home</Link>
+          <nav className="mx-auto mt-8 flex max-w-[860px] items-center gap-2 text-xs text-black/40 dark:text-neutral-400">
+            <Link to="/" className="hover:text-[#d9342b] dark:hover:text-[#ff4d4d]">
+              {t('blogPage.home', 'Home')}
+            </Link>
             <span>/</span>
-            <Link to="/blogs" className="hover:text-[#d9342b]">Blog</Link>
+            <Link to="/blogs" className="hover:text-[#d9342b] dark:hover:text-[#ff4d4d]">
+              {t('blogPage.blog', 'Blog')}
+            </Link>
             <span>/</span>
-            <span className="text-black/60 line-clamp-1">{blog.title}</span>
+            <span className="text-black/60 dark:text-neutral-300 line-clamp-1">{blog.title}</span>
           </nav>
 
           {related.length > 0 && (
             <div className="mx-auto mt-16 max-w-[1220px]">
-              <h2 className="mb-6 text-xl font-bold text-[#171717]">Related Articles</h2>
+              <h2 className="mb-6 text-xl font-bold text-[#171717] dark:text-white">
+                {t('blogPage.relatedArticles', 'Related Articles')}
+              </h2>
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                 {related.slice(0, 3).map((b) => (
                   <BlogCard key={b.slug} blog={b} />

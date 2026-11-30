@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { faker } from "@faker-js/faker";
 import dotenv from "dotenv";
 import User from "../models/User.js"; // adjust path to your User model
+import { logger } from '../utils/logger.js';
 
 dotenv.config();
 
@@ -33,10 +34,10 @@ const seedUsers = async () => {
     }
 
     await User.insertMany(users);
-    console.log("✅ 1000 Fake Users Added!");
+    logger.info("✅ 1000 Fake Users Added!");
     mongoose.connection.close();
   } catch (err) {
-    console.error("❌ Error seeding users:", err);
+    logger.error("❌ Error seeding users:", err);
     mongoose.connection.close();
   }
 };

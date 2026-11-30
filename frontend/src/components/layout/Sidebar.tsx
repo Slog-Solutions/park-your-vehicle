@@ -16,6 +16,7 @@ import {
   Home,
   PenTool,
   LayoutGrid,
+  Menu,
 } from 'lucide-react';
 
 import { useTranslation } from 'react-i18next';
@@ -33,6 +34,7 @@ interface SidebarProps {
   canAccess?: (page: string) => boolean;
   isOperator?: boolean;
   workingFor?: string | null;
+  onToggleCollapse?: () => void;
 }
 
 export function Sidebar({
@@ -45,6 +47,7 @@ export function Sidebar({
   canAccess = () => true,
   isOperator = false,
   workingFor = null,
+  onToggleCollapse,
 }: SidebarProps) {
   const { t } = useTranslation();
 
@@ -72,10 +75,23 @@ export function Sidebar({
   return (
     <div className={`h-screen ${isOperator ? 'w-72' : 'w-64'} bg-white dark:bg-gray-900 flex flex-col ${className}`}>
       <div className="p-6 border-b border-gray-200 dark:border-gray-800">
-        <h1 className="text-xl font-bold text-gray-900 dark:text-white flex items-center">
-          <PowerOff className="h-6 w-6 text-teal-600 dark:text-teal-400 mr-2" />
-          {isOperator ? t('operator.console', 'Operator Console') : t('dashboard.providerDashboard', 'Provider Dashboard')}
-        </h1>
+        <div className="flex items-center justify-between">
+          <h1 className="text-xl font-bold text-gray-900 dark:text-white flex items-center">
+            <PowerOff className="h-6 w-6 text-teal-600 dark:text-teal-400 mr-2" />
+            {isOperator ? t('operator.console', 'Operator Console') : t('dashboard.providerDashboard', 'Provider Dashboard')}
+          </h1>
+          {onToggleCollapse && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              className="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+              title="Close navigation"
+              aria-label="Close navigation"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+          )}
+        </div>
         {isOperator && workingFor && (
           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Working for <b>{workingFor}</b></p>
         )}

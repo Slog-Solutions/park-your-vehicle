@@ -1,469 +1,24 @@
-// import React, { useState } from 'react';
-// import axios from 'axios';
-// import { toast } from 'react-toastify';
-// import { useNavigate } from 'react-router-dom';
-// import {
-//   MdArrowBackIosNew, MdAddCircle, MdDirectionsCar, MdBadge,
-//   MdCalendarToday, MdNumbers, MdVerified, MdSearch, MdTwoWheeler,
-//   MdLocalShipping, MdCategory,
-// } from 'react-icons/md';
-
-// const API_BASE = import.meta.env.VITE_BASE_URL || '';
-
-// // ── helpers ────────────────────────────────────────────────────────────────────
-
-// function FieldIcon({ icon, color }: { icon: React.ReactNode; color: string }) {
-//   return (
-//     <div
-//       className="w-9 h-9 rounded-[10px] flex items-center justify-center flex-shrink-0"
-//       style={{ backgroundColor: color + '18' }}
-//     >
-//       <span style={{ color }}>{icon}</span>
-//     </div>
-//   );
-// }
-
-// interface FieldProps {
-//   label: string;
-//   icon: React.ReactNode;
-//   iconColor: string;
-//   value: string;
-//   onChange: (v: string) => void;
-//   placeholder?: string;
-//   type?: string;
-//   required?: boolean;
-// }
-
-// function Field({ label, icon, iconColor, value, onChange, placeholder, type = 'text', required }: FieldProps) {
-//   const [focused, setFocused] = useState(false);
-//   return (
-//     <div className="mb-3">
-//       <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>
-//         {label}{required && <span style={{ color: '#DC2626' }}> *</span>}
-//       </span>
-//       <div
-//         className="flex items-center gap-2.5 rounded-[13px] px-3 py-2.5 transition-all"
-//         style={{
-//           backgroundColor: focused ? '#FFFFFF' : '#FAFAFB',
-//           border: `1.5px solid ${focused ? '#DC2626' : '#E9EBF0'}`,
-//         }}
-//       >
-//         <FieldIcon icon={icon} color={iconColor} />
-//         <input
-//           type={type}
-//           value={value}
-//           onChange={(e) => onChange(e.target.value)}
-//           placeholder={placeholder}
-//           onFocus={() => setFocused(true)}
-//           onBlur={() => setFocused(false)}
-//           className="flex-1 bg-transparent text-[14px] font-medium outline-none placeholder:text-[#B0B7C3]"
-//           style={{ color: '#1C1C2E' }}
-//         />
-//       </div>
-//     </div>
-//   );
-// }
-
-// interface SelectFieldProps {
-//   label: string;
-//   icon: React.ReactNode;
-//   iconColor: string;
-//   value: string;
-//   onChange: (v: string) => void;
-//   options: { label: string; value: string }[];
-//   required?: boolean;
-// }
-
-// function SelectField({ label, icon, iconColor, value, onChange, options, required }: SelectFieldProps) {
-//   const [focused, setFocused] = useState(false);
-//   return (
-//     <div className="mb-3">
-//       <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>
-//         {label}{required && <span style={{ color: '#DC2626' }}> *</span>}
-//       </span>
-//       <div
-//         className="flex items-center gap-2.5 rounded-[13px] px-3 py-2.5 transition-all"
-//         style={{
-//           backgroundColor: focused ? '#FFFFFF' : '#FAFAFB',
-//           border: `1.5px solid ${focused ? '#DC2626' : '#E9EBF0'}`,
-//         }}
-//       >
-//         <FieldIcon icon={icon} color={iconColor} />
-//         <select
-//           value={value}
-//           onChange={(e) => onChange(e.target.value)}
-//           onFocus={() => setFocused(true)}
-//           onBlur={() => setFocused(false)}
-//           className="flex-1 bg-transparent text-[14px] font-medium outline-none appearance-none"
-//           style={{ color: value ? '#1C1C2E' : '#B0B7C3' }}
-//         >
-//           <option value="" disabled>Select type</option>
-//           {options.map((o) => (
-//             <option key={o.value} value={o.value}>{o.label}</option>
-//           ))}
-//         </select>
-//       </div>
-//     </div>
-//   );
-// }
-
-// function SectionCard({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
-//   return (
-//     <div
-//       className="bg-white rounded-[20px] p-4 mb-4"
-//       style={{ border: '1.2px solid #F0F0F5', boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}
-//     >
-//       <p className="text-[15px] font-extrabold mb-0.5" style={{ color: '#1C1C2E' }}>{title}</p>
-//       <p className="text-[12px] font-medium mb-4" style={{ color: '#9CA3AF' }}>{subtitle}</p>
-//       {children}
-//     </div>
-//   );
-// }
-
-// const VEHICLE_TYPE_OPTIONS = [
-//   { label: '2-Wheeler (Bike / Scooter)', value: '2-wheeler' },
-//   { label: '4-Wheeler (Car / SUV)', value: '4-wheeler' },
-//   { label: 'Heavy Vehicle (Truck / Bus)', value: 'heavy-vehicle' },
-// ];
-
-// // ── main ───────────────────────────────────────────────────────────────────────
-
-// interface VehicleDetails {
-//   make: string;
-//   model: string;
-//   vehicleType: string;
-//   year: string;
-//   licensePlate: string;
-//   chassisNumber: string;
-//   registrationDate: string;
-// }
-
-// const emptyDetails: VehicleDetails = {
-//   make: '', model: '', vehicleType: '', year: '',
-//   licensePlate: '', chassisNumber: '', registrationDate: '',
-// };
-
-// export default function AddVehicle() {
-//   const navigate = useNavigate();
-//   const [step, setStep] = useState(1);
-//   const [rcNumber, setRcNumber] = useState('');
-//   const [rcFocused, setRcFocused] = useState(false);
-//   const [rcLoading, setRcLoading] = useState(false);
-//   const [rcError, setRcError] = useState('');
-//   const [details, setDetails] = useState<VehicleDetails>(emptyDetails);
-//   const [submitting, setSubmitting] = useState(false);
-
-//   const set = (field: keyof VehicleDetails) => (v: string) =>
-//     setDetails((prev) => ({ ...prev, [field]: v }));
-
-//   const handleRcFetch = async (e: React.FormEvent) => {
-//     e.preventDefault();
-//     if (!rcNumber.trim()) { setRcError('RC number is required.'); return; }
-//     setRcError(''); setRcLoading(true);
-//     try {
-//       const res = await axios.post(`${API_BASE}/proxy/validate-RC`, {
-//         document_type: 'RC',
-//         reference_id: '0000-0000-0000-2005',
-//         consent_purpose: 'For bank account purpose only',
-//         id_number: rcNumber.trim(),
-//         consent: 'Y',
-//       });
-//       if (res.data?.kycStatus === 'SUCCESS') {
-//         const r = res.data.kycResult || {};
-//         setDetails({
-//           make: r.maker || '',
-//           model: r.class || '',
-//           vehicleType: '',
-//           year: r.registrationDate ? new Date(r.registrationDate).getFullYear().toString() : '',
-//           licensePlate: r.registrationNumber || '',
-//           chassisNumber: r.chassisNumber || '',
-//           registrationDate: r.registrationDate ? new Date(r.registrationDate).toISOString().slice(0, 10) : '',
-//         });
-//         setStep(2);
-//       } else {
-//         setRcError('Could not fetch vehicle details. Check the RC number and try again.');
-//       }
-//     } catch {
-//       setRcError('Failed to fetch vehicle details. Please try again.');
-//     } finally {
-//       setRcLoading(false);
-//     }
-//   };
-
-//   const handleSubmit = async () => {
-//     if (!details.make.trim()) { toast.error('Make / Brand is required.'); return; }
-//     if (!details.model.trim()) { toast.error('Model is required.'); return; }
-//     if (!details.vehicleType) { toast.error('Vehicle type is required.'); return; }
-//     if (!details.licensePlate.trim()) { toast.error('License plate is required.'); return; }
-
-//     setSubmitting(true);
-//     try {
-//       const token = localStorage.getItem('token');
-//       await axios.post(
-//         `${API_BASE}/api/booking/add-vehicle`,
-//         details,
-//         { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } },
-//       );
-//       toast.success('Your vehicle is registered now. Enjoy your booking!');
-//       navigate('/vehicle-details');
-//     } catch (err: any) {
-//       toast.error(err?.response?.data?.message || 'Failed to add vehicle. Please try again.');
-//     } finally {
-//       setSubmitting(false);
-//     }
-//   };
-
-//   const TypeIcon = details.vehicleType === '2-wheeler'
-//     ? MdTwoWheeler
-//     : details.vehicleType === 'heavy-vehicle'
-//       ? MdLocalShipping
-//       : MdDirectionsCar;
-
-//   return (
-//     <div
-//       className="min-h-screen flex flex-col bg-[#F2F4F8]"
-//       style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}
-//     >
-//       {/* ── Header ──────────────────────────────────────────────────────── */}
-//       <div
-//         className="relative overflow-hidden flex-shrink-0"
-//         style={{ background: 'linear-gradient(135deg, #DC2626 0%, #352121 100%)' }}
-//       >
-//         <div className="pointer-events-none absolute rounded-full"
-//           style={{ top: -35, right: -25, width: 140, height: 140, backgroundColor: 'rgba(255,255,255,0.06)' }} />
-//         <div className="pointer-events-none absolute rounded-full"
-//           style={{ bottom: -20, left: 40, width: 90, height: 90, backgroundColor: 'rgba(255,255,255,0.04)' }} />
-
-//         <div className="relative flex items-center gap-3.5 px-5 pt-14 pb-[22px]">
-//           <button
-//             onClick={() => step === 2 ? setStep(1) : navigate(-1)}
-//             className="flex-shrink-0 flex items-center justify-center rounded-[10px]"
-//             style={{ width: 38, height: 38, backgroundColor: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.25)' }}
-//           >
-//             <MdArrowBackIosNew className="text-white text-[15px]" />
-//           </button>
-
-//           <div className="flex-1 min-w-0">
-//             <h1 className="text-white font-black text-[22px] leading-tight" style={{ letterSpacing: -0.4 }}>
-//               Add Vehicle
-//             </h1>
-//             <p className="text-[12px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,0.72)' }}>
-//               {step === 1 ? 'Enter your RC number to auto-fill details' : 'Register a new vehicle for parking'}
-//             </p>
-//           </div>
-
-//           {/* Step indicator */}
-//           <div
-//             className="flex-shrink-0 flex items-center justify-center rounded-[20px] px-3 py-1.5"
-//             style={{ backgroundColor: 'rgba(255,255,255,0.20)', border: '1px solid rgba(255,255,255,0.30)' }}
-//           >
-//             <span className="text-white text-[12px] font-extrabold">{step} / 2</span>
-//           </div>
-//         </div>
-
-//         {/* Progress strip */}
-//         <div className="mx-5 mb-4 h-1 rounded-full" style={{ backgroundColor: 'rgba(255,255,255,0.25)' }}>
-//           <div
-//             className="h-1 rounded-full transition-all duration-400"
-//             style={{ width: `${(step / 2) * 100}%`, backgroundColor: 'white' }}
-//           />
-//         </div>
-//       </div>
-
-//       {/* ── Body ────────────────────────────────────────────────────────── */}
-//       <div className="flex-1 overflow-y-auto px-4 py-5">
-
-//         {/* ── Step 1: RC lookup ── */}
-//         {step === 1 && (
-//           <form onSubmit={handleRcFetch}>
-//             <SectionCard
-//               title="Vehicle RC Number"
-//               subtitle="We'll auto-fill your vehicle details from the RC"
-//             >
-//               <div className="mb-1">
-//                 <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>
-//                   RC Number <span style={{ color: '#DC2626' }}>*</span>
-//                 </span>
-//                 <div
-//                   className="flex items-center gap-2.5 rounded-[13px] px-3 py-2.5 transition-all"
-//                   style={{
-//                     backgroundColor: rcFocused ? '#FFFFFF' : '#FAFAFB',
-//                     border: `1.5px solid ${rcError ? '#DC2626' : rcFocused ? '#DC2626' : '#E9EBF0'}`,
-//                   }}
-//                 >
-//                   <FieldIcon icon={<MdBadge className="text-[18px]" />} color="#DC2626" />
-//                   <input
-//                     type="text"
-//                     value={rcNumber}
-//                     onChange={(e) => { setRcNumber(e.target.value.toUpperCase()); setRcError(''); }}
-//                     placeholder="e.g. MH12AB1234"
-//                     onFocus={() => setRcFocused(true)}
-//                     onBlur={() => setRcFocused(false)}
-//                     className="flex-1 bg-transparent text-[14px] font-medium outline-none placeholder:text-[#B0B7C3] uppercase"
-//                     style={{ color: '#1C1C2E' }}
-//                   />
-//                 </div>
-//                 {rcError && (
-//                   <p className="text-[11px] mt-1.5 pl-1" style={{ color: '#DC2626' }}>{rcError}</p>
-//                 )}
-//               </div>
-//             </SectionCard>
-
-//             <button
-//               type="submit"
-//               disabled={rcLoading}
-//               className="w-full flex items-center justify-center gap-2 rounded-[16px] text-white text-[15px] font-extrabold transition-opacity disabled:opacity-60"
-//               style={{ height: 54, backgroundColor: '#DC2626' }}
-//             >
-//               {rcLoading ? (
-//                 <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-//               ) : (
-//                 <>
-//                   <MdSearch className="text-[20px]" />
-//                   Fetch Vehicle Details
-//                 </>
-//               )}
-//             </button>
-
-//             <p className="text-center text-[12px] font-medium mt-4" style={{ color: '#9CA3AF' }}>
-//               Or{' '}
-//               <button
-//                 type="button"
-//                 onClick={() => setStep(2)}
-//                 className="font-bold underline"
-//                 style={{ color: '#DC2626' }}
-//               >
-//                 fill details manually
-//               </button>
-//             </p>
-//           </form>
-//         )}
-
-//         {/* ── Step 2: Vehicle details ── */}
-//         {step === 2 && (
-//           <>
-//             {/* Vehicle type preview chip */}
-//             {details.vehicleType && (
-//               <div className="flex justify-center mb-4">
-//                 <div
-//                   className="flex items-center gap-2 rounded-[20px] px-4 py-2"
-//                   style={{ backgroundColor: '#DC262612', border: '1px solid #DC262630' }}
-//                 >
-//                   <TypeIcon className="text-[18px]" style={{ color: '#DC2626' }} />
-//                   <span className="text-[13px] font-bold capitalize" style={{ color: '#DC2626' }}>
-//                     {VEHICLE_TYPE_OPTIONS.find((o) => o.value === details.vehicleType)?.label ?? details.vehicleType}
-//                   </span>
-//                 </div>
-//               </div>
-//             )}
-
-//             <SectionCard
-//               title="Basic Details"
-//               subtitle="Required information about your vehicle"
-//             >
-//               <Field
-//                 label="Make / Brand"
-//                 icon={<MdDirectionsCar className="text-[18px]" />}
-//                 iconColor="#DC2626"
-//                 value={details.make}
-//                 onChange={set('make')}
-//                 placeholder="e.g. Maruti, Honda"
-//                 required
-//               />
-//               <Field
-//                 label="Model"
-//                 icon={<MdCategory className="text-[18px]" />}
-//                 iconColor="#667EEA"
-//                 value={details.model}
-//                 onChange={set('model')}
-//                 placeholder="e.g. Swift, Activa"
-//                 required
-//               />
-//               <SelectField
-//                 label="Vehicle Type"
-//                 icon={<MdTwoWheeler className="text-[18px]" />}
-//                 iconColor="#F59E0B"
-//                 value={details.vehicleType}
-//                 onChange={set('vehicleType')}
-//                 options={VEHICLE_TYPE_OPTIONS}
-//                 required
-//               />
-//               <Field
-//                 label="Year"
-//                 icon={<MdCalendarToday className="text-[18px]" />}
-//                 iconColor="#14B8A6"
-//                 value={details.year}
-//                 onChange={set('year')}
-//                 placeholder="e.g. 2020"
-//                 type="number"
-//               />
-//               <Field
-//                 label="License Plate"
-//                 icon={<MdBadge className="text-[18px]" />}
-//                 iconColor="#8B5CF6"
-//                 value={details.licensePlate}
-//                 onChange={(v) => set('licensePlate')(v.toUpperCase())}
-//                 placeholder="e.g. MH12AB1234"
-//                 required
-//               />
-//             </SectionCard>
-
-//             <SectionCard
-//               title="Additional Details"
-//               subtitle="Optional but recommended for verification"
-//             >
-//               <Field
-//                 label="Chassis Number"
-//                 icon={<MdNumbers className="text-[18px]" />}
-//                 iconColor="#F5576C"
-//                 value={details.chassisNumber}
-//                 onChange={set('chassisNumber')}
-//                 placeholder="17-character VIN / chassis no."
-//               />
-//               <div className="mb-3">
-//                 <span className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#9CA3AF' }}>
-//                   Registration Date
-//                 </span>
-//                 <div
-//                   className="flex items-center gap-2.5 rounded-[13px] px-3 py-2.5"
-//                   style={{ backgroundColor: '#FAFAFB', border: '1.5px solid #E9EBF0' }}
-//                 >
-//                   <FieldIcon icon={<MdVerified className="text-[18px]" />} color="#0EA5E9" />
-//                   <input
-//                     type="date"
-//                     value={details.registrationDate}
-//                     onChange={(e) => set('registrationDate')(e.target.value)}
-//                     className="flex-1 bg-transparent text-[14px] font-medium outline-none"
-//                     style={{ color: details.registrationDate ? '#1C1C2E' : '#B0B7C3' }}
-//                   />
-//                 </div>
-//               </div>
-//             </SectionCard>
-
-//             <div className="h-2" />
-
 import React, { useState } from 'react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  MdArrowBackIosNew, MdAddCircle, MdDirectionsCar, MdBadge,
-  MdCalendarToday, MdSearch, MdTwoWheeler, MdCategory, MdNumbers
+  MdArrowBackIosNew, MdDirectionsCar, MdBadge,
+  MdCalendarToday, MdSearch, MdTwoWheeler, MdCategory,
+  MdNumbers, MdLocalShipping, MdEditNote, MdCheckCircle
 } from 'react-icons/md';
 import api from '../utils/api';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { vehicleSchema, VehicleInput } from '../schemas';
 
-const API_BASE = import.meta.env.VITE_BASE_URL || '';
-
 /* ---------------- UI HELPERS ---------------- */
 
-function FieldIcon({ icon, color }: any) {
+function FieldIcon({ icon, color }: { icon: React.ReactNode; color: string }) {
   return (
     <div
-      className="w-9 h-9 rounded-[10px] flex items-center justify-center"
+      className="w-9 h-9 rounded-[10px] flex items-center justify-center flex-shrink-0"
       style={{ backgroundColor: color + '18' }}
     >
       <span style={{ color }}>{icon}</span>
@@ -472,21 +27,21 @@ function FieldIcon({ icon, color }: any) {
 }
 
 const Field = React.forwardRef<HTMLInputElement, any>(
-  ({ label, icon, iconColor, placeholder, type = 'text', required, className, ...rest }, ref) => {
+  ({ label, icon, iconColor, placeholder, type = 'text', required, ...rest }, ref) => {
     const [focus, setFocus] = useState(false);
 
     return (
       <div className="mb-3">
-        <span className="text-[11px] font-bold text-gray-400 mb-1 block">
+        <span className="text-[11px] font-bold text-gray-400 dark:text-slate-400 mb-1 block uppercase tracking-wider">
           {label} {required && <span className="text-red-600">*</span>}
         </span>
 
         <div
-          className="flex items-center gap-2.5 rounded-[13px] px-3 py-2.5"
-          style={{
-            backgroundColor: focus ? '#fff' : '#FAFAFB',
-            border: `1.5px solid ${focus ? '#DC2626' : '#E9EBF0'}`
-          }}
+          className={`flex items-center gap-2.5 rounded-[13px] px-3 py-2.5 transition-all border-[1.5px] ${
+            focus
+              ? 'bg-white dark:bg-slate-800 border-red-600'
+              : 'bg-[#FAFAFB] dark:bg-slate-800/80 border-[#E9EBF0] dark:border-slate-700'
+          }`}
         >
           <FieldIcon icon={icon} color={iconColor} />
 
@@ -503,7 +58,7 @@ const Field = React.forwardRef<HTMLInputElement, any>(
               rest.onBlur?.(e);
             }}
             placeholder={placeholder}
-            className="flex-1 bg-transparent outline-none"
+            className="flex-1 bg-transparent outline-none text-[14px] text-gray-800 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
           />
         </div>
       </div>
@@ -512,35 +67,43 @@ const Field = React.forwardRef<HTMLInputElement, any>(
 );
 Field.displayName = 'Field';
 
-function SectionCard({ title, subtitle, children }: any) {
+function SectionCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
-    <div className="bg-white rounded-[20px] p-4 mb-4 border">
-      <p className="font-bold">{title}</p>
-      <p className="text-sm text-gray-400 mb-3">{subtitle}</p>
+    <div className="bg-white dark:bg-slate-900 rounded-[20px] p-4 mb-4 border border-gray-100 dark:border-slate-800 shadow-sm">
+      <p className="font-extrabold text-[15px] text-gray-900 dark:text-white">{title}</p>
+      {subtitle && <p className="text-[12px] text-gray-400 dark:text-slate-400 mb-3">{subtitle}</p>}
       {children}
     </div>
   );
 }
+
+const VEHICLE_TYPES = [
+  { value: 'twoWheeler', label: '2-Wheeler', sub: 'Bike / Scooter', icon: MdTwoWheeler, color: '#F59E0B' },
+  { value: 'fourWheeler', label: '4-Wheeler', sub: 'Car / SUV', icon: MdDirectionsCar, color: '#DC2626' },
+  { value: 'heavyWheeler', label: 'Heavy', sub: 'Truck / Bus', icon: MdLocalShipping, color: '#8B5CF6' },
+];
 
 /* ---------------- MAIN ---------------- */
 
 export default function AddVehicle() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [step, setStep] = useState(1);
   const [rcNumber, setRcNumber] = useState('');
   const [rcLoading, setRcLoading] = useState(false);
   const [rcError, setRcError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [autoFetched, setAutoFetched] = useState(false);
 
   const { register, handleSubmit, formState: { errors }, setValue, watch } = useForm<VehicleInput>({
     resolver: zodResolver(vehicleSchema),
     defaultValues: {
       make: '',
       model: '',
-      vehicleType: '',
-      year: undefined,
+      vehicleType: 'fourWheeler',
+      year: new Date().getFullYear(),
       licensePlate: '',
       chassisNumber: '',
       registrationDate: '',
@@ -549,43 +112,43 @@ export default function AddVehicle() {
 
   const details = watch();
 
-  /* ---------------- FETCH VEHICLE ---------------- */
+  /* ---------------- FETCH VEHICLE VIA RC ---------------- */
 
-  const handleRcFetch = async (e: any) => {
+  const handleRcFetch = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!rcNumber.trim()) {
-      setRcError(t('vehicles.rcRequired', 'RC number required'));
+    const plateClean = rcNumber.trim().toUpperCase().replace(/\s+/g, '');
+    if (!plateClean) {
+      setRcError(t('vehicles.rcRequired', 'RC number is required'));
       return;
     }
 
     setRcLoading(true);
-    setRcError("");
+    setRcError('');
 
     try {
       const res = await axios.post(
-        "https://logitrack.webcorevision.com:2453/vehicle",
-        {
-          vehiclenumber: rcNumber.trim()
-        }
+        'https://logitrack.webcorevision.com:2453/vehicle',
+        { vehiclenumber: plateClean },
+        { timeout: 8000 }
       );
 
       const data = res.data?.VehicleDetails;
 
       if (!data || !data.rc_regn_no) {
-        setRcError(t('vehicles.vehicleNotFound', 'Vehicle not found'));
+        setRcError(t('vehicles.vehicleNotFound', 'Vehicle not found. You can enter details manually below.'));
         return;
       }
 
-      const maker = data.rc_maker_desc?.[0] || "";
-      const model = data.rc_maker_model?.[0] || "";
-      const regNo = data.rc_regn_no?.[0] || rcNumber;
-      const regDate = data.rc_regn_dt?.[0] || "";
-      const chassis = data.rc_chasi_no?.[0] || "";
-      const vehicleCat = data.rc_vch_catg_desc?.[0] || "";
+      const maker = data.rc_maker_desc?.[0] || '';
+      const model = data.rc_maker_model?.[0] || '';
+      const regNo = data.rc_regn_no?.[0] || plateClean;
+      const regDate = data.rc_regn_dt?.[0] || '';
+      const chassis = data.rc_chasi_no?.[0] || '';
+      const vehicleCat = (data.rc_vch_catg_desc?.[0] || '').toLowerCase();
 
       // Convert date
-      let formattedDate = "";
+      let formattedDate = '';
       if (regDate) {
         const parsed = new Date(regDate);
         if (!isNaN(parsed.getTime())) {
@@ -594,29 +157,46 @@ export default function AddVehicle() {
       }
 
       // Auto detect vehicle type
-      let vehicleType = "fourWheeler";
-      if (vehicleCat.toLowerCase().includes("two")) {
-        vehicleType = "twoWheeler";
+      let vehicleType = 'fourWheeler';
+      if (vehicleCat.includes('two') || vehicleCat.includes('2w') || vehicleCat.includes('bike') || vehicleCat.includes('scooter')) {
+        vehicleType = 'twoWheeler';
+      } else if (vehicleCat.includes('heavy') || vehicleCat.includes('truck') || vehicleCat.includes('bus')) {
+        vehicleType = 'heavyWheeler';
       }
 
-      setValue('make', maker);
-      setValue('model', model);
+      setValue('make', maker || 'Vehicle');
+      setValue('model', model || 'Standard');
       setValue('vehicleType', vehicleType);
-      if (formattedDate) {
-        setValue('year', new Date(formattedDate).getFullYear());
-      }
-      setValue('licensePlate', regNo);
+      setValue('year', formattedDate ? new Date(formattedDate).getFullYear() : new Date().getFullYear());
+      setValue('licensePlate', regNo.toUpperCase().replace(/\s+/g, ''));
       setValue('chassisNumber', chassis);
       setValue('registrationDate', formattedDate);
 
+      setAutoFetched(true);
       setStep(2);
       toast.success(t('vehicles.detailsFetched', 'Vehicle details fetched'));
 
-    } catch {
-      setRcError(t('vehicles.fetchFailed', 'Failed to fetch vehicle details'));
+    } catch (err) {
+      setRcError(t('vehicles.fetchFailed', 'Could not auto-fetch vehicle details. You can enter them manually below.'));
     } finally {
       setRcLoading(false);
     }
+  };
+
+  const handleManualEntry = () => {
+    const plateClean = rcNumber.trim().toUpperCase().replace(/\s+/g, '');
+    if (plateClean) {
+      setValue('licensePlate', plateClean);
+    }
+    if (!details.vehicleType) {
+      setValue('vehicleType', 'fourWheeler');
+    }
+    if (!details.year) {
+      setValue('year', new Date().getFullYear());
+    }
+    setRcError('');
+    setAutoFetched(false);
+    setStep(2);
   };
 
   /* ---------------- SUBMIT ---------------- */
@@ -625,28 +205,28 @@ export default function AddVehicle() {
     setSubmitting(true);
 
     try {
-      const token = localStorage.getItem('token');
+      const payload = {
+        make: data.make.trim(),
+        model: data.model.trim(),
+        year: data.year ? Number(data.year) : new Date().getFullYear(),
+        licensePlate: data.licensePlate.trim().toUpperCase().replace(/\s+/g, ''),
+        chassisNumber: data.chassisNumber?.trim() || undefined,
+        registrationDate: data.registrationDate || undefined,
+        vehicleType: data.vehicleType || 'fourWheeler'
+      };
 
-      await api.post(
-        `/booking/add-vehicle`,
-        {
-          make: data.make,
-          model: data.model,
-          year: data.year ? Number(data.year) : undefined,
-          licensePlate: data.licensePlate,
-          chassisNumber: data.chassisNumber || undefined,
-          registrationDate: data.registrationDate || undefined,
-          vehicleType: data.vehicleType
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        }
-      );
+      await api.post(`/booking/add-vehicle`, payload);
 
       toast.success(t('vehicles.vehicleAdded', 'Vehicle added successfully'));
-      navigate('/vehicle-details');
+
+      // If user came with return destination or spaceId, restore context
+      if (location.state?.returnTo) {
+        navigate(location.state.returnTo, { state: location.state });
+      } else if (location.state?.spaceId) {
+        navigate('/vehicle-details', { state: location.state });
+      } else {
+        navigate('/check-vehicle');
+      }
 
     } catch (err: any) {
       toast.error(err?.response?.data?.message || t('common.somethingWentWrong', 'Failed to add vehicle'));
@@ -658,112 +238,252 @@ export default function AddVehicle() {
   /* ---------------- UI ---------------- */
 
   return (
-    <div className=" min-h-screen bg-[#F2F4F8] md:pb-0 pb-24">
-
+    <div
+      className="min-h-screen bg-[#F2F4F8] dark:bg-slate-950 text-slate-900 dark:text-slate-100 md:pb-0 pb-24 flex flex-col"
+      style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}
+    >
       {/* HEADER */}
-      <div className="bg-red-600 text-white p-4 flex items-center gap-3">
-        <button onClick={() => step === 2 ? setStep(1) : navigate(-1)}>
-          <MdArrowBackIosNew />
-        </button>
-        <h1 className="text-lg font-bold">{t('vehicles.addVehicle', 'Add Vehicle')}</h1>
+      <div
+        className="relative overflow-hidden flex-shrink-0"
+        style={{ background: 'linear-gradient(135deg, #1f2125 0%, #352121 100%)' }}
+      >
+        <div className="relative flex items-center gap-3.5 px-5 pt-14 pb-[22px]">
+          <button
+            type="button"
+            onClick={() => step === 2 ? setStep(1) : navigate(-1)}
+            className="flex-shrink-0 flex items-center justify-center rounded-[10px]"
+            style={{ width: 38, height: 38, backgroundColor: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.25)' }}
+          >
+            <MdArrowBackIosNew className="text-white text-[15px]" />
+          </button>
+          <div className="flex-1 min-w-0">
+            <h1 className="text-white font-black text-[22px] leading-tight" style={{ letterSpacing: -0.4 }}>
+              {t('vehicles.addVehicle', 'Add Vehicle')}
+            </h1>
+            <p className="text-[12px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,0.72)' }}>
+              {step === 1
+                ? t('vehicles.autoFetchDesc', 'Enter RC number or fill details manually')
+                : t('vehicles.enterVehicleDetails', 'Provide your vehicle information')}
+            </p>
+          </div>
+          <div
+            className="flex-shrink-0 flex items-center justify-center rounded-[20px] px-3 py-1.5"
+            style={{ backgroundColor: 'rgba(255,255,255,0.20)', border: '1px solid rgba(255,255,255,0.30)' }}
+          >
+            <span className="text-white text-[12px] font-extrabold">{step} / 2</span>
+          </div>
+        </div>
       </div>
 
-      <div className="p-4">
+      <div className="p-4 max-w-xl mx-auto w-full flex-1">
 
-        {/* STEP 1 */}
+        {/* STEP 1: RC Lookup or Manual Jump */}
         {step === 1 && (
-          <form onSubmit={handleRcFetch}>
-            <SectionCard title={t('vehicles.enterRcNumber', 'Enter RC Number')} subtitle={t('vehicles.autoFetchDesc', 'Auto fetch vehicle details')}>
-              <Field
-                label={t('vehicles.rcNumber', 'RC Number')}
-                icon={<MdBadge />}
-                iconColor="#DC2626"
-                value={rcNumber}
-                onChange={(e: any) => { setRcNumber(e.target.value.toUpperCase()); setRcError(''); }}
-                placeholder={t('vehicles.rcPlaceholder', 'e.g. UP15AB1234')}
-                required
-              />
-              {rcError && <p className="text-red-600 text-sm">{rcError}</p>}
-            </SectionCard>
+          <div>
+            <form onSubmit={handleRcFetch}>
+              <SectionCard
+                title={t('vehicles.enterRcNumber', 'Enter Vehicle Number (RC)')}
+                subtitle={t('vehicles.autoFetchSubtitle', "We'll attempt to auto-fill your vehicle details from official records.")}
+              >
+                <Field
+                  label={t('vehicles.rcNumber', 'Vehicle Number')}
+                  icon={<MdBadge />}
+                  iconColor="#DC2626"
+                  value={rcNumber}
+                  onChange={(e: any) => { setRcNumber(e.target.value.toUpperCase()); setRcError(''); }}
+                  placeholder="e.g. DL01AB1234 or MH12AB1234"
+                  required
+                />
+                {rcError && (
+                  <div className="rounded-[10px] p-3 bg-red-50 border border-red-200 mt-2">
+                    <p className="text-red-700 text-xs font-semibold">{rcError}</p>
+                    <button
+                      type="button"
+                      onClick={handleManualEntry}
+                      className="mt-2 text-xs font-bold text-red-600 underline flex items-center gap-1 hover:text-red-800"
+                    >
+                      <MdEditNote className="text-sm" />
+                      {t('vehicles.fillManuallyNow', 'Click here to enter details manually')}
+                    </button>
+                  </div>
+                )}
+              </SectionCard>
 
-            <button className="w-full bg-red-600 text-white py-3 rounded font-bold transition hover:bg-red-700">
-              {rcLoading ? t('common.loading', 'Loading...') : t('vehicles.fetchDetails', 'Fetch Details')}
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={rcLoading}
+                className="w-full flex items-center justify-center gap-2 rounded-[14px] text-white text-[15px] font-extrabold transition-opacity disabled:opacity-60"
+                style={{ height: 50, backgroundColor: '#DC2626' }}
+              >
+                {rcLoading ? (
+                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <>
+                    <MdSearch className="text-[20px]" />
+                    {t('vehicles.fetchDetails', 'Fetch Vehicle Details')}
+                  </>
+                )}
+              </button>
+            </form>
+
+            <div className="mt-5 text-center">
+              <span className="text-gray-400 dark:text-slate-500 text-xs font-bold uppercase tracking-wider block mb-2">— OR —</span>
+              <button
+                type="button"
+                onClick={handleManualEntry}
+                className="w-full py-3 px-4 rounded-[14px] bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 text-gray-700 dark:text-slate-200 font-bold text-sm shadow-sm hover:bg-gray-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2 transition-all"
+              >
+                <MdEditNote className="text-lg text-gray-500" />
+                {t('vehicles.enterManually', 'Enter Details Manually')}
+              </button>
+            </div>
+          </div>
         )}
 
-        {/* STEP 2 */}
+        {/* STEP 2: Full Vehicle Details */}
         {step === 2 && (
-          <>
-            <SectionCard title={t('vehicles.fetchedData', 'Fetched Data')} subtitle={t('vehicles.autoFilledDesc', 'Auto-filled from RC')}>
-              <p><b>{t('vehicles.make', 'Make')}:</b> {details.make}</p>
-              <p><b>{t('vehicles.model', 'Model')}:</b> {details.model}</p>
-              <p><b>{t('vehicles.number', 'Number')}:</b> {details.licensePlate}</p>
-              <p><b>{t('vehicles.chassis', 'Chassis')}:</b> {details.chassisNumber || "-"}</p>
-              <p><b>{t('vehicles.registrationDate', 'Registration Date')}:</b> {details.registrationDate || "-"}</p>
-            </SectionCard>
+          <form onSubmit={handleSubmit(onSubmit)}>
+            {autoFetched && (
+              <SectionCard
+                title={t('vehicles.fetchedData', 'Auto-Fetched Info')}
+                subtitle={t('vehicles.autoFilledDesc', 'Verified from vehicle records. You may adjust any field below.')}
+              >
+                <div className="grid grid-cols-2 gap-2 text-xs text-gray-600 bg-gray-50 p-2.5 rounded-[12px]">
+                  <p><b className="text-gray-900">{t('vehicles.make', 'Make')}:</b> {details.make}</p>
+                  <p><b className="text-gray-900">{t('vehicles.model', 'Model')}:</b> {details.model}</p>
+                  <p><b className="text-gray-900">{t('vehicles.plate', 'Plate')}:</b> {details.licensePlate}</p>
+                  <p><b className="text-gray-900">{t('vehicles.year', 'Year')}:</b> {details.year || '—'}</p>
+                </div>
+              </SectionCard>
+            )}
 
-            <SectionCard title={t('vehicles.vehicleDetails', 'Vehicle Details')} subtitle={t('vehicles.editIfNeeded', 'Edit if needed')}>
-              <div>
-                <Field label={t('vehicles.make', 'Make')} icon={<MdDirectionsCar />} iconColor="#DC2626"
-                  {...register('make')} required />
-                {errors.make && (
-                  <p className="text-red-600 text-xs -mt-2 mb-2">{errors.make.message}</p>
-                )}
-              </div>
-
-              <div>
-                <Field label={t('vehicles.model', 'Model')} icon={<MdCategory />} iconColor="#667EEA"
-                  {...register('model')} required />
-                {errors.model && (
-                  <p className="text-red-600 text-xs -mt-2 mb-2">{errors.model.message}</p>
-                )}
-              </div>
-
-              <div>
-                <Field label={t('vehicles.vehicleType', 'Vehicle Type')} icon={<MdTwoWheeler />} iconColor="#F59E0B"
-                  {...register('vehicleType')} required />
+            <SectionCard
+              title={t('vehicles.vehicleDetails', 'Vehicle Details')}
+              subtitle={t('vehicles.editIfNeeded', 'Make sure details match your registration.')}
+            >
+              {/* Vehicle Type Selection */}
+              <div className="mb-4">
+                <span className="text-[11px] font-bold text-gray-400 mb-2 block uppercase tracking-wider">
+                  {t('vehicles.vehicleType', 'Vehicle Type')} <span className="text-red-600">*</span>
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {VEHICLE_TYPES.map((vt) => {
+                    const isSelected = details.vehicleType === vt.value;
+                    const Icon = vt.icon;
+                    return (
+                      <button
+                        key={vt.value}
+                        type="button"
+                        onClick={() => setValue('vehicleType', vt.value, { shouldValidate: true })}
+                        className={`flex flex-col items-center justify-center p-3 rounded-[14px] border transition-all text-center ${
+                          isSelected
+                            ? 'border-red-600 bg-red-50/50 shadow-sm'
+                            : 'border-gray-200 bg-white hover:border-gray-300'
+                        }`}
+                      >
+                        <div
+                          className="w-10 h-10 rounded-full flex items-center justify-center mb-1.5"
+                          style={{ backgroundColor: isSelected ? '#DC2626' : '#F2F4F8' }}
+                        >
+                          <Icon className={`text-xl ${isSelected ? 'text-white' : 'text-gray-600'}`} />
+                        </div>
+                        <span className={`text-xs font-black leading-tight ${isSelected ? 'text-red-600' : 'text-gray-800'}`}>
+                          {vt.label}
+                        </span>
+                        <span className="text-[10px] text-gray-400 truncate mt-0.5">{vt.sub}</span>
+                      </button>
+                    );
+                  })}
+                </div>
                 {errors.vehicleType && (
-                  <p className="text-red-600 text-xs -mt-2 mb-2">{errors.vehicleType.message}</p>
+                  <p className="text-red-600 text-xs mt-1.5">{errors.vehicleType.message}</p>
                 )}
               </div>
 
+              {/* License Plate */}
               <div>
-                <Field label={t('vehicles.year', 'Year')} icon={<MdCalendarToday />} iconColor="#14B8A6"
-                  {...register('year')} />
-                {errors.year && (
-                  <p className="text-red-600 text-xs -mt-2 mb-2">{errors.year.message}</p>
-                )}
-              </div>
-
-              <div>
-                <Field label={t('vehicles.licensePlate', 'License Plate')} icon={<MdBadge />} iconColor="#8B5CF6"
-                  {...register('licensePlate')} required />
+                <Field
+                  label={t('vehicles.licensePlate', 'License Plate Number')}
+                  icon={<MdBadge />}
+                  iconColor="#8B5CF6"
+                  placeholder="e.g. DL01AB1234"
+                  {...register('licensePlate')}
+                  onChange={(e: any) => setValue('licensePlate', e.target.value.toUpperCase().replace(/\s+/g, ''), { shouldValidate: true })}
+                  required
+                />
                 {errors.licensePlate && (
                   <p className="text-red-600 text-xs -mt-2 mb-2">{errors.licensePlate.message}</p>
                 )}
               </div>
 
+              {/* Make / Brand */}
               <div>
                 <Field
-                  label={t('vehicles.chassisNumber', 'Chassis Number')}
+                  label={t('vehicles.make', 'Brand / Manufacturer')}
+                  icon={<MdDirectionsCar />}
+                  iconColor="#DC2626"
+                  placeholder="e.g. Maruti Suzuki, Hyundai, Honda"
+                  {...register('make')}
+                  required
+                />
+                {errors.make && (
+                  <p className="text-red-600 text-xs -mt-2 mb-2">{errors.make.message}</p>
+                )}
+              </div>
+
+              {/* Model */}
+              <div>
+                <Field
+                  label={t('vehicles.model', 'Model')}
+                  icon={<MdCategory />}
+                  iconColor="#667EEA"
+                  placeholder="e.g. Swift, City, Activa, Creta"
+                  {...register('model')}
+                  required
+                />
+                {errors.model && (
+                  <p className="text-red-600 text-xs -mt-2 mb-2">{errors.model.message}</p>
+                )}
+              </div>
+
+              {/* Year */}
+              <div>
+                <Field
+                  label={t('vehicles.year', 'Manufacturing Year')}
+                  icon={<MdCalendarToday />}
+                  iconColor="#14B8A6"
+                  type="number"
+                  placeholder={`e.g. ${new Date().getFullYear()}`}
+                  {...register('year')}
+                  required
+                />
+                {errors.year && (
+                  <p className="text-red-600 text-xs -mt-2 mb-2">{errors.year.message}</p>
+                )}
+              </div>
+
+              {/* Chassis Number (Optional) */}
+              <div>
+                <Field
+                  label={t('vehicles.chassisNumber', 'Chassis Number (Optional)')}
                   icon={<MdNumbers />}
                   iconColor="#F5576C"
+                  placeholder="17-character VIN / chassis number"
                   {...register('chassisNumber')}
-                  placeholder={t('vehicles.chassisNumber', 'Enter chassis number')}
                 />
                 {errors.chassisNumber && (
                   <p className="text-red-600 text-xs -mt-2 mb-2">{errors.chassisNumber.message}</p>
                 )}
               </div>
 
+              {/* Registration Date (Optional) */}
               <div>
                 <Field
-                  label={t('vehicles.registrationDate', 'Registration Date')}
+                  label={t('vehicles.registrationDate', 'Registration Date (Optional)')}
                   icon={<MdCalendarToday />}
                   iconColor="#0EA5E9"
-                  {...register('registrationDate')}
                   type="date"
+                  {...register('registrationDate')}
                 />
                 {errors.registrationDate && (
                   <p className="text-red-600 text-xs -mt-2 mb-2">{errors.registrationDate.message}</p>
@@ -772,13 +492,20 @@ export default function AddVehicle() {
             </SectionCard>
 
             <button
-              onClick={handleSubmit(onSubmit)}
+              type="submit"
               disabled={submitting}
-              className="w-full bg-red-600 hover:bg-red-700 text-white py-3 rounded font-bold transition disabled:opacity-50"
+              className="w-full bg-red-600 hover:bg-red-700 text-white py-3.5 rounded-[14px] font-extrabold text-[15px] transition shadow-md disabled:opacity-50 flex items-center justify-center gap-2"
             >
-              {submitting ? t('vehicles.submitting', 'Submitting...') : t('vehicles.addVehicleBtn', 'Add Vehicle')}
+              {submitting ? (
+                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <>
+                  <MdCheckCircle className="text-lg" />
+                  {t('vehicles.saveVehicle', 'Save Vehicle')}
+                </>
+              )}
             </button>
-          </>
+          </form>
         )}
       </div>
     </div>

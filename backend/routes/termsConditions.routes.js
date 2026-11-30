@@ -8,11 +8,12 @@ import {
   getVersionHistory,
 } from '../controllers/termsConditions.controller.js';
 import { protect, adminOnly } from '../middlewares/auth.js';
+import { cacheMiddleware } from '../middlewares/cache.js';
 
 const router = express.Router();
 
-// Public Routes
-router.get('/latest', getLatestPublishedTerms);
+// Public Routes (cached for 24 hours)
+router.get('/latest', cacheMiddleware(86400, { prefix: 'legal:terms' }), getLatestPublishedTerms);
 
 // Admin Routes (Protected by protect and adminOnly)
 router.get('/draft', protect, adminOnly, getCurrentDraft);

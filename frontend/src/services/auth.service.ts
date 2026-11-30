@@ -8,14 +8,14 @@ export const authService = {
 
   async register(name: string, email: string, password: string) {
     const response = await api.post('auth/register', { name, email, password });
-return { ...(response.data || {}), status: response.status };
+    return { ...(response.data || {}), status: response.status };
 
   },
 
-async googleLogin(token: string) {
-  const response = await api.post('auth/firebase-login', { token });
-  return response.data;
-},
+  async googleLogin(token: string) {
+    const response = await api.post('auth/firebase-login', { token });
+    return response.data;
+  },
   async forgotPassword(email: string) {
     const response = await api.post('auth/forgot-password', { email });
     return response.data;
@@ -63,6 +63,18 @@ async googleLogin(token: string) {
   // Verifies the OTP code for the provided phone (expects authenticated user)
   async verifyPhoneOtp(phone: string, code: string) {
     const response = await api.post('auth/verify-phone-otp', { phone, code });
+    return response.data;
+  },
+
+  // Sends an OTP to mobile number for login (unauthenticated)
+  async sendPhoneOtpLogin(phone: string) {
+    const response = await api.post('auth/send-otp-login', { phone });
+    return response.data;
+  },
+
+  // Verifies the mobile login OTP and returns { token, user }
+  async verifyPhoneOtpLogin(phone: string, code: string, name?: string) {
+    const response = await api.post('auth/verify-phone-otp-login', { phone, code, name });
     return response.data;
   },
 

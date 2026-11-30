@@ -43,11 +43,13 @@ const termsAndConditionsSchema = new mongoose.Schema({
   type: {
     type: String,
     required: true,
-    enum: ['buyer', 'seller'],
+    enum: ['buyer', 'seller', 'customer_care'],
     default: 'buyer',
   },
 }, {
   timestamps: true,
 });
+
+termsAndConditionsSchema.index({ status: 1, type: 1 });
 
 export default mongoose.model('TermsAndConditions', termsAndConditionsSchema);

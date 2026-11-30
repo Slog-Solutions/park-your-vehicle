@@ -56,7 +56,7 @@ export default function NotificationsScreen() {
   const unread = notifications.filter((n) => !n.isRead).length;
 
   return (
-    <div className="min-h-screen bg-[#F2F4F8] flex flex-col">
+    <div className="min-h-screen bg-[#F2F4F8] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-200">
 
       {/* Header */}
       <div className="bg-gradient-to-br from-[#1f2125] to-[#1f2125] pt-14 pb-5 flex-shrink-0">
@@ -91,8 +91,8 @@ export default function NotificationsScreen() {
             <div className="w-16 h-16 rounded-full bg-[#DC2626]/10 flex items-center justify-center mb-3">
               <Bell size={28} className="text-[#DC2626]" />
             </div>
-            <p className="text-[14px] font-bold text-[#1C1C2E]">{t('notificationsPage.noNotifications')}</p>
-            <p className="text-[12px] text-[#9CA3AF] mt-1">{t('notificationsPage.allCaughtUpDesc')}</p>
+            <p className="text-[14px] font-bold text-[#1C1C2E] dark:text-white">{t('notificationsPage.noNotifications')}</p>
+            <p className="text-[12px] text-[#9CA3AF] dark:text-slate-400 mt-1">{t('notificationsPage.allCaughtUpDesc')}</p>
           </div>
         ) : (
           <AnimatePresence initial={false}>
@@ -107,31 +107,31 @@ export default function NotificationsScreen() {
                 onClick={() => markRead(n.id)}
                 className={`flex gap-3 p-4 rounded-2xl mb-3 border cursor-pointer ${
                   n.isRead
-                    ? 'bg-white border-[#F0F0F5]'
-                    : 'bg-[#DC2626]/[0.05] border-[#DC2626]/20'
+                    ? 'bg-white dark:bg-slate-900 border-[#F0F0F5] dark:border-slate-800'
+                    : 'bg-[#DC2626]/[0.05] dark:bg-rose-950/20 border-[#DC2626]/20 dark:border-rose-900/40'
                 }`}
               >
                 <div
                   className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
-                    n.isRead ? 'bg-[#F2F4F8]' : 'bg-[#DC2626]/[0.12]'
+                    n.isRead ? 'bg-[#F2F4F8] dark:bg-slate-800' : 'bg-[#DC2626]/[0.12] dark:bg-rose-900/30'
                   }`}
                 >
-                  <Bell size={18} className={n.isRead ? 'text-[#9CA3AF]' : 'text-[#DC2626]'} />
+                  <Bell size={18} className={n.isRead ? 'text-[#9CA3AF] dark:text-slate-400' : 'text-[#DC2626]'} />
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <p className={`text-[13px] font-bold leading-tight ${n.isRead ? 'text-[#9CA3AF]' : 'text-[#1C1C2E]'}`}>
+                  <p className={`text-[13px] font-bold leading-tight ${n.isRead ? 'text-[#9CA3AF] dark:text-slate-400' : 'text-[#1C1C2E] dark:text-white'}`}>
                     {n.title}
                   </p>
-                  <p className="text-[12px] text-[#6B7280] mt-0.5 leading-relaxed">{n.message}</p>
-                  <p className="text-[10px] text-[#9CA3AF] mt-1 font-medium">{formatTime(n.time)}</p>
+                  <p className="text-[12px] text-[#6B7280] dark:text-slate-300 mt-0.5 leading-relaxed">{n.message}</p>
+                  <p className="text-[10px] text-[#9CA3AF] dark:text-slate-400 mt-1 font-medium">{formatTime(n.time)}</p>
                 </div>
 
                 <div className="flex flex-col items-end gap-2 flex-shrink-0">
                   {!n.isRead && <div className="w-2 h-2 rounded-full bg-[#DC2626]" />}
                   <button
                     onClick={(e) => { e.stopPropagation(); deleteOne(n.id); }}
-                    className="w-7 h-7 rounded-full bg-red-50 flex items-center justify-center"
+                    className="w-7 h-7 rounded-full bg-red-50 dark:bg-rose-950/40 flex items-center justify-center"
                   >
                     <Trash2 size={13} className="text-[#DC2626]" />
                   </button>

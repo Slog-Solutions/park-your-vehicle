@@ -47,9 +47,8 @@ function VehicleCard({ vehicle, onDelete }: { vehicle: any; onDelete: (id: strin
 
   return (
     <div
-      className="bg-white rounded-[18px] overflow-hidden flex flex-col"
+      className="bg-white dark:bg-slate-900 rounded-[18px] overflow-hidden flex flex-col border border-slate-200 dark:border-slate-800"
       style={{
-        border: '1.2px solid #E9EBF0',
         boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
       }}
     >
@@ -59,7 +58,7 @@ function VehicleCard({ vehicle, onDelete }: { vehicle: any; onDelete: (id: strin
       </div>
 
       {/* Make name */}
-      <p className="text-center text-[13px] font-black px-3 truncate" style={{ color: '#1C1C2E' }}>
+      <p className="text-center text-[13px] font-black px-3 truncate text-[#1C1C2E] dark:text-white">
         {vehicle.make} {vehicle.model}
       </p>
 
@@ -74,8 +73,7 @@ function VehicleCard({ vehicle, onDelete }: { vehicle: any; onDelete: (id: strin
 
       {/* Detail strip */}
       <div
-        className="mx-3 mb-3 rounded-[10px] px-2.5 py-2 flex flex-col gap-1"
-        style={{ backgroundColor: '#F6F7F9' }}
+        className="mx-3 mb-3 rounded-[10px] px-2.5 py-2 flex flex-col gap-1 bg-[#F6F7F9] dark:bg-slate-800/80"
       >
         {[
           { Icon: MdCalendarToday, label: t('vehicles.year', 'Year'), value: vehicle.year?.toString() || '—' },
@@ -84,8 +82,8 @@ function VehicleCard({ vehicle, onDelete }: { vehicle: any; onDelete: (id: strin
         ].map(({ Icon, label, value }) => (
           <div key={label} className="flex items-center gap-1">
             <Icon className="text-[10px] flex-shrink-0" style={{ color: '#B0B7C3' }} />
-            <span className="text-[10px] font-medium" style={{ color: '#9CA3AF' }}>{label}</span>
-            <span className="ml-auto text-[10px] font-bold truncate max-w-[70px] text-right" style={{ color: '#1C1C2E' }}>{value}</span>
+            <span className="text-[10px] font-medium text-slate-400">{label}</span>
+            <span className="ml-auto text-[10px] font-bold truncate max-w-[70px] text-right text-[#1C1C2E] dark:text-white">{value}</span>
           </div>
         ))}
       </div>
@@ -210,7 +208,7 @@ export default function VehicleList() {
       const { data } = await axios.get(`${API_BASE}/api/booking/data/vehicles`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      setVehicles(data || []);
+      setVehicles(Array.isArray(data) ? data : []);
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to fetch vehicles.');
     } finally {
@@ -235,7 +233,7 @@ export default function VehicleList() {
 
   return (
     <div
-      className="min-h-screen flex flex-col bg-[#F2F4F8] md:pb-0 pb-28"
+      className="min-h-screen flex flex-col bg-[#F2F4F8] dark:bg-slate-950 text-slate-900 dark:text-slate-100 md:pb-0 pb-28"
       style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}
     >
       {/* ── Header ──────────────────────────────────────────────────────── */}
@@ -271,12 +269,8 @@ export default function VehicleList() {
 
           {/* Add button */}
           <button
-            onClick={() => navigate('/add-vehicle')}
-            className="flex items-center gap-1.5 rounded-[20px] px-3.5 py-2.5"
-            style={{
-              backgroundColor: 'white',
-              boxShadow: '0 4px 8px rgba(0,0,0,0.10)',
-            }}
+            onClick={() => navigate('/add-vehicle', { state: { returnTo: '/check-vehicle' } })}
+            className="flex items-center gap-1.5 rounded-[20px] px-3.5 py-2.5 bg-white dark:bg-slate-800 shadow-sm"
           >
             <MdAddCircle className="text-[16px]" style={{ color: '#DC2626' }} />
             <span className="text-[13px] font-extrabold" style={{ color: '#DC2626' }}>{t('vehicles.add', 'Add')}</span>
@@ -290,7 +284,7 @@ export default function VehicleList() {
       ) : error ? (
         <ErrorState message={error} onRetry={fetchVehicles} />
       ) : vehicles.length === 0 ? (
-        <EmptyState onAdd={() => navigate('/add-vehicle')} />
+        <EmptyState onAdd={() => navigate('/add-vehicle', { state: { returnTo: '/check-vehicle' } })} />
       ) : (
         <div className="grid grid-cols-2 gap-3 p-4">
           {vehicles.map((vehicle) => (

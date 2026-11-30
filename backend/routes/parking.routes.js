@@ -1,3 +1,4 @@
+import { validateUploadMagicBytes } from '../middlewares/upload.js';
 /**
  * @openapi
  * tags:
@@ -24,13 +25,15 @@
 
 
 import express from 'express';
-import { protect } from '../middlewares/auth.js';
+import { protect, blockCustomerCare } from '../middlewares/auth.js';
+import { cacheMiddleware } from '../middlewares/cache.js';
 import * as layout from '../controllers/layout.controller.js';
 import {
   registerParkingSpace,
   updateParkingSpace,
   deleteParkingSpace,
   getParkingSpaces,
+  getParkingSpacesByVehicle,
   getParkingSpaceById,
   getMyParkingSpaces,
   getParkingSpaceAvailability,
@@ -67,12 +70,13 @@ export const upload = multer({
 
 const router = express.Router();
 
-router.post('/', protect, upload.array('photos', 10), registerParkingSpace);
-router.put('/:id', protect, upload.array('photos', 10), updateParkingSpace);
-router.patch('/:id', protect, upload.array('photos', 10), updateParkingSpace);
+router.post('/', protect, blockCustomerCare, upload.array('photos', 10), registerParkingSpace);
+router.put('/:id', protect, blockCustomerCare, upload.array('photos', 10), updateParkingSpace);
+router.patch('/:id', protect, blockCustomerCare, upload.array('photos', 10), updateParkingSpace);
 
 // Specific routes before parameterized ones
-router.get('/my-spaces', protect, getMyParkingSpaces);
+router.get('/filter-by-vehicle', getParkingSpacesByVehicle);
+router.get('/my-spaces', protect, blockCustomerCare, getMyParkingSpaces);
 router.get('/:id/availability', protect, getParkingSpaceAvailability);
 router.get('/:id/insights', getParkingSpaceInsights);
 router.get('/:id/slot-grid', protect, getSlotGrid);
@@ -83,25 +87,26 @@ router.put('/:id/layout', protect, layout.saveDraft);
 router.get('/:id/layout/preview', protect, layout.previewPublish);
 router.post('/:id/layout/publish', protect, layout.publish);
 router.patch('/:id/slot-mode', protect, layout.setSlotMode);
-// Public, read-only (buyers): published layout + free/taken slots
-router.get('/:id/layout/published', layout.getPublished);
+// Public, read-only (buyers): published layout + free/taken slots (cached 30 mins)
+router.get('/:id/layout/published', cacheMiddleware(1800, { prefix: 'layout:published' }), layout.getPublished);
 router.get('/:id/slots/availability', layout.getSlotAvailability);
 // ── Slot control panel (seller / operators) ──
 router.get('/:id/slots/live', protect, layout.getLive);
 router.get('/:id/slots/timeline', protect, layout.getTimeline);
 router.post('/:id/slots/:slotId/blocks', protect, layout.createBlock);
 router.delete('/:id/slots/blocks/:blockId', protect, layout.deleteBlock);
-router.get('/:id', getParkingSpaceById);
+// Space details (cached 10 mins)
+router.get('/:id', cacheMiddleware(600, { prefix: 'parking:space' }), getParkingSpaceById);
 
 // Reserve and pricing patch routes
-router.patch('/:id/reserve', protect, updateReservePercent);
-router.patch('/:id/pricing', protect, updateParkingPricing);
+router.patch('/:id/reserve', protect, blockCustomerCare, updateReservePercent);
+router.patch('/:id/pricing', protect, blockCustomerCare, updateParkingPricing);
 
 // New route: toggle per-space online status
-router.patch('/:id/online', protect, setOnlineStatus);
+router.patch('/:id/online', protect, blockCustomerCare, setOnlineStatus);
 
-router.patch('/:id/slots', protect, updateParkingSlots); 
-router.delete('/:id', protect, deleteParkingSpace);
+router.patch('/:id/slots', protect, blockCustomerCare, updateParkingSlots); 
+router.delete('/:id', protect, blockCustomerCare, deleteParkingSpace);
 router.get('/', getParkingSpaces);
 
 export default router;

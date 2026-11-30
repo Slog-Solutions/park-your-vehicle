@@ -14,6 +14,7 @@
 
 import crypto from 'crypto';
 import { getRedisClient } from '../config/redis.js';
+import { logger } from '../utils/logger.js';
 
 const BILL_TTL_SECONDS = Number(process.env.BBPS_BILL_CACHE_TTL) || 300; // 5 minutes
 const BILLER_DETAILS_TTL_SECONDS = 6 * 60 * 60; // 6 hours
@@ -40,12 +41,15 @@ export function billCacheKey({ opid, number, ...opts }) {
 export async function getOrFetchBill(key, loader) {
   const redis = getRedisClient();
 
-  if (redis) {
+  if (redis && redis.status === 'ready') {
     try {
-      const hit = await redis.get(key);
+      const hit = await Promise.race([
+        redis.get(key),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('BBPS cache timeout')), 300)),
+      ]);
       if (hit) return { result: JSON.parse(hit), cached: true };
     } catch (err) {
-      console.warn('[BBPS Cache] Redis GET error:', err.message);
+      logger.warn('[BBPS Cache] Redis GET fallback:', err.message);
       // On error, fall through to KwikAPI
     }
   }
@@ -59,9 +63,12 @@ export async function getOrFetchBill(key, loader) {
     try {
       const result = await loader();
 
-      if (redis && result?.status === 'SUCCESS') {
-        redis.set(key, JSON.stringify(result), 'EX', BILL_TTL_SECONDS).catch((err) => {
-          console.warn('[BBPS Cache] Redis SET error:', err.message);
+      if (redis && redis.status === 'ready' && result?.status === 'SUCCESS') {
+        Promise.race([
+          redis.set(key, JSON.stringify(result), 'EX', BILL_TTL_SECONDS),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('BBPS cache write timeout')), 500)),
+        ]).catch((err) => {
+          logger.warn('[BBPS Cache] Redis SET error:', err.message);
         });
       }
 
@@ -81,35 +88,45 @@ export async function getOrFetchBill(key, loader) {
  */
 export async function bustBillCache(params) {
   const redis = getRedisClient();
-  if (!redis) return;
+  if (!redis || redis.status !== 'ready') return;
 
   try {
-    await redis.del(billCacheKey(params));
+    await Promise.race([
+      redis.del(billCacheKey(params)),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('BBPS cache del timeout')), 500)),
+    ]);
   } catch (err) {
-    console.warn('[BBPS Cache] Redis DEL error:', err.message);
+    logger.warn('[BBPS Cache] Redis DEL error:', err.message);
   }
 }
 
 export async function wasBillerDetailsFetchedRecently(opid) {
   const redis = getRedisClient();
-  if (!redis) return false;
+  if (!redis || redis.status !== 'ready') return false;
 
   try {
-    return (await redis.exists(`${BILLER_DETAILS_PREFIX}${opid}`)) === 1;
+    const exists = await Promise.race([
+      redis.exists(`${BILLER_DETAILS_PREFIX}${opid}`),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('BBPS cache exists timeout')), 300)),
+    ]);
+    return exists === 1;
   } catch (err) {
-    console.warn('[BBPS Cache] Redis EXISTS error:', err.message);
+    logger.warn('[BBPS Cache] Redis EXISTS error:', err.message);
     return false;
   }
 }
 
 export async function markBillerDetailsFetched(opid) {
   const redis = getRedisClient();
-  if (!redis) return;
+  if (!redis || redis.status !== 'ready') return;
 
   try {
-    await redis.set(`${BILLER_DETAILS_PREFIX}${opid}`, '1', 'EX', BILLER_DETAILS_TTL_SECONDS);
+    await Promise.race([
+      redis.set(`${BILLER_DETAILS_PREFIX}${opid}`, '1', 'EX', BILLER_DETAILS_TTL_SECONDS),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('BBPS cache set timeout')), 500)),
+    ]);
   } catch (err) {
-    console.warn('[BBPS Cache] Redis SET error:', err.message);
+    logger.warn('[BBPS Cache] Redis SET error:', err.message);
   }
 }
 

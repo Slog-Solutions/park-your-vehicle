@@ -3,11 +3,14 @@ import { getRedisClient } from "../config/redis.js";
 
 const clearStatePricingCache = async (state) => {
   const redis = getRedisClient();
-  if (redis) {
+  if (redis && redis.status === 'ready') {
     try {
-      await redis.del('cache:/api/statepricing');
-      await redis.del('cache:/api/statepricing/');
-      if (state) await redis.del(`cache:/api/statepricing/${state}`);
+      const ops = [redis.del('cache:/api/statepricing'), redis.del('cache:/api/statepricing/')];
+      if (state) ops.push(redis.del(`cache:/api/statepricing/${state}`));
+      await Promise.race([
+        Promise.all(ops),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 500)),
+      ]);
     } catch (err) {}
   }
 };
@@ -128,7 +131,7 @@ export const getStatePricingByState = async (req, res) => {
   try {
     const state = req.params.state.toLowerCase().trim();
 
-    const data = await StatePricing.findOne({ state });
+    const data = await StatePricing.findOne({ state }).lean();
 
     if (!data) {
       return res.status(404).json({

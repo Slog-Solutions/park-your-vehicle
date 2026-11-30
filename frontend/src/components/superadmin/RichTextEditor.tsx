@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify';
 import React, { useRef, useEffect } from 'react';
 import {
   Bold,
@@ -32,7 +33,8 @@ export default function RichTextEditor({ value, onChange }: RichTextEditorProps)
     if (editorRef.current) {
       isUpdatingRef.current = true;
       const html = editorRef.current.innerHTML;
-      onChange(html === '<p><br></p>' || html === '<br>' ? '' : html);
+      const clean = DOMPurify.sanitize(html === '<p><br></p>' || html === '<br>' ? '' : html);
+      onChange(clean);
       isUpdatingRef.current = false;
     }
   };

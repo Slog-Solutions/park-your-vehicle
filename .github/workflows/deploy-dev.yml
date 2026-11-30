@@ -15,7 +15,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test-and-build:
+    uses: ./.github/workflows/ci.yml
+
   deploy:
+    needs: test-and-build
     runs-on: ubuntu-latest
     environment: dev-parkyourvehicle
     steps:
@@ -50,7 +54,7 @@ jobs:
           exit 1
 
       - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.DEV_VPS_HOST }}
           username: ${{ secrets.DEV_VPS_USER }}
@@ -64,7 +68,25 @@ jobs:
           command_timeout: 20m
           script: |
             set -e
-            cd ${{ secrets.DEV_VPS_DEPLOY_PATH }}
+            DEPLOY_PATH="$(cat <<'__DEPLOY_PATH_EOF__' | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+            ${{ secrets.DEV_VPS_DEPLOY_PATH }}
+            __DEPLOY_PATH_EOF__
+            )"
+            DEPLOY_PATH="${DEPLOY_PATH#\"}"
+            DEPLOY_PATH="${DEPLOY_PATH%\"}"
+            DEPLOY_PATH="${DEPLOY_PATH#\'}"
+            DEPLOY_PATH="${DEPLOY_PATH%\'}"
+            case "$DEPLOY_PATH" in
+              "~") DEPLOY_PATH="$HOME" ;;
+              "~/"*) DEPLOY_PATH="$HOME/${DEPLOY_PATH#"~/"}" ;;
+            esac
+            if [ -z "$DEPLOY_PATH" ] || [ ! -d "$DEPLOY_PATH" ]; then
+              echo "::error::DEV_VPS_DEPLOY_PATH does not exist on the VPS (logged in as $(whoami), HOME=$HOME). Set DEV_VPS_DEPLOY_PATH in GitHub Environment 'dev-parkyourvehicle' to the repo folder on the VPS."
+              echo "Directories in $HOME:"
+              ls -la "$HOME" || true
+              exit 1
+            fi
+            cd "$DEPLOY_PATH"
 
             # Full hard reset, intentional: the VPS checkout always mirrors
             # origin/dev exactly. This DISCARDS any manual edit ever made
@@ -88,7 +110,8 @@ jobs:
         # hiccup or the VPS being mid-reboot than a hard outage, and is worth
         # one automatic second attempt before making a human look at it.
         if: steps.ssh_deploy.outcome == 'failure'
-        uses: appleboy/ssh-action@v1.0.3
+        id: ssh_retry
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.DEV_VPS_HOST }}
           username: ${{ secrets.DEV_VPS_USER }}
@@ -98,7 +121,25 @@ jobs:
           command_timeout: 20m
           script: |
             set -e
-            cd ${{ secrets.DEV_VPS_DEPLOY_PATH }}
+            DEPLOY_PATH="$(cat <<'__DEPLOY_PATH_EOF__' | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+            ${{ secrets.DEV_VPS_DEPLOY_PATH }}
+            __DEPLOY_PATH_EOF__
+            )"
+            DEPLOY_PATH="${DEPLOY_PATH#\"}"
+            DEPLOY_PATH="${DEPLOY_PATH%\"}"
+            DEPLOY_PATH="${DEPLOY_PATH#\'}"
+            DEPLOY_PATH="${DEPLOY_PATH%\'}"
+            case "$DEPLOY_PATH" in
+              "~") DEPLOY_PATH="$HOME" ;;
+              "~/"*) DEPLOY_PATH="$HOME/${DEPLOY_PATH#"~/"}" ;;
+            esac
+            if [ -z "$DEPLOY_PATH" ] || [ ! -d "$DEPLOY_PATH" ]; then
+              echo "::error::DEV_VPS_DEPLOY_PATH does not exist on the VPS (logged in as $(whoami), HOME=$HOME). Set DEV_VPS_DEPLOY_PATH in GitHub Environment 'dev-parkyourvehicle' to the repo folder on the VPS."
+              echo "Directories in $HOME:"
+              ls -la "$HOME" || true
+              exit 1
+            fi
+            cd "$DEPLOY_PATH"
             echo "📥 Updating code (retry)..."
             git fetch origin
             git reset --hard origin/dev
@@ -106,3 +147,9 @@ jobs:
             chmod +x deploy-dev.sh
             ./deploy-dev.sh
             echo "✅ Deployment complete (retry)"
+
+      - name: Fail the job if both attempts failed
+        if: failure() && steps.ssh_deploy.outcome == 'failure' && steps.ssh_retry.outcome == 'failure'
+        run: |
+          echo "::error::Both dev deploy attempts failed. Check the SSH step logs above."
+          exit 1

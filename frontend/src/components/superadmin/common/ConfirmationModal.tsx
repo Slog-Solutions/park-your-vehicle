@@ -20,20 +20,20 @@ const VARIANT_STYLES: Record<
   { iconBg: string; iconColor: string; buttonBg: string; buttonHover: string }
 > = {
   danger: {
-    iconBg: "bg-rose-100",
-    iconColor: "text-rose-600",
+    iconBg: "bg-rose-100 dark:bg-rose-500/20",
+    iconColor: "text-rose-600 dark:text-rose-400",
     buttonBg: "bg-rose-600",
     buttonHover: "hover:bg-rose-700",
   },
   warning: {
-    iconBg: "bg-amber-100",
-    iconColor: "text-amber-600",
+    iconBg: "bg-amber-100 dark:bg-amber-500/20",
+    iconColor: "text-amber-600 dark:text-amber-400",
     buttonBg: "bg-amber-600",
     buttonHover: "hover:bg-amber-700",
   },
   purple: {
-    iconBg: "bg-purple-100",
-    iconColor: "text-purple-600",
+    iconBg: "bg-purple-100 dark:bg-purple-500/20",
+    iconColor: "text-purple-600 dark:text-purple-400",
     buttonBg: "bg-purple-600",
     buttonHover: "hover:bg-purple-700",
   },
@@ -64,8 +64,8 @@ export default function ConfirmationModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-gray-200 animate-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-gray-200 dark:border-slate-800 animate-in zoom-in-95 duration-150">
         {/* Header Bar */}
         <div className="p-6 pb-4 flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -75,10 +75,10 @@ export default function ConfirmationModal({
               <MdWarningAmber />
             </div>
             <div>
-              <h3 className="text-base font-bold text-gray-900 leading-tight">
+              <h3 className="text-base font-bold text-gray-900 dark:text-white leading-tight">
                 {title}
               </h3>
-              <p className="text-xs text-gray-500 font-medium mt-0.5">
+              <p className="text-xs text-gray-500 dark:text-slate-400 font-medium mt-0.5">
                 Administrative Confirmation
               </p>
             </div>
@@ -88,7 +88,7 @@ export default function ConfirmationModal({
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="p-1 text-gray-400 hover:text-gray-600 rounded-lg"
+            className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 rounded-lg"
           >
             <MdClose className="text-xl" />
           </button>
@@ -96,13 +96,13 @@ export default function ConfirmationModal({
 
         {/* Content Body */}
         <div className="px-6 py-2 space-y-4">
-          <p className="text-xs text-gray-600 leading-relaxed font-normal">
+          <p className="text-xs text-gray-600 dark:text-slate-300 leading-relaxed font-normal">
             {description}
           </p>
 
           {requireReason && (
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-gray-700">
+              <label className="text-xs font-semibold text-gray-700 dark:text-slate-200">
                 Action Reason <span className="text-red-500">*</span>
               </label>
               <textarea
@@ -110,19 +110,19 @@ export default function ConfirmationModal({
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder={reasonPlaceholder}
-                className="w-full text-xs bg-gray-50 border border-gray-200 rounded-xl p-3 text-gray-800 placeholder-gray-400 focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all"
+                className="w-full text-xs bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl p-3 text-gray-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 focus:bg-white dark:focus:bg-slate-800 focus:border-purple-500 focus:ring-2 focus:ring-purple-200 dark:focus:ring-purple-500/30 transition-all"
               />
             </div>
           )}
         </div>
 
         {/* Footer Actions */}
-        <div className="p-6 pt-4 bg-gray-50/80 border-t border-gray-200/80 flex items-center justify-end gap-3 mt-4">
+        <div className="p-6 pt-4 bg-gray-50/80 dark:bg-slate-800/70 border-t border-gray-200/80 dark:border-slate-800 flex items-center justify-end gap-3 mt-4">
           <button
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-200/60 border border-gray-200 transition-colors"
+            className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 dark:text-slate-300 hover:bg-gray-200/60 dark:hover:bg-slate-700 border border-gray-200 dark:border-slate-700 transition-colors"
           >
             {cancelLabel}
           </button>

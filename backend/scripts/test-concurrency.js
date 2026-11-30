@@ -16,29 +16,30 @@ const BASE_URL = 'http://localhost:5000'; // assuming local backend running
 import User from '../models/User.js';
 import ParkingSpace from '../models/ParkingSpace.js';
 import { Reservation } from '../models/Reservation.js';
+import { logger } from '../utils/logger.js';
 
 async function runTest() {
-  console.log('Connecting to MongoDB...');
+  logger.info('Connecting to MongoDB...');
   await mongoose.connect(MONGODB_URI);
-  console.log('Connected.');
+  logger.info('Connected.');
 
   let parkingSpace = await ParkingSpace.findOne({ title: /test 123/i });
   if (!parkingSpace) {
     parkingSpace = await ParkingSpace.findOne({});
   }
   if (!parkingSpace) {
-    console.error('No parking space found at all.');
+    logger.error('No parking space found at all.');
     process.exit(1);
   }
   const parkingSpaceId = parkingSpace._id.toString();
-  console.log(`Found parking space: ${parkingSpace.title} (${parkingSpaceId})`);
+  logger.info(`Found parking space: ${parkingSpace.title} (${parkingSpaceId})`);
   
   // Clear any existing reservations for this parking space to ensure a clean test
   await Reservation.deleteMany({ parkingSpace: parkingSpaceId });
-  console.log('Cleared existing reservations for this parking space to start clean.');
+  logger.info('Cleared existing reservations for this parking space to start clean.');
 
   // Create 12 dummy users for the test
-  console.log('Creating dummy users...');
+  logger.info('Creating dummy users...');
   const usersToCreate = Array.from({ length: 12 }).map((_, i) => ({
     name: `TestUser${i}`,
     email: `testuser${i}_${Date.now()}@example.com`,
@@ -63,8 +64,8 @@ async function runTest() {
   startTime.setMinutes(0, 0, 0);
   const endTime = new Date(startTime.getTime() + 30 * 60 * 1000); // 30 min duration
 
-  console.log(`Simulating ${vehicleTypes.length} concurrent requests...`);
-  console.log(`Time window: ${startTime.toISOString()} to ${endTime.toISOString()}`);
+  logger.info(`Simulating ${vehicleTypes.length} concurrent requests...`);
+  logger.info(`Time window: ${startTime.toISOString()} to ${endTime.toISOString()}`);
   
   const promises = vehicleTypes.map((type, i) => {
     return axios.post(`${BASE_URL}/api/booking/hold-slot`, {
@@ -83,7 +84,7 @@ async function runTest() {
 
   const results = await Promise.all(promises);
 
-  console.log('\n--- CONCURRENCY TEST RESULTS ---');
+  logger.info('\n--- CONCURRENCY TEST RESULTS ---');
   let successCount = 0;
   let failCount = 0;
   
@@ -93,28 +94,28 @@ async function runTest() {
     if (r.status === 'SUCCESS') {
       successCount++;
       summary[r.type]++;
-      console.log(`✅ User ${r.user} (${r.type}) -> SUCCESS (Reservation ID: ${r.data.reservationId})`);
+      logger.info(`✅ User ${r.user} (${r.type}) -> SUCCESS (Reservation ID: ${r.data.reservationId})`);
     } else {
       failCount++;
-      console.log(`❌ User ${r.user} (${r.type}) -> FAILED: ${r.error}`);
+      logger.info(`❌ User ${r.user} (${r.type}) -> FAILED: ${r.error}`);
     }
   });
 
-  console.log('\n--- SUMMARY ---');
-  console.log(`Total Requests: ${vehicleTypes.length}`);
-  console.log(`Successful Bookings: ${successCount} (Expected: 3, assuming 1 slot per category)`);
-  console.log(`Failed Bookings: ${failCount} (Expected: 9)`);
-  console.log(`Breakdown of successes:`);
-  console.log(`  Two-Wheelers: ${summary.twoWheeler} (Expected: 1)`);
-  console.log(`  Four-Wheelers: ${summary.fourWheeler} (Expected: 1)`);
-  console.log(`  Heavy-Wheelers: ${summary.heavyWheeler} (Expected: 1)`);
+  logger.info('\n--- SUMMARY ---');
+  logger.info(`Total Requests: ${vehicleTypes.length}`);
+  logger.info(`Successful Bookings: ${successCount} (Expected: 3, assuming 1 slot per category)`);
+  logger.info(`Failed Bookings: ${failCount} (Expected: 9)`);
+  logger.info(`Breakdown of successes:`);
+  logger.info(`  Two-Wheelers: ${summary.twoWheeler} (Expected: 1)`);
+  logger.info(`  Four-Wheelers: ${summary.fourWheeler} (Expected: 1)`);
+  logger.info(`  Heavy-Wheelers: ${summary.heavyWheeler} (Expected: 1)`);
   
   // Cleanup
-  console.log('\nCleaning up dummy users...');
+  logger.info('\nCleaning up dummy users...');
   await User.deleteMany({ _id: { $in: users.map(u => u._id) } });
   
   await mongoose.disconnect();
-  console.log('Done.');
+  logger.info('Done.');
 }
 
-runTest().catch(console.error);
+runTest().catch(logger.error);

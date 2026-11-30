@@ -19,6 +19,7 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import RevenueConfig from '../models/RevenueConfig.js';
+import { logger } from '../utils/logger.js';
 
 dotenv.config();
 
@@ -206,11 +207,11 @@ export async function seedRevenueConfig() {
         });
       }
       inserted++;
-      console.log(`  ✅ Seeded RevenueConfig: scope=${seed.scope} vendorType=${seed.vendorType || 'n/a'}`);
+      logger.info(`  ✅ Seeded RevenueConfig: scope=${seed.scope} vendorType=${seed.vendorType || 'n/a'}`);
     }
   }
   if (inserted === 0) {
-    console.log('  ℹ️  RevenueConfig already seeded — no changes.');
+    logger.info('  ℹ️  RevenueConfig already seeded — no changes.');
   }
   return inserted;
 }
@@ -222,11 +223,11 @@ if (isMain) {
   (async () => {
     try {
       await mongoose.connect(process.env.MONGODB_URI);
-      console.log('🌱 Seeding RevenueConfig...');
+      logger.info('🌱 Seeding RevenueConfig...');
       const count = await seedRevenueConfig();
-      console.log(`🌱 Done. ${count} document(s) inserted.`);
+      logger.info(`🌱 Done. ${count} document(s) inserted.`);
     } catch (err) {
-      console.error('❌ Seed error:', err);
+      logger.error('❌ Seed error:', err);
     } finally {
       await mongoose.connection.close();
     }

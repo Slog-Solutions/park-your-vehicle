@@ -25,7 +25,7 @@
 
 //     return res.json({ message: "Token saved" });
 //   } catch (err) {
-//     console.error("Error saving token:", err);
+//     logger.error("Error saving token:", err);
 //     return res.status(500).json({ message: "Server error" });
 //   }
 // };
@@ -44,13 +44,14 @@
 
 //     return res.json({ message: "Token removed" });
 //   } catch (err) {
-//     console.error("Error removing token:", err);
+//     logger.error("Error removing token:", err);
 //     return res.status(500).json({ message: "Server error" });
 //   }
 // };
 
 // controllers/userTokenController.js
 import UserToken from "../models/UserToken.js";
+import { logger } from '../utils/logger.js';
 
 /**
  * Save / upsert an FCM token.
@@ -108,7 +109,7 @@ export const saveToken = async (req, res) => {
       return res.json({ message: "Token saved (multiple policy)" });
     }
   } catch (err) {
-    console.error("Error saving token:", err);
+    logger.error("Error saving token:", err);
 
     // handle duplicate key error (just in case)
     if (err.code === 11000 && err.keyPattern && err.keyPattern.token) {
@@ -120,7 +121,7 @@ export const saveToken = async (req, res) => {
         );
         return res.json({ message: "Token upserted after duplicate key" });
       } catch (e) {
-        console.error("Upsert retry failed:", e);
+        logger.error("Upsert retry failed:", e);
       }
     }
 
@@ -154,7 +155,7 @@ export const deleteToken = async (req, res) => {
       return res.json({ message: "All tokens removed for user" });
     }
   } catch (err) {
-    console.error("Error removing token:", err);
+    logger.error("Error removing token:", err);
     return res.status(500).json({ message: "Server error" });
   }
 };

@@ -22,6 +22,7 @@
 
 import express from 'express';
 import { protect, optionalAuth, adminOnly } from '../middlewares/auth.js';
+import { cacheMiddleware } from '../middlewares/cache.js';
 import {
   mobileDetectOperator,
   getMobilePlans,
@@ -44,8 +45,8 @@ const router = express.Router();
 // Body: { mobile }
 router.post('/mobile/detect-operator', optionalAuth, mobileDetectOperator);
 
-// Query: ?opid=1617&circle_code=4
-router.get('/mobile/plans', optionalAuth, getMobilePlans);
+// Query: ?opid=1617&circle_code=4 (cached 1 hour)
+router.get('/mobile/plans', optionalAuth, cacheMiddleware(3600, { prefix: 'recharge:mobile:plans' }), getMobilePlans);
 
 // Body: { mobile, opid, circle_code, amount, plan_type?, plan_desc?, plan_validity? }
 router.post('/mobile/initiate', optionalAuth, mobileInitiatePayment);
@@ -54,10 +55,11 @@ router.post('/mobile/initiate', optionalAuth, mobileInitiatePayment);
 router.post('/mobile/verify-and-pay', optionalAuth, mobileVerifyAndPay);
 
 // ── DTH (optional auth — no login required) ───────────────────────────────────
-router.get('/dth/operators', optionalAuth, getDthOperators);
+// Cached 1 hour
+router.get('/dth/operators', optionalAuth, cacheMiddleware(3600, { prefix: 'recharge:dth:operators' }), getDthOperators);
 
-// Params: :opid
-router.get('/dth/plans/:opid', optionalAuth, getDthPlans);
+// Params: :opid (cached 1 hour)
+router.get('/dth/plans/:opid', optionalAuth, cacheMiddleware(3600, { prefix: 'recharge:dth:plans' }), getDthPlans);
 
 // Body: { subscriber_id, opid, amount, plan_type?, plan_desc?, plan_validity? }
 router.post('/dth/initiate', optionalAuth, dthInitiatePayment);
@@ -77,4 +79,3 @@ router.post('/admin/sync-mobile-plans', protect, adminOnly, adminSyncMobilePlans
 router.post('/admin/sync-dth-plans', protect, adminOnly, adminSyncDthPlans);
 
 export default router;
-

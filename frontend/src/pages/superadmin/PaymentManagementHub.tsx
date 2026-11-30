@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from "react";
 import api from "../../utils/api";
+import PageHeader from "../../components/superadmin/common/PageHeader";
+import {
+  MdAccountTree,
+  MdBolt,
+  MdBarChart,
+  MdPayments,
+  MdSync,
+  MdAttachMoney,
+  MdTrendingUp,
+} from "react-icons/md";
 
 type RuleItem = {
   type: "percentage" | "fixed" | "hybrid";
@@ -82,10 +92,11 @@ type ParkingTarget = {
 
 interface PaymentManagementHubProps {
   onNavigateToTab?: (tab: string) => void;
+  initialTab?: "rules" | "preview" | "analytics" | "seller_settlements" | "policies";
 }
 
-export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagementHubProps = {}) {
-  const [activeTab, setActiveTab] = useState<"rules" | "preview" | "analytics" | "seller_settlements" | "policies">("rules");
+export default function PaymentManagementHub({ onNavigateToTab, initialTab = "rules" }: PaymentManagementHubProps = {}) {
+  const [activeTab, setActiveTab] = useState<"rules" | "preview" | "analytics" | "seller_settlements" | "policies">(initialTab);
   const [configs, setConfigs] = useState<RevenueConfigDoc[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -398,7 +409,7 @@ export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagem
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16">
+    <div className="space-y-6">
       {/* Toast Alert */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white shadow-xl">
@@ -407,116 +418,86 @@ export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagem
         </div>
       )}
 
-      {/* Top Banner (UI Red Theme) */}
-      <div className="border-b border-red-100 bg-white shadow-sm">
-        <div className="mx-auto max-w-7xl px-6 py-8">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <div className="flex items-center gap-3">
-                <span className="inline-flex items-center rounded-full bg-red-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-red-600 border border-red-200">
-                  Payment Operations • Red UI
-                </span>
-                <span className="text-xs font-medium text-slate-500">4-Tier Hierarchy & Settlement Control</span>
-              </div>
-              <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900">
-                Payment Management Hub
-              </h1>
-              <p className="mt-1 text-sm text-slate-600">
-                Centralized Revenue Engine, 4-Tier Commission Rules, Financial Operations Console, and Seller Settlements.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                onClick={() => {
-                  loadConfigs();
-                  loadAnalytics();
-                  showToast("Data refreshed!");
-                }}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-red-50 hover:text-red-600 transition-colors"
-              >
-                Refresh Data
-              </button>
-              <button
-                onClick={() => handleOpenModal()}
-                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-red-600/20 hover:bg-red-700 transition-colors"
-              >
-                + Add Override Rule
-              </button>
-            </div>
-          </div>
+      {/* Enterprise Page Header matching Payment Operations Console */}
+      <PageHeader
+        title="Payment Management Hub"
+        subtitle="Centralized Revenue Engine, 4-Tier Commission Rules, Financial Operations Console, and Seller Settlements"
+        icon={<MdAccountTree className="text-2xl" />}
+        badge="4-TIER HIERARCHY & SETTLEMENT CONTROL"
+        badgeColor="bg-red-100 dark:bg-rose-500/15 text-red-800 dark:text-rose-300 border-red-300 dark:border-rose-500/30"
+      />
 
-          {/* Navigation Tabs (Red UI Theme) */}
-          <div className="mt-8 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-            {[
-              { id: "rules", label: "🏢 4-Tier Hierarchy & Rules", desc: "Manage scopes & override fees" },
-              { id: "preview", label: "⚡ Rule Preview Calculator", desc: "Live instant test bench" },
-              { id: "analytics", label: "📊 Financial Operations & Analytics", desc: "All 14 analytics KPIs & 10 charts" },
-              { id: "seller_settlements", label: "💰 Seller Settlement Section", desc: "Payout queue & ledger history" },
-              { id: "policies", label: "🔄 Settlement & Refund Policies", desc: "Hold period & refund rules" },
-            ].map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id as any)}
-                  className={`flex flex-col rounded-xl px-4 py-2.5 text-left transition-all ${
-                    active
-                      ? "bg-red-600 text-white shadow-md shadow-red-600/20 font-bold"
-                      : "bg-slate-100 text-slate-700 hover:bg-red-50 hover:text-red-600"
-                  }`}
-                >
-                  <span className="text-sm font-semibold">{tab.label}</span>
-                  <span className={`text-xs ${active ? "text-red-100" : "text-slate-500"}`}>{tab.desc}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      {/* Navigation Sub-Tabs (Red UI Theme) */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: "rules", label: "4-Tier Hierarchy & Rules", icon: <MdAccountTree className="text-base shrink-0" /> },
+          { id: "preview", label: "Rule Preview Calculator", desc: "Live instant test bench", icon: <MdBolt className="text-base shrink-0" /> },
+          { id: "analytics", label: "Financial Operations & Analytics", desc: "All 14 analytics KPIs & 10 charts", icon: <MdBarChart className="text-base shrink-0" /> },
+          { id: "seller_settlements", label: "Seller Settlement Section", desc: "Payout queue & ledger history", icon: <MdPayments className="text-base shrink-0" /> },
+          { id: "policies", label: "Settlement & Refund Policies", desc: "Hold period & refund rules", icon: <MdSync className="text-base shrink-0" /> },
+        ].map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id as any)}
+              className={`flex flex-col justify-center rounded-xl px-4 py-2 text-left transition-all cursor-pointer ${
+                active
+                  ? "bg-red-600 text-white shadow-md shadow-red-600/20 font-bold ring-1 ring-red-500"
+                  : "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-red-50 dark:hover:bg-slate-700/80 hover:text-red-600"
+              }`}
+            >
+              <span className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold">
+                <span className={`text-base ${active ? "text-white" : "text-slate-500 dark:text-slate-400"}`}>
+                  {tab.icon}
+                </span>
+                <span>{tab.label}</span>
+              </span>
+              {tab.desc && (
+                <span className={`text-[11px] ${active ? "text-red-100" : "text-slate-400"}`}>{tab.desc}</span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* Main Content Area */}
-      <div className="mx-auto max-w-7xl px-6 py-8">
+      <div className="space-y-6">
         {/* =========================================================
             TAB 1: 4-TIER HIERARCHY & RULES
         ========================================================= */}
         {activeTab === "rules" && (
           <div className="space-y-6">
             {/* Top Stat Cards */}
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
-                <span className="text-xs font-semibold uppercase text-red-600">Global Default</span>
-                <p className="mt-2 text-2xl font-black text-slate-900">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-2xl border border-gray-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
+                <span className="text-xs font-semibold uppercase text-red-600 dark:text-rose-400">Global Default</span>
+                <p className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
                   {configs.find((c) => c.scope === "global")?.commissionRule?.value || 10}%
                 </p>
-                <p className="mt-1 text-xs text-slate-500">Base commission across all bookings</p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Base commission across all bookings</p>
               </div>
-              <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
-                <span className="text-xs font-semibold uppercase text-red-600">Settlement Hold</span>
-                <p className="mt-2 text-2xl font-black text-slate-900">
-                  {/* `?? 0` not `|| 48` — 0 (settle immediately, the actual
-                      default now) is a real, meaningful value that `||`
-                      would wrongly treat as falsy and replace with a stale
-                      fallback. configs.find(...scope==='global') matches
-                      the Global Default card above — configs[0] isn't
-                      guaranteed to be the global-scope doc. */}
+              <div className="rounded-2xl border border-gray-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
+                <span className="text-xs font-semibold uppercase text-red-600 dark:text-rose-400">Settlement Hold</span>
+                <p className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
                   {configs.find((c) => c.scope === "global")?.withdrawalRule?.holdPeriodHours ?? 0}h
                 </p>
-                <p className="mt-1 text-xs text-slate-500">Security hold period before withdrawal</p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Security hold period before withdrawal</p>
               </div>
-              <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
-                <span className="text-xs font-semibold uppercase text-red-600">Active Rules</span>
-                <p className="mt-2 text-2xl font-black text-slate-900">{configs.length || 6}</p>
-                <p className="mt-1 text-xs text-slate-500">Configured override tiers</p>
+              <div className="rounded-2xl border border-gray-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
+                <span className="text-xs font-semibold uppercase text-red-600 dark:text-rose-400">Active Rules</span>
+                <p className="mt-1 text-2xl font-black text-slate-900 dark:text-white">{configs.slice(3).length}</p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Configured override tiers</p>
               </div>
-              <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
-                <span className="text-xs font-semibold uppercase text-red-600">Data Privacy</span>
-                <p className="mt-2 text-2xl font-black text-slate-900">100% Protected</p>
-                <p className="mt-1 text-xs text-slate-500">Customer fees hidden from sellers</p>
+              <div className="rounded-2xl border border-gray-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
+                <span className="text-xs font-semibold uppercase text-red-600 dark:text-rose-400">Data Privacy</span>
+                <p className="mt-1 text-2xl font-black text-slate-900 dark:text-white">100% Protected</p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Customer fees hidden from sellers</p>
               </div>
             </div>
 
             {/* Rules Table */}
-            <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <div className="rounded-2xl border border-gray-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
               <div className="border-b border-slate-100 px-6 py-4 flex items-center justify-between">
                 <div>
                   <h3 className="text-lg font-bold text-slate-900">Active Commission & Fee Hierarchy</h3>
@@ -548,14 +529,14 @@ export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagem
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
-                    {configs.length === 0 ? (
+                    {configs.slice(3).length === 0 ? (
                       <tr>
                         <td colSpan={9} className="px-6 py-8 text-center text-slate-500">
-                          No custom revenue rules found. The default 10% global commission applies.
+                          No custom revenue rules found.
                         </td>
                       </tr>
                     ) : (
-                      configs.map((c) => {
+                      configs.slice(3).map((c) => {
                         const isGlobal = c.scope === "global";
                         const tierBadge =
                           c.scope === "global"
@@ -843,8 +824,9 @@ export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagem
 
             {/* 1. OPERATIONS METRICS CARDS (10 Dedicated Cards) */}
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-red-600">
-                ⚡ Payment Operations & Gateway KPIs
+              <h3 className="flex items-center gap-1.5 text-sm font-bold uppercase tracking-wider text-red-600">
+                <MdBolt className="text-base" />
+                <span>Payment Operations & Gateway KPIs</span>
               </h3>
               <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -910,8 +892,9 @@ export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagem
 
             {/* 2. ADVANCED REVENUE ANALYTICS SECTION (14 Dedicated Metric Cards) */}
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-red-600">
-                💰 Advanced Revenue Analytics & Financial Engine
+              <h3 className="flex items-center gap-1.5 text-sm font-bold uppercase tracking-wider text-red-600">
+                <MdAttachMoney className="text-base" />
+                <span>Advanced Revenue Analytics & Financial Engine</span>
               </h3>
               <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
                 <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
@@ -998,8 +981,9 @@ export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagem
 
             {/* 3. 10 INTERACTIVE CHARTS & VISUALIZATIONS */}
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-red-600">
-                📈 10 Interactive Charts & Visualizations
+              <h3 className="flex items-center gap-1.5 text-sm font-bold uppercase tracking-wider text-red-600">
+                <MdTrendingUp className="text-base" />
+                <span>10 Interactive Charts & Visualizations</span>
               </h3>
 
               <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -1519,10 +1503,13 @@ export default function PaymentManagementHub({ onNavigateToTab }: PaymentManagem
                         : t.refundPercent >= 40
                         ? "bg-amber-100 text-amber-800"
                         : "bg-red-100 text-red-800";
+                      const timeLabel = (t.hoursBeforeStart === 168 || (t.hoursBeforeStart >= 168 && t.hoursBeforeStart % 24 === 0))
+                        ? `${t.hoursBeforeStart / 24} Days`
+                        : `${t.hoursBeforeStart} Hours`;
                       return (
                         <div key={i} className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100">
                           <span className="text-xs font-semibold text-slate-700">
-                            ≤ {t.hoursBeforeStart} Hours Before Start
+                            ≤ {timeLabel} Before Start
                           </span>
                           <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${badgeColor}`}>
                             {t.refundPercent}% Refund{retainLabel}

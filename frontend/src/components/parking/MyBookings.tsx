@@ -30,6 +30,7 @@ import BookingChatModal from "../../bookingchat/components/BookingChatModal";
 import { fetchBookingChatUnreadSummary } from "../../bookingchat/services/api";
 import { getBookingChatSocket, onBookingChatUnread } from "../../bookingchat/services/socket";
 import { useTranslation } from "react-i18next";
+import { openCashfreeCheckout } from "../../utils/cashfree";
 
 type Refund = {
   percent?: number;
@@ -101,6 +102,7 @@ const API_BASE = import.meta.env.VITE_BASE_URL ?? "";
 const RZP_KEY = import.meta.env.VITE_RAZORPAY_KEY;
 
 const PaymentPendingTimer: React.FC<{ booking: Booking; onExpire: () => void }> = ({ booking, onExpire }) => {
+  const { t } = useTranslation();
   const [timeLeft, setTimeLeft] = useState(() => {
     const expiresAt = new Date(booking.createdAt || Date.now()).getTime() + 180 * 1000; // 3 min payment window (backend PAYMENT_WINDOW_MS)
     return Math.max(0, expiresAt - Date.now());
@@ -127,7 +129,7 @@ const PaymentPendingTimer: React.FC<{ booking: Booking; onExpire: () => void }> 
     return (
       <div className="flex items-center gap-2.5 rounded-xl bg-red-50 border border-red-100 px-3.5 py-2.5 mt-2">
         <FaTimesCircle className="text-red-500 shrink-0 text-xs" />
-        <span className="text-[12px] font-bold text-red-700">Transaction failed — reservation expired</span>
+        <span className="text-[12px] font-bold text-red-700">{t('bookings.transactionExpired', 'Transaction failed — reservation expired')}</span>
       </div>
     );
   }
@@ -139,7 +141,7 @@ const PaymentPendingTimer: React.FC<{ booking: Booking; onExpire: () => void }> 
     <div className="flex items-center gap-2.5 rounded-xl bg-amber-50 border border-amber-100 px-3.5 py-2.5 mt-2">
       <MdTimer className="text-amber-500 shrink-0 text-xs" />
       <span className="text-[12px] font-bold text-amber-700">
-        Payment pending — expires in {m}:{sec.toString().padStart(2, '0')}
+        {t('bookings.paymentPendingTimer', 'Payment pending — expires in {{time}}', { time: `${m}:${sec.toString().padStart(2, '0')}` })}
       </span>
     </div>
   );
@@ -147,6 +149,7 @@ const PaymentPendingTimer: React.FC<{ booking: Booking; onExpire: () => void }> 
 
 // QR expiry countdown timer — synced with the real slot-hold deadline
 const QrExpiryTimer: React.FC<{ expiresAt: number; onExpire: () => void }> = ({ expiresAt, onExpire }) => {
+  const { t } = useTranslation();
   const [timeLeft, setTimeLeft] = useState(() => {
     return Math.max(0, expiresAt * 1000 - Date.now()); // expiresAt is in unix seconds, convert to ms
   });
@@ -175,7 +178,7 @@ const QrExpiryTimer: React.FC<{ expiresAt: number; onExpire: () => void }> = ({ 
     return (
       <div className="flex items-center gap-1.5 mb-4 rounded-xl bg-red-50 border border-red-100 px-3 py-2">
         <FaTimesCircle className="text-red-500 text-sm shrink-0" />
-        <span className="text-[11px] font-semibold text-red-700">QR code expired</span>
+        <span className="text-[11px] font-semibold text-red-700">{t('bookings.qrCodeExpired', 'QR code expired')}</span>
       </div>
     );
   }
@@ -184,7 +187,7 @@ const QrExpiryTimer: React.FC<{ expiresAt: number; onExpire: () => void }> = ({ 
     <div className="flex items-center gap-1.5 mb-4 rounded-xl bg-amber-50 border border-amber-100 px-3 py-2">
       <MdTimer className="text-amber-500 text-sm shrink-0" />
       <span className="text-[11px] font-semibold text-amber-700">
-        QR expires in {m}:{sec.toString().padStart(2, '0')}
+        {t('bookings.qrExpiresIn', 'QR expires in {{time}}', { time: `${m}:${sec.toString().padStart(2, '0')}` })}
       </span>
     </div>
   );
@@ -298,7 +301,12 @@ const MyBookings: React.FC = () => {
 
     // init socket.io and handlers
     try {
-      socketRef.current = io(SOCKET_URL, { autoConnect: true });
+      socketRef.current = io(SOCKET_URL, {
+        autoConnect: true,
+        auth: (cb) => cb({ token: localStorage.getItem('token') || '' }),
+        withCredentials: true,
+        transports: ['websocket', 'polling']
+      });
 
       socketRef.current.on("connect", () => {
         console.log("socket connected", socketRef.current.id);
@@ -733,6 +741,80 @@ const MyBookings: React.FC = () => {
     }
   };
 
+  // ── Cashfree SDK flow ──
+  const handlePayViaCashfree = async (bookingId: string, amountInRupees: number) => {
+    closePayMethodModal();
+    try {
+      const amountInPaise = Math.round(Number(amountInRupees) * 100);
+      const token = localStorage.getItem("token");
+
+      const { data: initData } = await axios.post(
+        `${API_BASE}/api/payment/cashfree-initiate`,
+        { bookingId, amount: amountInPaise, isPaise: true },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      if (!initData.success || !initData.paymentSessionId) {
+        throw new Error(initData.message || "Failed to initiate Cashfree payment");
+      }
+
+      await openCashfreeCheckout(initData.paymentSessionId);
+
+      // Verify payment with backend once modal finishes
+      try {
+        const { data: verifyResp } = await axios.post(
+          `${API_BASE}/api/payment/cashfree-verify`,
+          {
+            bookingId,
+            orderId: initData.orderId,
+            extend: false,
+          },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+
+        if (verifyResp?.success) {
+          alert("Payment successful via Cashfree!");
+          closePayMethodModal();
+          const updatedBooking = verifyResp?.booking;
+          setBookings((prev) =>
+            prev.map((b) =>
+              b._id === bookingId
+                ? updatedBooking
+                  ? {
+                      ...b,
+                      ...updatedBooking,
+                      parkingSpace:
+                        typeof updatedBooking.parkingSpace === "object" && updatedBooking.parkingSpace
+                          ? updatedBooking.parkingSpace
+                          : b.parkingSpace,
+                      user:
+                        typeof updatedBooking.user === "object" && updatedBooking.user
+                          ? updatedBooking.user
+                          : b.user,
+                      paymentStatus: "paid",
+                      status: updatedBooking.status || "accepted",
+                    }
+                  : { ...b, paymentStatus: "paid", status: "accepted" }
+                : b
+            )
+          );
+          fetchBookings();
+
+          const otpObj = verifyResp?.otp;
+          if (otpObj?.otp) {
+            setGeneratedOtps((prev) => ({ ...prev, [bookingId]: { otp: otpObj.otp, expiresAt: otpObj.expiresAt } }));
+          }
+        }
+      } catch (verifyErr) {
+        console.warn("Cashfree verification sync error (webhook will confirm):", verifyErr);
+        fetchBookings();
+      }
+    } catch (err: any) {
+      console.error("handlePayViaCashfree error:", err);
+      alert(err?.response?.data?.message || err.message || "Failed to start Cashfree payment");
+    }
+  };
+
   // ── Original handlePayNow now just opens the method chooser ──
   const handlePayNow = (booking: Booking) => {
     openPayMethodModal(booking);
@@ -752,7 +834,7 @@ const MyBookings: React.FC = () => {
 
       // Still block if cancellation is within 1 hour
       if (hrs <= 1) {
-        alert("Cancellation isn't allowed within 1 hour of the start time.");
+        alert(t('bookings.cancelNotAllowedWithin1h', "Cancellation isn't allowed within 1 hour of the start time."));
         return;
       }
 
@@ -1003,7 +1085,7 @@ const MyBookings: React.FC = () => {
       setRatingSubmitting(true);
       const token = localStorage.getItem("token");
       if (!ratingValue || ratingValue < 1 || ratingValue > 5) {
-        alert("Please select a rating between 1 and 5.");
+        alert(t('bookings.ratingSelectValid', 'Please select a rating between 1 and 5.'));
         setRatingSubmitting(false);
         return;
       }
@@ -1021,7 +1103,7 @@ const MyBookings: React.FC = () => {
       setBookings((prev) => prev.map((b) => (b._id === ratingBooking._id ? { ...b, buyerRatedSeller: true } : b)));
       setRatingModalOpen(false);
       setRatingBooking(null);
-      alert("Thanks! Your rating was submitted.");
+      alert(t('bookings.ratingSubmitted', 'Thanks! Your rating was submitted.'));
     } catch (err: any) {
       console.error("rating error", err);
       const status = err?.response?.status;
@@ -1099,9 +1181,9 @@ const MyBookings: React.FC = () => {
 
   const formatVehicleType = (vt?: string) => {
     if (!vt) return '—';
-    if (vt === 'twoWheeler') return 'Two Wheeler';
-    if (vt === 'fourWheeler') return 'Four Wheeler';
-    if (vt === 'heavyWheeler') return 'Heavy Wheeler';
+    if (vt === 'twoWheeler') return t('vehicles.twoWheeler', 'Two Wheeler');
+    if (vt === 'fourWheeler') return t('vehicles.fourWheeler', 'Four Wheeler');
+    if (vt === 'heavyWheeler') return t('vehicles.heavyWheeler', 'Heavy Wheeler');
     return vt.charAt(0).toUpperCase() + vt.slice(1);
   };
 
@@ -1109,7 +1191,7 @@ const MyBookings: React.FC = () => {
     { id: 'all', label: t('common.all', 'All') },
     { id: 'upcoming', label: t('common.upcoming', 'Upcoming') },
     { id: 'active', label: t('common.active', 'Active') },
-    { id: 'overdue', label: 'Overdue' },
+    { id: 'overdue', label: t('common.overdue', 'Overdue') },
     { id: 'completed', label: t('common.completed', 'Completed') },
     { id: 'cancelled', label: t('common.cancelled', 'Cancelled') },
   ];
@@ -1155,7 +1237,7 @@ const MyBookings: React.FC = () => {
       }
 
       if (!invoiceUrl) {
-        alert("Invoice not available for this booking yet");
+        alert(t('bookings.invoiceNotAvailable', 'Invoice not available for this booking yet'));
         return;
       }
 
@@ -1175,7 +1257,7 @@ const MyBookings: React.FC = () => {
       }
     } catch (err) {
       console.error("Download failed:", err);
-      alert("Failed to download invoice. Please try again later.");
+      alert(t('bookings.invoiceDownloadFailed', 'Failed to download invoice. Please try again later.'));
     }
   };
 
@@ -1204,7 +1286,7 @@ const MyBookings: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F0F2F8]">
+      <div className="min-h-screen bg-[#F0F2F8] dark:bg-slate-950 text-slate-900 dark:text-slate-100">
         {/* ── Pink hero banner — loading skeleton ── */}
         <div
           className="relative overflow-hidden"
@@ -1218,10 +1300,10 @@ const MyBookings: React.FC = () => {
           {/* soft left scrim so text is readable */}
           <div className="absolute inset-0 bg-gradient-to-r from-pink-500/60 via-pink-400/30 to-transparent" />
           <div className="relative px-5 pb-8 pt-12">
-            <h1 className="font-headline text-2xl font-bold tracking-wide text-white drop-shadow">My Bookings</h1>
-            <p className="mt-0.5 text-[12px] text-white/80 font-medium">Track &amp; manage your bookings</p>
+            <h1 className="font-headline text-2xl font-bold tracking-wide text-white drop-shadow">{t('bookings.title', 'My Bookings')}</h1>
+            <p className="mt-0.5 text-[12px] text-white/80 font-medium">{t('bookings.subtitle', 'Track & manage your bookings')}</p>
             <div className="mt-6 grid grid-cols-4 gap-2">
-              {['Upcoming', 'Active', 'Overdue', 'Done'].map((l) => (
+              {[t('common.upcoming', 'Upcoming'), t('common.active', 'Active'), t('common.overdue', 'Overdue'), t('common.completed', 'Done')].map((l) => (
                 <div key={l} className="rounded-2xl bg-white/80 border border-white/60 p-3 text-center animate-pulse backdrop-blur-sm">
                   <div className="h-6 w-6 rounded-full bg-pink-200 mx-auto mb-1" />
                   <div className="h-2 w-10 rounded bg-pink-100 mx-auto" />
@@ -1239,7 +1321,7 @@ const MyBookings: React.FC = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-[#F0F2F8] flex flex-col">
+      <div className="min-h-screen bg-[#F0F2F8] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
         <div
           className="relative overflow-hidden"
           style={{
@@ -1255,7 +1337,7 @@ const MyBookings: React.FC = () => {
               className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/30 backdrop-blur-sm border border-white/40 text-white mb-4 transition-all active:scale-95">
               <FaArrowLeft size={14} />
             </button>
-            <h1 className="font-headline text-2xl font-bold tracking-wide text-white drop-shadow">My Bookings</h1>
+            <h1 className="font-headline text-2xl font-bold tracking-wide text-white drop-shadow">{t('bookings.title', 'My Bookings')}</h1>
           </div>
         </div>
         <div className="flex flex-1 items-center justify-center p-8">
@@ -1264,7 +1346,7 @@ const MyBookings: React.FC = () => {
               <FaExclamationTriangle className="text-red-500 text-2xl" />
             </div>
             <div>
-              <p className="font-bold text-[#1C1C2E]">Failed to load</p>
+              <p className="font-bold text-[#1C1C2E]">{t('bookings.failedToLoad', 'Failed to load')}</p>
               <p className="text-sm text-[#9CA3AF] mt-1">{error}</p>
             </div>
           </div>
@@ -1275,7 +1357,7 @@ const MyBookings: React.FC = () => {
 
   // ---------------- render ----------------
   return (
-    <div className="min-h-screen bg-[#F0F2F8] md:pb-0 pb-24">
+    <div className="min-h-screen bg-[#F0F2F8] dark:bg-slate-950 text-slate-900 dark:text-slate-100 md:pb-0 pb-24">
 
       {/* ── Pink hero header with embedded stats ── */}
       <div
@@ -1290,7 +1372,7 @@ const MyBookings: React.FC = () => {
         {/* Left-side scrim for legibility */}
         <div className="absolute inset-0 bg-gradient-to-r from-pink-600/55 via-pink-400/25 to-transparent pointer-events-none" />
         {/* Bottom fade into page bg */}
-        <div className="absolute bottom-0 inset-x-0 h-8 bg-gradient-to-t from-[#F0F2F8] to-transparent pointer-events-none" />
+        <div className="absolute bottom-0 inset-x-0 h-8 bg-gradient-to-t from-[#F0F2F8] dark:from-slate-950 to-transparent pointer-events-none" />
 
         {/* "Drive Park Repeat" italic callout — top-right */}
         <div className="absolute top-5 right-5 text-right pointer-events-none select-none">
@@ -1317,16 +1399,16 @@ const MyBookings: React.FC = () => {
             {([
               { label: t('common.upcoming', 'Upcoming'), count: statCounts.upcoming,  icon: <FaClock  className="text-indigo-400" size={16} /> },
               { label: t('common.active', 'Active'),   count: statCounts.active,    icon: <FaCheckCircle className="text-emerald-500" size={16} /> },
-              { label: 'Overdue', count: statCounts.overdue,   icon: <FaExclamationTriangle className="text-rose-500" size={16} /> },
+              { label: t('common.overdue', 'Overdue'), count: statCounts.overdue,   icon: <FaExclamationTriangle className="text-rose-500" size={16} /> },
               { label: t('common.completed', 'Done'),    count: statCounts.completed, icon: <FaHistory className="text-sky-500" size={16} /> },
             ] as { label: string; count: number; icon: React.ReactNode }[]).map((s) => (
               <div
                 key={s.label}
-                className="flex flex-col items-center gap-1 rounded-2xl bg-white/85 backdrop-blur-md border border-white/60 py-3 px-2 shadow-sm"
+                className="flex flex-col items-center gap-1 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-white/60 dark:border-slate-800 py-3 px-2 shadow-sm"
               >
                 {s.icon}
-                <span className="text-xl font-bold leading-none text-[#1C1C2E]">{s.count}</span>
-                <span className="text-[9px] font-semibold text-[#6B7280]">{s.label}</span>
+                <span className="text-xl font-bold leading-none text-[#1C1C2E] dark:text-white">{s.count}</span>
+                <span className="text-[9px] font-semibold text-[#6B7280] dark:text-slate-400">{s.label}</span>
               </div>
             ))}
           </div>
@@ -1357,9 +1439,13 @@ const MyBookings: React.FC = () => {
               <FaParking className="text-[#4F46E5] text-3xl" />
             </div>
             <div>
-              <p className="text-lg font-black text-[#1C1C2E]">No bookings found</p>
+              <p className="text-lg font-black text-[#1C1C2E]">{t('bookings.noBookingsFound', 'No bookings found')}</p>
               <p className="text-sm text-[#9CA3AF] mt-1 leading-relaxed">
-                {activeTab === 'all' ? 'You have no bookings yet.' : `No ${activeTab} bookings here.`}
+                {activeTab === 'all'
+                  ? t('bookings.noBookingsYet', 'You have no bookings yet.')
+                  : t('bookings.noFilterBookings', 'No {{filter}} bookings here.', {
+                      filter: FILTERS.find((f) => f.id === activeTab)?.label || activeTab,
+                    })}
               </p>
             </div>
           </div>
@@ -1403,19 +1489,25 @@ const MyBookings: React.FC = () => {
             const minsLeft = Math.floor(msLeft / 60000);
             const hrsLeft = Math.floor(minsLeft / 60);
             const minRemainder = minsLeft % 60;
-            const timeLeftStr = hrsLeft > 0 ? `${hrsLeft}h ${minRemainder}m left` : minsLeft > 0 ? `${minsLeft}m left` : 'Ending now';
+            const timeLeftStr = hrsLeft > 0
+              ? t('bookings.timeLeftHours', '{{hrs}}h {{mins}}m left', { hrs: hrsLeft, mins: minRemainder })
+              : minsLeft > 0
+                ? t('bookings.timeLeftMins', '{{mins}}m left', { mins: minsLeft })
+                : t('bookings.endingNow', 'Ending now');
             const timeLeftColor = minsLeft <= 15 ? '#EF4444' : minsLeft <= 30 ? '#F59E0B' : '#10B981';
 
             const statusBadgeLabel = (() => {
               switch (booking.status) {
-                case 'pending': return 'Pending';
-                case 'accepted': return 'Accepted';
-                case 'confirmed': return 'Confirmed';
-                case 'active': return 'Active';
-                case 'overdue': return 'Overdue';
-                case 'completed': return 'Completed';
-                case 'cancelled': return 'Cancelled';
-                default: return booking.status ?? 'Unknown';
+                case 'pending': return t('common.pending', 'Pending');
+                case 'accepted': return t('bookings.statusAccepted', 'Accepted');
+                case 'confirmed': return t('bookings.statusConfirmed', 'Confirmed');
+                case 'active': return t('common.active', 'Active');
+                case 'overdue': return t('common.overdue', 'Overdue');
+                case 'completed': return t('common.completed', 'Completed');
+                case 'cancelled': return t('common.cancelled', 'Cancelled');
+                case 'cancellation_pending': return t('bookings.statusCancellationPending', 'Cancellation Pending');
+                case 'rejected': return t('bookings.statusRejected', 'Rejected');
+                default: return booking.status ?? t('bookings.statusUnknown', 'Unknown');
               }
             })();
 
@@ -1436,7 +1528,7 @@ const MyBookings: React.FC = () => {
                           <FaParking className="text-white text-xs" />
                         </div>
                         <h3 className="font-bold text-white text-[14px] leading-tight truncate">
-                          {booking.parkingSpace?.title || 'Parking Space'}
+                          {booking.parkingSpace?.title || t('bookings.parkingSpace', 'Parking Space')}
                         </h3>
                       </div>
                       <div className="ml-9 flex items-center gap-1 mt-0.5">
@@ -1462,7 +1554,7 @@ const MyBookings: React.FC = () => {
                 <div className="px-4 pt-3 pb-2.5">
                   <div className="flex items-center">
                     <div className="flex-1">
-                      <p className="text-[9px] font-extrabold uppercase tracking-widest mb-1" style={{ color: `${accent}99` }}>Check-in</p>
+                      <p className="text-[9px] font-extrabold uppercase tracking-widest mb-1" style={{ color: `${accent}99` }}>{t('bookings.checkIn', 'Check-in')}</p>
                       {booking.startTime ? (
                         <>
                           <p className="text-[14px] font-bold text-[#1C1C2E] leading-none">
@@ -1484,7 +1576,7 @@ const MyBookings: React.FC = () => {
                     </div>
 
                     <div className="flex-1 text-right">
-                      <p className="text-[9px] font-extrabold uppercase tracking-widest mb-1 text-[#059669]/60">Check-out</p>
+                      <p className="text-[9px] font-extrabold uppercase tracking-widest mb-1 text-[#059669]/60">{t('bookings.checkOut', 'Check-out')}</p>
                       {booking.endTime ? (
                         <>
                           <p className="text-[14px] font-bold text-[#1C1C2E] leading-none">
@@ -1513,7 +1605,7 @@ const MyBookings: React.FC = () => {
                   >
                     <div className="flex items-center gap-1.5">
                       <span className="text-[10px] font-black text-[#4F46E5] uppercase tracking-wider">
-                        PRICE BREAKDOWN
+                        {t('bookings.priceBreakdown', 'PRICE BREAKDOWN')}
                       </span>
                       <span className="rounded-full bg-[#EEF2FF] px-1.5 py-0.5 text-[9px] font-extrabold text-[#4F46E5]">
                         ₹{(booking.totalPrice || 0).toFixed(2)}
@@ -1530,30 +1622,30 @@ const MyBookings: React.FC = () => {
                   {showPriceBreakdown[booking._id] && (
                     <div className="mt-1.5 rounded-xl bg-[#F8FAFC] border border-[#F1F5F9] px-3 py-2 space-y-2 animate-fadeIn">
                       <div className="flex justify-between text-[11px] text-[#6B7280]">
-                        <span>Parking price</span>
+                        <span>{t('bookings.parkingPrice', 'Parking price')}</span>
                         <span className="font-semibold text-[#1C1C2E]">
                           ₹{(booking.baseAmount ?? booking.totalPrice ?? 0).toFixed(2)}
                         </span>
                       </div>
                       <div className="flex justify-between text-[11px] text-[#6B7280]">
-                        <span>Convenience fee</span>
+                        <span>{t('bookings.convenienceFee', 'Convenience fee')}</span>
                         <span className="font-bold text-green-600">
-                          {booking.convenienceFee > 0 ? `₹${booking.convenienceFee.toFixed(2)}` : "FREE"}
+                          {booking.convenienceFee > 0 ? `₹${booking.convenienceFee.toFixed(2)}` : t('bookings.free', 'FREE')}
                         </span>
                       </div>
                       <div className="flex justify-between text-[11px] text-[#6B7280]">
-                        <span>Handling fee</span>
+                        <span>{t('bookings.handlingFee', 'Handling fee')}</span>
                         <span className="font-bold text-green-600">
-                          {booking.handlingFee > 0 ? `₹${booking.handlingFee.toFixed(2)}` : "FREE"}
+                          {booking.handlingFee > 0 ? `₹${booking.handlingFee.toFixed(2)}` : t('bookings.free', 'FREE')}
                         </span>
                       </div>
                       <div className="flex justify-between text-[11px] text-[#6B7280]">
-                        <span>GST</span>
+                        <span>{t('bookings.gst', 'GST')}</span>
                         <span className="font-semibold text-[#1C1C2E]">₹{(booking.gstAmount ?? 0).toFixed(2)}</span>
                       </div>
                       <div className="border-t border-dashed border-[#E5E7EB]" />
                       <div className="flex justify-between items-center">
-                        <span className="text-[12px] font-extrabold text-[#1C1C2E]">Total Amount</span>
+                        <span className="text-[12px] font-extrabold text-[#1C1C2E]">{t('bookings.totalAmount', 'Total Amount')}</span>
                         <span className="text-[14px] font-black text-[#4F46E5]">
                           ₹{(booking.totalPrice || 0).toFixed(2)}
                         </span>
@@ -1576,7 +1668,7 @@ const MyBookings: React.FC = () => {
                   >
                     <div className="flex items-center gap-1.5">
                       <span className="text-[10px] font-black text-[#64748B] dark:text-slate-300 uppercase tracking-wider">
-                        BOOKING DETAILS
+                        {t('bookings.bookingDetails', 'BOOKING DETAILS')}
                       </span>
                     </div>
                     <span
@@ -1591,19 +1683,19 @@ const MyBookings: React.FC = () => {
                     <div className="mt-2 rounded-2xl bg-slate-50/50 border border-slate-200 px-4 py-3.5 space-y-2.5 animate-fadeIn dark:bg-slate-800/30 dark:border-slate-700">
                       <div className="grid grid-cols-2 gap-y-2.5 gap-x-4 text-[12px] text-left">
                         <div>
-                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Customer Name</p>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">{t('bookings.customerName', 'Customer Name')}</p>
                           <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.customerName || (booking as any).user?.name || '—'}</p>
                         </div>
                         <div>
-                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Contact Number</p>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">{t('bookings.contactNumber', 'Contact Number')}</p>
                           <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.contactNumber || '—'}</p>
                         </div>
                         <div>
-                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Vehicle Number</p>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">{t('bookings.vehicleNumber', 'Vehicle Number')}</p>
                           <p className="font-extrabold text-slate-800 dark:text-slate-200 uppercase">{booking.vehicleNumber || '—'}</p>
                         </div>
                         <div>
-                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Vehicle Model / Type</p>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">{t('bookings.vehicleModelType', 'Vehicle Model / Type')}</p>
                           <p className="font-extrabold text-slate-800 dark:text-slate-200 capitalize">
                             {booking.vehicleModel ? `${booking.vehicleModel} · ` : ''}
                             {booking.vehicleType ? formatVehicleType(booking.vehicleType) : '—'}
@@ -1611,21 +1703,21 @@ const MyBookings: React.FC = () => {
                         </div>
                         {booking.chassisNumber && (
                           <div>
-                            <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Chassis Number</p>
+                            <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">{t('bookings.chassisNumber', 'Chassis Number')}</p>
                             <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.chassisNumber}</p>
                           </div>
                         )}
                         <div>
-                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Booking Mode</p>
-                          <p className="font-extrabold text-slate-800 dark:text-slate-200 capitalize">{booking.bookingType || 'Buyer'}</p>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">{t('bookings.bookingMode', 'Booking Mode')}</p>
+                          <p className="font-extrabold text-slate-800 dark:text-slate-200 capitalize">{booking.bookingType || t('common.roleBuyer', 'Buyer')}</p>
                         </div>
                         <div>
-                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Payment Mode</p>
+                          <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">{t('bookings.paymentMode', 'Payment Mode')}</p>
                           <p className="font-extrabold text-slate-800 dark:text-slate-200 capitalize">{booking.paymentMethod || 'Razorpay'}</p>
                         </div>
                         {booking.invoiceNumber && (
                           <div>
-                            <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Invoice Number</p>
+                            <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">{t('bookings.invoiceNumber', 'Invoice Number')}</p>
                             <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.invoiceNumber}</p>
                           </div>
                         )}
@@ -1646,7 +1738,9 @@ const MyBookings: React.FC = () => {
                   {(isOverdue || (hasEnded && !['completed', 'cancelled'].includes(booking.status || ''))) && overdueHours > 0 && (
                     <div className="flex items-center gap-2.5 rounded-xl bg-red-50 border border-red-100 px-3.5 py-2.5">
                       <FaExclamationTriangle className="text-red-400 shrink-0 text-xs" />
-                      <span className="text-[12px] font-bold text-red-600">Overdue by {overdueHours}h — fine accruing</span>
+                      <span className="text-[12px] font-bold text-red-600">
+                        {t('bookings.overdueFineAccruing', 'Overdue by {{hours}}h — fine accruing', { hours: overdueHours })}
+                      </span>
                     </div>
                   )}
                   {showPayNow && (
@@ -1658,7 +1752,7 @@ const MyBookings: React.FC = () => {
                   {expiredBookings[booking._id] && booking.paymentStatus === 'pending' && (
                     <div className="flex items-center gap-2.5 rounded-xl bg-red-50 border border-red-100 px-3.5 py-2.5 mt-2">
                       <FaTimesCircle className="text-red-500 shrink-0 text-xs" />
-                      <span className="text-[12px] font-bold text-red-700">Transaction failed — reservation expired</span>
+                      <span className="text-[12px] font-bold text-red-700">{t('bookings.transactionExpired', 'Transaction failed — reservation expired')}</span>
                     </div>
                   )}
                   {hasRefund && (
@@ -1666,8 +1760,8 @@ const MyBookings: React.FC = () => {
                       <FaMoneyBillWave className="text-rose-400 shrink-0 text-xs" />
                       <span className="text-[11px] font-semibold text-rose-600">
                         {booking.refund?.status === 'processed'
-                          ? `Refunded ₹${(booking.refund.amount ?? 0).toFixed(2)}`
-                          : `Refund initiated ₹${(booking.refund?.amount ?? 0).toFixed(2)} — 2-3 working days`}
+                          ? t('bookings.refundProcessed', 'Refunded ₹{{amount}}', { amount: (booking.refund.amount ?? 0).toFixed(2) })
+                          : t('bookings.refundInitiatedDays', 'Refund initiated ₹{{amount}} — 2-3 working days', { amount: (booking.refund?.amount ?? 0).toFixed(2) })}
                         {booking.refund?.processedAt && ` · ${new Date(booking.refund.processedAt).toLocaleDateString()}`}
                       </span>
                     </div>
@@ -1680,19 +1774,19 @@ const MyBookings: React.FC = () => {
                     style={{ background: 'linear-gradient(135deg, #EEEEFF 0%, #F3EEFF 100%)' }}>
                     <div className="flex items-center justify-between px-4 py-3">
                       <div>
-                        <p className="text-[8px] font-extrabold uppercase tracking-widest text-[#6366F1]/50">Checkout OTP</p>
+                        <p className="text-[8px] font-extrabold uppercase tracking-widest text-[#6366F1]/50">{t('bookings.checkoutOtp', 'Checkout OTP')}</p>
                         <p className="mt-1.5 text-[24px] font-black tracking-[8px] text-[#4F46E5]">{generated.otp}</p>
                         {generated.expiresAt && (
                           <div className="flex items-center gap-1 mt-0.5">
                             <MdTimer className="text-[#9CA3AF] text-xs shrink-0" />
                             <p className="text-[9px] text-[#9CA3AF] font-medium">
-                              Expires {new Date(generated.expiresAt).toLocaleTimeString()}
+                              {t('bookings.expiresAt', 'Expires {{time}}', { time: new Date(generated.expiresAt).toLocaleTimeString() })}
                             </p>
                           </div>
                         )}
                       </div>
                       <button type="button"
-                        onClick={() => { navigator.clipboard?.writeText(generated.otp); alert('OTP copied'); }}
+                        onClick={() => { navigator.clipboard?.writeText(generated.otp); alert(t('bookings.otpCopied', 'OTP copied')); }}
                         className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#4F46E5] text-white shadow-lg shadow-indigo-200 active:scale-95 transition-transform">
                         <FaClipboard className="text-xs" />
                       </button>
@@ -1708,7 +1802,7 @@ const MyBookings: React.FC = () => {
                     <button type="button" onClick={() => handlePayNow(booking)}
                       className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white shadow-sm active:scale-[0.98] transition-transform"
                       style={{ background: 'linear-gradient(135deg, #4F46E5, #7C3AED)' }}>
-                      <MdPayment className="text-sm" /> Pay Now — ₹{(booking.totalPrice || 0).toFixed(2)}
+                      <MdPayment className="text-sm" /> {t('bookings.payNow', 'Pay Now — ₹{{amount}}', { amount: (booking.totalPrice || 0).toFixed(2) })}
                     </button>
                   )}
 
@@ -1718,26 +1812,26 @@ const MyBookings: React.FC = () => {
                         <button type="button" onClick={() => handleGenerateOtpForCompletion(booking)}
                           className="flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                           style={{ background: 'linear-gradient(135deg, #059669, #10B981)' }}>
-                          Check Out
+                          {t('bookings.checkOutBtn', 'Check Out')}
                         </button>
                         <button type="button" onClick={() => handleTrackNow(booking)}
                           className="flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                           style={{ background: 'linear-gradient(135deg, #4F46E5, #6366F1)' }}>
-                          <MdDirectionsCar size={12} /> Track
+                          <MdDirectionsCar size={12} /> {t('bookings.track', 'Track')}
                         </button>
                       </div>
 
                       <button type="button" onClick={() => handleExtendAndPay(booking)}
                         className="flex w-full items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                         style={{ background: 'linear-gradient(135deg, #7C3AED, #A855F7)' }}>
-                        Extend 1 Hour — ₹{extensionAmount}
+                        {t('bookings.extendOneHour', 'Extend 1 Hour — ₹{{amount}}', { amount: extensionAmount })}
                       </button>
                     </div>
                   )}
 
                   {isBookingActive && !isNaN(endTs) && now >= endTs && (
                     <button disabled className="flex w-full items-center justify-center rounded-lg bg-gray-100 py-2 text-[11px] font-bold text-[#9CA3AF] border border-gray-200">
-                      Check-out Time Over
+                      {t('bookings.checkOutTimeOver', 'Check-out Time Over')}
                     </button>
                   )}
 
@@ -1756,7 +1850,7 @@ const MyBookings: React.FC = () => {
                         >
                           <div className="flex items-center gap-1.5">
                             <span className="text-[10px] font-black text-red-500 uppercase tracking-wider">
-                              Fine Breakdown
+                              {t('bookings.fineBreakdown', 'Fine Breakdown')}
                             </span>
                             <span className="rounded-full bg-[#FEE2E2] px-1.5 py-0.2 text-[9px] font-extrabold text-red-600">
                               ₹{fine.totalFine.toFixed(2)}
@@ -1774,29 +1868,29 @@ const MyBookings: React.FC = () => {
                           <div className="mt-1.5 rounded-xl bg-[#FFF5F5] border border-[#FEE2E2] px-3 py-2 space-y-2">
                             <div className="flex justify-between text-[11px] text-gray-400">
                               <div>
-                                <p>Booking price</p>
-                                <p className="text-[10px]">Already paid</p>
+                                <p>{t('bookings.fineBookingPrice', 'Booking price')}</p>
+                                <p className="text-[10px]">{t('bookings.alreadyPaid', 'Already paid')}</p>
                               </div>
-                              <span className="text-green-600 font-bold">PAID</span>
+                              <span className="text-green-600 font-bold">{t('bookings.paid', 'PAID')}</span>
                             </div>
                             <div className="border-t border-dashed border-gray-300" />
                             <div className="flex justify-between text-[11px]">
                               <div>
-                                <p className="text-red-500 font-semibold">Overdue charge</p>
+                                <p className="text-red-500 font-semibold">{t('bookings.overdueCharge', 'Overdue charge')}</p>
                                 <p className="text-[10px] text-gray-500">{fine.hours}h × ₹{fine.perHour}/hr</p>
                               </div>
                               <span className="text-red-600 font-bold">₹{fine.overdueCharge.toFixed(2)}</span>
                             </div>
                             <div className="flex justify-between text-[11px]">
                               <div>
-                                <p className="text-red-500 font-semibold">Late penalty</p>
-                                <p className="text-[10px] text-gray-500">Fixed penalty for exceeding slot</p>
+                                <p className="text-red-500 font-semibold">{t('bookings.latePenalty', 'Late penalty')}</p>
+                                <p className="text-[10px] text-gray-500">{t('bookings.fixedPenaltySlot', 'Fixed penalty for exceeding slot')}</p>
                               </div>
                               <span className="text-red-600 font-bold">₹{fine.baseFine.toFixed(2)}</span>
                             </div>
                             <div className="border-t border-gray-300" />
                             <div className="flex justify-between items-center">
-                              <span className="text-[12px] font-bold text-black">Total Fine</span>
+                              <span className="text-[12px] font-bold text-black">{t('bookings.totalFine', 'Total Fine')}</span>
                               <span className="text-[14px] font-black text-red-600">₹{fine.totalFine.toFixed(2)}</span>
                             </div>
                           </div>
@@ -1810,7 +1904,7 @@ const MyBookings: React.FC = () => {
                           className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white shadow-sm active:scale-[0.98] transition-transform"
                           style={{ background: "linear-gradient(135deg, #187fbb, #187fbb)" }}
                         >
-                          Pay Fine ₹{(booking.totalPrice || 0).toFixed(2)}
+                          {t('bookings.payFine', 'Pay Fine ₹{{amount}}', { amount: (booking.totalPrice || 0).toFixed(2) })}
                         </button>
                       </div>
                     </>
@@ -1822,8 +1916,8 @@ const MyBookings: React.FC = () => {
                       className={`flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-100 bg-red-50 py-2 text-[11px] font-bold text-red-600 transition-all ${cancellingId === booking._id ? 'opacity-60 cursor-not-allowed' : 'hover:bg-red-100 active:scale-[0.98]'}`}>
                       <FaTimesCircle className="text-xs" />
                       {cancellingId === booking._id
-                        ? 'Cancelling…'
-                        : `Cancel — Get ₹${refundAmount.toFixed(2)} (${refundPercent}% − ₹${REFUND_FEE} fee)`}
+                        ? t('bookings.cancelling', 'Cancelling…')
+                        : t('bookings.cancelGetRefund', 'Cancel — Get ₹{{refund}} ({{percent}}% − ₹{{fee}} fee)', { refund: refundAmount.toFixed(2), percent: refundPercent, fee: REFUND_FEE })}
                     </button>
                   )}
 
@@ -1832,13 +1926,13 @@ const MyBookings: React.FC = () => {
                       disabled={cancellingId === booking._id}
                       className={`flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 bg-red-50 py-3 text-[13px] font-bold text-red-600 transition-all ${cancellingId === booking._id ? 'opacity-60 cursor-not-allowed' : 'hover:bg-red-100 active:scale-[0.98]'}`}>
                       <FaTimesCircle className="text-xs" />
-                      {cancellingId === booking._id ? 'Cancelling…' : 'Cancel Booking'}
+                      {cancellingId === booking._id ? t('bookings.cancelling', 'Cancelling…') : t('bookings.cancelBooking', 'Cancel Booking')}
                     </button>
                   )}
 
                   {['pending', 'accepted', 'confirmed'].includes(booking.status ?? '') && booking.paymentStatus === 'paid' && !canCancel(booking) && Number(booking.totalPrice ?? 0) > 0 && (
                     <p className="text-center text-[10px] font-semibold text-red-400 py-0.5">
-                      Cancellation not available within 1h of start
+                      {t('bookings.cancellationNotAvailableWithin1h', 'Cancellation not available within 1h of start')}
                     </p>
                   )}
 
@@ -1846,7 +1940,7 @@ const MyBookings: React.FC = () => {
                     <button type="button" onClick={() => handleTrackNow(booking)}
                       className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-transform"
                       style={{ background: 'linear-gradient(135deg, #059669, #10B981)' }}>
-                      <MdDirectionsCar size={12} /> Track Now
+                      <MdDirectionsCar size={12} /> {t('bookings.trackNow', 'Track Now')}
                     </button>
                   )}
 
@@ -1857,7 +1951,7 @@ const MyBookings: React.FC = () => {
                       className="relative flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white active:scale-[0.98] transition-all shadow-sm"
                       style={{ background: 'linear-gradient(135deg, #0284C7, #0EA5E9)' }}
                     >
-                      <FaComments size={12} /> Talk to Seller
+                      <FaComments size={12} /> {t('bookings.talkToSeller', 'Talk to Seller')}
                       {!!chatUnreadByBooking[booking._id] && (
                         <span
                           className="absolute -top-1.5 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-extrabold leading-none text-white ring-2 ring-white"
@@ -1873,13 +1967,13 @@ const MyBookings: React.FC = () => {
                     <button type="button" onClick={() => openRatingFor(booking)}
                       className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold text-white shadow-sm active:scale-[0.98] transition-transform"
                       style={{ background: 'linear-gradient(135deg, #4F46E5, #7C3AED)' }}>
-                      <FaStar className="text-yellow-300 text-xs" /> Rate Provider
+                      <FaStar className="text-yellow-300 text-xs" /> {t('bookings.rateProvider', 'Rate Provider')}
                     </button>
                   )}
 
                   {booking.status === 'completed' && booking.buyerRatedSeller && (
                     <div className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-100 py-1.5 text-[10px] font-bold text-emerald-600">
-                      <FaCheckCircle className="text-xs" /> You rated this provider
+                      <FaCheckCircle className="text-xs" /> {t('bookings.youRatedProvider', 'You rated this provider')}
                     </div>
                   )}
 
@@ -1891,7 +1985,7 @@ const MyBookings: React.FC = () => {
                       style={{ background: 'linear-gradient(135deg,#0f766e,#14b8a6)' }}
                     >
                       <FaFileInvoice size={11} />
-                      Download Invoice PDF
+                      {t('bookings.downloadInvoice', 'Download Invoice PDF')}
                     </button>
                   )}
                 </div>
@@ -1918,7 +2012,7 @@ const MyBookings: React.FC = () => {
             {/* Modal header */}
             <div className="px-6 pt-6 pb-4 border-b border-gray-100">
               <div className="flex items-center justify-between mb-1">
-                <h3 className="text-[17px] font-black text-[#1C1C2E]">Choose Payment Method</h3>
+                <h3 className="text-[17px] font-black text-[#1C1C2E]">{t('bookings.choosePaymentMethod', 'Choose Payment Method')}</h3>
                 <button
                   type="button"
                   onClick={closePayMethodModal}
@@ -1928,7 +2022,7 @@ const MyBookings: React.FC = () => {
                 </button>
               </div>
               <p className="text-[12px] text-[#9CA3AF]">
-                {payMethodModal.booking.parkingSpace?.title || 'Parking Space'} · ₹{(payMethodModal.booking.totalPrice || 0).toFixed(2)}
+                {payMethodModal.booking.parkingSpace?.title || t('bookings.parkingSpace', 'Parking Space')} · ₹{(payMethodModal.booking.totalPrice || 0).toFixed(2)}
               </p>
             </div>
 
@@ -1946,13 +2040,30 @@ const MyBookings: React.FC = () => {
                   <FaCreditCard className="text-lg" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[14px] font-extrabold text-[#1C1C2E]">UPI / Card / Net Banking</p>
-                  <p className="text-[11px] text-[#9CA3AF] mt-0.5">Pay securely via Razorpay</p>
+                  <p className="text-[14px] font-extrabold text-[#1C1C2E]">{t('bookings.upiCardNetBanking', 'UPI / Card / Net Banking')}</p>
+                  <p className="text-[11px] text-[#9CA3AF] mt-0.5">{t('bookings.paySecurelyRazorpay', 'Pay securely via Razorpay')}</p>
                 </div>
                 <span className="text-[#6366F1] text-lg">›</span>
               </button>
 
-              {/* Option 2: QR Code */}
+              {/* Option 2: UPI / Card via Cashfree */}
+              <button
+                type="button"
+                onClick={() => handlePayViaCashfree(payMethodModal.booking!._id, payMethodModal.booking!.totalPrice || 0)}
+                className="flex w-full items-center gap-4 rounded-2xl border-2 border-[#E0F2FE] bg-[#F0F9FF] px-5 py-4 text-left transition-all hover:border-[#0284C7]/40 hover:bg-[#E0F2FE] active:scale-[0.98]"
+              >
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white shadow-lg"
+                  style={{ background: 'linear-gradient(135deg, #0284C7, #2563EB)' }}>
+                  <MdPayment className="text-xl" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[14px] font-extrabold text-[#1C1C2E]">{t('bookings.payViaCashfree', 'Cashfree Payments')}</p>
+                  <p className="text-[11px] text-[#9CA3AF] mt-0.5">{t('bookings.paySecurelyCashfree', 'Pay securely via Cashfree Gateway')}</p>
+                </div>
+                <span className="text-[#0284C7] text-lg">›</span>
+              </button>
+
+              {/* Option 3: QR Code */}
               <button
                 type="button"
                 onClick={() => handlePayViaQr(payMethodModal.booking!)}
@@ -1963,8 +2074,8 @@ const MyBookings: React.FC = () => {
                   <FaQrcode className="text-lg" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[14px] font-extrabold text-[#1C1C2E]">Pay via QR Code</p>
-                  <p className="text-[11px] text-[#9CA3AF] mt-0.5">Scan or share QR to pay</p>
+                  <p className="text-[14px] font-extrabold text-[#1C1C2E]">{t('bookings.payViaQrCode', 'Pay via QR Code')}</p>
+                  <p className="text-[11px] text-[#9CA3AF] mt-0.5">{t('bookings.scanShareQrToPay', 'Scan or share QR to pay')}</p>
                 </div>
                 <span className="text-[#059669] text-lg">›</span>
               </button>
@@ -1995,8 +2106,8 @@ const MyBookings: React.FC = () => {
             <div className="px-6 pt-6 pb-4" style={{ background: 'linear-gradient(135deg, #059669E0 0%, #10B981A0 100%)' }}>
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-[17px] font-black text-white">Scan & Pay</h3>
-                  <p className="text-[11px] text-white/70 mt-0.5">UPI QR Code</p>
+                  <h3 className="text-[17px] font-black text-white">{t('bookings.scanAndPay', 'Scan & Pay')}</h3>
+                  <p className="text-[11px] text-white/70 mt-0.5">{t('bookings.upiQrCode', 'UPI QR Code')}</p>
                 </div>
                 {!qrPaidStatus[qrModalData.bookingId] && (
                   <button
@@ -2017,7 +2128,7 @@ const MyBookings: React.FC = () => {
                 <div className="flex flex-col items-center gap-4 py-10">
                   <div className="h-16 w-16 rounded-2xl bg-gray-100 animate-pulse" />
                   <div className="h-3 w-32 rounded bg-gray-100 animate-pulse" />
-                  <p className="text-[12px] text-[#9CA3AF] font-medium">Generating QR code...</p>
+                  <p className="text-[12px] text-[#9CA3AF] font-medium">{t('bookings.generatingQrCode', 'Generating QR code...')}</p>
                 </div>
               )}
 
@@ -2042,8 +2153,8 @@ const MyBookings: React.FC = () => {
                     </svg>
                   </div>
                   <div className="text-center">
-                    <p className="text-[18px] font-black text-[#059669]">Payment Successful!</p>
-                    <p className="text-[12px] text-[#9CA3AF] mt-1">Your booking is now confirmed</p>
+                    <p className="text-[18px] font-black text-[#059669]">{t('bookings.paymentSuccessful', 'Payment Successful!')}</p>
+                    <p className="text-[12px] text-[#9CA3AF] mt-1">{t('bookings.bookingNowConfirmed', 'Your booking is now confirmed')}</p>
                   </div>
                   <button
                     type="button"
@@ -2051,7 +2162,7 @@ const MyBookings: React.FC = () => {
                     className="mt-2 rounded-2xl px-8 py-3 text-[13px] font-extrabold text-white shadow-md shadow-green-100 active:scale-[0.98] transition-transform"
                     style={{ background: 'linear-gradient(135deg, #059669, #10B981)' }}
                   >
-                    Done
+                    {t('bookings.done', 'Done')}
                   </button>
                 </div>
               )}
@@ -2061,7 +2172,7 @@ const MyBookings: React.FC = () => {
                 <>
                   {/* Amount pill */}
                   <div className="mb-4 flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-5 py-2">
-                    <span className="text-[11px] font-bold text-[#059669] uppercase tracking-wider">Amount</span>
+                    <span className="text-[11px] font-bold text-[#059669] uppercase tracking-wider">{t('bookings.amount', 'Amount')}</span>
                     <span className="text-[18px] font-black text-[#059669]">₹{qrModalData.data.amount.toFixed(2)}</span>
                   </div>
 
@@ -2093,7 +2204,7 @@ const MyBookings: React.FC = () => {
                   {/* Waiting indicator */}
                   <div className="flex items-center gap-2 mb-5">
                     <span className="flex h-2 w-2 rounded-full bg-emerald-400" style={{ animation: 'pulse 1.5s infinite' }} />
-                    <span className="text-[11px] font-semibold text-[#6B7280]">Waiting for payment confirmation...</span>
+                    <span className="text-[11px] font-semibold text-[#6B7280]">{t('bookings.waitingForPaymentConfirmation', 'Waiting for payment confirmation...')}</span>
                   </div>
 
                   {/* Share & Copy QR buttons */}
@@ -2110,7 +2221,7 @@ const MyBookings: React.FC = () => {
                             });
                           } else {
                             await navigator.clipboard.writeText(qrModalData.data!.qrImage);
-                            alert('QR image URL copied to clipboard');
+                            alert(t('bookings.qrUrlCopied', 'QR image URL copied to clipboard'));
                           }
                         } catch (e) {
                           console.warn('Share failed', e);
@@ -2118,7 +2229,7 @@ const MyBookings: React.FC = () => {
                       }}
                       className="flex items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 py-3 text-[12px] font-bold text-emerald-700 hover:bg-emerald-100 active:scale-[0.98] transition-all"
                     >
-                      <FaShareAlt className="text-xs" /> Share QR
+                      <FaShareAlt className="text-xs" /> {t('bookings.shareQr', 'Share QR')}
                     </button>
 
                     <button
@@ -2131,12 +2242,12 @@ const MyBookings: React.FC = () => {
                       }}
                       className="flex items-center justify-center gap-2 rounded-2xl border border-gray-200 bg-gray-50 py-3 text-[12px] font-bold text-gray-600 hover:bg-gray-100 active:scale-[0.98] transition-all"
                     >
-                      <FaQrcode className="text-xs" /> Save QR
+                      <FaQrcode className="text-xs" /> {t('bookings.saveQr', 'Save QR')}
                     </button>
                   </div>
 
                   <p className="mt-4 text-center text-[10px] text-[#9CA3AF] leading-relaxed">
-                    Scan with any UPI app · Payment auto-confirms via webhook
+                    {t('bookings.scanWithAnyUpiApp', 'Scan with any UPI app · Payment auto-confirms via webhook')}
                   </p>
                 </>
               )}
@@ -2149,7 +2260,7 @@ const MyBookings: React.FC = () => {
       <BookingChatModal
         isOpen={!!chatModalBooking}
         bookingId={chatModalBooking?._id || null}
-        bookingTitle={chatModalBooking?.parkingSpace?.title || "Parking Booking"}
+        bookingTitle={chatModalBooking?.parkingSpace?.title || t('bookings.parkingSpace', 'Parking Space')}
         currentUser={
           authUserId
             ? {
@@ -2171,9 +2282,9 @@ const MyBookings: React.FC = () => {
           <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between mb-4">
               <div>
-                <h3 className="text-[18px] font-black text-[#1e2f38]">Rate your provider</h3>
+                <h3 className="text-[18px] font-black text-[#1e2f38]">{t('bookings.rateYourProvider', 'Rate your provider')}</h3>
                 <p className="text-[12px] text-[#9CA3AF] mt-0.5">
-                  {ratingBooking.parkingSpace?.title || 'Parking Space'}
+                  {ratingBooking.parkingSpace?.title || t('bookings.parkingSpace', 'Parking Space')}
                 </p>
               </div>
               <button type="button" onClick={() => { setRatingModalOpen(false); setRatingBooking(null); }}
@@ -2196,18 +2307,18 @@ const MyBookings: React.FC = () => {
               onChange={(e) => setRatingComment(e.target.value)}
               className="w-full rounded-2xl border border-[#E8ECFF] bg-[#F8F9FF] p-4 text-sm mb-5 outline-none resize-none focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/10 transition-all"
               rows={3}
-              placeholder="Share your experience (optional)..."
+              placeholder={t('bookings.shareExperiencePlaceholder', 'Share your experience (optional)...')}
             />
 
             <div className="grid grid-cols-2 gap-3">
               <button type="button" onClick={() => { setRatingModalOpen(false); setRatingBooking(null); }}
                 className="rounded-2xl border border-gray-200 bg-gray-50 py-3.5 text-[13px] font-bold text-[#6B7280] hover:bg-gray-100 transition-colors">
-                Cancel
+                {t('common.cancel', 'Cancel')}
               </button>
               <button type="button" onClick={submitRating} disabled={ratingSubmitting}
                 className="rounded-2xl py-3.5 text-[13px] font-extrabold text-white shadow-md shadow-indigo-100 disabled:opacity-60 transition-all active:scale-[0.98]"
                 style={{ background: 'linear-gradient(135deg, #4F46E5, #7C3AED)' }}>
-                {ratingSubmitting ? 'Sending…' : 'Submit Rating'}
+                {ratingSubmitting ? t('bookings.sending', 'Sending…') : t('bookings.submitRating', 'Submit Rating')}
               </button>
             </div>
           </div>

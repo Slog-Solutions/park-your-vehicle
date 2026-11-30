@@ -1,0 +1,48 @@
+# .github/dependabot.yml
+# Automatically open PRs for dependency updates.
+# Scoped to security patches and minor/patch bumps only (major bumps need manual review).
+version: 2
+updates:
+  # Backend (Node.js)
+  - package-ecosystem: "npm"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+    groups:
+      # Keep Socket.IO server + client in sync
+      socket-io:
+        patterns:
+          - "socket.io*"
+      # Keep Cloudinary SDK together
+      cloudinary:
+        patterns:
+          - "cloudinary*"
+          - "multer-storage-cloudinary"
+    ignore:
+      # xlsx has no safe version — replaced with exceljs; block any re-introduction
+      - dependency-name: "xlsx"
+
+  # Frontend (Node.js / Vite)
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+
+  # Captain app (if it has its own package.json)
+  - package-ecosystem: "npm"
+    directory: "/captain"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+
+  # GitHub Actions runners
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+

@@ -2,6 +2,7 @@ import UserToken from '../models/UserToken.js';
 import { firebaseApp } from '../utils/firebase.js';
 import { getMessaging } from 'firebase-admin/messaging';
 import OneSignalService from './OneSignalService.js';
+import { logger } from '../utils/logger.js';
 
 let messaging;
 try {
@@ -9,7 +10,7 @@ try {
     messaging = getMessaging(firebaseApp);
   }
 } catch (e) {
-  console.warn("⚠️ Firebase Messaging could not be initialized:", e.message);
+  logger.warn("⚠️ Firebase Messaging could not be initialized:", e.message);
 }
 
 class NotificationService {
@@ -27,7 +28,7 @@ class NotificationService {
       if (messaging) {
         res = await messaging.send(message);
       } else {
-        console.warn('[NotificationService] FCM messaging is disabled; skipping FCM send.');
+        logger.warn('[NotificationService] FCM messaging is disabled; skipping FCM send.');
       }
 
       // OneSignal (iOS)
@@ -38,7 +39,7 @@ class NotificationService {
 
       return res;
     } catch (err) {
-      console.error('[NotificationService] sendToDevice error:', err.message || err);
+      logger.error('[NotificationService] sendToDevice error:', err.message || err);
     }
   }
 
@@ -60,7 +61,7 @@ class NotificationService {
       if (messaging) {
         fcmRes = await messaging.sendEachForMulticast(message);
       } else {
-        console.warn('[NotificationService] FCM messaging is disabled; skipping multicast.');
+        logger.warn('[NotificationService] FCM messaging is disabled; skipping multicast.');
       }
 
       // OneSignal (iOS)
@@ -72,7 +73,7 @@ class NotificationService {
 
       return fcmRes;
     } catch (err) {
-      console.error('[NotificationService] sendToMultiple error:', err.message || err);
+      logger.error('[NotificationService] sendToMultiple error:', err.message || err);
     }
   }
 }
@@ -98,7 +99,7 @@ export const saveDeviceToken = async (req, res) => {
 
     return res.status(200).json({ success: true, message: 'OneSignal playerId saved successfully' });
   } catch (error) {
-    console.error('[NotificationService] saveDeviceToken error:', error.message || error);
+    logger.error('[NotificationService] saveDeviceToken error:', error.message || error);
     return res.status(500).json({ success: false, message: 'Server error' });
   }
 };

@@ -79,11 +79,10 @@ messageSchema.index({ ticketId: 1, createdAt: 1 });
 messageSchema.index({ sessionId: 1, createdAt: 1 });
 messageSchema.index({ bookingChatId: 1, createdAt: 1 });
 
-messageSchema.pre("validate", function (next) {
+messageSchema.pre("validate", function () {
   if (!this.ticketId && !this.sessionId && !this.bookingChatId) {
-    return next(new Error("Either ticketId, sessionId, or bookingChatId is required"));
+    throw new Error("Either ticketId, sessionId, or bookingChatId is required");
   }
-  next();
 });
 
 export const Message = mongoose.model("Message", messageSchema);

@@ -22,8 +22,8 @@ export const termsSchema = z.object({
     .refine((val) => val.length <= 50000, {
       message: "Content cannot exceed 50,000 characters",
     }),
-  type: z.enum(['buyer', 'seller'], {
-    errorMap: () => ({ message: "Document type must be either 'buyer' or 'seller'" }),
+  type: z.enum(['buyer', 'seller', 'customer_care'], {
+    errorMap: () => ({ message: "Document type must be 'buyer', 'seller', or 'customer_care'" }),
   }),
 });
 

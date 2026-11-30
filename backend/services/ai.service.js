@@ -131,7 +131,12 @@ const CTX_TTL = 600;
 
 const getContext = async (ticketId) => {
   try {
-    const raw = await getRedisClient().get(`ai:ctx:${ticketId}`);
+    const client = getRedisClient();
+    if (!client || client.status !== 'ready') return { activeContext: null, slots: {}, turn: 0 };
+    const raw = await Promise.race([
+      client.get(`ai:ctx:${ticketId}`),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 500)),
+    ]);
     return raw ? JSON.parse(raw) : { activeContext: null, slots: {}, turn: 0 };
   } catch {
     return { activeContext: null, slots: {}, turn: 0 };
@@ -140,12 +145,24 @@ const getContext = async (ticketId) => {
 
 const setContext = async (ticketId, ctx) => {
   try {
-    await getRedisClient().setex(`ai:ctx:${ticketId}`, CTX_TTL, JSON.stringify(ctx));
+    const client = getRedisClient();
+    if (!client || client.status !== 'ready') return;
+    await Promise.race([
+      client.setex(`ai:ctx:${ticketId}`, CTX_TTL, JSON.stringify(ctx)),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 500)),
+    ]);
   } catch { /* non-fatal */ }
 };
 
 const clearContext = async (ticketId) => {
-  try { await getRedisClient().del(`ai:ctx:${ticketId}`); } catch { /* non-fatal */ }
+  try {
+    const client = getRedisClient();
+    if (!client || client.status !== 'ready') return;
+    await Promise.race([
+      client.del(`ai:ctx:${ticketId}`),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 500)),
+    ]);
+  } catch { /* non-fatal */ }
 };
 
 const SLOT_FLOWS = {

@@ -48,8 +48,7 @@ function FavoriteCard({
 
   return (
     <div
-      className="bg-white rounded-[18px] overflow-hidden mb-3"
-      style={{ border: '1.2px solid #E9EBF0', boxShadow: '0 2px 10px rgba(0,0,0,0.06)' }}
+      className="bg-white dark:bg-slate-900 rounded-[18px] overflow-hidden mb-3 border border-slate-200 dark:border-slate-800 shadow-sm"
     >
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
         {/* Icon */}
@@ -62,17 +61,17 @@ function FavoriteCard({
 
         {/* Info */}
         <div className="flex-1 min-w-0">
-          <p className="text-[15px] font-black truncate" style={{ color: '#1C1C2E' }}>
+          <p className="text-[15px] font-black truncate text-[#1C1C2E] dark:text-white">
             {space.name}
           </p>
           {space.description && (
-            <p className="text-[12px] font-medium truncate mt-0.5" style={{ color: '#9CA3AF' }}>
+            <p className="text-[12px] font-medium truncate mt-0.5 text-gray-400 dark:text-slate-400">
               {space.description}
             </p>
           )}
           <div className="flex items-center gap-1 mt-1">
-            <MdLocationOn className="text-[12px] flex-shrink-0" style={{ color: '#9CA3AF' }} />
-            <span className="text-[11px] font-medium" style={{ color: '#9CA3AF' }}>
+            <MdLocationOn className="text-[12px] flex-shrink-0 text-gray-400 dark:text-slate-400" />
+            <span className="text-[11px] font-medium text-gray-400 dark:text-slate-400">
               {space.location?.coordinates
                 ? `${space.location.coordinates[1].toFixed(4)}, ${space.location.coordinates[0].toFixed(4)}`
                 : 'Location unavailable'}
@@ -92,22 +91,21 @@ function FavoriteCard({
 
       {/* Stats strip */}
       <div
-        className="mx-4 mb-3 rounded-[10px] px-3 py-2 flex items-center gap-4"
-        style={{ backgroundColor: '#F6F7F9' }}
+        className="mx-4 mb-3 rounded-[10px] px-3 py-2 flex items-center gap-4 bg-[#F6F7F9] dark:bg-slate-800/80"
       >
         <div className="flex items-center gap-1.5">
-          <MdDirectionsCar className="text-[13px]" style={{ color: '#9CA3AF' }} />
-          <span className="text-[11px] font-medium" style={{ color: '#9CA3AF' }}>{t('favorites.total')}</span>
-          <span className="text-[11px] font-bold" style={{ color: '#1C1C2E' }}>{total}</span>
+          <MdDirectionsCar className="text-[13px] text-gray-400 dark:text-slate-400" />
+          <span className="text-[11px] font-medium text-gray-400 dark:text-slate-400">{t('favorites.total')}</span>
+          <span className="text-[11px] font-bold text-[#1C1C2E] dark:text-white">{total}</span>
         </div>
         {space.priceParking != null && (
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-medium" style={{ color: '#9CA3AF' }}>{t('favorites.rate')}</span>
-            <span className="text-[11px] font-bold" style={{ color: '#1C1C2E' }}>₹{space.priceParking}/hr</span>
+            <span className="text-[11px] font-medium text-gray-400 dark:text-slate-400">{t('favorites.rate')}</span>
+            <span className="text-[11px] font-bold text-[#1C1C2E] dark:text-white">₹{space.priceParking}/hr</span>
           </div>
         )}
         {/* availability bar */}
-        <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: '#E9EBF0' }}>
+        <div className="flex-1 h-1.5 rounded-full overflow-hidden bg-[#E9EBF0] dark:bg-slate-700">
           <div
             className="h-full rounded-full"
             style={{ width: `${total > 0 ? (available / total) * 100 : 0}%`, backgroundColor: color }}
@@ -121,15 +119,13 @@ function FavoriteCard({
           <>
             <button
               onClick={() => setConfirmRemove(false)}
-              className="flex-1 h-9 rounded-[10px] text-[12px] font-bold border"
-              style={{ borderColor: '#E9EBF0', color: '#6B7280' }}
+              className="flex-1 h-9 rounded-[10px] text-[12px] font-bold border border-slate-200 dark:border-slate-700 text-gray-500 dark:text-slate-300"
             >
               {t('favorites.cancel')}
             </button>
             <button
               onClick={() => { onRemove(); setConfirmRemove(false); }}
-              className="flex-1 h-9 rounded-[10px] text-[12px] font-bold text-white"
-              style={{ backgroundColor: '#DC2626' }}
+              className="flex-1 h-9 rounded-[10px] text-[12px] font-bold text-white bg-red-600 hover:bg-red-700"
             >
               {t('favorites.remove')}
             </button>
@@ -138,15 +134,13 @@ function FavoriteCard({
           <>
             <button
               onClick={() => setConfirmRemove(true)}
-              className="h-9 w-9 rounded-[10px] flex items-center justify-center flex-shrink-0 border"
-              style={{ borderColor: '#E9EBF0' }}
+              className="h-9 w-9 rounded-[10px] flex items-center justify-center flex-shrink-0 border border-slate-200 dark:border-slate-700"
             >
-              <MdDeleteOutline className="text-[17px]" style={{ color: '#9CA3AF' }} />
+              <MdDeleteOutline className="text-[17px] text-gray-400 dark:text-slate-400" />
             </button>
             <button
               onClick={onBook}
-              className="flex-1 h-9 rounded-[10px] text-white text-[13px] font-extrabold"
-              style={{ backgroundColor: '#DC2626' }}
+              className="flex-1 h-9 rounded-[10px] text-white text-[13px] font-extrabold bg-[#E01E42] hover:bg-[#c91839]"
             >
               {t('favorites.bookNow')}
             </button>
@@ -165,19 +159,17 @@ function EmptyState() {
   return (
     <div className="flex flex-col items-center justify-center flex-1 px-8 py-16">
       <div
-        className="w-24 h-24 rounded-[24px] flex items-center justify-center mb-5"
-        style={{ backgroundColor: 'white', border: '1.2px solid #F0F0F5', boxShadow: '0 4px 14px rgba(0,0,0,0.05)' }}
+        className="w-24 h-24 rounded-[24px] flex items-center justify-center mb-5 bg-white dark:bg-slate-900 border border-[#F0F0F5] dark:border-slate-800 shadow-sm"
       >
-        <MdFavoriteBorder className="text-[52px]" style={{ color: 'rgba(220,38,38,0.35)' }} />
+        <MdFavoriteBorder className="text-[52px] text-red-500/40" />
       </div>
-      <h3 className="text-[20px] font-black mb-2" style={{ color: '#1C1C2E' }}>{t('favorites.noSavedSpaces')}</h3>
-      <p className="text-[13px] font-medium text-center leading-relaxed mb-6" style={{ color: '#9CA3AF' }}>
+      <h3 className="text-[20px] font-black mb-2 text-[#1C1C2E] dark:text-white">{t('favorites.noSavedSpaces')}</h3>
+      <p className="text-[13px] font-medium text-center leading-relaxed mb-6 text-gray-500 dark:text-slate-400">
         {t('favorites.noSavedDesc')}
       </p>
       <button
         onClick={() => navigate('/')}
-        className="flex items-center gap-2 px-7 py-3 rounded-[12px] text-white text-[14px] font-extrabold"
-        style={{ backgroundColor: '#DC2626' }}
+        className="flex items-center gap-2 px-7 py-3 rounded-[12px] text-white text-[14px] font-extrabold bg-[#E01E42] hover:bg-[#c91839]"
       >
         <MdLocalParking className="text-[18px]" />
         {t('favorites.findParking')}
@@ -193,18 +185,16 @@ function ErrorState({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="flex flex-col items-center justify-center flex-1 px-8 py-16">
       <div
-        className="w-24 h-24 rounded-[24px] flex items-center justify-center mb-5"
-        style={{ backgroundColor: '#FEF2F2', border: '1.2px solid #FECACA' }}
+        className="w-24 h-24 rounded-[24px] flex items-center justify-center mb-5 bg-red-50 dark:bg-rose-950/30 border border-red-200 dark:border-rose-900/40"
       >
         <MdErrorOutline className="text-[52px] text-[#EF4444]" />
       </div>
-      <p className="text-[15px] text-center mb-6 font-medium" style={{ color: '#6B7280' }}>
+      <p className="text-[15px] text-center mb-6 font-medium text-gray-600 dark:text-slate-300">
         {t('favorites.failedToLoad')}
       </p>
       <button
         onClick={onRetry}
-        className="flex items-center gap-2 px-7 py-3 rounded-[12px] text-white text-[14px] font-extrabold"
-        style={{ backgroundColor: '#DC2626' }}
+        className="flex items-center gap-2 px-7 py-3 rounded-[12px] text-white text-[14px] font-extrabold bg-[#E01E42] hover:bg-[#c91839]"
       >
         <MdRefresh className="text-[18px]" />
         {t('favorites.retry')}
@@ -219,7 +209,7 @@ function ShimmerList() {
   return (
     <div className="px-4 py-5">
       {Array.from({ length: 4 }).map((_, i) => (
-        <div key={i} className="rounded-[18px] animate-pulse mb-3" style={{ height: 148, backgroundColor: '#E5E7EB' }} />
+        <div key={i} className="rounded-[18px] animate-pulse mb-3 bg-gray-200 dark:bg-slate-800" style={{ height: 148 }} />
       ))}
     </div>
   );
@@ -265,7 +255,7 @@ export default function Favorite() {
 
   return (
     <div
-      className="min-h-screen flex flex-col bg-[#F2F4F8]"
+      className="min-h-screen flex flex-col bg-[#F2F4F8] dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200"
       style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}
     >
       {/* ── Header ──────────────────────────────────────────────────────── */}

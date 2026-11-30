@@ -1,4 +1,5 @@
-import express from 'express'
+import express from 'express';
+import { cacheMiddleware } from '../middlewares/cache.js';
 const router = express.Router()
 
 // Full structured content from ParkYourVehicles_Seller_Terms.pdf
@@ -132,7 +133,7 @@ const sellerTermsContent = {
 };
 
 // GET /api/seller-terms — full seller terms as JSON
-router.get("/", (req, res) => {
+router.get("/", cacheMiddleware(86400, { prefix: 'legal:seller-term' }), (req, res) => {
   res.status(200).json({
     success: true,
     data: sellerTermsContent,
@@ -140,7 +141,7 @@ router.get("/", (req, res) => {
 });
 
 // GET /api/seller-terms/:sectionId — single section by number
-router.get("/:sectionId", (req, res) => {
+router.get("/:sectionId", cacheMiddleware(86400, { prefix: 'legal:seller-term' }), (req, res) => {
   const id = parseInt(req.params.sectionId);
   const section = sellerTermsContent.sections.find((s) => s.id === id);
 

@@ -1,5 +1,5 @@
 // backend/controllers/payoutSettlement.controller.js
-import xlsx from 'xlsx';
+import ExcelJS from 'exceljs';
 import * as settlementService from '../services/payoutSettlement.service.js';
 
 function parseVendorIds(body) {
@@ -164,15 +164,9 @@ export const exportSettlementBatchExcel = async (req, res) => {
     const { batchId } = req.params;
     const { settlements, bookingsBySettlement } = await settlementService.getSettlementBatchExportData({ batchId });
 
-    const workbook = xlsx.utils.book_new();
+    const workbook = new ExcelJS.Workbook();
 
     // ── Sheet 1: Summary — one row per vendor, with transfer details ──
-    // Bank fields come from the vendor's CaptainProfile (filled in,
-    // required, at onboarding) — see resolveVendorBankDetails in
-    // payoutSettlement.service.js. A vendor's own payoutSettings.bankDetails
-    // self-service override is the fallback only if that's somehow missing.
-    // Still blank here means neither source has anything for that vendor —
-    // pay them by whatever channel you'd otherwise use and follow up.
     const summaryRows = settlements.map((s) => {
       const bank = s.bankDetails || {};
       return {
@@ -193,9 +187,17 @@ export const exportSettlementBatchExcel = async (req, res) => {
       'Bookings Settled': settlements.reduce((n, s) => n + s.bookingCount, 0),
       'Vendor Earning ₹': fmt(settlements.reduce((n, s) => n + s.amount, 0)),
     });
-    const summarySheet = xlsx.utils.json_to_sheet(summaryRows);
-    summarySheet['!cols'] = [24, 26, 15, 22, 20, 14, 20, 20, 16, 16, 12, 26].map((w) => ({ wch: w }));
-    xlsx.utils.book_append_sheet(workbook, summarySheet, 'Summary');
+    const summarySheet = workbook.addWorksheet('Summary');
+    if (summaryRows.length > 0) {
+      const summaryColWidths = [24, 26, 15, 22, 20, 14, 20, 20, 16, 16, 12, 26];
+      const headers = Object.keys(summaryRows[0]);
+      summarySheet.columns = headers.map((header, idx) => ({
+        header,
+        key: header,
+        width: summaryColWidths[idx] || 15,
+      }));
+      summarySheet.addRows(summaryRows);
+    }
 
     // ── Sheet 2: Parking Spaces — per vendor, per space ──
     const spaceRows = [];
@@ -220,9 +222,17 @@ export const exportSettlementBatchExcel = async (req, res) => {
         });
       }
     }
-    const spaceSheet = xlsx.utils.json_to_sheet(spaceRows);
-    spaceSheet['!cols'] = [24, 28, 12, 16].map((w) => ({ wch: w }));
-    xlsx.utils.book_append_sheet(workbook, spaceSheet, 'Parking Spaces');
+    const spaceSheet = workbook.addWorksheet('Parking Spaces');
+    if (spaceRows.length > 0) {
+      const spaceColWidths = [24, 28, 12, 16];
+      const headers = Object.keys(spaceRows[0]);
+      spaceSheet.columns = headers.map((header, idx) => ({
+        header,
+        key: header,
+        width: spaceColWidths[idx] || 15,
+      }));
+      spaceSheet.addRows(spaceRows);
+    }
 
     // ── Sheet 3: Transactions — every settled booking ──
     const txnRows = [];
@@ -241,9 +251,17 @@ export const exportSettlementBatchExcel = async (req, res) => {
         });
       }
     }
-    const txnSheet = xlsx.utils.json_to_sheet(txnRows);
-    txnSheet['!cols'] = [24, 20, 26, 28, 24, 15, 14, 16].map((w) => ({ wch: w }));
-    xlsx.utils.book_append_sheet(workbook, txnSheet, 'Transactions');
+    const txnSheet = workbook.addWorksheet('Transactions');
+    if (txnRows.length > 0) {
+      const txnColWidths = [24, 20, 26, 28, 24, 15, 14, 16];
+      const headers = Object.keys(txnRows[0]);
+      txnSheet.columns = headers.map((header, idx) => ({
+        header,
+        key: header,
+        width: txnColWidths[idx] || 15,
+      }));
+      txnSheet.addRows(txnRows);
+    }
 
     // ── Sheet 4: Batch Info ──
     const first = settlements[0];
@@ -257,18 +275,22 @@ export const exportSettlementBatchExcel = async (req, res) => {
       { Field: 'Total Amount ₹', Value: fmt(settlements.reduce((n, s) => n + s.amount, 0)) },
       { Field: 'Generated At', Value: new Date().toLocaleString('en-IN') },
     ];
-    const infoSheet = xlsx.utils.json_to_sheet(infoRows);
-    infoSheet['!cols'] = [20, 40].map((w) => ({ wch: w }));
-    xlsx.utils.book_append_sheet(workbook, infoSheet, 'Batch Info');
+    const infoSheet = workbook.addWorksheet('Batch Info');
+    if (infoRows.length > 0) {
+      const infoColWidths = [20, 40];
+      const headers = Object.keys(infoRows[0]);
+      infoSheet.columns = headers.map((header, idx) => ({
+        header,
+        key: header,
+        width: infoColWidths[idx] || 20,
+      }));
+      infoSheet.addRows(infoRows);
+    }
 
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="payout-settlement-${batchId}.xlsx"`);
-    // See payout.controller.js's exportTransactionReportExcel for why this
-    // must be `type: 'buffer'`, not `type: 'stream'` — the SheetJS 'xlsx'
-    // package has no 'stream' type and silently produced a 500 every time
-    // until that was found and fixed.
-    const buffer = xlsx.write(workbook, { bookType: 'xlsx', type: 'buffer' });
-    res.end(buffer);
+    const buffer = await workbook.xlsx.writeBuffer();
+    res.end(Buffer.from(buffer));
   } catch (error) {
     return res.status(error.status || 500).json({ success: false, message: error.message });
   }

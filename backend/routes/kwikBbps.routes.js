@@ -8,6 +8,7 @@ import {
 import { validate } from '../middlewares/validation.js';
 import { generateKwikQrSchema, getKwikOrderSchema } from '../schemas/kwikBbps/index.js';
 import { webhookBodySchema } from '../schemas/payment/index.js';
+import { logger } from '../utils/logger.js';
 
 const router = express.Router();
 
@@ -28,7 +29,6 @@ function emitKwikBbpsUpdate(order) {
 
   // NEW: Dedicated socket event/room for Kwik BBPS flow only.
   global.io.to(`kwik-bbps-order:${order.orderId}`).emit('kwik-bbps:payment-updated', payload);
-  global.io.emit('kwik-bbps:payment-updated', payload);
 }
 
 function normalizeGenerateQrResponse(data = {}) {
@@ -130,7 +130,7 @@ router.post('/generate-qr', validate({ body: generateKwikQrSchema }), async (req
       order,
     });
   } catch (error) {
-    console.error('[kwik-bbps/generate-qr] error', error);
+    logger.error('[kwik-bbps/generate-qr] error', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to generate recharge QR',
@@ -149,7 +149,7 @@ router.get('/order/:orderId', validate({ params: getKwikOrderSchema }), async (r
 
     return res.status(200).json({ success: true, order });
   } catch (error) {
-    console.error('[kwik-bbps/get-order] error', error);
+    logger.error('[kwik-bbps/get-order] error', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch Kwik BBPS order',
@@ -232,7 +232,7 @@ router.post('/webhook', async (req, res) => {
 
     return res.status(200).json({ success: true, message: 'Recharge webhook processed' });
   } catch (error) {
-    console.error('[kwik-bbps/webhook] error', error);
+    logger.error('[kwik-bbps/webhook] error', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to process recharge webhook',
