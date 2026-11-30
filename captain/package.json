@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@hookform/resolvers": "^5.2.2",
+    "@hookform/resolvers": "^7.0.9",
     "@tailwindcss/vite": "^4.3.5",
     "axios": "^1.21.1",
     "date-fns": "^4.1.0",
