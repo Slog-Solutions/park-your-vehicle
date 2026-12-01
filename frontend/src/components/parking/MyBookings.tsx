@@ -98,7 +98,7 @@ type QrData = {
 // `||` not `??` — VITE_SOCKET_URL is baked in as an empty string (not undefined)
 // when unset, and `??` only falls through on null/undefined, not "".
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || window.location.origin;
-const API_BASE = import.meta.env.VITE_BASE_URL ?? "";
+const API_BASE = (import.meta.env.VITE_BASE_URL ?? "").replace(/\/+$/, "");
 const RZP_KEY = import.meta.env.VITE_RAZORPAY_KEY;
 
 const PaymentPendingTimer: React.FC<{ booking: Booking; onExpire: () => void }> = ({ booking, onExpire }) => {
@@ -205,6 +205,8 @@ const MyBookings: React.FC = () => {
   const [cancellingId, setCancellingId] = useState<string | null>(null); // booking id being cancelled (disables its button)
   const cancellingRef = useRef<string | null>(null); // synchronous double-submit guard
   const verifiedCashfreeOrderRef = useRef<string | null>(null);
+  const fetchInFlightRef = useRef<Promise<void> | null>(null);
+  const failedChargeSpacesRef = useRef<Set<string>>(new Set());
   const [activeTab, setActiveTab] = useState("all");
   const [expiredBookings, setExpiredBookings] = useState<Record<string, boolean>>({});
 
@@ -244,17 +246,24 @@ const MyBookings: React.FC = () => {
   const [chatUnreadByBooking, setChatUnreadByBooking] = useState<Record<string, number>>({});
 
   const applyChargesToBooking = async (booking: Booking) => {
+    const spaceId = booking.parkingSpace?._id ? String(booking.parkingSpace._id) : "";
     try {
-      if (booking.chargesApplied) return booking;
+      const needsActiveChargeCalc =
+        !booking.chargesApplied &&
+        booking.paymentStatus === "pending" &&
+        ["pending", "accepted", "confirmed", "active", "overdue"].includes(booking.status || "");
 
-      if (!booking.parkingSpace?._id) return booking;
+      if (!needsActiveChargeCalc || !spaceId || failedChargeSpacesRef.current.has(spaceId)) {
+        return booking;
+      }
 
-      const res = await api.post('/payment/charge-fee', {
+      const res = await api.post<any>('/payment/charge-fee', {
         bookingId: booking._id,
-        parkingSpaceId: booking.parkingSpace._id,
+        parkingSpaceId: spaceId,
       });
 
       const data = res.data?.data;
+      if (!data?.summary || !data?.fees) return booking;
 
       return {
         ...booking,
@@ -266,35 +275,68 @@ const MyBookings: React.FC = () => {
         baseAmount: data.baseAmount,
         chargesApplied: true,
       };
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.response?.status === 404 && spaceId) {
+        failedChargeSpacesRef.current.add(spaceId);
+      }
       console.error("Charge fee error:", err);
       return booking;
     }
   };
 
-  const fetchBookings = useCallback(async () => {
-    try {
-      const response = await axios.get(`${API_BASE}/api/booking/my-bookings`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-        params: { page: 1, limit: 50 },
-      });
-
-      // Handle both old array format and new pagination format
-      const rawBookings = Array.isArray(response.data)
-        ? response.data
-        : (response.data?.bookings || []);
-
-      const updatedBookings = await Promise.all(
-        rawBookings.map((b: Booking) => applyChargesToBooking(b))
-      );
-
-      setBookings(updatedBookings);
-    } catch (err) {
-      console.error("fetchBookings error:", err);
-      setError("Failed to fetch bookings");
-    } finally {
-      setLoading(false);
+  const mapInBatches = async <T, R>(items: T[], batchSize: number, fn: (item: T) => Promise<R>): Promise<R[]> => {
+    const results: R[] = [];
+    for (let i = 0; i < items.length; i += batchSize) {
+      const slice = items.slice(i, i + batchSize);
+      const batchOut = await Promise.all(slice.map(fn));
+      results.push(...batchOut);
     }
+    return results;
+  };
+
+  const fetchBookings = useCallback(async () => {
+    if (fetchInFlightRef.current) {
+      return fetchInFlightRef.current;
+    }
+
+    const run = (async () => {
+      try {
+        setError("");
+        const token = localStorage.getItem("token");
+        const headers: Record<string, string> = {};
+        if (token && token !== "null" && token !== "undefined") {
+          headers.Authorization = `Bearer ${token}`;
+        }
+
+        const response = await axios.get<any>(`${API_BASE}/api/booking/my-bookings`, {
+          headers,
+          params: { page: 1, limit: 50 },
+          withCredentials: true,
+        });
+
+        // Handle both old array format and new pagination format
+        const rawBookings: Booking[] = Array.isArray(response?.data)
+          ? response.data
+          : Array.isArray(response?.data?.bookings)
+            ? response.data.bookings
+            : [];
+
+        const updatedBookings = await mapInBatches(rawBookings, 4, (b: Booking) => applyChargesToBooking(b));
+
+        setBookings(updatedBookings);
+        setError("");
+      } catch (err: any) {
+        console.error("fetchBookings error:", err);
+        const serverMsg = err?.response?.data?.message || err?.response?.data?.error;
+        setError(serverMsg ? `Failed to fetch bookings: ${serverMsg}` : "Failed to fetch bookings");
+      } finally {
+        setLoading(false);
+        fetchInFlightRef.current = null;
+      }
+    })();
+
+    fetchInFlightRef.current = run;
+    return run;
   }, []);
 
   useEffect(() => {
@@ -371,7 +413,6 @@ const MyBookings: React.FC = () => {
             // only mark if we have QR data for this booking
             return { ...prev, [updated._id]: true };
           });
-          fetchBookings();
         }
       });
 
@@ -436,7 +477,7 @@ const MyBookings: React.FC = () => {
 
     getBookingChatSocket({
       id: authUserId,
-      name: user.name,
+      name: user?.name || "",
       role: "buyer",
       token: localStorage.getItem("token"),
     });
@@ -1418,6 +1459,16 @@ const MyBookings: React.FC = () => {
               <p className="font-bold text-[#1C1C2E]">{t('bookings.failedToLoad', 'Failed to load')}</p>
               <p className="text-sm text-[#9CA3AF] mt-1">{error}</p>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                fetchBookings();
+              }}
+              className="rounded-xl bg-[#4F46E5] px-4 py-2 text-xs font-bold text-white shadow hover:bg-[#4338CA] active:scale-95 transition-all"
+            >
+              {t('common.retry', 'Retry')}
+            </button>
           </div>
         </div>
       </div>

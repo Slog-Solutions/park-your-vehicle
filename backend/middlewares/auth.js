@@ -17,8 +17,12 @@ export const invalidateUserSession = async (userId) => {
 export const protect = async (req, res, next) => {
   let token;
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    token = req.headers.authorization.split(' ')[1];
-  } else if (req.cookies && req.cookies.accessToken) {
+    const rawToken = req.headers.authorization.split(' ')[1]?.trim();
+    if (rawToken && rawToken !== 'null' && rawToken !== 'undefined') {
+      token = rawToken;
+    }
+  }
+  if (!token && req.cookies && req.cookies.accessToken) {
     token = req.cookies.accessToken;
   }
   // NOTE: req.query.token fallback is intentionally REMOVED (H1) to prevent token leaks in server logs & Referer headers
@@ -36,7 +40,10 @@ export const protect = async (req, res, next) => {
         try {
           const cachedUser = await redis.get(sessionKey);
           if (cachedUser) {
-            user = JSON.parse(cachedUser);
+            const parsedUser = JSON.parse(cachedUser);
+            if (parsedUser && parsedUser._id) {
+              user = parsedUser;
+            }
           }
         } catch {}
       }
@@ -150,8 +157,12 @@ export const policeOnly = (req, res, next) => {
 export const optionalAuth = async (req, res, next) => {
   let token;
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    token = req.headers.authorization.split(' ')[1];
-  } else if (req.cookies && req.cookies.accessToken) {
+    const rawToken = req.headers.authorization.split(' ')[1]?.trim();
+    if (rawToken && rawToken !== 'null' && rawToken !== 'undefined') {
+      token = rawToken;
+    }
+  }
+  if (!token && req.cookies && req.cookies.accessToken) {
     token = req.cookies.accessToken;
   }
 

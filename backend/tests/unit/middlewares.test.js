@@ -57,6 +57,26 @@ describe('Middlewares Test Suite', () => {
       expect(next).not.toHaveBeenCalled();
     });
 
+    it('ignores literal "Bearer null" and falls back to cookie token when present', async () => {
+      const token = jwt.sign({ id: 'cookie_user_1' }, process.env.JWT_SECRET);
+      const req = {
+        headers: { authorization: 'Bearer null' },
+        cookies: { accessToken: token },
+      };
+      const res = mockResponse();
+      const next = vi.fn();
+
+      vi.spyOn(User, 'findById').mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          lean: vi.fn().mockResolvedValue({ _id: 'cookie_user_1', role: 'buyer' }),
+        }),
+      });
+
+      await protect(req, res, next);
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(req.user.id).toBe('cookie_user_1');
+    });
+
     it('should return 401 when token verification fails', async () => {
       const req = { headers: { authorization: 'Bearer invalid.token.value' } };
       const res = mockResponse();
