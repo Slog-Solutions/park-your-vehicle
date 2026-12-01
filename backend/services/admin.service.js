@@ -15,6 +15,7 @@ import SystemConfig from "../models/SystemConfig.js";
 import axios from "axios";
 import { calculateCancellationBreakdown } from "./revenue.service.js";
 import { applyRefundToBooking } from "../helpers/applyRefund.helper.js";
+import { processCashfreeRefund } from "./refund.service.js";
 import { getRedisClient } from "../config/redis.js";
 import { clearCachePattern } from "../middlewares/cache.js";
 import { logger } from '../utils/logger.js';
@@ -723,11 +724,28 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
   });
   const refundAmount = cancelBreakdown.refundAmount;
 
-  let razorpayRefund = null;
+  let gatewayRefundId = null;
+  let isRefundProcessed = false;
   let refundError = null;
   let gatewayError = null;
+  const isOnlineGateway = booking.paymentMethod === "razorpay" || booking.paymentMethod === "cashfree";
   try {
     if (
+      booking.paymentMethod === "cashfree" &&
+      booking.paymentStatus === "paid" &&
+      (booking.cashfreeOrderId || booking.orderId) &&
+      refundAmount > 0
+    ) {
+      const cfOrderId = booking.cashfreeOrderId || booking.orderId;
+      const cfRefund = await processCashfreeRefund({
+        orderId: cfOrderId,
+        refundAmount,
+        refundId: `rf_adm_${String(booking._id).slice(-8)}_${Date.now().toString().slice(-6)}`,
+        refundNote: adminRemark || "admin_refund",
+      });
+      gatewayRefundId = cfRefund?.cf_refund_id ? String(cfRefund.cf_refund_id) : null;
+      isRefundProcessed = String(cfRefund?.refund_status || "").toUpperCase() === "SUCCESS";
+    } else if (
       booking.paymentMethod === "razorpay" &&
       booking.paymentStatus === "paid" &&
       booking.paymentId &&
@@ -743,8 +761,9 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
           },
         }
       );
-      razorpayRefund = response.data;
-    } else if (booking.paymentMethod === "razorpay" && booking.paymentStatus !== "paid") {
+      gatewayRefundId = response.data?.id || null;
+      isRefundProcessed = response.data?.status === "processed";
+    } else if (isOnlineGateway && booking.paymentStatus !== "paid") {
       gatewayError = "Payment was not captured at gateway (booking status is pending/unpaid). No refund could be executed.";
     }
   } catch (err) {
@@ -755,11 +774,11 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
       err?.response?.data?.message ||
       err.message ||
       (typeof refundError === "object" ? JSON.stringify(refundError) : String(refundError));
-    logger.error("[Admin Refund] razorpay error:", { refundError, gatewayError });
+    logger.error(`[Admin Refund] ${booking.paymentMethod} error:`, { refundError, gatewayError });
   }
 
-  const refundStatus = razorpayRefund
-    ? (razorpayRefund.status === "processed" ? "processed" : "pending")
+  const refundStatus = gatewayRefundId
+    ? (isRefundProcessed ? "processed" : "pending")
     : (gatewayError
         ? "failed"
         : (refundAmount > 0 ? "pending" : "not_applicable"));
@@ -770,10 +789,10 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
     refundPercent: cancelBreakdown.refundPercent,
     reason: "admin_refund",
     message: adminRemark || "Administrative refund via Enterprise Console",
-    razorpayRefundId: razorpayRefund?.id || null,
+    razorpayRefundId: gatewayRefundId,
     status: refundStatus,
     gatewayError: gatewayError || null,
-    processedAt: razorpayRefund ? new Date() : (gatewayError ? new Date() : null),
+    processedAt: gatewayRefundId ? new Date() : (gatewayError ? new Date() : null),
     refundedBy,
     cancelBreakdown,
   });
@@ -783,9 +802,9 @@ export const refundBookingAdmin = async ({ id, adminRemark, refundedBy }) => {
   booking.cancelledBy = refundedBy || booking.cancelledBy;
   booking.cancelReason = "admin_refund";
 
-  if (razorpayRefund && razorpayRefund.status === "processed") {
+  if (isRefundProcessed) {
     booking.paymentStatus = "refunded";
-  } else if (booking.paymentMethod !== "razorpay" && refundAmount > 0) {
+  } else if (!isOnlineGateway && refundAmount > 0) {
     // Cash/FASTag has no gateway webhook to later confirm the refund —
     // the admin's action here IS the confirmation.
     booking.paymentStatus = "refunded";

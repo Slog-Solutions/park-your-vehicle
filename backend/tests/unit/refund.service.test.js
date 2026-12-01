@@ -150,5 +150,52 @@ describe('refund.service.js', () => {
       expect(booking.refund.razorpayRefundId).toBeUndefined();
       expect(booking.save).toHaveBeenCalledTimes(1);
     });
+
+    it('processes a Cashfree refund when late capture belongs to a Cashfree order', async () => {
+      const { default: cashfree } = await import('../../config/cashfree.js');
+      const booking = makeBooking({
+        paymentMethod: 'cashfree',
+        cashfreeOrderId: 'cf_order_late_1',
+        orderId: 'cf_order_late_1',
+        paymentId: null,
+      });
+
+      const refundSpy = vi.spyOn(cashfree, 'PGOrderCreateRefund').mockResolvedValue({
+        data: {
+          cf_refund_id: 'cf_rfnd_late_1',
+          refund_id: 'rfnd_late_1',
+          refund_amount: 100,
+          refund_status: 'SUCCESS',
+        },
+      });
+      vi.spyOn(Booking, 'findById').mockReturnValue({
+        populate: vi.fn().mockReturnValue({
+          populate: vi.fn().mockResolvedValue(booking),
+        }),
+      });
+      vi.spyOn(AuditLog, 'create').mockResolvedValue({});
+      vi.spyOn(notificationHelper, 'sendNotificationToUser').mockResolvedValue();
+
+      await refundExpiredCapture({
+        booking,
+        paymentId: 'cf_pay_1',
+        amountPaise: 10000,
+        record: {
+          gateway: 'cashfree',
+          cashfreeOrderId: 'cf_order_late_1',
+          save: vi.fn().mockResolvedValue(true),
+        },
+      });
+
+      expect(refundSpy).toHaveBeenCalledWith(
+        'cf_order_late_1',
+        expect.objectContaining({
+          refund_amount: 100,
+        })
+      );
+      expect(booking.paymentStatus).toBe('refunded');
+      expect(booking.refund.status).toBe('processed');
+      expect(booking.save).toHaveBeenCalledTimes(1);
+    });
   });
 });

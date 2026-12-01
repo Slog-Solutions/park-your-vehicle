@@ -7,7 +7,7 @@ import {
 import axios from 'axios';
 import { useSocket } from '../context/SocketContext';
 import { capitalize, fmtAddress, getStatusColor, getStatusLabel, UserPassSummary } from './passShared';
-import { openCashfreeCheckout } from '../utils/cashfree';
+import { classifyCashfreeCheckoutResult, openCashfreeCheckout } from '../utils/cashfree';
 
 function StatusDot({ color, label }: { color: string; label: string }) {
   return (
@@ -428,20 +428,30 @@ export default function PassDetailPanel({
     return () => socket.off('pass-update', handler);
   }, [socket, bookingId, onPassUpdated]);
 
-  const handlePayNow = useCallback(async () => {
+  const processPassPayment = useCallback(async (preferredGateway: 'razorpay' | 'cashfree') => {
     if (!pass || paying) return;
     const amount = pass.totalPrice > 0
       ? pass.totalPrice
       : (pass.baseAmount > 0 ? pass.baseAmount : pass.parking.discountedPrice);
+    const amountInPaise = Math.round(amount * 100);
+    const tokenHeader = { Authorization: `Bearer ${localStorage.getItem('token')}` };
 
-    setPaying(true);
-    try {
-      await loadRazorpayScript();
-      const { data } = await axios.post(
+    const launchRazorpay = async (isFailover = false): Promise<void> => {
+      const { data } = await axios.post<any>(
         `${API_BASE}/api/payment/initiate-payment`,
-        { bookingId, amount: Math.round(amount * 100), isPaise: true },
-        { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } },
+        { bookingId, amount: amountInPaise, isPaise: true, isFailover },
+        { headers: tokenHeader },
       );
+
+      if (data?.gatewayRedirect === 'cashfree') {
+        if (!isFailover) {
+          if (data?.message) alert(data.message);
+          return launchCashfree(true);
+        }
+        throw new Error(data?.message || 'Payment gateways are temporarily unavailable.');
+      }
+
+      await loadRazorpayScript();
 
       const options = {
         key: RZP_KEY,
@@ -460,7 +470,7 @@ export default function PassDetailPanel({
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_signature: response.razorpay_signature,
               },
-              { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } },
+              { headers: tokenHeader },
             );
             onPaymentDone();
           } catch {
@@ -472,45 +482,68 @@ export default function PassDetailPanel({
       };
 
       new (window as any).Razorpay(options).open();
-    } catch (err: any) {
-      alert(err?.response?.data?.message ?? 'Failed to initiate payment. Please try again.');
-    } finally {
-      if (mounted.current) setPaying(false);
-    }
-  }, [pass, paying, bookingId, onPaymentDone]);
+    };
 
-  const handlePayViaCashfree = useCallback(async () => {
-    if (!pass || paying) return;
-    const amount = pass.totalPrice > 0
-      ? pass.totalPrice
-      : (pass.baseAmount > 0 ? pass.baseAmount : pass.parking.discountedPrice);
-
-    setPaying(true);
-    try {
-      const { data } = await axios.post(
+    const launchCashfree = async (isFailover = false): Promise<void> => {
+      const { data } = await axios.post<any>(
         `${API_BASE}/api/payment/cashfree-initiate`,
-        { bookingId, amount: Math.round(amount * 100), isPaise: true },
-        { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } },
+        { bookingId, amount: amountInPaise, isPaise: true, isFailover },
+        { headers: tokenHeader },
       );
+
+      if (data?.gatewayRedirect === 'razorpay') {
+        if (!isFailover) {
+          if (data?.message) alert(data.message);
+          return launchRazorpay(true);
+        }
+        throw new Error(data?.message || 'Payment gateways are temporarily unavailable.');
+      }
 
       if (!data.success || !data.paymentSessionId) {
         throw new Error(data.message || 'Failed to initiate Cashfree payment');
       }
 
-      await openCashfreeCheckout(data.paymentSessionId);
+      const cfResult = await openCashfreeCheckout(data.paymentSessionId, data.cashfreeMode);
+      const outcome = classifyCashfreeCheckoutResult(cfResult);
+
+      if (outcome.status === 'redirect' || outcome.status === 'cancelled') {
+        return;
+      }
+      if (outcome.status === 'error') {
+        throw new Error(outcome.message);
+      }
 
       await axios.post(
         `${API_BASE}/api/payment/cashfree-verify`,
         { bookingId, orderId: data.orderId },
-        { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } },
+        { headers: tokenHeader },
       );
       onPaymentDone();
+    };
+
+    setPaying(true);
+    try {
+      if (preferredGateway === 'cashfree') {
+        await launchCashfree(false);
+      } else {
+        await launchRazorpay(false);
+      }
     } catch (err: any) {
-      alert(err?.response?.data?.message ?? 'Payment incomplete or verification pending.');
+      alert(
+        err?.response?.data?.message ??
+          err?.message ??
+          (preferredGateway === 'cashfree'
+            ? 'Payment incomplete or verification pending.'
+            : 'Failed to initiate payment. Please try again.'),
+      );
     } finally {
       if (mounted.current) setPaying(false);
     }
   }, [pass, paying, bookingId, onPaymentDone]);
+
+  const handlePayNow = useCallback(() => processPassPayment('razorpay'), [processPassPayment]);
+
+  const handlePayViaCashfree = useCallback(() => processPassPayment('cashfree'), [processPassPayment]);
 
   const isPaid = pass
     ? (pass.paymentStatus || '').toLowerCase() === 'paid'
