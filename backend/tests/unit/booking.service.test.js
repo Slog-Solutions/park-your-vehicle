@@ -630,6 +630,69 @@ describe('booking.service.js', () => {
       expect(rMy.data.bookings[0].gstAmount).toBe(1.8);
     });
 
+    it('getMyBookings recovers safely when populate throws (malformed legacy parkingSpace) or GST fields are non-numeric', async () => {
+      const uId = oid();
+      const goodSpaceId = oid();
+
+      vi.spyOn(Booking, 'countDocuments').mockResolvedValueOnce(2);
+      vi.spyOn(Booking, 'find')
+        .mockReturnValueOnce({
+          select: vi.fn().mockReturnValue({
+            populate: vi.fn().mockReturnValue({
+              sort: vi.fn().mockReturnValue({
+                skip: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockReturnValue({
+                    lean: vi.fn().mockRejectedValue(new Error('Cast to ObjectId failed for value "bad-space"')),
+                  }),
+                }),
+              }),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          select: vi.fn().mockReturnValue({
+            sort: vi.fn().mockReturnValue({
+              skip: vi.fn().mockReturnValue({
+                limit: vi.fn().mockReturnValue({
+                  lean: vi.fn().mockResolvedValue([
+                    {
+                      _id: oid(),
+                      parkingSpace: goodSpaceId,
+                      financialBreakdown: { baseRate: '200', gstOnPlatformFees: 'bad', gstOnParkingRevenue: '12.5' },
+                    },
+                    {
+                      _id: oid(),
+                      parkingSpace: 'bad-space',
+                      basePrice: 80,
+                    },
+                  ]),
+                }),
+              }),
+            }),
+          }),
+        });
+
+      vi.spyOn(ParkingSpace, 'find').mockReturnValueOnce({
+        select: vi.fn().mockReturnValue({
+          lean: vi.fn().mockResolvedValue([{ _id: goodSpaceId, title: 'Valid Lot' }]),
+        }),
+      });
+
+      const out = await bookingService.getMyBookings({ user: { _id: uId }, query: { page: '1', limit: '50' } });
+      expect(out.statusCode).toBe(200);
+      expect(out.data.bookings).toHaveLength(2);
+      expect(out.data.bookings[0].parkingSpace).toEqual({ _id: goodSpaceId, title: 'Valid Lot' });
+      expect(out.data.bookings[0].gstAmount).toBe(12.5);
+      expect(out.data.bookings[0].baseAmount).toBe(200);
+      expect(out.data.bookings[1].parkingSpace).toBeNull();
+      expect(out.data.bookings[1].baseAmount).toBe(80);
+    });
+
+    it('getMyBookings returns 401 cleanly when req.user is missing', async () => {
+      const out = await bookingService.getMyBookings({ user: null, query: {} });
+      expect(out.statusCode).toBe(401);
+    });
+
     it('getProviderBookings returns empty when no spaces, and builds insights when bookings exist', async () => {
       const sellerId = oid();
       const pId = oid();

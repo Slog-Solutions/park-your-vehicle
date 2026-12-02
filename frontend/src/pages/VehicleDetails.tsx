@@ -13,6 +13,7 @@ const ReactDatePicker = (DatePicker as any).default || DatePicker;
 import 'react-datepicker/dist/react-datepicker.css';
 import HoldModal from '../components/parking/HoldModal';
 import SlotPicker from '../components/parking-layout/SlotPicker';
+import GeneratedLayoutPreview from '../components/parking-layout/GeneratedLayoutPreview';
 import parkingService from '../services/parking.service';
 import { phoneSchema } from '../schemas';
 
@@ -1084,6 +1085,14 @@ export default function VehicleDetails() {
                   value={chosenSlot?.id || null}
                   onChange={(id, label) => setChosenSlot(id ? { id, label } : null)}
                   refreshKey={slotRefresh}
+                />
+              )}
+
+              {space && (!space.slotMode || space.slotMode === 'none') && (
+                <GeneratedLayoutPreview
+                  vehicleSpots={space.vehicleSpots}
+                  availableVehicleSpots={space.availableVehicleSpots}
+                  vehicleType={normalizeVehicleType(selectedVehicle)}
                 />
               )}
 

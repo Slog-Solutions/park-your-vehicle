@@ -5,6 +5,7 @@ import axios from 'axios';
 import MyBookings from '../components/parking/MyBookings';
 import { classifyCashfreeCheckoutResult, openCashfreeCheckout } from '../utils/cashfree';
 import { fetchBookingChatUnreadSummary } from '../bookingchat/services/api';
+import api from '../utils/api';
 import hiLocale from '../locales/hi.json';
 
 vi.mock('../utils/cashfree', async (importOriginal) => {
@@ -385,5 +386,46 @@ describe('MyBookings Cashfree payment flow', () => {
       status: 'error',
       message: 'payment_session_id is invalid',
     });
+  });
+
+  it('recovers from transient fetch error via Retry button and avoids N+1 charge-fee on completed/paid bookings', async () => {
+    localStorage.removeItem('token');
+    mockedAxios.get
+      .mockRejectedValueOnce({ response: { status: 429, data: { message: 'Too many requests' } } })
+      .mockResolvedValueOnce({
+        data: {
+          bookings: [
+            {
+              _id: 'b_hist_1',
+              chargesApplied: false,
+              parkingSpace: { _id: 'sp_hist_1', title: 'Completed Lot', address: { city: 'Dehradun' } },
+              status: 'completed',
+              paymentStatus: 'paid',
+              totalPrice: 120,
+              startTime: '2026-11-10T10:00:00.000Z',
+              endTime: '2026-11-10T12:00:00.000Z',
+            },
+          ],
+        },
+      } as any);
+
+    render(
+      <MemoryRouter>
+        <MyBookings />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/Failed to load/i)).toBeInTheDocument();
+    expect(screen.getByText(/Failed to fetch bookings: Too many requests/i)).toBeInTheDocument();
+
+    // Ensure missing token did NOT send literal "Bearer null"
+    const firstCallConfig = mockedAxios.get.mock.calls[0]?.[1] as any;
+    expect(firstCallConfig?.headers?.Authorization).toBeUndefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+
+    expect(await screen.findByText('Completed Lot')).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to load/i)).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
   });
 });
