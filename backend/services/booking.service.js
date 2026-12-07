@@ -13,6 +13,7 @@ import { sendBulkSms } from '../utils/sendBulkSms.js';
 import Rating from '../models/Rating.js';
 import { deleteBookingChatForBooking } from './bookingChat.service.js';
 import { Reservation } from '../models/Reservation.js';
+import { triggerRetrainForBooking } from './parkingInsightsChat.service.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { withLock } from '../services/lockService.js';
 import { getCapacity } from '../services/inventoryService.js';
@@ -546,6 +547,11 @@ if (durationType === "pass") {
       });
     });
 
+    // 🤖 Always trigger incremental ML retrain on new booking (even if Socket.IO isn't attached)
+    setImmediate(() => {
+      triggerRetrainForBooking(booking, parkingSpace).catch(() => {});
+    });
+
     // ⚡ Asynchronous socket emits after transaction has committed
     if (global.io) {
       setImmediate(async () => {
@@ -922,6 +928,10 @@ if (!isPayOut) {
     // ✅ Commit transaction before emitting events
     await session.commitTransaction();
     session.endSession();
+
+    setImmediate(() => {
+      triggerRetrainForBooking(booking, parkingSpace).catch(() => {});
+    });
 
     try {
       if (global.io) {
@@ -1870,6 +1880,10 @@ export const updateBookingStatus = async (req) => {
     }
 
     await booking.save();
+
+    setImmediate(() => {
+      triggerRetrainForBooking(booking).catch(() => {});
+    });
     
     try {
       await AuditLog.create({
@@ -2432,6 +2446,9 @@ booking.otpLocked = false;
       booking.otpExpires = null;
 
       await booking.save();
+      setImmediate(() => {
+        triggerRetrainForBooking(booking, booking.parkingSpace).catch(() => {});
+      });
 
       // schedule to mark overdue later (best-effort)
       const msUntilEnd = booking.sessionEndAt.getTime() - Date.now();
@@ -2579,6 +2596,9 @@ booking.secondOtpLocked = false;
     booking.otpVerified = true;
 
     await booking.save();
+    setImmediate(() => {
+      triggerRetrainForBooking(booking, booking.parkingSpace).catch(() => {});
+    });
     await deleteBookingChatForBooking({ bookingId: booking._id, io: global.io });
     await sendNotificationToUser(
   booking,

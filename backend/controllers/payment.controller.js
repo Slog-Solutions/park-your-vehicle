@@ -28,6 +28,7 @@ import { withLock } from '../services/lockService.js';
 import { AuditLog } from '../models/AuditLog.js';
 import razorpay from '../config/razorpay.js';
 import { getAdminRefundsAndReconciler } from '../services/reconcilerReport.service.js';
+import { triggerRetrainForBooking } from '../services/parkingInsightsChat.service.js';
 import { reconcileOnce } from '../workers/orphanPaymentWorker.js';
 import {
   getActiveSlotAvailability,
@@ -1003,6 +1004,10 @@ booking.coupon = {
 
 await booking.save();
 
+setImmediate(() => {
+  triggerRetrainForBooking(booking).catch(() => {});
+});
+
 // create populated BEFORE email use
 const populated = await Booking.findById(booking._id)
  .populate("parkingSpace")
@@ -1451,6 +1456,10 @@ export const verifyCashfreePayment = async (req, res) => {
 
     await booking.save();
 
+    setImmediate(() => {
+      triggerRetrainForBooking(booking).catch(() => {});
+    });
+
     const populated = await Booking.findById(booking._id)
       .populate("parkingSpace")
       .populate("user", "name email phone");
@@ -1699,6 +1708,10 @@ export const cashPayment = async (req, res) => {
     booking.cashCollectedBy = req.user._id;
 
     await booking.save();
+
+    setImmediate(() => {
+      triggerRetrainForBooking(booking).catch(() => {});
+    });
 
     let populated = await Booking.findById(booking._id)
       .populate("parkingSpace")
