@@ -130,7 +130,11 @@ export default function PublicLanding() {
       (pos) => {
         setIsLocating(false);
         setLocationQuery(t("publicHome.currentLocationNearby", "Current Location (Nearby)"));
-        navigate(`/search?lat=${pos.coords.latitude}&lng=${pos.coords.longitude}&vehicleType=${vehicleType}`);
+        const timeParams =
+          arrivalDate && departureDate
+            ? `&startTime=${encodeURIComponent(arrivalDate)}&endTime=${encodeURIComponent(departureDate)}`
+            : "";
+        navigate(`/search?lat=${pos.coords.latitude}&lng=${pos.coords.longitude}&vehicleType=${vehicleType}${timeParams}`);
       },
       (err) => {
         setIsLocating(false);
@@ -144,7 +148,11 @@ export default function PublicLanding() {
   const handleSearchSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const query = locationQuery.trim() || selectedCity;
-    navigate(`/search?q=${encodeURIComponent(query)}&vehicleType=${vehicleType}`);
+    const timeParams =
+      arrivalDate && departureDate
+        ? `&startTime=${encodeURIComponent(arrivalDate)}&endTime=${encodeURIComponent(departureDate)}`
+        : "";
+    navigate(`/search?q=${encodeURIComponent(query)}&vehicleType=${vehicleType}${timeParams}`);
   };
 
   const cities = [

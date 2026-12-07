@@ -12,6 +12,7 @@ import SystemConfig, { getSystemConfigCached } from '../models/SystemConfig.js';
 import { getAvailabilityForSpaces, VEHICLE_TYPES } from './availabilityService.js';
 import { getApplicableSpots } from './parking.service.js';
 import * as parkingMediaService from './parkingMedia.service.js';
+import { enrichParkingResultsWithIntelligence } from './parkingIntelligence.service.js';
 
 /**
  * Calculates applicable pricing slab override based on date range or day of week overrides.
@@ -327,6 +328,19 @@ export async function getParkingSpaces({ query: queryParams, protocol, host }) {
 
   if (parsedStart && parsedEnd && onlyAvailable === 'true') {
     finalResults = results.filter(r => r.availableSpots > 0);
+  }
+
+  try {
+    finalResults = await enrichParkingResultsWithIntelligence(finalResults, {
+      startTime: parsedStart,
+      endTime: parsedEnd,
+      vehicleType,
+      lat,
+      lng,
+      intent: queryParams?.intent || queryParams?.sortBy,
+    });
+  } catch (err) {
+    // Never fail parking search if ML enrichment errors
   }
 
   return {

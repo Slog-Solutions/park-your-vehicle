@@ -24,6 +24,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Maximize2,
+  Sparkles,
+  TrendingUp,
+  Calendar,
+  Tag,
 } from 'lucide-react';
 import SEO from '../SEO';
 import { parkingService } from '../../services/parking.service';
@@ -63,10 +67,27 @@ type ParkingLike = ParkingSpace & {
   reviews?: any[];
   pricePerHour?: number;
   price?: number;
+  discount?: number;
   parkingType?: string;
   vehicleSpots?: VehicleCounts;
   availableVehicleSpots?: VehicleCounts;
   vehicleAvailability?: VehicleCounts;
+  intelligence?: {
+    predictedMinSpots?: number;
+    predictedMaxSpots?: number;
+    demandLevel?: 'Low' | 'Moderate' | 'High';
+    occupancyPct?: number;
+    slotFullProbPct?: number | null;
+    isHoliday?: boolean;
+    holidayName?: string | null;
+    isWeekend?: boolean;
+    dayPattern?: string;
+    isAiRecommended?: boolean;
+    isMlBacked?: boolean;
+    isValidated?: boolean;
+    source?: string;
+    updatedAt?: string;
+  };
   pricing?: {
     hourly?: Record<string, VehiclePricingEntry | undefined>;
     day?: VehicleCounts;
@@ -440,6 +461,24 @@ function getSpacePhotos(space: ParkingLike | null): string[] {
   return fallbackParkingPhotos;
 }
 
+function calculateDistanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function formatDistanceAway(km: number): string {
+  if (km < 1) {
+    return `${Math.max(10, Math.round(km * 1000))} m away`;
+  }
+  return `${km.toFixed(1)} km away`;
+}
+
 export default function FindParking() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -484,6 +523,8 @@ export default function FindParking() {
   const [searchInput, setSearchInput] = useState('');
   const [selectedCity, setSelectedCity] = useState('');
   const [vehicleType, setVehicleType] = useState<VehicleFilterType>('car');
+  const [arrivalTime, setArrivalTime] = useState('');
+  const [departureTime, setDepartureTime] = useState('');
   const [isLocating, setIsLocating] = useState(false);
   const [expandedSpotsSpaceId, setExpandedSpotsSpaceId] = useState<string | null>(null);
   const [expandedInfoSpaceId, setExpandedInfoSpaceId] = useState<string | null>(null);
@@ -533,22 +574,46 @@ export default function FindParking() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isFullPhotoModalOpen, selectedSpace]);
 
-  const loadSpaces = async (lat?: number, lng?: number, queryText?: string) => {
+  const getIsoWindow = (overrideStart?: string, overrideEnd?: string) => {
+    const startVal = overrideStart !== undefined ? overrideStart : arrivalTime;
+    const endVal = overrideEnd !== undefined ? overrideEnd : departureTime;
+    const startIso = startVal ? new Date(startVal).toISOString() : undefined;
+    const endIso = endVal ? new Date(endVal).toISOString() : undefined;
+    return { startIso, endIso };
+  };
+
+  const loadSpaces = async (
+    lat?: number,
+    lng?: number,
+    queryText?: string,
+    overrideStart?: string,
+    overrideEnd?: string
+  ) => {
     try {
       setLoading(true);
       let nextSpaces: ParkingLike[] = [];
+      const { startIso, endIso } = getIsoWindow(overrideStart, overrideEnd);
 
       if (lat != null && lng != null) {
-        const data = await parkingService.getNearbySpaces(lat, lng);
+        const data =
+          startIso && endIso
+            ? await parkingService.getNearbySpaces(lat, lng, startIso, endIso)
+            : await parkingService.getNearbySpaces(lat, lng);
         nextSpaces = (data || []).filter(isVisibleSpace);
       } else {
-        const all = await parkingService.getAllSpaces();
+        const all =
+          startIso && endIso
+            ? await parkingService.getAllSpaces(startIso, endIso)
+            : await parkingService.getAllSpaces();
         nextSpaces = (all || []).filter(isVisibleSpace);
       }
 
       // If text query was given, strictly match spaces for this query/city
       if (queryText) {
-        const all = await parkingService.getAllSpaces();
+        const all =
+          startIso && endIso
+            ? await parkingService.getAllSpaces(startIso, endIso)
+            : await parkingService.getAllSpaces();
         const allVisible = (all || []).filter(isVisibleSpace);
         const textMatches = allVisible.filter((s) => matchesLocationQuery(s, queryText));
 
@@ -622,7 +687,7 @@ export default function FindParking() {
       params.set('q', query);
     }
     // Pre-register the key so the URL-init effect doesn't reload what we already loaded
-    lastLocationSearchRef.current = `${coords ? String(coords.lat) : ''}:${coords ? String(coords.lng) : ''}:${coords ? '' : query}`;
+    lastLocationSearchRef.current = `${coords ? String(coords.lat) : ''}:${coords ? String(coords.lng) : ''}:${coords ? '' : query}:${params.get('startTime') || ''}:${params.get('endTime') || ''}`;
     navigate({ search: params.toString() }, { replace: true });
   };
 
@@ -633,6 +698,11 @@ export default function FindParking() {
     const lngParam = params.get('lng') || '';
     const qParam = params.get('q') || '';
     const vParam = params.get('vehicleType');
+    const startTimeParam = params.get('startTime') || '';
+    const endTimeParam = params.get('endTime') || '';
+
+    setArrivalTime(startTimeParam);
+    setDepartureTime(endTimeParam);
 
     if (vParam === 'all' || vParam === 'bike' || vParam === 'car' || vParam === 'heavy' || vParam === 'truck') {
       setVehicleType(vParam === 'truck' ? 'heavy' : (vParam as VehicleFilterType));
@@ -643,7 +713,7 @@ export default function FindParking() {
       setSelectedCity(qParam);
     }
 
-    const locationKey = `${latParam}:${lngParam}:${qParam}`;
+    const locationKey = `${latParam}:${lngParam}:${qParam}:${startTimeParam}:${endTimeParam}`;
     if (lastLocationSearchRef.current === locationKey) {
       return;
     }
@@ -657,7 +727,7 @@ export default function FindParking() {
           setUserLocation({ lat, lng });
           setViewport({ latitude: lat, longitude: lng, zoom: 13 });
           setStatusInfo({ type: 'coords' });
-          await loadSpaces(lat, lng);
+          await loadSpaces(lat, lng, undefined, startTimeParam || undefined, endTimeParam || undefined);
           return;
         }
       }
@@ -669,17 +739,17 @@ export default function FindParking() {
           if (geoResults && geoResults.length > 0) {
             const first = geoResults[0];
             setViewport({ latitude: first.latitude, longitude: first.longitude, zoom: 12 });
-            await loadSpaces(first.latitude, first.longitude, qParam);
+            await loadSpaces(first.latitude, first.longitude, qParam, startTimeParam || undefined, endTimeParam || undefined);
             return;
           }
         } catch (e) {
           console.warn('Geocoding search failed, fallback to all spaces', e);
         }
-        await loadSpaces(undefined, undefined, qParam);
+        await loadSpaces(undefined, undefined, qParam, startTimeParam || undefined, endTimeParam || undefined);
         return;
       }
 
-      loadSpaces();
+      loadSpaces(undefined, undefined, undefined, startTimeParam || undefined, endTimeParam || undefined);
     };
 
     initialize();
@@ -824,13 +894,19 @@ export default function FindParking() {
     return spaces.filter((space) => supportsVehicleType(space, vehicleType));
   }, [spaces, vehicleType]);
 
-  // Reorder spaces so that the selected parking space is displayed at the very top of the side list
+  // Reorder spaces so AI Recommended is always first, and any user-selected space moves to the top
   const displaySpaces = React.useMemo(() => {
-    if (!selectedSpace) return filteredSpaces;
-    const selectedIndex = filteredSpaces.findIndex((s) => s._id === selectedSpace._id);
-    if (selectedIndex <= 0) return filteredSpaces;
-    const selected = filteredSpaces[selectedIndex];
-    const rest = filteredSpaces.filter((_, idx) => idx !== selectedIndex);
+    const aiIdx = filteredSpaces.findIndex((s) => s.intelligence?.isAiRecommended);
+    const aiOrdered =
+      aiIdx > 0
+        ? [filteredSpaces[aiIdx], ...filteredSpaces.filter((_, idx) => idx !== aiIdx)]
+        : filteredSpaces;
+
+    if (!selectedSpace) return aiOrdered;
+    const selectedIndex = aiOrdered.findIndex((s) => s._id === selectedSpace._id);
+    if (selectedIndex <= 0) return aiOrdered;
+    const selected = aiOrdered[selectedIndex];
+    const rest = aiOrdered.filter((_, idx) => idx !== selectedIndex);
     return [selected, ...rest];
   }, [filteredSpaces, selectedSpace?._id]);
 
@@ -1322,6 +1398,70 @@ export default function FindParking() {
                   const isInfoExpanded = expandedInfoSpaceId === space._id;
                   const vehicleSpots = space.vehicleSpots || {};
                   const availVehicleSpots = space.availableVehicleSpots || space.vehicleAvailability;
+                  const intel = space.intelligence;
+                  const isAiRecommended = Boolean(intel?.isAiRecommended);
+                  const vehicleKey =
+                    vehicleType === 'bike'
+                      ? 'twoWheeler'
+                      : vehicleType === 'heavy'
+                      ? 'heavyWheeler'
+                      : vehicleType === 'car'
+                      ? 'fourWheeler'
+                      : null;
+                  const categoryTotal = vehicleKey ? Number(vehicleSpots[vehicleKey] ?? 0) : total;
+                  const rawPredMin = intel?.predictedMinSpots ?? available;
+                  const rawPredMax = intel?.predictedMaxSpots ?? available;
+                  const scaleRatio =
+                    vehicleType !== 'all' && categoryTotal > 0 && total > 0
+                      ? categoryTotal / total
+                      : 1;
+                  const predMin = Math.max(
+                    0,
+                    Math.min(
+                      categoryTotal > 0 ? categoryTotal : rawPredMin,
+                      Math.round(rawPredMin * scaleRatio)
+                    )
+                  );
+                  const predMax = Math.max(
+                    predMin,
+                    Math.min(
+                      categoryTotal > 0 ? categoryTotal : rawPredMax,
+                      Math.round(rawPredMax * scaleRatio)
+                    )
+                  );
+                  const arrivalLabel = arrivalTime
+                    ? `at ${new Date(arrivalTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+                    : t('findParking.rightNow', 'right now');
+                  const predictedRangeLabel =
+                    intel?.isMlBacked
+                      ? predMin === predMax
+                        ? `${predMin} slots ${arrivalLabel}`
+                        : `${predMin} – ${predMax} slots ${arrivalLabel}`
+                      : `${available} slots (live)`;
+                  const demandLevel = intel?.demandLevel || 'Low';
+                  const coords = space.location?.coordinates;
+                  const distanceLabel =
+                    userLocation && Array.isArray(coords) && coords.length === 2
+                      ? formatDistanceAway(
+                          calculateDistanceKm(
+                            userLocation.lat,
+                            userLocation.lng,
+                            Number(coords[1]),
+                            Number(coords[0])
+                          )
+                        )
+                      : null;
+                  const windowHours =
+                    arrivalTime && departureTime
+                      ? Math.max(1, Math.ceil((new Date(departureTime).getTime() - new Date(arrivalTime).getTime()) / (1000 * 60 * 60)))
+                      : 0;
+                  const updatedAgoLabel = (() => {
+                    if (!intel?.updatedAt) return t('findParking.updatedJustNow', 'Updated just now');
+                    const mins = Math.max(0, Math.floor((Date.now() - new Date(intel.updatedAt).getTime()) / 60000));
+                    return mins <= 0
+                      ? t('findParking.updatedJustNow', 'Updated just now')
+                      : t('findParking.updatedMinsAgo', { count: mins, defaultValue: `Updated ${mins} min ago` });
+                  })();
 
                   return (
                     <div
@@ -1330,15 +1470,27 @@ export default function FindParking() {
                         focusSpace(space);
                         setExpandedInfoSpaceId((prev) => (prev === space._id ? null : space._id));
                       }}
-                      className={`w-full bg-white rounded-[20px] border-2 transition-all duration-200 p-5 cursor-pointer flex flex-col justify-between group relative overflow-hidden ${
+                      className={`w-full bg-white rounded-[20px] border-2 transition-all duration-200 p-5 cursor-pointer flex flex-col justify-between group relative ${
+                        isAiRecommended ? 'mt-2.5' : ''
+                      } ${
                         isSelected
                           ? 'border-[#111215] shadow-lg shadow-black/[0.04] ring-1 ring-[#111215]'
+                          : isAiRecommended
+                          ? 'border-[#E01E42] shadow-md shadow-[#E01E42]/[0.06] hover:shadow-lg'
                           : 'border-[#E5E5E7] hover:border-[#111215]/60 hover:shadow-md'
                       }`}
                     >
                       {/* Active indicator bar on left edge */}
                       {isSelected && (
-                        <div className="absolute left-0 top-3 bottom-3 w-1.5 rounded-r-full bg-[#E01E42]" />
+                        <div className="absolute left-0 top-4 bottom-4 w-1.5 rounded-r-full bg-[#E01E42]" />
+                      )}
+
+                      {/* Floating AI Recommended Pill straddling top border */}
+                      {isAiRecommended && (
+                        <span className="absolute -top-3.5 left-5 inline-flex items-center gap-1.5 rounded-full bg-[#E01E42] px-3 py-1 text-[10.5px] font-black uppercase tracking-wider text-white shadow-sm shadow-[#E01E42]/30">
+                          <Sparkles className="w-3 h-3" />
+                          {t('findParking.aiRecommended', 'AI Recommended')}
+                        </span>
                       )}
 
                       {/* Top Row: Thumbnail + Space Info */}
@@ -1365,10 +1517,10 @@ export default function FindParking() {
                             <img
                               src={space.photos[0]}
                               alt={getSpaceTitle(space)}
-                              className="w-16 h-16 rounded-[14px] object-cover border border-[#E5E5E7] transition-all group-hover/thumb:scale-105 group-hover/thumb:border-[#111215]/40 shadow-xs"
+                              className="w-24 h-20 rounded-[14px] object-cover border border-[#E5E5E7] transition-all group-hover/thumb:scale-105 group-hover/thumb:border-[#111215]/40 shadow-xs"
                             />
                           ) : (
-                            <div className="w-16 h-16 rounded-[14px] bg-[#FFF2F4] border border-[#E01E42]/20 flex flex-col items-center justify-center text-[#E01E42] transition-transform group-hover/thumb:scale-105">
+                            <div className="w-24 h-20 rounded-[14px] bg-[#FFF2F4] border border-[#E01E42]/20 flex flex-col items-center justify-center text-[#E01E42] transition-transform group-hover/thumb:scale-105">
                               {vehicleType === 'bike' ? (
                                 <Bike className="w-6 h-6 stroke-[2.2]" />
                               ) : vehicleType === 'heavy' ? (
@@ -1428,132 +1580,185 @@ export default function FindParking() {
                           </div>
 
                           {/* Space Title */}
-                          <h3 className="text-[17px] font-black text-[#111215] tracking-tight truncate leading-tight group-hover:text-[#E01E42] transition-colors">
+                          <h3 className="text-[18px] font-black text-[#111215] tracking-tight truncate leading-tight group-hover:text-[#E01E42] transition-colors">
                             {getSpaceTitle(space)}
                           </h3>
 
                           {/* Address */}
                           <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#575D64] mt-1">
-                            <MapPin className="w-3.5 h-3.5 text-[#8E9297] flex-shrink-0 stroke-[2.2]" />
+                            <MapPin className="w-3.5 h-3.5 text-[#E01E42] flex-shrink-0 stroke-[2.2]" />
                             <span className="truncate">{getSpaceAddress(space)}</span>
+                          </div>
+
+                          {/* Price right below Address */}
+                          <div className="flex items-baseline gap-1 mt-1.5">
+                            <span className="text-[19px] font-black text-[#111215] tracking-tight leading-none">
+                              {priceInfo.amount > 0
+                                ? `₹${windowHours > 0 && priceInfo.unit === 'hr' ? priceInfo.amount * windowHours : priceInfo.amount}`
+                                : t('findParking.freeRate', 'Free')}
+                            </span>
+                            {priceInfo.amount > 0 && (
+                              <span className="text-[12px] font-bold text-[#64666C]">
+                                {windowHours > 0 && priceInfo.unit === 'hr'
+                                  ? `/ ${windowHours} ${windowHours === 1 ? 'hr' : 'hrs'}`
+                                  : formatPriceUnit(priceInfo, t)}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
 
 
-                      {/* Amenities / Feature Badges (clean square-rounded tags, NO PILLS) */}
-                      <div className="flex flex-wrap items-center gap-2 mt-3.5 pt-3 border-t border-[#F2F2F4]">
-                        <span className="rounded-[8px] bg-[#F6F6F5] border border-[#E5E5E7] px-2.5 py-1 text-[11px] font-bold text-[#575D64] flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3 text-[#16A34A] stroke-[2.5]" />
-                          {t('findParking.verified', 'Verified')}
-                        </span>
-                        <span className="rounded-[8px] bg-[#F6F6F5] border border-[#E5E5E7] px-2.5 py-1 text-[11px] font-bold text-[#575D64]">
-                          {t('findParking.instantBooking', 'Instant booking')}
-                        </span>
-                        {total > 0 && (
+                      {/* AI Prediction 2x2 Grid (Lucide icons only, shown on every card) */}
+                      <div className="mt-3.5 pt-3 border-t border-[#F2F2F4] grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="rounded-[12px] bg-[#F8F9FA] border border-[#EBECEF] px-3 py-2.5 flex items-center gap-2.5">
+                          <span className="w-7 h-7 rounded-full bg-emerald-50 text-[#16A34A] flex items-center justify-center flex-shrink-0">
+                            <CheckCircle2 className="w-4 h-4 stroke-[2.3]" />
+                          </span>
+                          <div className="min-w-0">
+                            <span className="block text-[10.5px] font-semibold text-[#64666C] leading-tight">
+                              {t('findParking.predictedAvailability', 'Parking Space Available')}
+                            </span>
+                            <span className="block text-[12px] font-black text-[#111215] truncate mt-0.5">
+                              {predictedRangeLabel}
+                            </span>
+                          </div>
+                        </div>
+
+                        {distanceLabel ? (
+                          <div className="rounded-[12px] bg-[#F8F9FA] border border-[#EBECEF] px-3 py-2.5 flex items-center gap-2.5">
+                            <span className="w-7 h-7 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
+                              <MapPin className="w-4 h-4 stroke-[2.3]" />
+                            </span>
+                            <div className="min-w-0">
+                              <span className="block text-[10.5px] font-semibold text-[#64666C] leading-tight">
+                                {t('findParking.distanceFromYou', 'Distance')}
+                              </span>
+                              <span className="block text-[12px] font-black text-[#111215] truncate mt-0.5">
+                                {distanceLabel}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setExpandedSpotsSpaceId((prev) => (prev === space._id ? null : space._id));
+                              useCurrentLocation();
                             }}
-                            aria-expanded={isSpotsExpanded}
-                            className={`rounded-[8px] border px-2.5 py-1 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
-                              isSpotsExpanded
-                                ? 'bg-[#111215] border-[#111215] text-white'
-                                : 'bg-[#F6F6F5] border-[#E5E5E7] text-[#575D64] hover:border-[#111215]/40 hover:text-[#111215]'
-                            }`}
+                            className="rounded-[12px] bg-[#F8F9FA] hover:bg-[#FFF2F4] border border-[#EBECEF] hover:border-[#E01E42]/30 px-3 py-2.5 flex items-center gap-2.5 text-left transition-colors cursor-pointer"
                           >
-                            <span>{t('findParking.totalSpots', { count: total, defaultValue: `${total} total spots` })}</span>
-                            {isSpotsExpanded ? (
-                              <ChevronUp className="w-3 h-3 stroke-[2.5]" />
-                            ) : (
-                              <ChevronDown className="w-3 h-3 stroke-[2.5]" />
-                            )}
+                            <span className="w-7 h-7 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
+                              <LocateFixed className="w-4 h-4 stroke-[2.3]" />
+                            </span>
+                            <div className="min-w-0">
+                              <span className="block text-[10.5px] font-semibold text-[#64666C] leading-tight">
+                                {t('findParking.distanceFromYou', 'Distance')}
+                              </span>
+                              <span className="block text-[12px] font-black text-[#E01E42] truncate mt-0.5">
+                                {t('findParking.enableLocationDistance', 'Use my location')}
+                              </span>
+                            </div>
                           </button>
                         )}
-                      </div>
 
-                      {total > 0 && isSpotsExpanded && (
                         <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="mt-2.5 grid grid-cols-3 gap-2 rounded-[12px] bg-[#F8F9FA] border border-[#E5E5E7] p-2.5"
+                          title={
+                            demandLevel === 'High'
+                              ? t('findParking.almostFullDesc', 'Parking is expected to be very busy. Booking early is recommended.')
+                              : demandLevel === 'Moderate'
+                              ? t('findParking.fillingUpDesc', 'Parking demand is increasing. Availability may become limited.')
+                              : t('findParking.plentySpacesDesc', 'Parking is expected to be easily available.')
+                          }
+                          className={`rounded-[12px] border px-3 py-2.5 flex items-center gap-2.5 ${
+                            demandLevel === 'High'
+                              ? 'bg-[#FFF2F4] border-[#E01E42]/20'
+                              : demandLevel === 'Moderate'
+                              ? 'bg-amber-50/70 border-amber-200/80'
+                              : 'bg-emerald-50/60 border-emerald-200/70'
+                          }`}
                         >
-                          <div className={`flex flex-col rounded-[8px] px-2.5 py-1.5 transition-colors ${
-                            vehicleType === 'bike'
-                              ? 'bg-[#FFF2F4] border-2 border-[#E01E42]'
-                              : 'bg-white border border-[#E5E5E7]'
-                          }`}>
-                            <span className="flex items-center gap-1 text-[10px] font-bold text-[#64666C] uppercase">
-                              <Bike className="w-3 h-3 text-[#E01E42]" />
-                              {t('findParking.bikeLabel', 'Bike')}
+                          <span
+                            className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 ${
+                              demandLevel === 'High'
+                                ? 'bg-white text-[#E01E42]'
+                                : demandLevel === 'Moderate'
+                                ? 'bg-white text-amber-600'
+                                : 'bg-white text-emerald-600'
+                            }`}
+                          >
+                            <TrendingUp className="w-4 h-4 stroke-[2.3]" />
+                          </span>
+                          <div className="min-w-0">
+                            <span
+                              className={`block text-[11.5px] font-bold leading-snug ${
+                                demandLevel === 'High'
+                                  ? 'text-[#E01E42]'
+                                  : demandLevel === 'Moderate'
+                                  ? 'text-amber-700'
+                                  : 'text-emerald-700'
+                              }`}
+                            >
+                              {demandLevel === 'High'
+                                ? t('findParking.almostFullDesc', 'Parking is expected to be very busy. Booking early is recommended.')
+                                : demandLevel === 'Moderate'
+                                ? t('findParking.fillingUpDesc', 'Parking demand is increasing. Availability may become limited.')
+                                : t('findParking.plentySpacesDesc', 'Parking is expected to be easily available.')}
                             </span>
-                            <span className="text-[13px] font-black text-[#111215] mt-0.5">
-                              {t('findParking.spotsCount', { count: Number(vehicleSpots.twoWheeler ?? 0), defaultValue: `${Number(vehicleSpots.twoWheeler ?? 0)} spots` })}
-                            </span>
-                            {availVehicleSpots && Number(vehicleSpots.twoWheeler ?? 0) > 0 && (
-                              <span className="text-[10px] font-semibold text-emerald-700">
-                                {t('findParking.freeCount', { count: Number(availVehicleSpots.twoWheeler ?? 0), defaultValue: `${Number(availVehicleSpots.twoWheeler ?? 0)} free` })}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className={`flex flex-col rounded-[8px] px-2.5 py-1.5 transition-colors ${
-                            vehicleType === 'car'
-                              ? 'bg-[#FFF2F4] border-2 border-[#E01E42]'
-                              : 'bg-white border border-[#E5E5E7]'
-                          }`}>
-                            <span className="flex items-center gap-1 text-[10px] font-bold text-[#64666C] uppercase">
-                              <Car className="w-3 h-3 text-[#E01E42]" />
-                              {t('findParking.carLabel', 'Car')}
-                            </span>
-                            <span className="text-[13px] font-black text-[#111215] mt-0.5">
-                              {t('findParking.spotsCount', { count: Number(vehicleSpots.fourWheeler ?? 0), defaultValue: `${Number(vehicleSpots.fourWheeler ?? 0)} spots` })}
-                            </span>
-                            {availVehicleSpots && Number(vehicleSpots.fourWheeler ?? 0) > 0 && (
-                              <span className="text-[10px] font-semibold text-emerald-700">
-                                {t('findParking.freeCount', { count: Number(availVehicleSpots.fourWheeler ?? 0), defaultValue: `${Number(availVehicleSpots.fourWheeler ?? 0)} free` })}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className={`flex flex-col rounded-[8px] px-2.5 py-1.5 transition-colors ${
-                            vehicleType === 'heavy'
-                              ? 'bg-[#FFF2F4] border-2 border-[#E01E42]'
-                              : 'bg-white border border-[#E5E5E7]'
-                          }`}>
-                            <span className="flex items-center gap-1 text-[10px] font-bold text-[#64666C] uppercase">
-                              <Truck className="w-3 h-3 text-[#E01E42]" />
-                              {t('findParking.heavyLabel', 'Heavy Vehicle')}
-                            </span>
-                            <span className="text-[13px] font-black text-[#111215] mt-0.5">
-                              {t('findParking.spotsCount', { count: Number(vehicleSpots.heavyWheeler ?? 0), defaultValue: `${Number(vehicleSpots.heavyWheeler ?? 0)} spots` })}
-                            </span>
-                            {availVehicleSpots && Number(vehicleSpots.heavyWheeler ?? 0) > 0 && (
-                              <span className="text-[10px] font-semibold text-emerald-700">
-                                {t('findParking.freeCount', { count: Number(availVehicleSpots.heavyWheeler ?? 0), defaultValue: `${Number(availVehicleSpots.heavyWheeler ?? 0)} free` })}
-                              </span>
-                            )}
                           </div>
                         </div>
-                      )}
 
-                      {/* Bottom Row: Price + Actions */}
-                      <div className="mt-3.5 pt-3 border-t border-[#F0F0F2] flex items-center justify-between">
-                        <div className="flex flex-col">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E9297] leading-none mb-1">
-                            {t('findParking.pricing', 'Pricing')}
-                          </span>
-                          <div className="flex items-baseline gap-1">
-                            <span className="text-[20px] font-black text-[#111215] tracking-tight leading-none">
-                              {priceInfo.amount > 0 ? `₹${priceInfo.amount}` : t('findParking.freeRate', 'Free')}
-                            </span>
-                            {priceInfo.amount > 0 && (
-                              <span className="text-[12px] font-bold text-[#64666C]">
-                                {formatPriceUnit(priceInfo, t)}
+                        {(() => {
+                          const discountPct = Number(space.discount ?? 0);
+                          const hasDiscount = discountPct > 0;
+                          return (
+                            <div
+                              className={`rounded-[12px] border px-3 py-2.5 flex items-center gap-2.5 ${
+                                hasDiscount
+                                  ? 'bg-[#FFF2F4] border-[#E01E42]/20'
+                                  : 'bg-[#F8F9FA] border-[#EBECEF]'
+                              }`}
+                            >
+                              <span
+                                className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 ${
+                                  hasDiscount ? 'bg-white text-[#E01E42]' : 'bg-white text-[#575D64]'
+                                }`}
+                              >
+                                <Tag className="w-4 h-4 stroke-[2.3]" />
                               </span>
-                            )}
-                          </div>
+                              <div className="min-w-0">
+                                <span className="block text-[10.5px] font-semibold text-[#64666C] leading-tight">
+                                  {hasDiscount
+                                    ? t('findParking.specialOffer', 'Special Offer')
+                                    : t('findParking.venueOffer', 'Discount')}
+                                </span>
+                                <span
+                                  className={`block text-[12px] font-black truncate mt-0.5 ${
+                                    hasDiscount ? 'text-[#E01E42]' : 'text-[#111215]'
+                                  }`}
+                                >
+                                  {hasDiscount
+                                    ? t('findParking.discountOff', { count: discountPct, defaultValue: `${discountPct}% OFF` })
+                                    : t('findParking.noDiscount', 'Standard rate')}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </div>
+
+                      {/* Bottom Row: Verified + Updated + Total Spots + Actions */}
+                      <div className="mt-3.5 pt-3 border-t border-[#F0F0F2] flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-semibold text-[#575D64]">
+                          <span className="flex items-center gap-1">
+                            <Shield className="w-3.5 h-3.5 text-[#575D64] stroke-[2.2]" />
+                            {t('findParking.verified', 'Verified')}
+                          </span>
+                          <span className="text-[#D4D4D8]">|</span>
+                          <span className="flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5 text-[#E01E42] stroke-[2.2]" />
+                            {updatedAgoLabel}
+                          </span>
                         </div>
 
                         <div className="flex items-center gap-2">
@@ -1566,7 +1771,7 @@ export default function FindParking() {
                                 setMobileView('map');
                               }
                             }}
-                            className="h-9 px-3 rounded-[11px] border-2 border-[#E5E5E7] hover:border-[#111215] bg-white text-[12px] font-bold text-[#111215] transition-all cursor-pointer flex items-center gap-1.5"
+                            className="h-9 px-3 rounded-full border border-[#E5E5E7] hover:border-[#111215] bg-white text-[12px] font-bold text-[#111215] transition-all cursor-pointer flex items-center gap-1.5"
                           >
                             <MapPin className="w-3.5 h-3.5 text-[#E01E42] stroke-[2.2]" />
                             <span>{t('findParking.mapBtn', 'Map')}</span>
@@ -1578,7 +1783,7 @@ export default function FindParking() {
                               e.stopPropagation();
                               navigate(`/parking-details/${space._id}`);
                             }}
-                            className="h-9 px-4 rounded-[11px] bg-[#E01E42] hover:bg-[#c91839] active:scale-[0.98] text-white text-[12px] font-black flex items-center gap-1.5 shadow-sm shadow-[#E01E42]/20 transition-all cursor-pointer"
+                            className="h-9 px-5 rounded-full bg-[#E01E42] hover:bg-[#c91839] active:scale-[0.98] text-white text-[12px] font-black flex items-center gap-1.5 shadow-sm shadow-[#E01E42]/20 transition-all cursor-pointer"
                           >
                             <span>{t('findParking.book', 'Book')}</span>
                             <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -1755,6 +1960,21 @@ export default function FindParking() {
             </button>
             {/* Guaranteed 100% computed pixel bounds container */}
             <div className="absolute inset-0 w-full h-full">
+              {/* Availability Prediction Legend */}
+              <div className="pointer-events-none absolute top-3 left-4 z-20 flex items-center gap-3 rounded-full bg-white/95 backdrop-blur-sm border border-[#E5E5E7] px-3 py-1.5 shadow-sm text-[11px] font-bold text-[#111215]">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                  {t('findParking.legendEasy', 'Easy')}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                  {t('findParking.legendFilling', 'Filling')}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#E01E42]" />
+                  {t('findParking.legendBusy', 'Busy')}
+                </span>
+              </div>
               <Map
                 ref={mapRef}
                 latitude={viewport.latitude}
@@ -1784,10 +2004,42 @@ export default function FindParking() {
                   </Marker>
                 )}
 
-                {/* Minimalist, Elegant Map Markers */}
+                {/* Prediction-Color-Coded Map Markers */}
                 {filteredSpaces.map((space) => {
                   const isSelected = selectedSpace?._id === space._id;
                   const priceInfo = getSpacePriceInfo(space, vehicleType);
+                  const availCount = getAvailableVehicleSpotsCount(space, vehicleType);
+                  const totalCount = Number(space.totalSpots ?? 0);
+                  const demandLevel: 'Low' | 'Moderate' | 'High' =
+                    space.intelligence?.demandLevel ||
+                    (totalCount > 0
+                      ? ((totalCount - availCount) / totalCount) * 100 >= 75
+                        ? 'High'
+                        : ((totalCount - availCount) / totalCount) * 100 >= 45
+                        ? 'Moderate'
+                        : 'Low'
+                      : 'Low');
+                  const isAiPin = Boolean(space.intelligence?.isAiRecommended);
+
+                  const markerClasses = isSelected
+                    ? demandLevel === 'High'
+                      ? 'bg-[#E01E42] text-white border-white shadow-md shadow-[#E01E42]/30 ring-2 ring-[#E01E42]'
+                      : demandLevel === 'Moderate'
+                      ? 'bg-amber-500 text-white border-white shadow-md shadow-amber-500/30 ring-2 ring-amber-500'
+                      : 'bg-emerald-600 text-white border-white shadow-md shadow-emerald-600/30 ring-2 ring-emerald-600'
+                    : demandLevel === 'High'
+                    ? 'bg-[#FFF2F4] text-[#E01E42] border-[#E01E42] hover:bg-[#E01E42] hover:text-white'
+                    : demandLevel === 'Moderate'
+                    ? 'bg-amber-50 text-amber-900 border-amber-500 hover:bg-amber-500 hover:text-white'
+                    : 'bg-emerald-50 text-emerald-900 border-emerald-600 hover:bg-emerald-600 hover:text-white';
+
+                  const pBadgeClasses = isSelected
+                    ? 'bg-white/20 text-white'
+                    : demandLevel === 'High'
+                    ? 'bg-[#E01E42] text-white'
+                    : demandLevel === 'Moderate'
+                    ? 'bg-amber-500 text-white'
+                    : 'bg-emerald-600 text-white';
 
                   return (
                     <Marker
@@ -1802,18 +2054,17 @@ export default function FindParking() {
                     >
                       <div
                         className={`cursor-pointer transition-all duration-200 select-none ${
-                          isSelected ? 'scale-115 z-40' : 'hover:scale-110 z-20'
+                          isSelected ? 'scale-115 z-40' : isAiPin ? 'z-30 hover:scale-110' : 'hover:scale-110 z-20'
                         }`}
                       >
                         <div
-                          className={`px-2.5 py-1 rounded-full border-2 font-black text-[11px] shadow-sm flex items-center gap-1 transition-all ${
-                            isSelected
-                              ? 'bg-[#E01E42] text-white border-white shadow-md shadow-[#E01E42]/30 ring-2 ring-[#E01E42]'
-                              : 'bg-white text-[#111215] border-[#111215] hover:bg-[#E01E42] hover:text-white hover:border-[#E01E42]'
-                          }`}
+                          className={`px-2 py-1 rounded-full border-2 font-black text-[11px] shadow-sm flex items-center gap-1.5 transition-all ${markerClasses}`}
                         >
-                          <span className="text-[10px]">P</span>
+                          <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[9.5px] font-black leading-none ${pBadgeClasses}`}>
+                            P
+                          </span>
                           <span>{priceInfo.amount > 0 ? `₹${priceInfo.amount}` : 'Spot'}</span>
+                          {isAiPin && <Sparkles className="w-3 h-3 flex-shrink-0" />}
                         </div>
                       </div>
                     </Marker>

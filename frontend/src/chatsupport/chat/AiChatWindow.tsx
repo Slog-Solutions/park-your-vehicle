@@ -10,6 +10,8 @@ import { useSupport } from '../context/SupportContext';
 import api from '../../utils/api';
 import { chatApi, aiSupportApi } from '../services/api';
 import { formatAiMarkdown } from '../../components/common/MarkdownRenderer';
+import ParkingInsightCard, { ChatUiAction, InsightCard } from '../../components/ParkingInsightCard';
+import { getChatUserLocation } from '../../utils/geolocation';
 import {
   MdSearch,
   MdCheckCircle,
@@ -45,6 +47,7 @@ interface ChatMessage {
   id: string;
   sender: 'user' | 'ai';
   text: string;
+  card?: InsightCard | null;
   timestamp: Date;
   isBookingPicker?: boolean;
   isSatisfactionPrompt?: boolean;
@@ -133,6 +136,8 @@ const AiChatWindow: React.FC<AiChatWindowProps> = ({ onOpenTicket }) => {
   const [activeCategory, setActiveCategory] = useState('all');
   const [input, setInput] = useState('');
   const [isAiThinking, setIsAiThinking] = useState(false);
+  const [chatSessionId, setChatSessionId] = useState<string>(() => `acw_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+  const [pendingReset, setPendingReset] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -620,6 +625,59 @@ const AiChatWindow: React.FC<AiChatWindowProps> = ({ onOpenTicket }) => {
     }
   };
 
+  const sendAnalyticsQuery = async (query: string, actionPayload?: ChatUiAction) => {
+    const trimmed = query.trim();
+    if (!trimmed || isAiThinking) return;
+    const userMsg: ChatMessage = {
+      id: `user_${Date.now()}`,
+      sender: 'user',
+      text: trimmed,
+      timestamp: new Date(),
+    };
+    const baseMsgs = [...messages, userMsg];
+    setMessages(baseMsgs);
+    setIsAiThinking(true);
+    try {
+      let userLocation: { lat: number; lng: number } | null = null;
+      let locationError: string | null = null;
+      if (/\b(near\s*me|nearby|around\s*me|closest|nearest|paas|nazdeek)\b/i.test(trimmed)) {
+        const geo = await getChatUserLocation();
+        userLocation = geo.coords;
+        if (!geo.coords) locationError = geo.status;
+      }
+
+      const res = await api.post('/support/chat', {
+        message: trimmed,
+        sessionId: chatSessionId,
+        resetContext: pendingReset,
+        ...(userLocation ? { location: userLocation } : {}),
+        ...(locationError ? { locationError } : {}),
+        ...(actionPayload ? { action: actionPayload } : {}),
+      });
+      if (pendingReset) setPendingReset(false);
+      const answer = (res?.data as any)?.response?.trim();
+      const card = (res?.data as any)?.card || null;
+      if (answer) {
+        const aiMsg: ChatMessage = {
+          id: `ai_${Date.now() + 1}`,
+          sender: 'ai',
+          text: answer,
+          card,
+          timestamp: new Date(),
+        };
+        const updated = [...baseMsgs, aiMsg];
+        setMessages(updated);
+        saveSession(updated, selectedOption, selectedBooking, attemptCount, isResolved, escalatedTicket);
+        return true;
+      }
+    } catch {
+      // fall through
+    } finally {
+      setIsAiThinking(false);
+    }
+    return false;
+  };
+
   // Freeform user text input handler
   const handleSendInput = async () => {
     const query = input.trim();
@@ -628,40 +686,14 @@ const AiChatWindow: React.FC<AiChatWindowProps> = ({ onOpenTicket }) => {
     setInput('');
     const ql = query.toLowerCase();
     const isParkingAnalytics =
-      /\b(rush|peak|pea|occupancy|slots? full|how full|how early|2w|4w|two wheeler|four wheeler|weekday|weekend|check.?in|tapkeshwar|tepkeshver|walia|aakash|akash|slog|compare|off.?peak|quiet)\b/i.test(ql);
+      /\b(rush|peak|pea|occupancy|slots? full|how full|how early|availab\w*|vacant|free|capacity|total|spaces?|parling|find parking|find venues?|show venues?|where can i park|venues? with|at least|cheapest|near\s*me|nearby|around\s*me|closest|nearest|near\s+[a-z]{3,}|charges?|pricing|price|prive|kitna|rate|rates|tariff|opening hours?|operating hours?|amenities|facilit\w*|ev|charging|chargng|chargin|cctv|covered|valet|wheelchair|pink\s*parking|women.?only\s*parking|ladies\s*parking|vehicle types? allowed|day after tomorrow|after\s+\w+\s+days?|in\s+\w+\s+days?|book a slot|book slot|book one|want to book|how do i book|how to book|2w|4w|two.?wheeler|four.?wheeler|scooter|scooty|bike|bikes|car|cars|heavy|activa|jupiter|splendor|pulsar|swift|thar|creta|alto|nexon|innova|scorpio|bullet|access|shine|weekday|weekend|check.?in|tapkeshwar|tepkeshver|tepkeshwar|walia|aakash|akash|slog|dehradun|isbt|compare|off.?peak|quiet)\b/i.test(ql) ||
+      /^(?:what|how|and)\s+(?:about|after|in)\b/i.test(ql);
     const matchedOption = findSupportOption(query, configuredTopics);
 
     // Use backend ML + AI responder for parking analytics or unmatched freeform queries
     if (isParkingAnalytics || matchedOption.id === 'other_issues') {
-      const userMsg: ChatMessage = {
-        id: `user_${Date.now()}`,
-        sender: 'user',
-        text: query,
-        timestamp: new Date(),
-      };
-      const baseMsgs = [...messages, userMsg];
-      setMessages(baseMsgs);
-      setIsAiThinking(true);
-      try {
-        const res = await api.post('/support/chat', { message: query });
-        const answer = (res?.data as any)?.response?.trim();
-        if (answer) {
-          const aiMsg: ChatMessage = {
-            id: `ai_${Date.now() + 1}`,
-            sender: 'ai',
-            text: answer,
-            timestamp: new Date(),
-          };
-          const updated = [...baseMsgs, aiMsg];
-          setMessages(updated);
-          saveSession(updated, selectedOption, selectedBooking, attemptCount, isResolved, escalatedTicket);
-          return;
-        }
-      } catch {
-        // fall through to local topic matcher
-      } finally {
-        setIsAiThinking(false);
-      }
+      const handled = await sendAnalyticsQuery(query);
+      if (handled) return;
     }
 
     handleSelectOption(matchedOption);
@@ -682,6 +714,8 @@ const AiChatWindow: React.FC<AiChatWindowProps> = ({ onOpenTicket }) => {
     setIsSelectingBooking(false);
     setIsResolved(false);
     setEscalatedTicket(null);
+    setChatSessionId(`acw_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+    setPendingReset(true);
 
     const resetMsg: ChatMessage = {
       id: `ai_reset_${Date.now()}`,
@@ -754,7 +788,7 @@ const AiChatWindow: React.FC<AiChatWindowProps> = ({ onOpenTicket }) => {
                     : 'bg-[#E01E42] text-white rounded-tr-none shadow-xs shadow-[#E01E42]/20'
                 }`}
               >
-                {isAi ? formatAiMarkdown(m.text) : m.text}
+                {isAi ? (m.card ? <ParkingInsightCard card={m.card} onSelectOption={sendAnalyticsQuery} /> : formatAiMarkdown(m.text)) : m.text}
 
                 {/* Escalated Ticket Confirmation Card */}
                 {m.ticketCard && (

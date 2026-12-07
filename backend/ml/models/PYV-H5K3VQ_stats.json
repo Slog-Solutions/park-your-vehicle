@@ -6,13 +6,23 @@
     "pyv-h5k3vq",
     "(test) clement town parking"
   ],
-  "trained_at": "2026-11-27T12:33:11.678564+00:00",
+  "trained_at": "2026-12-02T10:56:15.473803+00:00",
   "data_rows": 4,
   "observed_days": 1,
   "ml_metrics": {
     "trained_with_sklearn": false,
-    "reason": "insufficient_samples_using_empirical_stats",
-    "samples": 4
+    "model_status": "insufficient_data",
+    "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+    "samples": 4,
+    "active_bookings": 2,
+    "hourly_observations": 24,
+    "source_audit": {
+      "synthetic_rows": 0,
+      "mongo_rows": 4,
+      "realtime_rows": 0,
+      "real_data_pct": 100.0,
+      "synthetic_data_pct": 0.0
+    }
   },
   "capacity": {
     "total_2w": 8,
@@ -30,8 +40,11 @@
   "vehicle_split": {
     "two_wheeler_count": 2,
     "four_wheeler_count": 0,
+    "heavy_wheeler_count": 0,
+    "unknown_vehicle_count": 0,
     "two_wheeler_pct": 100.0,
     "four_wheeler_pct": 0.0,
+    "heavy_wheeler_pct": 0.0,
     "dominant_vehicle": "2-Wheelers (Bikes/Scooters)"
   },
   "hourly": {

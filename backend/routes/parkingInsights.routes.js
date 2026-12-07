@@ -29,7 +29,7 @@ const insightsLimiter = rateLimit({
 });
 
 router.post('/ask', insightsLimiter, asyncHandler(async (req, res) => {
-  const { question, parkingName, contextParkingId } = req.body;
+  const { question, parkingName, contextParkingId, location } = req.body;
 
   if (!question?.trim()) {
     return res.status(400).json({ success: false, message: 'question is required' });
@@ -38,15 +38,25 @@ router.post('/ask', insightsLimiter, asyncHandler(async (req, res) => {
   const result = await askParkingInsights(
     question.trim(),
     parkingName || null,
-    contextParkingId || null
+    contextParkingId || null,
+    null,
+    { location: location && typeof location.lat === 'number' && typeof location.lng === 'number' ? location : null }
   );
 
   return res.json({
-    success: true,
+    success: result.success !== false,
+    schema_version: result.schema_version || 1,
     answer: result.answer,
     intent: result.intent,
     confidence: result.confidence,
     parking_id: result.parking_id,
+    source: result.source || null,
+    as_of: result.as_of || null,
+    data: result.data || null,
+    card: result.card || null,
+    context: result.context || null,
+    error: result.error || null,
+    clarification: result.clarification || null,
   });
 }));
 

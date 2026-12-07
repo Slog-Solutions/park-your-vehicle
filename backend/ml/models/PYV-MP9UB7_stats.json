@@ -6,13 +6,23 @@
     "pyv-mp9ub7",
     "parade ground parking"
   ],
-  "trained_at": "2026-11-27T12:33:15.161634+00:00",
+  "trained_at": "2026-12-02T10:56:17.945253+00:00",
   "data_rows": 2,
   "observed_days": 2,
   "ml_metrics": {
     "trained_with_sklearn": false,
-    "reason": "insufficient_samples_using_empirical_stats",
-    "samples": 2
+    "model_status": "insufficient_data",
+    "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+    "samples": 2,
+    "active_bookings": 2,
+    "hourly_observations": 4632,
+    "source_audit": {
+      "synthetic_rows": 0,
+      "mongo_rows": 2,
+      "realtime_rows": 0,
+      "real_data_pct": 100.0,
+      "synthetic_data_pct": 0.0
+    }
   },
   "capacity": {
     "total_2w": 30,
@@ -30,8 +40,11 @@
   "vehicle_split": {
     "two_wheeler_count": 0,
     "four_wheeler_count": 2,
+    "heavy_wheeler_count": 0,
+    "unknown_vehicle_count": 0,
     "two_wheeler_pct": 0.0,
     "four_wheeler_pct": 100.0,
+    "heavy_wheeler_pct": 0.0,
     "dominant_vehicle": "4-Wheelers (Cars)"
   },
   "hourly": {
@@ -74,14 +87,14 @@
       "9": 0.0,
       "10": 0.0,
       "11": 0.0,
-      "12": 0.2,
-      "13": 0.2,
-      "14": 0.2,
+      "12": 0.0,
+      "13": 0.0,
+      "14": 0.0,
       "15": 0.0,
       "16": 0.0,
       "17": 0.0,
-      "18": 0.2,
-      "19": 0.2,
+      "18": 0.0,
+      "19": 0.0,
       "20": 0.0,
       "21": 0.0,
       "22": 0.0,
@@ -100,14 +113,14 @@
       "9": 0.0,
       "10": 0.0,
       "11": 0.0,
-      "12": 0.3,
-      "13": 0.3,
-      "14": 0.3,
+      "12": 0.0,
+      "13": 0.0,
+      "14": 0.0,
       "15": 0.0,
       "16": 0.0,
       "17": 0.0,
-      "18": 0.3,
-      "19": 0.3,
+      "18": 0.0,
+      "19": 0.0,
       "20": 0.0,
       "21": 0.0,
       "22": 0.0,
@@ -173,9 +186,9 @@
     "weekend_total_checkins": 0
   },
   "occupancy": {
-    "avg_occupancy_pct": 0.2,
+    "avg_occupancy_pct": 0.0,
     "max_observed_occupancy_pct": 1.7,
-    "peak_weekday_occupancy_pct": 0.3,
+    "peak_weekday_occupancy_pct": 0.0,
     "peak_weekend_occupancy_pct": 0.0,
     "pct_days_reaching_full": 0.0,
     "slots_full_by_hour_weekday": null,
@@ -288,12 +301,12 @@
         "slot_full_prob": 0.0
       },
       "18": {
-        "occupancy_pct": 1.7,
-        "expected_checkins": 1.0,
+        "occupancy_pct": 0.1,
+        "expected_checkins": 0.04,
         "slot_full_prob": 0.0
       },
       "19": {
-        "occupancy_pct": 1.7,
+        "occupancy_pct": 0.1,
         "expected_checkins": 0.0,
         "slot_full_prob": 0.0
       },
@@ -746,17 +759,17 @@
         "slot_full_prob": 0.0
       },
       "12": {
-        "occupancy_pct": 1.7,
-        "expected_checkins": 1.0,
+        "occupancy_pct": 0.1,
+        "expected_checkins": 0.04,
         "slot_full_prob": 0.0
       },
       "13": {
-        "occupancy_pct": 1.7,
+        "occupancy_pct": 0.1,
         "expected_checkins": 0.0,
         "slot_full_prob": 0.0
       },
       "14": {
-        "occupancy_pct": 1.7,
+        "occupancy_pct": 0.1,
         "expected_checkins": 0.0,
         "slot_full_prob": 0.0
       },

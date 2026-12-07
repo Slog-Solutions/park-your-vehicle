@@ -6,13 +6,23 @@
     "pyv-hrj3uy",
     "slog parking"
   ],
-  "trained_at": "2026-11-27T12:33:11.955122+00:00",
+  "trained_at": "2026-12-02T10:56:15.802786+00:00",
   "data_rows": 4,
   "observed_days": 2,
   "ml_metrics": {
     "trained_with_sklearn": false,
-    "reason": "insufficient_samples_using_empirical_stats",
-    "samples": 4
+    "model_status": "insufficient_data",
+    "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+    "samples": 4,
+    "active_bookings": 3,
+    "hourly_observations": 72,
+    "source_audit": {
+      "synthetic_rows": 0,
+      "mongo_rows": 4,
+      "realtime_rows": 0,
+      "real_data_pct": 100.0,
+      "synthetic_data_pct": 0.0
+    }
   },
   "capacity": {
     "total_2w": 15,
@@ -30,8 +40,11 @@
   "vehicle_split": {
     "two_wheeler_count": 3,
     "four_wheeler_count": 0,
+    "heavy_wheeler_count": 0,
+    "unknown_vehicle_count": 0,
     "two_wheeler_pct": 100.0,
     "four_wheeler_pct": 0.0,
+    "heavy_wheeler_pct": 0.0,
     "dominant_vehicle": "2-Wheelers (Bikes/Scooters)"
   },
   "hourly": {
@@ -171,7 +184,7 @@
     "weekend_total_checkins": 2
   },
   "occupancy": {
-    "avg_occupancy_pct": 0.4,
+    "avg_occupancy_pct": 0.3,
     "max_observed_occupancy_pct": 6.7,
     "peak_weekday_occupancy_pct": 0.7,
     "peak_weekend_occupancy_pct": 3.4,

@@ -33,6 +33,43 @@ HOUR_LABELS = [
 ]
 DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
+HOLIDAY_CALENDAR: dict[str, str] = {
+    "2026-01-01": "New Year's Day",
+    "2026-01-14": "Makar Sankranti",
+    "2026-01-26": "Republic Day",
+    "2026-02-15": "Maha Shivaratri",
+    "2026-03-04": "Holi",
+    "2026-03-21": "Eid-ul-Fitr",
+    "2026-03-26": "Ram Navami",
+    "2026-04-03": "Good Friday",
+    "2026-04-14": "Ambedkar Jayanti",
+    "2026-05-01": "Buddha Purnima",
+    "2026-05-27": "Eid-ul-Adha",
+    "2026-08-15": "Independence Day",
+    "2026-08-28": "Raksha Bandhan",
+    "2026-09-04": "Janmashtami",
+    "2026-10-02": "Gandhi Jayanti",
+    "2026-10-12": "Maharaja Agrasen Jayanti",
+    "2026-10-20": "Dussehra (Vijayadashami)",
+    "2026-10-26": "Maharishi Valmiki Jayanti",
+    "2026-10-29": "Karwa Chauth",
+    "2026-11-08": "Narak Chaturdashi",
+    "2026-11-09": "Deepawali (Diwali)",
+    "2026-11-10": "Govardhan Puja",
+    "2026-11-11": "Bhai Dooj",
+    "2026-11-15": "Chhath Puja",
+    "2026-11-20": "Igas-Bagwal",
+    "2026-11-24": "Guru Nanak Jayanti",
+    "2026-12-25": "Christmas Day",
+    "2027-01-01": "New Year's Day",
+    "2027-01-26": "Republic Day",
+}
+
+
+def get_holiday_info(dt: datetime) -> tuple[int, str | None]:
+    name = HOLIDAY_CALENDAR.get(dt.strftime("%Y-%m-%d"))
+    return (1, name) if name else (0, None)
+
 # Generic words ignored during fuzzy parking name matching
 STOPWORDS = {
     "parking", "paid", "space", "hub", "center", "centre", "the", "and",
@@ -45,6 +82,25 @@ STOPWORDS = {
 
 MODEL_STATS: dict[str, dict] = {}
 ML_BUNDLES: dict[str, dict] = {}
+MONGO_TO_PID: dict[str, str] = {}
+
+
+def load_registry_map() -> dict[str, str]:
+    mapping: dict[str, str] = {}
+    reg_path = MODELS_DIR / "parking_registry.json"
+    if not reg_path.exists():
+        return mapping
+    try:
+        with open(reg_path, encoding="utf-8") as fh:
+            items = json.load(fh)
+        for item in items:
+            pid = item.get("parking_id")
+            mid = item.get("mongo_id")
+            if pid and mid:
+                mapping[str(mid)] = str(pid)
+    except Exception:
+        pass
+    return mapping
 
 
 def load_all_stats() -> dict[str, dict]:
@@ -76,9 +132,10 @@ def load_all_ml_bundles() -> dict[str, dict]:
 
 
 def ensure_loaded(force: bool = False):
-    global MODEL_STATS, ML_BUNDLES
+    global MODEL_STATS, ML_BUNDLES, MONGO_TO_PID
     if force or not MODEL_STATS:
         MODEL_STATS = load_all_stats()
+        MONGO_TO_PID = load_registry_map()
         if force:
             ML_BUNDLES = {}
 
@@ -149,7 +206,23 @@ def extract_target_dow_and_hour(q: str) -> tuple[int | None, int | None, str | N
             break
 
     if target_dow is None:
-        if re.search(r"\b(right now|now|rn|current|currently|today|abhi|aaj)\b", ql):
+        m_rel_days = re.search(
+            r"\b(?:after|in)\s+(one|two|three|four|five|six|seven|ek|do|teen|char|paanch|\d+)\s+days?\b",
+            ql,
+        )
+        word_nums = {
+            "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+            "ek": 1, "do": 2, "teen": 3, "char": 4, "paanch": 5,
+        }
+        if re.search(r"\b(day after tomorrow|parso)\b", ql):
+            target_dow = (now_ist.weekday() + 2) % 7
+            day_label = f"Day after tomorrow ({DAY_NAMES[target_dow]})"
+        elif m_rel_days:
+            raw_n = m_rel_days.group(1)
+            n_days = int(raw_n) if raw_n.isdigit() else word_nums.get(raw_n, 1)
+            target_dow = (now_ist.weekday() + n_days) % 7
+            day_label = f"In {n_days} day{'s' if n_days != 1 else ''} ({DAY_NAMES[target_dow]})"
+        elif re.search(r"\b(right now|now|rn|current|currently|today|abhi|aaj)\b", ql):
             target_dow = now_ist.weekday()
             day_label = f"Today ({DAY_NAMES[target_dow]})"
         elif re.search(r"\b(tomorrow|kal)\b", ql):
@@ -266,44 +339,68 @@ def detect_parking(q: str, override: str | None = None, context_pid: str | None 
 
 
 # ── Live Scikit-Learn Model Inference ─────────────────────────────────────────
-def predict_slot_ml(pid: str, stats: dict, dow: int, hour: int) -> dict:
+def predict_slot_ml(
+    pid: str,
+    stats: dict,
+    dow: int,
+    hour: int,
+    is_holiday: int = 0,
+    month: Optional[int] = None,
+) -> dict:
     """Run live Scikit-Learn RandomForest prediction (or fallback to precomputed matrix)."""
     bundle = get_ml_bundle(pid)
-    month = datetime.now(IST_TZ).month
+    month_val = month if month is not None else datetime.now(IST_TZ).month
     is_wk = 1 if dow >= 5 else 0
 
     if bundle is not None:
-        X = np.array([[
-            hour, dow, is_wk, month,
-            math.sin(2.0 * math.pi * hour / 24.0),
-            math.cos(2.0 * math.pi * hour / 24.0),
-        ]])
-        occ_pct = float(np.clip(bundle["occ_model"].predict(X)[0], 0, 100))
-        exp_chk = float(max(0.0, bundle["chk_model"].predict(X)[0]))
-        if bundle["full_model"] is not None:
-            full_prob = float(bundle["full_model"].predict_proba(X)[0, 1])
-        else:
-            full_prob = float(bundle.get("full_constant") or 0)
+        try:
+            f_cols = bundle.get("feature_cols") or []
+            if "is_holiday" in f_cols:
+                X = np.array([[
+                    hour, dow, is_wk, is_holiday, month_val,
+                    math.sin(2.0 * math.pi * hour / 24.0),
+                    math.cos(2.0 * math.pi * hour / 24.0),
+                ]])
+            else:
+                X = np.array([[
+                    hour, dow, is_wk, month_val,
+                    math.sin(2.0 * math.pi * hour / 24.0),
+                    math.cos(2.0 * math.pi * hour / 24.0),
+                ]])
+            occ_pct = float(np.clip(bundle["occ_model"].predict(X)[0], 0, 100))
+            exp_chk = float(max(0.0, bundle["chk_model"].predict(X)[0]))
+            if bundle.get("full_model") is not None:
+                full_prob = float(bundle["full_model"].predict_proba(X)[0, 1])
+                full_prob_pct = round(full_prob * 100.0, 1)
+                full_reliable = bool(bundle.get("full_model_reliable", True))
+            else:
+                full_prob_pct = None
+                full_reliable = False
 
-        Xv = np.array([[hour, dow, is_wk, math.sin(2.0 * math.pi * hour / 24.0), math.cos(2.0 * math.pi * hour / 24.0)]])
-        if bundle["veh_model"] is not None:
-            prob_2w = float(bundle["veh_model"].predict_proba(Xv)[0, 1])
-        else:
-            prob_2w = float(bundle.get("veh_constant") or 0.5)
+            Xv = np.array([[hour, dow, is_wk, math.sin(2.0 * math.pi * hour / 24.0), math.cos(2.0 * math.pi * hour / 24.0)]])
+            if bundle.get("veh_model") is not None:
+                prob_2w = float(bundle["veh_model"].predict_proba(Xv)[0, 1])
+            else:
+                prob_2w = float(stats["vehicle_split"]["two_wheeler_pct"]) / 100.0
 
-        return {
-            "occupancy_pct": round(occ_pct, 1),
-            "expected_checkins": round(exp_chk, 1),
-            "slot_full_prob_pct": round(full_prob * 100.0, 1),
-            "two_wheeler_prob_pct": round(prob_2w * 100.0, 1),
-            "source": "sklearn_random_forest",
-        }
+            return {
+                "occupancy_pct": round(occ_pct, 1),
+                "expected_checkins": round(exp_chk, 1),
+                "slot_full_prob_pct": full_prob_pct,
+                "full_model_reliable": full_reliable,
+                "two_wheeler_prob_pct": round(prob_2w * 100.0, 1),
+                "source": "sklearn_random_forest",
+            }
+        except Exception:
+            pass
 
     cell = stats.get("ml_predictions_matrix", {}).get(str(dow), {}).get(str(hour), {})
+    raw_prob = cell.get("slot_full_prob")
     return {
         "occupancy_pct": cell.get("occupancy_pct", 0.0),
         "expected_checkins": cell.get("expected_checkins", 0.0),
-        "slot_full_prob_pct": round(cell.get("slot_full_prob", 0.0) * 100.0, 1),
+        "slot_full_prob_pct": round(raw_prob * 100.0, 1) if raw_prob is not None else None,
+        "full_model_reliable": raw_prob is not None,
         "two_wheeler_prob_pct": stats["vehicle_split"]["two_wheeler_pct"],
         "source": "empirical_stats",
     }
@@ -425,8 +522,9 @@ def answer_slots_full_check(pid: str, s: dict, q: str) -> str:
     pred = predict_slot_ml(pid, s, d_use, h_use)
     time_txt = f"{day_label or DAY_NAMES[d_use]} at {HOUR_LABELS[h_use]}"
 
-    if pred["occupancy_pct"] >= 85 or pred["slot_full_prob_pct"] >= 50:
-        status_line = f"⚠️ **Yes — slots are likely FULL or nearly full** at **{time_txt}** (~**{pred['occupancy_pct']}%** occupancy, **{pred['slot_full_prob_pct']}%** chance full)."
+    if pred["occupancy_pct"] >= 85 or (pred.get("slot_full_prob_pct") is not None and pred["slot_full_prob_pct"] >= 50):
+        prob_txt = f", **{pred['slot_full_prob_pct']}%** chance full" if pred.get("slot_full_prob_pct") is not None else ""
+        status_line = f"⚠️ **Yes — slots are likely FULL or nearly full** at **{time_txt}** (~**{pred['occupancy_pct']}%** occupancy{prob_txt})."
     elif pred["occupancy_pct"] >= 65:
         status_line = f"🟡 **Filling fast, limited slots left** at **{time_txt}** (~**{pred['occupancy_pct']}%** occupancy)."
     else:
@@ -550,17 +648,26 @@ def answer_payment(pid: str, s: dict, q: str) -> str:
 def answer_model_info(pid: str, s: dict, q: str) -> str:
     m = s.get("ml_metrics", {})
     if m.get("trained_with_sklearn"):
+        rmse_txt = f" | **RMSE:** ±**{m['occupancy_rmse_pct']}%**" if "occupancy_rmse_pct" in m else ""
+        base_txt = f" (Baseline MAE: {m['baseline_occupancy_mae_pct']}%)" if "baseline_occupancy_mae_pct" in m else ""
+        full_info = m.get("full_capacity_classification", {})
+        if full_info.get("reliable"):
+            full_line = f"• **Slot-Full Classifier:** F1 **{full_info.get('f1', 'N/A')}** (Accuracy **{full_info.get('accuracy', 0) * 100:.1f}%**)"
+        elif "slot_full_accuracy" in m:
+            full_line = f"• **Slot-Full Classifier Accuracy:** **{m['slot_full_accuracy'] * 100:.1f}%**"
+        else:
+            full_line = "• **Slot-Full Classifier:** Not trained (insufficient full-capacity examples)"
         return (
             f"🤖 **ML Model Info — {s['parking_name']}:**\n"
             f"• **Algorithm:** {m['algorithm']}\n"
             f"• **Trained On:** **{s['data_rows']:,} bookings** ({s['observed_days']} days, {m['hourly_observations']:,} hourly slots)\n"
-            f"• **Occupancy R² Score:** **{m['occupancy_r2']}** | **MAE:** ±**{m['occupancy_mae_pct']}%**\n"
-            f"• **Slot-Full Classifier Accuracy:** **{m['slot_full_accuracy'] * 100:.1f}%**\n"
-            f"• **Last Retrained:** {s['trained_at'][:19].replace('T', ' ')} UTC (auto-updates on every new booking)"
+            f"• **Occupancy MAE:** ±**{m['occupancy_mae_pct']}%**{rmse_txt}{base_txt}\n"
+            f"{full_line}\n"
+            f"• **Last Retrained:** {s['trained_at'][:19].replace('T', ' ')} UTC"
         )
     return (
         f"🤖 **Model Info — {s['parking_name']}:**\n"
-        f"• **Trained On:** **{s['data_rows']:,} bookings** (empirical stats mode until ≥20 bookings accumulate)\n"
+        f"• **Trained On:** **{s['data_rows']:,} bookings** (empirical stats mode — insufficient history for ML)\n"
         f"• **Last Updated:** {s['trained_at'][:19].replace('T', ' ')} UTC"
     )
 
@@ -736,6 +843,138 @@ async def health():
         "status": "ok",
         "parkings_count": len(MODEL_STATS),
         "parkings_loaded": list(MODEL_STATS.keys()),
+    }
+
+
+class PredictBatchRequest(BaseModel):
+    parking_ids: list[str]
+    arrival_iso: Optional[str] = None
+    departure_iso: Optional[str] = None
+    vehicle_type: Optional[str] = None
+
+
+def _parse_ist_dt(raw: Optional[str], fallback: datetime) -> datetime:
+    if not raw:
+        return fallback
+    try:
+        cleaned = raw.strip().replace("Z", "+00:00")
+        dt = datetime.fromisoformat(cleaned)
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=IST_TZ)
+        return dt.astimezone(IST_TZ)
+    except Exception:
+        return fallback
+
+
+@app.post("/predict-batch")
+async def predict_batch(req: PredictBatchRequest):
+    ensure_loaded()
+    now_ist = datetime.now(IST_TZ)
+    arrival_dt = _parse_ist_dt(req.arrival_iso, now_ist)
+    departure_dt = _parse_ist_dt(req.departure_iso, arrival_dt + timedelta(hours=1))
+    if departure_dt <= arrival_dt:
+        departure_dt = arrival_dt + timedelta(hours=1)
+
+    # Sample up to 24 hourly points across [arrival_dt, departure_dt)
+    hours_to_check: list[tuple[int, int, int, int]] = []
+    seen_slots: set[tuple[int, int, int]] = set()
+    cursor = arrival_dt.replace(minute=0, second=0, microsecond=0)
+    end_limit = min(departure_dt, arrival_dt + timedelta(hours=24))
+    while cursor < end_limit or not hours_to_check:
+        c_hol, _ = get_holiday_info(cursor)
+        slot = (cursor.weekday(), cursor.hour, c_hol)
+        if slot not in seen_slots:
+            seen_slots.add(slot)
+            hours_to_check.append((cursor.weekday(), cursor.hour, c_hol, cursor.month))
+        cursor += timedelta(hours=1)
+        if len(hours_to_check) >= 24:
+            break
+
+    is_hol_arrival, holiday_name = get_holiday_info(arrival_dt)
+    is_wk_arrival = 1 if arrival_dt.weekday() >= 5 else 0
+    if is_hol_arrival and holiday_name:
+        day_pattern = f"Holiday · {holiday_name}"
+    elif is_hol_arrival:
+        day_pattern = "Public Holiday"
+    elif is_wk_arrival:
+        day_pattern = "Weekend Rush"
+    else:
+        day_pattern = "Weekday Pattern"
+
+    predictions: dict[str, dict] = {}
+    for raw_id in req.parking_ids:
+        key = str(raw_id)
+        pid = MONGO_TO_PID.get(key, key)
+        stats = MODEL_STATS.get(pid)
+        if not stats:
+            predictions[key] = {
+                "parking_id": key,
+                "ml_available": False,
+                "validated": False,
+                "is_holiday": bool(is_hol_arrival),
+                "holiday_name": holiday_name,
+                "is_weekend": bool(is_wk_arrival),
+                "day_pattern": day_pattern,
+            }
+            continue
+
+        hourly_preds = [
+            predict_slot_ml(pid, stats, dow, hr, is_holiday=is_h, month=m)
+            for dow, hr, is_h, m in hours_to_check
+        ]
+        occ_vals = [float(p.get("occupancy_pct", 0.0)) for p in hourly_preds]
+        full_probs = [
+            float(p["slot_full_prob_pct"])
+            for p in hourly_preds
+            if p.get("slot_full_prob_pct") is not None
+        ]
+
+        avg_occ = round(sum(occ_vals) / len(occ_vals), 1)
+        min_occ = round(min(occ_vals), 1)
+        max_occ = round(max(occ_vals), 1)
+        max_full_prob = round(max(full_probs), 1) if full_probs else None
+
+        if max_occ >= 75 or (max_full_prob is not None and max_full_prob >= 60):
+            demand_level = "High"
+        elif max_occ >= 45:
+            demand_level = "Moderate"
+        else:
+            demand_level = "Low"
+
+        data_rows = int(stats.get("data_rows") or 0)
+        ml_metrics = stats.get("ml_metrics") or {}
+        trained_sklearn = bool(ml_metrics.get("trained_with_sklearn", False))
+        model_status = str(ml_metrics.get("model_status") or "insufficient_data")
+        validated = trained_sklearn and model_status == "validated"
+
+        predictions[key] = {
+            "parking_id": key,
+            "ml_code": pid,
+            "ml_available": True,
+            "occupancy_pct": avg_occ,
+            "min_occupancy_pct": min_occ,
+            "max_occupancy_pct": max_occ,
+            "slot_full_prob_pct": max_full_prob,
+            "demand_level": demand_level,
+            "is_holiday": bool(is_hol_arrival),
+            "holiday_name": holiday_name,
+            "is_weekend": bool(is_wk_arrival),
+            "day_pattern": day_pattern,
+            "data_rows": data_rows,
+            "trained_with_sklearn": trained_sklearn,
+            "model_status": model_status,
+            "validated": validated,
+            "source": hourly_preds[0].get("source", "empirical_stats"),
+        }
+
+    return {
+        "arrival_ist": arrival_dt.isoformat(),
+        "departure_ist": departure_dt.isoformat(),
+        "is_holiday": bool(is_hol_arrival),
+        "holiday_name": holiday_name,
+        "is_weekend": bool(is_wk_arrival),
+        "day_pattern": day_pattern,
+        "predictions": predictions,
     }
 
 

@@ -6,13 +6,23 @@
     "pyv-5qt69p",
     "fastag parking"
   ],
-  "trained_at": "2026-11-27T12:33:04.128259+00:00",
+  "trained_at": "2026-12-02T10:56:11.684037+00:00",
   "data_rows": 18,
   "observed_days": 2,
   "ml_metrics": {
     "trained_with_sklearn": false,
-    "reason": "insufficient_samples_using_empirical_stats",
-    "samples": 18
+    "model_status": "insufficient_data",
+    "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+    "samples": 18,
+    "active_bookings": 2,
+    "hourly_observations": 384,
+    "source_audit": {
+      "synthetic_rows": 0,
+      "mongo_rows": 18,
+      "realtime_rows": 0,
+      "real_data_pct": 100.0,
+      "synthetic_data_pct": 0.0
+    }
   },
   "capacity": {
     "total_2w": 40,
@@ -30,8 +40,11 @@
   "vehicle_split": {
     "two_wheeler_count": 2,
     "four_wheeler_count": 0,
+    "heavy_wheeler_count": 0,
+    "unknown_vehicle_count": 0,
     "two_wheeler_pct": 100.0,
     "four_wheeler_pct": 0.0,
+    "heavy_wheeler_pct": 0.0,
     "dominant_vehicle": "2-Wheelers (Bikes/Scooters)"
   },
   "hourly": {
@@ -74,12 +87,12 @@
       "9": 0.0,
       "10": 0.0,
       "11": 0.0,
-      "12": 0.1,
-      "13": 0.1,
+      "12": 0.0,
+      "13": 0.0,
       "14": 0.0,
       "15": 0.0,
       "16": 0.0,
-      "17": 0.1,
+      "17": 0.0,
       "18": 0.0,
       "19": 0.0,
       "20": 0.0,
@@ -100,12 +113,12 @@
       "9": 0.0,
       "10": 0.0,
       "11": 0.0,
-      "12": 0.2,
-      "13": 0.2,
+      "12": 0.1,
+      "13": 0.1,
       "14": 0.0,
       "15": 0.0,
       "16": 0.0,
-      "17": 0.2,
+      "17": 0.1,
       "18": 0.0,
       "19": 0.0,
       "20": 0.0,
@@ -173,9 +186,9 @@
     "weekend_total_checkins": 0
   },
   "occupancy": {
-    "avg_occupancy_pct": 0.1,
+    "avg_occupancy_pct": 0.0,
     "max_observed_occupancy_pct": 1.0,
-    "peak_weekday_occupancy_pct": 0.2,
+    "peak_weekday_occupancy_pct": 0.1,
     "peak_weekend_occupancy_pct": 0.0,
     "pct_days_reaching_full": 0.0,
     "slots_full_by_hour_weekday": null,
@@ -283,8 +296,8 @@
         "slot_full_prob": 0.0
       },
       "17": {
-        "occupancy_pct": 1.0,
-        "expected_checkins": 1.0,
+        "occupancy_pct": 0.3,
+        "expected_checkins": 0.33,
         "slot_full_prob": 0.0
       },
       "18": {
@@ -380,12 +393,12 @@
         "slot_full_prob": 0.0
       },
       "12": {
-        "occupancy_pct": 1.0,
-        "expected_checkins": 1.0,
+        "occupancy_pct": 0.3,
+        "expected_checkins": 0.33,
         "slot_full_prob": 0.0
       },
       "13": {
-        "occupancy_pct": 1.0,
+        "occupancy_pct": 0.3,
         "expected_checkins": 0.0,
         "slot_full_prob": 0.0
       },
