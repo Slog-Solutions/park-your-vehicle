@@ -101,9 +101,15 @@ describe('PublicLanding Find parking search behavior', () => {
 
     await userEvent.click(getHeroFindParkingButton());
 
-    expect(screen.getByTestId('search-route-url')).toHaveTextContent(/^\/search$/);
-    expect(screen.getByTestId('search-route-url').textContent).not.toContain('Bengaluru');
-    expect(screen.getByTestId('search-route-url').textContent).not.toContain('vehicleType=car');
+    const routeUrl = screen.getByTestId('search-route-url').textContent || '';
+    const parsedUrl = new URL(routeUrl, 'http://localhost');
+    expect(parsedUrl.pathname).toBe('/search');
+    expect(parsedUrl.searchParams.has('q')).toBe(false);
+    expect(parsedUrl.searchParams.has('vehicleType')).toBe(false);
+    expect(parsedUrl.searchParams.has('startTime')).toBe(true);
+    expect(parsedUrl.searchParams.has('endTime')).toBe(true);
+    expect(routeUrl).not.toContain('Bengaluru');
+    expect(routeUrl).not.toContain('vehicleType=car');
   });
 
   it('navigates to /search without Bengaluru or vehicleType=car when clicking Find parking near me without selecting a city pill', async () => {
@@ -118,9 +124,15 @@ describe('PublicLanding Find parking search behavior', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /^find parking near me$/i }));
 
-    expect(screen.getByTestId('search-route-url')).toHaveTextContent(/^\/search$/);
-    expect(screen.getByTestId('search-route-url').textContent).not.toContain('Bengaluru');
-    expect(screen.getByTestId('search-route-url').textContent).not.toContain('vehicleType=car');
+    const routeUrl = screen.getByTestId('search-route-url').textContent || '';
+    const parsedUrl = new URL(routeUrl, 'http://localhost');
+    expect(parsedUrl.pathname).toBe('/search');
+    expect(parsedUrl.searchParams.has('q')).toBe(false);
+    expect(parsedUrl.searchParams.has('vehicleType')).toBe(false);
+    expect(parsedUrl.searchParams.has('startTime')).toBe(true);
+    expect(parsedUrl.searchParams.has('endTime')).toBe(true);
+    expect(routeUrl).not.toContain('Bengaluru');
+    expect(routeUrl).not.toContain('vehicleType=car');
   });
 
   it('navigates with the user-entered location without forcing vehicleType=car when no vehicle is clicked', async () => {

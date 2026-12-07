@@ -1806,6 +1806,28 @@ export default function FindParking() {
                             <Clock className="w-3.5 h-3.5 text-[#E01E42] stroke-[2.2]" />
                             {updatedAgoLabel}
                           </span>
+                          {total > 0 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setExpandedSpotsSpaceId((prev) => (prev === space._id ? null : space._id));
+                              }}
+                              aria-expanded={isSpotsExpanded}
+                              className={`rounded-[8px] border px-2.5 py-1 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                                isSpotsExpanded
+                                  ? 'bg-[#111215] border-[#111215] text-white'
+                                  : 'bg-[#F6F6F5] border-[#E5E5E7] text-[#575D64] hover:border-[#111215]/40 hover:text-[#111215]'
+                              }`}
+                            >
+                              <span>{t('findParking.totalSpots', { count: total, defaultValue: `${total} total spots` })}</span>
+                              {isSpotsExpanded ? (
+                                <ChevronUp className="w-3 h-3 stroke-[2.5]" />
+                              ) : (
+                                <ChevronDown className="w-3 h-3 stroke-[2.5]" />
+                              )}
+                            </button>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-2">
@@ -1837,6 +1859,46 @@ export default function FindParking() {
                           </button>
                         </div>
                       </div>
+
+                      {total > 0 && isSpotsExpanded && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="mt-2.5 grid grid-cols-3 gap-2 rounded-[12px] bg-[#F8F9FA] border border-[#E5E5E7] p-2.5"
+                        >
+                          {(
+                            [
+                              { key: 'twoWheeler', filter: 'bike', label: t('findParking.bikeLabel', 'Bike'), Icon: Bike },
+                              { key: 'fourWheeler', filter: 'car', label: t('findParking.carLabel', 'Car'), Icon: Car },
+                              { key: 'heavyWheeler', filter: 'heavy', label: t('findParking.heavyLabel', 'Heavy Vehicle'), Icon: Truck },
+                            ] as const
+                          ).map(({ key, filter, label, Icon }) => {
+                            const count = Number(vehicleSpots[key] ?? 0);
+                            return (
+                              <div
+                                key={key}
+                                className={`flex flex-col rounded-[8px] px-2.5 py-1.5 transition-colors ${
+                                  vehicleType === filter
+                                    ? 'bg-[#FFF2F4] border-2 border-[#E01E42]'
+                                    : 'bg-white border border-[#E5E5E7]'
+                                }`}
+                              >
+                                <span className="flex items-center gap-1 text-[10px] font-bold text-[#64666C] uppercase">
+                                  <Icon className="w-3 h-3 text-[#E01E42]" />
+                                  {label}
+                                </span>
+                                <span className="text-[13px] font-black text-[#111215] mt-0.5">
+                                  {t('findParking.spotsCount', { count, defaultValue: `${count} spots` })}
+                                </span>
+                                {availVehicleSpots && count > 0 && (
+                                  <span className="text-[10px] font-semibold text-emerald-700">
+                                    {t('findParking.freeCount', { count: Number(availVehicleSpots[key] ?? 0), defaultValue: `${Number(availVehicleSpots[key] ?? 0)} free` })}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
 
                       {/* Dropdown of Important Information & Features (Opens below when clicking on the parking) */}
                       {isInfoExpanded && (

@@ -1805,7 +1805,16 @@ function formatCleanFutureOccupancySummary({
   return { text: lines.join('\n'), demandLevel };
 }
 
-async function handleVehicleForSearchSelection({ searchCtx, chosenVehicle, searchIdFallback = null }) {
+function formatLocationClarificationAnswer(city, lang = 'en') {
+  const isHi = lang === 'hi';
+  if (isHi) {
+    return `${city ? `**${city}** mein ` : ''}kis area ya landmark ke paas dekh rahe hain (jaise *ISBT*, *Sewla Khurd*, ya *Tapkeshwar*)? Main top 5 nearest options View & Book ke saath dikhaunga.`;
+  }
+  const citySuffix = city ? ` in **${city}**` : '';
+  return `Which area or landmark${citySuffix} are you looking near (for example, *ISBT*, *Sewla Khurd*, or *Tapkeshwar*)? I'll show the top 5 nearest options with View & Book.`;
+}
+
+async function handleVehicleForSearchSelection({ searchCtx, chosenVehicle, searchIdFallback = null, lang = 'en' }) {
   const isPlainCitySearch =
     !searchCtx.sort_by &&
     !searchCtx.area &&
@@ -1842,7 +1851,7 @@ async function handleVehicleForSearchSelection({ searchCtx, chosenVehicle, searc
           date_meta: searchCtx.date_meta || null,
         },
       },
-      answer: `Which area or landmark in **${searchCtx.city}** are you looking near (for example, *ISBT*, *Sewla Khurd*, or *Tapkeshwar*)? I'll show the top 5 nearest options with View & Book.`,
+      answer: formatLocationClarificationAnswer(searchCtx.city, lang),
     };
   }
 
@@ -1858,6 +1867,7 @@ async function handleVehicleForSearchSelection({ searchCtx, chosenVehicle, searc
   const resp = buildParkingSearchResponse(searchRes, chosenVehicle, searchCtx.minimum_available || 1, {
     city: searchCtx.city || null,
     sortBy: searchCtx.sort_by || null,
+    lang,
   });
   resp.context = {
     parking_id: null,
@@ -1983,6 +1993,7 @@ async function askParkingInsightsInternal(message, parkingName = null, contextPa
         searchCtx,
         chosenVehicle,
         searchIdFallback: uiAction.searchId || null,
+        lang: nlu.lang,
       });
     }
   }
@@ -2176,7 +2187,7 @@ async function askParkingInsightsInternal(message, parkingName = null, contextPa
     const matchedCats = extractVehicleCategories(normalizedMessage);
     const chosenVehicle = nlu.vehicle_type || (matchedCats.length === 1 ? matchedCats[0] : null);
     if (chosenVehicle) {
-      return handleVehicleForSearchSelection({ searchCtx: pending, chosenVehicle });
+      return handleVehicleForSearchSelection({ searchCtx: pending, chosenVehicle, lang: nlu.lang });
     }
   }
 
@@ -2681,67 +2692,14 @@ async function askParkingInsightsInternal(message, parkingName = null, contextPa
       !nlu.entities.pink_parking &&
       (nlu.entities.sort_by === 'price_asc' || nlu.entities.city)
     ) {
-      const citySuffix = nlu.entities.city ? ` in ${nlu.entities.city}` : '';
-      const searchId = `srch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      return {
-        success: true,
-        schema_version: 1,
-        intent: 'parking_search',
-        source: 'mongodb_live',
-        as_of: formatIstTimestamp(),
-        confidence: 'high',
-        parking_id: null,
-        clarification: {
-          type: 'vehicle_for_search',
-          search_id: searchId,
-          options: [
-            { label: '2-Wheeler', value: '2 wheeler', vehicle_type: 'twoWheeler' },
-            { label: '4-Wheeler', value: '4 wheeler', vehicle_type: 'fourWheeler' },
-          ],
-        },
-        card: {
-          type: 'vehicle_choice_card',
-          intent: 'parking_search',
-          search_id: searchId,
-          title: `Select Vehicle Type${nlu.entities.city ? ` — ${nlu.entities.city}` : ''}`,
-          subtitle: 'Which vehicle do you need parking suggestions for?',
-          options: [
-            { label: '2-Wheeler (Scooter / Bike)', value: '2 wheeler', vehicle_type: 'twoWheeler' },
-            { label: '4-Wheeler (Car / SUV)', value: '4 wheeler', vehicle_type: 'fourWheeler' },
-          ],
-          footer: 'Choose an option to view top recommendations with hourly rates & View & Book',
-        },
-        context: {
-          parking_id: null,
-          parking_name: null,
-          vehicle_type: null,
-          time_mode: 'current',
-          target_datetime: null,
-          last_intent: 'parking_search',
-          active_search: {
-            search_id: searchId,
-            type: 'parking_recommendations',
-            city: nlu.entities.city || null,
-            area: nlu.entities.location_query || null,
-            sort_by: nlu.entities.sort_by || null,
-            minimum_available: minimumAvailable,
-            vehicle_type: null,
-            status: 'awaiting_vehicle',
-          },
-          pending_clarification: {
-            type: 'vehicle_for_search',
-            search_id: searchId,
-            city: nlu.entities.city || null,
-            area: nlu.entities.location_query || null,
-            sort_by: nlu.entities.sort_by || null,
-            minimum_available: minimumAvailable,
-          },
-        },
-        answer:
-          `🚗🛵 For which vehicle do you need parking suggestions${citySuffix} — **2-Wheeler** or **4-Wheeler**?\n\n` +
-          `• **2-Wheeler** (Scooter / Bike)\n` +
-          `• **4-Wheeler** (Car / SUV)`,
-      };
+      return buildUnifiedVehicleChoiceResponse({
+        city: nlu.entities.city || null,
+        area: nlu.entities.location_query || null,
+        sortBy: nlu.entities.sort_by || null,
+        minimumAvailable,
+        dateMeta: searchDateMeta,
+        lang: nlu.lang,
+      });
     }
 
     // Plain city parking search (no date, no sort/amenity/pink/area filter): ask location first, then return top 5
@@ -2776,7 +2734,7 @@ async function askParkingInsightsInternal(message, parkingName = null, contextPa
             vehicle_type: vehicleType,
           },
         },
-        answer: `Which area or landmark in **${nlu.entities.city}** are you looking near (for example, *ISBT*, *Sewla Khurd*, or *Tapkeshwar*)? I'll show the top 5 nearest options with View & Book.`,
+        answer: formatLocationClarificationAnswer(nlu.entities.city, nlu.lang),
       };
     }
 
@@ -2975,8 +2933,6 @@ async function askParkingInsightsInternal(message, parkingName = null, contextPa
         });
       }
       if (!chosenArea && !hasCoords) {
-        const isHi = nlu.lang === 'hi';
-        const citySuffix = chosenCity ? ` in **${chosenCity}**` : '';
         return {
           success: true,
           schema_version: 1,
@@ -3009,9 +2965,7 @@ async function askParkingInsightsInternal(message, parkingName = null, contextPa
               date_meta: dateMeta,
             },
           },
-          answer: isHi
-            ? `${chosenCity ? `**${chosenCity}** mein ` : ''}kis area ya landmark ke paas dekh rahe hain (jaise *ISBT*, *Sewla Khurd*, ya *Tapkeshwar*)? Main top 5 nearest options View & Book ke saath dikhaunga.`
-            : `Which area or landmark${citySuffix} are you looking near (for example, *ISBT*, *Sewla Khurd*, or *Tapkeshwar*)? I'll show the top 5 nearest options with View & Book.`,
+          answer: formatLocationClarificationAnswer(chosenCity, nlu.lang),
         };
       }
       const searchRes = await searchAvailableParkings({

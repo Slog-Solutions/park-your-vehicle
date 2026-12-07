@@ -158,6 +158,8 @@ describe('Section 10 — End-to-End Entity-Aware Flows & Fixes', () => {
   let originalReadyState;
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T06:00:00.000Z'));
     originalReadyState = mongoose.connection.readyState;
     Object.defineProperty(mongoose.connection, 'readyState', {
       configurable: true,
@@ -196,6 +198,7 @@ describe('Section 10 — End-to-End Entity-Aware Flows & Fixes', () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     Object.defineProperty(mongoose.connection, 'readyState', {
       configurable: true,
       value: originalReadyState,

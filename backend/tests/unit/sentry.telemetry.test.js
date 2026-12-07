@@ -1,6 +1,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
+import * as realSentry from '@sentry/node';
 
 describe('Sentry Dashboard Telemetry Suite', () => {
   const originalEnv = { ...process.env };
@@ -16,6 +17,7 @@ describe('Sentry Dashboard Telemetry Suite', () => {
 
   afterEach(() => {
     process.env = originalEnv;
+    vi.doUnmock('@sentry/node');
     vi.restoreAllMocks();
   });
 
@@ -23,19 +25,16 @@ describe('Sentry Dashboard Telemetry Suite', () => {
     let capturedConfig = null;
     const integrationNames = [];
 
-    vi.doMock('@sentry/node', async (importOriginal) => {
-      const actual = await importOriginal();
-      return {
-        ...actual,
-        init: vi.fn((opts) => {
-          capturedConfig = opts;
-          for (const integ of opts.integrations || []) {
-            if (integ?.name) integrationNames.push(integ.name);
-          }
-        }),
-        isInitialized: vi.fn(() => true),
-      };
-    });
+    vi.doMock('@sentry/node', () => ({
+      ...realSentry,
+      init: vi.fn((opts) => {
+        capturedConfig = opts;
+        for (const integ of opts.integrations || []) {
+          if (integ?.name) integrationNames.push(integ.name);
+        }
+      }),
+      isInitialized: vi.fn(() => true),
+    }));
 
     process.env.SENTRY_DSN = 'https://public@o1.ingest.sentry.io/123';
     process.env.SENTRY_RUNTIME_METRICS_INTERVAL_MS = '2500';
@@ -90,18 +89,15 @@ describe('Sentry Dashboard Telemetry Suite', () => {
     const distSpy = vi.fn();
     const countSpy = vi.fn();
 
-    vi.doMock('@sentry/node', async (importOriginal) => {
-      const actual = await importOriginal();
-      return {
-        ...actual,
-        isInitialized: vi.fn(() => true),
-        metrics: {
-          ...actual.metrics,
-          distribution: distSpy,
-          count: countSpy,
-        },
-      };
-    });
+    vi.doMock('@sentry/node', () => ({
+      ...realSentry,
+      isInitialized: vi.fn(() => true),
+      metrics: {
+        ...realSentry.metrics,
+        distribution: distSpy,
+        count: countSpy,
+      },
+    }));
 
     process.env.SENTRY_DSN = 'https://public@o1.ingest.sentry.io/123';
     const { withSpan } = await import('../../config/opentelemetry.js');
@@ -143,18 +139,15 @@ describe('Sentry Dashboard Telemetry Suite', () => {
     const distSpy = vi.fn();
     const countSpy = vi.fn();
 
-    vi.doMock('@sentry/node', async (importOriginal) => {
-      const actual = await importOriginal();
-      return {
-        ...actual,
-        isInitialized: vi.fn(() => true),
-        metrics: {
-          ...actual.metrics,
-          distribution: distSpy,
-          count: countSpy,
-        },
-      };
-    });
+    vi.doMock('@sentry/node', () => ({
+      ...realSentry,
+      isInitialized: vi.fn(() => true),
+      metrics: {
+        ...realSentry.metrics,
+        distribution: distSpy,
+        count: countSpy,
+      },
+    }));
 
     process.env.SENTRY_DSN = 'https://public@o1.ingest.sentry.io/123';
     const { createHttpLogger } = await import('../../middlewares/pinoHttp.middleware.js');
@@ -250,16 +243,13 @@ describe('Sentry Dashboard Telemetry Suite', () => {
     expect(lines[0].when).toBe('2026-11-10T17:30:00.000+05:30');
 
     let capturedConfig = null;
-    vi.doMock('@sentry/node', async (importOriginal) => {
-      const actual = await importOriginal();
-      return {
-        ...actual,
-        init: vi.fn((opts) => {
-          capturedConfig = opts;
-        }),
-        isInitialized: vi.fn(() => true),
-      };
-    });
+    vi.doMock('@sentry/node', () => ({
+      ...realSentry,
+      init: vi.fn((opts) => {
+        capturedConfig = opts;
+      }),
+      isInitialized: vi.fn(() => true),
+    }));
 
     process.env.SENTRY_DSN = 'https://public@o1.ingest.sentry.io/123';
     const { initSentry } = await import('../../config/sentry.js');

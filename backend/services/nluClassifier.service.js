@@ -388,6 +388,12 @@ class AutoTrainNluClassifier {
   }
 
   schedulePersist() {
+    if (
+      (process.env.VITEST || process.env.NODE_ENV === 'test') &&
+      this.learnedFilePath === DEFAULT_LEARNED_PATH
+    ) {
+      return;
+    }
     if (this._persistTimer) clearTimeout(this._persistTimer);
     this._persistTimer = setTimeout(() => {
       try {
