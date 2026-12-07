@@ -16,13 +16,18 @@
 # ║                     deploy-prod.sh passes it as --env-file so Compose    ║
 # ║                     resolves ${VITE_*} below from THAT file.             ║
 # ║                                                                           ║
-# ║  SINGLE-SERVER, no ALB. There used to be one behind an ALB that          ║
-# ║  terminated HTTPS; both are gone. `nginx` below is PLAIN HTTP ONLY for   ║
-# ║  now, by choice — it just forwards every request to `frontend`, which   ║
-# ║  does the real proxying (same nginx config frontend has always run,      ║
-# ║  unchanged). HTTPS is added manually later, once ready — issue a cert,   ║
-# ║  add a :443 server block to deploy/nginx/nginx.conf, reload. See         ║
-# ║  deploy/nginx/BOOTSTRAP.md for that when the time comes.                 ║
+# ║  SINGLE-SERVER, no ALB. `nginx` below is the only internet-facing        ║
+# ║  container: it terminates TLS and forwards everything to `frontend`.     ║
+# ║                                                                           ║
+# ║  HTTPS (Let's Encrypt, webroot mode):                                    ║
+# ║    - cert lives on the HOST in /etc/letsencrypt (bind-mounted), so it    ║
+# ║      survives every deploy;                                              ║
+# ║    - nginx auto-picks https.conf if the cert exists, else http-only.conf ║
+# ║      (deploy/nginx/entrypoint.sh) — it never crash-loops on a missing   ║
+# ║      cert;                                                               ║
+# ║    - ./ssl-cert.sh issues the first cert AND renews it (cron, 12h) using ║
+# ║      the `certbot` service below — no nginx downtime.                    ║
+# ║  Full steps: deploy/nginx/BOOTSTRAP.md                                   ║
 # ╚═══════════════════════════════════════════════════════════════════════════╝
 
 # Pinned explicitly so `docker compose` always resolves the SAME volumes
@@ -103,31 +108,22 @@ services:
         max-file: "3"
 
   # ── Nginx (the only internet-facing container) ─────────────────────────
-  # Stock upstream image, nothing built. Config is deploy/nginx/nginx.conf,
-  # mounted straight from this checkout. Terminates TLS itself — the cert
-  # is issued manually (certbot, standalone mode, run ad-hoc — see
-  # deploy/nginx/BOOTSTRAP.md) and lands in /etc/letsencrypt on the HOST,
-  # bind-mounted in below. No certbot sidecar: renewal is a small cron job
-  # on the host instead (also in BOOTSTRAP.md) — one less always-running
-  # container for something that only ever needs to act a few times a year.
+  # Stock upstream image, nothing built. All config lives in deploy/nginx/,
+  # mounted straight from this checkout at /etc/nginx/app. At start,
+  # entrypoint.sh removes the stock default.conf and copies EITHER
+  # https.conf (cert exists) OR http-only.conf (no cert yet) into conf.d —
+  # so nginx always comes up, and serves the ACME webroot either way.
   nginx:
     image: nginx:1.27-alpine
     container_name: parkfinder_nginx_prod
-    # The stock image ships its own /etc/nginx/conf.d/default.conf, and
-    # nginx's main config `include`s everything under conf.d/ — so without
-    # this, THAT server block (which knows nothing about /health-nginx or
-    # proxying to `frontend`) loads alongside app.conf below and answers
-    # requests instead of it. frontend/Dockerfile avoids this the normal way
-    # (`RUN rm` at build time, since it's a custom image); this service
-    # deliberately stays on the stock image with no Dockerfile, so the same
-    # removal happens here, at container start, instead.
-    command: ["/bin/sh", "-c", "rm -f /etc/nginx/conf.d/default.conf && nginx -g 'daemon off;'"]
+    command: ["sh", "/etc/nginx/app/entrypoint.sh"]
     ports:
       - "80:80"
       - "443:443"
     volumes:
-      - ./deploy/nginx/nginx.conf:/etc/nginx/conf.d/app.conf:ro
-      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ./deploy/nginx:/etc/nginx/app:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro          # host certs — survive every deploy
+      - certbot_webroot:/var/www/certbot:ro           # ACME challenge files written by `certbot`
     depends_on:
       frontend:
         condition: service_healthy
@@ -144,9 +140,25 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # ── Certbot (on-demand only — never started by deploy) ─────────────────
+  # `tools` profile keeps it out of `up`. Run it via ./ssl-cert.sh, which
+  # calls `./dc-prod.sh run --rm certbot ...` for first issuance and renewal.
+  # Writes certs to the host /etc/letsencrypt (same dir nginx reads) and
+  # challenge files to the shared webroot volume nginx serves on :80.
+  certbot:
+    image: certbot/certbot:latest
+    profiles:
+      - tools
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt
+      - /var/lib/letsencrypt:/var/lib/letsencrypt
+      - certbot_webroot:/var/www/certbot
+
 volumes:
   uploads_data:
     name: apps_uploads_data       # existing volume — see the pin note above
+  certbot_webroot:
+    name: apps_certbot_webroot    # ACME challenge files only — safe to lose
 
 networks:
   default:

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   MapPin,
@@ -27,15 +27,19 @@ import {
 } from "lucide-react";
 import carTopViewImg from "../assest/car_top_view.png";
 import AppShowcaseCarousel from "../components/AppShowcaseCarousel";
+import EnquiryFormSection from "../components/EnquiryFormSection";
 
 export default function PublicLanding() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { t, i18n } = useTranslation();
 
   // Search state
   const [vehicleType, setVehicleType] = useState<"car" | "bike">("car");
+  const [hasSelectedVehicle, setHasSelectedVehicle] = useState(false);
   const [locationQuery, setLocationQuery] = useState("");
   const [selectedCity, setSelectedCity] = useState("Bengaluru");
+  const [hasSelectedCity, setHasSelectedCity] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
 
   // Datetime input refs
@@ -105,19 +109,24 @@ export default function PublicLanding() {
     return () => window.removeEventListener("open-app-modal", handleOpenAppModal);
   }, []);
 
-  // Smooth scroll to download-app section when URL hash has #download-app or #mobile-app
+  // Smooth scroll to section when URL hash targets #download-app, #mobile-app, #how-it-works, #faq, or #enquiry
   useEffect(() => {
-    const handleHashScroll = () => {
-      if (window.location.hash === "#download-app" || window.location.hash === "#mobile-app") {
-        setTimeout(() => {
-          document.getElementById("download-app")?.scrollIntoView({ behavior: "smooth" });
-        }, 150);
-      }
+    const hash = location.hash || window.location.hash;
+    const targetMap: Record<string, string> = {
+      "#download-app": "download-app",
+      "#mobile-app": "download-app",
+      "#how-it-works": "how-it-works",
+      "#faq": "faq",
+      "#enquiry": "enquiry",
     };
-    handleHashScroll();
-    window.addEventListener("hashchange", handleHashScroll);
-    return () => window.removeEventListener("hashchange", handleHashScroll);
-  }, []);
+    const targetId = targetMap[hash];
+    if (!targetId) return;
+
+    const timer = setTimeout(() => {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth" });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [location.hash]);
 
   // Geolocation trigger
   const handleUseCurrentLocation = () => {
@@ -130,11 +139,18 @@ export default function PublicLanding() {
       (pos) => {
         setIsLocating(false);
         setLocationQuery(t("publicHome.currentLocationNearby", "Current Location (Nearby)"));
-        const timeParams =
-          arrivalDate && departureDate
-            ? `&startTime=${encodeURIComponent(arrivalDate)}&endTime=${encodeURIComponent(departureDate)}`
-            : "";
-        navigate(`/search?lat=${pos.coords.latitude}&lng=${pos.coords.longitude}&vehicleType=${vehicleType}${timeParams}`);
+        const params = new URLSearchParams({
+          lat: String(pos.coords.latitude),
+          lng: String(pos.coords.longitude),
+        });
+        if (hasSelectedVehicle) {
+          params.set("vehicleType", vehicleType);
+        }
+        if (arrivalDate && departureDate) {
+          params.set("startTime", arrivalDate);
+          params.set("endTime", departureDate);
+        }
+        navigate(`/search?${params.toString()}`);
       },
       (err) => {
         setIsLocating(false);
@@ -145,14 +161,25 @@ export default function PublicLanding() {
     );
   };
 
+  const navigateToSearch = (query?: string) => {
+    const params = new URLSearchParams();
+    if (query) {
+      params.set("q", query);
+    }
+    if (hasSelectedVehicle) {
+      params.set("vehicleType", vehicleType);
+    }
+    if (arrivalDate && departureDate) {
+      params.set("startTime", arrivalDate);
+      params.set("endTime", departureDate);
+    }
+    const search = params.toString();
+    navigate(search ? `/search?${search}` : "/search");
+  };
+
   const handleSearchSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const query = locationQuery.trim() || selectedCity;
-    const timeParams =
-      arrivalDate && departureDate
-        ? `&startTime=${encodeURIComponent(arrivalDate)}&endTime=${encodeURIComponent(departureDate)}`
-        : "";
-    navigate(`/search?q=${encodeURIComponent(query)}&vehicleType=${vehicleType}${timeParams}`);
+    navigateToSearch(locationQuery.trim() || undefined);
   };
 
   const cities = [
@@ -344,7 +371,10 @@ export default function PublicLanding() {
                 <div className="inline-flex items-center gap-2 p-1.5 bg-[#F6F6F5] dark:bg-slate-800 rounded-[14px] border border-[#E5E5E7] dark:border-slate-700 self-start sm:self-auto">
                   <button
                     type="button"
-                    onClick={() => setVehicleType("car")}
+                    onClick={() => {
+                      setVehicleType("car");
+                      setHasSelectedVehicle(true);
+                    }}
                     className={`flex items-center gap-2.5 h-11 px-5 rounded-[10px] text-[14px] font-black tracking-wide transition-all cursor-pointer ${
                       vehicleType === "car"
                         ? "bg-white dark:bg-slate-900 text-[#E01E42] shadow-sm border border-[#E5E5E7] dark:border-slate-700"
@@ -357,7 +387,10 @@ export default function PublicLanding() {
 
                   <button
                     type="button"
-                    onClick={() => setVehicleType("bike")}
+                    onClick={() => {
+                      setVehicleType("bike");
+                      setHasSelectedVehicle(true);
+                    }}
                     className={`flex items-center gap-2.5 h-11 px-5 rounded-[10px] text-[14px] font-black tracking-wide transition-all cursor-pointer ${
                       vehicleType === "bike"
                         ? "bg-white dark:bg-slate-900 text-[#E01E42] shadow-sm border border-[#E5E5E7] dark:border-slate-700"
@@ -552,6 +585,7 @@ export default function PublicLanding() {
                   type="button"
                   onClick={() => {
                     setSelectedCity(city.name);
+                    setHasSelectedCity(true);
                     setLocationQuery(i18n.language === "hi" ? city.name_hi : city.name);
                   }}
                   className={`h-11 px-6 rounded-full text-[14px] font-black transition-all whitespace-nowrap cursor-pointer ${
@@ -730,7 +764,7 @@ export default function PublicLanding() {
             </span>
             <button
               type="button"
-              onClick={() => navigate(`/search?q=${encodeURIComponent(selectedCity)}&vehicleType=${vehicleType}`)}
+              onClick={() => navigateToSearch(hasSelectedCity ? selectedCity : undefined)}
               className="inline-flex items-center gap-2 text-[#E01E42] font-black text-[15px] hover:underline self-start sm:self-auto cursor-pointer"
             >
               <span>{t("publicHome.findParkingNearMe", "Find parking near me")}</span>
@@ -979,7 +1013,7 @@ export default function PublicLanding() {
                   "Help drivers find a place to park. Tell us about your property and explore listing your space on ParkYourVehicles."
                 )}
               </p>
-              <div>
+              <div className="flex flex-wrap items-center gap-4">
                 <button
                   type="button"
                   onClick={() => navigate("/become-seller")}
@@ -987,6 +1021,16 @@ export default function PublicLanding() {
                 >
                   <span>{t("publicHome.listSpaceBtn", "List your parking space")}</span>
                   <ArrowRight className="w-5 h-5 stroke-[2.5]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.dispatchEvent(new CustomEvent("select-enquiry-type", { detail: { type: "seller" } }));
+                    document.getElementById("enquiry")?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className="h-[58px] px-7 rounded-[14px] bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#111215] dark:text-white border-2 border-[#E5E5E7] dark:border-slate-700 font-black text-[15px] tracking-wide inline-flex items-center gap-2.5 transition-all cursor-pointer"
+                >
+                  <span>{t("publicHome.sellerEnquiryCta", "Send Seller Enquiry")}</span>
                 </button>
               </div>
             </div>
@@ -1114,6 +1158,9 @@ export default function PublicLanding() {
         </div>
       </section>
 
+      {/* ─────────────────────────── SELLER & BUYER ENQUIRY SECTION ─────────────────────────── */}
+      <EnquiryFormSection id="enquiry" source="main_page" />
+
       {/* ─────────────────────────── BOTTOM INVITATION BANNER ─────────────────────────── */}
       <section className="w-full px-6 sm:px-10 lg:px-16 xl:px-20 py-8">
         <div className="max-w-[1360px] mx-auto rounded-[32px] bg-[#E01E42] py-16 sm:py-20 px-8 sm:px-14 lg:px-20 text-white shadow-xl shadow-[#E01E42]/20 flex flex-col md:flex-row md:items-center justify-between gap-10">
@@ -1217,7 +1264,10 @@ export default function PublicLanding() {
               </button>
               <button
                 type="button"
-                onClick={() => navigate("/contact?type=owner")}
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent("select-enquiry-type", { detail: { type: "seller" } }));
+                  document.getElementById("enquiry")?.scrollIntoView({ behavior: "smooth" });
+                }}
                 className="text-[14px] font-semibold text-[#575D64] dark:text-slate-400 hover:text-[#E01E42] dark:hover:text-rose-400 text-left transition-colors cursor-pointer"
               >
                 {t("publicHome.footerOwnerEnquiries", "Owner enquiries")}

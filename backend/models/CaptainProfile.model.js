@@ -215,29 +215,27 @@ captainProfileSchema.index({ onboardingStatus: 1 });
 
 
 // 🔥 Pre-save validation (IMPORTANT)
-captainProfileSchema.pre("save", function (next) {
+captainProfileSchema.pre("save", function () {
   // ✅ Registered → GST + Parking BOTH required
   if (this.businessType === "registered") {
     if (!this.gstDetails?.gstNumber) {
-      return next(new Error("GST details required for registered business"));
+      throw new Error("GST details required for registered business");
     }
 
     if (!this.parkName || !this.address?.fullAddress) {
-      return next(new Error("Parking details also required for registered business"));
+      throw new Error("Parking details also required for registered business");
     }
   }
 
   // ✅ Unregistered → Only Parking required
   if (this.businessType === "unregistered") {
     if (!this.parkName || !this.address?.fullAddress) {
-      return next(new Error("Parking name and address required"));
+      throw new Error("Parking name and address required");
     }
   }
-
-  next();
 });
 
-captainProfileSchema.pre("save", async function (next) {
+captainProfileSchema.pre("save", async function () {
   if (!this.userCode) {
     const base = this.name.toLowerCase().replace(/\s+/g, "");
 
@@ -257,8 +255,6 @@ captainProfileSchema.pre("save", async function (next) {
 
     this.userCode = generatedCode;
   }
-
-  next();
 });
 
 const CaptainProfile = mongoose.model(

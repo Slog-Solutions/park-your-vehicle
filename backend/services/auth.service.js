@@ -20,7 +20,7 @@ const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const APPLE_KEYS_URL = 'https://appleid.apple.com/auth/keys';
 
 /**
- * Generate standard 1y JWT for authenticated user
+ * Generate access JWT for authenticated user (default 1y, override with ACCESS_TOKEN_EXPIRES_IN)
  */
 export const generateAccessToken = (user) => {
   const secret = process.env.JWT_SECRET || 'park-your-vehicle-jwt-secret-key';
@@ -32,7 +32,7 @@ export const generateAccessToken = (user) => {
         role: user.role,
       },
       secret,
-      { expiresIn: process.env.ACCESS_TOKEN_EXPIRES_IN || '15m' }
+      { expiresIn: process.env.ACCESS_TOKEN_EXPIRES_IN || '1y' }
     )
   );
 };
@@ -53,14 +53,14 @@ export const generateRefreshToken = (user) => {
 };
 
 /**
- * Standard generator: returns 15m access token (replaces 1y lifetime for H1)
+ * Standard generator: returns access token (default 1y, see ACCESS_TOKEN_EXPIRES_IN)
  */
 export const generateToken = (user) => {
   return generateAccessToken(user);
 };
 
 /**
- * Issue a paired 15m access token and 7d rotating refresh token for a session.
+ * Issue a paired access token (default 1y) and 7d rotating refresh token for a session.
  */
 export const issueSessionTokens = (user) => {
   const accessToken = generateAccessToken(user);

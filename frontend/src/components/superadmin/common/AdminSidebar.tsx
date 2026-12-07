@@ -23,6 +23,7 @@ import {
   MdVerifiedUser,
   MdAccessTime,
   MdMenu,
+  MdMailOutline,
 } from "react-icons/md";
 
 export interface NavItem {
@@ -76,6 +77,7 @@ const SIDEBAR_SECTIONS: NavSection[] = [
     icon: <MdSupportAgent className="text-lg" />,
     defaultOpen: true,
     items: [
+      { id: "enquiries", label: "Seller & Buyer Enquiries", icon: <MdMailOutline />, badge: "NEW", badgeColor: "bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300" },
       { id: "tickets", label: "Support Tickets", icon: <MdSupportAgent />, badge: "ACTIVE", badgeColor: "bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-300" },
     ],
   },

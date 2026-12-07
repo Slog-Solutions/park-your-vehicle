@@ -32,6 +32,7 @@ import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '../ui/card
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
+import AgreementDialog from './AgreementDialog';
 
 interface Location {
   _id: string;
@@ -100,6 +101,7 @@ const ProviderLocations: React.FC<ProviderLocationsProps> = ({ onRegister, canRe
   const [reserveModalSpace, setReserveModalSpace] = useState<Location | null>(null);
   const [datePricingSpace, setDatePricingSpace] = useState<Location | null>(null);
   const [editSpace, setEditSpace] = useState<Location | null>(null);
+  const [agreementSpace, setAgreementSpace] = useState<Location | null>(null);
 
   useEffect(() => {
     const fetchLocations = async () => {
@@ -611,6 +613,10 @@ const ProviderLocations: React.FC<ProviderLocationsProps> = ({ onRegister, canRe
                   <Button size="sm" variant="glass" onClick={() => handleEditOpen(location)}>
                     <Edit3 className="h-3.5 w-3.5 mr-1 text-amber-500" /> Edit
                   </Button>
+
+                  <Button size="sm" variant="glass" onClick={() => setAgreementSpace(location)}>
+                    <Shield className="h-3.5 w-3.5 mr-1 text-teal-500" /> Agreement
+                  </Button>
                 </div>
 
                 <button
@@ -678,6 +684,12 @@ const ProviderLocations: React.FC<ProviderLocationsProps> = ({ onRegister, canRe
           onSave={handleEditSave}
         />
       )}
+
+      <AgreementDialog
+        spaceId={agreementSpace?._id ?? null}
+        spaceTitle={agreementSpace?.title}
+        onClose={() => setAgreementSpace(null)}
+      />
 
       {/* Day-Wise Pricing Modal */}
       {datePricingSpace && (

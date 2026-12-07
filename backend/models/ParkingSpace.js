@@ -348,8 +348,8 @@ slotOverrides: [
   toObject: { virtuals: true },
 });
 
-parkingSpaceSchema.pre("validate", async function (next) {
-  if (this.parkingId) return next();
+parkingSpaceSchema.pre("validate", async function () {
+  if (this.parkingId) return;
 
   // Astronomically unlikely to ever loop (32^6 ≈ 1.07B combinations against a
   // collection that will never be remotely that large), but a cheap collision
@@ -365,7 +365,6 @@ parkingSpaceSchema.pre("validate", async function (next) {
       break;
     }
   }
-  next();
 });
 
 parkingSpaceSchema.index({ location: "2dsphere" });
@@ -374,11 +373,10 @@ parkingSpaceSchema.index({ registrationType: 1, startDateTime: 1, endDateTime: 1
 
 
 
-parkingSpaceSchema.pre("save", function (next) {
+parkingSpaceSchema.pre("save", function () {
   if (this.address?.zipCode) {
     this.pincodeNumber = Number(this.address.zipCode);
   }
-  next();
 });
 
 // Prevent OverwriteModelError

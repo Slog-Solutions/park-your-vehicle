@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import AdminSidebar from "./AdminSidebar";
-import { MdSearch, MdClose, MdPerson, MdPayment, MdLocalParking, MdConfirmationNumber } from "react-icons/md";
+import { MdSearch, MdClose, MdPerson, MdPayment, MdLocalParking, MdConfirmationNumber, MdMailOutline } from "react-icons/md";
 
 interface AdminLayoutProps {
   activeTab: string;
@@ -165,6 +165,20 @@ export default function AdminLayout({ activeTab, setActiveTab, children }: Admin
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-gray-800 dark:text-slate-100">Seller & Vendor Reports</div>
                     <div className="text-[10px] text-gray-400 dark:text-slate-400">Vendor Revenue & Payout Settlement</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectResult("enquiries")}
+                  className="flex items-center gap-3 p-2.5 rounded-xl border border-gray-100 dark:border-slate-800 hover:border-purple-300 dark:hover:border-purple-500/50 hover:bg-purple-50/50 dark:hover:bg-purple-500/10 text-left transition-all group col-span-2"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <MdMailOutline className="text-lg" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-gray-800 dark:text-slate-100">Seller & Buyer Enquiries</div>
+                    <div className="text-[10px] text-gray-400 dark:text-slate-400">Website enquiries & driver/seller issues</div>
                   </div>
                 </button>
               </div>

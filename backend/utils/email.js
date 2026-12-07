@@ -3,7 +3,7 @@
 import dotenv from 'dotenv';
 import transporter from '../config/mail.config.js';
 import { logger } from './logger.js';
-dotenv.config();
+dotenv.config({ quiet: true });
 
 export const sendEmail = async ({ email, subject, message, html }) => {
 

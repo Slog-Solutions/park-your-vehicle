@@ -34,6 +34,7 @@ const bookingTimers = new Map();
 import { calculatePrice } from '../helpers/pricing.helper.js';
 import { calculateCancellationBreakdown } from './revenue.service.js';
 import { applyRefundToBooking } from '../helpers/applyRefund.helper.js';
+import { processCashfreeRefund } from './refund.service.js';
 import { logger } from '../utils/logger.js';
 
 function createServiceRes() {
@@ -1210,9 +1211,80 @@ export const getSellerCheckoutReadiness = async (req) => {
 // zero rows instead of a clear 400.
 const VALID_BOOKING_STATUSES = ['pending', 'accepted', 'rejected', 'confirmed', 'active', 'overdue', 'completed', 'cancelled'];
 
+const toFiniteNumber = (val) => {
+  const num = Number(val);
+  return Number.isFinite(num) ? num : 0;
+};
+
+const MY_BOOKINGS_SELECT =
+  '_id user parkingSpace startTime endTime status paymentStatus ' +
+  'vehicleNumber vehicleType vehicleModel contactNumber durationType ' +
+  'basePrice totalPrice convenienceFee handlingFee ' +
+  'discountAmount priceAfterDiscount ' +
+  'financialBreakdown chargesApplied ' +
+  'customeName customerName bookingType paymentMode ' +
+  'buyerRatedSeller sellerRatedBuyer finePaid ' +
+  'refund invoiceNumber invoiceUrl ' +
+  // Check-in (otp) and check-out (secondOtp) codes — scoped to req.user._id
+  'otp otpExpires otpVerified secondOtp secondOtpExpires ' +
+  'createdAt cancelledAt';
+
+const fetchMyBookingsSafe = async (query, skip, limit) => {
+  try {
+    return await Booking.find(query)
+      .select(MY_BOOKINGS_SELECT)
+      .populate('parkingSpace', '_id title location address city owner')
+      .sort('-createdAt')
+      .skip(skip)
+      .limit(limit)
+      .lean();
+  } catch (popErr) {
+    logger.warn('[getMyBookings] populate failed, falling back to safe manual space lookup:', popErr?.message);
+    const rawBookings = await Booking.find(query)
+      .select(MY_BOOKINGS_SELECT)
+      .sort('-createdAt')
+      .skip(skip)
+      .limit(limit)
+      .lean();
+
+    const validSpaceIds = [
+      ...new Set(
+        rawBookings
+          .map((b) => (b?.parkingSpace ? String(b.parkingSpace) : ''))
+          .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      ),
+    ];
+
+    const spaceMap = new Map();
+    if (validSpaceIds.length > 0) {
+      try {
+        const spaces = await ParkingSpace.find({ _id: { $in: validSpaceIds } })
+          .select('_id title location address city owner')
+          .lean();
+        spaces.forEach((s) => spaceMap.set(String(s._id), s));
+      } catch (spaceErr) {
+        logger.warn('[getMyBookings] fallback parkingSpace lookup failed:', spaceErr?.message);
+      }
+    }
+
+    return rawBookings.map((b) => {
+      const spaceId = b?.parkingSpace ? String(b.parkingSpace) : '';
+      return {
+        ...b,
+        parkingSpace: spaceMap.get(spaceId) ?? null,
+      };
+    });
+  }
+};
+
 export const getMyBookings = async (req) => {
   const res = createServiceRes();
   try {
+    const userId = req.user?._id || req.user?.id;
+    if (!userId || (typeof userId === 'string' && !mongoose.Types.ObjectId.isValid(userId))) {
+      return res.status(401).json({ message: 'Not authorized, invalid user session' });
+    }
+
     // Parse pagination params
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 10));
@@ -1224,7 +1296,7 @@ export const getMyBookings = async (req) => {
     // everything filtered client-side afterward (which is what made a
     // "Cancelled" tab show empty whenever the first `limit` most-recent
     // bookings — of ANY status — happened not to include a cancelled one).
-    const query = { user: req.user._id };
+    const query = { user: userId };
     if (req.query.status) {
       const requested = String(req.query.status)
         .split(',')
@@ -1243,45 +1315,21 @@ export const getMyBookings = async (req) => {
     // Get total count for pagination (scoped to the same filter as the page)
     const totalCount = await Booking.countDocuments(query);
 
-    const bookings = await Booking.find(query)
-      // Include all fields needed by frontend and Android app
-      .select(
-        '_id user parkingSpace startTime endTime status paymentStatus ' +
-        'vehicleNumber vehicleType vehicleModel contactNumber durationType ' +
-        'basePrice totalPrice convenienceFee handlingFee ' +
-        'discountAmount priceAfterDiscount ' +
-        'financialBreakdown chargesApplied ' +
-        'customeName customerName bookingType paymentMode ' +
-        'buyerRatedSeller sellerRatedBuyer finePaid ' +
-        'refund invoiceNumber invoiceUrl ' +
-        // Check-in (otp) and check-out (secondOtp) codes — this endpoint is
-        // scoped to `user: req.user._id` (the buyer's own bookings only,
-        // never someone else's), so it's safe and necessary for the buyer
-        // to see their own codes to hand to the seller/captain. Different
-        // from getBookingById, which redacts secondOtp for a booking's
-        // OWNER (the seller shouldn't be able to just look up the code
-        // they're supposed to be verifying) and blocks unrelated users
-        // entirely — this endpoint has neither of those actors in play.
-        'otp otpExpires otpVerified secondOtp secondOtpExpires ' +
-        'createdAt cancelledAt'
-      )
-      .populate('parkingSpace', '_id title location address city owner')
-      .sort('-createdAt')
-      .skip(skip)
-      .limit(limit)
-      .lean();
+    const bookings = await fetchMyBookingsSafe(query, skip, limit);
 
     // Shape the response: add baseAmount and gstAmount at the top level (frontend expects them)
-    const shaped = bookings.map(booking => {
+    const shaped = (Array.isArray(bookings) ? bookings : []).map((booking) => {
       const doc = booking.toObject ? booking.toObject() : booking;
-      const gstTotal = doc.financialBreakdown
-        ? (doc.financialBreakdown.gstOnPlatformFees || 0) +
-          (doc.financialBreakdown.gstOnParkingRevenue || 0) +
-          (doc.financialBreakdown.gstOnCommission || 0)
+      const fb = doc.financialBreakdown;
+      const gstTotal = fb
+        ? toFiniteNumber(fb.gstOnPlatformFees) +
+          toFiniteNumber(fb.gstOnParkingRevenue) +
+          toFiniteNumber(fb.gstOnCommission)
         : 0;
+      const baseCandidate = fb?.baseRate ?? doc.basePrice ?? 0;
       return {
         ...doc,
-        baseAmount: doc.financialBreakdown?.baseRate ?? doc.basePrice ?? 0,
+        baseAmount: toFiniteNumber(baseCandidate),
         gstAmount: Number(gstTotal.toFixed(2)),
       };
     });
@@ -1757,7 +1805,7 @@ export const updateBookingStatus = async (req) => {
       // of the customer, so the revenue engine forces a 100% refund here
       // regardless of the buyer cancellation tiers (see cancelledByRole
       // handling in calculateCancellationBreakdown).
-      if (booking.paymentMethod === "razorpay" && previousPaymentStatus === "paid" && booking.paymentId) {
+      if ((booking.paymentMethod === "razorpay" || booking.paymentMethod === "cashfree") && previousPaymentStatus === "paid" && (booking.paymentId || booking.cashfreeOrderId || booking.orderId)) {
         const cancelledByRole = req.user?.isSuperAdmin ? 'admin' : 'seller';
         const refundReason = cancelledByRole === 'admin' ? 'admin_cancellation' : 'seller_cancellation';
 
@@ -1770,21 +1818,35 @@ export const updateBookingStatus = async (req) => {
           });
           const refundAmount = cancelBreakdown.refundAmount;
 
-          let razorpayRefund = null;
+          let gatewayRefundId = null;
+          let isRefundProcessed = false;
           let refundError = null;
           try {
             if (refundAmount > 0) {
-              const response = await axios.post(
-                `https://api.razorpay.com/v1/payments/${booking.paymentId}/refund`,
-                { amount: Math.round(refundAmount * 100), speed: "optimum" },
-                {
-                  auth: {
-                    username: process.env.RAZORPAY_KEY_ID,
-                    password: process.env.RAZORPAY_KEY_SECRET,
-                  },
-                }
-              );
-              razorpayRefund = response.data;
+              if (booking.paymentMethod === "cashfree") {
+                const cfOrderId = booking.cashfreeOrderId || booking.orderId;
+                const cfRefund = await processCashfreeRefund({
+                  orderId: cfOrderId,
+                  refundAmount,
+                  refundId: `rf_${String(booking._id).slice(-8)}_${Date.now().toString().slice(-6)}`,
+                  refundNote: refundReason,
+                });
+                gatewayRefundId = cfRefund?.cf_refund_id ? String(cfRefund.cf_refund_id) : null;
+                isRefundProcessed = String(cfRefund?.refund_status || '').toUpperCase() === 'SUCCESS';
+              } else {
+                const response = await axios.post(
+                  `https://api.razorpay.com/v1/payments/${booking.paymentId}/refund`,
+                  { amount: Math.round(refundAmount * 100), speed: "optimum" },
+                  {
+                    auth: {
+                      username: process.env.RAZORPAY_KEY_ID,
+                      password: process.env.RAZORPAY_KEY_SECRET,
+                    },
+                  }
+                );
+                gatewayRefundId = response.data?.id || null;
+                isRefundProcessed = response.data?.status === "processed";
+              }
             }
           } catch (err) {
             refundError = err?.response?.data || err.message;
@@ -1799,16 +1861,16 @@ export const updateBookingStatus = async (req) => {
             message: refundError
               ? "Booking cancelled by the parking provider. Your refund is being processed and will reflect within 2-3 working days."
               : (booking.cancellationNote || null),
-            razorpayRefundId: razorpayRefund?.id || null,
-            status: razorpayRefund
-              ? (razorpayRefund.status === "processed" ? "processed" : "pending")
+            razorpayRefundId: gatewayRefundId,
+            status: gatewayRefundId
+              ? (isRefundProcessed ? "processed" : "pending")
               : (refundAmount > 0 ? "pending" : "not_applicable"),
-            processedAt: razorpayRefund ? new Date() : null,
+            processedAt: gatewayRefundId ? new Date() : null,
             refundedBy: req.user._id,
             cancelBreakdown,
           });
 
-          if (razorpayRefund && razorpayRefund.status === "processed") {
+          if (isRefundProcessed) {
             booking.paymentStatus = "refunded";
           }
         } catch (rfErr) {
@@ -2020,31 +2082,47 @@ export const deleteById = async (req) => {
     // cancel + free the slot and mark the refund 'pending' for follow-up
     // (surfaced in the admin refund panel), returning 200 so the user isn't
     // blocked. The retained slot cannot be double-booked once cancelled.
-    let razorpayRefund = null;
+    let gatewayRefundId = null;
+    let isRefundProcessed = false;
     let refundError = null;
+    const isOnlineGateway = booking.paymentMethod === "razorpay" || booking.paymentMethod === "cashfree";
 
     try {
       if (
-        booking.paymentMethod === "razorpay" &&
+        isOnlineGateway &&
         booking.paymentStatus === "paid" &&
-        booking.paymentId &&
         refundAmount > 0
       ) {
-        const response = await axios.post(
-          `https://api.razorpay.com/v1/payments/${booking.paymentId}/refund`,
-          {
-            amount: Math.round(refundAmount * 100),
-            speed: "optimum",
-          },
-          {
-            auth: {
-              username: process.env.RAZORPAY_KEY_ID,
-              password: process.env.RAZORPAY_KEY_SECRET,
-            },
+        if (booking.paymentMethod === "cashfree") {
+          const cfOrderId = booking.cashfreeOrderId || booking.orderId;
+          if (cfOrderId) {
+            const cfRefund = await processCashfreeRefund({
+              orderId: cfOrderId,
+              refundAmount,
+              refundId: `rf_${String(booking._id).slice(-8)}_${Date.now().toString().slice(-6)}`,
+              refundNote: "user_cancellation",
+            });
+            gatewayRefundId = cfRefund?.cf_refund_id ? String(cfRefund.cf_refund_id) : null;
+            isRefundProcessed = String(cfRefund?.refund_status || '').toUpperCase() === 'SUCCESS';
           }
-        );
+        } else if (booking.paymentId) {
+          const response = await axios.post(
+            `https://api.razorpay.com/v1/payments/${booking.paymentId}/refund`,
+            {
+              amount: Math.round(refundAmount * 100),
+              speed: "optimum",
+            },
+            {
+              auth: {
+                username: process.env.RAZORPAY_KEY_ID,
+                password: process.env.RAZORPAY_KEY_SECRET,
+              },
+            }
+          );
 
-        razorpayRefund = response.data;
+          gatewayRefundId = response.data?.id || null;
+          isRefundProcessed = response.data?.status === "processed";
+        }
       }
     } catch (err) {
       refundError = err?.response?.data || err.message;
@@ -2057,7 +2135,7 @@ export const deleteById = async (req) => {
     booking.cancelledBy = requesterId;
     booking.cancelReason = "user_cancellation";
 
-    const refundInitiated = booking.paymentMethod === "razorpay" && booking.paymentStatus === "paid" && refundAmount > 0;
+    const refundInitiated = isOnlineGateway && booking.paymentStatus === "paid" && refundAmount > 0;
 
     applyRefundToBooking({
       booking,
@@ -2067,16 +2145,16 @@ export const deleteById = async (req) => {
       message: refundError
         ? "Booking cancelled. Your refund is being processed and will reflect within 2-3 working days."
         : null,
-      razorpayRefundId: razorpayRefund?.id || null,
-      status: razorpayRefund
-        ? (razorpayRefund.status === "processed" ? "processed" : "pending")
+      razorpayRefundId: gatewayRefundId,
+      status: gatewayRefundId
+        ? (isRefundProcessed ? "processed" : "pending")
         : (refundInitiated ? "pending" : "not_applicable"),
-      processedAt: razorpayRefund ? new Date() : null,
+      processedAt: gatewayRefundId ? new Date() : null,
       refundedBy: requesterId,
       cancelBreakdown,
     });
 
-    if (razorpayRefund && razorpayRefund.status === "processed") {
+    if (isRefundProcessed) {
       booking.paymentStatus = "refunded";
     }
 

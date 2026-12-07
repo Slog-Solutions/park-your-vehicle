@@ -24,9 +24,9 @@ import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
 
 // Ensure .env variables are loaded before reading OTEL_* / SENTRY_DSN / NODE_ENV
-dotenv.config();
+dotenv.config({ quiet: true });
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.join(__dirname, '.env') });
+dotenv.config({ path: path.join(__dirname, '.env'), quiet: true });
 
 if (!process.env.TZ) {
   process.env.TZ = 'Asia/Kolkata';

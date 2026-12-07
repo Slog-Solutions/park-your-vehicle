@@ -522,7 +522,7 @@ export default function FindParking() {
   // Search input state
   const [searchInput, setSearchInput] = useState('');
   const [selectedCity, setSelectedCity] = useState('');
-  const [vehicleType, setVehicleType] = useState<VehicleFilterType>('car');
+  const [vehicleType, setVehicleType] = useState<VehicleFilterType>('all');
   const [arrivalTime, setArrivalTime] = useState('');
   const [departureTime, setDepartureTime] = useState('');
   const [isLocating, setIsLocating] = useState(false);
@@ -574,6 +574,17 @@ export default function FindParking() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isFullPhotoModalOpen, selectedSpace]);
 
+  const isMountedRef = useRef(true);
+  const searchEpochRef = useRef(0);
+  const lastLocationSearchRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const getIsoWindow = (overrideStart?: string, overrideEnd?: string) => {
     const startVal = overrideStart !== undefined ? overrideStart : arrivalTime;
     const endVal = overrideEnd !== undefined ? overrideEnd : departureTime;
@@ -586,6 +597,7 @@ export default function FindParking() {
     lat?: number,
     lng?: number,
     queryText?: string,
+    requestEpoch?: number,
     overrideStart?: string,
     overrideEnd?: string
   ) => {
@@ -635,6 +647,10 @@ export default function FindParking() {
         }
       }
 
+      if (!isMountedRef.current || (requestEpoch != null && requestEpoch !== searchEpochRef.current)) {
+        return;
+      }
+
       setSpaces(nextSpaces);
 
       if (nextSpaces.length > 0) {
@@ -651,18 +667,63 @@ export default function FindParking() {
         setSelectedSpace(null);
       }
     } catch (error) {
+      if (!isMountedRef.current || (requestEpoch != null && requestEpoch !== searchEpochRef.current)) {
+        return;
+      }
       console.error('Failed to fetch parking spaces', error);
       setSpaces([]);
       setSelectedSpace(null);
     } finally {
-      setLoading(false);
-      setTimeout(() => {
-        mapRef.current?.resize();
-      }, 200);
+      if (isMountedRef.current && (requestEpoch == null || requestEpoch === searchEpochRef.current)) {
+        setLoading(false);
+        setTimeout(() => {
+          mapRef.current?.resize();
+        }, 200);
+      }
     }
   };
 
-  const lastLocationSearchRef = useRef<string | null>(null);
+  /**
+   * Requests browser geolocation and loads nearby parking spaces,
+   * falling back to all parking spaces if permission is denied or unavailable.
+   */
+  const requestCurrentLocationSpaces = (epoch: number, overrideStart?: string, overrideEnd?: string) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setUserLocation(null);
+      setStatusInfo({ type: 'all' });
+      loadSpaces(undefined, undefined, undefined, epoch, overrideStart, overrideEnd);
+      return;
+    }
+
+    setIsLocating(true);
+    setLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        if (!isMountedRef.current || searchEpochRef.current !== epoch) return;
+        setIsLocating(false);
+        const coords = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        };
+        setUserLocation(coords);
+        setViewport({
+          latitude: coords.lat,
+          longitude: coords.lng,
+          zoom: 13,
+        });
+        setStatusInfo({ type: 'currentLocation' });
+        await loadSpaces(coords.lat, coords.lng, undefined, epoch, overrideStart, overrideEnd);
+      },
+      () => {
+        if (!isMountedRef.current || searchEpochRef.current !== epoch) return;
+        setIsLocating(false);
+        setUserLocation(null);
+        setStatusInfo({ type: 'locationError' });
+        loadSpaces(undefined, undefined, undefined, epoch, overrideStart, overrideEnd);
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+    );
+  };
 
   const handleVehicleChange = (nextType: VehicleFilterType) => {
     setVehicleType(nextType);
@@ -706,11 +767,8 @@ export default function FindParking() {
 
     if (vParam === 'all' || vParam === 'bike' || vParam === 'car' || vParam === 'heavy' || vParam === 'truck') {
       setVehicleType(vParam === 'truck' ? 'heavy' : (vParam as VehicleFilterType));
-    }
-
-    if (qParam) {
-      setSearchInput(qParam);
-      setSelectedCity(qParam);
+    } else {
+      setVehicleType('all');
     }
 
     const locationKey = `${latParam}:${lngParam}:${qParam}:${startTimeParam}:${endTimeParam}`;
@@ -718,6 +776,17 @@ export default function FindParking() {
       return;
     }
     lastLocationSearchRef.current = locationKey;
+
+    if (qParam) {
+      setSearchInput(qParam);
+      setSelectedCity(qParam);
+    } else {
+      setSearchInput('');
+      setSelectedCity('');
+    }
+
+    const epoch = ++searchEpochRef.current;
+    setIsLocating(false);
 
     const initialize = async () => {
       if (latParam && lngParam) {
@@ -727,29 +796,32 @@ export default function FindParking() {
           setUserLocation({ lat, lng });
           setViewport({ latitude: lat, longitude: lng, zoom: 13 });
           setStatusInfo({ type: 'coords' });
-          await loadSpaces(lat, lng, undefined, startTimeParam || undefined, endTimeParam || undefined);
+          await loadSpaces(lat, lng, undefined, epoch, startTimeParam || undefined, endTimeParam || undefined);
           return;
         }
       }
 
       if (qParam) {
+        setUserLocation(null);
         setStatusInfo({ type: 'query', query: qParam });
         try {
           const geoResults = await searchLocation(qParam);
+          if (!isMountedRef.current || searchEpochRef.current !== epoch) return;
           if (geoResults && geoResults.length > 0) {
             const first = geoResults[0];
             setViewport({ latitude: first.latitude, longitude: first.longitude, zoom: 12 });
-            await loadSpaces(first.latitude, first.longitude, qParam, startTimeParam || undefined, endTimeParam || undefined);
+            await loadSpaces(first.latitude, first.longitude, qParam, epoch, startTimeParam || undefined, endTimeParam || undefined);
             return;
           }
         } catch (e) {
           console.warn('Geocoding search failed, fallback to all spaces', e);
         }
-        await loadSpaces(undefined, undefined, qParam, startTimeParam || undefined, endTimeParam || undefined);
+        await loadSpaces(undefined, undefined, qParam, epoch, startTimeParam || undefined, endTimeParam || undefined);
         return;
       }
 
-      loadSpaces(undefined, undefined, undefined, startTimeParam || undefined, endTimeParam || undefined);
+      setUserLocation(null);
+      requestCurrentLocationSpaces(epoch, startTimeParam || undefined, endTimeParam || undefined);
     };
 
     initialize();
@@ -818,46 +890,36 @@ export default function FindParking() {
 
   // Geolocation trigger
   const useCurrentLocation = () => {
-    if (!navigator.geolocation) {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
       alert(t('findParking.geoNotSupported', 'Location is not supported on this browser.'));
       return;
     }
 
-    setIsLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        setIsLocating(false);
-        const coords = {
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-        };
-        setUserLocation(coords);
-        setViewport({
-          latitude: coords.lat,
-          longitude: coords.lng,
-          zoom: 13,
-        });
-        setStatusInfo({ type: 'currentLocation' });
-        setSelectedCity('');
-        syncUrl('', coords);
-        await loadSpaces(coords.lat, coords.lng);
-      },
-      () => {
-        setIsLocating(false);
-        setStatusInfo({ type: 'locationError' });
-        loadSpaces();
-      }
-    );
+    const epoch = ++searchEpochRef.current;
+    requestCurrentLocationSpaces(epoch);
+  };
+
+  const resetToAllSpaces = () => {
+    const epoch = ++searchEpochRef.current;
+    setIsLocating(false);
+    setSearchInput('');
+    setSelectedCity('');
+    setGeoSuggestions([]);
+    setStatusInfo({ type: 'all' });
+    syncUrl('');
+    loadSpaces(undefined, undefined, undefined, epoch);
   };
 
   const runSearch = async (rawQuery: string) => {
     const query = rawQuery.trim();
+    const epoch = ++searchEpochRef.current;
+    setIsLocating(false);
     setShowSuggestions(false);
     syncUrl(query);
     if (!query) {
       setSelectedCity('');
       setStatusInfo({ type: 'all' });
-      loadSpaces();
+      loadSpaces(undefined, undefined, undefined, epoch);
       return;
     }
 
@@ -865,6 +927,7 @@ export default function FindParking() {
     setStatusInfo({ type: 'query', query });
     try {
       const geoResults = await searchLocation(query);
+      if (!isMountedRef.current || searchEpochRef.current !== epoch) return;
       if (geoResults && geoResults.length > 0) {
         const first = geoResults[0];
         setViewport({ latitude: first.latitude, longitude: first.longitude, zoom: 12 });
@@ -873,12 +936,12 @@ export default function FindParking() {
           zoom: 12,
           duration: 1000,
         });
-        await loadSpaces(first.latitude, first.longitude, query);
+        await loadSpaces(first.latitude, first.longitude, query, epoch);
       } else {
-        await loadSpaces(undefined, undefined, query);
+        await loadSpaces(undefined, undefined, query, epoch);
       }
     } catch {
-      await loadSpaces(undefined, undefined, query);
+      await loadSpaces(undefined, undefined, query, epoch);
     }
   };
 
@@ -1072,13 +1135,15 @@ export default function FindParking() {
     syncUrl(item.fillText);
 
     if (item.lat != null && item.lng != null) {
+      const epoch = ++searchEpochRef.current;
+      setIsLocating(false);
       setViewport({ latitude: item.lat, longitude: item.lng, zoom: 12 });
       mapRef.current?.flyTo({
         center: [item.lng, item.lat],
         zoom: 12,
         duration: 1000,
       });
-      await loadSpaces(item.lat, item.lng, item.fillText);
+      await loadSpaces(item.lat, item.lng, item.fillText, epoch);
       return;
     }
 
@@ -1132,14 +1197,7 @@ export default function FindParking() {
               {searchInput && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearchInput('');
-                    setSelectedCity('');
-                    setGeoSuggestions([]);
-                    setStatusInfo({ type: 'all' });
-                    syncUrl('');
-                    loadSpaces();
-                  }}
+                  onClick={resetToAllSpaces}
                   className="w-6 h-6 rounded-full bg-[#F6F6F5] hover:bg-[#E5E5E7] flex items-center justify-center text-[#64666C] hover:text-[#111215] absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer transition-colors"
                 >
                   <X className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -1277,13 +1335,7 @@ export default function FindParking() {
               })}
               <button
                 type="button"
-                onClick={() => {
-                  setSearchInput('');
-                  setSelectedCity('');
-                  setStatusInfo({ type: 'all' });
-                  syncUrl('');
-                  loadSpaces();
-                }}
+                onClick={resetToAllSpaces}
                 className="h-9 px-3 rounded-[10px] text-[12px] font-bold bg-[#F6F6F5] hover:bg-[#EDEEEB] text-[#575D64] transition-all cursor-pointer"
               >
                 {t('findParking.showAllCities', 'Show all')}
@@ -1377,12 +1429,7 @@ export default function FindParking() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      setSearchInput('');
-                      setSelectedCity('');
-                      syncUrl('');
-                      loadSpaces();
-                    }}
+                    onClick={resetToAllSpaces}
                     className="mt-1 h-10 px-5 rounded-[11px] bg-[#111215] hover:bg-black text-white text-[13px] font-black transition-all cursor-pointer shadow-xs"
                   >
                     {t('findParking.viewAllSpaces', 'View All Spaces')}

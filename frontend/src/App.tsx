@@ -50,6 +50,8 @@ const FindParking = React.lazy(() => import("./components/search/FindParking"));
 const Profile = React.lazy(() => import("./pages/Profile"));
 const EditProfile = React.lazy(() => import("./pages/EditProfile"));
 const CaptainDashboard = React.lazy(() => import("./pages/CaptainDashboard"));
+const CaptainAgreements = React.lazy(() => import("./pages/CaptainAgreements"));
+const SellerAgreement = React.lazy(() => import("./pages/SellerAgreement"));
 const PoliceDashboard = React.lazy(() => import("./pages/PoliceDashboard"));
 const SuperAdminDashboard = React.lazy(() => import("./pages/SuperAdminDashboard"));
 const CustomerDashboard = React.lazy(() => import("./pages/customer/CustomerDashboard"));
@@ -59,6 +61,7 @@ const GuestLoginPlaceholder = React.lazy(() => import("./components/GuestLoginPl
 const TermsAndConditions = React.lazy(() => import("./pages/TermsAndConditions"));
 const SupportPage = React.lazy(() => import("./chatsupport/SupportPage"));
 const HelpSupport = React.lazy(() => import("./pages/HelpSupport"));
+const Enquiry = React.lazy(() => import("./pages/Enquiry"));
 const SellerFront = React.lazy(() => import("./pages/SellerFront"));
 const RechargeBills = React.lazy(() => import("./pages/RechargeBills"));
 
@@ -197,7 +200,7 @@ function AppRoutes() {
   React.useEffect(() => {
     if (!user) return;
     if ((user as any).termsAccepted === false) {
-      const skip = ['/terms', '/login', '/register', '/guest', '/forgot-password', '/delete-account', '/contact', '/help'];
+      const skip = ['/terms', '/login', '/register', '/guest', '/forgot-password', '/delete-account', '/contact', '/help', '/enquiry'];
       const path = window.location.pathname;
       const isSkip = skip.some((p) => path.startsWith(p))
         || path.startsWith('/reset-password')
@@ -281,6 +284,9 @@ function AppRoutes() {
 
           {/* Role-protected */}
           <Route path="/captain" element={<RequireAuth role="captain"><CaptainDashboard /></RequireAuth>} />
+          <Route path="/captain/agreements" element={<RequireAuth role="captain"><CaptainAgreements /></RequireAuth>} />
+          <Route path="/captain/agreements/:id" element={<RequireAuth role="captain"><CaptainAgreements /></RequireAuth>} />
+          <Route path="/agreements/:id" element={<ProtectedRoute><SellerAgreement /></ProtectedRoute>} />
           <Route path="/admin" element={<RequireAuth role="admin"><AdminPanel /></RequireAuth>} />
           <Route path="/police" element={<RequireAuth role="police"><PoliceDashboard /></RequireAuth>} />
           <Route path="/ccdashboard" element={<RequireAuth role="customer_care"><CustomerDashboard /></RequireAuth>} />
@@ -301,6 +307,7 @@ function AppRoutes() {
           <Route path="/help-center" element={<HelpSupport />} />
           <Route path="/help-centre" element={<HelpSupport />} />
           <Route path="/owner-enquiries" element={<HelpSupport />} />
+          <Route path="/enquiry" element={<Enquiry />} />
           <Route path="/help" element={<SupportPage />} />
           <Route path="/profileuser" element={<Profile />} />
 

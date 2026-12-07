@@ -144,15 +144,10 @@ ticketSchema.index(
   }
 );
 
-ticketSchema.pre("save", async function (next) {
+ticketSchema.pre("save", async function () {
   if (!this.ticketNumber) {
-    try {
-      this.ticketNumber = await generateTicketNumber(this.createdAt || new Date());
-    } catch (err) {
-      return next(err);
-    }
+    this.ticketNumber = await generateTicketNumber(this.createdAt || new Date());
   }
-  next();
 });
 
 export const Ticket = mongoose.model("Ticket", ticketSchema);

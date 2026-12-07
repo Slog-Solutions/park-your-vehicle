@@ -2,7 +2,7 @@
 // Lightweight Express app for integration tests — no Redis, BullMQ, crons, or Socket.IO.
 import express from 'express';
 import cookieParser from 'cookie-parser';
-import mongoSanitize from 'express-mongo-sanitize';
+import { sanitizeRequest, defaultEmptyBody } from '../../middlewares/expressCompat.js';
 
 // Routes
 import authRoutes from '../../routes/auth.routes.js';
@@ -15,6 +15,7 @@ import userTermRoutes from '../../routes/userTerm.routes.js';
 import ratingsRoutes from '../../routes/ratings.routes.js';
 import bannerRoutes from '../../routes/banner.routes.js';
 import statsRoutes from '../../routes/stats.routes.js';
+import enquiryRoutes from '../../routes/enquiry.routes.js';
 
 // Error handler
 import { notFoundHandler, errorHandler } from '../../middlewares/error.middleware.js';
@@ -35,7 +36,8 @@ export const createTestApp = () => {
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());
-  app.use(mongoSanitize());
+  app.use(defaultEmptyBody);
+  app.use(sanitizeRequest());
 
   // Routes
   app.use('/api/auth', authRoutes);
@@ -48,6 +50,7 @@ export const createTestApp = () => {
   app.use('/api/ratings', ratingsRoutes);
   app.use('/api/banner', bannerRoutes);
   app.use('/api/stats', statsRoutes);
+  app.use('/api/enquiries', enquiryRoutes);
 
   // Health check
   app.get('/health', (req, res) => res.json({ status: 'ok' }));
