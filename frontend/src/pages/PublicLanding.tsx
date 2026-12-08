@@ -146,6 +146,10 @@ export default function PublicLanding() {
         if (hasSelectedVehicle) {
           params.set("vehicleType", vehicleType);
         }
+        if (arrivalDate && departureDate) {
+          params.set("startTime", arrivalDate);
+          params.set("endTime", departureDate);
+        }
         navigate(`/search?${params.toString()}`);
       },
       (err) => {
@@ -164,6 +168,10 @@ export default function PublicLanding() {
     }
     if (hasSelectedVehicle) {
       params.set("vehicleType", vehicleType);
+    }
+    if (arrivalDate && departureDate) {
+      params.set("startTime", arrivalDate);
+      params.set("endTime", departureDate);
     }
     const search = params.toString();
     navigate(search ? `/search?${search}` : "/search");
