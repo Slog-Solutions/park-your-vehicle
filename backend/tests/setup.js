@@ -41,8 +41,8 @@ process.env.MONGOMS_VERSION = '7.0.14';
 
 // Load test environment variables before anything else
 process.env.JWT_SECRET = 'test_jwt_secret_for_testing_only_minimum_32_chars_long_enough';
-process.env.ACCESS_TOKEN_EXPIRES_IN = '15m';
-process.env.REFRESH_TOKEN_EXPIRES_IN = '7d';
+process.env.ACCESS_TOKEN_EXPIRES_IN = '1y';
+process.env.REFRESH_TOKEN_EXPIRES_IN = '1y';
 process.env.NODE_ENV = 'test';
 process.env.RAZORPAY_KEY_ID = 'rzp_test_placeholder';
 process.env.RAZORPAY_KEY_SECRET = 'test_key_secret_placeholder_32chars';

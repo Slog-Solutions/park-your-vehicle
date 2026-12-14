@@ -37,6 +37,9 @@ export const generateAccessToken = (user) => {
   );
 };
 
+/**
+ * Generate refresh JWT for authenticated user (default 1y, override with REFRESH_TOKEN_EXPIRES_IN)
+ */
 export const generateRefreshToken = (user) => {
   const secret = process.env.JWT_SECRET || 'park-your-vehicle-jwt-secret-key';
   return withSpan('auth.jwt.sign', { 'auth.token.type': 'refresh' }, () =>
@@ -47,7 +50,7 @@ export const generateRefreshToken = (user) => {
         type: 'refresh',
       },
       secret,
-      { expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d' }
+      { expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '1y' }
     )
   );
 };
@@ -60,7 +63,7 @@ export const generateToken = (user) => {
 };
 
 /**
- * Issue a paired access token (default 1y) and 7d rotating refresh token for a session.
+ * Issue a paired access token (default 1y) and rotating refresh token (default 1y) for a session.
  */
 export const issueSessionTokens = (user) => {
   const accessToken = generateAccessToken(user);

@@ -73,7 +73,7 @@ supportApi.interceptors.request.use((config) => {
   return config;
 });
 
-// Refresh expired 15m access tokens before unwrapping/rejecting
+// Refresh expired access tokens before unwrapping/rejecting
 attachAuthRefreshInterceptor(supportApi);
 
 // Unwrap response.data so callers get the payload directly
