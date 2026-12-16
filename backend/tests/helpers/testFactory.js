@@ -58,7 +58,7 @@ export const generateAccessToken = (user) =>
   jwt.sign(
     { id: user._id.toString(), tv: user.tokenVersion || 0, role: user.role },
     process.env.JWT_SECRET,
-    { expiresIn: '15m' }
+    { expiresIn: '1y' }
   );
 
 export const authHeader = (user) => ({

@@ -2,6 +2,7 @@
 // Integration tests for /api/auth routes — uses MongoMemoryServer + supertest
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 import request from 'supertest';
+import jwt from 'jsonwebtoken';
 import { createTestApp } from '../helpers/testApp.js';
 import { createBuyer, generateAccessToken } from '../helpers/testFactory.js';
 
@@ -95,6 +96,20 @@ describe('POST /api/auth/login', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toHaveProperty('token');
+    expect(res.body).toHaveProperty('accessToken');
+    expect(res.body).toHaveProperty('refreshToken');
+
+    const expectedYearExp = Math.floor(Date.now() / 1000) + Math.round(365.25 * 24 * 3600);
+    const decodedAccess = jwt.decode(res.body.accessToken);
+    const decodedRefresh = jwt.decode(res.body.refreshToken);
+    expect(decodedAccess.exp).toBeGreaterThan(expectedYearExp - 60);
+    expect(decodedAccess.exp).toBeLessThan(expectedYearExp + 60);
+    expect(decodedRefresh.exp).toBeGreaterThan(expectedYearExp - 60);
+    expect(decodedRefresh.exp).toBeLessThan(expectedYearExp + 60);
+
+    const setCookieHeader = res.headers['set-cookie']?.find((c) => c.startsWith('refreshToken='));
+    expect(setCookieHeader).toBeDefined();
+    expect(setCookieHeader).toContain('Max-Age=31557600');
   });
 
   it('should return 400 or 401 for wrong password', async () => {
@@ -166,6 +181,34 @@ describe('POST /api/auth/refresh-token', () => {
   it('should return 401 when no refresh token cookie is present', async () => {
     const res = await request(app).post('/api/auth/refresh-token');
     expect(res.status).toBe(401);
+  });
+
+  it('should rotate 1y access and refresh tokens when valid refreshToken cookie is sent', async () => {
+    const email = `refresh_${Date.now()}@test.com`;
+    await request(app)
+      .post('/api/auth/register')
+      .send({ name: 'Refresh User', email, password: 'Password123!' });
+
+    const loginRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email, password: 'Password123!' });
+
+    const refreshCookie = loginRes.headers['set-cookie']?.find((c) => c.startsWith('refreshToken='));
+    expect(refreshCookie).toBeDefined();
+
+    const refreshRes = await request(app)
+      .post('/api/auth/refresh-token')
+      .set('Cookie', refreshCookie);
+
+    expect(refreshRes.status).toBe(200);
+    expect(refreshRes.body.accessToken).toBeDefined();
+    expect(refreshRes.body.refreshToken).toBeDefined();
+
+    const expectedYearExp = Math.floor(Date.now() / 1000) + Math.round(365.25 * 24 * 3600);
+    expect(jwt.decode(refreshRes.body.accessToken).exp).toBeGreaterThan(expectedYearExp - 60);
+    expect(jwt.decode(refreshRes.body.refreshToken).exp).toBeGreaterThan(expectedYearExp - 60);
+    const rotatedCookie = refreshRes.headers['set-cookie']?.find((c) => c.startsWith('refreshToken='));
+    expect(rotatedCookie).toContain('Max-Age=31557600');
   });
 });
 

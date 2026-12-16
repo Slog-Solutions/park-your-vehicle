@@ -74,9 +74,43 @@ describe('Critical Controllers Test Suite', () => {
         expect.objectContaining({
           httpOnly: true,
           path: '/api/auth',
-          maxAge: 7 * 24 * 60 * 60 * 1000,
+          maxAge: 365.25 * 24 * 60 * 60 * 1000,
         })
       );
+
+      // Verify setRefreshTokenCookie defaults to 1y when env is unset and parses 1y / 365d / 7d overrides
+      const prevRefreshExp = process.env.REFRESH_TOKEN_EXPIRES_IN;
+      try {
+        delete process.env.REFRESH_TOKEN_EXPIRES_IN;
+        const rDefault = mockRes();
+        authController.setRefreshTokenCookie(rDefault, 'ref_default');
+        expect(rDefault.cookie).toHaveBeenCalledWith(
+          'refreshToken',
+          'ref_default',
+          expect.objectContaining({ maxAge: 365.25 * 24 * 60 * 60 * 1000 })
+        );
+
+        process.env.REFRESH_TOKEN_EXPIRES_IN = '365d';
+        const r365d = mockRes();
+        authController.setRefreshTokenCookie(r365d, 'ref_365d');
+        expect(r365d.cookie).toHaveBeenCalledWith(
+          'refreshToken',
+          'ref_365d',
+          expect.objectContaining({ maxAge: 365 * 24 * 60 * 60 * 1000 })
+        );
+
+        process.env.REFRESH_TOKEN_EXPIRES_IN = '7d';
+        const r7d = mockRes();
+        authController.setRefreshTokenCookie(r7d, 'ref_7d');
+        expect(r7d.cookie).toHaveBeenCalledWith(
+          'refreshToken',
+          'ref_7d',
+          expect.objectContaining({ maxAge: 7 * 24 * 60 * 60 * 1000 })
+        );
+      } finally {
+        if (prevRefreshExp === undefined) delete process.env.REFRESH_TOKEN_EXPIRES_IN;
+        else process.env.REFRESH_TOKEN_EXPIRES_IN = prevRefreshExp;
+      }
 
       vi.spyOn(authService, 'login').mockRejectedValue(Object.assign(new Error('Invalid'), { status: 401 }));
       const r2e = mockRes();

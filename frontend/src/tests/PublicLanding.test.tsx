@@ -206,5 +206,26 @@ describe('PublicLanding Find parking search behavior', () => {
     expect(screen.getByRole('button', { name: /^all$/i }).className).toContain('text-[#E01E42]');
     expect((screen.getByPlaceholderText(/search destination, area or city/i) as HTMLInputElement).value).toBe('');
   });
+
+  it('renders Slog Solutions corporate information and copyright in the footer', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<PublicLanding />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Slog Solutions Pvt. Ltd.')).toBeInTheDocument();
+    expect(screen.getByText('Corporate Address')).toBeInTheDocument();
+    expect(
+      screen.getByText('1st Floor, Institution of Engineers, Near ISBT, Dehradun (UK) – 248001')
+    ).toBeInTheDocument();
+    const emailLink = screen.getByRole('link', { name: 'support@slogsolutions.com' });
+    expect(emailLink).toHaveAttribute('href', 'mailto:support@slogsolutions.com');
+    expect(
+      screen.getByText('© 2026 SLOG SOLUTIONS PRIVATE LIMITED. All rights reserved.')
+    ).toBeInTheDocument();
+  });
 });
 

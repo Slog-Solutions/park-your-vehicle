@@ -5,19 +5,35 @@ import * as userService from '../services/user.service.js';
 import { toOperatorSelfDTO } from '../utils/operatorDto.js';
 import { logger } from '../utils/logger.js';
 
-const DEFAULT_REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 86_400_000;
+const YEAR_MS = 365.25 * DAY_MS; // Matches ms/jsonwebtoken '1y' (31,557,600,000 ms)
+const DEFAULT_REFRESH_COOKIE_MAX_AGE_MS = YEAR_MS;
+
+const DURATION_MULTIPLIERS_MS = {
+  ms: 1,
+  s: 1000,
+  m: 60_000,
+  h: 3_600_000,
+  d: DAY_MS,
+  w: 7 * DAY_MS,
+  y: YEAR_MS,
+  yr: YEAR_MS,
+  yrs: YEAR_MS,
+  year: YEAR_MS,
+  years: YEAR_MS,
+};
 
 const parseDurationMs = (raw, fallbackMs = DEFAULT_REFRESH_COOKIE_MAX_AGE_MS) => {
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw * 1000;
   if (typeof raw !== 'string') return fallbackMs;
   const trimmed = raw.trim();
+  if (!trimmed) return fallbackMs;
   if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
-  const match = /^(\d+(?:\.\d+)?)\s*(ms|s|m|h|d|w)$/i.exec(trimmed);
+  const match = /^(\d+(?:\.\d+)?)\s*(ms|s|m|h|d|w|years?|yrs?|y)$/i.exec(trimmed);
   if (!match) return fallbackMs;
   const value = Number(match[1]);
   const unit = match[2].toLowerCase();
-  const multipliers = { ms: 1, s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
-  return Math.round(value * multipliers[unit]);
+  return Math.round(value * DURATION_MULTIPLIERS_MS[unit]);
 };
 
 export const setRefreshTokenCookie = (res, refreshToken) => {
