@@ -24,6 +24,7 @@ import {
   Car,
   Bike,
   ChevronDown,
+  Mail,
 } from "lucide-react";
 import carTopViewImg from "../assest/car_top_view.png";
 import AppShowcaseCarousel from "../components/AppShowcaseCarousel";
@@ -1213,6 +1214,38 @@ export default function PublicLanding() {
                 <MapPin className="w-4.5 h-4.5 text-[#E01E42] stroke-[2.5]" />
                 <span>{t("publicHome.footerMadeIn", "Made for journeys across India")}</span>
               </div>
+
+              <div className="pt-5 mt-1 border-t border-[#E5E5E7] dark:border-slate-800 flex flex-col gap-2 max-w-[420px]">
+                <p className="text-[14px] font-black text-[#111215] dark:text-white tracking-tight">
+                  {t("publicHome.footerCompanyName", "Slog Solutions Pvt. Ltd.")}
+                </p>
+                <div className="flex flex-col gap-1.5 text-[13px] text-[#575D64] dark:text-slate-400 leading-relaxed">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#111215]/70 dark:text-slate-300">
+                    {t("publicHome.footerCorporateAddressLabel", "Corporate Address")}
+                  </span>
+                  <div className="flex items-start gap-2 font-medium">
+                    <Building2 className="w-4 h-4 text-[#E01E42] stroke-[2.25] mt-0.5 flex-shrink-0" />
+                    <span>
+                      {t(
+                        "publicHome.footerCorporateAddress",
+                        "1st Floor, Institution of Engineers, Near ISBT, Dehradun (UK) – 248001"
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 font-medium">
+                    <Mail className="w-4 h-4 text-[#E01E42] stroke-[2.25] flex-shrink-0" />
+                    <span>
+                      {t("publicHome.footerEmailLabel", "Email:")}{" "}
+                      <a
+                        href="mailto:support@slogsolutions.com"
+                        className="font-semibold text-[#111215] dark:text-slate-200 hover:text-[#E01E42] dark:hover:text-rose-400 transition-colors"
+                      >
+                        support@slogsolutions.com
+                      </a>
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Links Column: For drivers */}
@@ -1299,7 +1332,7 @@ export default function PublicLanding() {
 
           {/* Bottom Legal bar */}
           <div className="pt-10 border-t border-[#E5E5E7] dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-5 text-[13px] font-medium text-[#575D64] dark:text-slate-500">
-            <span>{t("publicHome.footerCopyright", "© 2026 ParkYourVehicles. All rights reserved.")}</span>
+            <span>{t("publicHome.footerCopyright", "© 2026 SLOG SOLUTIONS PRIVATE LIMITED. All rights reserved.")}</span>
             <div className="flex items-center gap-7">
               <button
                 type="button"
