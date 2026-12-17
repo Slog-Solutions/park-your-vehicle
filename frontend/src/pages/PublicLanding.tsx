@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import carTopViewImg from "../assest/car_top_view.png";
 import AppShowcaseCarousel from "../components/AppShowcaseCarousel";
+import BuiltBySlogSection from "../components/BuiltBySlogSection";
 import EnquiryFormSection from "../components/EnquiryFormSection";
 
 export default function PublicLanding() {
@@ -1087,6 +1088,9 @@ export default function PublicLanding() {
         }}
       />
 
+      {/* ─────────────────────────── BUILT BY SLOG SOLUTIONS ─────────────────────────── */}
+      <BuiltBySlogSection />
+
       {/* ─────────────────────────── FAQ SECTION ─────────────────────────── */}
       <section id="faq" className="w-full py-24 sm:py-28 lg:py-32 px-6 sm:px-10 lg:px-16 xl:px-20 border-t border-[#E5E5E7]/80 dark:border-slate-800">
         <div className="max-w-[1360px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-14 lg:gap-20">
@@ -1216,9 +1220,20 @@ export default function PublicLanding() {
               </div>
 
               <div className="pt-5 mt-1 border-t border-[#E5E5E7] dark:border-slate-800 flex flex-col gap-2 max-w-[420px]">
-                <p className="text-[14px] font-black text-[#111215] dark:text-white tracking-tight">
-                  {t("publicHome.footerCompanyName", "Slog Solutions Pvt. Ltd.")}
-                </p>
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#64666C] dark:text-slate-500">
+                    {t("publicHome.footerProductOf", "A product of")}
+                  </span>
+                  <a
+                    href="https://www.slogsolutions.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group inline-flex items-center gap-1.5 self-start text-[14px] font-black text-[#111215] dark:text-white tracking-tight hover:text-[#E01E42] dark:hover:text-rose-400 transition-colors"
+                  >
+                    {t("publicHome.footerCompanyName", "Slog Solutions Pvt. Ltd.")}
+                    <ArrowUpRight className="w-4 h-4 stroke-[2.5] text-[#A5A6AB] group-hover:text-[#E01E42] transition-colors" />
+                  </a>
+                </div>
                 <div className="flex flex-col gap-1.5 text-[13px] text-[#575D64] dark:text-slate-400 leading-relaxed">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#111215]/70 dark:text-slate-300">
                     {t("publicHome.footerCorporateAddressLabel", "Corporate Address")}
