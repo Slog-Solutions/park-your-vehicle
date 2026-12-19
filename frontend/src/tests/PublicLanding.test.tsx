@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import PublicLanding from '../pages/PublicLanding';
@@ -216,16 +216,42 @@ describe('PublicLanding Find parking search behavior', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText('Slog Solutions Pvt. Ltd.')).toBeInTheDocument();
-    expect(screen.getByText('Corporate Address')).toBeInTheDocument();
+    const footer = screen.getByRole('contentinfo');
+    expect(within(footer).getByText('A product of')).toBeInTheDocument();
+    const companyLink = within(footer).getByRole('link', { name: 'Slog Solutions Pvt. Ltd.' });
+    expect(companyLink).toHaveAttribute('href', 'https://www.slogsolutions.com/');
+    expect(within(footer).getByText('Corporate Address')).toBeInTheDocument();
     expect(
-      screen.getByText('1st Floor, Institution of Engineers, Near ISBT, Dehradun (UK) – 248001')
+      within(footer).getByText(
+        '1st Floor, Institution of Engineers, Near ISBT, Dehradun (UK) – 248001'
+      )
     ).toBeInTheDocument();
-    const emailLink = screen.getByRole('link', { name: 'support@slogsolutions.com' });
+    const emailLink = within(footer).getByRole('link', { name: 'support@slogsolutions.com' });
     expect(emailLink).toHaveAttribute('href', 'mailto:support@slogsolutions.com');
     expect(
-      screen.getByText('© 2026 SLOG SOLUTIONS PRIVATE LIMITED. All rights reserved.')
+      within(footer).getByText('© 2026 SLOG SOLUTIONS PRIVATE LIMITED. All rights reserved.')
     ).toBeInTheDocument();
+  });
+
+  it('renders the Built by Slog Solutions section with company link and credentials', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<PublicLanding />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('THE TEAM BEHIND THE WHEEL')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /built and operated by\s*slog solutions\./i })
+    ).toBeInTheDocument();
+    expect(screen.getByAltText('Slog Solutions')).toBeInTheDocument();
+    const meetLink = screen.getByRole('link', { name: 'Meet Slog Solutions' });
+    expect(meetLink).toHaveAttribute('href', 'https://www.slogsolutions.com/');
+    expect(screen.getByText('Smart transit')).toBeInTheDocument();
+    expect(screen.getByText('AI vehicle recognition')).toBeInTheDocument();
+    expect(screen.getByText('Security-first engineering')).toBeInTheDocument();
   });
 });
 
