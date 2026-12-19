@@ -1,6 +1,12 @@
 import { getRedisClient } from "../config/redis.js";
 import User from "../models/User.js";
 import Booking from "../models/Booking.js";
+import { isParkingInsightsQuery, askParkingInsights } from "./parkingInsightsChat.service.js";
+import {
+  clearParkingContext,
+  getParkingContext,
+  updateParkingContext,
+} from "./conversationContext.service.js";
 
 // ── Fetch real user data from DB for personalized answers ─────────────────────
 export const fetchUserContext = async (userId) => {
@@ -89,13 +95,9 @@ const fuzzyMatchKeyword = (normalized, keyword) => {
   // Only fuzz on keywords that are 4+ chars to avoid false positives
   if (kwLower.length < 4) return false;
   const kwWords = kwLower.split(/\s+/).filter(w => w.length >= 4);
+  if (kwWords.length === 0) return false;
   const msgWords = normalized.split(/\s+/).filter(w => w.length >= 4);
-  for (const kw of kwWords) {
-    for (const mw of msgWords) {
-      if (bigramSimilarity(mw, kw) >= 0.75) return true;
-    }
-  }
-  return false;
+  return kwWords.every((kw) => msgWords.some((mw) => bigramSimilarity(mw, kw) >= 0.75));
 };
 
 // ── Emotion signals ────────────────────────────────────────────────────────────
@@ -128,22 +130,26 @@ export const detectEmotion = (msg) => {
 };
 
 const CTX_TTL = 600;
+const memoryCtxStore = new Map();
 
 const getContext = async (ticketId) => {
   try {
     const client = getRedisClient();
-    if (!client || client.status !== 'ready') return { activeContext: null, slots: {}, turn: 0 };
+    if (!client || client.status !== 'ready') {
+      return memoryCtxStore.get(ticketId) || { activeContext: null, slots: {}, turn: 0, lastParkingId: null };
+    }
     const raw = await Promise.race([
       client.get(`ai:ctx:${ticketId}`),
       new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 500)),
     ]);
-    return raw ? JSON.parse(raw) : { activeContext: null, slots: {}, turn: 0 };
+    return raw ? JSON.parse(raw) : (memoryCtxStore.get(ticketId) || { activeContext: null, slots: {}, turn: 0, lastParkingId: null });
   } catch {
-    return { activeContext: null, slots: {}, turn: 0 };
+    return memoryCtxStore.get(ticketId) || { activeContext: null, slots: {}, turn: 0, lastParkingId: null };
   }
 };
 
 const setContext = async (ticketId, ctx) => {
+  memoryCtxStore.set(ticketId, ctx);
   try {
     const client = getRedisClient();
     if (!client || client.status !== 'ready') return;
@@ -155,6 +161,7 @@ const setContext = async (ticketId, ctx) => {
 };
 
 const clearContext = async (ticketId) => {
+  memoryCtxStore.delete(ticketId);
   try {
     const client = getRedisClient();
     if (!client || client.status !== 'ready') return;
@@ -234,15 +241,31 @@ const scoreIntent = (normalized, keywords = []) => {
   let score = 0;
   for (const kw of keywords) {
     const kwLow = kw.toLowerCase();
-    if (normalized.includes(kwLow)) {
-      // Exact match: full weight
+    const isSingleWord = !kwLow.includes(" ");
+    if (isSingleWord) {
+      const escaped = kwLow.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`\\b${escaped}\\b`, "i").test(normalized)) {
+        score += 3;
+      } else if (kwLow.length >= 4 && fuzzyMatchKeyword(normalized, kw)) {
+        score += 2;
+      }
+    } else if (normalized.includes(kwLow)) {
       score += kwLow.split(" ").length * 3;
     } else if (fuzzyMatchKeyword(normalized, kw)) {
-      // Fuzzy match: slightly lower weight
       score += kwLow.split(" ").length * 2;
     }
   }
   return score;
+};
+
+const buildClarificationFallback = (message = "") => {
+  const isHinglish = /\b(kya|hai|hain|kaise|konsi|kaunsi|kahan|kaha|batao|chahiye|mujhe|aap|mere|meri|karo|kare|karna|inme|iska|iske|baare|thoda|samajh|nahi|kitna|kab)\b/i.test(
+    String(message || "")
+  );
+  if (isHinglish) {
+    return "Mujhe yeh poori tarah samajh nahi aaya — kya aap iske baare mein thoda aur bata sakte hain?";
+  }
+  return "I didn't quite understand that — could you explain a bit more about what you're looking for?";
 };
 
 // ── Intents ────────────────────────────────────────────────────────────────────
@@ -279,7 +302,7 @@ export const INTENTS = [
     id: "greeting", priority: 160,
     keywords: [
       "hello", "hi", "hey", "namaste", "namaskar", "helo", "good morning", "good evening",
-      "sup", "hii", "hy", "hy there", "kya haal", "kaisa hai", "salam", "assalam",
+      "sup", "hii", "hy", "kya haal", "kaisa hai", "salam", "assalam",
       "good afternoon", "hola", "yo", "wassup",
     ],
     response: () => ({ text: `Namaste! 🙏 Welcome to Parking Support.\n\nMain aapki kaise help kar sakta hoon? Here's what I can help with:\n\n• 🅿️ Find & book parking\n• 💳 Payment issues / refund\n• ❌ Cancel booking\n• 🚗 Gate / access problems\n• 👤 Account & login help\n• 📞 Talk to a live agent\n\nBas type karo apni problem!` }),
@@ -455,10 +478,84 @@ export const INTENTS = [
 
 const SMART_FALLBACK = `Hmm, I didn't fully understand that. 🤔\n\nAap yeh topics ke baare mein pooch sakte hain:\n\n• 🅿️ Find / book parking\n• 💳 Payment failed / refund\n• ❌ Cancel booking\n• 🚗 Gate / access issues\n• 👤 Account / login help\n• 🎫 Parking pass / subscription\n• 📞 Talk to a live agent\n\nPlease apni problem thodi aur detail mein batayein — main help kar dunga!`;
 
-export const respond = async (message, ticketId = "default", userId = null) => {
-  const userCtx = await fetchUserContext(userId);
+export const respond = async (message, ticketId = "default", userId = null, opts = {}) => {
+  if (opts?.resetContext) {
+    await Promise.all([clearContext(ticketId), clearParkingContext(ticketId)]);
+  }
   const ctx = await getContext(ticketId);
+  const parkingCtx = await getParkingContext(ticketId);
   ctx.turn = (ctx.turn || 0) + 1;
+
+  // ── Parking Analytics Fast-path ─────────────────────────────────────────
+  // Hand off parking rush-hour, occupancy, 2W/4W, check-in & slot-full queries
+  // to the Scikit-Learn ML chatbot engine (with multi-turn parking memory).
+  const hasParkingCtx = Boolean(parkingCtx?.parking_id || ctx.lastParkingId);
+  const hasPendingClarification = Boolean(parkingCtx?.pending_clarification || opts?.action);
+  const matchesListedResult =
+    Array.isArray(parkingCtx?.last_search_results) &&
+    parkingCtx.last_search_results.some((item) => {
+      const typed = String(message || '')
+        .toLowerCase()
+        .replace(/^(?:yes|haan|han|ok|okay|ji|sure|please)\s+/i, '')
+        .trim();
+      if (typed.length < 3) return false;
+      const nameLower = String(item?.parking_name || '').toLowerCase().trim();
+      const baseName = nameLower.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+      const idLower = String(item?.parking_id || '').toLowerCase().trim();
+      return (
+        (nameLower && (nameLower === typed || nameLower.includes(typed) || typed.includes(nameLower))) ||
+        (baseName.length >= 3 && (baseName === typed || baseName.includes(typed) || typed.includes(baseName))) ||
+        (idLower && typed.includes(idLower))
+      );
+    });
+  if (isParkingInsightsQuery(message, hasParkingCtx, hasPendingClarification || matchesListedResult)) {
+    const insightResult = await askParkingInsights(
+      message,
+      null,
+      parkingCtx?.parking_id || ctx.lastParkingId || null,
+      parkingCtx,
+      { location: opts?.location || null, locationError: opts?.locationError || null, action: opts?.action || null }
+    );
+    if (insightResult.confidence === "high" || insightResult.confidence === "medium") {
+      const isSearchIntent =
+        insightResult.intent === "parking_search" || insightResult.intent === "nearby_parking_search";
+      if (isSearchIntent) {
+        if (ctx.lastParkingId) {
+          ctx.lastParkingId = null;
+          await setContext(ticketId, ctx);
+        }
+      } else if (insightResult.parking_id) {
+        ctx.lastParkingId = insightResult.parking_id;
+        await setContext(ticketId, ctx);
+      }
+      if (insightResult.context) {
+        const ctxPatch =
+          insightResult.parking_id && insightResult.context.active_search === undefined
+            ? { ...insightResult.context, active_search: null }
+            : insightResult.context;
+        await updateParkingContext(ticketId, ctxPatch);
+      }
+      return {
+        answer: insightResult.answer,
+        confidence: insightResult.confidence,
+        matchedIntent: `parking_insight:${insightResult.intent}`,
+        parkingId: insightResult.parking_id || null,
+        card: insightResult.card || null,
+        data: insightResult.data || null,
+        source: insightResult.source || null,
+        as_of: insightResult.as_of || null,
+        schema_version: insightResult.schema_version || 1,
+        context: insightResult.context || null,
+        error: insightResult.error || null,
+        clarification: insightResult.clarification || null,
+        escalate: false,
+      };
+    }
+    // If ML service & fallback both fail, fall through to normal intent pipeline
+  }
+  // ────────────────────────────────────────────────────────────────────────
+
+  const userCtx = await fetchUserContext(userId);
 
   const emotion = detectEmotion(message);
   const normalized = normalizeMessage(message);
@@ -547,7 +644,7 @@ export const respond = async (message, ticketId = "default", userId = null) => {
   }
 
   await clearContext(ticketId);
-  return { answer: SMART_FALLBACK, confidence: "low", matchedIntent: "fallback" };
+  return { answer: buildClarificationFallback(message), confidence: "low", matchedIntent: "fallback" };
 };
 
 export const FAQ_DATABASE = INTENTS

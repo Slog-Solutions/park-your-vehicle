@@ -1,0 +1,728 @@
+[
+  {
+    "text": "What will availability look like after two days?",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:27:05.831Z"
+  },
+  {
+    "text": "Scooter parking ka price kya hai?",
+    "intent": "vehicle_pricing",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:27:05.840Z"
+  },
+  {
+    "text": "Scooter parking near me",
+    "intent": "nearby_parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:27:05.860Z"
+  },
+  {
+    "text": "Car parking near me",
+    "intent": "nearby_parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:27:05.888Z"
+  },
+  {
+    "text": "How much is scooter parking at Aakash?",
+    "intent": "vehicle_pricing",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:27:05.896Z"
+  },
+  {
+    "text": "Is car parking available at Aakash?",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:27:05.901Z"
+  },
+  {
+    "text": "What about scooter?",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:27:05.906Z"
+  },
+  {
+    "text": "How many spaces are available at Aakash?",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:27:05.912Z"
+  },
+  {
+    "text": "What facilities are available at Aakash?",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:27:05.922Z"
+  },
+  {
+    "text": "Compare Aakash Parking and Walia Paid Parking",
+    "intent": "parking_comparison",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:27:05.932Z"
+  },
+  {
+    "text": "parking with ev charging",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:29:02.681Z"
+  },
+  {
+    "text": "cheap parking with ev",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:29:15.118Z"
+  },
+  {
+    "text": "top 1 cheap ev charging parking",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:29:38.855Z"
+  },
+  {
+    "text": "price of activa parking in saharanpur parking",
+    "intent": "vehicle_pricing",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:30:25.739Z"
+  },
+  {
+    "text": "facility",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:31:20.107Z"
+  },
+  {
+    "text": "parking in dehradun for 5 december",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:34:37.351Z"
+  },
+  {
+    "text": "How many scooter slots are available at Venue A?",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:37:16.148Z"
+  },
+  {
+    "text": "What is the total car parking capacity at Venue A?",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:37:16.180Z"
+  },
+  {
+    "text": "How many car slots are available at Venue A?",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:37:16.190Z"
+  },
+  {
+    "text": "Find venues with at least 20 two-wheeler slots",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:37:16.197Z"
+  },
+  {
+    "text": "Are there any venues with available heavy-vehicle parking?",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:37:16.205Z"
+  },
+  {
+    "text": "What are the parking charges and opening hours at Venue A?",
+    "intent": "vehicle_pricing",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:37:16.214Z"
+  },
+  {
+    "text": "Compare Venue A and Central Plaza Parking for car parking",
+    "intent": "parking_comparison",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:37:16.221Z"
+  },
+  {
+    "text": "what about cars?",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:37:16.243Z"
+  },
+  {
+    "text": "what about tomorrow at 6 pm?",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:37:16.251Z"
+  },
+  {
+    "text": "parking in dehradun for 8 decemebrr",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:38:19.552Z"
+  },
+  {
+    "text": "parking in dehradun for december 6",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:48:59.892Z"
+  },
+  {
+    "text": "What will occupancy look like on Sunday (2026-12-06)?",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:49:24.708Z"
+  },
+  {
+    "text": "parking in dehradun for december 4",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:51:03.830Z"
+  },
+  {
+    "text": "What will occupancy look like on Friday (2026-12-04)?",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:51:21.653Z"
+  },
+  {
+    "text": "parking for scorpio in dehradun in december 6",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T07:55:47.915Z"
+  },
+  {
+    "text": "dehradun parking in december 6",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T08:02:01.713Z"
+  },
+  {
+    "text": "6 pm",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T09:21:02.606Z"
+  },
+  {
+    "text": "facilities in it",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T09:21:58.027Z"
+  },
+  {
+    "text": "is ev charging available?",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T09:22:34.798Z"
+  },
+  {
+    "text": "price of activa",
+    "intent": "vehicle_pricing",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T09:24:14.190Z"
+  },
+  {
+    "text": "is vallet parking available",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T09:42:31.948Z"
+  },
+  {
+    "text": "parking in dehradun",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T09:43:01.400Z"
+  },
+  {
+    "text": "cheap paking in dehradun",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T09:55:59.843Z"
+  },
+  {
+    "text": "4 wheeler",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T09:56:02.643Z"
+  },
+  {
+    "text": "which is better aakash parking or new era parking",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T09:56:26.051Z"
+  },
+  {
+    "text": "parking in dehradun for scorpio",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:02:06.370Z"
+  },
+  {
+    "text": "which is better in aakash and dehradun t11",
+    "intent": "parking_comparison",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:02:44.291Z"
+  },
+  {
+    "text": "which is better in aakash parking and dehradun t11",
+    "intent": "parking_comparison",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:04:47.609Z"
+  },
+  {
+    "text": "which is better aakash parking or dehradun t11",
+    "intent": "parking_comparison",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:11:43.596Z"
+  },
+  {
+    "text": "how to book aakash parking",
+    "intent": "booking_guidance",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:12:05.104Z"
+  },
+  {
+    "text": "scorpio parking in dehradu cheap",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:17:26.444Z"
+  },
+  {
+    "text": "which is better aakash parking or saharanpur parking?",
+    "intent": "parking_comparison",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:17:56.900Z"
+  },
+  {
+    "text": "how to book?",
+    "intent": "booking_guidance",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:18:16.564Z"
+  },
+  {
+    "text": "sasti parking activa ke liye dehradun m",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:35:33.954Z"
+  },
+  {
+    "text": "price kya h akash parking ka 4 hours ke liye",
+    "intent": "vehicle_pricing",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:36:04.956Z"
+  },
+  {
+    "text": "facility kya hia",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:36:23.051Z"
+  },
+  {
+    "text": "5 tarrik ko scuty space milegi",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:36:43.994Z"
+  },
+  {
+    "text": "scorpio parking 5 december ko dehradun m",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:40:45.900Z"
+  },
+  {
+    "text": "bisht parking",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:41:35.102Z"
+  },
+  {
+    "text": "How do I book a slot here?",
+    "intent": "booking_guidance",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:47:43.387Z"
+  },
+  {
+    "text": "scorpio parking in dehradun",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:51:17.580Z"
+  },
+  {
+    "text": "which is better hai",
+    "intent": "parking_comparison",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:52:32.006Z"
+  },
+  {
+    "text": "akash parking how to book",
+    "intent": "booking_guidance",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T10:53:30.585Z"
+  },
+  {
+    "text": "give me nearest parking",
+    "intent": "nearby_parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:04:18.362Z"
+  },
+  {
+    "text": "how many free parkings are there in isbt today",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:06:29.215Z"
+  },
+  {
+    "text": "2 cars",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:06:50.609Z"
+  },
+  {
+    "text": "car parking available for 1 only",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:07:11.890Z"
+  },
+  {
+    "text": "cost of 1 car park for 2 hr",
+    "intent": "vehicle_pricing",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:07:30.452Z"
+  },
+  {
+    "text": "cheap parking then tapkeshwar",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:08:32.137Z"
+  },
+  {
+    "text": "show only ev charging from these",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:09:11.620Z"
+  },
+  {
+    "text": "show only ev charging from these",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:09:11.649Z"
+  },
+  {
+    "text": "yes shankar parking",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:09:55.749Z"
+  },
+  {
+    "text": "tell price also",
+    "intent": "vehicle_pricing",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:16:35.517Z"
+  },
+  {
+    "text": "give me expensive parking of dehradun",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:17:47.034Z"
+  },
+  {
+    "text": "is it safe?",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:26:42.664Z"
+  },
+  {
+    "text": "help me finding parking in dehradun",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:27:17.905Z"
+  },
+  {
+    "text": "Is Activa parking available?",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.634Z"
+  },
+  {
+    "text": "Activa parking charges?",
+    "intent": "vehicle_pricing",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.649Z"
+  },
+  {
+    "text": "Find parking for my Jupiter",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.659Z"
+  },
+  {
+    "text": "Swift parking available?",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.674Z"
+  },
+  {
+    "text": "What is the rate for a Thar?",
+    "intent": "vehicle_pricing",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.687Z"
+  },
+  {
+    "text": "Activa space after two days",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.700Z"
+  },
+  {
+    "text": "What is the scooter price?",
+    "intent": "vehicle_pricing",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.706Z"
+  },
+  {
+    "text": "Tell me scooter space in the Aakash Parking.",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.714Z"
+  },
+  {
+    "text": "Car parking kal available hogi?",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.720Z"
+  },
+  {
+    "text": "Scooty ka price hai?",
+    "intent": "vehicle_pricing",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.729Z"
+  },
+  {
+    "text": "Is Activa parking available at Aakash?",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.739Z"
+  },
+  {
+    "text": "what about jupiter?",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.769Z"
+  },
+  {
+    "text": "what is the price?",
+    "intent": "vehicle_pricing",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.781Z"
+  },
+  {
+    "text": "slog parking operating hours.",
+    "intent": "venue_hours",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.801Z"
+  },
+  {
+    "text": "find me the cheapest parking in dehradun for car.",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.817Z"
+  },
+  {
+    "text": "tell me cheap car parking in dehradun",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.831Z"
+  },
+  {
+    "text": "Is Honda parking available at Aakash?",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.873Z"
+  },
+  {
+    "text": "Find parking with EV charging in Dehradun",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.883Z"
+  },
+  {
+    "text": "parking slot with ev charging facility",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.891Z"
+  },
+  {
+    "text": "Show parking with CCTV",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.901Z"
+  },
+  {
+    "text": "What facilities does Aakash have?",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.910Z"
+  },
+  {
+    "text": "cheapest ev charging parking",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.937Z"
+  },
+  {
+    "text": "does aakash have charging?",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.946Z"
+  },
+  {
+    "text": "find ev charging parking for car",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.957Z"
+  },
+  {
+    "text": "find ev charging parking",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.967Z"
+  },
+  {
+    "text": "does aakash parking have pink parking?",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:00.989Z"
+  },
+  {
+    "text": "car parking for december 4",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.005Z"
+  },
+  {
+    "text": "dehradun parking",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.034Z"
+  },
+  {
+    "text": "for december 3",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.045Z"
+  },
+  {
+    "text": "how many car slots at aakash parking",
+    "intent": "vehicle_availability",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.065Z"
+  },
+  {
+    "text": "parking in dehradun for 8 december",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.079Z"
+  },
+  {
+    "text": "facilities in Aakash Parking",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.103Z"
+  },
+  {
+    "text": "is pink parking available in Aakash Parking?",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.114Z"
+  },
+  {
+    "text": "which is better aakash parking or new era parking",
+    "intent": "parking_comparison",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.121Z"
+  },
+  {
+    "text": "which is better in aakash and new era parking",
+    "intent": "parking_comparison",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.135Z"
+  },
+  {
+    "text": "car ki parking how to book",
+    "intent": "booking_guidance",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.149Z"
+  },
+  {
+    "text": "cheapest car parking which hai dehradun mein",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.155Z"
+  },
+  {
+    "text": "aakash parking and new era parking m which is better hai",
+    "intent": "parking_comparison",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.163Z"
+  },
+  {
+    "text": "monday ko rush hogi kya",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.172Z"
+  },
+  {
+    "text": "kya yahan ev charging hai?",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.199Z"
+  },
+  {
+    "text": "show only ev charging parking in dehradun for 4 wheeler",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.209Z"
+  },
+  {
+    "text": "is there a camera",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.230Z"
+  },
+  {
+    "text": "is aakash parking safe?",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.238Z"
+  },
+  {
+    "text": "What will occupancy look like tomorrow at Aakash Parking?",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:32:01.251Z"
+  },
+  {
+    "text": "is it have ev charging?",
+    "intent": "venue_amenities",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:43:15.591Z"
+  },
+  {
+    "text": "ok so tell me about cheap ev charging parking for the scorpio in december 10",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:43:46.221Z"
+  },
+  {
+    "text": "tell me about cheap ev charging parking for the scorpio in december 10",
+    "intent": "parking_search",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:47:23.331Z"
+  },
+  {
+    "text": "parking in dehradun in 5 december",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-01T11:51:17.400Z"
+  },
+  {
+    "text": "5 pm",
+    "intent": "future_prediction",
+    "source": "interaction_auto_train",
+    "learned_at": "2026-12-02T06:35:03.797Z"
+  }
+]

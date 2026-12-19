@@ -96,6 +96,7 @@ import aiRoutes from './routes/ai.routes.js';
 import exotelWebhook from './controllers/voiceWebhook.controller.js';
 import supportContextRoutes from './routes/supportContext.routes.js';
 import aiSupportRoutes from './routes/aiSupport.routes.js';
+import parkingInsightsRoutes from './routes/parkingInsights.routes.js';
 import { registerWebRTCSocketHandlers } from './sockets/webrtcVoice.socket.js';
 import { handleIncomingMessage } from './services/chat.service.js';
 
@@ -434,6 +435,7 @@ app.use('/api/chat', protect, chatRoutes);
 app.use('/api/booking-chat', protect, bookingChatRoutes);
 app.use('/api/voice', protect, voiceRoutes);
 app.use('/api/ai', protect, aiRoutes);
+app.use('/api/parking-insights', protect, parkingInsightsRoutes);
 app.use('/webhooks/exotel', exotelWebhook);
 app.use('/api/support/context', supportContextRoutes);
 app.use('/api/ai-support', aiSupportRoutes);

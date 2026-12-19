@@ -1,0 +1,1142 @@
+{
+  "PYV-42NY7J": {
+    "parking_name": "S1 Atul",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 37,
+      "active_bookings": 28,
+      "hourly_observations": 96,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 37,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-42X8S2": {
+    "parking_name": "(Test) Maha laxmi parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 47,
+      "active_bookings": 21,
+      "hourly_observations": 3120,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 47,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-4NKG3A": {
+    "parking_name": "Rishikesh T4",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 1,
+      "active_bookings": 1,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 1,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-56B8QD": {
+    "parking_name": "S2-Sumit",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 19,
+      "active_bookings": 12,
+      "hourly_observations": 1848,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 19,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-5QT69P": {
+    "parking_name": "Fastag parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 18,
+      "active_bookings": 2,
+      "hourly_observations": 384,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 18,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-73XB22": {
+    "parking_name": "S4 Krishn",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 14,
+      "active_bookings": 5,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 14,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-7VXA75": {
+    "parking_name": "Mussoorie T2",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 5,
+      "active_bookings": 5,
+      "hourly_observations": 96,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 5,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-82XZT3": {
+    "parking_name": "Parking Type Test",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 21,
+      "active_bookings": 5,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 21,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-873U5Y": {
+    "parking_name": "dehradun t 1",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 11,
+      "active_bookings": 11,
+      "hourly_observations": 2808,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 11,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-8EX93W": {
+    "parking_name": "Your Parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 17,
+      "active_bookings": 5,
+      "hourly_observations": 288,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 17,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-9L3CLS": {
+    "parking_name": "Clock Tower Secure Parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 1,
+      "active_bookings": 1,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 1,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-ABPSW2": {
+    "parking_name": "Pink Parking (Test)",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 2,
+      "active_bookings": 1,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 2,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-AH4DFC": {
+    "parking_name": "Graphic Era Deemed to be University",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 1,
+      "active_bookings": 1,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 1,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-APG9YB": {
+    "parking_name": "Shri Tepkeshver Mahadev Mandir (Tapkeshwar Parking)",
+    "ml_metrics": {
+      "trained_with_sklearn": true,
+      "model_status": "baseline_preferred",
+      "algorithm": "RandomForest (Occupancy, Demand, Slot-Full, Vehicle-Mix, Duration)",
+      "split_strategy": "chronological_80_20",
+      "booking_samples": 118257,
+      "active_bookings": 107715,
+      "hourly_observations": 2880,
+      "source_audit": {
+        "synthetic_rows": 118257,
+        "mongo_rows": 0,
+        "realtime_rows": 0,
+        "real_data_pct": 0.0,
+        "synthetic_data_pct": 100.0
+      },
+      "occupancy_mae_pct": 18.82,
+      "occupancy_rmse_pct": 23.54,
+      "baseline_occupancy_mae_pct": 18.6,
+      "baseline_occupancy_rmse_pct": 21.72,
+      "occupancy_beats_baseline": false,
+      "checkins_mae": 36.36,
+      "checkins_rmse": 71.07,
+      "baseline_checkins_mae": 43.05,
+      "baseline_checkins_rmse": 75.33,
+      "duration_mae_min": 24.65,
+      "duration_rmse_min": 31.47,
+      "baseline_duration_mae_min": 27.53,
+      "full_capacity_classification": {
+        "single_class_in_holdout": false,
+        "accuracy": 0.976,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "confusion_matrix": [
+          [
+            562,
+            3
+          ],
+          [
+            11,
+            0
+          ]
+        ],
+        "reliable": true,
+        "train_positive_count": 85
+      },
+      "vehicle_classification": {
+        "single_class_in_holdout": false,
+        "accuracy": 0.679,
+        "precision": 0.68,
+        "recall": 0.997,
+        "f1": 0.809,
+        "confusion_matrix": [
+          [
+            3,
+            957
+          ],
+          [
+            6,
+            2034
+          ]
+        ],
+        "reliable": true,
+        "note": "Predicts historical vehicle-category mix only; not future free-slot counts."
+      }
+    }
+  },
+  "PYV-AVQMTW": {
+    "parking_name": "Mussoorie T3",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 1,
+      "active_bookings": 1,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 1,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-BGMSHF": {
+    "parking_name": "TestParking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 34,
+      "active_bookings": 34,
+      "hourly_observations": 2184,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 34,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-BGY375": {
+    "parking_name": "Mussoorie t6",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 12,
+      "active_bookings": 12,
+      "hourly_observations": 768,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 12,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-C4TSY2": {
+    "parking_name": "shankar parking (Test)",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 30,
+      "active_bookings": 18,
+      "hourly_observations": 5520,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 30,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-CENFYZ": {
+    "parking_name": "Dehradun T11",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 2,
+      "active_bookings": 2,
+      "hourly_observations": 192,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 2,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-CFPE9R": {
+    "parking_name": "Banjarawala Parking (Test)",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 14,
+      "active_bookings": 11,
+      "hourly_observations": 2616,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 14,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-D3NP49": {
+    "parking_name": "Nirmal Guest House Parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 1,
+      "active_bookings": 1,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 1,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-DWP9AG": {
+    "parking_name": "test 123",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 19,
+      "active_bookings": 2,
+      "hourly_observations": 216,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 19,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-EQFC3U": {
+    "parking_name": "Nainital T9",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 1,
+      "active_bookings": 1,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 1,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-G9HVFB": {
+    "parking_name": "Easy Parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 13,
+      "active_bookings": 3,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 13,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-H5K3VQ": {
+    "parking_name": "(Test) Clement Town Parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 4,
+      "active_bookings": 2,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 4,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-HEXVCE": {
+    "parking_name": "dehradun t 4",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 1,
+      "active_bookings": 1,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 1,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-HJHZPU": {
+    "parking_name": "S1-Atul",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 12,
+      "active_bookings": 12,
+      "hourly_observations": 1296,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 12,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-HRJ3UY": {
+    "parking_name": "Slog Parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 4,
+      "active_bookings": 3,
+      "hourly_observations": 72,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 4,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-HTLY88": {
+    "parking_name": "dehradun t 5",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 2,
+      "active_bookings": 2,
+      "hourly_observations": 1440,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 2,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-J4CLNR": {
+    "parking_name": "Aakash Parking",
+    "ml_metrics": {
+      "trained_with_sklearn": true,
+      "model_status": "baseline_preferred",
+      "algorithm": "RandomForest (Occupancy, Demand, Slot-Full, Vehicle-Mix, Duration)",
+      "split_strategy": "chronological_80_20",
+      "booking_samples": 19357,
+      "active_bookings": 17516,
+      "hourly_observations": 2880,
+      "source_audit": {
+        "synthetic_rows": 19311,
+        "mongo_rows": 46,
+        "realtime_rows": 0,
+        "real_data_pct": 0.2,
+        "synthetic_data_pct": 99.8
+      },
+      "occupancy_mae_pct": 24.59,
+      "occupancy_rmse_pct": 29.81,
+      "baseline_occupancy_mae_pct": 23.87,
+      "baseline_occupancy_rmse_pct": 26.7,
+      "occupancy_beats_baseline": false,
+      "checkins_mae": 6.2,
+      "checkins_rmse": 9.77,
+      "baseline_checkins_mae": 6.08,
+      "baseline_checkins_rmse": 9.46,
+      "duration_mae_min": 37.7,
+      "duration_rmse_min": 53.05,
+      "baseline_duration_mae_min": 44.83,
+      "full_capacity_classification": {
+        "single_class_in_holdout": false,
+        "accuracy": 0.823,
+        "precision": 0.458,
+        "recall": 0.11,
+        "f1": 0.177,
+        "confusion_matrix": [
+          [
+            463,
+            13
+          ],
+          [
+            89,
+            11
+          ]
+        ],
+        "reliable": true,
+        "train_positive_count": 379
+      },
+      "vehicle_classification": {
+        "single_class_in_holdout": false,
+        "accuracy": 0.589,
+        "precision": 0.44,
+        "recall": 0.009,
+        "f1": 0.018,
+        "confusion_matrix": [
+          [
+            1755,
+            14
+          ],
+          [
+            1220,
+            11
+          ]
+        ],
+        "reliable": true,
+        "note": "Predicts historical vehicle-category mix only; not future free-slot counts."
+      }
+    }
+  },
+  "PYV-LWNKZK": {
+    "parking_name": "Walia Paid Parking",
+    "ml_metrics": {
+      "trained_with_sklearn": true,
+      "model_status": "baseline_preferred",
+      "algorithm": "RandomForest (Occupancy, Demand, Slot-Full, Vehicle-Mix, Duration)",
+      "split_strategy": "chronological_80_20",
+      "booking_samples": 9544,
+      "active_bookings": 8648,
+      "hourly_observations": 2880,
+      "source_audit": {
+        "synthetic_rows": 9543,
+        "mongo_rows": 1,
+        "realtime_rows": 0,
+        "real_data_pct": 0.0,
+        "synthetic_data_pct": 100.0
+      },
+      "occupancy_mae_pct": 24.88,
+      "occupancy_rmse_pct": 29.97,
+      "baseline_occupancy_mae_pct": 22.97,
+      "baseline_occupancy_rmse_pct": 25.65,
+      "occupancy_beats_baseline": false,
+      "checkins_mae": 3.16,
+      "checkins_rmse": 4.99,
+      "baseline_checkins_mae": 3.08,
+      "baseline_checkins_rmse": 4.8,
+      "duration_mae_min": 26.25,
+      "duration_rmse_min": 33.41,
+      "baseline_duration_mae_min": 28.17,
+      "full_capacity_classification": {
+        "single_class_in_holdout": false,
+        "accuracy": 0.908,
+        "precision": 0.211,
+        "recall": 0.095,
+        "f1": 0.131,
+        "confusion_matrix": [
+          [
+            519,
+            15
+          ],
+          [
+            38,
+            4
+          ]
+        ],
+        "reliable": true,
+        "train_positive_count": 211
+      },
+      "vehicle_classification": {
+        "single_class_in_holdout": false,
+        "accuracy": 0.647,
+        "precision": 0.653,
+        "recall": 0.985,
+        "f1": 0.785,
+        "confusion_matrix": [
+          [
+            3,
+            594
+          ],
+          [
+            17,
+            1116
+          ]
+        ],
+        "reliable": true,
+        "note": "Predicts historical vehicle-category mix only; not future free-slot counts."
+      }
+    }
+  },
+  "PYV-MP9UB7": {
+    "parking_name": "parade ground parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 2,
+      "active_bookings": 2,
+      "hourly_observations": 4632,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 2,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-MR8F73": {
+    "parking_name": "Grand Central Parking Dehradun",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 2,
+      "active_bookings": 2,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 2,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-N6WTST": {
+    "parking_name": "Pundir parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 3,
+      "active_bookings": 3,
+      "hourly_observations": 432,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 3,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-Q3MQG2": {
+    "parking_name": "(Test) maha Lakshmi parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 55,
+      "active_bookings": 27,
+      "hourly_observations": 1320,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 55,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-Q8ABVZ": {
+    "parking_name": "Mussoorie t1",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 1,
+      "active_bookings": 1,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 1,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-QVP88C": {
+    "parking_name": "Kamya Parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 6,
+      "active_bookings": 6,
+      "hourly_observations": 48,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 6,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-RUXPYE": {
+    "parking_name": "EC Road (Test)",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 2,
+      "active_bookings": 1,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 2,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-SGC5Q9": {
+    "parking_name": "Mussoorie T4",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 2,
+      "active_bookings": 1,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 2,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-SHEY6P": {
+    "parking_name": "From IOS",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 102,
+      "active_bookings": 45,
+      "hourly_observations": 1728,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 102,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-TJ94CL": {
+    "parking_name": "Mussoorie T5",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 5,
+      "active_bookings": 5,
+      "hourly_observations": 624,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 5,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-U4BNGK": {
+    "parking_name": "Dehradun 25",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 4,
+      "active_bookings": 4,
+      "hourly_observations": 144,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 4,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-U5G4G2": {
+    "parking_name": "New era parking (Test)",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 8,
+      "active_bookings": 6,
+      "hourly_observations": 72,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 8,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-UQR78U": {
+    "parking_name": "Buddha Temple (Test)",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 31,
+      "active_bookings": 10,
+      "hourly_observations": 48,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 31,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-VFPUWR": {
+    "parking_name": "Spacex Parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 26,
+      "active_bookings": 1,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 26,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-VKB7XP": {
+    "parking_name": "saharanpur parking (Test)",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 32,
+      "active_bookings": 19,
+      "hourly_observations": 1272,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 32,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-XSP8LC": {
+    "parking_name": "S3 Aryan",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 21,
+      "active_bookings": 21,
+      "hourly_observations": 96,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 21,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-YDWLV3": {
+    "parking_name": "Slog Parking",
+    "ml_metrics": {
+      "trained_with_sklearn": true,
+      "model_status": "validated",
+      "algorithm": "RandomForest (Occupancy, Demand, Slot-Full, Vehicle-Mix, Duration)",
+      "split_strategy": "chronological_80_20",
+      "booking_samples": 3438,
+      "active_bookings": 3005,
+      "hourly_observations": 4536,
+      "source_audit": {
+        "synthetic_rows": 3151,
+        "mongo_rows": 287,
+        "realtime_rows": 0,
+        "real_data_pct": 8.3,
+        "synthetic_data_pct": 91.7
+      },
+      "occupancy_mae_pct": 15.88,
+      "occupancy_rmse_pct": 19.44,
+      "baseline_occupancy_mae_pct": 24.04,
+      "baseline_occupancy_rmse_pct": 27.82,
+      "occupancy_beats_baseline": true,
+      "checkins_mae": 1.17,
+      "checkins_rmse": 1.83,
+      "baseline_checkins_mae": 1.01,
+      "baseline_checkins_rmse": 1.78,
+      "duration_mae_min": 227.9,
+      "duration_rmse_min": 434.14,
+      "baseline_duration_mae_min": 231.13,
+      "full_capacity_classification": {
+        "single_class_in_holdout": false,
+        "accuracy": 0.91,
+        "precision": 0.316,
+        "recall": 0.176,
+        "f1": 0.226,
+        "confusion_matrix": [
+          [
+            814,
+            26
+          ],
+          [
+            56,
+            12
+          ]
+        ],
+        "reliable": true,
+        "train_positive_count": 140
+      },
+      "vehicle_classification": {
+        "single_class_in_holdout": false,
+        "accuracy": 0.609,
+        "precision": 0.622,
+        "recall": 0.955,
+        "f1": 0.753,
+        "confusion_matrix": [
+          [
+            7,
+            218
+          ],
+          [
+            17,
+            359
+          ]
+        ],
+        "reliable": true,
+        "note": "Predicts historical vehicle-category mix only; not future free-slot counts."
+      }
+    }
+  },
+  "PYV-YLJ6KB": {
+    "parking_name": "S2 Sumit",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 57,
+      "active_bookings": 25,
+      "hourly_observations": 96,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 57,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-Z69V46": {
+    "parking_name": "bisht parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 30,
+      "active_bookings": 7,
+      "hourly_observations": 168,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 30,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-Z727PP": {
+    "parking_name": "Partap parking",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 21,
+      "active_bookings": 2,
+      "hourly_observations": 48,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 21,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  },
+  "PYV-ZFBAKF": {
+    "parking_name": "S3-Aryan",
+    "ml_metrics": {
+      "trained_with_sklearn": false,
+      "model_status": "insufficient_data",
+      "reason": "requires>=168_hourly_obs_and_50_active_bookings",
+      "samples": 23,
+      "active_bookings": 3,
+      "hourly_observations": 24,
+      "source_audit": {
+        "synthetic_rows": 0,
+        "mongo_rows": 23,
+        "realtime_rows": 0,
+        "real_data_pct": 100.0,
+        "synthetic_data_pct": 0.0
+      }
+    }
+  }
+}

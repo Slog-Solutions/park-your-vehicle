@@ -7,9 +7,10 @@
 # to exist on this box. No repo-root .env is used. This script does not
 # create secrets, it just builds and runs.
 #
-# HTTPS: nginx runs plain HTTP only, by choice — no cert, no certbot, so
-# there's nothing here to block the stack from coming up clean. Add TLS
-# manually later, whenever ready — see deploy/nginx/BOOTSTRAP.md.
+# HTTPS: nginx auto-picks https.conf when the cert exists on the host
+# (/etc/letsencrypt), else http-only.conf — so a deploy never fails on a
+# missing cert. Issue/renew the cert with ./ssl-cert.sh (webroot, cron 12h);
+# see deploy/nginx/BOOTSTRAP.md.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -48,7 +49,10 @@ sleep 8
 $COMPOSE ps
 
 echo "🩺 Health check — backend (via frontend's own /api proxy, inside the frontend container)..."
-if docker exec parkfinder_frontend_prod wget -qO- http://localhost/api/health >/dev/null 2>&1; then
+# X-Forwarded-Proto: https mirrors what the edge nginx sends for real traffic;
+# without it the backend's production HTTPS redirect (backend/server.js)
+# answers 301 -> https://127.0.0.1/... and wget fails even though all is well.
+if docker exec parkfinder_frontend_prod wget -qO- --header 'X-Forwarded-Proto: https' http://127.0.0.1/api/health >/dev/null 2>&1; then
   echo "   ✅ backend OK"
 else
   echo "   ❌ backend/frontend did not come up healthy — check: $COMPOSE logs --tail=60"
@@ -58,8 +62,17 @@ fi
 echo "🩺 Health check — nginx..."
 if curl -fsS http://localhost/health-nginx >/dev/null 2>&1; then
   echo "   ✅ nginx OK"
-  echo "✅ Deploy complete"
 else
   echo "   ❌ nginx did not come up — check: docker logs parkfinder_nginx_prod"
   exit 1
 fi
+
+# Informational only — never fails the deploy.
+if docker exec parkfinder_nginx_prod grep -q 'listen 443' /etc/nginx/conf.d/app.conf 2>/dev/null; then
+  echo "🔒 HTTPS active (https.conf)"
+else
+  echo "⚠️  No TLS cert yet — nginx is serving HTTP only (http-only.conf)."
+  echo "   Issue it once with: LETSENCRYPT_EMAIL=<email> bash ./ssl-cert.sh"
+fi
+
+echo "✅ Deploy complete"

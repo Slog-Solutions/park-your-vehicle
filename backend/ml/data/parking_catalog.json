@@ -1,0 +1,1098 @@
+[
+  {
+    "parking_id": "PYV-9L3CLS",
+    "mongo_id": "6af313ce931f4415fdb0e503",
+    "parking_name": "Clock Tower Secure Parking",
+    "total_capacity": 20,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-MR8F73",
+    "mongo_id": "6af2ccaf06936d2b708d348c",
+    "parking_name": "Grand Central Parking Dehradun",
+    "total_capacity": 30,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-GF7ENA",
+    "mongo_id": "6af2ccac06936d2b708d3465",
+    "parking_name": "Grand Central Parking Dehradun",
+    "total_capacity": 30,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-KZACDG",
+    "mongo_id": "6acbd276647b9ff0e603d9e3",
+    "parking_name": "My Parking",
+    "total_capacity": 30,
+    "total_2w": 20,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-KZN7A5",
+    "mongo_id": "6ac89a6e647b9ff0e6025a0f",
+    "parking_name": "My parking",
+    "total_capacity": 10,
+    "total_2w": 10,
+    "total_4w": 0
+  },
+  {
+    "parking_id": "PYV-4TJPEK",
+    "mongo_id": "6a0ebd9dbf272e71a5fa1bf4",
+    "parking_name": "isbt",
+    "total_capacity": 4,
+    "total_2w": 4,
+    "total_4w": 4
+  },
+  {
+    "parking_id": "PYV-G9HVFB",
+    "mongo_id": "69dce83928314e46b960593f",
+    "parking_name": "Easy Parking",
+    "total_capacity": 70,
+    "total_2w": 50,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-3EGCWC",
+    "mongo_id": "69d38f8c3c6987b102ab99e9",
+    "parking_name": "Rajesh parking",
+    "total_capacity": 15,
+    "total_2w": 5,
+    "total_4w": 5
+  },
+  {
+    "parking_id": "PYV-N6WTST",
+    "mongo_id": "69d38e443c6987b102ab9882",
+    "parking_name": "Pundir parking",
+    "total_capacity": 20,
+    "total_2w": 6,
+    "total_4w": 6
+  },
+  {
+    "parking_id": "PYV-XJC2QZ",
+    "mongo_id": "6b00151e57ad7bf62cee999d",
+    "parking_name": "Aryan's Parking",
+    "total_capacity": 25,
+    "total_2w": 15,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-EDST2M",
+    "mongo_id": "6ad3199f0f36cf0446eed4b3",
+    "parking_name": "Mahadev Parking",
+    "total_capacity": 17,
+    "total_2w": 10,
+    "total_4w": 5
+  },
+  {
+    "parking_id": "PYV-XSP8LC",
+    "mongo_id": "6a884d842e74bb98d9afe311",
+    "parking_name": "S3 Aryan",
+    "total_capacity": 45,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-42NY7J",
+    "mongo_id": "6a884bcdb7e2c97eae470a43",
+    "parking_name": "S1 Atul",
+    "total_capacity": 30,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-YLJ6KB",
+    "mongo_id": "6a884acc2e74bb98d9afe21a",
+    "parking_name": "S2 Sumit",
+    "total_capacity": 45,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-HRJ3UY",
+    "mongo_id": "6a5e036badf01b71d3c99205",
+    "parking_name": "Slog Parking",
+    "total_capacity": 30,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-SHEY6P",
+    "mongo_id": "69e216ab49be4b7ec844bc53",
+    "parking_name": "From IOS",
+    "total_capacity": 100,
+    "total_2w": 50,
+    "total_4w": 50
+  },
+  {
+    "parking_id": "PYV-H5K3VQ",
+    "mongo_id": "69d38c503c6987b102ab9843",
+    "parking_name": "(Test) Clement Town Parking",
+    "total_capacity": 24,
+    "total_2w": 8,
+    "total_4w": 8
+  },
+  {
+    "parking_id": "PYV-CFPE9R",
+    "mongo_id": "69d38b083c6987b102ab9826",
+    "parking_name": "Banjarawala Parking (Test)",
+    "total_capacity": 1110,
+    "total_2w": 370,
+    "total_4w": 370
+  },
+  {
+    "parking_id": "PYV-4QBFSS",
+    "mongo_id": "6a85465a65be6836f7f38a19",
+    "parking_name": "Test E2E Parking Space",
+    "total_capacity": 100,
+    "total_2w": 100,
+    "total_4w": 100
+  },
+  {
+    "parking_id": "PYV-4KS4XG",
+    "mongo_id": "6adef02d446c11d19fc48a47",
+    "parking_name": "Sumit Parking Space",
+    "total_capacity": 45,
+    "total_2w": 20,
+    "total_4w": 25
+  },
+  {
+    "parking_id": "PYV-2HW5Y9",
+    "mongo_id": "6ac8e1a1647b9ff0e60282dd",
+    "parking_name": "my parking",
+    "total_capacity": 60,
+    "total_2w": 50,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-ELJYTQ",
+    "mongo_id": "6a63650f6021b9a77d20ed42",
+    "parking_name": "multi sport complex parking",
+    "total_capacity": 120,
+    "total_2w": 0,
+    "total_4w": 120
+  },
+  {
+    "parking_id": "PYV-TUHVYK",
+    "mongo_id": "6a6317696021b9a77d1f7b6a",
+    "parking_name": "Doremon parking hub",
+    "total_capacity": 24,
+    "total_2w": 6,
+    "total_4w": 9
+  },
+  {
+    "parking_id": "PYV-FL5SRX",
+    "mongo_id": "6a59f601adf01b71d3c66bed",
+    "parking_name": "ramnad",
+    "total_capacity": 2,
+    "total_2w": 2,
+    "total_4w": 2
+  },
+  {
+    "parking_id": "PYV-S67DM6",
+    "mongo_id": "6a21799d720eea2b2ac5243a",
+    "parking_name": "asbss pa",
+    "total_capacity": 4,
+    "total_2w": 1,
+    "total_4w": 2
+  },
+  {
+    "parking_id": "PYV-AMCJP4",
+    "mongo_id": "6a036280696fbc71d1c1f736",
+    "parking_name": "Buddha Temple",
+    "total_capacity": 50,
+    "total_2w": 16,
+    "total_4w": 16
+  },
+  {
+    "parking_id": "PYV-AH4DFC",
+    "mongo_id": "6a036216696fbc71d1c1f727",
+    "parking_name": "Graphic Era Deemed to be University",
+    "total_capacity": 50,
+    "total_2w": 16,
+    "total_4w": 16
+  },
+  {
+    "parking_id": "PYV-8EX93W",
+    "mongo_id": "69df5f0e734d246dd672dcfd",
+    "parking_name": "Your Parking",
+    "total_capacity": 50,
+    "total_2w": 30,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-8CAUA4",
+    "mongo_id": "6b00129957ad7bf62cee9172",
+    "parking_name": "Om 1",
+    "total_capacity": 35,
+    "total_2w": 20,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-QVP88C",
+    "mongo_id": "6afd7317abf29292f004e6dc",
+    "parking_name": "Kamya Parking",
+    "total_capacity": 32,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-J4CLNR",
+    "mongo_id": "6ac878d5647b9ff0e6022e7c",
+    "parking_name": "Aakash Parking",
+    "total_capacity": 170,
+    "total_2w": 100,
+    "total_4w": 50
+  },
+  {
+    "parking_id": "PYV-ZFBAKF",
+    "mongo_id": "6a8ed474be85a0cab6337d5a",
+    "parking_name": "S3-Aryan",
+    "total_capacity": 45,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-HJHZPU",
+    "mongo_id": "6a8ed2abbe85a0cab6337244",
+    "parking_name": "S1-Atul",
+    "total_capacity": 45,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-56B8QD",
+    "mongo_id": "6a8ecea9be85a0cab6335553",
+    "parking_name": "S2-Sumit",
+    "total_capacity": 786,
+    "total_2w": 396,
+    "total_4w": 390
+  },
+  {
+    "parking_id": "PYV-73XB22",
+    "mongo_id": "6a884eb9b7e2c97eae470b21",
+    "parking_name": "S4 Krishn",
+    "total_capacity": 30,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-BGY375",
+    "mongo_id": "6a68ee5622f9d78832def21e",
+    "parking_name": "Mussoorie t6",
+    "total_capacity": 45,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-TJ94CL",
+    "mongo_id": "6a68ee0422f9d78832def1c0",
+    "parking_name": "Mussoorie T5",
+    "total_capacity": 45,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-SGC5Q9",
+    "mongo_id": "6a68ed3022f9d78832def13a",
+    "parking_name": "Mussoorie T4",
+    "total_capacity": 45,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-AVQMTW",
+    "mongo_id": "6a68ec8c22f9d78832deeb5d",
+    "parking_name": "Mussoorie T3",
+    "total_capacity": 45,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-7VXA75",
+    "mongo_id": "6a68ebb222f9d78832deea8a",
+    "parking_name": "Mussoorie T2",
+    "total_capacity": 45,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-Q8ABVZ",
+    "mongo_id": "6a68eb5022f9d78832deea3e",
+    "parking_name": "Mussoorie t1",
+    "total_capacity": 45,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-5QT69P",
+    "mongo_id": "6a6711c21743800dfdfe97e3",
+    "parking_name": "Fastag parking",
+    "total_capacity": 100,
+    "total_2w": 40,
+    "total_4w": 50
+  },
+  {
+    "parking_id": "PYV-NCW46L",
+    "mongo_id": "6a6710301743800dfdfe8f66",
+    "parking_name": "New Web Parking",
+    "total_capacity": 100,
+    "total_2w": 20,
+    "total_4w": 60
+  },
+  {
+    "parking_id": "PYV-VFPUWR",
+    "mongo_id": "6a631f3e6021b9a77d1fac1f",
+    "parking_name": "Spacex Parking",
+    "total_capacity": 12,
+    "total_2w": 4,
+    "total_4w": 4
+  },
+  {
+    "parking_id": "PYV-BGMSHF",
+    "mongo_id": "6a60a24482027767a03d09f9",
+    "parking_name": "TestParking",
+    "total_capacity": 10,
+    "total_2w": 10,
+    "total_4w": 5
+  },
+  {
+    "parking_id": "PYV-DWP9AG",
+    "mongo_id": "6a5e17c9369c3a2fb6cb4c11",
+    "parking_name": "test 123",
+    "total_capacity": 1,
+    "total_2w": 1,
+    "total_4w": 1
+  },
+  {
+    "parking_id": "PYV-YDWLV3",
+    "mongo_id": "6a5e1370369c3a2fb6cb426f",
+    "parking_name": "Slog Parking",
+    "total_capacity": 31,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-U4BNGK",
+    "mongo_id": "6a5dfb89adf01b71d3c980d0",
+    "parking_name": "Dehradun 25",
+    "total_capacity": 30,
+    "total_2w": 13,
+    "total_4w": 17
+  },
+  {
+    "parking_id": "PYV-YLXPEQ",
+    "mongo_id": "6a5dfaa5adf01b71d3c9802f",
+    "parking_name": "Dehradun 24",
+    "total_capacity": 27,
+    "total_2w": 10,
+    "total_4w": 17
+  },
+  {
+    "parking_id": "PYV-BRUY8A",
+    "mongo_id": "6a5dfa25adf01b71d3c97c68",
+    "parking_name": "Dehradun 23",
+    "total_capacity": 15,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-DJCMNY",
+    "mongo_id": "6a5df9f3adf01b71d3c97b28",
+    "parking_name": "dehradun t 29",
+    "total_capacity": 8,
+    "total_2w": 8,
+    "total_4w": 8
+  },
+  {
+    "parking_id": "PYV-2FLWFY",
+    "mongo_id": "6a5df9beadf01b71d3c97afa",
+    "parking_name": "dehradun t 29",
+    "total_capacity": 8,
+    "total_2w": 8,
+    "total_4w": 8
+  },
+  {
+    "parking_id": "PYV-MA8AL9",
+    "mongo_id": "6a5df9baadf01b71d3c97af6",
+    "parking_name": "Dehradun 22",
+    "total_capacity": 10,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-JXWCYN",
+    "mongo_id": "6a5df972adf01b71d3c97ac9",
+    "parking_name": "dehradun t 28",
+    "total_capacity": 10,
+    "total_2w": 6,
+    "total_4w": 4
+  },
+  {
+    "parking_id": "PYV-H4VXFM",
+    "mongo_id": "6a5df92eadf01b71d3c97aa2",
+    "parking_name": "dehradun t 27",
+    "total_capacity": 20,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-VSPBWR",
+    "mongo_id": "6a5df90fadf01b71d3c97a79",
+    "parking_name": "Dehradun 21",
+    "total_capacity": 30,
+    "total_2w": 10,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-9XEWTS",
+    "mongo_id": "6a5df8e7adf01b71d3c97a72",
+    "parking_name": "dehradun t 26",
+    "total_capacity": 20,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-8JLZUY",
+    "mongo_id": "6a5df5e8adf01b71d3c96910",
+    "parking_name": "Dehradun 20",
+    "total_capacity": 20,
+    "total_2w": 20,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-F3GS59",
+    "mongo_id": "6a5df560adf01b71d3c968b9",
+    "parking_name": "Dehradun 19",
+    "total_capacity": 25,
+    "total_2w": 10,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-4DJGUQ",
+    "mongo_id": "6a5df487adf01b71d3c967b5",
+    "parking_name": "Dehradun 18",
+    "total_capacity": 30,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-KAPDV8",
+    "mongo_id": "6a5df367adf01b71d3c96409",
+    "parking_name": "Dehradun 17",
+    "total_capacity": 30,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-6NM6S3",
+    "mongo_id": "6a5df1e5adf01b71d3c962b2",
+    "parking_name": "Dehradun 16",
+    "total_capacity": 20,
+    "total_2w": 20,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-8F3M8Q",
+    "mongo_id": "6a5df126adf01b71d3c9620f",
+    "parking_name": "Dehradun 15",
+    "total_capacity": 10,
+    "total_2w": 5,
+    "total_4w": 5
+  },
+  {
+    "parking_id": "PYV-QPTEHR",
+    "mongo_id": "6a5decf8adf01b71d3c95847",
+    "parking_name": "Dehradun 14",
+    "total_capacity": 10,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-QGDDUH",
+    "mongo_id": "6a5dea80adf01b71d3c94f95",
+    "parking_name": "Dehradun 13",
+    "total_capacity": 80,
+    "total_2w": 80,
+    "total_4w": 80
+  },
+  {
+    "parking_id": "PYV-YWVEQT",
+    "mongo_id": "6a5de960adf01b71d3c94ecf",
+    "parking_name": "Dehradun 12",
+    "total_capacity": 15,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-CENFYZ",
+    "mongo_id": "6a5dc9c2adf01b71d3c91549",
+    "parking_name": "Dehradun T11",
+    "total_capacity": 25,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-DSADHL",
+    "mongo_id": "6a5dc28cadf01b71d3c8fa5f",
+    "parking_name": "dehradun t 10",
+    "total_capacity": 40,
+    "total_2w": 30,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-H2TUK9",
+    "mongo_id": "6a5dc216adf01b71d3c8fa0e",
+    "parking_name": "dehradun t 9",
+    "total_capacity": 20,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-F5SF4Q",
+    "mongo_id": "6a5dc164adf01b71d3c8f8ef",
+    "parking_name": "dehradun t 8",
+    "total_capacity": 30,
+    "total_2w": 20,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-CRSCTQ",
+    "mongo_id": "6a5dc121adf01b71d3c8f8c0",
+    "parking_name": "dehradun t 7",
+    "total_capacity": 30,
+    "total_2w": 20,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-SK5LLR",
+    "mongo_id": "6a5dc0deadf01b71d3c8f825",
+    "parking_name": "Dehradun t 6",
+    "total_capacity": 70,
+    "total_2w": 50,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-HTLY88",
+    "mongo_id": "6a5dc07cadf01b71d3c8f7f8",
+    "parking_name": "dehradun t 5",
+    "total_capacity": 100,
+    "total_2w": 50,
+    "total_4w": 50
+  },
+  {
+    "parking_id": "PYV-HEXVCE",
+    "mongo_id": "6a5dc008adf01b71d3c8f778",
+    "parking_name": "dehradun t 4",
+    "total_capacity": 20,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-LGQAJ8",
+    "mongo_id": "6a5dbfbbadf01b71d3c8f742",
+    "parking_name": "dehradun t 3",
+    "total_capacity": 20,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-A5LK6Q",
+    "mongo_id": "6a5dbf70adf01b71d3c8f6f5",
+    "parking_name": "dehradun t 2",
+    "total_capacity": 10,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-873U5Y",
+    "mongo_id": "6a5dbf15adf01b71d3c8f6cb",
+    "parking_name": "dehradun t 1",
+    "total_capacity": 20,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-4ET28G",
+    "mongo_id": "6a5a124eadf01b71d3c6868e",
+    "parking_name": "Gangotri T6",
+    "total_capacity": 105,
+    "total_2w": 35,
+    "total_4w": 35
+  },
+  {
+    "parking_id": "PYV-559W9W",
+    "mongo_id": "6a5a11bdadf01b71d3c6860f",
+    "parking_name": "Gangotri T5",
+    "total_capacity": 90,
+    "total_2w": 30,
+    "total_4w": 30
+  },
+  {
+    "parking_id": "PYV-YMJWXA",
+    "mongo_id": "6a5a0fdaadf01b71d3c683d2",
+    "parking_name": "Gangotri T4",
+    "total_capacity": 75,
+    "total_2w": 25,
+    "total_4w": 25
+  },
+  {
+    "parking_id": "PYV-4BT8L7",
+    "mongo_id": "6a5a0f7cadf01b71d3c683a4",
+    "parking_name": "Gangotri T3",
+    "total_capacity": 60,
+    "total_2w": 20,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-3C8VMT",
+    "mongo_id": "6a5a0f0fadf01b71d3c6834e",
+    "parking_name": "Gangotri T2",
+    "total_capacity": 45,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-FMTUAU",
+    "mongo_id": "6a5a0eb6adf01b71d3c68323",
+    "parking_name": "Gangotri T1",
+    "total_capacity": 30,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-Z6B5V3",
+    "mongo_id": "6a5a0e64adf01b71d3c682cb",
+    "parking_name": "Haridwar T7",
+    "total_capacity": 7,
+    "total_2w": 4,
+    "total_4w": 3
+  },
+  {
+    "parking_id": "PYV-MU685S",
+    "mongo_id": "6a5a0e3aadf01b71d3c6826c",
+    "parking_name": "Haridwar T6",
+    "total_capacity": 8,
+    "total_2w": 4,
+    "total_4w": 4
+  },
+  {
+    "parking_id": "PYV-3E9XBQ",
+    "mongo_id": "6a5a0e00adf01b71d3c68267",
+    "parking_name": "Haridwar T5",
+    "total_capacity": 9,
+    "total_2w": 5,
+    "total_4w": 4
+  },
+  {
+    "parking_id": "PYV-J29U95",
+    "mongo_id": "6a5a0dacadf01b71d3c68204",
+    "parking_name": "Haridwar T4",
+    "total_capacity": 9,
+    "total_2w": 5,
+    "total_4w": 4
+  },
+  {
+    "parking_id": "PYV-934ZCN",
+    "mongo_id": "6a5a0d4eadf01b71d3c68177",
+    "parking_name": "Haridwar T3",
+    "total_capacity": 8,
+    "total_2w": 4,
+    "total_4w": 4
+  },
+  {
+    "parking_id": "PYV-RU7U9M",
+    "mongo_id": "6a5a0cf5adf01b71d3c6802d",
+    "parking_name": "Haridwar T2",
+    "total_capacity": 7,
+    "total_2w": 5,
+    "total_4w": 2
+  },
+  {
+    "parking_id": "PYV-K77JDM",
+    "mongo_id": "6a5a0c9aadf01b71d3c67fbb",
+    "parking_name": "Haridwar T1",
+    "total_capacity": 11,
+    "total_2w": 4,
+    "total_4w": 7
+  },
+  {
+    "parking_id": "PYV-Z7RGHA",
+    "mongo_id": "6a5a0baeadf01b71d3c67c4d",
+    "parking_name": "Badrinath T10",
+    "total_capacity": 60,
+    "total_2w": 20,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-PRZH4F",
+    "mongo_id": "6a5a0adbadf01b71d3c67bac",
+    "parking_name": "Badrinath T9",
+    "total_capacity": 45,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-WH2H4A",
+    "mongo_id": "6a5a0a46adf01b71d3c67b54",
+    "parking_name": "Badrinath T8",
+    "total_capacity": 50,
+    "total_2w": 20,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-QXQHVY",
+    "mongo_id": "6a5a09cbadf01b71d3c67b04",
+    "parking_name": "Badrinath T7",
+    "total_capacity": 35,
+    "total_2w": 10,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-JN9MV5",
+    "mongo_id": "6a5a0973adf01b71d3c67ab4",
+    "parking_name": "Badrinath T6",
+    "total_capacity": 40,
+    "total_2w": 20,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-XEBTBL",
+    "mongo_id": "6a5a083badf01b71d3c67927",
+    "parking_name": "Badrinath T5",
+    "total_capacity": 40,
+    "total_2w": 15,
+    "total_4w": 15
+  },
+  {
+    "parking_id": "PYV-DY4GH8",
+    "mongo_id": "6a5a07e2adf01b71d3c678d5",
+    "parking_name": "Badrinath T4",
+    "total_capacity": 60,
+    "total_2w": 20,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-WSWX2U",
+    "mongo_id": "6a59e2baadf01b71d3c65ef6",
+    "parking_name": "Badrinath T3",
+    "total_capacity": 40,
+    "total_2w": 10,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-WED3AM",
+    "mongo_id": "6a59e251adf01b71d3c65ea4",
+    "parking_name": "Badrinath T2",
+    "total_capacity": 50,
+    "total_2w": 5,
+    "total_4w": 30
+  },
+  {
+    "parking_id": "PYV-GNLLFY",
+    "mongo_id": "6a59e1feadf01b71d3c65e64",
+    "parking_name": "Badrinath T1",
+    "total_capacity": 60,
+    "total_2w": 20,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-LJWCGX",
+    "mongo_id": "6a59dde2adf01b71d3c6586b",
+    "parking_name": "Nainital T10",
+    "total_capacity": 35,
+    "total_2w": 10,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-EQFC3U",
+    "mongo_id": "6a59dd77adf01b71d3c6581b",
+    "parking_name": "Nainital T9",
+    "total_capacity": 50,
+    "total_2w": 10,
+    "total_4w": 30
+  },
+  {
+    "parking_id": "PYV-TM4WN2",
+    "mongo_id": "6a59dd02adf01b71d3c657ca",
+    "parking_name": "Nainital T8",
+    "total_capacity": 50,
+    "total_2w": 20,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-L8QYDZ",
+    "mongo_id": "6a59dc9fadf01b71d3c6579c",
+    "parking_name": "Nainital T7",
+    "total_capacity": 60,
+    "total_2w": 20,
+    "total_4w": 30
+  },
+  {
+    "parking_id": "PYV-NU24RB",
+    "mongo_id": "6a59d9c4adf01b71d3c64db9",
+    "parking_name": "Nainital T6",
+    "total_capacity": 80,
+    "total_2w": 50,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-68LSG2",
+    "mongo_id": "6a59d995adf01b71d3c64d71",
+    "parking_name": "Rishikesh T7",
+    "total_capacity": 8,
+    "total_2w": 4,
+    "total_4w": 4
+  },
+  {
+    "parking_id": "PYV-RTRBMY",
+    "mongo_id": "6a59d927adf01b71d3c64d1d",
+    "parking_name": "Rishikesh T6",
+    "total_capacity": 10,
+    "total_2w": 7,
+    "total_4w": 3
+  },
+  {
+    "parking_id": "PYV-855SHW",
+    "mongo_id": "6a59d8dfadf01b71d3c64cf5",
+    "parking_name": "Nainital T5",
+    "total_capacity": 90,
+    "total_2w": 30,
+    "total_4w": 30
+  },
+  {
+    "parking_id": "PYV-429UZK",
+    "mongo_id": "6a59d8c4adf01b71d3c64cc9",
+    "parking_name": "Rishikesh T5",
+    "total_capacity": 9,
+    "total_2w": 3,
+    "total_4w": 6
+  },
+  {
+    "parking_id": "PYV-4NKG3A",
+    "mongo_id": "6a59d85eadf01b71d3c64c95",
+    "parking_name": "Rishikesh T4",
+    "total_capacity": 9,
+    "total_2w": 5,
+    "total_4w": 4
+  },
+  {
+    "parking_id": "PYV-UKY59G",
+    "mongo_id": "6a59d823adf01b71d3c64bfd",
+    "parking_name": "Nainital T4",
+    "total_capacity": 70,
+    "total_2w": 20,
+    "total_4w": 40
+  },
+  {
+    "parking_id": "PYV-7Y2RDD",
+    "mongo_id": "6a59d811adf01b71d3c64bd1",
+    "parking_name": "Rishikesh T3",
+    "total_capacity": 8,
+    "total_2w": 5,
+    "total_4w": 3
+  },
+  {
+    "parking_id": "PYV-2C2CRY",
+    "mongo_id": "6a59d7c8adf01b71d3c64ba8",
+    "parking_name": "Rishikesh T2",
+    "total_capacity": 14,
+    "total_2w": 10,
+    "total_4w": 4
+  },
+  {
+    "parking_id": "PYV-TAZGN6",
+    "mongo_id": "6a59d79aadf01b71d3c64b7a",
+    "parking_name": "Nainital T3",
+    "total_capacity": 150,
+    "total_2w": 50,
+    "total_4w": 50
+  },
+  {
+    "parking_id": "PYV-DDGWWY",
+    "mongo_id": "6a59d6f9adf01b71d3c64ad1",
+    "parking_name": "Rishikesh T1",
+    "total_capacity": 9,
+    "total_2w": 4,
+    "total_4w": 5
+  },
+  {
+    "parking_id": "PYV-VY9UBG",
+    "mongo_id": "6a59d638adf01b71d3c649ee",
+    "parking_name": "Nainital T2",
+    "total_capacity": 60,
+    "total_2w": 20,
+    "total_4w": 30
+  },
+  {
+    "parking_id": "PYV-43PH88",
+    "mongo_id": "6a59d5ccadf01b71d3c6499f",
+    "parking_name": "Nainital T1",
+    "total_capacity": 50,
+    "total_2w": 20,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-YNPZRW",
+    "mongo_id": "6a59d11eadf01b71d3c64346",
+    "parking_name": "Kedarnath T5",
+    "total_capacity": 40,
+    "total_2w": 40,
+    "total_4w": 30
+  },
+  {
+    "parking_id": "PYV-CGAA4K",
+    "mongo_id": "6a59d051adf01b71d3c642a5",
+    "parking_name": "Kedarnath T4",
+    "total_capacity": 45,
+    "total_2w": 20,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-9477XS",
+    "mongo_id": "6a59cfd1adf01b71d3c641fd",
+    "parking_name": "Kedarnath T3",
+    "total_capacity": 35,
+    "total_2w": 20,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-63GA7M",
+    "mongo_id": "6a59cf66adf01b71d3c641a1",
+    "parking_name": "Kedarnath T2",
+    "total_capacity": 60,
+    "total_2w": 20,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-4HHKSR",
+    "mongo_id": "6a59cebeadf01b71d3c640f6",
+    "parking_name": "Kedarnath T1",
+    "total_capacity": 60,
+    "total_2w": 20,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-Z69V46",
+    "mongo_id": "6a3f76185161970581996c32",
+    "parking_name": "bisht parking",
+    "total_capacity": 7,
+    "total_2w": 2,
+    "total_4w": 2
+  },
+  {
+    "parking_id": "PYV-Z727PP",
+    "mongo_id": "6a3f751d5161970581996a4b",
+    "parking_name": "Partap parking",
+    "total_capacity": 4,
+    "total_2w": 2,
+    "total_4w": 2
+  },
+  {
+    "parking_id": "PYV-82XZT3",
+    "mongo_id": "6a3e59370f57cd47bc50669e",
+    "parking_name": "Parking Type Test",
+    "total_capacity": 20,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-ABPSW2",
+    "mongo_id": "6a3e2a1ca5ee1c2ebe354df9",
+    "parking_name": "Pink Parking (Test)",
+    "total_capacity": 50,
+    "total_2w": 50,
+    "total_4w": 50
+  },
+  {
+    "parking_id": "PYV-D3NP49",
+    "mongo_id": "6a2954ba720eea2b2aca3fa5",
+    "parking_name": "Nirmal Guest House Parking",
+    "total_capacity": 150,
+    "total_2w": 50,
+    "total_4w": 50
+  },
+  {
+    "parking_id": "PYV-42X8S2",
+    "mongo_id": "6a1d247f15cc07093c3cec2b",
+    "parking_name": "(Test) Maha laxmi parking",
+    "total_capacity": 25,
+    "total_2w": 15,
+    "total_4w": 5
+  },
+  {
+    "parking_id": "PYV-LWNKZK",
+    "mongo_id": "6a0bf1c379ca4be9e126ba74",
+    "parking_name": "walia paid parking",
+    "total_capacity": 50,
+    "total_2w": 50,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-MP9UB7",
+    "mongo_id": "69fd80fe107b45e0a09f4a11",
+    "parking_name": "parade ground parking",
+    "total_capacity": 30,
+    "total_2w": 30,
+    "total_4w": 30
+  },
+  {
+    "parking_id": "PYV-APG9YB",
+    "mongo_id": "69df7b342d001553d9bb878a",
+    "parking_name": "Shri Tepkeshver Mahadev Mandir",
+    "total_capacity": 1500,
+    "total_2w": 500,
+    "total_4w": 500
+  },
+  {
+    "parking_id": "PYV-VKB7XP",
+    "mongo_id": "69d5e5013c6987b102abbb07",
+    "parking_name": "saharanpur parking (Test)",
+    "total_capacity": 50,
+    "total_2w": 16,
+    "total_4w": 16
+  },
+  {
+    "parking_id": "PYV-Q3MQG2",
+    "mongo_id": "69d391e53c6987b102ab9b10",
+    "parking_name": "(Test) maha Lakshmi parking",
+    "total_capacity": 61,
+    "total_2w": 21,
+    "total_4w": 20
+  },
+  {
+    "parking_id": "PYV-U5G4G2",
+    "mongo_id": "69d390fb3c6987b102ab9af9",
+    "parking_name": "New era parking (Test)",
+    "total_capacity": 20,
+    "total_2w": 6,
+    "total_4w": 6
+  },
+  {
+    "parking_id": "PYV-C4TSY2",
+    "mongo_id": "69d390403c6987b102ab9a3e",
+    "parking_name": "shankar parking (Test)",
+    "total_capacity": 15,
+    "total_2w": 5,
+    "total_4w": 5
+  },
+  {
+    "parking_id": "PYV-RUXPYE",
+    "mongo_id": "69d38efc3c6987b102ab9909",
+    "parking_name": "EC Road (Test)",
+    "total_capacity": 30,
+    "total_2w": 10,
+    "total_4w": 10
+  },
+  {
+    "parking_id": "PYV-UQR78U",
+    "mongo_id": "69d38e433c6987b102ab9874",
+    "parking_name": "Buddha Temple (Test)",
+    "total_capacity": 50,
+    "total_2w": 16,
+    "total_4w": 16
+  }
+]

@@ -3,11 +3,13 @@ import React, { useState, useRef, useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { IoChatbubbleEllipsesOutline, IoSend, IoClose } from "react-icons/io5";
 import ChatMessage, { Message } from "./ChatMessage";
+import type { ChatUiAction } from "./ParkingInsightCard";
 import { useAuth } from "../context/AuthContext";
 import { useRole } from "../context/RoleContext";
+import { getApiBaseUrl } from "../utils/authRefresh";
+import { getChatUserLocation } from "../utils/geolocation";
 
-const API_BASE_URL =
-  `${import.meta.env.VITE_BASE_URL}/api` || "http://localhost:5000/api";
+const API_BASE_URL = getApiBaseUrl();
 
 const SupportBot: React.FC = () => {
   const { user } = useAuth();
@@ -45,6 +47,7 @@ const SupportBot: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [chatSessionId] = useState<string>(() => `sb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -79,40 +82,57 @@ const SupportBot: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
-  const handleSend = async () => {
-    if (!input.trim() || isLoading) return;
+  const handleSend = async (overrideText?: string, actionPayload?: ChatUiAction) => {
+    const trimmed = (overrideText ?? input).trim();
+    if (!trimmed || isLoading) return;
 
     const userMessage: Message = {
       sender: "user",
-      text: input.trim(),
+      text: trimmed,
       timestamp: new Date(),
     };
     const newMessages = [...messages, userMessage];
     setMessages(newMessages);
-    setInput("");
+    if (!overrideText) setInput("");
     setIsLoading(true);
 
     try {
-const historyForApi = newMessages
-  .slice(1)
-  .filter(
-    (msg) =>
-      msg.text &&
-      msg.text.trim() !== "" &&
-      msg.text !== "⚠️ No response from AI" &&
-      msg.text !== "\"Sorry, no response\"" // 🔥 remove this junk
-  )
-  .map((msg) => ({
-    sender: msg.sender,
-    text: msg.text,
-  }));
+      const historyForApi = newMessages
+        .slice(1)
+        .filter(
+          (msg) =>
+            msg.text &&
+            msg.text.trim() !== "" &&
+            msg.text !== "⚠️ No response from AI" &&
+            msg.text !== "\"Sorry, no response\"" // 🔥 remove this junk
+        )
+        .map((msg) => ({
+          sender: msg.sender,
+          text: msg.text,
+        }));
+
+      const token = localStorage.getItem("token");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      let userLocation: { lat: number; lng: number } | null = null;
+      let locationError: string | null = null;
+      if (/\b(near\s*me|nearby|around\s*me|closest|nearest|paas|nazdeek)\b/i.test(userMessage.text)) {
+        const geo = await getChatUserLocation();
+        userLocation = geo.coords;
+        if (!geo.coords) locationError = geo.status;
+      }
 
       const response = await fetch(`${API_BASE_URL}/support/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           message: userMessage.text,
           history: historyForApi,
+          sessionId: chatSessionId,
+          ...(userLocation ? { location: userLocation } : {}),
+          ...(locationError ? { locationError } : {}),
+          ...(actionPayload ? { action: actionPayload } : {}),
         }),
       });
 
@@ -122,7 +142,8 @@ const historyForApi = newMessages
         ...prev,
         {
           sender: "bot",
-text: data?.response?.trim() || "⚠️ No response from AI",
+          text: data?.response?.trim() || "⚠️ No response from AI",
+          card: data?.card || null,
           timestamp: new Date(),
         },
       ]);
@@ -344,12 +365,12 @@ text: data?.response?.trim() || "⚠️ No response from AI",
                   transition: "background 0.15s",
                 }}
                 onMouseEnter={(e) =>
-                  ((e.currentTarget as HTMLButtonElement).style.background =
-                    "rgba(255,255,255,0.28)")
+                ((e.currentTarget as HTMLButtonElement).style.background =
+                  "rgba(255,255,255,0.28)")
                 }
                 onMouseLeave={(e) =>
-                  ((e.currentTarget as HTMLButtonElement).style.background =
-                    "rgba(255,255,255,0.15)")
+                ((e.currentTarget as HTMLButtonElement).style.background =
+                  "rgba(255,255,255,0.15)")
                 }
               >
                 <IoClose size={18} />
@@ -370,7 +391,7 @@ text: data?.response?.trim() || "⚠️ No response from AI",
               className="msgs-scroll"
             >
               {messages.map((msg, i) => (
-                <ChatMessage key={i} msg={msg} />
+                <ChatMessage key={i} msg={msg} onSelectOption={(val, action) => handleSend(val, action)} />
               ))}
 
               {/* Typing indicator */}

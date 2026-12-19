@@ -1,0 +1,245 @@
+{
+  "version": 1,
+  "manufacturers": [
+    "honda",
+    "tvs",
+    "hero",
+    "bajaj",
+    "suzuki",
+    "yamaha",
+    "royal enfield",
+    "ola",
+    "ather",
+    "maruti",
+    "maruti suzuki",
+    "hyundai",
+    "tata",
+    "mahindra",
+    "toyota",
+    "kia",
+    "mg",
+    "skoda",
+    "volkswagen",
+    "ashok leyland",
+    "eicher",
+    "bharatbenz",
+    "volvo"
+  ],
+  "ambiguous_terms": [
+    "vehicle",
+    "vehicles",
+    "gadi",
+    "gaadi",
+    "auto",
+    "autorickshaw",
+    "auto rickshaw",
+    "rickshaw",
+    "e-rickshaw",
+    "erickshaw",
+    "three wheeler",
+    "three-wheeler",
+    "3 wheeler",
+    "3-wheeler",
+    "3w"
+  ],
+  "vehicle_models": [
+    {
+      "id": "honda_activa",
+      "manufacturer": "Honda",
+      "canonical_name": "Honda Activa",
+      "aliases": ["activa", "honda activa", "activa 6g", "activa 125", "activa 5g"],
+      "vehicle_type": "scooter",
+      "parking_category": "2W",
+      "verified": true
+    },
+    {
+      "id": "tvs_jupiter",
+      "manufacturer": "TVS",
+      "canonical_name": "TVS Jupiter",
+      "aliases": ["jupiter", "tvs jupiter", "jupiter 125"],
+      "vehicle_type": "scooter",
+      "parking_category": "2W",
+      "verified": true
+    },
+    {
+      "id": "suzuki_access",
+      "manufacturer": "Suzuki",
+      "canonical_name": "Suzuki Access",
+      "aliases": ["access", "access 125", "suzuki access"],
+      "vehicle_type": "scooter",
+      "parking_category": "2W",
+      "verified": true
+    },
+    {
+      "id": "ola_s1",
+      "manufacturer": "Ola",
+      "canonical_name": "Ola S1",
+      "aliases": ["ola s1", "ola s1 pro", "ola scooter"],
+      "vehicle_type": "scooter",
+      "parking_category": "2W",
+      "verified": true
+    },
+    {
+      "id": "ather_450x",
+      "manufacturer": "Ather",
+      "canonical_name": "Ather 450X",
+      "aliases": ["ather", "ather 450", "ather 450x"],
+      "vehicle_type": "scooter",
+      "parking_category": "2W",
+      "verified": true
+    },
+    {
+      "id": "hero_splendor",
+      "manufacturer": "Hero",
+      "canonical_name": "Hero Splendor",
+      "aliases": ["splendor", "hero splendor", "splendor plus", "splendor+"],
+      "vehicle_type": "motorcycle",
+      "parking_category": "2W",
+      "verified": true
+    },
+    {
+      "id": "bajaj_pulsar",
+      "manufacturer": "Bajaj",
+      "canonical_name": "Bajaj Pulsar",
+      "aliases": ["pulsar", "bajaj pulsar", "pulsar 150", "pulsar 220", "pulsar ns"],
+      "vehicle_type": "motorcycle",
+      "parking_category": "2W",
+      "verified": true
+    },
+    {
+      "id": "honda_shine",
+      "manufacturer": "Honda",
+      "canonical_name": "Honda Shine",
+      "aliases": ["shine", "honda shine", "cb shine"],
+      "vehicle_type": "motorcycle",
+      "parking_category": "2W",
+      "verified": true
+    },
+    {
+      "id": "royal_enfield_classic",
+      "manufacturer": "Royal Enfield",
+      "canonical_name": "Royal Enfield Classic",
+      "aliases": ["classic 350", "bullet", "royal enfield classic", "enfield"],
+      "vehicle_type": "motorcycle",
+      "parking_category": "2W",
+      "verified": true
+    },
+    {
+      "id": "yamaha_fz",
+      "manufacturer": "Yamaha",
+      "canonical_name": "Yamaha FZ",
+      "aliases": ["yamaha fz", "fz", "fzs"],
+      "vehicle_type": "motorcycle",
+      "parking_category": "2W",
+      "verified": true
+    },
+    {
+      "id": "maruti_swift",
+      "manufacturer": "Maruti Suzuki",
+      "canonical_name": "Maruti Swift",
+      "aliases": ["swift", "maruti swift", "swift dzire", "dzire"],
+      "vehicle_type": "car",
+      "parking_category": "4W",
+      "verified": true
+    },
+    {
+      "id": "mahindra_thar",
+      "manufacturer": "Mahindra",
+      "canonical_name": "Mahindra Thar",
+      "aliases": ["thar", "mahindra thar"],
+      "vehicle_type": "suv",
+      "parking_category": "4W",
+      "verified": true
+    },
+    {
+      "id": "hyundai_creta",
+      "manufacturer": "Hyundai",
+      "canonical_name": "Hyundai Creta",
+      "aliases": ["creta", "hyundai creta"],
+      "vehicle_type": "suv",
+      "parking_category": "4W",
+      "verified": true
+    },
+    {
+      "id": "maruti_alto",
+      "manufacturer": "Maruti Suzuki",
+      "canonical_name": "Maruti Alto",
+      "aliases": ["alto", "maruti alto", "alto 800", "alto k10"],
+      "vehicle_type": "car",
+      "parking_category": "4W",
+      "verified": true
+    },
+    {
+      "id": "tata_nexon",
+      "manufacturer": "Tata",
+      "canonical_name": "Tata Nexon",
+      "aliases": ["nexon", "tata nexon"],
+      "vehicle_type": "suv",
+      "parking_category": "4W",
+      "verified": true
+    },
+    {
+      "id": "maruti_wagonr",
+      "manufacturer": "Maruti Suzuki",
+      "canonical_name": "Maruti WagonR",
+      "aliases": ["wagonr", "wagon r", "maruti wagonr"],
+      "vehicle_type": "car",
+      "parking_category": "4W",
+      "verified": true
+    },
+    {
+      "id": "hyundai_i20",
+      "manufacturer": "Hyundai",
+      "canonical_name": "Hyundai i20",
+      "aliases": ["i20", "hyundai i20"],
+      "vehicle_type": "car",
+      "parking_category": "4W",
+      "verified": true
+    },
+    {
+      "id": "toyota_innova",
+      "manufacturer": "Toyota",
+      "canonical_name": "Toyota Innova",
+      "aliases": ["innova", "toyota innova", "innova crysta"],
+      "vehicle_type": "suv",
+      "parking_category": "4W",
+      "verified": true
+    },
+    {
+      "id": "mahindra_scorpio",
+      "manufacturer": "Mahindra",
+      "canonical_name": "Mahindra Scorpio",
+      "aliases": ["scorpio", "mahindra scorpio", "scorpio n"],
+      "vehicle_type": "suv",
+      "parking_category": "4W",
+      "verified": true
+    },
+    {
+      "id": "honda_city",
+      "manufacturer": "Honda",
+      "canonical_name": "Honda City",
+      "aliases": ["honda city"],
+      "vehicle_type": "car",
+      "parking_category": "4W",
+      "verified": true
+    },
+    {
+      "id": "eicher_pro_truck",
+      "manufacturer": "Eicher",
+      "canonical_name": "Eicher Pro Truck",
+      "aliases": ["eicher pro", "eicher truck"],
+      "vehicle_type": "truck",
+      "parking_category": "HEAVY",
+      "verified": true
+    },
+    {
+      "id": "volvo_bus",
+      "manufacturer": "Volvo",
+      "canonical_name": "Volvo Bus",
+      "aliases": ["volvo bus"],
+      "vehicle_type": "bus",
+      "parking_category": "HEAVY",
+      "verified": true
+    }
+  ]
+}

@@ -30,7 +30,7 @@ import BookingChatModal from "../../bookingchat/components/BookingChatModal";
 import { fetchBookingChatUnreadSummary } from "../../bookingchat/services/api";
 import { getBookingChatSocket, onBookingChatUnread } from "../../bookingchat/services/socket";
 import { useTranslation } from "react-i18next";
-import { openCashfreeCheckout } from "../../utils/cashfree";
+import { classifyCashfreeCheckoutResult, openCashfreeCheckout } from "../../utils/cashfree";
 
 type Refund = {
   percent?: number;
@@ -98,7 +98,7 @@ type QrData = {
 // `||` not `??` — VITE_SOCKET_URL is baked in as an empty string (not undefined)
 // when unset, and `??` only falls through on null/undefined, not "".
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || window.location.origin;
-const API_BASE = import.meta.env.VITE_BASE_URL ?? "";
+const API_BASE = (import.meta.env.VITE_BASE_URL ?? "").replace(/\/+$/, "");
 const RZP_KEY = import.meta.env.VITE_RAZORPAY_KEY;
 
 const PaymentPendingTimer: React.FC<{ booking: Booking; onExpire: () => void }> = ({ booking, onExpire }) => {
@@ -204,6 +204,9 @@ const MyBookings: React.FC = () => {
   const socketRef = useRef<any>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null); // booking id being cancelled (disables its button)
   const cancellingRef = useRef<string | null>(null); // synchronous double-submit guard
+  const verifiedCashfreeOrderRef = useRef<string | null>(null);
+  const fetchInFlightRef = useRef<Promise<void> | null>(null);
+  const failedChargeSpacesRef = useRef<Set<string>>(new Set());
   const [activeTab, setActiveTab] = useState("all");
   const [expiredBookings, setExpiredBookings] = useState<Record<string, boolean>>({});
 
@@ -243,17 +246,24 @@ const MyBookings: React.FC = () => {
   const [chatUnreadByBooking, setChatUnreadByBooking] = useState<Record<string, number>>({});
 
   const applyChargesToBooking = async (booking: Booking) => {
+    const spaceId = booking.parkingSpace?._id ? String(booking.parkingSpace._id) : "";
     try {
-      if (booking.chargesApplied) return booking;
+      const needsActiveChargeCalc =
+        !booking.chargesApplied &&
+        booking.paymentStatus === "pending" &&
+        ["pending", "accepted", "confirmed", "active", "overdue"].includes(booking.status || "");
 
-      if (!booking.parkingSpace?._id) return booking;
+      if (!needsActiveChargeCalc || !spaceId || failedChargeSpacesRef.current.has(spaceId)) {
+        return booking;
+      }
 
-      const res = await api.post('/payment/charge-fee', {
+      const res = await api.post<any>('/payment/charge-fee', {
         bookingId: booking._id,
-        parkingSpaceId: booking.parkingSpace._id,
+        parkingSpaceId: spaceId,
       });
 
       const data = res.data?.data;
+      if (!data?.summary || !data?.fees) return booking;
 
       return {
         ...booking,
@@ -265,35 +275,68 @@ const MyBookings: React.FC = () => {
         baseAmount: data.baseAmount,
         chargesApplied: true,
       };
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.response?.status === 404 && spaceId) {
+        failedChargeSpacesRef.current.add(spaceId);
+      }
       console.error("Charge fee error:", err);
       return booking;
     }
   };
 
-  const fetchBookings = useCallback(async () => {
-    try {
-      const response = await axios.get(`${API_BASE}/api/booking/my-bookings`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-        params: { page: 1, limit: 50 },
-      });
-
-      // Handle both old array format and new pagination format
-      const rawBookings = Array.isArray(response.data)
-        ? response.data
-        : (response.data?.bookings || []);
-
-      const updatedBookings = await Promise.all(
-        rawBookings.map((b: Booking) => applyChargesToBooking(b))
-      );
-
-      setBookings(updatedBookings);
-    } catch (err) {
-      console.error("fetchBookings error:", err);
-      setError("Failed to fetch bookings");
-    } finally {
-      setLoading(false);
+  const mapInBatches = async <T, R>(items: T[], batchSize: number, fn: (item: T) => Promise<R>): Promise<R[]> => {
+    const results: R[] = [];
+    for (let i = 0; i < items.length; i += batchSize) {
+      const slice = items.slice(i, i + batchSize);
+      const batchOut = await Promise.all(slice.map(fn));
+      results.push(...batchOut);
     }
+    return results;
+  };
+
+  const fetchBookings = useCallback(async () => {
+    if (fetchInFlightRef.current) {
+      return fetchInFlightRef.current;
+    }
+
+    const run = (async () => {
+      try {
+        setError("");
+        const token = localStorage.getItem("token");
+        const headers: Record<string, string> = {};
+        if (token && token !== "null" && token !== "undefined") {
+          headers.Authorization = `Bearer ${token}`;
+        }
+
+        const response = await axios.get<any>(`${API_BASE}/api/booking/my-bookings`, {
+          headers,
+          params: { page: 1, limit: 50 },
+          withCredentials: true,
+        });
+
+        // Handle both old array format and new pagination format
+        const rawBookings: Booking[] = Array.isArray(response?.data)
+          ? response.data
+          : Array.isArray(response?.data?.bookings)
+            ? response.data.bookings
+            : [];
+
+        const updatedBookings = await mapInBatches(rawBookings, 4, (b: Booking) => applyChargesToBooking(b));
+
+        setBookings(updatedBookings);
+        setError("");
+      } catch (err: any) {
+        console.error("fetchBookings error:", err);
+        const serverMsg = err?.response?.data?.message || err?.response?.data?.error;
+        setError(serverMsg ? `Failed to fetch bookings: ${serverMsg}` : "Failed to fetch bookings");
+      } finally {
+        setLoading(false);
+        fetchInFlightRef.current = null;
+      }
+    })();
+
+    fetchInFlightRef.current = run;
+    return run;
   }, []);
 
   useEffect(() => {
@@ -370,7 +413,6 @@ const MyBookings: React.FC = () => {
             // only mark if we have QR data for this booking
             return { ...prev, [updated._id]: true };
           });
-          fetchBookings();
         }
       });
 
@@ -435,7 +477,7 @@ const MyBookings: React.FC = () => {
 
     getBookingChatSocket({
       id: authUserId,
-      name: user.name,
+      name: user?.name || "",
       role: "buyer",
       token: localStorage.getItem("token"),
     });
@@ -642,18 +684,101 @@ const MyBookings: React.FC = () => {
     setQrModalData({ open: false, bookingId: "", data: null });
   };
 
+  const applyPaidBookingUpdate = useCallback((bookingId: string, payload: any) => {
+    const updatedBooking = payload?.booking;
+    setBookings((prev) =>
+      prev.map((b) =>
+        b._id === bookingId
+          ? updatedBooking
+            ? {
+                ...b,
+                ...updatedBooking,
+                parkingSpace:
+                  typeof updatedBooking.parkingSpace === "object" && updatedBooking.parkingSpace
+                    ? updatedBooking.parkingSpace
+                    : b.parkingSpace,
+                user:
+                  typeof updatedBooking.user === "object" && updatedBooking.user
+                    ? updatedBooking.user
+                    : b.user,
+                paymentStatus: "paid",
+                status: updatedBooking.status || "accepted",
+              }
+            : { ...b, paymentStatus: "paid", status: "accepted" }
+          : b
+      )
+    );
+    fetchBookings();
+
+    const otpObj = payload?.otp;
+    if (otpObj?.otp) {
+      setGeneratedOtps((prev) => ({
+        ...prev,
+        [bookingId]: { otp: otpObj.otp, expiresAt: otpObj.expiresAt },
+      }));
+    }
+  }, [fetchBookings]);
+
+  const verifyAndFinalizeCashfreePayment = useCallback(async (bookingId: string, orderId: string) => {
+    const token = localStorage.getItem("token");
+    try {
+      const { data: verifyResp } = await axios.post<any>(
+        `${API_BASE}/api/payment/cashfree-verify`,
+        {
+          bookingId,
+          orderId,
+          extend: false,
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      try { sessionStorage.removeItem("pending_cf_payment"); } catch { /* ignore storage errors */ }
+
+      if (verifyResp?.success) {
+        alert("Payment successful via Cashfree!");
+        closePayMethodModal();
+        applyPaidBookingUpdate(bookingId, verifyResp);
+      } else {
+        alert(verifyResp?.message || "Payment is still being confirmed. Please check back in a moment.");
+        fetchBookings();
+      }
+    } catch (verifyErr: any) {
+      try { sessionStorage.removeItem("pending_cf_payment"); } catch { /* ignore storage errors */ }
+      if (verifyErr?.response?.status === 400) {
+        alert(verifyErr?.response?.data?.message || "Cashfree payment was not completed. Please try again.");
+      } else {
+        console.warn("Cashfree verification sync error (webhook will confirm):", verifyErr);
+        alert("Payment submitted! Confirming your booking with Cashfree — it will update shortly.");
+      }
+      fetchBookings();
+    }
+  }, [applyPaidBookingUpdate, fetchBookings]);
+
   // ── Existing Razorpay UPI/Card flow (unchanged) ──
-  const handlePayViaRazorpay = async (bookingId: string, amountInRupees: number) => {
+  const handlePayViaRazorpay = async (
+    bookingId: string,
+    amountInRupees: number,
+    opts?: { isFailover?: boolean }
+  ): Promise<void> => {
     closePayMethodModal();
     try {
-      await loadRazorpayScript();
       const amountInPaise = Math.round(Number(amountInRupees) * 100);
 
-      const { data: paymentData } = await axios.post(
+      const { data: paymentData } = await axios.post<any>(
         `${API_BASE}/api/payment/initiate-payment`,
-        { bookingId, amount: amountInPaise, isPaise: true },
+        { bookingId, amount: amountInPaise, isPaise: true, isFailover: Boolean(opts?.isFailover) },
         { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }
       );
+
+      if (paymentData?.gatewayRedirect === "cashfree") {
+        if (!opts?.isFailover) {
+          if (paymentData?.message) alert(paymentData.message);
+          return handlePayViaCashfree(bookingId, amountInRupees, { isFailover: true });
+        }
+        throw new Error(paymentData?.message || "Payment gateways are temporarily unavailable");
+      }
+
+      await loadRazorpayScript();
 
       const options = {
         key: RZP_KEY,
@@ -677,35 +802,7 @@ const MyBookings: React.FC = () => {
 
             alert("Payment successful!");
             closePayMethodModal();
-            const updatedBooking = verifyResp?.data?.booking;
-            setBookings((prev) =>
-              prev.map((b) =>
-                b._id === bookingId
-                  ? updatedBooking
-                    ? {
-                      ...b,
-                      ...updatedBooking,
-                      parkingSpace:
-                        typeof updatedBooking.parkingSpace === "object" && updatedBooking.parkingSpace
-                          ? updatedBooking.parkingSpace
-                          : b.parkingSpace,
-                      user:
-                        typeof updatedBooking.user === "object" && updatedBooking.user
-                          ? updatedBooking.user
-                          : b.user,
-                      paymentStatus: "paid",
-                      status: updatedBooking.status || "accepted",
-                    }
-                    : { ...b, paymentStatus: "paid", status: "accepted" }
-                  : b
-              )
-            );
-            fetchBookings();
-
-            const otpObj = verifyResp?.data?.otp;
-            if (otpObj?.otp) {
-              setGeneratedOtps((prev) => ({ ...prev, [bookingId]: { otp: otpObj.otp, expiresAt: otpObj.expiresAt } }));
-            }
+            applyPaidBookingUpdate(bookingId, verifyResp?.data);
           } catch (e) {
             // The Razorpay handler only fires on a SUCCESSFUL payment, so the
             // money is already captured. A failure here is only the verify call
@@ -742,78 +839,91 @@ const MyBookings: React.FC = () => {
   };
 
   // ── Cashfree SDK flow ──
-  const handlePayViaCashfree = async (bookingId: string, amountInRupees: number) => {
+  const handlePayViaCashfree = async (
+    bookingId: string,
+    amountInRupees: number,
+    opts?: { isFailover?: boolean }
+  ): Promise<void> => {
     closePayMethodModal();
     try {
       const amountInPaise = Math.round(Number(amountInRupees) * 100);
       const token = localStorage.getItem("token");
 
-      const { data: initData } = await axios.post(
+      const { data: initData } = await axios.post<any>(
         `${API_BASE}/api/payment/cashfree-initiate`,
-        { bookingId, amount: amountInPaise, isPaise: true },
+        { bookingId, amount: amountInPaise, isPaise: true, isFailover: Boolean(opts?.isFailover) },
         { headers: { Authorization: `Bearer ${token}` } }
       );
+
+      if (initData?.gatewayRedirect === "razorpay") {
+        if (!opts?.isFailover) {
+          if (initData?.message) alert(initData.message);
+          return handlePayViaRazorpay(bookingId, amountInRupees, { isFailover: true });
+        }
+        throw new Error(initData?.message || "Payment gateways are temporarily unavailable");
+      }
 
       if (!initData.success || !initData.paymentSessionId) {
         throw new Error(initData.message || "Failed to initiate Cashfree payment");
       }
 
-      await openCashfreeCheckout(initData.paymentSessionId);
-
-      // Verify payment with backend once modal finishes
       try {
-        const { data: verifyResp } = await axios.post(
-          `${API_BASE}/api/payment/cashfree-verify`,
-          {
-            bookingId,
-            orderId: initData.orderId,
-            extend: false,
-          },
-          { headers: { Authorization: `Bearer ${token}` } }
+        sessionStorage.setItem(
+          "pending_cf_payment",
+          JSON.stringify({ bookingId, orderId: initData.orderId })
         );
+      } catch { /* ignore storage errors */ }
 
-        if (verifyResp?.success) {
-          alert("Payment successful via Cashfree!");
-          closePayMethodModal();
-          const updatedBooking = verifyResp?.booking;
-          setBookings((prev) =>
-            prev.map((b) =>
-              b._id === bookingId
-                ? updatedBooking
-                  ? {
-                      ...b,
-                      ...updatedBooking,
-                      parkingSpace:
-                        typeof updatedBooking.parkingSpace === "object" && updatedBooking.parkingSpace
-                          ? updatedBooking.parkingSpace
-                          : b.parkingSpace,
-                      user:
-                        typeof updatedBooking.user === "object" && updatedBooking.user
-                          ? updatedBooking.user
-                          : b.user,
-                      paymentStatus: "paid",
-                      status: updatedBooking.status || "accepted",
-                    }
-                  : { ...b, paymentStatus: "paid", status: "accepted" }
-                : b
-            )
-          );
-          fetchBookings();
+      const cfResult = await openCashfreeCheckout(initData.paymentSessionId, initData.cashfreeMode);
+      const outcome = classifyCashfreeCheckoutResult(cfResult);
 
-          const otpObj = verifyResp?.otp;
-          if (otpObj?.otp) {
-            setGeneratedOtps((prev) => ({ ...prev, [bookingId]: { otp: otpObj.otp, expiresAt: otpObj.expiresAt } }));
-          }
-        }
-      } catch (verifyErr) {
-        console.warn("Cashfree verification sync error (webhook will confirm):", verifyErr);
-        fetchBookings();
+      if (outcome.status === "redirect") {
+        return;
       }
+
+      if (outcome.status === "cancelled") {
+        try { sessionStorage.removeItem("pending_cf_payment"); } catch { /* ignore */ }
+        return;
+      }
+
+      if (outcome.status === "error") {
+        try { sessionStorage.removeItem("pending_cf_payment"); } catch { /* ignore */ }
+        throw new Error(outcome.message);
+      }
+
+      // Verify payment with backend once modal finishes with paymentDetails
+      await verifyAndFinalizeCashfreePayment(bookingId, initData.orderId);
     } catch (err: any) {
       console.error("handlePayViaCashfree error:", err);
       alert(err?.response?.data?.message || err.message || "Failed to start Cashfree payment");
     }
   };
+
+  // Recover and verify if Cashfree redirected back to /bookings?cf_order_id=...
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const cfOrderId = params.get("cf_order_id");
+    if (!cfOrderId || verifiedCashfreeOrderRef.current === cfOrderId) return;
+
+    let pendingBookingId: string | undefined;
+    try {
+      const rawPending = sessionStorage.getItem("pending_cf_payment");
+      if (rawPending) {
+        const parsed = JSON.parse(rawPending);
+        if (parsed?.orderId === cfOrderId && parsed?.bookingId) {
+          pendingBookingId = parsed.bookingId;
+        }
+      }
+    } catch { /* ignore storage parse errors */ }
+
+    const matchedBooking = bookings.find((b: any) => b?.cashfreeOrderId === cfOrderId);
+    const resolvedBookingId = pendingBookingId || matchedBooking?._id;
+    if (!resolvedBookingId) return;
+
+    verifiedCashfreeOrderRef.current = cfOrderId;
+    window.history.replaceState({}, "", `${window.location.pathname}${window.location.hash || ""}`);
+    verifyAndFinalizeCashfreePayment(resolvedBookingId, cfOrderId);
+  }, [bookings, verifyAndFinalizeCashfreePayment]);
 
   // ── Original handlePayNow now just opens the method chooser ──
   const handlePayNow = (booking: Booking) => {
@@ -1349,6 +1459,16 @@ const MyBookings: React.FC = () => {
               <p className="font-bold text-[#1C1C2E]">{t('bookings.failedToLoad', 'Failed to load')}</p>
               <p className="text-sm text-[#9CA3AF] mt-1">{error}</p>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                fetchBookings();
+              }}
+              className="rounded-xl bg-[#4F46E5] px-4 py-2 text-xs font-bold text-white shadow hover:bg-[#4338CA] active:scale-95 transition-all"
+            >
+              {t('common.retry', 'Retry')}
+            </button>
           </div>
         </div>
       </div>

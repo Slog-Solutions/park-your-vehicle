@@ -22,7 +22,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'https://parkfinder-47kp.onrender.com',
+        target: process.env.VITE_PROXY_TARGET || process.env.VITE_BASE_URL || 'http://localhost:5000',
         changeOrigin: true,
       },
     },

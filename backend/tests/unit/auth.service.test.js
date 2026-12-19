@@ -59,23 +59,58 @@ describe('auth.service.js', () => {
       expect(decoded).not.toHaveProperty('isSuperAdmin');
     });
 
-    it('defaults tokenVersion to 0 and sets expiry based on env', () => {
+    it('defaults tokenVersion to 0 and sets 1y access token expiry by default and respects env override', () => {
+      const expectedYearExp = Math.floor(Date.now() / 1000) + Math.round(365.25 * 24 * 3600);
       const token = generateAccessToken({ _id: 'someid', role: 'buyer' });
       const decoded = jwt.decode(token);
       expect(decoded.tv).toBe(0);
-      const expectedExp = Math.floor(Date.now() / 1000) + 900;
-      expect(decoded.exp).toBeGreaterThan(expectedExp - 10);
-      expect(decoded.exp).toBeLessThan(expectedExp + 10);
+      expect(decoded.exp).toBeGreaterThan(expectedYearExp - 60);
+      expect(decoded.exp).toBeLessThan(expectedYearExp + 60);
+
+      const prevEnv = process.env.ACCESS_TOKEN_EXPIRES_IN;
+      try {
+        delete process.env.ACCESS_TOKEN_EXPIRES_IN;
+        const defaultDecoded = jwt.decode(generateAccessToken({ _id: 'someid', role: 'buyer' }));
+        expect(defaultDecoded.exp).toBeGreaterThan(expectedYearExp - 60);
+        expect(defaultDecoded.exp).toBeLessThan(expectedYearExp + 60);
+
+        process.env.ACCESS_TOKEN_EXPIRES_IN = '15m';
+        const overrideDecoded = jwt.decode(generateAccessToken({ _id: 'someid', role: 'buyer' }));
+        const expected15m = Math.floor(Date.now() / 1000) + 900;
+        expect(overrideDecoded.exp).toBeGreaterThan(expected15m - 10);
+        expect(overrideDecoded.exp).toBeLessThan(expected15m + 10);
+      } finally {
+        if (prevEnv === undefined) delete process.env.ACCESS_TOKEN_EXPIRES_IN;
+        else process.env.ACCESS_TOKEN_EXPIRES_IN = prevEnv;
+      }
     });
 
-    it('generates distinct refresh token with type="refresh" and ~7d expiry', () => {
+    it('generates distinct refresh token with type="refresh" and ~1y default expiry', () => {
       const access = generateAccessToken(mockUser);
       const refresh = generateRefreshToken({ ...mockUser, tokenVersion: 1 });
       expect(access).not.toBe(refresh);
       const decoded = jwt.decode(refresh);
       expect(decoded.type).toBe('refresh');
-      const expectedExp = Math.floor(Date.now() / 1000) + 7 * 24 * 3600;
-      expect(decoded.exp).toBeGreaterThan(expectedExp - 60);
+      const expectedYearExp = Math.floor(Date.now() / 1000) + Math.round(365.25 * 24 * 3600);
+      expect(decoded.exp).toBeGreaterThan(expectedYearExp - 60);
+      expect(decoded.exp).toBeLessThan(expectedYearExp + 60);
+
+      const prevEnv = process.env.REFRESH_TOKEN_EXPIRES_IN;
+      try {
+        delete process.env.REFRESH_TOKEN_EXPIRES_IN;
+        const defaultDecoded = jwt.decode(generateRefreshToken({ ...mockUser, tokenVersion: 1 }));
+        expect(defaultDecoded.exp).toBeGreaterThan(expectedYearExp - 60);
+        expect(defaultDecoded.exp).toBeLessThan(expectedYearExp + 60);
+
+        process.env.REFRESH_TOKEN_EXPIRES_IN = '7d';
+        const overrideDecoded = jwt.decode(generateRefreshToken({ ...mockUser, tokenVersion: 1 }));
+        const expected7d = Math.floor(Date.now() / 1000) + 7 * 24 * 3600;
+        expect(overrideDecoded.exp).toBeGreaterThan(expected7d - 60);
+        expect(overrideDecoded.exp).toBeLessThan(expected7d + 60);
+      } finally {
+        if (prevEnv === undefined) delete process.env.REFRESH_TOKEN_EXPIRES_IN;
+        else process.env.REFRESH_TOKEN_EXPIRES_IN = prevEnv;
+      }
     });
 
     it('generateToken aliases generateAccessToken', () => {

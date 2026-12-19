@@ -76,3 +76,10 @@ test-out*.txt
 test_out*.txt
 backend/loadtestReport/*.json
 backend/loadtestReport/*.html
+
+# Python virtual environments & caches
+venv/
+.venv/
+backend/ml/venv/
+__pycache__/
+*.pyc

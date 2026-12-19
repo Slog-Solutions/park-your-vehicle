@@ -1,39 +1,54 @@
 import React, { useState } from "react";
-import { openCashfreeCheckout } from "../utils/cashfree";
+import { classifyCashfreeCheckoutResult, openCashfreeCheckout } from "../utils/cashfree";
 
 const PaymentPage = ({ booking }) => {
   const [loading, setLoading] = useState(false);
   const API_BASE = (import.meta.env.VITE_BASE_URL ? `${import.meta.env.VITE_BASE_URL}/api` : null) || import.meta.env.VITE_API_BASE || "http://localhost:5000/api";
   const RZP_KEY = import.meta.env.VITE_RAZORPAY_KEY;
 
-  const handlePaymentRazorpay = async () => {
-    if (!RZP_KEY) {
-      alert("VITE_RAZORPAY_KEY is not configured.");
-      return;
-    }
+  const getAuthHeaders = () => ({
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
+  });
+
+  const handlePaymentRazorpay = async (isFailover = false) => {
+    const isFailoverRedirect = isFailover === true;
     setLoading(true);
     try {
       // 1) Create Razorpay order on backend
       const initRes = await fetch(`${API_BASE}/payment/initiate-payment`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
-        },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           bookingId: booking._id,
           amount: booking.totalPrice,
           isPaise: false,
+          isFailover: isFailoverRedirect,
         }),
       });
 
       if (!initRes.ok) {
         const e = await initRes.json().catch(() => ({}));
-        alert(`Failed to initiate payment: ${e.error || initRes.statusText}`);
+        alert(`Failed to initiate payment: ${e.error || e.message || initRes.statusText}`);
         return;
       }
 
-      const { orderId, amount, currency } = await initRes.json();
+      const initPayload = await initRes.json();
+      if (initPayload?.gatewayRedirect === "cashfree") {
+        if (!isFailoverRedirect) {
+          if (initPayload?.message) alert(initPayload.message);
+          return handlePaymentCashfree(true);
+        }
+        alert(initPayload?.message || "Payment gateways are temporarily unavailable.");
+        return;
+      }
+
+      if (!RZP_KEY) {
+        alert("VITE_RAZORPAY_KEY is not configured.");
+        return;
+      }
+
+      const { orderId, amount, currency } = initPayload;
 
       const options = {
         key: RZP_KEY,
@@ -46,10 +61,7 @@ const PaymentPage = ({ booking }) => {
           try {
             const verifyRes = await fetch(`${API_BASE}/payment/verify-payment`, {
               method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
-              },
+              headers: getAuthHeaders(),
               body: JSON.stringify({
                 bookingId: booking._id,
                 razorpay_order_id: response.razorpay_order_id,
@@ -93,19 +105,18 @@ const PaymentPage = ({ booking }) => {
     }
   };
 
-  const handlePaymentCashfree = async () => {
+  const handlePaymentCashfree = async (isFailover = false) => {
+    const isFailoverRedirect = isFailover === true;
     setLoading(true);
     try {
       const initRes = await fetch(`${API_BASE}/payment/cashfree-initiate`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
-        },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           bookingId: booking._id,
           amount: booking.totalPrice,
           isPaise: false,
+          isFailover: isFailoverRedirect,
         }),
       });
 
@@ -115,20 +126,35 @@ const PaymentPage = ({ booking }) => {
         return;
       }
 
-      const { orderId, paymentSessionId } = await initRes.json();
-      if (!paymentSessionId) {
-        throw new Error("No payment session ID returned by Cashfree");
+      const initPayload = await initRes.json();
+      if (initPayload?.gatewayRedirect === "razorpay") {
+        if (!isFailoverRedirect) {
+          if (initPayload?.message) alert(initPayload.message);
+          return handlePaymentRazorpay(true);
+        }
+        alert(initPayload?.message || "Payment gateways are temporarily unavailable.");
+        return;
       }
 
-      await openCashfreeCheckout(paymentSessionId);
+      const { orderId, paymentSessionId, cashfreeMode } = initPayload;
+      if (!paymentSessionId) {
+        throw new Error(initPayload?.message || "No payment session ID returned by Cashfree");
+      }
+
+      const cfResult = await openCashfreeCheckout(paymentSessionId, cashfreeMode);
+      const outcome = classifyCashfreeCheckoutResult(cfResult);
+
+      if (outcome.status === "redirect" || outcome.status === "cancelled") {
+        return;
+      }
+      if (outcome.status === "error") {
+        throw new Error(outcome.message);
+      }
 
       // Verify payment with backend
       const verifyRes = await fetch(`${API_BASE}/payment/cashfree-verify`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
-        },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           bookingId: booking._id,
           orderId,
@@ -138,7 +164,8 @@ const PaymentPage = ({ booking }) => {
       if (verifyRes.ok) {
         alert("Payment verified successfully via Cashfree! Your spot is reserved.");
       } else {
-        alert("Payment verification pending or failed. Support is checking.");
+        const errData = await verifyRes.json().catch(() => ({}));
+        alert(errData?.message || "Payment verification pending or failed. Support is checking.");
       }
     } catch (err) {
       console.error("Cashfree error:", err);
@@ -167,7 +194,7 @@ const PaymentPage = ({ booking }) => {
           <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Select Gateway</p>
           
           <button
-            onClick={handlePaymentRazorpay}
+            onClick={() => handlePaymentRazorpay(false)}
             disabled={loading}
             className="w-full flex items-center justify-between p-4 rounded-xl border-2 border-indigo-100 hover:border-indigo-500 bg-indigo-50/50 hover:bg-indigo-50 transition-all text-left font-semibold text-indigo-950 disabled:opacity-50"
           >
@@ -179,7 +206,7 @@ const PaymentPage = ({ booking }) => {
           </button>
 
           <button
-            onClick={handlePaymentCashfree}
+            onClick={() => handlePaymentCashfree(false)}
             disabled={loading}
             className="w-full flex items-center justify-between p-4 rounded-xl border-2 border-sky-100 hover:border-sky-500 bg-sky-50/50 hover:bg-sky-50 transition-all text-left font-semibold text-sky-950 disabled:opacity-50"
           >

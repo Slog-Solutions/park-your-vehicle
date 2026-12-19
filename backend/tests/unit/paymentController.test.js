@@ -1388,4 +1388,99 @@ describe('payment.controller.js', () => {
       expect(rAdminErr.status).toHaveBeenCalledWith(500);
     });
   });
+
+  describe('Cashfree initiateCashfreePayment flows', () => {
+    it('does NOT redirect to Razorpay when user directly chooses Cashfree and Razorpay is healthy', async () => {
+      const gatewayHealthService = (await import('../../services/gatewayHealth.service.js')).default;
+      const cashfree = (await import('../../config/cashfree.js')).default;
+
+      const bId = oid();
+      const uId = oid();
+      const pId = oid();
+      vi.spyOn(gatewayHealthService, 'getPreferredGateway').mockImplementation((gw) => gw);
+      vi.spyOn(gatewayHealthService, 'getStatus').mockReturnValue({ status: 'HEALTHY' });
+      vi.spyOn(Booking, 'findById').mockResolvedValue({
+        _id: bId,
+        user: uId,
+        parkingSpace: pId,
+        vehicleType: 'fourWheeler',
+        startTime: new Date(),
+        endTime: new Date(Date.now() + 3600000),
+        totalPrice: 120,
+        status: 'accepted',
+        paymentStatus: 'pending',
+        save: vi.fn().mockResolvedValue(true),
+      });
+      vi.spyOn(PaymentRecord, 'findOne').mockResolvedValue(null);
+      vi.spyOn(ParkingSpace, 'findById').mockResolvedValueOnce({ _id: pId, title: 'Central Lot' });
+      vi.spyOn(availabilityService, 'getAvailability').mockResolvedValueOnce({
+        capacity: 5,
+        occupied: 1,
+        availableForWalkIn: 4,
+      });
+      vi.spyOn(PaymentRecord, 'create').mockResolvedValue({ _id: oid() });
+      const pgCreateSpy = vi.spyOn(cashfree, 'PGCreateOrder').mockResolvedValue({
+        data: {
+          cf_order_id: 999111,
+          order_id: 'cf_ord_direct_1',
+          payment_session_id: 'session_direct_1',
+        },
+      });
+
+      const res = mockRes();
+      await paymentController.initiateCashfreePayment(
+        { body: { bookingId: bId, amount: 12000, isPaise: true }, user: { _id: uId }, headers: {} },
+        res
+      );
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      const body = res.json.mock.calls[0][0];
+      expect(body.success).toBe(true);
+      expect(body.gatewayRedirect).toBeUndefined();
+      expect(body.paymentSessionId).toBe('session_direct_1');
+      expect(body.cashfreeMode).toMatch(/sandbox|production/);
+      expect(pgCreateSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('redirects back to Razorpay ONLY when isFailover=true and Razorpay is HEALTHY', async () => {
+      const gatewayHealthService = (await import('../../services/gatewayHealth.service.js')).default;
+      vi.spyOn(gatewayHealthService, 'getPreferredGateway').mockReturnValue('razorpay');
+      vi.spyOn(gatewayHealthService, 'getStatus').mockReturnValue({ status: 'HEALTHY' });
+
+      const res = mockRes();
+      await paymentController.initiateCashfreePayment(
+        { body: { bookingId: oid(), isFailover: true }, user: { _id: oid() }, headers: {} },
+        res
+      );
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: true,
+          gatewayRedirect: 'razorpay',
+        })
+      );
+    });
+
+    it('redirects direct Cashfree choice to Razorpay when Cashfree circuit breaker is DOWN', async () => {
+      const gatewayHealthService = (await import('../../services/gatewayHealth.service.js')).default;
+      vi.spyOn(gatewayHealthService, 'getPreferredGateway').mockImplementation((gw) =>
+        gw === 'cashfree' ? 'razorpay' : 'razorpay'
+      );
+
+      const res = mockRes();
+      await paymentController.initiateCashfreePayment(
+        { body: { bookingId: oid() }, user: { _id: oid() }, headers: {} },
+        res
+      );
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: true,
+          gatewayRedirect: 'razorpay',
+        })
+      );
+    });
+  });
 });

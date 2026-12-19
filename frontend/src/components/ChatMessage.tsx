@@ -1,16 +1,24 @@
 import React from "react";
 import { formatAiMarkdown } from "./common/MarkdownRenderer";
+import ParkingInsightCard, { ChatUiAction, InsightCard } from "./ParkingInsightCard";
 
 export interface Message {
   sender: "user" | "bot";
   text: string;
+  card?: InsightCard | null;
   timestamp?: Date;
 }
 
 const formatTime = (date?: Date) =>
   date ? new Date(date).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }) : "";
 
-export default function ChatMessage({ msg }: { msg: Message }) {
+export default function ChatMessage({
+  msg,
+  onSelectOption,
+}: {
+  msg: Message;
+  onSelectOption?: (value: string, action?: ChatUiAction) => void;
+}) {
   const isUser = msg.sender === "user";
 
   return (
@@ -28,7 +36,7 @@ export default function ChatMessage({ msg }: { msg: Message }) {
             margin: 0,
           }}
         >
-          {isUser ? msg.text : formatAiMarkdown(msg.text)}
+          {isUser ? msg.text : msg.card ? <ParkingInsightCard card={msg.card} onSelectOption={onSelectOption} /> : formatAiMarkdown(msg.text)}
         </div>
 
         {msg.timestamp && (

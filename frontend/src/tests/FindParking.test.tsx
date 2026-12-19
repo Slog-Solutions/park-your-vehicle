@@ -136,8 +136,15 @@ vi.mock('react-map-gl', async () => {
 });
 
 describe('FindParking Pricing & Total Spots Breakdown', () => {
+  const originalGeolocation = navigator.geolocation;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    Object.defineProperty(navigator, 'geolocation', {
+      value: originalGeolocation,
+      configurable: true,
+      writable: true,
+    });
   });
 
   it('displays actual database pricing instead of Free and switches between Car and Bike pricing', async () => {
@@ -151,7 +158,8 @@ describe('FindParking Pricing & Total Spots Breakdown', () => {
       expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
     });
 
-    // Default vehicleType is 'car' -> fourWheeler slab price ₹50
+    // Default vehicleType is 'all' -> shows starting hourly rate ₹50 and All button is active
+    expect(screen.getByRole('button', { name: /^all$/i }).className).toContain('text-[#E01E42]');
     expect(screen.getAllByText('₹50').length).toBeGreaterThan(0);
     expect(screen.queryByText('Free')).not.toBeInTheDocument();
 
@@ -227,7 +235,14 @@ describe('FindParking Pricing & Total Spots Breakdown', () => {
       expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
     });
 
-    // Default is Car -> Car Only Plaza & Car Available Bike Full shown, Bike Only Stand hidden
+    // Default is All -> Car Only Plaza, Car Available Bike Full, and Bike Only Stand all shown
+    expect(screen.getByText('Car Only Plaza')).toBeInTheDocument();
+    expect(screen.getByText('Car Available Bike Full')).toBeInTheDocument();
+    expect(screen.getByText('Bike Only Stand')).toBeInTheDocument();
+    expect(screen.getByText('170 spots free')).toBeInTheDocument();
+
+    // Switch to Car -> Car Only Plaza & Car Available Bike Full shown, Bike Only Stand hidden
+    await userEvent.click(screen.getByRole('button', { name: /^car$/i }));
     expect(screen.getByText('Car Only Plaza')).toBeInTheDocument();
     expect(screen.getByText('Car Available Bike Full')).toBeInTheDocument();
     expect(screen.queryByText('Bike Only Stand')).not.toBeInTheDocument();
@@ -431,7 +446,15 @@ describe('FindParking Pricing & Total Spots Breakdown', () => {
       expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
     });
 
-    // 1. CAR MODE (default):
+    // 1. ALL MODE (default):
+    expect(screen.getByText('170 spots free')).toBeInTheDocument();
+    expect(screen.getByText('Car Only Plaza')).toBeInTheDocument();
+    expect(screen.getByText('Bike Only Stand')).toBeInTheDocument();
+
+    // 2. SWITCH TO CAR:
+    const carBtn = screen.getByRole('button', { name: /^car$/i });
+    await userEvent.click(carBtn);
+
     // Car available spots: 85 free spots
     expect(screen.getByText('85 spots free')).toBeInTheDocument();
     // Car hourly rate: ₹50 / hour
@@ -444,7 +467,7 @@ describe('FindParking Pricing & Total Spots Breakdown', () => {
     expect(screen.getByText('Car Only Plaza')).toBeInTheDocument();
     expect(screen.queryByText('Bike Only Stand')).not.toBeInTheDocument();
 
-    // 2. SWITCH TO BIKE:
+    // 3. SWITCH TO BIKE:
     const bikeBtn = screen.getByRole('button', { name: /^bike$/i });
     await userEvent.click(bikeBtn);
 
@@ -459,8 +482,7 @@ describe('FindParking Pricing & Total Spots Breakdown', () => {
     expect(screen.getByText('Bike Only Stand')).toBeInTheDocument();
     expect(screen.queryByText('Car Only Plaza')).not.toBeInTheDocument();
 
-    // 3. SWITCH BACK TO CAR:
-    const carBtn = screen.getByRole('button', { name: /^car$/i });
+    // 4. SWITCH BACK TO CAR:
     await userEvent.click(carBtn);
 
     // Instantly back to car data
@@ -518,5 +540,95 @@ describe('FindParking Pricing & Total Spots Breakdown', () => {
     expect(screen.getByText('85 spots free')).toBeInTheDocument();
     expect(screen.getByText('₹50 / hour')).toBeInTheDocument();
     expect(screen.queryByText('Bike Only Stand')).not.toBeInTheDocument();
+  });
+
+  it('automatically requests geolocation when no location is provided and loads nearby spaces when allowed', async () => {
+    const { parkingService } = await import('../services/parking.service');
+    const getCurrentPosition = vi.fn((success: PositionCallback) => {
+      success({
+        coords: {
+          latitude: 28.6139,
+          longitude: 77.209,
+        } as GeolocationCoordinates,
+        timestamp: Date.now(),
+      } as GeolocationPosition);
+    });
+
+    Object.defineProperty(navigator, 'geolocation', {
+      value: { getCurrentPosition },
+      configurable: true,
+      writable: true,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/find']}>
+        <FindParking />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+      expect(parkingService.getNearbySpaces).toHaveBeenCalledWith(28.6139, 77.209);
+    });
+
+    expect(screen.getByText('Showing parking near your current location')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^all$/i }).className).toContain('text-[#E01E42]');
+  });
+
+  it('falls back to showing all parking spaces when geolocation permission is denied', async () => {
+    const { parkingService } = await import('../services/parking.service');
+    const getCurrentPosition = vi.fn((_success: PositionCallback, error?: PositionErrorCallback) => {
+      error?.({
+        code: 1,
+        message: 'User denied Geolocation',
+        PERMISSION_DENIED: 1,
+        POSITION_UNAVAILABLE: 2,
+        TIMEOUT: 3,
+      } as GeolocationPositionError);
+    });
+
+    Object.defineProperty(navigator, 'geolocation', {
+      value: { getCurrentPosition },
+      configurable: true,
+      writable: true,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/find']}>
+        <FindParking />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+      expect(parkingService.getAllSpaces).toHaveBeenCalledTimes(1);
+      expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
+    });
+
+    expect(screen.getByText('Car Only Plaza')).toBeInTheDocument();
+    expect(screen.getByText('Bike Only Stand')).toBeInTheDocument();
+    expect(screen.getByText('New Web Parking')).toBeInTheDocument();
+    expect(screen.getByText('Could not access device location. Showing all spaces.')).toBeInTheDocument();
+  });
+
+  it('does not trigger automatic geolocation prompt when a location query is provided in the URL', async () => {
+    const getCurrentPosition = vi.fn();
+    Object.defineProperty(navigator, 'geolocation', {
+      value: { getCurrentPosition },
+      configurable: true,
+      writable: true,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/search?q=Dehradun']}>
+        <FindParking />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Aakash Parking').length).toBeGreaterThan(0);
+    });
+
+    expect(getCurrentPosition).not.toHaveBeenCalled();
   });
 });

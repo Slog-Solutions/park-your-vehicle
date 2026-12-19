@@ -19,7 +19,7 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Response interceptor to automatically refresh expired 15m access tokens
+// Response interceptor to automatically refresh expired access tokens
 attachAuthRefreshInterceptor(api);
 
 export default api;

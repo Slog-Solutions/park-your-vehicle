@@ -24,9 +24,11 @@ import {
   Car,
   Bike,
   ChevronDown,
+  Mail,
 } from "lucide-react";
 import carTopViewImg from "../assest/car_top_view.png";
 import AppShowcaseCarousel from "../components/AppShowcaseCarousel";
+import BuiltBySlogSection from "../components/BuiltBySlogSection";
 import EnquiryFormSection from "../components/EnquiryFormSection";
 
 export default function PublicLanding() {
@@ -36,8 +38,10 @@ export default function PublicLanding() {
 
   // Search state
   const [vehicleType, setVehicleType] = useState<"car" | "bike">("car");
+  const [hasSelectedVehicle, setHasSelectedVehicle] = useState(false);
   const [locationQuery, setLocationQuery] = useState("");
   const [selectedCity, setSelectedCity] = useState("Bengaluru");
+  const [hasSelectedCity, setHasSelectedCity] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
 
   // Datetime input refs
@@ -137,7 +141,18 @@ export default function PublicLanding() {
       (pos) => {
         setIsLocating(false);
         setLocationQuery(t("publicHome.currentLocationNearby", "Current Location (Nearby)"));
-        navigate(`/search?lat=${pos.coords.latitude}&lng=${pos.coords.longitude}&vehicleType=${vehicleType}`);
+        const params = new URLSearchParams({
+          lat: String(pos.coords.latitude),
+          lng: String(pos.coords.longitude),
+        });
+        if (hasSelectedVehicle) {
+          params.set("vehicleType", vehicleType);
+        }
+        if (arrivalDate && departureDate) {
+          params.set("startTime", arrivalDate);
+          params.set("endTime", departureDate);
+        }
+        navigate(`/search?${params.toString()}`);
       },
       (err) => {
         setIsLocating(false);
@@ -148,10 +163,25 @@ export default function PublicLanding() {
     );
   };
 
+  const navigateToSearch = (query?: string) => {
+    const params = new URLSearchParams();
+    if (query) {
+      params.set("q", query);
+    }
+    if (hasSelectedVehicle) {
+      params.set("vehicleType", vehicleType);
+    }
+    if (arrivalDate && departureDate) {
+      params.set("startTime", arrivalDate);
+      params.set("endTime", departureDate);
+    }
+    const search = params.toString();
+    navigate(search ? `/search?${search}` : "/search");
+  };
+
   const handleSearchSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const query = locationQuery.trim() || selectedCity;
-    navigate(`/search?q=${encodeURIComponent(query)}&vehicleType=${vehicleType}`);
+    navigateToSearch(locationQuery.trim() || undefined);
   };
 
   const cities = [
@@ -343,7 +373,10 @@ export default function PublicLanding() {
                 <div className="inline-flex items-center gap-2 p-1.5 bg-[#F6F6F5] dark:bg-slate-800 rounded-[14px] border border-[#E5E5E7] dark:border-slate-700 self-start sm:self-auto">
                   <button
                     type="button"
-                    onClick={() => setVehicleType("car")}
+                    onClick={() => {
+                      setVehicleType("car");
+                      setHasSelectedVehicle(true);
+                    }}
                     className={`flex items-center gap-2.5 h-11 px-5 rounded-[10px] text-[14px] font-black tracking-wide transition-all cursor-pointer ${
                       vehicleType === "car"
                         ? "bg-white dark:bg-slate-900 text-[#E01E42] shadow-sm border border-[#E5E5E7] dark:border-slate-700"
@@ -356,7 +389,10 @@ export default function PublicLanding() {
 
                   <button
                     type="button"
-                    onClick={() => setVehicleType("bike")}
+                    onClick={() => {
+                      setVehicleType("bike");
+                      setHasSelectedVehicle(true);
+                    }}
                     className={`flex items-center gap-2.5 h-11 px-5 rounded-[10px] text-[14px] font-black tracking-wide transition-all cursor-pointer ${
                       vehicleType === "bike"
                         ? "bg-white dark:bg-slate-900 text-[#E01E42] shadow-sm border border-[#E5E5E7] dark:border-slate-700"
@@ -551,6 +587,7 @@ export default function PublicLanding() {
                   type="button"
                   onClick={() => {
                     setSelectedCity(city.name);
+                    setHasSelectedCity(true);
                     setLocationQuery(i18n.language === "hi" ? city.name_hi : city.name);
                   }}
                   className={`h-11 px-6 rounded-full text-[14px] font-black transition-all whitespace-nowrap cursor-pointer ${
@@ -729,7 +766,7 @@ export default function PublicLanding() {
             </span>
             <button
               type="button"
-              onClick={() => navigate(`/search?q=${encodeURIComponent(selectedCity)}&vehicleType=${vehicleType}`)}
+              onClick={() => navigateToSearch(hasSelectedCity ? selectedCity : undefined)}
               className="inline-flex items-center gap-2 text-[#E01E42] font-black text-[15px] hover:underline self-start sm:self-auto cursor-pointer"
             >
               <span>{t("publicHome.findParkingNearMe", "Find parking near me")}</span>
@@ -1051,6 +1088,9 @@ export default function PublicLanding() {
         }}
       />
 
+      {/* ─────────────────────────── BUILT BY SLOG SOLUTIONS ─────────────────────────── */}
+      <BuiltBySlogSection />
+
       {/* ─────────────────────────── FAQ SECTION ─────────────────────────── */}
       <section id="faq" className="w-full py-24 sm:py-28 lg:py-32 px-6 sm:px-10 lg:px-16 xl:px-20 border-t border-[#E5E5E7]/80 dark:border-slate-800">
         <div className="max-w-[1360px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-14 lg:gap-20">
@@ -1178,6 +1218,49 @@ export default function PublicLanding() {
                 <MapPin className="w-4.5 h-4.5 text-[#E01E42] stroke-[2.5]" />
                 <span>{t("publicHome.footerMadeIn", "Made for journeys across India")}</span>
               </div>
+
+              <div className="pt-5 mt-1 border-t border-[#E5E5E7] dark:border-slate-800 flex flex-col gap-2 max-w-[420px]">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#64666C] dark:text-slate-500">
+                    {t("publicHome.footerProductOf", "A product of")}
+                  </span>
+                  <a
+                    href="https://www.slogsolutions.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group inline-flex items-center gap-1.5 self-start text-[14px] font-black text-[#111215] dark:text-white tracking-tight hover:text-[#E01E42] dark:hover:text-rose-400 transition-colors"
+                  >
+                    {t("publicHome.footerCompanyName", "Slog Solutions Pvt. Ltd.")}
+                    <ArrowUpRight className="w-4 h-4 stroke-[2.5] text-[#A5A6AB] group-hover:text-[#E01E42] transition-colors" />
+                  </a>
+                </div>
+                <div className="flex flex-col gap-1.5 text-[13px] text-[#575D64] dark:text-slate-400 leading-relaxed">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#111215]/70 dark:text-slate-300">
+                    {t("publicHome.footerCorporateAddressLabel", "Corporate Address")}
+                  </span>
+                  <div className="flex items-start gap-2 font-medium">
+                    <Building2 className="w-4 h-4 text-[#E01E42] stroke-[2.25] mt-0.5 flex-shrink-0" />
+                    <span>
+                      {t(
+                        "publicHome.footerCorporateAddress",
+                        "1st Floor, Institution of Engineers, Near ISBT, Dehradun (UK) – 248001"
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 font-medium">
+                    <Mail className="w-4 h-4 text-[#E01E42] stroke-[2.25] flex-shrink-0" />
+                    <span>
+                      {t("publicHome.footerEmailLabel", "Email:")}{" "}
+                      <a
+                        href="mailto:support@slogsolutions.com"
+                        className="font-semibold text-[#111215] dark:text-slate-200 hover:text-[#E01E42] dark:hover:text-rose-400 transition-colors"
+                      >
+                        support@slogsolutions.com
+                      </a>
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Links Column: For drivers */}
@@ -1264,7 +1347,7 @@ export default function PublicLanding() {
 
           {/* Bottom Legal bar */}
           <div className="pt-10 border-t border-[#E5E5E7] dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-5 text-[13px] font-medium text-[#575D64] dark:text-slate-500">
-            <span>{t("publicHome.footerCopyright", "© 2026 ParkYourVehicles. All rights reserved.")}</span>
+            <span>{t("publicHome.footerCopyright", "© 2026 SLOG SOLUTIONS PRIVATE LIMITED. All rights reserved.")}</span>
             <div className="flex items-center gap-7">
               <button
                 type="button"

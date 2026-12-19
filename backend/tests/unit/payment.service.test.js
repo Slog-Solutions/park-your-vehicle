@@ -3,10 +3,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import crypto from 'crypto';
 import razorpay from '../../config/razorpay.js';
+import cashfree from '../../config/cashfree.js';
 import * as availabilityService from '../../services/availabilityService.js';
 import {
   getActiveSlotAvailability,
   createRazorpayOrder,
+  createCashfreeOrder,
   normalizeToPaise,
   calculateFee,
   verifyPaymentSignature,
@@ -215,6 +217,74 @@ describe('getActiveSlotAvailability & createRazorpayOrder', () => {
       notes: { bookingId: 'b_1' },
     });
     expect(order.id).toBe('order_rzp_123');
+  });
+});
+
+// ─── createCashfreeOrder ─────────────────────────────────────────────────────
+
+describe('createCashfreeOrder', () => {
+  const prevBackendUrl = process.env.BACKEND_URL;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (prevBackendUrl === undefined) {
+      delete process.env.BACKEND_URL;
+    } else {
+      process.env.BACKEND_URL = prevBackendUrl;
+    }
+  });
+
+  it('sanitizes customer_id/phone and omits non-HTTPS notify_url for local dev', async () => {
+    delete process.env.BACKEND_URL;
+    const pgCreateSpy = vi.spyOn(cashfree, 'PGCreateOrder').mockResolvedValue({
+      data: {
+        order_id: 'cf_order_1',
+        payment_session_id: 'session_abc',
+        order_status: 'ACTIVE',
+      },
+    });
+
+    const data = await createCashfreeOrder({
+      orderId: 'cf_order_1',
+      amountRupees: 150.5,
+      customer: {
+        id: 'user@123!#$',
+        name: 'Kunal',
+        email: 'kunal@example.com',
+        phone: '+91-98765-43210',
+      },
+      returnUrl: 'http://localhost:5173/bookings?cf_order_id={order_id}',
+    });
+
+    expect(pgCreateSpy).toHaveBeenCalledTimes(1);
+    const reqPayload = pgCreateSpy.mock.calls[0][0];
+    expect(reqPayload.order_amount).toBe(150.5);
+    expect(reqPayload.customer_details.customer_id).toBe('user123');
+    expect(reqPayload.customer_details.customer_phone).toBe('9876543210');
+    expect(reqPayload.order_meta.return_url).toBe('http://localhost:5173/bookings?cf_order_id={order_id}');
+    expect(reqPayload.order_meta.notify_url).toBeUndefined();
+    expect(data.payment_session_id).toBe('session_abc');
+  });
+
+  it('includes HTTPS notify_url and falls back phone/id when invalid', async () => {
+    const pgCreateSpy = vi.spyOn(cashfree, 'PGCreateOrder').mockResolvedValue({
+      data: { order_id: 'cf_order_2', payment_session_id: 'session_xyz' },
+    });
+
+    await createCashfreeOrder({
+      orderId: 'cf_order_2',
+      amountRupees: 50,
+      customer: { id: '!!!', phone: '123' },
+      returnUrl: 'https://app.example/bookings?cf_order_id={order_id}',
+      notifyUrl: 'https://api.parkyourvehicle.example/api/payment/cashfree-webhook',
+    });
+
+    const reqPayload = pgCreateSpy.mock.calls[0][0];
+    expect(reqPayload.customer_details.customer_id).toMatch(/^cust_\d+$/);
+    expect(reqPayload.customer_details.customer_phone).toBe('9999999999');
+    expect(reqPayload.order_meta.notify_url).toBe(
+      'https://api.parkyourvehicle.example/api/payment/cashfree-webhook'
+    );
   });
 });
 

@@ -1,82 +1,67 @@
-# Adding TLS/HTTPS
+# HTTPS for parking.slogsolutions.com (prod only)
 
-`nginx` terminates TLS itself (see `deploy/nginx/nginx.conf`'s `:443` block)
-using a cert issued by certbot in **standalone mode**, run ad-hoc — there's
-no persistent `certbot` container. The cert lives at `/etc/letsencrypt` on
-the **host**, bind-mounted read-only into the `nginx` container.
+One approach, end to end: **Let's Encrypt via certbot in webroot mode**.
+
+| Piece | Where |
+|---|---|
+| Cert files | Host `/etc/letsencrypt` (bind-mounted into `nginx` read-only, into `certbot` read-write). Survives every deploy. |
+| nginx config | `deploy/nginx/https.conf` if the cert exists, otherwise `deploy/nginx/http-only.conf`. Chosen automatically at container start by `deploy/nginx/entrypoint.sh`, so nginx never crash-loops on a missing cert. |
+| ACME challenge | nginx serves `/.well-known/acme-challenge/` on :80 from the `apps_certbot_webroot` volume, which `certbot` writes to. |
+| Issue + renew | `ssl-cert.sh` (repo root). One script: issues if there is no cert, renews otherwise, then reloads nginx (or restarts it once to switch from HTTP-only to HTTPS). No nginx downtime on renewal. |
+
+Dev (`docker-compose.dev.yml`, `deploy-dev.sh`) is not involved.
 
 ## Prerequisites
 
-- DNS for `parking.slogsolutions.com` already points at this box's public IP.
-- Security group allows inbound 80 **and** 443 from the internet.
-- `./deploy-prod.sh` has already been run at least once.
+- DNS `parking.slogsolutions.com` → this box's public (Elastic) IP.
+- EC2 security group: inbound **80 and 443** from `0.0.0.0/0`.
+- `./deploy-prod.sh` has run (the GitHub `prod` deploy does this), so `parkfinder_nginx_prod` is up.
 
-## First-time cert issuance
-
-**Order matters**: the cert must exist on the host *before* `nginx` starts
-with the current config — `ssl_certificate` pointing at a missing file is
-fatal, nginx won't even start. If `nginx` is currently running an *older*
-HTTP-only config (no `:443` block), get the cert first, then deploy the new
-config; if it's already running the current config and crash-looping because
-the cert doesn't exist yet, stop it first so certbot can bind :80.
+## One-time setup on EC2
 
 ```bash
-cd ~/apps
+cd ~/apps                                   # the repo checkout (PROD_EC2_DEPLOY_PATH)
 
-# Make sure nothing else is holding port 80 (stop nginx if it's up)
-# Use ./dc-prod.sh, not raw `docker compose` — the compose file requires
-# VITE_* build args to interpolate even for a plain `stop`, and dc-prod.sh
-# is what supplies --env-file deploy/frontend-build.env for you.
-./dc-prod.sh stop nginx 2>/dev/null || true
+# 1. Which config did nginx load?
+docker logs parkfinder_nginx_prod 2>&1 | grep entrypoint
+#    "cert found ... using https.conf"   or   "no cert ... using http-only.conf"
 
-# Get the real certificate — standalone binds port 80 itself
-sudo mkdir -p /etc/letsencrypt /var/lib/letsencrypt
-sudo docker run --rm -p 80:80 \
-  -v /etc/letsencrypt:/etc/letsencrypt \
-  -v /var/lib/letsencrypt:/var/lib/letsencrypt \
-  certbot/certbot certonly --standalone \
-  -d parking.slogsolutions.com \
-  --email <your-admin-email> --agree-tos --no-eff-email
-#   Add --staging first for a rate-limit-safe dry run (5 real certs/domain/week).
+# 2. Remove the OLD standalone renewal cron, if one was ever installed
+#    (it stops nginx to bind :80 — no longer needed or wanted).
+crontab -l                                  # delete any renew-cert.sh / --standalone line via: crontab -e
 
-# Bring nginx up with the current config — it can find the cert now
-git pull origin prod   # if you haven't already, to get the :443 block
-./deploy-prod.sh
+# 3. Prove the webroot challenge works (Let's Encrypt staging, changes nothing)
+LETSENCRYPT_EMAIL=you@example.com bash ./ssl-cert.sh --dry-run
 
-# Verify
-curl -I http://parking.slogsolutions.com    # expect: 301 -> https
-curl -I https://parking.slogsolutions.com   # expect: 200, valid cert
-```
+# 4. Real run: issues the cert if missing (or no-op renews), then switches/reloads nginx
+LETSENCRYPT_EMAIL=you@example.com bash ./ssl-cert.sh
 
-## Renewal
-
-Let's Encrypt certs expire every 90 days. `renew-cert.sh` (below) stops
-`nginx` briefly (a few seconds), renews, restarts it — schedule it weekly;
-`certbot renew` no-ops unless the cert is within 30 days of expiry, so a
-weekly cadence is fine.
-
-**`~/apps/renew-cert.sh`:**
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "$0")"
-./dc-prod.sh stop nginx
-docker run --rm -p 80:80 \
-  -v /etc/letsencrypt:/etc/letsencrypt \
-  -v /var/lib/letsencrypt:/var/lib/letsencrypt \
-  certbot/certbot renew --standalone --quiet
-./dc-prod.sh up -d nginx
-```
-
-```bash
-chmod +x ~/apps/renew-cert.sh
+# 5. Automatic renewal — every 12h (no-op unless within 30 days of expiry)
 crontab -e
-# add:
-0 3 * * 1 /home/ubuntu/apps/renew-cert.sh >> /home/ubuntu/renew-cert.log 2>&1
+# add (adjust the path if the checkout isn't /home/ubuntu/apps):
+0 */12 * * * bash /home/ubuntu/apps/ssl-cert.sh >> /home/ubuntu/ssl-cert.log 2>&1
 ```
 
-Test it works without waiting for the real schedule:
+The cron user must be able to run `docker` (in the `docker` group, which the
+deploy user already is).
+
+## Verify
+
 ```bash
-~/apps/renew-cert.sh
-curl -I https://parking.slogsolutions.com
+curl -I  http://parking.slogsolutions.com               # 301 -> https
+curl -I  https://parking.slogsolutions.com              # 200, valid cert
+curl     http://parking.slogsolutions.com/health-nginx  # OK
+bash ./dc-prod.sh run --rm certbot certificates             # domain + expiry date
 ```
+
+## Troubleshooting
+
+- **HTTPS down, HTTP works** → nginx is on `http-only.conf` (no cert). Run step 4.
+- **Cert under `live/parking.slogsolutions.com-0001/`** (`sudo ls /etc/letsencrypt/live/`)
+  → a duplicate lineage from an earlier issuance; nginx looks at the un-suffixed path.
+  Inspect with `bash ./dc-prod.sh run --rm certbot certificates`, delete the wrong one with
+  `bash ./dc-prod.sh run --rm certbot delete --cert-name <name>`, then re-run step 4.
+- **Challenge fails** → check :80 is reachable from the internet (security group) and DNS
+  points here. `docker logs parkfinder_nginx_prod` shows the challenge requests.
+- **Rate limits**: Let's Encrypt allows 5 certs per domain per week — always use
+  `--dry-run` first when experimenting.

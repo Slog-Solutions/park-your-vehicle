@@ -139,7 +139,9 @@ router.post("/sessions/:sessionId/messages", asyncHandler(async (req, res) => {
     senderRole: { $in: ["buyer", "seller"] },
   });
 
-  const aiResult = await respond(message.trim(), `support_session:${session._id}`, senderId);
+  const aiResult = await respond(message.trim(), `support_session:${session._id}`, senderId, {
+    action: req.body?.action && typeof req.body.action === "object" ? req.body.action : null,
+  });
   const botMessage = await saveSupportMessage({
     sessionId: session._id,
     senderId: null,
@@ -151,6 +153,7 @@ router.post("/sessions/:sessionId/messages", asyncHandler(async (req, res) => {
       confidence: aiResult.confidence,
       matchedIntent: aiResult.matchedIntent,
       preTicket: true,
+      card: aiResult.card || null,
     },
   });
 
@@ -182,6 +185,7 @@ router.post("/sessions/:sessionId/messages", asyncHandler(async (req, res) => {
     session,
     message: userMessage,
     aiMessage: botMessage,
+    card: aiResult.card || null,
     systemMessage,
     showTicketOption,
     suggestedSubject: message.trim().slice(0, 120),
@@ -190,12 +194,37 @@ router.post("/sessions/:sessionId/messages", asyncHandler(async (req, res) => {
 
 // Backward-compatible lightweight route for any older UI still posting here.
 router.post("/chat", asyncHandler(async (req, res) => {
-  const { message } = req.body;
+  const { message, sessionId, resetContext, location, locationError, action } = req.body;
   if (!message?.trim()) return res.status(400).json({ error: "Message is required" });
 
   const user = await resolveUserFromAuth(req.headers.authorization);
-  const result = await respond(message.trim(), `legacy_support:${user?._id || "anonymous"}`, user?._id?.toString() || null);
-  res.json({ response: adaptPreTicketAnswer(result.answer) });
+  const cleanSess = sessionId ? String(sessionId).slice(0, 64) : null;
+  const scope =
+    user?._id && cleanSess
+      ? `user:${user._id.toString()}:sess:${cleanSess}`
+      : cleanSess
+      ? `sess:${cleanSess}`
+      : user?._id?.toString() || req.ip || "anonymous";
+  const ctxKey = `legacy_support:${scope}`;
+  const result = await respond(message.trim(), ctxKey, user?._id?.toString() || null, {
+    resetContext: Boolean(resetContext),
+    location: location && typeof location.lat === "number" && typeof location.lng === "number" ? location : null,
+    locationError: typeof locationError === "string" ? locationError : null,
+    action: action && typeof action === "object" ? action : null,
+  });
+  res.json({
+    response: adaptPreTicketAnswer(result.answer),
+    matchedIntent: result.matchedIntent,
+    parkingId: result.parkingId || null,
+    card: result.card || null,
+    data: result.data || null,
+    source: result.source || null,
+    as_of: result.as_of || null,
+    schema_version: result.schema_version || 1,
+    context: result.context || null,
+    error: result.error || null,
+    clarification: result.clarification || null,
+  });
 }));
 
 export default router;
